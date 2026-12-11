@@ -53,7 +53,7 @@ export class ProfileStateRecoveryRequiredError extends Error {
   ) {
     super(
       repairableSections
-        ? `Damaged profile sections: ${profileStateSectionLabels(repairableSections.map(({ domain }) => domain)).join(', ')}; run \`quirky profile state rollback --repair --profile-id ${options.profileId}\` to replace only those sections from backups`
+        ? `Damaged profile sections: ${profileStateSectionLabels(repairableSections.map(({ domain }) => domain)).join(', ')}; run \`quirky profile state rollback --repair --profile-id ${options.profileId}\` to preview repair, then add --yes to apply it`
         : `SQLite profile state could not be read; choose a retained backup or JSON export to recover the profile`,
       { cause }
     )

@@ -5,6 +5,7 @@ import { isBinaryBuffer } from './binary-buffer'
 import { isPathInsideOrEqual } from './cross-platform-path'
 import { IMAGE_FILE_MIME_TYPES } from './image-file-extensions'
 import { FONT_FILE_MIME_TYPES } from './font-file-extensions'
+import { MEDIA_FILE_MIME_TYPES } from './media-file-extensions'
 import type { RuntimeFileReadChunkResult } from './runtime-file-contracts'
 import {
   NodeFileReadTooLargeError,
@@ -21,6 +22,8 @@ export type DocPreviewFileTarget = {
   implicitRootPath: string | null
   authorizedRootPaths: string[]
   targetPath: string
+  /** Opt-in for media streaming; old readers may still buffer the full reply. */
+  media?: true
 }
 
 export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
@@ -33,7 +36,7 @@ export type DocPreviewFileChunk = RuntimeFileReadChunkResult & {
   size: number
   mtimeMs: number
   ctimeMs: number
-  /** Set for the image, font and PDF types a whole read serves as base64; text otherwise. */
+  /** Set when the opened file is a supported binary preview type. */
   mimeType?: string
 }
 
@@ -166,11 +169,15 @@ export async function readAuthorizedDocPreviewFileChunk(
 ): Promise<DocPreviewFileChunk> {
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget(request)
   try {
-    const mimeType = docPreviewBinaryMimeType(canonicalTarget)
-    if (
-      stats.size >
-      (maxFileBytes ?? (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES))
-    ) {
+    const mimeType = request.media
+      ? MEDIA_FILE_MIME_TYPES[extname(canonicalTarget).toLowerCase()]
+      : docPreviewBinaryMimeType(canonicalTarget)
+    if (request.media && !mimeType) {
+      throw new Error('doc_preview_media_unsupported')
+    }
+    const sizeLimit =
+      maxFileBytes ?? (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)
+    if ((maxFileBytes !== undefined || !request.media) && stats.size > sizeLimit) {
       throw new Error('file_too_large')
     }
     const buffer = Buffer.alloc(Math.min(length, Math.max(0, stats.size - offset)))

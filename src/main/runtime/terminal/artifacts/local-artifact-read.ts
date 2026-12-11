@@ -11,7 +11,9 @@ import {
   assertTerminalArtifactContentUnchanged,
   assertTerminalFileGrantFresh,
   canonicalPathForArtifactComparison,
-  readFileHandleBufferBounded
+  readFileHandleBufferBounded,
+  TERMINAL_ARTIFACT_BLOCK_BYTES,
+  terminalArtifactContentDigest
 } from './artifact-integrity'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../../shared/binary-buffer'
 import type {
@@ -99,8 +101,18 @@ export async function readLocalTerminalArtifactRangeFromHandle(
     throw new Error('Cannot read a directory')
   }
   assertTerminalFileGrantFresh(grant, fileStats)
+  if (grant.contentBlocks) {
+    return readVerifiedArtifactBlocks(
+      handle,
+      grant,
+      grant.contentBlocks,
+      fileStats.size,
+      offset,
+      length
+    )
+  }
   if (grant.contentDigest !== null) {
-    // Why: a file small enough to be digested is verified whole, so no page carries unpinned bytes.
+    // Why: small files use one digest, and some virtual files report zero size despite having content.
     assertFileReadRange(offset, length)
     const buffer = await readFileHandleBufferBounded(handle, LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1)
     assertTerminalArtifactContentUnchanged(grant, buffer)
@@ -110,6 +122,38 @@ export async function readLocalTerminalArtifactRangeFromHandle(
   // Why: a file rewritten during this read must not land a torn page.
   assertTerminalFileGrantFresh(grant, await handle.stat())
   return page
+}
+
+async function readVerifiedArtifactBlocks(
+  handle: FileHandle,
+  grant: TerminalFileGrant,
+  digests: readonly string[],
+  size: number,
+  offset: number,
+  length: number
+): Promise<RuntimeFileReadChunkResult> {
+  assertFileReadRange(offset, length)
+  if (offset >= size) {
+    return fileRangePage(Buffer.alloc(0), offset, size)
+  }
+  const blockSize = TERMINAL_ARTIFACT_BLOCK_BYTES
+  const firstBlock = Math.floor(offset / blockSize)
+  const start = firstBlock * blockSize
+  const end = Math.min(size, Math.ceil((offset + length) / blockSize) * blockSize)
+  const buffer = Buffer.alloc(end - start)
+  const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
+  if (bytesRead !== buffer.length) {
+    throw new Error('terminal_file_grant_stale')
+  }
+  // Why: no requested byte leaves the host without matching its grant.
+  for (let index = 0; index < buffer.length; index += blockSize) {
+    const digest = terminalArtifactContentDigest(buffer.subarray(index, index + blockSize))
+    if (digest !== digests[firstBlock + index / blockSize]) {
+      throw new Error('terminal_file_grant_stale')
+    }
+  }
+  assertTerminalFileGrantFresh(grant, await handle.stat())
+  return fileRangePage(buffer.subarray(offset - start, offset - start + length), offset, size)
 }
 
 export async function assertLocalTerminalArtifactPathStillCanonical(

@@ -59,6 +59,7 @@ async function loadCommitDiff(
     leftBlob.isBinary,
     rightBlob.isBinary,
     args.filePath,
-    leftBlob.tooLarge === true || rightBlob.tooLarge === true
+    leftBlob.tooLarge === true || rightBlob.tooLarge === true,
+    leftBlob.legacyEncoding ?? rightBlob.legacyEncoding
   )
 }

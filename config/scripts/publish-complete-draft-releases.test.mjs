@@ -9,6 +9,7 @@ import {
   publishCompleteDraftReleases,
   writeGithubOutputs
 } from './publish-complete-draft-releases.mjs'
+import { verifyRequiredReleaseAssets } from './verify-release-required-assets.mjs'
 
 function git(cwd, args) {
   return execFileSync('git', args, {
@@ -242,6 +243,8 @@ describe('publishCompleteDraftReleases', () => {
       repo: 'zpyoung/quirky',
       token: 'token',
       fetchImpl,
+      verifyReleaseAssets: (args) =>
+        verifyRequiredReleaseAssets({ ...args, requireStandalone: true }),
       isDraftBuiltFromCurrentRef: vi.fn(async () => true),
       log: vi.fn()
     })

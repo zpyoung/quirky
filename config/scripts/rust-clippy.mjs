@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { rustToolchainEnv } from './rust-binary-build.mjs'
 
 const root = resolve(import.meta.dirname, '../..')
+const nativeRoot = join(root, 'native')
 const cargoEnv = rustToolchainEnv()
 const args = new Set(process.argv.slice(2))
 const runTests = args.has('--test')
@@ -26,7 +27,7 @@ function discoverRustCrates(repoRoot) {
 }
 
 function runCargo(cargoArgs, label) {
-  const result = spawnSync('cargo', cargoArgs, { cwd: root, env: cargoEnv, stdio: 'inherit' })
+  const result = spawnSync('cargo', cargoArgs, { cwd: nativeRoot, env: cargoEnv, stdio: 'inherit' })
   if (result.error) {
     throw new Error(`Failed to invoke cargo (${label}): ${result.error.message}`)
   }
@@ -35,7 +36,10 @@ function runCargo(cargoArgs, label) {
   }
 }
 
-if (spawnSync('cargo', ['clippy', '--version'], { env: cargoEnv, stdio: 'ignore' }).status !== 0) {
+if (
+  spawnSync('cargo', ['clippy', '--version'], { cwd: nativeRoot, env: cargoEnv, stdio: 'ignore' })
+    .status !== 0
+) {
   const message =
     'cargo-clippy is not installed. Install Rust + clippy (`rustup component add clippy`) and retry.'
   if (requireToolchain) {

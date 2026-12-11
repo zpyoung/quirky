@@ -7,7 +7,8 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../shared/task-source-context'
-import type { LinearIssueListReadArgs } from '../store/slices/linear'
+import type { LinearIssueListReadArgs, LinearIssueReadArgs } from '../store/slices/linear'
+import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
 
 export function isLinearIssueSearchActive(immediateQuery: string, appliedQuery: string): boolean {
   return immediateQuery.trim().length > 0 || appliedQuery.trim().length > 0
@@ -32,6 +33,24 @@ export function buildLinearIssueListReadArgs(options: {
     limit: options.limit,
     attributeFilter
   }
+}
+
+export function buildTaskPageLinearReadArgs(options: {
+  query: string
+  searchLimit: number
+  listLimit: number
+  attributeFilter: LinearIssueAttributeFilter
+  workspaceId: string | null
+}): LinearIssueReadArgs {
+  const query = options.query.trim()
+  return query
+    ? { kind: 'search', query, limit: options.searchLimit }
+    : buildLinearIssueListReadArgs({
+        limit: clampLinearIssueListLimit(options.listLimit),
+        attributeFilter: options.attributeFilter,
+        searchActive: false,
+        allowAttributeFilter: options.workspaceId !== 'all'
+      })
 }
 
 export function buildLinearIssueListRequestSignature(options: {

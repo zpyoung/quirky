@@ -2,10 +2,12 @@ import type { SettingsSearchEntry } from '../settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/lib/web-client-location'
 
 export const VOICE_SETTING_ANCHORS = {
   mode: 'voice-dictation-mode',
   language: 'voice-dictation-language',
+  spokenReplies: 'voice-spoken-chat-replies',
   speechModel: 'voice-speech-model'
 } as const
 
@@ -181,6 +183,29 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
+  ...(!isWebClientLocation()
+    ? [
+        {
+          targetSectionId: VOICE_SETTING_ANCHORS.spokenReplies,
+          title: translate('components.settings.voice.spokenReplies', 'Spoken chat replies'),
+          description: translate(
+            'components.settings.voice.spokenRepliesDescription',
+            'Read the reply to a dictated message aloud while its native chat is in front. Uses a voice on this device.'
+          ),
+          keywords: [
+            ...translateSearchKeyword(
+              'auto.components.settings.voice.pane.search.7640ed9848',
+              'voice'
+            ),
+            ...translateSearchKeyword(
+              'auto.components.settings.voice.pane.search.089d31a45b',
+              'dictation'
+            ),
+            ...translateSearchKeyword('components.settings.voice.spokenRepliesKeyword', 'playback')
+          ]
+        }
+      ]
+    : []),
   {
     title: translate('components.settings.voice.cleanup.label', 'AI cleanup'),
     description: translate(

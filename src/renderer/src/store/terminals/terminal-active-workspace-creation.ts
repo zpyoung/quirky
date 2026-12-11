@@ -24,7 +24,7 @@ export function createActiveWorkspaceTerminalActions(
         const id = createBrowserUuid()
         get().createTab(worktreeId, groupId, shellOverride, { id })
         focusTerminalTabSurface(id, undefined, { allowUnscopedFallback: false })
-        return
+        return id
       }
       const workspaceScope = parseWorkspaceKey(worktreeId)
       const worktreeRoute =
@@ -40,14 +40,22 @@ export function createActiveWorkspaceTerminalActions(
       if (runtimeEnvironmentId) {
         const { createWebRuntimeSessionTerminal } =
           await import('@/runtime/web-runtime-terminal-creation')
-        await createWebRuntimeSessionTerminal({
-          worktreeId,
-          environmentId: runtimeEnvironmentId,
-          targetGroupId: groupId,
-          ...(shellOverride ? { shell: shellOverride } : {}),
-          activate: true
-        })
-        return
+        let tabId: string | undefined
+        await createWebRuntimeSessionTerminal(
+          {
+            worktreeId,
+            environmentId: runtimeEnvironmentId,
+            targetGroupId: groupId,
+            ...(shellOverride ? { shell: shellOverride } : {}),
+            activate: true
+          },
+          {
+            onCreatedTab: (id) => {
+              tabId = id
+            }
+          }
+        )
+        return tabId
       }
       if (isWebClientLocation()) {
         return
@@ -77,6 +85,7 @@ export function createActiveWorkspaceTerminalActions(
       // Why: Cmd+J shares the titlebar-button creation path, so append the new terminal after mixed editor/browser tabs, not first.
       get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminal.id), terminal.id])
       focusTerminalTabSurface(terminal.id)
+      return terminal.id
     }
   }
 }

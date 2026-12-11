@@ -98,6 +98,11 @@ export const WorktreeSelector = z.object({
     .pipe(z.string().min(1, 'Missing worktree selector'))
 })
 
+export const WorktreeFirstWorkBranchName = WorktreeSelector.extend({
+  branch: z.string().min(1).max(255),
+  action: z.enum(['available', 'retry', 'regenerate'])
+})
+
 export const WorktreeRunApprovedSetup = WorktreeSelector.extend({
   approvedSetupHash: z.string().min(1).max(128)
 })

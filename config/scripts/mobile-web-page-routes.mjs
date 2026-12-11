@@ -34,6 +34,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
+    optionalGrants: ['native.host.tool'],
     canOwnHostArea: true
   },
   // Agent session history. `navigate` because a resumed session opens the session screen, which is
@@ -186,7 +187,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
       'native.audio.read',
       'native.audio.stop'
     ],
-    // At the route grant ceiling, attachments use type-based names instead of `native.media.name`.
+    // Session attachments can opt into filenames on `native.media.pick` without another grant.
     optionalGrants: ['externalNavigation', 'native.speech.act', 'native.pdf.view']
   }
 ]

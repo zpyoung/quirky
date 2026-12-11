@@ -1,12 +1,9 @@
+import { PROSE_HTTP_URL_SOURCE } from '../../../src/shared/prose-url-boundary'
+
 export { resolveTerminalFileUrlTap, resolveTerminalOscFileTap } from './terminal-file-url-tap'
 
-export const TERMINAL_HTTP_URL_REGEX_SOURCE =
-  String.raw`\bhttps?:\/\/[^\s"'!*(){}|\\^<>` +
-  '`' +
-  String.raw`]*[^\s"':,.!?{}|\\^~[\]` +
-  '`' +
-  String.raw`()<>]`
-export const TERMINAL_FILE_URL_REGEX_SOURCE =
+const TERMINAL_HTTP_URL_REGEX_SOURCE = String.raw`\b${PROSE_HTTP_URL_SOURCE}`
+const TERMINAL_FILE_URL_REGEX_SOURCE =
   String.raw`\bfile:\/\/[^\s"'!*(){}|\\^<>` +
   '`' +
   String.raw`]*[^\s"',!?{}|\\^~[\]` +
@@ -26,7 +23,7 @@ function findTerminalUrlAtColumn(lineText: string, col: number, source: string):
   if (typeof lineText !== 'string' || lineText.length === 0) {
     return null
   }
-  const re = new RegExp(source, 'gi')
+  const re = new RegExp(source, source === TERMINAL_HTTP_URL_REGEX_SOURCE ? 'giu' : 'gi')
   let match: RegExpExecArray | null
   while ((match = re.exec(lineText)) !== null) {
     const start = match.index

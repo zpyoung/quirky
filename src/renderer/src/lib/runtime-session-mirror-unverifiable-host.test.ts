@@ -50,7 +50,8 @@ function entryForSnapshot(snapshot: RuntimeHostStatusSnapshot) {
 
 function mirrorTargets(entry: ReturnType<typeof entryForSnapshot>) {
   return getReachableRuntimeSessionMirrorTargets({
-    settings: { activeRuntimeEnvironmentId: ENVIRONMENT_ID },
+    activeWorktreeId: 'folder:mirror',
+    activeWorkspaceExecutionHostId: `runtime:${ENVIRONMENT_ID}`,
     runtimeEnvironments: environments,
     runtimeStatusByEnvironmentId: new Map([[ENVIRONMENT_ID, entry]])
   })

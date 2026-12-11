@@ -95,6 +95,16 @@ export const RPC_SUBSCRIPTION_SITES: readonly RpcSubscriptionSite[] = [
     }
   },
   {
+    file: 'src/mobile-web-shell/mobile-plugin-panel-rpc.ts',
+    method: 'plugins.mobile.panelOpen',
+    // The owner releases the host stream with plugins.mobile.panelClose and its original handle.
+    release: 'params',
+    coverage: {
+      kind: 'walled',
+      wall: 'Its only consumer is the native WebView sheet. The page recorder has no native WebView or its frame and navigation admission.'
+    }
+  },
+  {
     file: 'src/notifications/mobile-notifications.ts',
     method: 'notifications.subscribe',
     release: 'ready-id',

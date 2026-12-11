@@ -29,13 +29,13 @@ import {
 import {
   agentSessionExecutionLocationsEqual,
   isAgentSessionLaunchEnv,
-  isAgentSessionOptions,
   type AgentSessionAccountHome,
   type AgentSessionExecutionLocation,
   type AgentSessionLaunchArgs,
   type AgentSessionLaunchEnv,
   type AgentSessionRecord
 } from '../../shared/agent-session-record'
+import { isAgentSessionOptions } from '../../shared/agent-session-persisted-options'
 import { isAgentSessionLaunchArgs } from '../../shared/agent-session-launch-args'
 import { isAgentSessionSurfaceTabId } from '../../shared/agent-session-surface-tab-id'
 import {

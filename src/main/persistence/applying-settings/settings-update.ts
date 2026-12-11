@@ -1,3 +1,5 @@
+import { normalizeReviewRefreshFloor } from '../../../shared/review-refresh-policy'
+import { normalizeGitDiffLegacyEncoding } from '../../../shared/git-diff-legacy-encoding'
 import { appThemeSettingsUpdate } from '../../../shared/app-theme-settings'
 import { normalizeAgentNativeChatPermissionModes } from '../../../shared/agent-chat-permission-mode'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
@@ -202,6 +204,11 @@ export function updateSettings(
       sanitizedUpdates.visibleTaskProvidersDefaultedForJira = true
     }
   }
+  if ('gitDiffLegacyEncoding' in updates) {
+    sanitizedUpdates.gitDiffLegacyEncoding = normalizeGitDiffLegacyEncoding(
+      updates.gitDiffLegacyEncoding
+    )
+  }
   if ('autoRenameBranchFromWork' in updates || 'autoRenameBranchFromWorkDefaultedOn' in updates) {
     sanitizedUpdates.autoRenameBranchFromWorkDefaultedOn = true
   }
@@ -216,6 +223,11 @@ export function updateSettings(
   if ('sourceControlGroupOrder' in updates) {
     sanitizedUpdates.sourceControlGroupOrder = normalizeSourceControlGroupOrder(
       updates.sourceControlGroupOrder
+    )
+  }
+  if ('reviewRefreshFloorMinutes' in updates) {
+    sanitizedUpdates.reviewRefreshFloorMinutes = normalizeReviewRefreshFloor(
+      updates.reviewRefreshFloorMinutes
     )
   }
   if ('appIcon' in updates) {

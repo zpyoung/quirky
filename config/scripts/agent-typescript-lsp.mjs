@@ -2,6 +2,7 @@
 // diagnostics into pushed publishDiagnostics for clients that only accept pushes.
 import { spawnProcess } from '@quirky/process-host'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createServerSession } from './agent-typescript-server-session.mjs'
 import { resolveProjectCompilerInfo } from './run-typecheck-projects-in-parallel.mjs'
 import { resolveTsrsLauncher, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
 
@@ -95,8 +96,14 @@ export function createDiagnosticsBridge({
       setTimer(() => pull(uri), debounceMs)
     )
   }
+  const refreshOpenDocuments = () => {
+    for (const uri of versions.keys()) {
+      schedule(uri)
+    }
+  }
 
   return {
+    refreshOpenDocuments,
     fromClient(message) {
       const { method, params } = message
       if (method === 'initialize') {
@@ -173,9 +180,7 @@ export function createDiagnosticsBridge({
       }
       if (bridging && message.method === 'workspace/diagnostic/refresh') {
         toServer({ jsonrpc: '2.0', id: message.id, result: null })
-        for (const uri of versions.keys()) {
-          schedule(uri)
-        }
+        refreshOpenDocuments()
         return
       }
       toClient(message)
@@ -185,30 +190,53 @@ export function createDiagnosticsBridge({
 
 function runLanguageServer() {
   const root = process.env.CLAUDE_PROJECT_DIR || fileURLToPath(new URL('../..', import.meta.url))
-  const command = resolveTypescriptLanguageServer({ root })
-  const child = spawnProcess({ ...command, stdio: ['pipe', 'pipe', 'inherit'] })
+  const idleMs = Number(process.env.QUIRKY_TYPESCRIPT_LSP_IDLE_MINUTES ?? 10) * 60_000
+  if (!Number.isFinite(idleMs) || idleMs < 0 || idleMs > 2_147_483_647) {
+    throw new Error('QUIRKY_TYPESCRIPT_LSP_IDLE_MINUTES is outside the supported timeout range')
+  }
   const bridge = createDiagnosticsBridge({
     toClient: (message) => process.stdout.write(encodeLspMessage(message)),
-    toServer: (message) => child.stdin.write(encodeLspMessage(message))
+    toServer: (message) => session.fromClient(message)
+  })
+  const session = createServerSession({
+    idleMs: idleMs === 0 ? Infinity : idleMs,
+    isBackgroundRequest: (message) =>
+      typeof message.id === 'string' && message.id.startsWith(BRIDGE_ID_PREFIX),
+    onRestarted: bridge.refreshOpenDocuments,
+    startServer: ({ onMessage, onExit }) => {
+      const child = spawnProcess({
+        ...resolveTypescriptLanguageServer({ root }),
+        stdio: ['pipe', 'pipe', 'inherit']
+      })
+      child.stdout.on('data', createLspMessageReader(onMessage))
+      child.stdin.on('error', (error) => {
+        if (error.code !== 'EPIPE') {
+          console.error(`agent-typescript-lsp: ${error.message}`)
+          child.kill()
+        }
+      })
+      child.once('error', (error) => console.error(`agent-typescript-lsp: ${error.message}`))
+      child.once('close', onExit)
+      return {
+        write: (message) => child.stdin.write(encodeLspMessage(message)),
+        end: () => child.stdin.end(),
+        kill: (signal) => child.kill(signal)
+      }
+    },
+    toClient: (message) => bridge.fromServer(message),
+    onEnd: (code) => {
+      process.exitCode = code
+      process.stdin.pause()
+    }
   })
   process.stdin.on(
     'data',
     createLspMessageReader((message) => bridge.fromClient(message))
   )
-  child.stdout.on(
-    'data',
-    createLspMessageReader((message) => bridge.fromServer(message))
-  )
-  // The client owns the session: when it goes away, so does the server.
-  process.stdin.on('end', () => child.stdin.end())
+  process.stdin.on('end', () => session.close())
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => child.kill(signal))
+    process.on(signal, () => session.kill(signal))
   }
-  child.on('error', (error) => {
-    console.error(`agent-typescript-lsp: ${error.message}`)
-    process.exit(1)
-  })
-  child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

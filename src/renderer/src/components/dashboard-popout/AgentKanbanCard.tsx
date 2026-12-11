@@ -129,7 +129,7 @@ const REVIEW_PRESENTATION = {
   },
   merged: {
     icon: GitMerge,
-    className: 'border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300'
+    className: 'border-status-completed-border bg-status-completed-background text-status-completed'
   },
   closed: {
     icon: GitPullRequestClosed,

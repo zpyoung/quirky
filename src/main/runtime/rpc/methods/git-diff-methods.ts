@@ -50,7 +50,8 @@ export const GIT_DIFF_METHODS = [
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         signal,
-        params.oldPath
+        params.oldPath,
+        ...(params.legacyTextPreview ? ([true] as const) : [])
       )
   }),
   defineMethod({

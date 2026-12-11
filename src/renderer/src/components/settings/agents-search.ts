@@ -19,6 +19,7 @@ import {
   getAgentWorkspaceTrustSearchKeywords,
   getAgentWorkspaceTrustTitle
 } from './agent-workspace-trust-copy'
+import { getAgentApprovalsCopy } from './agent-approvals-copy'
 import { getAgentCacheTimerSearchEntries } from './agent-cache-timer-search'
 import {
   getCodexTerminalServerIsolationDescription,
@@ -146,7 +147,12 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       'settings.agents.codexHistorySharing.description',
       'Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.'
     ),
-    keywords: ['Codex', 'history', 'share', 'accounts']
+    keywords: [
+      translate('auto.components.settings.agents.search.34e611f758', 'Codex'),
+      translate('auto.components.settings.agents.search.b083fbe17d', 'history'),
+      translate('auto.components.settings.agents.search.d680ba89f0', 'share'),
+      translate('auto.components.settings.agents.search.b161a022a5', 'accounts')
+    ]
   },
   {
     title: getAgentGeneratedTabTitlesTitle(),
@@ -181,6 +187,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.agents.search.checks', 'checks')
     ]
   },
+  getAgentApprovalsCopy().section,
+  ...getAgentApprovalsCopy().rows,
   ...getAgentCacheTimerSearchEntries()
 ])
 

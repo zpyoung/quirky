@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFile } from 'node:fs/promises'
 import type * as GithubApiRepositoryModule from './github-api-repository'
 import type * as GithubEnterpriseRepositoryModule from './github-enterprise-repository'
 import type * as GhUtils from './gh-utils'
@@ -307,6 +308,39 @@ describe('issue source operations', () => {
         })
       }
     )
+  })
+
+  it('uploads pasted issue images with the selected repository and issue metadata intact', async () => {
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    getIssueOwnerRepoMock.mockResolvedValueOnce({ owner: 'fixture', repo: 'issues' })
+    ghExecFileAsyncMock.mockImplementationOnce(async (args: string[]) => {
+      const attachment = args[args.indexOf('--attach') + 1]
+      expect(args.slice(0, 5)).toEqual([
+        'issue',
+        'create',
+        '--repo',
+        'github.com/fixture/issues',
+        '--title=Pasted image'
+      ])
+      expect(args).toContain('--assignee=octo')
+      expect(args).toContain('--label=images')
+      expect(await readFile(attachment)).toEqual(Buffer.from(png, 'base64'))
+      const body = await readFile(args[args.indexOf('--body-file') + 1], 'utf8')
+      expect(body).toBe(`Context\n\n![Screenshot](<${attachment}>)`)
+      return { stdout: 'https://github.com/fixture/issues/issues/17' }
+    })
+    await expect(
+      createIssue(
+        '/repo-root',
+        'Pasted image',
+        `Context\n\n![Screenshot](data:image/png;base64,${png})`,
+        'origin',
+        undefined,
+        { labels: ['images'], assignees: ['octo'] }
+      )
+    ).resolves.toEqual({ ok: true, number: 17, url: 'https://github.com/fixture/issues/issues/17' })
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
   it('recovers issue 7704 oversized inline-image creation', async () => {

@@ -101,7 +101,8 @@ export class RuntimeGitHubRepositoryQueryCommands {
   async getRepoWorkItemDetails(
     repoSelector: string,
     number: number,
-    type?: 'issue' | 'pr'
+    type?: 'issue' | 'pr',
+    userRefresh?: boolean
   ): Promise<Awaited<ReturnType<typeof getWorkItemDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return getWorkItemDetails(
@@ -110,7 +111,8 @@ export class RuntimeGitHubRepositoryQueryCommands {
       type,
       getRepoRoutingConnectionId(repo),
       this.deps.getLocalGitArgs(repo)[0] ?? {},
-      repo.issueSourcePreference
+      repo.issueSourcePreference,
+      ...(userRefresh ? ([undefined, true] as const) : [])
     )
   }
 

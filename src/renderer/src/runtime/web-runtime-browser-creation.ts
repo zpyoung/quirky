@@ -30,7 +30,6 @@ import {
   pauseAfterE2eWebRuntimeBrowserCreate,
   pauseDuringE2eWebRuntimeBrowserClientHostPreparation
 } from './web-runtime-browser-creation-e2e-fault'
-import { isWebRuntimeSessionActive } from './web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from './web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../store/slices/browser/paired-browser-tab-creator'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
@@ -38,11 +37,8 @@ import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-c
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
 ): Promise<boolean> {
-  const environmentId =
-    args.environmentId?.trim() ??
-    useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim() ??
-    null
-  if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
+  const environmentId = args.environmentId?.trim()
+  if (!environmentId) {
     args.onFailure?.({ stage: 'prepare', code: 'runtime_unavailable' })
     return false
   }

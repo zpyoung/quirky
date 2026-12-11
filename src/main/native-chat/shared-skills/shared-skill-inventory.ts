@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { open, realpath } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { summarizeSkillMarkdown } from '../../../shared/skill-metadata'
 import type { SkillDiscoverySource } from '../../../shared/skills'
@@ -18,9 +17,12 @@ import { stablePathId } from '../../skills/skill-discovery-sources'
 import { findSkillFiles } from '../../skills/skill-root-file-walk'
 import { readEnabledCodexPlugins } from './codex-enabled-plugins'
 import { engineNativeRoots, isPathWithin } from './engine-native-roots'
+import {
+  hashPotentialLargeCopies,
+  readSharedSkillFile,
+  type SharedSkillFileIdentity
+} from './shared-skill-content-hash'
 
-const MAX_SKILL_FILE_BYTES = 256 * 1024
-export const MAX_HASHED_SKILL_FILE_BYTES = 8 * 1024 * 1024
 const QUIRKY_SKILL_WALK_DEPTH = 4
 const SKILL_ENGINES: readonly NativeChatSkillEngine[] = [
   'claude',
@@ -46,9 +48,7 @@ type SkillRank = { tier: number; tie: string }
 
 type PluginHost = 'claude' | 'codex'
 
-type SkillCandidate = {
-  realPath: string
-  hash: string
+type SkillCandidate = SharedSkillFileIdentity & {
   frontmatterName: string
   description: string
   rank: SkillRank
@@ -111,63 +111,6 @@ function codexPluginIdOf(cacheRoot: string, skillFilePath: string): string | nul
   return segments.length > 2 ? `${segments[1]}@${segments[0]}` : null
 }
 
-const HASH_READ_CHUNK_BYTES = 64 * 1024
-
-type SkillFileReader = {
-  read(
-    buffer: Buffer,
-    offset: number,
-    length: number,
-    position: number
-  ): Promise<{ bytesRead: number }>
-}
-
-function unreadableFileHash(path: string, size: number, mtimeMs: number): string {
-  return createHash('sha256').update(`${path}\0${size}\0${mtimeMs}`).digest('hex')
-}
-
-/** Hashes an already-open file, reading no further than the budget so a file that grows after it
- *  was sized cannot stall the scan; one that outgrows it gets the path/size/mtime hash instead. */
-export async function hashSkillFileWithinBudget(
-  reader: SkillFileReader,
-  file: { path: string; size: number; mtimeMs: number },
-  budget: number = MAX_HASHED_SKILL_FILE_BYTES
-): Promise<string> {
-  if (file.size > budget) {
-    return unreadableFileHash(file.path, file.size, file.mtimeMs)
-  }
-  const hash = createHash('sha256')
-  const chunk = Buffer.alloc(HASH_READ_CHUNK_BYTES)
-  let position = 0
-  for (;;) {
-    const { bytesRead } = await reader.read(chunk, 0, chunk.length, position)
-    if (bytesRead === 0) {
-      return hash.digest('hex')
-    }
-    position += bytesRead
-    if (position > budget) {
-      return unreadableFileHash(file.path, file.size, file.mtimeMs)
-    }
-    hash.update(chunk.subarray(0, bytesRead))
-  }
-}
-
-/** The first `MAX_SKILL_FILE_BYTES` for reading the metadata, and a hash over every byte so only
- *  byte-identical files count as copies. A file past `MAX_HASHED_SKILL_FILE_BYTES` is not read
- *  whole: its hash is of its path, size and mtime, so it is unique and still changes when edited. */
-async function readSkillFile(path: string): Promise<{ head: Buffer; hash: string }> {
-  const handle = await open(path, 'r')
-  try {
-    const { size, mtimeMs } = await handle.stat()
-    const buffer = Buffer.alloc(Math.min(size, MAX_SKILL_FILE_BYTES))
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
-    const hash = await hashSkillFileWithinBudget(handle, { path, size, mtimeMs })
-    return { head: buffer.subarray(0, bytesRead), hash }
-  } finally {
-    await handle.close()
-  }
-}
-
 function frontmatterNameOf(content: string): string | null {
   const normalized = content.replace(/^﻿/, '').replace(/\r\n/g, '\n')
   const block = /^---\s*\n([\s\S]*?)\n---/.exec(normalized)?.[1]
@@ -187,14 +130,13 @@ async function candidateFor(
   },
   knownDescription: string | null
 ): Promise<SkillCandidate> {
-  const { head, hash } = await readSkillFile(realPath)
+  const { head, ...identity } = await readSharedSkillFile(realPath)
   const content = head.toString('utf8')
   const summary = summarizeSkillMarkdown(content)
   return {
     ...details,
     origins: details.origins.map((origin) => ({ ...origin, path: realPath })),
-    realPath,
-    hash,
+    ...identity,
     frontmatterName: frontmatterNameOf(content) ?? basename(dirname(realPath)),
     description: knownDescription ?? summary.description ?? ''
   }
@@ -406,11 +348,9 @@ async function buildInventory(
   if (unreadable > 0) {
     console.warn(`[shared-skills] skipped ${unreadable} unreadable SKILL.md file(s)`)
   }
-  const skills = mergeIdenticalCopies(
-    [...discovered.candidates, ...quirky.candidates],
-    input,
-    unshared
-  )
+  const candidates = [...discovered.candidates, ...quirky.candidates]
+  await hashPotentialLargeCopies(candidates)
+  const skills = mergeIdenticalCopies(candidates, input, unshared)
     .sort(
       (left, right) =>
         compareRanks(left.rank, right.rank) ||

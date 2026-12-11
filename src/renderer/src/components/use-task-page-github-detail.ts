@@ -1,6 +1,10 @@
 import type { TaskPageGitHubListStateModel } from './use-task-page-github-list-state'
 import { useAppStore } from '@/store'
 import { getWorkItemRepo } from '@/lib/work-item-repo-row'
+import {
+  findIndexedRepoOwnerForHost,
+  resolveIndexedRepoOwner
+} from '@/lib/worktree-runtime-owner-index'
 import { useState, useMemo, useLayoutEffect, useCallback, useEffect } from 'react'
 import type { ItemDialogTab } from '@/components/GitHubItemDialog'
 import { stripRepoQualifiers } from '../../../shared/task-query'
@@ -27,7 +31,6 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
     openTaskPage,
     repos,
     selectedRepos,
-    primaryRepo,
     setGithubMode,
     gitlabDialogItem,
     setGitlabDialogItem,
@@ -123,11 +126,18 @@ export function useTaskPageGitHubDetail(model: TaskPageGitHubListStateModel) {
     }
     return getTaskPageRepoSourceContext(dialogRepo, 'github')
   }, [dialogRepo, dialogWorkItem, pageData.openGitHubSourceContext, pageData.openGitHubWorkItem])
-  const gitlabDialogRepo = useMemo(
-    () =>
-      gitlabDialogItem ? (getWorkItemRepo(selectedRepos, gitlabDialogItem) ?? primaryRepo) : null,
-    [gitlabDialogItem, primaryRepo, selectedRepos]
-  )
+  const gitlabDialogRepo = useMemo(() => {
+    if (!gitlabDialogItem) {
+      return null
+    }
+    const { repoId, repoHostId } = gitlabDialogItem
+    if (repoHostId) {
+      return findIndexedRepoOwnerForHost(repos, repoId, repoHostId)
+    }
+    return resolveIndexedRepoOwner(repos, repoId).kind === 'resolved'
+      ? (getWorkItemRepo(repos, gitlabDialogItem) ?? null)
+      : null
+  }, [gitlabDialogItem, repos])
   const gitlabDialogSourceContext = useMemo(() => {
     if (!gitlabDialogItem) {
       return null

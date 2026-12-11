@@ -323,7 +323,7 @@ describe('CodexSharedServerBanner', () => {
     })
 
     async function renderOldTab(worktreeId: string): Promise<() => Promise<void>> {
-      const openNewTerminalTabInActiveWorkspace = vi.fn(() => Promise.resolve())
+      const openNewTerminalTabInActiveWorkspace = vi.fn(() => Promise.resolve(undefined))
       setState({})
       useAppStore.setState({
         activeWorktreeId: 'wt-1',
@@ -487,7 +487,7 @@ describe('CodexSharedServerBanner', () => {
         },
         openNewTerminalTabInActiveWorkspace: vi.fn(() => {
           newTerminal.focus()
-          return Promise.resolve()
+          return Promise.resolve(undefined)
         })
       })
       isCodexOnSharedServer.mockResolvedValue(OLD_TAB_JOINED)

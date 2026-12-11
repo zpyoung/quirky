@@ -24,20 +24,32 @@ export async function readFileHandleBufferBounded(
   return buffer.subarray(0, bytesRead)
 }
 
-/** Pin all returnable bytes; size-rejected files need no digest. */
-export async function localTerminalArtifactContentDigest(
+export const TERMINAL_ARTIFACT_BLOCK_BYTES = 64 * 1024
+
+/** Pin all returnable bytes, with block digests for pages that need only part of the file. */
+export async function localTerminalArtifactContentIntegrity(
   handle: FileHandle,
   size: number
-): Promise<string | null> {
+): Promise<Pick<TerminalFileGrant, 'contentDigest' | 'contentBlocks'>> {
   if (size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
-    return null
+    return { contentDigest: null }
   }
   // Why: hover probes mint grants for any path, so read only the file; procfs reports size 0 for real content.
   const buffer = await readFileHandleBufferBounded(
     handle,
     size === 0 ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1 : size + 1
   )
-  return terminalArtifactContentDigest(buffer)
+  const contentDigest = terminalArtifactContentDigest(buffer)
+  if (size !== buffer.byteLength || size <= TERMINAL_ARTIFACT_BLOCK_BYTES) {
+    return { contentDigest }
+  }
+  const contentBlocks: string[] = []
+  for (let offset = 0; offset < size; offset += TERMINAL_ARTIFACT_BLOCK_BYTES) {
+    contentBlocks.push(
+      terminalArtifactContentDigest(buffer.subarray(offset, offset + TERMINAL_ARTIFACT_BLOCK_BYTES))
+    )
+  }
+  return { contentDigest, contentBlocks }
 }
 
 export function terminalArtifactContentDigest(buffer: Buffer): string {

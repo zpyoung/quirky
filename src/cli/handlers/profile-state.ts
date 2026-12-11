@@ -10,14 +10,15 @@ import {
 } from '../runtime-client'
 import {
   getProfileStateExports,
-  rollbackProfileState
+  runOfflineProfileStateRecovery
 } from '../../main/persistence/profile-state/profile-state-recovery-command'
 import { acquireProfileStateMaintenance } from '../../main/persistence/profile-state/profile-state-access'
 import {
   isProfileStateRecoveryCommandError,
   type ProfileStateExportsResult,
   type ProfileStateRollbackResult,
-  type ProfileStateRecoverySelector
+  type ProfileStateOfflineResult,
+  type ProfileStateOfflineSelector
 } from '../../shared/profile-state-recovery-command'
 import {
   canLaunchProfileStateRecovery,
@@ -56,23 +57,46 @@ function formatRollback(result: ProfileStateRollbackResult): string {
       : []),
     `storage: ${result.storage}`,
     `restored: ${result.restoredPath}`,
-    ...(result.repairedSections ?? []).map(formatRepairedSection),
+    ...(result.repairedSections ?? []).map((section) => formatRepairedSection(section)),
     `quarantine: ${result.quarantineDirectory}`,
     `removedDatabaseFiles: ${result.removedDatabaseFiles.length}`
   ].join('\n')
 }
 
-function formatRepairedSection({
-  domain,
-  backupId,
-  backupCreatedAtMs
-}: NonNullable<ProfileStateRollbackResult['repairedSections']>[number]): string {
+function formatRepairedSection(
+  {
+    domain,
+    backupId,
+    backupCreatedAtMs
+  }: NonNullable<ProfileStateRollbackResult['repairedSections']>[number],
+  verb = 'repaired'
+): string {
   if (backupId === null) {
-    return `repaired ${domain}: no readable backup, starts empty`
+    return `${verb} ${domain}: no readable backup, starts empty`
   }
   const savedAt =
     backupCreatedAtMs === undefined ? '' : ` saved ${new Date(backupCreatedAtMs).toLocaleString()}`
-  return `repaired ${domain}: from backup ${backupId}${savedAt}`
+  return `${verb} ${domain}: from backup ${backupId}${savedAt}`
+}
+
+function formatOfflineRecovery(result: ProfileStateOfflineResult): string {
+  if (!('kind' in result)) {
+    return formatRollback(result)
+  }
+  if (result.kind === 'divergence-export') {
+    return [
+      `profileId: ${result.profileId}`,
+      `Diverged rows: ${result.path}`,
+      `quarantine: ${result.quarantineDirectory}`,
+      'The active profile was not changed.'
+    ].join('\n')
+  }
+  return [
+    `profileId: ${result.profileId}`,
+    `revision: ${result.revision}`,
+    ...result.sections.map((section) => formatRepairedSection(section, 'would repair')),
+    'Nothing was changed. Re-run with --yes to apply repair to this profile.'
+  ].join('\n')
 }
 
 function rejectProfileStateRemoteSelection(flags: ReadonlyMap<string, string | boolean>): void {
@@ -87,7 +111,7 @@ async function requireStoppedRuntime(client: RuntimeClient): Promise<void> {
   if (status.result.runtime.reachable || status.result.app.running) {
     throw new RuntimeClientError(
       'runtime_error',
-      'Stop Quirky before profile-state rollback so no process can write the SQLite database.'
+      'Stop Quirky before profile-state rollback or divergence export so no process can write the SQLite database.'
     )
   }
 }
@@ -108,42 +132,55 @@ function parseRevision(flags: Map<string, string | boolean>): number {
 }
 
 export const PROFILE_STATE_HANDLERS: Record<string, CommandHandler> = {
-  'profile state exports': async ({ flags, json }) => {
+  'profile state exports': async ({ client, flags, json }) => {
     rejectProfileStateRemoteSelection(flags)
+    const profileId = parseProfileId(flags)
+    if (flags.has('diverged')) {
+      if (flags.get('diverged') !== true) {
+        throw new RuntimeClientError('invalid_argument', '--diverged does not take a value.')
+      }
+      const result = await runRecovery(client, { kind: 'divergence-export' }, profileId)
+      printResult(localSuccess(result), json, formatOfflineRecovery)
+      return
+    }
     const result = translateRecoveryError(() =>
-      getProfileStateExports(getDefaultUserDataPath(), parseProfileId(flags))
+      getProfileStateExports(getDefaultUserDataPath(), profileId)
     )
     printResult(localSuccess(result), json, formatExports)
   },
   'profile state rollback': async ({ client, flags, json }) => {
     rejectProfileStateRemoteSelection(flags)
-    const selector = parseSelector(flags)
-    const profileId = parseProfileId(flags)
-    const userDataPath = getDefaultUserDataPath()
-    let result: ProfileStateRollbackResult
-    if (canLaunchProfileStateRecovery()) {
-      await requireStoppedRuntime(client)
-      result = await launchProfileStateRecovery({
-        userDataPath,
-        selector,
-        ...(profileId ? { profileId } : {})
-      })
-    } else {
-      const maintenance = acquireProfileStateMaintenance(userDataPath)
-      try {
-        await requireStoppedRuntime(client)
-        result = translateRecoveryError(() =>
-          rollbackProfileState(userDataPath, selector, maintenance, profileId)
-        )
-      } finally {
-        maintenance.release()
-      }
-    }
-    printResult(localSuccess(result), json, formatRollback)
+    const result = await runRecovery(client, parseSelector(flags), parseProfileId(flags))
+    printResult(localSuccess(result), json, formatOfflineRecovery)
   }
 }
 
-function parseSelector(flags: Map<string, string | boolean>): ProfileStateRecoverySelector {
+async function runRecovery(
+  client: RuntimeClient,
+  selector: ProfileStateOfflineSelector,
+  profileId?: string
+): Promise<ProfileStateOfflineResult> {
+  const userDataPath = getDefaultUserDataPath()
+  if (canLaunchProfileStateRecovery()) {
+    await requireStoppedRuntime(client)
+    return launchProfileStateRecovery({
+      userDataPath,
+      selector,
+      ...(profileId ? { profileId } : {})
+    })
+  }
+  const maintenance = acquireProfileStateMaintenance(userDataPath)
+  try {
+    await requireStoppedRuntime(client)
+    return translateRecoveryError(() =>
+      runOfflineProfileStateRecovery(userDataPath, selector, maintenance, profileId)
+    )
+  } finally {
+    maintenance.release()
+  }
+}
+
+function parseSelector(flags: Map<string, string | boolean>): ProfileStateOfflineSelector {
   const selectors = [
     'repair',
     'revision',
@@ -158,12 +195,16 @@ function parseSelector(flags: Map<string, string | boolean>): ProfileStateRecove
       'Select exactly one of --repair, --revision, --backup, --current-json, --current-sqlite, or --latest-json.'
     )
   }
+  const yes = flags.get('yes')
+  if (flags.has('yes') && (!flags.has('repair') || yes !== true)) {
+    throw new RuntimeClientError('invalid_argument', '--yes is only accepted with --repair.')
+  }
   for (const kind of ['repair', 'current-json', 'current-sqlite', 'latest-json'] as const) {
     if (flags.has(kind)) {
       if (flags.get(kind) !== true) {
         throw new RuntimeClientError('invalid_argument', `--${kind} does not take a value.`)
       }
-      return { kind }
+      return { kind: kind === 'repair' && yes !== true ? 'repair-preview' : kind }
     }
   }
   if (!flags.has('backup')) {

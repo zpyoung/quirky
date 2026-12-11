@@ -24,17 +24,6 @@ export type EditorBufferKeepRequest = {
   notice: number
 }
 
-/** One write can close views two purges asked to keep. */
-export function mergeEditorBufferKeepRequests(
-  a: EditorBufferKeepRequest | undefined,
-  b: EditorBufferKeepRequest | undefined
-): EditorBufferKeepRequest | undefined {
-  if (!a || !b) {
-    return a ?? b
-  }
-  return { viewIds: new Set([...a.viewIds, ...b.viewIds]), notice: b.notice }
-}
-
 /** Whether `viewId` closed into a kept record, so its model must stay alive. */
 export function isKeptEditorBufferView(kept: EditorBufferKeptRecords, viewId: string): boolean {
   return Object.values(kept).some((entry) => entry.viewIds.includes(viewId))

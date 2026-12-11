@@ -7,6 +7,10 @@ import { decideExternalUrl, isHttpUrl } from './plugin-external-url-policy'
 import { PluginSecretsStore } from './plugin-secrets-store'
 import { PluginKvStore } from './plugin-storage-store'
 import type { TerminalInputKind } from '../../shared/terminal-input-kind'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { isRepoHidden } from '../../shared/hidden-projects'
+import type { Repo } from '../../shared/repo-types'
+import type { RuntimeRepoSelector } from '../runtime/runtime-repo-selector'
 
 /** Structural subset of QuirkyRuntimeService exposed to plugin facade bindings. */
 export type PluginRuntimeDelegate = {
@@ -31,6 +35,10 @@ export type PluginRuntimeDelegate = {
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>
+  updateRepo?(
+    selector: RuntimeRepoSelector,
+    updates: { hiddenAt: number | null }
+  ): Promise<Pick<Repo, 'hiddenAt'>>
   browserTabCreate?(params: {
     url?: string
     worktree?: string
@@ -136,8 +144,20 @@ export function bindPluginHostServices(input: {
   links?: { pluginKey: string; hooks: PluginLinkHostHooks }
 }): PluginHostRuntimeServices {
   const { delegate, pluginsDataDir, subscribeEvents, links } = input
+  const updateRepo = delegate.updateRepo?.bind(delegate)
   return {
     ...(links ? linkServices(delegate, links.pluginKey, links.hooks) : {}),
+    ...(updateRepo
+      ? {
+          setProjectHidden: async (projectId: string, hidden: boolean) => {
+            const updated = await updateRepo(
+              { selector: `id:${projectId}`, hostId: LOCAL_EXECUTION_HOST_ID },
+              { hiddenAt: hidden ? Date.now() : null }
+            )
+            return { hidden: isRepoHidden(updated) }
+          }
+        }
+      : {}),
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()
       if (!context) {

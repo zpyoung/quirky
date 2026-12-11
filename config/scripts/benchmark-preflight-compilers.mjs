@@ -17,13 +17,27 @@ import {
   withNativeHeapEstimates
 } from './fork-benchmark-baseline/benchmark-baseline.mjs'
 
-const parityOnly = process.argv.slice(2).includes('--parity-only')
-if (process.argv.slice(2).some((argument) => argument !== '--parity-only')) {
-  throw new Error('Use --parity-only or no arguments')
+const [mode, ...extraArgs] = process.argv.slice(2)
+if (extraArgs.length > 0 || (mode && mode !== '--parity-only' && mode !== '--timing-smoke')) {
+  throw new Error('Use --parity-only, --timing-smoke, or no arguments')
+}
+const parityOnly = mode === '--parity-only'
+const timingSmoke = mode === '--timing-smoke'
+const selectedProjects = timingSmoke
+  ? TYPECHECK_PROJECTS.filter(
+      ({ config }) => config === 'src/packages/process-host/tsconfig.test.json'
+    )
+  : TYPECHECK_PROJECTS
+if (selectedProjects.length === 0) {
+  throw new Error('The process-host compiler smoke project is no longer registered')
 }
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const output = path.join(root, '.build/preflight-benchmark')
-const reportName = parityOnly ? 'compiler-parity' : 'compilers'
+const reportName = timingSmoke
+  ? 'compiler-timing-smoke'
+  : parityOnly
+    ? 'compiler-parity'
+    : 'compilers'
 mkdirSync(output, { recursive: true })
 const bun = process.env.QUIRKY_BENCHMARK_BUN ?? 'bun'
 const env = {
@@ -41,9 +55,11 @@ const report = {
     memoryBytes: totalmem(),
     cores: availableParallelism()
   },
-  method: parityOnly
-    ? 'Diagnostic probes and normalized file-list parity for every registered project; no timing comparison.'
-    : 'Four counterbalanced pairs per comparison. Cold removes build state, not filesystem caches. Warm immediately follows its cold run. Same commit and project registry for every arm.',
+  method: timingSmoke
+    ? 'One cold sample per compiler for process-host only; not a performance conclusion.'
+    : parityOnly
+      ? 'Diagnostic probes and normalized file-list parity for every registered project; no timing comparison.'
+      : 'Four counterbalanced pairs per comparison. Cold removes build state, not filesystem caches. Warm immediately follows its cold run. Same commit and project registry for every arm.',
   measurements: [],
   comparisons: {},
   parity: []
@@ -68,7 +84,7 @@ report.host.bun = version.stdout.trim()
 report.host.typescript = JSON.parse(
   readFileSync(path.join(root, 'node_modules/typescript/package.json'))
 ).version
-const nativeBatches = planTypecheckBatches(withNativeHeapEstimates(TYPECHECK_PROJECTS), {
+const nativeBatches = planTypecheckBatches(withNativeHeapEstimates(selectedProjects), {
   budgetGib: Math.min(12, admissibleHeapGib(totalmem())),
   parallelism: Math.min(4, availableParallelism())
 })
@@ -105,8 +121,8 @@ async function suite(arm, state, pair, comparison) {
     arm === 'native'
       ? nativeBatches
       : arm === 'bun-pair'
-        ? [TYPECHECK_PROJECTS.slice(0, 2), TYPECHECK_PROJECTS.slice(2)]
-        : TYPECHECK_PROJECTS.map((project) => [project])
+        ? [selectedProjects.slice(0, 2), selectedProjects.slice(2)]
+        : selectedProjects.map((project) => [project])
   const start = performance.now()
   const projects = []
   for (const batch of batches) {
@@ -152,11 +168,16 @@ async function suite(arm, state, pair, comparison) {
   }
 }
 function clearBuildState() {
-  for (const { config } of TYPECHECK_PROJECTS) {
+  for (const { config } of selectedProjects) {
     rmSync(path.join(root, config.replace(/\.json$/, '.tsbuildinfo')), { force: true })
   }
 }
-if (!parityOnly) {
+if (timingSmoke) {
+  clearBuildState()
+  await suite('native', 'cold', 0, 'process-host-smoke')
+  clearBuildState()
+  await suite('bun', 'full', 0, 'process-host-smoke')
+} else if (!parityOnly) {
   for (const [comparison, first, second] of [
     ['native-vs-bun', 'native', 'bun'],
     ['bun-serial-vs-pair', 'bun', 'bun-pair']
@@ -191,7 +212,7 @@ const probeRoots = new Map([
   ['config/tsconfig.tc.cli.json', 'src/cli'],
   ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
 ])
-for (const { config } of TYPECHECK_PROJECTS) {
+for (const { config } of selectedProjects) {
   const probeRoot = probeRoots.get(config)
   if (!probeRoot) {
     throw new Error(`Register an included probe directory for ${config}`)

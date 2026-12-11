@@ -1,3 +1,4 @@
+import type { GitDiffLegacyEncoding } from './git-diff-legacy-encoding'
 import type { GitBranchChangeStatus } from './git-status-types'
 import type { LargeDiffRenderLimit } from './large-diff-render-limit'
 
@@ -51,6 +52,8 @@ export type GitDiffTextResult = {
   modifiedContent: string
   originalIsBinary: false
   modifiedIsBinary: false
+  /** Non-UTF-8 decoding is preview-only; never write this text back as UTF-8. */
+  legacyEncoding?: Exclude<GitDiffLegacyEncoding, 'off'>
   largeDiffRenderLimit?: LargeDiffRenderLimit
 }
 

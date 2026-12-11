@@ -46,7 +46,7 @@ function subscribe<Handler>(
 }
 
 export function createPageDictationCapture(
-  verbs: NativeVerbs,
+  verbs: Pick<NativeVerbs, 'startAudio' | 'readAudio' | 'stopAudio'>,
   drainIntervalMs: number = DICTATION_CAPTURE_DRAIN_INTERVAL_MS
 ): DictationCapture {
   const chunkHandlers: Handlers<(chunk: DictationCaptureChunk) => void> = new Set()

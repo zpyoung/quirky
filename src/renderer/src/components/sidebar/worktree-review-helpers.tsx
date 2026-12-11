@@ -3,7 +3,7 @@ import { GitMerge } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getReviewStateIcon } from '@/components/github/review-state-presentation'
 import { PullRequestIcon } from './WorktreeCardHelpers'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
 
 export function getReviewLabel(review: WorktreeCardPrDisplay): 'MR' | 'PR' {
   return review.provider === 'gitlab' ? 'MR' : 'PR'
@@ -23,13 +23,16 @@ export function getProviderName(review: WorktreeCardPrDisplay): string {
 // since emerald would assert an open review we have not confirmed.
 export function getReviewChecksTone(status: WorktreeCardPrDisplay['status']): string | null {
   if (status === 'failure') {
-    return 'text-rose-500/85'
+    return 'text-destructive/85'
   }
   if (status === 'pending') {
-    return 'text-amber-500/85'
+    return 'text-status-warning-foreground/85'
+  }
+  if (status === 'cancelled') {
+    return 'text-muted-foreground'
   }
   if (status === 'success') {
-    return 'text-emerald-500/80'
+    return 'text-status-success-foreground/80'
   }
   return null
 }
@@ -38,15 +41,15 @@ function getCheckTone(review: WorktreeCardPrDisplay): string | null {
   if ((review.state && review.state !== 'open') || (!review.state && review.status === 'success')) {
     return null
   }
-  return getReviewChecksTone(review.status)
+  return getReviewChecksTone(getCardReviewChecksStatus(review))
 }
 
 function getStateTone(state: WorktreeCardPrDisplay['state']): string {
   if (state === 'merged') {
-    return 'text-purple-600/70 dark:text-purple-400/70'
+    return 'text-status-completed/70'
   }
   if (state === 'open') {
-    return 'text-emerald-500/80'
+    return 'text-status-success-foreground/80'
   }
   if (state === 'closed') {
     return 'text-muted-foreground/60'

@@ -12,6 +12,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { ServeSimKeyboardFrame } from '../../../../shared/emulator-keyboard-frame'
+import type { ScrcpyKeyboardInput } from '../../../../shared/emulator-scrcpy-keyboard'
+import { androidKeyboardInput } from './android-keyboard-input'
 import { KEYBOARD_FRAME_DELAY_MS } from './use-emulator-control-stream'
 import { pasteTextIntoEmulator, type EmulatorKeyboardPasteResult } from './emulator-keyboard-paste'
 import {
@@ -25,6 +27,7 @@ import { useEmulatorKeyboardProxy } from './use-emulator-keyboard-proxy'
 type UseEmulatorScreenKeyboardArgs = {
   cancelKeyboardFrames: () => void
   canInteract: boolean
+  sendAndroidKeyboard?: (input: ScrcpyKeyboardInput | null) => Promise<boolean>
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   worktreeId: string
 }
@@ -32,6 +35,7 @@ type UseEmulatorScreenKeyboardArgs = {
 export function useEmulatorScreenKeyboard({
   cancelKeyboardFrames,
   canInteract,
+  sendAndroidKeyboard,
   sendKeyboardFrames,
   worktreeId
 }: UseEmulatorScreenKeyboardArgs) {
@@ -56,12 +60,21 @@ export function useEmulatorScreenKeyboard({
     }),
     [sendKeyboardFrames, worktreeId]
   )
+  const onCommitText = useCallback(
+    (text: string) => {
+      if (sendAndroidKeyboard) {
+        void sendAndroidKeyboard({ kind: 'text', text })
+      } else {
+        heldInput.commitText(text, simulatorSinks)
+      }
+    },
+    [heldInput, sendAndroidKeyboard, simulatorSinks]
+  )
   const { physicalDeadKeyRef, keyboardProxyRef, ...keyboardProxyHandlers } =
     useEmulatorKeyboardProxy({
       canInteract,
       captureActiveRef,
-      heldInput,
-      simulatorSinks
+      onCommitText
     })
 
   const syncKeyboardLayout = useCallback((): void => {
@@ -94,28 +107,33 @@ export function useEmulatorScreenKeyboard({
     (active: boolean): void => {
       if (!active) {
         cancelActivePaste()
+        if (captureActiveRef.current) {
+          void sendAndroidKeyboard?.(null)
+        }
         // Keys buffered for this capture must not be delivered into a later one.
         layoutSyncIdRef.current += 1
         heldInput.clear()
         physicalDeadKeyRef.current = false
-      } else if (!captureActiveRef.current) {
+      } else if (!captureActiveRef.current && !sendAndroidKeyboard) {
         syncKeyboardLayout()
       }
       captureActiveRef.current = active
       setKeyboardCaptureActive(active)
     },
-    [cancelActivePaste, heldInput, physicalDeadKeyRef, syncKeyboardLayout]
+    [cancelActivePaste, heldInput, physicalDeadKeyRef, sendAndroidKeyboard, syncKeyboardLayout]
   )
 
   // A Mac input source switch while typing into the simulator moves its layout too.
   useEffect(
     () =>
-      window.api.app.onKeyboardLayoutChanged((event) => {
-        if (event.phase === 'invalidated' && captureActiveRef.current) {
-          syncKeyboardLayout()
-        }
-      }),
-    [syncKeyboardLayout]
+      sendAndroidKeyboard
+        ? undefined
+        : window.api.app.onKeyboardLayoutChanged((event) => {
+            if (event.phase === 'invalidated' && captureActiveRef.current) {
+              syncKeyboardLayout()
+            }
+          }),
+    [sendAndroidKeyboard, syncKeyboardLayout]
   )
 
   useEffect(() => {
@@ -152,11 +170,12 @@ export function useEmulatorScreenKeyboard({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      const simulatorOption = physicalKeysRef.current || heldInput.holding
+      const simulatorOption = !sendAndroidKeyboard && (physicalKeysRef.current || heldInput.holding)
       // A key the host input method is composing with is the IME's; its text arrives on commit.
       const imeKey = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
       // Only a simulator known to follow the Mac layout composes dead keys from physical keys.
       const simulatorDeadKey =
+        !sendAndroidKeyboard &&
         physicalKeysRef.current &&
         !heldInput.syncingLayout &&
         (event.key === 'Dead' || (imeKey && physicalDeadKeyRef.current))
@@ -204,17 +223,33 @@ export function useEmulatorScreenKeyboard({
         key: event.key,
         shift: event.shiftKey
       }
-      // A key the simulator can't press is left to the proxy, which commits its text.
-      if (heldInput.pressKey(press, simulatorSinks) === 'unsupported') {
-        return
-      }
-      if (event.key === 'Dead' || !imeKey) {
-        physicalDeadKeyRef.current = event.key === 'Dead'
+      if (sendAndroidKeyboard) {
+        const input = androidKeyboardInput(press)
+        if (!input) {
+          return
+        }
+        void sendAndroidKeyboard(input)
+      } else {
+        // A key the simulator can't press is left to the proxy, which commits its text.
+        if (heldInput.pressKey(press, simulatorSinks) === 'unsupported') {
+          return
+        }
+        if (event.key === 'Dead' || !imeKey) {
+          physicalDeadKeyRef.current = event.key === 'Dead'
+        }
       }
       event.preventDefault()
       event.stopPropagation()
     },
-    [canInteract, heldInput, keyboardProxyRef, physicalDeadKeyRef, setCaptureActive, simulatorSinks]
+    [
+      canInteract,
+      heldInput,
+      keyboardProxyRef,
+      physicalDeadKeyRef,
+      sendAndroidKeyboard,
+      setCaptureActive,
+      simulatorSinks
+    ]
   )
 
   const handlePaste = useCallback(
@@ -233,13 +268,15 @@ export function useEmulatorScreenKeyboard({
       const pasteRequestId = pasteRequestIdRef.current
       void pasteTextIntoEmulator({
         send: (value) =>
-          callRuntimeRpc({ kind: 'local' }, 'emulator.type', {
-            paste: true,
-            text: value,
-            worktree: worktreeId
-          })
-            .then(() => true)
-            .catch(() => false),
+          sendAndroidKeyboard
+            ? sendAndroidKeyboard({ kind: 'text', text: value, paste: true })
+            : callRuntimeRpc({ kind: 'local' }, 'emulator.type', {
+                paste: true,
+                text: value,
+                worktree: worktreeId
+              })
+                .then(() => true)
+                .catch(() => false),
         text
       }).then((result) => {
         if (pasteRequestIdRef.current === pasteRequestId) {
@@ -247,7 +284,7 @@ export function useEmulatorScreenKeyboard({
         }
       })
     },
-    [canInteract, cancelActivePaste, worktreeId]
+    [canInteract, cancelActivePaste, sendAndroidKeyboard, worktreeId]
   )
 
   return {

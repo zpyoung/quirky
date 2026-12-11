@@ -26,14 +26,12 @@ import type { GitHubRepoSelectorArgs } from './github-work-item-api'
 
 export type GithubPullRequestApi = {
   viewer: () => Promise<GitHubViewer | null>
-  repoSlug: (args: {
-    repoPath: string
-    repoId?: string
-  }) => Promise<{ owner: string; repo: string; host?: string } | null>
-  repoUpstream: (args: {
-    repoPath: string
-    repoId?: string
-  }) => Promise<{ owner: string; repo: string; host?: string } | null>
+  repoSlug: (
+    args: GitHubRepoSelectorArgs
+  ) => Promise<{ owner: string; repo: string; host?: string } | null>
+  repoUpstream: (
+    args: GitHubRepoSelectorArgs
+  ) => Promise<{ owner: string; repo: string; host?: string } | null>
   prForBranch: (args: {
     repoPath: string
     repoId?: string

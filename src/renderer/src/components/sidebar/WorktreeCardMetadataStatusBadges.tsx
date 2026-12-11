@@ -38,7 +38,7 @@ export function IssueStateBadge({ state }: { state: IssueInfo['state'] }): React
           'auto.components.sidebar.WorktreeCardMetadataStatusBadges.e888362def',
           'State: Closed'
         )}
-        className="border-purple-500/25 bg-purple-500/5 text-purple-600 dark:text-purple-300"
+        className="border-status-completed-border bg-status-completed-background text-status-completed"
       >
         <CircleCheck />
       </MetadataStatusBadge>
@@ -51,7 +51,7 @@ export function IssueStateBadge({ state }: { state: IssueInfo['state'] }): React
         'auto.components.sidebar.WorktreeCardMetadataStatusBadges.fe188062a1',
         'State: Open'
       )}
-      className="border-emerald-500/25 bg-emerald-500/5 text-emerald-600 dark:text-emerald-300"
+      className="border-status-success-border bg-status-success-background text-status-success-foreground"
     >
       <CircleDot />
     </MetadataStatusBadge>
@@ -77,11 +77,11 @@ export function LinearStateBadge({
     : /progress|doing|started|active/.test(normalized)
   const Icon = done ? CircleCheck : cancelled ? CircleX : active ? Clock : CircleDot
   const tone = done
-    ? 'border-purple-500/25 bg-purple-500/5 text-purple-600 dark:text-purple-300'
+    ? 'border-status-completed-border bg-status-completed-background text-status-completed'
     : cancelled
-      ? 'border-rose-500/25 bg-rose-500/5 text-rose-600 dark:text-rose-300'
+      ? 'border-destructive/25 bg-destructive/5 text-destructive'
       : active
-        ? 'border-amber-500/25 bg-amber-500/5 text-amber-600 dark:text-amber-300'
+        ? 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
         : 'border-border bg-muted/30 text-muted-foreground'
 
   return (
@@ -116,7 +116,7 @@ export function ReviewStateBadge({
           'auto.components.sidebar.WorktreeCardMetadataStatusBadges.f394b3e86e',
           'State: Merged'
         )}
-        className="border-purple-500/25 bg-purple-500/5 text-purple-600 dark:text-purple-300"
+        className="border-status-completed-border bg-status-completed-background text-status-completed"
       >
         <GitMerge />
       </MetadataStatusBadge>
@@ -130,7 +130,7 @@ export function ReviewStateBadge({
           'auto.components.sidebar.WorktreeCardMetadataStatusBadges.e888362def',
           'State: Closed'
         )}
-        className="border-rose-500/25 bg-rose-500/5 text-rose-600 dark:text-rose-300"
+        className="border-destructive/25 bg-destructive/5 text-destructive"
       >
         <CircleX />
       </MetadataStatusBadge>
@@ -158,7 +158,7 @@ export function ReviewStateBadge({
         'auto.components.sidebar.WorktreeCardMetadataStatusBadges.fe188062a1',
         'State: Open'
       )}
-      className="border-emerald-500/25 bg-emerald-500/5 text-emerald-600 dark:text-emerald-300"
+      className="border-status-success-border bg-status-success-background text-status-success-foreground"
     >
       {label === 'MR' ? <GitMerge /> : <PullRequestIcon />}
     </MetadataStatusBadge>
@@ -180,7 +180,7 @@ export function ReviewChecksBadge({
     return (
       <MetadataStatusBadge
         label={label}
-        className="border-emerald-500/25 bg-emerald-500/5 text-emerald-600 dark:text-emerald-300"
+        className="border-status-success-border bg-status-success-background text-status-success-foreground"
       >
         <CircleCheck />
       </MetadataStatusBadge>
@@ -191,8 +191,16 @@ export function ReviewChecksBadge({
     return (
       <MetadataStatusBadge
         label={label}
-        className="border-rose-500/25 bg-rose-500/5 text-rose-600 dark:text-rose-300"
+        className="border-destructive/25 bg-destructive/5 text-destructive"
       >
+        <CircleX />
+      </MetadataStatusBadge>
+    )
+  }
+
+  if (status === 'cancelled') {
+    return (
+      <MetadataStatusBadge label={label} className="border-border bg-muted text-muted-foreground">
         <CircleX />
       </MetadataStatusBadge>
     )
@@ -201,7 +209,7 @@ export function ReviewChecksBadge({
   return (
     <MetadataStatusBadge
       label={label}
-      className="border-amber-500/25 bg-amber-500/5 text-amber-600 dark:text-amber-300"
+      className="border-status-warning-border bg-status-warning-background text-status-warning-foreground"
     >
       <Clock />
     </MetadataStatusBadge>

@@ -72,7 +72,12 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
       'editor.gitBlame.inlineDescription',
       'Show who last changed the cursor line next to the code.'
     ),
-    keywords: ['git', 'blame', 'author', 'commit']
+    keywords: [
+      translate('auto.components.settings.general.editor.search.7f73010a2b', 'git'),
+      translate('auto.components.settings.general.editor.search.97afa04b81', 'blame'),
+      translate('auto.components.settings.general.editor.search.3e629de883', 'author'),
+      translate('auto.components.settings.general.editor.search.eb3896c28b', 'commit')
+    ]
   },
   {
     title: translate(

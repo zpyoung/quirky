@@ -23,6 +23,11 @@ import { MARKDOWN_TONES, scaledMarkdownText, styles } from './mobile-markdown-st
 import { MarkdownText } from './mobile-markdown-text'
 import { codeFenceClosed, plainText } from './mobile-markdown-tree'
 import { MermaidDiagram } from './pr-sidebar/MermaidDiagram'
+import { GitHubAttachmentImage } from './GitHubAttachmentImage'
+import {
+  resolveGitHubAttachmentImageSource,
+  type GitHubAttachmentImageUrls
+} from '../../../src/shared/github/attachment-images'
 
 /** Prose base size — passed to MermaidDiagram fallback mono text. */
 const MERMAID_BASE = 13
@@ -38,6 +43,7 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   rowLongPress?: () => void
   directives: readonly NativeChatVisualDirective[]
   renderImage?: (href: string, alt: string) => ReactNode
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
 }
@@ -170,6 +176,37 @@ function renderBlock(
             {ctx.renderVisual(directive, visual)}
           </Fragment>
         ) : null
+      }
+      if (ctx.attachmentImageUrls) {
+        let chunks: ReactNode[] | undefined
+        let start = 0
+        const flushText = (end: number): void => {
+          if (end > start) {
+            chunks?.push(
+              <MarkdownText key={start} selectable={text.selectable} style={text.style}>
+                {renderInline(node.children.slice(start, end), ctx)}
+              </MarkdownText>
+            )
+          }
+        }
+        for (const [index, child] of node.children.entries()) {
+          if (child.type !== 'image') {
+            continue
+          }
+          const uri = resolveGitHubAttachmentImageSource(child.url, ctx.attachmentImageUrls)
+          if (uri !== child.url) {
+            chunks ??= []
+            flushText(index)
+            chunks.push(
+              <GitHubAttachmentImage key={index} href={child.url} uri={uri} alt={child.alt ?? ''} />
+            )
+            start = index + 1
+          }
+        }
+        if (chunks) {
+          flushText(node.children.length)
+          return <View key={key}>{chunks}</View>
+        }
       }
       if (node.children.length === 1 && only?.type === 'image' && ctx.renderImage) {
         return <Fragment key={key}>{ctx.renderImage(only.url, only.alt ?? '')}</Fragment>

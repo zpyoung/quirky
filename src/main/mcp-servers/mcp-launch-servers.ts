@@ -1,8 +1,16 @@
+import { createHash } from 'node:crypto'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import { prependQuirkyCliDirToChildPath } from '../cli/quirky-cli-child-path'
-import { agentOwnMcpServerNames, isMcpConfigAgent } from './agent-mcp-config-read'
+import {
+  agentOwnMcpServerNames,
+  claudeHasManagedMcpConfig,
+  isMcpConfigAgent,
+  readMcpTerminalConfigNames
+} from './agent-mcp-config-read'
 import { mcpServersForLaunch, type McpLaunchServer } from './mcp-host-list'
+import { readMcpHostListFile, type McpHostListFile } from './mcp-host-list-file'
+import type { McpTerminalDelivery } from './mcp-terminal-delivery-record'
 
 export type DeliveredMcpServer =
   | { name: string; url: string }
@@ -12,14 +20,44 @@ type Launch = {
   agent: string
   worktreeId: string | null
   env?: NodeJS.ProcessEnv
+  cwd?: string
   stdioOnly?: boolean
+}
+
+type TerminalObservation = {
+  agent: McpTerminalDelivery['agent']
+  configPath: string
+  report: (fingerprint: string) => void
+  snapshot?: McpHostListFile
+}
+
+export async function currentMcpTerminalFingerprint(
+  delivery: McpTerminalDelivery,
+  snapshot: McpHostListFile
+): Promise<string | null> {
+  if (delivery.agent === 'claude' && (await claudeHasManagedMcpConfig())) {
+    return null
+  }
+  let fingerprint: string | null = null
+  await readDeliveredMcpServers(
+    { agent: delivery.agent, worktreeId: delivery.workspaceId },
+    {
+      agent: delivery.agent,
+      configPath: delivery.configPath,
+      report: (value) => {
+        fingerprint = value
+      },
+      snapshot
+    }
+  )
+  return fingerprint
 }
 
 function needsBridge(server: McpLaunchServer, launch: Launch): boolean {
   return server.hasSecrets || (launch.stdioOnly === true && 'url' in server)
 }
 
-function quirkyCli(): { launcher: string; userDataPath: string } | null {
+export function quirkyMcpBridgeLauncher(): { launcher: string; userDataPath: string } | null {
   if (!hasAppEnvironment()) {
     return null
   }
@@ -33,23 +71,40 @@ function quirkyCli(): { launcher: string; userDataPath: string } | null {
 }
 
 /** Delivery never opens secret values. The stdio bridge rechecks scope and decrypts on this host. */
-export async function readDeliveredMcpServers(launch: Launch): Promise<DeliveredMcpServer[]> {
+export async function readDeliveredMcpServers(
+  launch: Launch,
+  terminal?: TerminalObservation
+): Promise<DeliveredMcpServer[]> {
   if (!hasAppEnvironment()) {
     return []
   }
   const { agent, worktreeId, env } = launch
   const workspaceKey = worktreeId ? mcpServerWorkspaceKeyOf(worktreeId) : null
-  const listed = await mcpServersForLaunch(agent, workspaceKey)
+  const listed = mcpServersForLaunch(
+    agent,
+    workspaceKey,
+    terminal?.snapshot ?? (await readMcpHostListFile()),
+    !!terminal
+  )
   if (listed.length === 0) {
+    terminal?.report(createHash('sha256').digest('hex'))
     return []
   }
-  const own = isMcpConfigAgent(agent) ? await agentOwnMcpServerNames(agent, env, env?.HOME) : null
-  const cli = listed.some((server) => needsBridge(server, launch)) ? quirkyCli() : null
+  const own = terminal
+    ? await readMcpTerminalConfigNames(terminal.agent, terminal.configPath)
+    : isMcpConfigAgent(agent)
+      ? await agentOwnMcpServerNames(agent, env, env?.HOME, launch.cwd)
+      : null
+  const cli = listed.some((server) => needsBridge(server, launch))
+    ? quirkyMcpBridgeLauncher()
+    : null
   const servers: DeliveredMcpServer[] = []
+  const hash = terminal ? createHash('sha256') : null
   for (const server of listed) {
     if (own?.has(server.name)) {
       continue
     }
+    const prior = servers.length
     if (!needsBridge(server, launch)) {
       servers.push(
         'url' in server
@@ -72,6 +127,15 @@ export async function readDeliveredMcpServers(launch: Launch): Promise<Delivered
         env: { QUIRKY_USER_DATA_PATH: cli.userDataPath }
       })
     }
+    if (hash && servers.length > prior) {
+      const last = servers[prior]
+      if (terminal?.agent !== 'codex' || codexOverrides(last)) {
+        hash.update(JSON.stringify([server.id, server.version]))
+      }
+    }
+  }
+  if (hash) {
+    terminal?.report(hash.digest('hex'))
   }
   return servers
 }

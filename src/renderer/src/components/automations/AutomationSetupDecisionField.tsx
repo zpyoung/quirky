@@ -80,7 +80,7 @@ export function AutomationSetupDecisionField({
                 className={cn(
                   'flex size-4 items-center justify-center rounded-[3px] border shadow-sm transition',
                   checked
-                    ? 'border-emerald-500/60 bg-emerald-500 text-white'
+                    ? 'border-primary/60 bg-primary text-primary-foreground'
                     : 'border-foreground/20 bg-background dark:border-white/20 dark:bg-muted/10'
                 )}
               >

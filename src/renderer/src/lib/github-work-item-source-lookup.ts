@@ -1,10 +1,11 @@
 import type { GitHubWorkItem, GitHubWorkItemDetails } from '../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../shared/task-source-context'
 import type { GitHubOwnerRepo } from '../../../shared/github/pull-request-types'
+import type { ExecutionHostId } from '../../../shared/execution-host'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { forgeCredentialTarget } from '@/runtime/forge-credential-target'
 import {
   getGitHubRuntimeRepoId,
-  getGitHubSourceRuntimeHost,
   getGitHubSourceRuntimeTarget
 } from './github-source-runtime-context'
 
@@ -27,9 +28,11 @@ type GitHubWorkItemDetailsLookupArgs = {
   repoPath: string
   repoId: string
   sourceContext?: TaskSourceContext | null
+  repoOwnerExecutionHostId?: ExecutionHostId
   number: number
   type: 'issue' | 'pr'
   ownerRepo?: GitHubOwnerRepo | null
+  userRefresh?: boolean
 }
 
 function runtimeRepoId(args: Pick<GitHubWorkItemLookupArgs, 'repoId' | 'sourceContext'>): string {
@@ -55,6 +58,12 @@ export async function lookupGitHubWorkItemForSource(
       : await window.api.gh.workItem({
           repoPath: args.repoPath,
           repoId: args.repoId,
+          ...(args.sourceContext?.provider === 'github'
+            ? {
+                sourceContext: args.sourceContext,
+                repoOwnerExecutionHostId: args.sourceContext.hostId
+              }
+            : {}),
           number: args.number,
           type: args.type
         })
@@ -84,6 +93,9 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           repoPath: args.repoPath,
           repoId: args.repoId,
           sourceContext: args.sourceContext,
+          ...(args.sourceContext?.provider === 'github'
+            ? { repoOwnerExecutionHostId: args.sourceContext.hostId }
+            : {}),
           owner: args.owner,
           repo: args.repo,
           ...(args.host ? { host: args.host } : {}),
@@ -93,29 +105,36 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
   return item ? ({ ...item, repoId: args.repoId } as GitHubWorkItem) : null
 }
 
-export function lookupGitHubWorkItemDetailsForSource(
+export async function lookupGitHubWorkItemDetailsForSource(
   args: GitHubWorkItemDetailsLookupArgs
 ): Promise<GitHubWorkItemDetails | null> {
-  const sourceContext = args.sourceContext
-  const runtimeHost = getGitHubSourceRuntimeHost(sourceContext)
-  if (runtimeHost) {
+  const sourceContext = args.sourceContext?.provider === 'github' ? args.sourceContext : undefined
+  const target = forgeCredentialTarget({
+    sourceContext,
+    repoOwnerExecutionHostId: args.repoOwnerExecutionHostId
+  })
+  if (target.kind === 'environment') {
     return callRuntimeRpc<GitHubWorkItemDetails | null>(
-      { kind: 'environment', environmentId: runtimeHost.environmentId },
+      target,
       'github.workItemDetails',
       {
         repo: getGitHubRuntimeRepoId(sourceContext, args.repoId),
         number: args.number,
-        type: args.type
+        type: args.type,
+        ...(args.userRefresh ? { userRefresh: true } : {})
       },
       { timeoutMs: 30_000 }
     )
   }
+  const owner = args.repoOwnerExecutionHostId ?? sourceContext?.hostId
   return window.api.gh.workItemDetails({
     repoPath: args.repoPath,
     repoId: args.repoId,
-    sourceContext,
+    sourceContext: args.sourceContext,
+    ...(owner ? { repoOwnerExecutionHostId: owner } : {}),
     number: args.number,
     type: args.type,
-    ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {})
+    ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {}),
+    ...(args.userRefresh ? { userRefresh: true } : {})
   })
 }

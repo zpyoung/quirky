@@ -61,12 +61,12 @@ export function handleMarkdownPreviewSystemLinkClick({
     showLocalPathOpenBlockedToast()
     return true
   }
-  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
-  if (
-    classified?.kind === 'markdown' ||
-    (classified?.kind === 'file' && classified.line !== undefined)
-  ) {
+  if (classified?.kind !== 'markdown' && classified?.kind !== 'file') {
+    return true
+  }
+  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
+  if (classified.kind === 'markdown' || classified.line !== undefined) {
     const cleanUri = absolutePathToFileUri(classified.absolutePath)
     void window.api.shell.pathExists(classified.absolutePath).then((exists) => {
       if (!exists) {

@@ -25,6 +25,21 @@ export function createPdfFindFixture({
   if (paddingBytes > 0) {
     objects.push(`<< /Length ${paddingBytes} >>\nstream\n${'x'.repeat(paddingBytes)}\nendstream`)
   }
+  return writePdfFixture(objects)
+}
+
+export function createPdfFormFixture(): Buffer {
+  return writePdfFixture([
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm 5 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << /Font << /Helv 4 0 R >> >> /Annots [6 0 R] >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Fields [6 0 R] /DR << /Font << /Helv 4 0 R >> >> /DA (/Helv 12 Tf 0 g) >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (Customer) /TU (Customer) /V (Original) /Rect [25 200 250 230] /P 3 0 R /F 4 /DA (/Helv 12 Tf 0 g) >>'
+  ])
+}
+
+function writePdfFixture(objects: readonly string[]): Buffer {
   let pdf = '%PDF-1.4\n'
   const offsets = [0]
   for (const [index, object] of objects.entries()) {

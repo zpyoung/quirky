@@ -23,6 +23,15 @@ describe('review refresh intervals', () => {
     expect(reviewRefreshIntervalMs(input)).toBe(expected)
   })
 
+  it('slows short adaptive intervals without waking stopped reviews or speeding up longer ones', () => {
+    expect(reviewRefreshIntervalMs({ state: 'open', selected: true, floorMinutes: 5 })).toBe(
+      300_000
+    )
+    expect(reviewRefreshIntervalMs({ state: 'closed', floorMinutes: 5 })).toBe(900_000)
+    expect(
+      reviewRefreshIntervalMs({ state: 'merged', checksStatus: 'success', floorMinutes: 15 })
+    ).toBeNull()
+  })
   it('keeps exposure cooldown separate from periodic refresh cadence', () => {
     expect(REVIEW_REFRESH_COOLDOWN_MS).toBe(10_000)
   })

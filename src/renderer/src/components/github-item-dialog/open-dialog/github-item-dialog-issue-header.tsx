@@ -58,7 +58,9 @@ export function GitHubItemDialogIssueHeader({
 }): React.JSX.Element {
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const issueStateBadgeTone =
-    localState === 'closed' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
+    localState === 'closed'
+      ? 'bg-destructive/10 text-destructive'
+      : 'bg-status-success-background text-status-success-foreground'
 
   return (
     <>
@@ -102,7 +104,7 @@ export function GitHubItemDialogIssueHeader({
                   )}
                 >
                   {linkCopied ? (
-                    <Check className="size-4 text-emerald-500" />
+                    <Check className="size-4 text-status-success-foreground" />
                   ) : (
                     <Copy className="size-4" />
                   )}

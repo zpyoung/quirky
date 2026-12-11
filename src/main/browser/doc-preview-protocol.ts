@@ -8,6 +8,7 @@ import { installBrowserSessionPartitionPolicies } from './browser-session-partit
 import { readDocPreviewFile } from './doc-preview-file-reader'
 import { publishDocPreviewFailure } from './doc-preview-failure-notice'
 import { getDocPreviewGrant } from './doc-preview-grant-registry'
+import { createMediaRangeResponse } from '../media/media-range-response'
 
 /** Must run before `app.whenReady()`; Electron freezes the privileged scheme table at ready. */
 export function registerDocPreviewSchemePrivileges(
@@ -89,13 +90,21 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     return notFound('Not found')
   }
   const relativePath = target.relativePath || grant.entryRelativePath
-  const outcome = await readDocPreviewFile(grant, relativePath)
+  const outcome = await readDocPreviewFile(grant, relativePath, request)
   if (!outcome.ok) {
-    publishDocPreviewFailure({ grantId: target.grantId, relativePath, reason: outcome.reason })
+    if (!request.signal.aborted) {
+      publishDocPreviewFailure({ grantId: target.grantId, relativePath, reason: outcome.reason })
+    }
     return new Response(outcome.message, {
       status: outcome.status,
       headers: { 'Content-Type': 'text/plain; charset=utf-8' }
     })
+  }
+  if ('media' in outcome) {
+    const response = await createMediaRangeResponse(request, outcome.contentType, outcome.media)
+    response.headers.set('Content-Security-Policy', DOC_PREVIEW_CONTENT_SECURITY_POLICY)
+    response.headers.set('X-Content-Type-Options', 'nosniff')
+    return response
   }
   const bytes = outcome.bytes
   const body =

@@ -41,6 +41,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
     options?: { force?: boolean }
   ): Set<string>
   abstract notifyMobileSessionTabsChanged(worktreeId: string): void
+  protected abstract assertRuntimeCheckoutIdle(workspaceId: string): Promise<void>
   abstract resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
@@ -154,6 +155,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
 
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    assertCheckoutIdle: (workspaceId) => this.assertRuntimeCheckoutIdle(workspaceId),
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
     // Why: resolved worktrees are cached for a second, so link/unlink would lag

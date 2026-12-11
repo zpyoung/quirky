@@ -89,15 +89,23 @@ export default function PullRequestPage({
       ?.issueSourcePreference
   })
   const canUseDetailsRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
-  const { details, loading, error, detailsLoaded, detailsCacheKey, appendOptimisticComment } =
-    usePullRequestDetails({
-      workItem,
-      repoPath,
-      effectiveRepoId,
-      sourceContext,
-      issueSourcePreference,
-      canUseDetailsRepoContext
-    })
+  const {
+    details,
+    loading,
+    refreshing,
+    error,
+    detailsLoaded,
+    detailsCacheKey,
+    appendOptimisticComment,
+    refreshDetails
+  } = usePullRequestDetails({
+    workItem,
+    repoPath,
+    effectiveRepoId,
+    sourceContext,
+    issueSourcePreference,
+    canUseDetailsRepoContext
+  })
 
   // Why: reset lifted edit state on item switch or when the same item gets an optimistic cache patch from the table.
   useEffect(() => {
@@ -399,6 +407,8 @@ export default function PullRequestPage({
             details={details}
             detailsCacheKey={detailsCacheKey}
             pendingViewedPaths={pendingViewedPaths}
+            refreshingDetails={refreshing}
+            refreshDetails={refreshDetails}
             invalidateCurrentDetailsCache={invalidateCurrentDetailsCache}
             appendOptimisticComment={appendOptimisticComment}
             handlePRFileViewedChange={handlePRFileViewedChange}

@@ -5,7 +5,7 @@ import { getRepoIdFromWorktreeId } from '../../worktree-helpers'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host'
 import { approveSharedFolderArchive, ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
 import { isFolderRepo } from '../../../../../../shared/repo-kind'
-import { findRepoForHost } from '../../repo-host-identity'
+import { findRepoOnHost } from '../../repo-host-identity'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/worktree-sleep-intent'
@@ -95,7 +95,7 @@ export function createRemoveWorktree(
     try {
       const repoId = getRepoIdFromWorktreeId(worktreeId)
       const state = get()
-      const repo = findRepoForHost(state.repos, repoId, { hostId, settings: state.settings })
+      const repo = hostId ? findRepoOnHost(state.repos, repoId, hostId) : null
       const sharedFolder = Boolean(repo && isFolderRepo(repo))
       const approvedFolderArchiveHash =
         !policy.forgetLocalOnly && sharedFolder

@@ -26,11 +26,11 @@ vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
     notifyHostOfMirroredEditorCloseMock(...args)
 }))
 
-const { openHttpLinkMock } = vi.hoisted(() => ({ openHttpLinkMock: vi.fn() }))
+const { openOwnedHttpLinkMock } = vi.hoisted(() => ({ openOwnedHttpLinkMock: vi.fn() }))
 vi.mock('@/lib/http-link-routing', async (importOriginal) => ({
   // the store module registers its accessors here on import, so keep the real exports
   ...(await importOriginal<typeof HttpLinkRouting>()),
-  openHttpLink: openHttpLinkMock
+  openOwnedHttpLink: openOwnedHttpLinkMock
 }))
 
 describe('createEditorSlice activateMarkdownLink', () => {
@@ -69,7 +69,7 @@ describe('createEditorSlice activateMarkdownLink', () => {
         createCompatibleRuntimeStatusResponseIfNeeded(args, 'runtime-source') ??
         runtimeEnvironmentCallMock(args)
     )
-    openHttpLinkMock.mockReset()
+    openOwnedHttpLinkMock.mockReset()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(globalThis as any).window = (globalThis as any).window ?? {}
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -187,7 +187,7 @@ describe('createEditorSlice activateMarkdownLink', () => {
       worktreeId: 'wt-1',
       worktreeRoot: '/repo'
     })
-    expect(openHttpLinkMock).not.toHaveBeenCalled()
+    expect(openOwnedHttpLinkMock).not.toHaveBeenCalled()
 
     await store.getState().activateMarkdownLink('https://example.com', {
       sourceFilePath: '/repo/docs/note.md',
@@ -195,7 +195,7 @@ describe('createEditorSlice activateMarkdownLink', () => {
       worktreeRoot: '/repo',
       sourceOwner: { kind: 'local' }
     })
-    expect(openHttpLinkMock).toHaveBeenCalledWith(
+    expect(openOwnedHttpLinkMock).toHaveBeenCalledWith(
       'https://example.com/',
       expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
     )
@@ -472,14 +472,14 @@ describe('createEditorSlice activateMarkdownLink', () => {
     })
   })
 
-  it('delegates external links to openHttpLink with the ctx worktreeId', async () => {
+  it('delegates external links to the owner-aware dispatcher with the source worktree', async () => {
     const store = createEditorStore()
     await store.getState().activateMarkdownLink('https://example.com', {
       sourceFilePath: '/repo/docs/note.md',
       worktreeId: 'wt-1',
       worktreeRoot: '/repo'
     })
-    expect(openHttpLinkMock).toHaveBeenCalledWith(
+    expect(openOwnedHttpLinkMock).toHaveBeenCalledWith(
       'https://example.com/',
       expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
     )
@@ -505,7 +505,7 @@ describe('createEditorSlice activateMarkdownLink', () => {
       sourceOwner: { kind: 'local' }
     })
 
-    expect(openHttpLinkMock).toHaveBeenCalledWith(
+    expect(openOwnedHttpLinkMock).toHaveBeenCalledWith(
       'https://example.com/',
       expect.objectContaining({ worktreeId: 'wt-1', sourceOwner: { kind: 'local' } })
     )

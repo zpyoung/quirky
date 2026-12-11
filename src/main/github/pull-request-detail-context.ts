@@ -10,11 +10,12 @@ import { githubHostExecOptions, type GitHubApiRepository } from './github-api-re
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from './rate-limit'
 import { getWorkItemParticipants } from './work-item-participants'
 import type { PRDetailMetadata } from './pull-request-file-data'
+import { getGitHubAttachmentImageUrls } from './attachment-image-urls'
 
 function detailContextQuery(includeContext: boolean): string {
   const context = includeContext
     ? `pullRequest(number: $number) {
-      body headRefOid baseRefOid
+      id body headRefOid baseRefOid
       participants(first: 100) {
         nodes { login avatarUrl(size: 48) ... on User { name } }
       }
@@ -56,6 +57,7 @@ const participantsSchema = z.object({
 })
 const metadataSchema = z.object({
   body: z.string(),
+  id: z.string().nullish(),
   headRefOid: z.string().min(1),
   baseRefOid: z.string().min(1)
 })
@@ -164,8 +166,18 @@ async function readPRDetailContext(
           metadata.success &&
           !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid')
         ) {
-          const { body, headRefOid, baseRefOid } = metadata.data
-          result.metadata = { body, headSha: headRefOid, baseSha: baseRefOid }
+          const { id, body, headRefOid, baseRefOid } = metadata.data
+          const images = id
+            ? (
+                await getGitHubAttachmentImageUrls([{ nodeId: id, body }], repository, ghOptions)
+              )?.get(id)
+            : undefined
+          result.metadata = {
+            body,
+            headSha: headRefOid,
+            baseSha: baseRefOid,
+            ...(images ? { attachmentImageUrls: images } : {})
+          }
         }
       }
       const files = filesSchema.safeParse(envelope.data?.repository?.viewedPullRequest)

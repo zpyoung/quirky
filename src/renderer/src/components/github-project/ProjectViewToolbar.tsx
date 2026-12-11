@@ -218,7 +218,7 @@ function ProjectSearchInput({
         }
         className={cn(
           'h-7 rounded-md border-border/50 bg-background pl-8 pr-7 text-[11px]',
-          dirty && 'border-amber-500/50'
+          dirty && 'border-status-warning-border'
         )}
       />
       {value ? (

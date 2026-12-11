@@ -129,67 +129,75 @@ describe('createLinearSlice caching', () => {
     ).toMatchObject({ items: [{ id: 'LIN-ALL' }] })
   })
 
-  it('lets forced list refresh bypass older in-flight reads without stale cache overwrite', async () => {
-    const store = createTestStore()
-    store.setState({
-      linearStatus: { connected: true, viewer: null, selectedWorkspaceId: 'workspace-1' }
-    })
-    const staleRequest = deferred<LinearCollectionResult<LinearIssue>>()
-    const forcedRequest = deferred<LinearCollectionResult<LinearIssue>>()
-    linearListIssues
-      .mockReturnValueOnce(staleRequest.promise)
-      .mockReturnValueOnce(forcedRequest.promise)
+  it.each([false, true])(
+    'refreshes a list even when the older read is forced (%s)',
+    async (olderForced) => {
+      const store = createTestStore()
+      store.setState({
+        linearStatus: { connected: true, viewer: null, selectedWorkspaceId: 'workspace-1' }
+      })
+      const staleRequest = deferred<LinearCollectionResult<LinearIssue>>()
+      const forcedRequest = deferred<LinearCollectionResult<LinearIssue>>()
+      linearListIssues
+        .mockReturnValueOnce(staleRequest.promise)
+        .mockReturnValueOnce(forcedRequest.promise)
 
-    const stalePromise = store
-      .getState()
-      .listLinearIssues({ kind: 'list', filter: 'all', limit: 36 })
-    const forcedPromise = store
-      .getState()
-      .listLinearIssues({ kind: 'list', filter: 'all', limit: 36 }, { force: true })
+      const stalePromise = store
+        .getState()
+        .listLinearIssues({ kind: 'list', filter: 'all', limit: 36 }, { force: olderForced })
+      const forcedPromise = store
+        .getState()
+        .listLinearIssues({ kind: 'list', filter: 'all', limit: 36 }, { force: true })
 
-    expect(linearListIssues).toHaveBeenCalledTimes(2)
+      expect(linearListIssues).toHaveBeenCalledTimes(2)
 
-    forcedRequest.resolve({ items: [issue('LIN-FORCED')] })
-    await expect(forcedPromise).resolves.toMatchObject({ items: [{ id: 'LIN-FORCED' }] })
-    expect(
-      store.getState().getCachedLinearIssues({ kind: 'list', filter: 'all', limit: 36 })
-    ).toMatchObject({ items: [{ id: 'LIN-FORCED' }] })
+      forcedRequest.resolve({ items: [issue('LIN-FORCED')] })
+      await expect(forcedPromise).resolves.toMatchObject({ items: [{ id: 'LIN-FORCED' }] })
+      expect(
+        store.getState().getCachedLinearIssues({ kind: 'list', filter: 'all', limit: 36 })
+      ).toMatchObject({ items: [{ id: 'LIN-FORCED' }] })
 
-    staleRequest.resolve({ items: [issue('LIN-STALE')] })
-    await expect(stalePromise).resolves.toMatchObject({ items: [{ id: 'LIN-STALE' }] })
-    expect(
-      store.getState().getCachedLinearIssues({ kind: 'list', filter: 'all', limit: 36 })
-    ).toMatchObject({ items: [{ id: 'LIN-FORCED' }] })
-  })
+      staleRequest.resolve({ items: [issue('LIN-STALE')] })
+      await expect(stalePromise).resolves.toMatchObject({ items: [{ id: 'LIN-STALE' }] })
+      expect(
+        store.getState().getCachedLinearIssues({ kind: 'list', filter: 'all', limit: 36 })
+      ).toMatchObject({ items: [{ id: 'LIN-FORCED' }] })
+    }
+  )
 
-  it('lets forced search refresh bypass older in-flight reads without stale cache overwrite', async () => {
-    const store = createTestStore()
-    store.setState({
-      linearStatus: { connected: true, viewer: null, selectedWorkspaceId: 'workspace-1' }
-    })
-    const staleRequest = deferred<LinearIssue[]>()
-    const forcedRequest = deferred<LinearIssue[]>()
-    linearSearchIssues
-      .mockReturnValueOnce(staleRequest.promise)
-      .mockReturnValueOnce(forcedRequest.promise)
+  it.each([false, true])(
+    'refreshes search even when the older read is forced (%s)',
+    async (olderForced) => {
+      const store = createTestStore()
+      store.setState({
+        linearStatus: { connected: true, viewer: null, selectedWorkspaceId: 'workspace-1' }
+      })
+      const staleRequest = deferred<LinearIssue[]>()
+      const forcedRequest = deferred<LinearIssue[]>()
+      linearSearchIssues
+        .mockReturnValueOnce(staleRequest.promise)
+        .mockReturnValueOnce(forcedRequest.promise)
 
-    const stalePromise = store.getState().searchLinearIssues('loading', 36)
-    const forcedPromise = store.getState().searchLinearIssues('loading', 36, { force: true })
+      const stalePromise = store
+        .getState()
+        .searchLinearIssues('loading', 36, { force: olderForced })
+      const forcedPromise = store.getState().searchLinearIssues('loading', 36, { force: true })
 
-    expect(linearSearchIssues).toHaveBeenCalledTimes(2)
+      expect(linearSearchIssues).toHaveBeenCalledTimes(2)
 
-    forcedRequest.resolve([issue('LIN-FORCED')])
-    await expect(forcedPromise).resolves.toMatchObject([{ id: 'LIN-FORCED' }])
-    expect(
-      store.getState().getCachedLinearIssues({ kind: 'search', query: 'loading', limit: 36 })
-    ).toMatchObject([{ id: 'LIN-FORCED' }])
+      forcedRequest.resolve([issue('LIN-FORCED')])
+      await expect(forcedPromise).resolves.toMatchObject([{ id: 'LIN-FORCED' }])
+      expect(
+        store.getState().getCachedLinearIssues({ kind: 'search', query: 'loading', limit: 36 })
+      ).toMatchObject([{ id: 'LIN-FORCED' }])
 
-    staleRequest.resolve([issue('LIN-STALE')])
-    await expect(stalePromise).resolves.toMatchObject([{ id: 'LIN-STALE' }])
-    expect(
-      store.getState().getCachedLinearIssues({ kind: 'search', query: 'loading', limit: 36 })
-    ).toMatchObject([{ id: 'LIN-FORCED' }])
-  })
+      staleRequest.resolve([issue('LIN-STALE')])
+      await expect(stalePromise).resolves.toMatchObject([{ id: 'LIN-STALE' }])
+      expect(
+        store.getState().getCachedLinearIssues({ kind: 'search', query: 'loading', limit: 36 })
+      ).toMatchObject([{ id: 'LIN-FORCED' }])
+    }
+  )
 
   it('preserves cached list rows when forced revalidation fails transiently', async () => {
     const store = createTestStore()

@@ -44,7 +44,6 @@ export function useMarkdownPreviewAnnotationRenderers({
     activeReviewCommentId,
     attentionReviewCommentId,
     addDiffComment,
-    clearDeliveredDiffComments,
     copiedReviewNoteId,
     deleteDiffComment,
     renderedContent,
@@ -182,9 +181,6 @@ export function useMarkdownPreviewAnnotationRenderers({
                         content={renderedContent}
                         note={comment as MarkdownReviewNote}
                         modeSlot="preview-inline"
-                        onDelivered={(notes) =>
-                          void clearDeliveredDiffComments(sourceWorktree.id, notes)
-                        }
                       />
                     </>
                   }
@@ -200,7 +196,6 @@ export function useMarkdownPreviewAnnotationRenderers({
       activeReviewCommentId,
       attentionReviewCommentId,
       addDiffComment,
-      clearDeliveredDiffComments,
       copiedReviewNoteId,
       deleteDiffComment,
       filePath,

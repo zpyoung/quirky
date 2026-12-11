@@ -19,11 +19,11 @@ vi.mock('electron', () => ({
 }))
 // Electron 45's clipboard is MIME/ClipboardItem based; these seams stand in for the image read.
 vi.mock('./clipboard-formats', () => ({
-  clipboardFormatReader: {
+  createClipboardFormatSnapshot: () => ({
     readBuffer: async () => Buffer.alloc(0),
     availableFormats: async () => ['image/png'],
     has: async () => false
-  }
+  })
 }))
 vi.mock('./clipboard-native-image', () => ({
   readClipboardNativeImage: async () => ({

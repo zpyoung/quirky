@@ -130,14 +130,16 @@ async function waitForNewBootedSerial(
       // successful adb listing shows none.
       throw new EmulatorError(
         'emulator_helper_failed',
-        `AVD "${avdName}" stopped before it finished booting: ${failureDetail}`
+        `AVD "${avdName}" stopped before it finished booting: ${failureDetail}`,
+        { reason: 'android_boot_stopped', device: avdName, detail: failureDetail }
       )
     }
     await options.sleep(options.pollIntervalMs)
   }
   throw new EmulatorError(
     'emulator_helper_failed',
-    `AVD "${avdName}" did not finish booting in time.`
+    `AVD "${avdName}" did not finish booting in time.`,
+    { reason: 'android_boot_timeout', device: avdName }
   )
 }
 

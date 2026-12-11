@@ -96,7 +96,7 @@ export function TaskPageGitHubDuplicatePicker({
             {candidate.state === 'closed' ? (
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
             ) : (
-              <CircleDot className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+              <CircleDot className="mt-0.5 size-4 shrink-0 text-status-success-foreground" />
             )}
             <span className="min-w-0 flex-1">
               <span className="block text-[12px] font-medium leading-snug">{candidate.title}</span>
