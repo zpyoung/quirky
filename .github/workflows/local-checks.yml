@@ -199,7 +199,8 @@ jobs:
           src/main/runtime/rpc/methods/repo.test.ts
           src/main/runtime/rpc/methods/agent-launch-replay.test.ts
           src/main/runtime/runtime-worktree-create-repo-host.test.ts
-          src/main/runtime/mobile-rpc-allowlist.test.ts
+          src/main/created-worktree-setup-trust.test.ts
+          src/main/runtime/runtime-local-worktree-setup.test.ts
           src/main/runtime/rpc/public-method-coverage.test.ts
           src/cli/runtime/runtime-source-fence.test.ts
           src/cli/runtime/websocket-transport.test.ts
