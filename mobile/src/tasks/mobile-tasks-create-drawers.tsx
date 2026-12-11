@@ -194,13 +194,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
               styles.createButtonDisabled
           ]}
           disabled={!taskUiReady || !createTitle.trim() || creatingTask || draftImages.pending}
-          onPress={() => {
-            void createTask(draftImages.urls).then((published) => {
-              if (published) {
-                draftImages.clear()
-              }
-            })
-          }}
+          onPress={() => void createTask(draftImages.urls, draftImages.clear)}
         >
           {creatingTask ? (
             <ActivityIndicator size="small" color={colors.bgBase} />

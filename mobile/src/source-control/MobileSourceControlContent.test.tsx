@@ -247,7 +247,12 @@ function rows() {
   )
 }
 function text() {
-  return JSON.stringify(renderer?.toJSON())
+  return (
+    renderer?.root
+      .findAll((node) => String(node.type) === 'Text')
+      .flatMap((node) => node.children.filter((child) => typeof child === 'string'))
+      .join(' ') ?? ''
+  )
 }
 
 afterEach(() => {

@@ -12,7 +12,10 @@ import {
   linearIssueCreate
 } from './mobile-task-item-state-operations'
 import { taskRepoPreferenceWrite } from './mobile-task-list-operations'
-import { appendGitHubDraftImages } from '../../../src/shared/github/draft-images'
+import {
+  appendGitHubDraftImages,
+  mightContainGitHubDraftImages
+} from '../../../src/shared/github/draft-images'
 import { assertGitHubDraftImagesSupported } from '../transport/github-draft-images'
 
 export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
@@ -39,17 +42,16 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     tasksSupported
   } = model
   const createTask = useCallback(
-    async (draftImageUrls: readonly string[] = []): Promise<boolean> => {
+    async (draftImageUrls: readonly string[] = [], onPublished?: () => void): Promise<void> => {
       if (!client || !tasksSupported || !taskStateHydrated || creatingTask) {
-        return false
+        return
       }
       const title = createTitle.trim()
       if (!title) {
-        return false
+        return
       }
       setCreatingTask(true)
       setError('')
-      let published = false
       try {
         if (provider === 'github' || provider === 'gitlab') {
           const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
@@ -60,7 +62,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           }
           const githubBody =
             provider === 'github' ? appendGitHubDraftImages(createBody, draftImageUrls) : ''
-          if (provider === 'github') {
+          if (provider === 'github' && mightContainGitHubDraftImages(githubBody)) {
             await assertGitHubDraftImagesSupported(client, githubBody)
           }
           // Two providers, two methods: each arm sends its own operation rather than one call
@@ -151,7 +153,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
             })
           )
         }
-        published = true
+        onPublished?.()
         setShowCreateTask(false)
         setCreateTitle((current) => (current === createTitle ? '' : current))
         setCreateBody((current) => (current === createBody ? '' : current))
@@ -161,7 +163,6 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       } finally {
         setCreatingTask(false)
       }
-      return published
     },
     [
       client,
