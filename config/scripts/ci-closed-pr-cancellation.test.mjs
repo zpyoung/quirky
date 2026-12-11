@@ -65,7 +65,11 @@ function execute(options = {}) {
     }
   })
   const listCaches = vi.fn(async () => ({ data: { actions_caches: options.caches ?? [] } }))
-  const deleteCache = vi.fn()
+  const deleteCache = vi.fn(async () => {
+    if (options.deleteCacheError) {
+      throw options.deleteCacheError
+    }
+  })
   const warning = vi.fn()
   const result = runInNewContext(`(async () => { ${script} })()`, {
     context: { repo },
@@ -272,6 +276,16 @@ it('refuses a mismatched cache ref and stops deleting immediately after a reopen
   })
   await reopened.result
   expect(reopened.deleteCache).toHaveBeenCalledExactlyOnceWith({ ...repo, cache_id: 7 })
+})
+
+it('tolerates an eviction race without swallowing cache permission failures', async () => {
+  const options = { groups: [], closedPRs: [closed], current: closed, caches: [{ id: 7, ref }] }
+  await expect(execute({ ...options, deleteCacheError: { status: 404 } }).result).resolves.toBe(
+    undefined
+  )
+  await expect(execute({ ...options, deleteCacheError: { status: 403 } }).result).rejects.toEqual({
+    status: 403
+  })
 })
 
 it('keeps separate API budgets for active runs and closed caches', async () => {

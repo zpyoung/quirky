@@ -74,6 +74,15 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
+          config/scripts/ci-native-cache.test.mjs
+          config/scripts/node-server-change-scope.test.mjs
+          config/scripts/pr-aggregate-gate.test.mjs
+          config/scripts/publish-complete-draft-releases.test.mjs
+          config/scripts/release-cut-token-permissions.test.mjs
+          src/main/managed-server/install/quirkyd-remote-node-runtime-windows.test.ts
+          src/renderer/src/components/sidebar/sidebar-list-goldens.test.tsx
+          src/renderer/src/lib/worktree-runtime-owner.test.ts
+          src/renderer/src/store/slices/editor-markdown-link-activation.test.ts
           config/scripts/audit-localization-coverage.test.mjs
           tests/e2e/helpers/electron-home-isolation.unit.test.ts
 
