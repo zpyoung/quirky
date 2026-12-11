@@ -21,8 +21,6 @@
 2 src/renderer/src/components/automations/use-automations-page-controller.ts
 1 src/renderer/src/components/automations/use-automations-page-destination-form.ts
 2 src/renderer/src/components/automations/use-automations-page-setup-state.ts
-1 src/renderer/src/components/browser-pane/ReopenBrowserPageOnServerButton.tsx
-1 src/renderer/src/components/browser-pane/browser-reopen-on-server.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
@@ -148,9 +146,8 @@
 1 src/renderer/src/components/tab-bar/TabBar.tsx
 3 src/renderer/src/components/tab-bar/tab-bar-windows-shell-launch-test-harness.ts
 2 src/renderer/src/components/tab-bar/use-tab-bar-runtime-model.ts
-1 src/renderer/src/components/tab-bar/web-runtime-tab-move-mirror.ts
 1 src/renderer/src/components/tab-bar/windows-shell-menu-visibility.ts
-2 src/renderer/src/components/tab-group/useTabGroupCreationCommands.ts
+1 src/renderer/src/components/tab-group/useTabGroupCreationCommands.ts
 1 src/renderer/src/components/task-page-jira-status-order.ts
 2 src/renderer/src/components/task-page-linear-issue-model.tsx
 9 src/renderer/src/components/task-page/TaskPage.tsx
@@ -180,7 +177,7 @@
 2 src/renderer/src/components/use-task-page-provider-metadata.ts
 2 src/renderer/src/components/use-task-page-source-availability.ts
 2 src/renderer/src/components/use-task-page-store-bindings.ts
-5 src/renderer/src/components/use-terminal-create-actions.ts
+3 src/renderer/src/components/use-terminal-create-actions.ts
 2 src/renderer/src/components/use-worktree-jump-palette-controller.ts
 1 src/renderer/src/components/use-worktree-jump-palette-create-action.ts
 2 src/renderer/src/components/use-worktree-jump-palette-filter.ts
@@ -221,14 +218,12 @@
 2 src/renderer/src/lib/provider-runtime-context.ts
 1 src/renderer/src/lib/remote-workspace-drop-test-fixtures.ts
 2 src/renderer/src/lib/repo-runtime-owner.ts
-1 src/renderer/src/lib/runtime-session-mirror-owners.ts
-1 src/renderer/src/lib/runtime-session-mirror-targets.ts
 1 src/renderer/src/lib/single-runtime-legacy-owner.ts
 1 src/renderer/src/lib/terminal-close-route.ts
 5 src/renderer/src/lib/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
 3 src/renderer/src/lib/unread-badge-count-selector.ts
 1 src/renderer/src/lib/web-runtime-worktree-terminal-after-wake.ts
-2 src/renderer/src/lib/workspace-browser-tab-open.ts
+1 src/renderer/src/lib/workspace-browser-tab-open.ts
 1 src/renderer/src/lib/worktree-activation.ts
 1 src/renderer/src/lib/worktree-jump-navigation.ts
 1 src/renderer/src/lib/worktree-runtime-owner.ts # typed owner resolver and the legacy-fallback adapter the folds moved to (round 3 F0); F8 deleted the deprecated pair
@@ -239,18 +234,15 @@
 8 src/renderer/src/runtime/runtime-linear-client.ts
 6 src/renderer/src/runtime/runtime-linear-issue-mutations.ts
 12 src/renderer/src/runtime/runtime-linear-project-client.ts
-5 src/renderer/src/runtime/use-runtime-session-mirror-environment-key.ts
-2 src/renderer/src/runtime/web-runtime-browser-creation.ts
 1 src/renderer/src/runtime/web-runtime-initial-terminal-bootstrap-dispatch.ts
 1 src/renderer/src/runtime/web-runtime-session-tab-lifecycle.ts
-1 src/renderer/src/runtime/web-runtime-session-tab-move.ts
 1 src/renderer/src/runtime/web-runtime-terminal-create-operation.ts
 3 src/renderer/src/runtime/web-runtime-terminal-creation.ts
 1 src/renderer/src/runtime/web-runtime-worktree-activation.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/active-session-subscription.ts
 2 src/renderer/src/runtime/web-session-tabs-sync/global-session-subscription.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/tracking-decisions.ts
-3 src/renderer/src/runtime/web-session-tabs-sync/use-web-session-tabs-sync.ts
+2 src/renderer/src/runtime/web-session-tabs-sync/use-web-session-tabs-sync.ts
 2 src/renderer/src/store/github/visible-hosted-review-refresh-targets.ts
 9 src/renderer/src/store/index.ts
 2 src/renderer/src/store/project-groups/project-group-mutations.ts
@@ -264,9 +256,8 @@
 6 src/renderer/src/store/slices/browser/browser-host-state.ts
 11 src/renderer/src/store/slices/browser/browser-profile-import-actions.ts
 7 src/renderer/src/store/slices/browser/browser-profile-list-actions.ts
-4 src/renderer/src/store/slices/browser/browser-tab-actions.ts
+2 src/renderer/src/store/slices/browser/browser-tab-actions.ts
 1 src/renderer/src/store/slices/browser/create-browser-slice.ts
-1 src/renderer/src/store/slices/browser/paired-browser-tab-creator.ts
 2 src/renderer/src/store/slices/editor-slice-test-harness.ts
 1 src/renderer/src/store/slices/editor/actions/markdown-preview-actions.ts
 1 src/renderer/src/store/slices/editor/actions/open-file-action.ts

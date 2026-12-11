@@ -73,7 +73,7 @@ jobs:
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
 
-      - name: Run overnight build and renderer regressions
+      - name: Run scoped build and renderer regressions
         if: inputs.diagnostics == 'regressions'
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
@@ -110,6 +110,7 @@ jobs:
           src/renderer/src/runtime/web-session-tabs-sync-reconnect-resubscribe.test.tsx
           src/renderer/src/store/slices/runtime-status-reconnect-connection-generation.test.ts
           src/renderer/src/runtime/web-runtime-session-tab-move.test.ts
+          src/renderer/src/components/browser-pane/browser-page-device-move.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-client-placement.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-create-failure.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-create-focus.test.ts
