@@ -165,11 +165,12 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
     coordinator
   )
   const from = `quirky_session_id:${coordinator}`
-  const start = async (terminal?: string) => {
-    const started = await result<{
+  const start = (terminal?: string) =>
+    result<{
       dispatchId: string
       state: string
       turnStart: string
+      lastError?: string
       effects: { kind: string; role?: string; id?: string }[]
     }>(
       'orchestration.workerStart',
@@ -185,6 +186,8 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
       coordinator,
       45_000
     )
+  const firstWorker = async () => {
+    const started = await start()
     expect(started).toMatchObject({ state: 'ready', turnStart: 'observed' })
     const handle = started.effects.find(
       (effect) => effect.kind === 'terminal' && effect.role === 'agent'
@@ -279,7 +282,7 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
       BrowserWindow.getAllWindows().every((window) => !window.isVisible() && !window.isFocused())
     )
 
-  const first = await start()
+  const first = await firstWorker()
   const { terminal } = await showTerminal(first.handle)
   expect(terminal).toMatchObject({
     ptyId: expect.any(String),
@@ -377,17 +380,38 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   noKeys(ABANDON_CASE)
   writeFileSync(join(dir, 'reset-preamble'), '')
   await expect.poll(() => readFixture('preamble-reset')).toBe(true)
-  const reused = await start(first.handle)
-  expect(reused.handle).toBe(first.handle)
-  expect(reused.dispatchId).not.toBe(first.dispatchId)
-  expect((await showTerminal(reused.handle)).terminal).toMatchObject({
+  const unbound = await start(first.handle)
+  expect({
+    state: unbound.state,
+    keptOpen: unbound.lastError?.includes('was kept open by the user') ?? false
+  }).toEqual({ state: 'failed', keptOpen: true })
+  const { followUpDispatchId } = await result<{ followUpDispatchId: string }>(
+    'orchestration.send',
+    {
+      from,
+      to: `dispatch:${first.dispatchId}`,
+      type: 'dispatch',
+      subject: 'Review another inert request in the retained terminal'
+    },
+    coordinator,
+    85_000
+  )
+  expect(followUpDispatchId).not.toBe(first.dispatchId)
+  const successor = await result<{ worker: { state: string }; terminal: RuntimeTerminalSummary }>(
+    'orchestration.workerShow',
+    { dispatch: followUpDispatchId },
+    coordinator
+  )
+  expect(successor.worker.state).toBe('ready')
+  expect(successor.terminal).toMatchObject({
+    handle: first.handle,
     ptyId: terminal.ptyId,
     incarnationId: terminal.incarnationId
   })
   expect(readFixture('pty-identity')).toEqual(identity)
   await coordinatorTab.click()
   request(REUSE_CASE)
-  const liveReuse = await current(REUSE_CASE, reused)
+  const liveReuse = await current(REUSE_CASE, { dispatchId: followUpDispatchId })
   expect(await answer({ ...answerParams(liveReuse), prompt: abandoned.promptId })).toMatchObject({
     ok: false
   })

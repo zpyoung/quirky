@@ -20,7 +20,10 @@ const configPath = join(
 const sessionId = randomUUID()
 const rule = '─'.repeat(40)
 const show = (...lines) => process.stdout.write(`\x1b[2J\x1b[H${lines.join('\r\n')}\r\n`)
-const ready = () => show(rule, '❯\u00a0Try "fixture"', rule)
+const ready = (completedTurn = false) =>
+  completedTurn
+    ? show('✻ Brewed for 1s', rule, '❯ ', rule)
+    : show(rule, '❯\u00a0Try "fixture"', rule)
 let preamble = ''
 let pending = false
 let activeCase
@@ -100,7 +103,7 @@ async function permission({ id, agentId }) {
       await new Promise((resolve) => setTimeout(resolve, 25))
     }
     await post('Stop', { prompt_id })
-    ready()
+    ready(true)
     record(`finished-${id}`, true)
   } finally {
     clearInterval(withdraw)
