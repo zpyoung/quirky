@@ -213,7 +213,7 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
   expect(await describeOrigin()).toBeUndefined()
   const item = (sessionId: string, itemId: string) =>
     desktop('agentSession.item', { sessionId, itemId })
-  const chat = chatView(page)
+  const chat = chatView(page).filter({ visible: true })
   const outgoing = chat.locator('[data-chat-row="mention"][data-mention-direction="outgoing"]')
   const firstPing = outgoing.filter({ hasText: FIRST_PING })
   const laterPing = outgoing.filter({ hasText: MARKER })
