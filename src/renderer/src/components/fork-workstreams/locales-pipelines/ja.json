@@ -208,7 +208,82 @@
       "limitsHardLabel": "ハード制限（分）",
       "limitsIdleLabel": "アイドル判定（分）",
       "limitsNoProgressLabel": "進展なし判定（分）",
-      "limitsRelaunchesLabel": "再起動回数"
+      "limitsRelaunchesLabel": "再起動回数",
+      "tabs": {
+        "tasks": "タスク",
+        "checkpoints": "チェックポイント",
+        "lenses": "レンズ",
+        "exit": "終了条件"
+      },
+      "canvas": {
+        "taskGraph": "タスクグラフ",
+        "width": "幅 {{n}}",
+        "checkpointsOn": "チェックポイント オン",
+        "checkpointsOff": "チェックポイント オフ",
+        "gateCi": "ゲート: フルスイート (CI)",
+        "gateCiShort": "CI でスイート",
+        "review": "レビュー",
+        "lensCount": "レンズ {{n}} 件",
+        "reviewExit": "≤ {{threshold}} · 上限 {{cap}}",
+        "addMenu": {
+          "standard": "標準ステージ",
+          "standardDescription": "1 セッション、1 ゲート",
+          "task-graph": "タスクグラフ",
+          "task-graphDescription": "送信されたグラフから並列タスクを実行。ロック、監査、グリーン時のみのマージ、チェックポイント付き",
+          "review": "レビュー",
+          "reviewDescription": "レンズの並列実行、重大度の判定、修正パケット",
+          "sdd-preset": "SDD プリセット",
+          "sdd-presetDescription": "タスクグラフとレビューを挿入し、SDD スキルと同じ構成にします。2 つは独立したままです。"
+        }
+      },
+      "tasks": {
+        "width": "並列実装の最大数",
+        "widthDescription": "同時に実行するタスク数。各タスクは専用の worktree で動きます (1–8)。",
+        "requireApproval": "グラフの承認を必須にする",
+        "requireApprovalDescription": "タスクの開始前に、送信されたタスクグラフをあなたが承認します。",
+        "implementerCast": "実装担当のキャスト",
+        "implementerCastDescription": "タスクワーカーのエージェント、モデル、エフォート。または順序付きフォールバックを持つルール。",
+        "gateCommands": "ゲートコマンド",
+        "build": "ビルド",
+        "targetedTest": "対象テストコマンド",
+        "testGlob": "テストファイルの glob",
+        "fullSuite": "フルスイート (最終ゲート)",
+        "runOnCi": "ゲートを CI で実行",
+        "runOnCiDescription": "Quirky はローカルで実行せず、統合ブランチをプッシュして PR のチェックを待ちます。",
+        "ciWorkflow": "CI ワークフロー"
+      },
+      "checkpoints": {
+        "enabled": "チェックポイント",
+        "enabledDescription": "マージ済みタスクに依存タスクがあるとチェックポイントが開きます。レビューを 1 ラウンド実行し、閉じるまで依存タスクのマージを保留します。",
+        "maxOpen": "同時に開ける最大数",
+        "lenses": "チェックポイントのレンズ"
+      },
+      "lenses": {
+        "name": "レンズ",
+        "nameAria": "レンズ {{n}} の名前",
+        "prefix": "プレフィックス",
+        "prefixAria": "レンズ {{n}} の ID プレフィックス",
+        "removeAria": "レンズ {{n}} を削除",
+        "skill": "スキル",
+        "skillAria": "レンズ {{n}} のスキル",
+        "prompt": "プロンプト",
+        "promptAria": "レンズ {{n}} のプロンプト",
+        "cast": "キャスト",
+        "add": "レンズ",
+        "description": "レンズは並列に実行され、それぞれ 1 つのチェックセッションを使います。各レンズは、レビュー対象コードのすべての作成者とモデルファミリーが異なる必要があります。"
+      },
+      "exit": {
+        "threshold": "未解決のまま許容する最大の重大度",
+        "thresholdDescription": "ステージを通過できるのはレビューラウンドだけです。修正が入ったラウンドの後は必ずもう 1 ラウンド行われます。",
+        "roundCap": "ラウンド上限",
+        "roundCapDescription": "上限に達した時点で承認済みの HIGH または CRITICAL が残っている場合、判断はあなただけに渡されます。",
+        "closure": "以降のラウンドでは修正差分をレビューする",
+        "closureDescription": "最初のラウンドの後、レンズは修正担当が変更した部分だけをレビューします。",
+        "fixers": "修正担当",
+        "fixerCast": "修正担当のキャスト",
+        "fixerCastDescription": "デフォルトのままにすると実装担当のキャストを再利用します。",
+        "fixerWidth": "並列修正パケットの最大数"
+      }
     }
   }
 }

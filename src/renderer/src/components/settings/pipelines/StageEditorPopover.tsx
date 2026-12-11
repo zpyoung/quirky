@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
+import type { StageKind } from '../../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type {
   PipelineStage,
   PipelineValidationIssue,
@@ -14,9 +15,13 @@ import type {
 import { SettingsSwitchRow } from '../SettingsFormControls'
 import { PipelineCastField } from './PipelineCastField'
 import { StageEditorGateTab } from './StageEditorGateTab'
+import { StageEditorCheckpointsTab } from './StageEditorCheckpointsTab'
+import { StageEditorExitTab } from './StageEditorExitTab'
 import { StageEditorHandoffTab, StageEditorIoTab } from './StageEditorIoHandoffTabs'
+import { StageEditorLensesTab } from './StageEditorLensesTab'
 import { StageEditorRoundsTab } from './StageEditorRoundsTab'
 import { SkillCombobox } from './StageEditorSkillCombobox'
+import { StageEditorTasksTab } from './StageEditorTasksTab'
 import { StageEditorLimitsTab, StageEditorSkipTab } from './StageEditorSkipLimitsTabs'
 
 export type StagePopoverTab = Exclude<PipelineValidationTab, 'meta'>
@@ -25,11 +30,28 @@ const POPOVER_TABS: readonly { id: StagePopoverTab; label: string }[] = [
   { id: 'instructions', label: 'Instructions' },
   { id: 'gate', label: 'Gate' },
   { id: 'rounds', label: 'Rounds' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'checkpoints', label: 'Checkpoints' },
+  { id: 'lenses', label: 'Lenses' },
+  { id: 'exit', label: 'Exit' },
   { id: 'io', label: 'Inputs & outputs' },
   { id: 'handoff', label: 'Handoff' },
   { id: 'skip', label: 'Skip' },
   { id: 'limits', label: 'Limits' }
 ]
+
+const TABS_BY_KIND: Record<StageKind, readonly StagePopoverTab[]> = {
+  standard: ['instructions', 'gate', 'rounds', 'io', 'handoff', 'skip', 'limits'],
+  'task-graph': ['instructions', 'tasks', 'checkpoints', 'handoff', 'skip', 'limits'],
+  review: ['instructions', 'lenses', 'exit', 'handoff', 'skip', 'limits']
+}
+
+export function popoverTabsForStage(
+  stage: PipelineStage
+): readonly { id: StagePopoverTab; label: string }[] {
+  const visible = TABS_BY_KIND[stage.kind ?? 'standard']
+  return POPOVER_TABS.filter((tab) => visible.includes(tab.id))
+}
 
 type StageEditorPopoverProps = {
   stage: PipelineStage
@@ -53,7 +75,7 @@ export function StageEditorPopover({
   totalStages,
   earlierStages,
   issues,
-  activeTab,
+  activeTab: requestedTab,
   availableSkills,
   onTabChange,
   onChange,
@@ -82,6 +104,9 @@ export function StageEditorPopover({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
+  const tabs = popoverTabsForStage(stage)
+  const activeTab = tabs.some((tab) => tab.id === requestedTab) ? requestedTab : tabs[0].id
+
   const issuesByTab = useMemo(() => {
     const map = new Map<StagePopoverTab, PipelineValidationIssue[]>()
     for (const issue of issues) {
@@ -100,6 +125,10 @@ export function StageEditorPopover({
   const instructionsIssues = issuesByTab.get('instructions') ?? []
   const ioIssues = issuesByTab.get('io') ?? []
   const limitsIssues = issuesByTab.get('limits') ?? []
+  const tasksIssues = issuesByTab.get('tasks') ?? []
+  const checkpointsIssues = issuesByTab.get('checkpoints') ?? []
+  const lensesIssues = issuesByTab.get('lenses') ?? []
+  const exitIssues = issuesByTab.get('exit') ?? []
 
   return (
     <div
@@ -180,7 +209,7 @@ export function StageEditorPopover({
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
-          const matched = POPOVER_TABS.find((t) => t.id === value)
+          const matched = tabs.find((t) => t.id === value)
           if (matched) {
             onTabChange(matched.id)
           }
@@ -193,7 +222,7 @@ export function StageEditorPopover({
             aria-label={translate('settings.pipelines.popover.tabs', 'Stage settings sections')}
             className="w-full justify-start overflow-x-auto"
           >
-            {POPOVER_TABS.map((tab) => (
+            {tabs.map((tab) => (
               <TabsTrigger key={tab.id} value={tab.id} className="shrink-0">
                 <span className="text-xs">
                   {translate(`settings.pipelines.tabs.${tab.id}`, tab.label)}
@@ -301,6 +330,32 @@ export function StageEditorPopover({
               availableSkills={availableSkills}
               onChange={onChange}
             />
+          ) : null}
+
+          {activeTab === 'tasks' ? (
+            <StageEditorTasksTab stage={stage} issues={tasksIssues} onChange={onChange} />
+          ) : null}
+
+          {activeTab === 'checkpoints' ? (
+            <StageEditorCheckpointsTab
+              stage={stage}
+              issues={checkpointsIssues}
+              availableSkills={availableSkills}
+              onChange={onChange}
+            />
+          ) : null}
+
+          {activeTab === 'lenses' ? (
+            <StageEditorLensesTab
+              stage={stage}
+              issues={lensesIssues}
+              availableSkills={availableSkills}
+              onChange={onChange}
+            />
+          ) : null}
+
+          {activeTab === 'exit' ? (
+            <StageEditorExitTab stage={stage} issues={exitIssues} onChange={onChange} />
           ) : null}
 
           {activeTab === 'io' ? (

@@ -208,7 +208,82 @@
       "limitsHardLabel": "Limite stricte (minutes)",
       "limitsIdleLabel": "Inactif après (minutes)",
       "limitsNoProgressLabel": "Sans progrès après (minutes)",
-      "limitsRelaunchesLabel": "Relances"
+      "limitsRelaunchesLabel": "Relances",
+      "tabs": {
+        "tasks": "Tâches",
+        "checkpoints": "Points de contrôle",
+        "lenses": "Lentilles",
+        "exit": "Sortie"
+      },
+      "canvas": {
+        "taskGraph": "Graphe de tâches",
+        "width": "largeur {{n}}",
+        "checkpointsOn": "points de contrôle activés",
+        "checkpointsOff": "points de contrôle désactivés",
+        "gateCi": "Porte : suite complète (CI)",
+        "gateCiShort": "Suite sur CI",
+        "review": "Revue",
+        "lensCount": "{{n}} lentilles",
+        "reviewExit": "≤ {{threshold}} · plafond {{cap}}",
+        "addMenu": {
+          "standard": "Étape standard",
+          "standardDescription": "Une session, une porte",
+          "task-graph": "Graphe de tâches",
+          "task-graphDescription": "Tâches en parallèle depuis un graphe soumis, avec verrous, audit, fusions uniquement au vert et points de contrôle",
+          "review": "Revue",
+          "reviewDescription": "Lentilles en parallèle, arbitrages de gravité, paquets de correctifs",
+          "sdd-preset": "Préréglage SDD",
+          "sdd-presetDescription": "Insère Graphe de tâches + Revue, configurés comme la skill SDD. Les deux restent indépendantes."
+        }
+      },
+      "tasks": {
+        "width": "Implémenteurs parallèles maximum",
+        "widthDescription": "Tâches exécutées en même temps, chacune dans son propre worktree (1–8).",
+        "requireApproval": "Exiger l'approbation du graphe",
+        "requireApprovalDescription": "Vous approuvez le graphe de tâches soumis avant le démarrage de toute tâche.",
+        "implementerCast": "Distribution de l'implémenteur",
+        "implementerCastDescription": "Agent, modèle et effort des workers de tâches, ou une règle avec des solutions de repli ordonnées.",
+        "gateCommands": "Commandes de la porte",
+        "build": "Build",
+        "targetedTest": "Commande de test ciblé",
+        "testGlob": "Motif des fichiers de test",
+        "fullSuite": "Suite complète (porte finale)",
+        "runOnCi": "Exécuter les portes sur CI",
+        "runOnCiDescription": "Quirky pousse la branche d'intégration et attend les vérifications de la PR au lieu d'exécuter en local.",
+        "ciWorkflow": "Workflow CI"
+      },
+      "checkpoints": {
+        "enabled": "Points de contrôle",
+        "enabledDescription": "Un point de contrôle s'ouvre quand une tâche fusionnée a des dépendantes. Il lance un tour de revue et retient les fusions des dépendantes jusqu'à sa fermeture.",
+        "maxOpen": "Maximum ouverts simultanément",
+        "lenses": "Lentilles des points de contrôle"
+      },
+      "lenses": {
+        "name": "Lentille",
+        "nameAria": "Nom de la lentille {{n}}",
+        "prefix": "Préfixe",
+        "prefixAria": "Préfixe d'ID de la lentille {{n}}",
+        "removeAria": "Retirer la lentille {{n}}",
+        "skill": "Skill",
+        "skillAria": "Skill de la lentille {{n}}",
+        "prompt": "Prompt",
+        "promptAria": "Prompt de la lentille {{n}}",
+        "cast": "Distribution",
+        "add": "Lentille",
+        "description": "Les lentilles s'exécutent en parallèle, une session de vérification chacune. Chaque lentille doit différer en famille de modèle de tous les auteurs du code revu."
+      },
+      "exit": {
+        "threshold": "Gravité maximale autorisée ouverte",
+        "thresholdDescription": "Seul un tour de revue peut faire passer l'étape. Un tour qui a corrigé quelque chose déclenche toujours un autre tour.",
+        "roundCap": "Plafond de tours",
+        "roundCapDescription": "Au plafond avec un HIGH ou CRITICAL accepté ouvert, la décision vous revient à vous seul.",
+        "closure": "Les tours suivants revoient le delta des correctifs",
+        "closureDescription": "Après le premier tour, les lentilles ne revoient que ce que les correcteurs ont modifié.",
+        "fixers": "Correcteurs",
+        "fixerCast": "Distribution des correcteurs",
+        "fixerCastDescription": "Laissez la valeur par défaut pour réutiliser la distribution de l'implémenteur.",
+        "fixerWidth": "Paquets de correctifs parallèles maximum"
+      }
     }
   }
 }

@@ -1,22 +1,55 @@
 import React, { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import type {
   PipelineStage,
   PipelineValidationIssue
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
+import type { AddStageKind } from './pipeline-library-draft'
 import { CENTER_Y, computePipelineCanvasLayout } from './pipeline-canvas-layout'
 import { CanvasPill, PipelineCanvasStageNode } from './PipelineCanvasStageNode'
 import type { StagePopoverTab } from './StageEditorPopover'
+
+const ADD_STAGE_MENU: readonly {
+  kind: AddStageKind
+  label: string
+  description: string
+}[] = [
+  { kind: 'standard', label: 'Standard stage', description: 'One session, one gate' },
+  {
+    kind: 'task-graph',
+    label: 'Task graph',
+    description:
+      'Parallel tasks from a submitted graph, with locks, audit, green-only merges and checkpoints'
+  },
+  {
+    kind: 'review',
+    label: 'Review',
+    description: 'Lenses in parallel, severity rulings, fix packets'
+  },
+  {
+    kind: 'sdd-preset',
+    label: 'SDD preset',
+    description:
+      'Inserts Task graph + Review, configured like the SDD skill. The two stay independent.'
+  }
+]
 
 type PipelineCanvasProps = {
   stages: readonly PipelineStage[]
   selectedStageId: string | null
   issuesByStage: ReadonlyMap<string, readonly PipelineValidationIssue[]>
   onSelectStage: (stageId: string, tab: StagePopoverTab) => void
-  onAddStage: () => void
+  onAddStage: (kind: AddStageKind) => void
   onMoveSelectedStage?: (direction: -1 | 1) => void
   onRemoveSelectedStage?: () => void
   children?: React.ReactNode
@@ -125,10 +158,35 @@ export function PipelineCanvas({
         <Button type="button" variant="outline" size="xs" onClick={fitToView}>
           {translate('settings.pipelines.canvas.fit', 'Fit')}
         </Button>
-        <Button type="button" variant="outline" size="xs" onClick={onAddStage}>
-          <Plus className="size-3" />
-          {translate('settings.pipelines.canvas.addStage', 'Stage')}
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" size="xs">
+              <Plus className="size-3" />
+              {translate('settings.pipelines.canvas.addStage', 'Stage')}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-72">
+            {ADD_STAGE_MENU.map((entry) => (
+              <React.Fragment key={entry.kind}>
+                {entry.kind === 'sdd-preset' ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
+                  className="flex-col items-start gap-0.5"
+                  onSelect={() => onAddStage(entry.kind)}
+                >
+                  <span className="text-sm font-medium">
+                    {translate(`settings.pipelines.canvas.addMenu.${entry.kind}`, entry.label)}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {translate(
+                      `settings.pipelines.canvas.addMenu.${entry.kind}Description`,
+                      entry.description
+                    )}
+                  </span>
+                </DropdownMenuItem>
+              </React.Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {selectedStageId && onMoveSelectedStage && onRemoveSelectedStage ? (
           <div className="ml-1 flex items-center gap-1 rounded-md border border-border bg-card/90 px-1 py-0.5">
             <Button

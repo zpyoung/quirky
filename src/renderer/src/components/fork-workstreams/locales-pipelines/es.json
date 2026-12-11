@@ -208,7 +208,82 @@
       "limitsHardLabel": "Límite duro (minutos)",
       "limitsIdleLabel": "Inactivo tras (minutos)",
       "limitsNoProgressLabel": "Sin progreso tras (minutos)",
-      "limitsRelaunchesLabel": "Reinicios"
+      "limitsRelaunchesLabel": "Reinicios",
+      "tabs": {
+        "tasks": "Tareas",
+        "checkpoints": "Puntos de control",
+        "lenses": "Lentes",
+        "exit": "Salida"
+      },
+      "canvas": {
+        "taskGraph": "Grafo de tareas",
+        "width": "ancho {{n}}",
+        "checkpointsOn": "puntos de control activados",
+        "checkpointsOff": "puntos de control desactivados",
+        "gateCi": "Puerta: suite completa (CI)",
+        "gateCiShort": "Suite en CI",
+        "review": "Revisión",
+        "lensCount": "{{n}} lentes",
+        "reviewExit": "≤ {{threshold}} · tope {{cap}}",
+        "addMenu": {
+          "standard": "Etapa estándar",
+          "standardDescription": "Una sesión, una puerta",
+          "task-graph": "Grafo de tareas",
+          "task-graphDescription": "Tareas en paralelo a partir de un grafo enviado, con bloqueos, auditoría, fusiones solo en verde y puntos de control",
+          "review": "Revisión",
+          "reviewDescription": "Lentes en paralelo, dictámenes de gravedad, paquetes de corrección",
+          "sdd-preset": "Preajuste SDD",
+          "sdd-presetDescription": "Inserta Grafo de tareas + Revisión, configurados como la skill SDD. Las dos etapas siguen siendo independientes."
+        }
+      },
+      "tasks": {
+        "width": "Máximo de implementadores en paralelo",
+        "widthDescription": "Tareas que se ejecutan a la vez, cada una en su propio worktree (1–8).",
+        "requireApproval": "Requerir aprobación del grafo",
+        "requireApprovalDescription": "Apruebas el grafo de tareas enviado antes de que empiece cualquier tarea.",
+        "implementerCast": "Reparto del implementador",
+        "implementerCastDescription": "Agente, modelo y esfuerzo de los workers de tareas, o una regla con alternativas ordenadas.",
+        "gateCommands": "Comandos de la puerta",
+        "build": "Compilación",
+        "targetedTest": "Comando de prueba dirigida",
+        "testGlob": "Patrón de archivos de prueba",
+        "fullSuite": "Suite completa (puerta final)",
+        "runOnCi": "Ejecutar puertas en CI",
+        "runOnCiDescription": "Quirky sube la rama de integración y espera las comprobaciones del PR en lugar de ejecutar en local.",
+        "ciWorkflow": "Workflow de CI"
+      },
+      "checkpoints": {
+        "enabled": "Puntos de control",
+        "enabledDescription": "Un punto de control se abre cuando una tarea fusionada tiene dependientes. Ejecuta una ronda de revisión y retiene las fusiones de los dependientes hasta que se cierra.",
+        "maxOpen": "Máximo abiertos a la vez",
+        "lenses": "Lentes de los puntos de control"
+      },
+      "lenses": {
+        "name": "Lente",
+        "nameAria": "Nombre de la lente {{n}}",
+        "prefix": "Prefijo",
+        "prefixAria": "Prefijo de ID de la lente {{n}}",
+        "removeAria": "Quitar la lente {{n}}",
+        "skill": "Skill",
+        "skillAria": "Skill de la lente {{n}}",
+        "prompt": "Prompt",
+        "promptAria": "Prompt de la lente {{n}}",
+        "cast": "Reparto",
+        "add": "Lente",
+        "description": "Las lentes se ejecutan en paralelo, una sesión de revisión cada una. Cada lente debe diferir en familia de modelo de todos los autores del código revisado."
+      },
+      "exit": {
+        "threshold": "Gravedad máxima permitida abierta",
+        "thresholdDescription": "Solo una ronda de revisión puede aprobar la etapa. Una ronda que corrigió algo siempre tiene otra ronda.",
+        "roundCap": "Tope de rondas",
+        "roundCapDescription": "En el tope con un HIGH o CRITICAL aceptado abierto, la decisión pasa solo a ti.",
+        "closure": "Las rondas posteriores revisan el delta de las correcciones",
+        "closureDescription": "Después de la primera ronda, las lentes revisan solo lo que cambiaron los correctores.",
+        "fixers": "Correctores",
+        "fixerCast": "Reparto de correctores",
+        "fixerCastDescription": "Déjalo por defecto para reutilizar el reparto del implementador.",
+        "fixerWidth": "Máximo de paquetes de corrección en paralelo"
+      }
     }
   }
 }

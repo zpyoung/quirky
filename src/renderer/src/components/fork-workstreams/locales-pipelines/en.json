@@ -229,7 +229,26 @@
         "legendReviewer": "Reviewer",
         "legendOrchestrator": "Orchestrator",
         "ariaLabel": "Pipeline stages from left to right; each gate is a diamond with Yes and No exits.",
-        "hint": "Drag to pan · click a stage, gate, or skip path to edit · Esc closes"
+        "hint": "Drag to pan · click a stage, gate, or skip path to edit · Esc closes",
+        "taskGraph": "Task graph",
+        "width": "width {{n}}",
+        "checkpointsOn": "checkpoints on",
+        "checkpointsOff": "checkpoints off",
+        "gateCi": "Gate: full suite (CI)",
+        "gateCiShort": "Suite on CI",
+        "review": "Review",
+        "lensCount": "{{n}} lenses",
+        "reviewExit": "≤ {{threshold}} · cap {{cap}}",
+        "addMenu": {
+          "standard": "Standard stage",
+          "standardDescription": "One session, one gate",
+          "task-graph": "Task graph",
+          "task-graphDescription": "Parallel tasks from a submitted graph, with locks, audit, green-only merges and checkpoints",
+          "review": "Review",
+          "reviewDescription": "Lenses in parallel, severity rulings, fix packets",
+          "sdd-preset": "SDD preset",
+          "sdd-presetDescription": "Inserts Task graph + Review, configured like the SDD skill. The two stay independent."
+        }
       },
       "cast": {
         "kind": "Cast {{index}} kind",
@@ -439,7 +458,59 @@
         "io": "Inputs & outputs",
         "handoff": "Handoff",
         "skip": "Skip",
-        "limits": "Limits"
+        "limits": "Limits",
+        "tasks": "Tasks",
+        "checkpoints": "Checkpoints",
+        "lenses": "Lenses",
+        "exit": "Exit"
+      },
+      "tasks": {
+        "width": "Max parallel implementers",
+        "widthDescription": "Tasks running at once, each in its own worktree (1–8).",
+        "requireApproval": "Require graph approval",
+        "requireApprovalDescription": "You approve the submitted task graph before any task starts.",
+        "implementerCast": "Implementer cast",
+        "implementerCastDescription": "Agent, model and effort for task workers, or a rule with ordered fallbacks.",
+        "gateCommands": "Gate commands",
+        "build": "Build",
+        "targetedTest": "Targeted test command",
+        "testGlob": "Test file glob",
+        "fullSuite": "Full suite (final gate)",
+        "runOnCi": "Run gates on CI",
+        "runOnCiDescription": "Quirky pushes the integration branch and waits on the PR checks instead of running locally.",
+        "ciWorkflow": "CI workflow"
+      },
+      "checkpoints": {
+        "enabled": "Checkpoints",
+        "enabledDescription": "A checkpoint opens when a merged task has dependents. It runs one review round and holds dependents’ merges until it closes.",
+        "maxOpen": "Max open at once",
+        "lenses": "Checkpoint lenses"
+      },
+      "lenses": {
+        "name": "Lens",
+        "nameAria": "Lens {{n}} name",
+        "prefix": "Prefix",
+        "prefixAria": "Lens {{n}} ID prefix",
+        "removeAria": "Remove lens {{n}}",
+        "skill": "Skill",
+        "skillAria": "Lens {{n}} skill",
+        "prompt": "Prompt",
+        "promptAria": "Lens {{n}} prompt",
+        "cast": "Cast",
+        "add": "Lens",
+        "description": "Lenses run in parallel, one check session each. Each lens must differ in model family from every author of the code under review."
+      },
+      "exit": {
+        "threshold": "Highest severity allowed open",
+        "thresholdDescription": "Only a review round can pass the stage. A round that fixed something always gets another round.",
+        "roundCap": "Round cap",
+        "roundCapDescription": "At the cap with an accepted HIGH or CRITICAL open, the decision goes to you only.",
+        "closure": "Later rounds review the fix delta",
+        "closureDescription": "After the first round, lenses review only what the fixers changed.",
+        "fixers": "Fixers",
+        "fixerCast": "Fixer cast",
+        "fixerCastDescription": "Leave on the default to reuse the implementer cast.",
+        "fixerWidth": "Max parallel fix packets"
       }
     }
   }
