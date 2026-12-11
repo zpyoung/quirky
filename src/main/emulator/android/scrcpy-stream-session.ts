@@ -3,9 +3,11 @@ import { spawnProcess } from '@quirky/process-host'
 import { connect, type Socket } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { RelayFrameBuffer } from '../../../shared/relay-frame-buffer'
+import type { ScrcpyKeyboardInput } from '../../../shared/emulator-scrcpy-keyboard'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
+import { ScrcpyKeyboardChannel } from './scrcpy-keyboard-channel'
 import {
   SCRCPY_DEVICE_JAR_PATH,
   pushScrcpyServerArgs,
@@ -29,6 +31,7 @@ import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
 const DEVICE_NAME_BYTES = 64
 const DUMMY_BYTE = 1
 const DYNAMIC_FORWARD_PORT = 0
+const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
 
 export type ScrcpyStreamCallbacks = {
   onMeta: (meta: ScrcpyVideoMeta) => void
@@ -58,6 +61,8 @@ export class ScrcpyStreamSession {
   private server: ChildProcess | null = null
   private videoSocket: Socket | null = null
   private controlSocket: Socket | null = null
+  private keyboard: ScrcpyKeyboardChannel | null = null
+  private supportsHardwareKeyboard = false
   private readonly pendingVideo = new RelayFrameBuffer()
   private metaSeen = false
   private headerStripped = false
@@ -100,10 +105,13 @@ export class ScrcpyStreamSession {
 
   private async deploy(): Promise<void> {
     const { runner, sdk, serial, localJarPath } = this.options
-    ensureAdbOk(
-      await runner(sdk.adb, pushScrcpyServerArgs(serial, localJarPath, SCRCPY_DEVICE_JAR_PATH)),
-      'scrcpy server push'
-    )
+    // Adding the first hardware keyboard would restart activities that do not handle the change.
+    const [push, keyboard] = await Promise.all([
+      runner(sdk.adb, pushScrcpyServerArgs(serial, localJarPath, SCRCPY_DEVICE_JAR_PATH)),
+      runner(sdk.adb, ['-s', serial, 'shell', UHID_KEYBOARD_PROBE], { timeoutMs: 3_000 })
+    ])
+    ensureAdbOk(push, 'scrcpy server push')
+    this.supportsHardwareKeyboard = keyboard.code === 0 && /-qwerty-/.test(keyboard.stdout)
     const forward = ensureAdbOk(
       await runner(sdk.adb, scrcpyForwardArgs(serial, this.port, this.scid)),
       'scrcpy port forward'
@@ -203,9 +211,13 @@ export class ScrcpyStreamSession {
     socket.on('close', () => {
       if (this.controlSocket === socket) {
         this.controlSocket = null
+        this.keyboard = null
       }
     })
     this.controlSocket = socket
+    this.keyboard = new ScrcpyKeyboardChannel(socket, this.supportsHardwareKeyboard)
+    // Discard LED and device messages so they do not back up the control socket.
+    socket.resume()
   }
 
   private handleVideoChunk(chunk: Buffer): void {
@@ -267,6 +279,10 @@ export class ScrcpyStreamSession {
     this.close()
   }
 
+  sendKeyboard(input: ScrcpyKeyboardInput, signal?: AbortSignal): Promise<boolean> {
+    return this.keyboard?.send(input, signal) ?? Promise.resolve(false)
+  }
+
   close(): void {
     if (this.closed) {
       return
@@ -275,6 +291,7 @@ export class ScrcpyStreamSession {
     emulatorProbe('scrcpy.close', { serial: this.options.serial })
     this.videoSocket?.destroy()
     this.controlSocket?.destroy()
+    this.keyboard = null
     this.server?.kill()
     void this.options
       .runner(this.options.sdk.adb, scrcpyRemoveForwardArgs(this.options.serial, this.port))

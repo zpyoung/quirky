@@ -16,13 +16,14 @@ export type AndroidAdbDevice = {
   isEmulator: boolean
   model?: string
   product?: string
+  transportId?: string
 }
 
-const DEVICES_HEADER = 'List of devices attached'
+export const ADB_DEVICES_HEADER = 'List of devices attached'
 
 /**
  * Parses `adb devices -l` stdout. Skips the header and blank lines. Each device
- * line is `<serial>\s+<state>[ key:value ...]`; `model`/`product` come from the
+ * line is `<serial>\s+<state>[ key:value ...]`; transport metadata comes from the
  * trailing `-l` tokens when present.
  */
 export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
@@ -30,7 +31,7 @@ export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
 
   for (const rawLine of stdout.split('\n')) {
     const line = rawLine.trim()
-    if (line === '' || line === DEVICES_HEADER) {
+    if (line === '' || line === ADB_DEVICES_HEADER) {
       continue
     }
 
@@ -69,6 +70,8 @@ export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
         device.model = value
       } else if (key === 'product') {
         device.product = value
+      } else if (key === 'transport_id') {
+        device.transportId = value
       }
     }
 
