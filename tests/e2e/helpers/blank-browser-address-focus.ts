@@ -27,7 +27,7 @@ export async function qualifyBlankBrowserAddressFocus(
   const reload = toolbar.getByRole('button', { name: 'Reload', exact: true })
   const input = browserAddressBar(page, workspaceId)
   const form = toolbar.locator('form:has(> [data-quirky-browser-address-bar])')
-  const suggestions = page.locator('#browser-history-listbox')
+  const suggestions = page.getByRole('listbox', { name: 'Suggestions', exact: true })
   const width = () => input.evaluate((node) => node.getBoundingClientRect().width)
   const overlayAttribute = 'data-quirky-browser-address-bar-overlay'
   const cdp = await page.context().newCDPSession(page)
