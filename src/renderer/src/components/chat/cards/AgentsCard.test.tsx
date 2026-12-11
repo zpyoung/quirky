@@ -6,6 +6,13 @@ import { ChatTaskRosterContext, type ChatTaskRosterEnv } from '../chat-task-rost
 import { AgentsCard } from './AgentsCard'
 
 afterEach(cleanup)
+function renderCard(env: ChatTaskRosterEnv) {
+  return render(
+    <ChatTaskRosterContext.Provider value={env}>
+      <AgentsCard agentIds={[]} roster={new Map()} turnKey="turn-1" />
+    </ChatTaskRosterContext.Provider>
+  )
+}
 
 describe('a background task on its card', () => {
   it('selects a waiting command that has no linked prompt', () => {
@@ -25,11 +32,7 @@ describe('a background task on its card', () => {
       }),
       select
     }
-    render(
-      <ChatTaskRosterContext.Provider value={env}>
-        <AgentsCard agentIds={[]} roster={new Map()} turnKey="turn-1" />
-      </ChatTaskRosterContext.Provider>
-    )
+    renderCard(env)
     fireEvent.click(screen.getByRole('button', { name: /pnpm build/ }))
     expect(select).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ id: 'task-1', kind: 'task', state: 'needs-you' }),
@@ -53,11 +56,7 @@ describe('a task card once every task settles (SC-12)', () => {
       }),
       select: vi.fn()
     }
-    const { container } = render(
-      <ChatTaskRosterContext.Provider value={env}>
-        <AgentsCard agentIds={[]} roster={new Map()} turnKey="turn-1" />
-      </ChatTaskRosterContext.Provider>
-    )
+    const { container } = renderCard(env)
     const doneRows = () => container.querySelectorAll('li[data-task-state="done"]').length
     expect(doneRows()).toBe(2)
     fireEvent.click(screen.getByRole('button', { name: /Tasks/, expanded: true }))
