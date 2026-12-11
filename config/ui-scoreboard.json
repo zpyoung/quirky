@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "desktop-issues-localization",
+      "sourceSha": "4f6bbc2563c187ca4ced0df4b1b3aa253494b850",
+      "runId": 48849341276,
+      "specs": ["tests/e2e/quirky-issues-attachments.spec.ts"],
+      "artifacts": ["issue-attachments"]
     }
   ]
 }
