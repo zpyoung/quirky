@@ -49,7 +49,7 @@ import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-
 import * as conversation from './structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
-import { createHostTurnObserver } from './structured-agent-session-turn-observer'
+import { createHostTurnObserver } from './structured-agent-session-host-turn-observer'
 import {
   createHostPlanObserver,
   observePlanPermissionOption
@@ -92,7 +92,7 @@ export class StructuredAgentSessionHost {
     () => this.mutationContext(),
     this
   )
-  private readonly turnObserver = createHostTurnObserver(() => this.deps)
+  private readonly turnObserver: ReturnType<typeof createHostTurnObserver>
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   private readonly visuals = createHostVisuals(() => this.deps)
   /** The brainstorms attached to chats here; see `brainstorm-host-model`. */
@@ -172,6 +172,9 @@ export class StructuredAgentSessionHost {
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Every collaborator reads this copy, so a logger that throws cannot fail what it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
+    this.turnObserver = createHostTurnObserver(deps, (sessionId) =>
+      this.conversationJournal(sessionId)
+    )
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.sharedSkills.start()
     this.backgroundTasks = new StructuredAgentSessionBackgroundTaskChannel(
@@ -402,7 +405,8 @@ export class StructuredAgentSessionHost {
   // type, and this file has no line budget left for the import.
   /** Quit: no exit or recovery settled after this starts a child or hands a message over, and the
    *  queue hands no card over. */
-  stopDelivery = () => [this.conversationDelivery, this.queued.drain].forEach((d) => d.dispose())
+  stopDelivery = () =>
+    [this.conversationDelivery, this.queued.drain, this.turnObserver].forEach((d) => d.dispose())
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
     this.stopDelivery()

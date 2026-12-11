@@ -13,6 +13,7 @@ import { testResultIdentity } from '../agent-session-timeline/turn-changes-item'
 
 type TurnToolResultPorts = {
   sessionId: string
+  epoch: string
   reviewCards: Pick<ChatReviewCards, 'record'> | undefined
   read: (itemId: string) => AgentJournalItemBody | null
   current: () => boolean
@@ -76,6 +77,9 @@ export class TurnToolResults {
         workspace && current()
           ? cards.record(evidence, {
               sessionId: this.ports.sessionId,
+              epoch: this.ports.epoch,
+              toolItemId: itemId,
+              turnScope: scope,
               directory: workspace.directory,
               current,
               publish: (key, notice) =>

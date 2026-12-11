@@ -28,7 +28,7 @@ import {
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
 import { TurnToolResults } from './turn-tool-results'
-import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
+import type { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
@@ -39,14 +39,10 @@ import {
   attributeTurnChanges,
   turnWriteEvidence
 } from '../agent-session-timeline/turn-changes-attribution'
-import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session-launch-directory'
-import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
-import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 import {
   createTurnObserverNotifier,
   extractEditedOutside,
-  getHostTurnObserverListener,
   resolveTurnWorkspaceRoots,
   type TurnObserverListener,
   type TurnObserverNotifier
@@ -82,7 +78,7 @@ export type StructuredAgentSessionTurnObserverDeps = {
   snapshot?: typeof snapshotWorkspaceTree
   changes?: typeof listTreeChanges
   turnListener?: TurnObserverListener
-  reviewCards?: Pick<ChatReviewCards, 'record'>
+  reviewCards?: Pick<ChatReviewCards, 'record'> & Partial<Pick<ChatReviewCards, 'dispose'>>
 }
 
 type TurnBefore =
@@ -116,6 +112,9 @@ export class StructuredAgentSessionTurnObserver {
     )
   }
 
+  dispose(): void {
+    this.deps.reviewCards?.dispose?.()
+  }
   /** Resolves once every snapshot and write started so far has finished. */
   async idle(): Promise<void> {
     while (this.pending.size > 0) {
@@ -171,6 +170,7 @@ export class StructuredAgentSessionTurnObserver {
         unstartedTurns,
         tools: new TurnToolResults({
           sessionId,
+          epoch: cursor.epoch,
           reviewCards: this.deps.reviewCards,
           read: (itemId) => journalRef.deref()?.itemBody(itemId) ?? null,
           current: () =>
@@ -488,36 +488,4 @@ export class StructuredAgentSessionTurnObserver {
     this.pending.add(settled)
     void settled.finally(() => this.pending.delete(settled))
   }
-}
-
-/** The observer a host runs: the workspace is the directory the session's agent launches in, and
- *  rows are stamped with the conversation's current fence. */
-export function createHostTurnObserver(
-  deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'resolveWorkspacePath' | 'logger'>
-): StructuredAgentSessionTurnObserver {
-  return new StructuredAgentSessionTurnObserver({
-    workspace: async (sessionId) => {
-      const { store, resolveWorkspacePath } = deps()
-      const record = store.getRecord(sessionId)
-      if (!record || !resolveWorkspacePath) {
-        return null
-      }
-      return {
-        directory: await resolveAgentSessionLaunchDirectory(
-          { store, resolveWorkspacePath },
-          record
-        ),
-        kind: record.location.workspaceKind
-      }
-    },
-    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
-    canWrite: () => !deps().store.readOnly,
-    reviewCards: new ChatReviewCards(),
-    get logger() {
-      return deps().logger
-    },
-    get turnListener() {
-      return getHostTurnObserverListener()
-    }
-  })
 }

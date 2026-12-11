@@ -16,25 +16,36 @@ import { getPRByNumber } from '../../github/client/lookup/pr-number-lookup'
 import { resolveGitHubRepoExecution } from '../../github/github-api-repository'
 import { githubReadExecutionScope } from '../../github/github-read-execution-scope'
 import type { ChatReviewEvidence } from './chat-review-evidence'
+import {
+  CHAT_REVIEW_HEAD,
+  type ChatReviewWatchOrigin,
+  type ChatReviewWatchStore,
+  type PendingChatReviewWatch
+} from '../agent-session-journal/chat-review-watch-store'
 
 const POLL_INTERVAL_MS = 45_000
 const WATCH_WINDOW_MS = 30 * 60_000
 const MAX_WATCHES = 32
-const GIT_OID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/u
 
 type GitHubReview = Extract<ChatReviewLink, { provider: 'github' }>
-type WatchContext = {
+export type ChatReviewWatchContext = {
   directory: string
-  sessionId: string
   current: () => boolean
   publish: (key: string, notice: ChatReviewNotice) => Promise<void>
 }
 
+type WatchContext = ChatReviewWatchContext & ChatReviewWatchOrigin
+
 type CheckWatch = {
-  review: GitHubReview
-  head: string
-  context: WatchContext
-  deadline: number
+  pending: PendingChatReviewWatch
+  context?: ChatReviewWatchContext
+}
+
+export function chatReviewCheckKey({
+  review,
+  head
+}: Pick<PendingChatReviewWatch, 'review' | 'head'>): string {
+  return `checks:${review.url}:${head}`
 }
 
 async function readReview(directory: string, review: GitHubReview) {
@@ -85,8 +96,37 @@ export class ChatReviewCards {
   private readonly watches = new Map<string, CheckWatch>()
   private timer: NodeJS.Timeout | undefined
   private polling = false
+  private stopped = false
+
+  constructor(
+    private readonly durable?: {
+      store: ChatReviewWatchStore
+      resolve: (watch: PendingChatReviewWatch) => Promise<ChatReviewWatchContext | null>
+    }
+  ) {}
+
+  restore(): void {
+    if (this.durable) {
+      for (const pending of this.durable.store.load(Date.now())) {
+        this.watches.set(`${pending.sessionId}:${pending.epoch}:${chatReviewCheckKey(pending)}`, {
+          pending
+        })
+      }
+      this.schedule()
+    }
+  }
+
+  dispose(): void {
+    this.stopped = true
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.watches.clear()
+  }
 
   async record(evidence: ChatReviewEvidence, context: WatchContext): Promise<void> {
+    if (this.stopped) {
+      return
+    }
     for (const review of evidence.opened) {
       if (!context.current()) {
         return
@@ -139,26 +179,47 @@ export class ChatReviewCards {
     head: string,
     summary?: ProviderCheckSummary
   ): Promise<void> {
-    if (!context.current() || !GIT_OID.test(head)) {
+    if (this.stopped || !context.current() || !CHAT_REVIEW_HEAD.test(head)) {
       return
     }
-    const key = `checks:${review.url}:${head}`
-    const watchKey = `${context.sessionId}:${key}`
+    const { sessionId, epoch, toolItemId, turnScope } = context
+    const pending = {
+      sessionId,
+      epoch,
+      toolItemId,
+      turnScope,
+      review,
+      head,
+      deadline: Date.now() + WATCH_WINDOW_MS
+    }
+    const key = chatReviewCheckKey(pending)
+    const watchKey = `${sessionId}:${epoch}:${key}`
+    if (this.watches.has(watchKey)) {
+      return
+    }
     const verdict = summary ? checksVerdict(summary) : null
     if (verdict) {
-      this.watches.delete(watchKey)
       await context.publish(key, { kind: 'checks', review, head, verdict })
       return
     }
-    if (this.watches.size >= MAX_WATCHES || this.watches.has(watchKey)) {
+    if (this.watches.size >= MAX_WATCHES) {
       return
     }
-    this.watches.set(watchKey, { context, review, head, deadline: Date.now() + WATCH_WINDOW_MS })
-    this.schedule()
+    if (this.durable && !this.durable.store.save(pending)) {
+      return
+    }
+    this.watches.set(watchKey, { pending, ...(!this.durable ? { context } : {}) })
+  }
+
+  private finish(watchKey: string, watch: CheckWatch): void {
+    if (this.watches.get(watchKey) === watch) {
+      this.durable?.store.remove(watch.pending)
+      this.watches.delete(watchKey)
+    }
   }
 
   private schedule(): void {
-    if (this.timer || this.polling || this.watches.size === 0) {
+    if (this.stopped || this.timer || this.polling || this.watches.size === 0) {
       return
     }
     this.timer = setTimeout(() => {
@@ -178,12 +239,20 @@ export class ChatReviewCards {
       if (this.watches.get(watchKey) !== watch) {
         continue
       }
-      const { review, head, context, deadline } = watch
-      if (!context.current() || Date.now() >= deadline) {
-        this.watches.delete(watchKey)
-        continue
-      }
+      const { review, head, deadline } = watch.pending
       try {
+        if (Date.now() >= deadline) {
+          this.finish(watchKey, watch)
+          continue
+        }
+        const context = this.durable ? await this.durable.resolve(watch.pending) : watch.context
+        if (this.watches.get(watchKey) !== watch) {
+          continue
+        }
+        if (!context?.current()) {
+          this.finish(watchKey, watch)
+          continue
+        }
         const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
           context.directory,
           review.slug
@@ -195,13 +264,13 @@ export class ChatReviewCards {
         const checks = await getPRChecksViaRestFallback(ownerRepo, head, ghOptions)
         const verdict = checks ? checksVerdict(summarizeProviderChecks(checks)) : null
         if (verdict && this.watches.get(watchKey) === watch) {
-          this.watches.delete(watchKey)
-          await context.publish(`checks:${review.url}:${head}`, {
+          await context.publish(chatReviewCheckKey(watch.pending), {
             kind: 'checks',
             review,
             head,
             verdict
           })
+          this.finish(watchKey, watch)
         }
       } catch {
         // A provider error is not a check verdict. Keep watching this head until the deadline.

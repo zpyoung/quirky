@@ -18,6 +18,7 @@ import { ensureCommandReceiptsTable } from './command-receipt-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
 import { ensureRewindCheckpointsTable } from '../checkpoints/rewind-checkpoint-sqlite'
 import { createRewindUndoTable } from './journal-rewind-undo'
+import { ensureChatReviewWatchTable } from './chat-review-watch-store'
 
 export const JOURNAL_BUSY_TIMEOUT_MS = 5000
 /** Bounds the WAL a checkpoint leaves behind; SQLite truncates it back to this after a reset. */
@@ -85,6 +86,7 @@ export function openJournalDatabase(dbPath: string): OpenJournalDatabase {
     ensureAgentSessionAttachmentClaimTables(probe)
     ensureRewindCheckpointsTable(probe)
     createRewindUndoTable(probe)
+    ensureChatReviewWatchTable(probe)
     hardenSqliteDatabaseFiles(dbPath)
     transferred = true
     return { db: probe, readOnly: false }
