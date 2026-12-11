@@ -125,7 +125,8 @@ export class AvatarAgentMessenger {
       await this.deps.rpc.call(hostId, 'terminal.send', {
         terminal: handle,
         ...part,
-        requireAgentStatus: 'sendable'
+        requireAgentStatus: 'sendable',
+        ...(hostId === AVATAR_LOCAL_HOST_ID ? {} : { avatarWrite: true })
       })
     )
     if (!result.send.accepted) {

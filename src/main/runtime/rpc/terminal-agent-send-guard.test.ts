@@ -1,9 +1,16 @@
 import './unused-default-rpc-methods.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { avatarTerminalWriteLog } from '../../avatar/avatar-agent-presence'
+import { AvatarDatabase } from '../../avatar/avatar-database'
+import { AvatarHold, setAvatarHold } from '../../avatar/avatar-hold'
+import { createInboxStoreHoldPersistence } from '../../avatar/avatar-hold-persistence'
+import { createAvatarStores } from '../../avatar/avatar-stores'
+import { TerminalRunFactsRegister } from '../terminal-run-facts'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcRequest } from './core'
 import { RpcDispatcher } from './dispatcher'
 import { TERMINAL_METHODS } from './methods/terminal'
+import { sendTerminalInput } from './methods/terminal/terminal-send-method'
 
 function stubRuntime(overrides: Partial<QuirkyRuntimeService>): QuirkyRuntimeService {
   return {
@@ -125,4 +132,66 @@ describe('terminal agent send guard', () => {
     expect(getTerminalAgentStatus).toHaveBeenCalledTimes(8)
     expect(sendTerminal).not.toHaveBeenCalled()
   })
+
+  it.each(['lease-holder', 'other-device'])(
+    'attributes guarded input to the avatar only for %s',
+    async (deviceId) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(10_000)
+      const { database, inbox } = createAvatarStores(new AvatarDatabase(':memory:'))
+      const hold = new AvatarHold({
+        hostId: 'local',
+        persistence: createInboxStoreHoldPersistence(inbox),
+        deliver: async () => true,
+        hasReceipt: () => false,
+        setTimer: () => () => undefined
+      })
+      setAvatarHold(hold)
+      try {
+        hold.setPresence({
+          avatarHostId: 'desk',
+          holderDeviceId: 'lease-holder',
+          expiresAt: 20_000
+        })
+        const ptyId = `pty-${deviceId}`
+        const terminalRunFacts = new TerminalRunFactsRegister()
+        terminalRunFacts.recordInput(ptyId, 'driving', 'earlier user input', 7000)
+        const runtime = stubRuntime({
+          terminalRunFacts,
+          resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId }),
+          getDriver: vi.fn().mockReturnValue({ kind: 'desktop' }),
+          getTerminalAgentStatus: vi.fn().mockResolvedValue({
+            handle: 'terminal-1',
+            isRunningAgent: true,
+            status: 'working'
+          }),
+          sendTerminal: vi.fn().mockImplementation(async (_handle, _action, options) => {
+            await options.beforeWrite?.(ptyId)
+            options.reserveWrite?.(ptyId)
+            terminalRunFacts.recordInput(ptyId, 'driving', '\r')
+            return { handle: 'terminal-1', accepted: true, bytesWritten: 1 }
+          })
+        })
+
+        const { send } = await sendTerminalInput(
+          {
+            terminal: 'terminal-1',
+            enter: true,
+            requireAgentStatus: 'sendable',
+            avatarWrite: true
+          },
+          { runtime, caller: { kind: 'paired-device', deviceId }, clientKind: 'runtime' }
+        )
+
+        expect(send.accepted).toBe(true)
+        expect(
+          avatarTerminalWriteLog().personInputAt(ptyId, terminalRunFacts.readLastInputAt(ptyId))
+        ).toBe(deviceId === 'lease-holder' ? 7000 : 10_000)
+      } finally {
+        setAvatarHold(null)
+        hold.dispose()
+        database.close()
+      }
+    }
+  )
 })

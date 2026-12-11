@@ -1,10 +1,13 @@
 import type { z } from 'zod'
 import type { RuntimeTerminalSend } from '../../../../../shared/runtime-terminal-send-contract'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-session-ownership'
+import { avatarTerminalWriteLog } from '../../../../avatar/avatar-agent-presence'
+import { getAvatarHold } from '../../../../avatar/avatar-hold'
 import { defineMethod, type RpcContext } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal-agent-send-guard'
 import { TerminalSend } from '../../../../../shared/rpc-contract/terminal-unary-params'
+import { hasRuntimePairedProvenance } from '../../user-transport-provenance'
 import {
   assertTerminalSendExactPtyBinding,
   assertTerminalSendTextWithinLimit,
@@ -38,6 +41,8 @@ export async function sendTerminalInput(
     runtime,
     clientId,
     pairedDeviceId,
+    caller,
+    clientKind,
     signal,
     orchestrationMutation,
     recordMutationReceipt,
@@ -209,14 +214,37 @@ export async function sendTerminalInput(
     params.client?.type === 'desktop' &&
     (agentSession !== undefined ||
       (await runtime.isTerminalRunningSettledPromptAgent(params.terminal)))
+  const avatarDeviceId =
+    params.avatarWrite === true &&
+    params.requireAgentStatus === 'sendable' &&
+    params.inputKind !== 'query-reply' &&
+    (hasText || params.enter === true) &&
+    params.interrupt !== true &&
+    caller?.kind === 'paired-device' &&
+    hasRuntimePairedProvenance(caller, clientKind)
+      ? caller.deviceId
+      : null
+  const tracksMobileInput = params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
   const reserveWrite =
-    params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
+    tracksMobileInput || avatarDeviceId !== null
       ? (ptyId: string): void => {
-          const claim = runtime.beginMobileInputFloor(ptyId, mobileFloorClientId)
-          if (!claim) {
-            throw new Error('mobile_input_floor_unavailable')
+          if (tracksMobileInput) {
+            const claim = runtime.beginMobileInputFloor(ptyId, mobileFloorClientId)
+            if (!claim) {
+              throw new Error('mobile_input_floor_unavailable')
+            }
+            mobileFloorClaim.current = claim
           }
-          mobileFloorClaim.current = claim
+          if (
+            avatarDeviceId !== null &&
+            getAvatarHold()?.liveLease()?.holderDeviceId === avatarDeviceId
+          ) {
+            avatarTerminalWriteLog().noteAvatarWrite(
+              ptyId,
+              Date.now(),
+              runtime.terminalRunFacts.readLastInputAt(ptyId)
+            )
+          }
         }
       : undefined
   let result

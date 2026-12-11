@@ -25,8 +25,8 @@ export class AvatarTerminalWriteLog {
   constructor(private readonly readLastInputAt: (ptyId: string) => number | null) {}
 
   /** Call just before the avatar writes to the PTY. */
-  noteAvatarWrite(ptyId: string, at: number): void {
-    const state = this.sample(ptyId, this.readLastInputAt(ptyId))
+  noteAvatarWrite(ptyId: string, at: number, inputAt = this.readLastInputAt(ptyId)): void {
+    const state = this.sample(ptyId, inputAt)
     state.writes.push(at)
     if (state.writes.length > RETAINED_WRITES_PER_PTY) {
       state.writes.shift()
