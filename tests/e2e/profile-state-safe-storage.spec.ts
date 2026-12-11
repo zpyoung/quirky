@@ -20,7 +20,7 @@ test('retains protected history through acknowledged writes and recovers it on c
       bundle: true,
       platform: 'node',
       format: 'cjs',
-      packages: 'external',
+      external: ['node-pty', '@parcel/watcher', 'fsevents', 'cpu-features'],
       plugins: [
         {
           name: 'isolated-electron-key-provider',
@@ -29,6 +29,7 @@ test('retains protected history through acknowledged writes and recovers it on c
               if (basename(importer) === 'safe-storage-availability.ts') {
                 return { path: join(fixtureDirectory, 'profile-state-safe-storage-provider.ts') }
               }
+              return { path: 'electron', external: true }
             })
           }
         }
