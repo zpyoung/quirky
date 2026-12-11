@@ -116,12 +116,13 @@ test('bulk cleanup locks local-only commits and keeps a pushed checkout that cha
 
   const lateHead = await commitLocalOnly(pushedPath)
   await deletePermanently.click()
+  const result = page.getByRole('dialog', { name: 'Deleted 0 of 1 workspace' })
   await expect(
-    page.getByText('This workspace has unpushed commits. Bulk cleanup left it in place.', {
+    result.getByText('This workspace has unpushed commits. Bulk cleanup left it in place.', {
       exact: true
     })
   ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Delete anyway' })).toHaveCount(0)
+  await expect(result.getByRole('button', { name: 'Delete anyway' })).toHaveCount(0)
   await capture('late-refusal')
 
   const writes = await electronApp.evaluate(({ ipcMain }) =>
