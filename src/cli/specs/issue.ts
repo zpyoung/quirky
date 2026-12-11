@@ -13,6 +13,7 @@ const ISSUE_SPECS: CommandSpec[] = [
     usage:
       'quirky issue list [--status <s,...>] [--kind <k,...>] [--priority <p,...>] [--label <l>] [--text <t>] [--workspace <sel>|--project <key>|--group=<sel>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, ...TARGET_FLAGS, 'status', 'kind', 'priority', 'label', 'text'],
+    repeatableFlags: ['label'],
     examples: ['quirky issue list --status todo,in_progress --priority urgent,high']
   },
   {
