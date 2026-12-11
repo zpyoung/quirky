@@ -126,10 +126,15 @@ input.on('line', (line) => {
       notify('turn/started', { turn: turn() })
       notify('item/started', { turnId, item: item() })
       if (approvalFixture) {
-        if (request.params.input.some(({ text }) => text === 'Request inert approvals')) {
+        const prompt = request.params.input.find(({ type }) => type === 'text')?.text
+        if (prompt === 'Request inert approvals') {
           exerciseApprovals()
         } else {
-          delta('Inert coordinator ready.')
+          delta(
+            prompt === 'Start the unrelated coordinator'
+              ? 'Unrelated coordinator ready.'
+              : 'Inert coordinator ready.'
+          )
           finishTurn()
         }
         break

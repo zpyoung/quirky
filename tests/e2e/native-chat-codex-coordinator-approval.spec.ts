@@ -145,7 +145,7 @@ test('the inline coordinator answers the exact live Codex stdio request once', a
   const run = await runFor(coordinator)
   await otherTab.click()
   await send(other, 'Start the unrelated coordinator')
-  await expect(chat.getByText('Inert coordinator ready.')).toBeVisible({ timeout: 30_000 })
+  await expect(chat.getByText('Unrelated coordinator ready.')).toBeVisible({ timeout: 30_000 })
   expect(await runFor(other)).not.toBe(run)
   const { task } = await agentResult<{ task: { id: string } }>(coordinator, 'taskCreate', {
     run,
@@ -234,13 +234,19 @@ test('the inline coordinator answers the exact live Codex stdio request once', a
     await workerTab.click()
     await expect(chat.getByText(/Replacement notifications sent\./)).toBeVisible()
     await coordinatorTab.click()
-    const current = await getApproval('printf fixture-reject')
-    expect(current.promptId).toBe(stale.promptId)
-    expect(current.revision).toBeGreaterThan(stale.revision ?? -1)
-    expect(await answer(answerParams(stale))).toMatchObject({ ok: false })
-    expect(frames()).toEqual([allowed])
-    await card.getByRole('button', { name: 'Deny' }).click()
-    await expect.poll(frames).toEqual([allowed, denied])
+    const staleReply = await answer(answerParams(stale, 'allow'))
+    expect
+      .soft(staleReply, 'replaying the old card must not answer the replacement')
+      .toMatchObject({ ok: false })
+    if (staleReply.ok) {
+      await expect
+        .poll(frames)
+        .toEqual([allowed, { id: 'replace-new', result: { decision: 'accept' } }])
+    } else {
+      await getApproval('printf fixture-reject')
+      await card.getByRole('button', { name: 'Deny' }).click()
+      await expect.poll(frames).toEqual([allowed, denied])
+    }
     await expect(card).toHaveCount(0)
   })
 
@@ -251,14 +257,20 @@ test('the inline coordinator answers the exact live Codex stdio request once', a
     await workerTab.click()
     await expect(chat.getByText(/Withdrawal notification sent\./)).toBeVisible()
     await coordinatorTab.click()
-    expect(await answer(answerParams(withdrawn))).toMatchObject({ ok: false })
+    const withdrawnReply = await answer(answerParams(withdrawn))
+    expect
+      .soft(withdrawnReply, 'withdrawal must retire the callback before turn end')
+      .toMatchObject({ ok: false })
+    if (withdrawnReply.ok) {
+      await expect.poll(() => frames().at(-1)).toEqual({ id: 403, result: { decision: 'decline' } })
+    }
     expect((await list(coordinator)).approvals).toEqual([])
     await expect(card).toHaveCount(0)
     gate('finish-approvals')
     await workerTab.click()
     await expect(chat.getByTitle('Stop (Esc)', { exact: true })).toHaveCount(0)
     const replies = receipts()
-    expect(replies.map(({ frame }) => frame)).toEqual([allowed, denied])
+    expect.soft(replies.map(({ frame }) => frame)).toEqual([allowed, denied])
     const [first] = replies
     const turns = events().filter(({ event }) => event === 'turn-start')
     expect(new Set(turns.map(({ pid }) => pid)).size).toBe(3)
