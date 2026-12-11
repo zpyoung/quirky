@@ -1,8 +1,5 @@
 import { z } from 'zod'
-import {
-  AgentCliUpdateCheckResultSchema,
-  AgentCliUpdateRunResultSchema
-} from '../../../src/shared/rpc-contract/agent-cli-update-results'
+import { AgentCliUpdateCheckResultSchema } from '../../../src/shared/rpc-contract/agent-cli-update-results'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 
@@ -76,15 +73,6 @@ export const desktopAgentUpdatesCheck = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('desktop-agent-updates', AgentCliUpdateCheckResultSchema)
-  })
-)
-export const desktopAgentUpdateRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'agentCliUpdate.mobile-update',
-    method: 'agentCliUpdate.run',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('desktop-agent-update-result', AgentCliUpdateRunResultSchema)
   })
 )
 export const desktopManagedServersList = bindDeferredRpcOperation(

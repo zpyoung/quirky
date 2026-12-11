@@ -30,7 +30,7 @@ export function MobileComputerManagement({
   version: string | null
   capabilities: readonly string[]
 }) {
-  const { client, state } = useHostClient(hostId)
+  const { client, clientId, state } = useHostClient(hostId)
   const [addProject, setAddProject] = useState(false)
   const [projectBusy, setProjectBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -79,10 +79,9 @@ export function MobileComputerManagement({
       ) : null}
       {capabilities.includes(AGENT_CLI_UPDATE_RUNTIME_CAPABILITY) ? (
         <MobileComputerAgentUpdates
-          key={hostId}
+          key={`${hostId}:${clientId}`}
           client={client}
           computerName={name}
-          updatesAllowed={updatesAllowed}
         />
       ) : null}
       {updatesAllowed && capabilities.includes(MANAGED_SERVER_RUNTIME_CAPABILITY) ? (

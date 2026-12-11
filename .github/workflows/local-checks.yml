@@ -24,6 +24,7 @@ on:
             regressions,
             macos-contracts,
             held-prompt,
+            phone-cli-updates,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -195,6 +196,28 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/runtime/quirky-runtime.test.ts
           -t 'a launch prompt into a composer the caller saw ready'
+
+  phone-cli-updates:
+    if: inputs.diagnostics == 'phone-cli-updates'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check paired CLI update permissions and desktop Retry
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/agent-cli-update-pairing.integration.test.ts
+          src/main/runtime/mobile-rpc-allowlist.test.ts
+          src/renderer/src/runtime/agent-cli-update-state.test.tsx
+      - name: Install mobile test dependencies without scripts
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Render the phone CLI update list
+        working-directory: mobile
+        run: pnpm exec vitest run src/host-screen/mobile-computer-agent-updates.test.tsx
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
