@@ -1,5 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../../shared/avatar/avatar-agent-contract'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
@@ -10,7 +19,7 @@ import type {
 } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskCardModel } from './ask-card-model'
 import { initialDraftFor, draftsToPartial, type AskQuestionDraft } from './ask-question-draft'
-import { buildAskSubmission } from './build-ask-submission'
+import { buildAskSubmission, type AskSubmissionResult } from './build-ask-submission'
 import { AskQuestionFrame } from './AskQuestionFrame'
 import { AskFieldControl } from './AskFieldControl'
 import { AskCollapsedSummary } from './AskCollapsedSummary'
@@ -84,6 +93,8 @@ export function AskCard({
     buildInitialDrafts(model)
   )
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [review, setReview] = useState<Extract<AskSubmissionResult, { ok: true }> | null>(null)
+  const submitRef = useRef<HTMLButtonElement>(null)
 
   if (isTerminalAskStatus(model.status) && model.result) {
     return <AskCollapsedSummary status={model.status} result={model.result} />
@@ -107,6 +118,10 @@ export function AskCard({
     const submission = buildAskSubmission(model.spec.questions, drafts)
     if (!submission.ok) {
       setErrors(submission.errors)
+      return
+    }
+    if (model.spec.questions.length > 1 && submission.skipped.length > 0) {
+      setReview(submission)
       return
     }
     onSubmit(submission.answers, submission.skipped)
@@ -145,12 +160,69 @@ export function AskCard({
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
           {translate('components.fork-ask-question-tool.askCard.cancel', 'Cancel')}
         </Button>
-        <Button type="button" onClick={handleSubmit} disabled={isSubmitting}>
+        <Button ref={submitRef} type="button" onClick={handleSubmit} disabled={isSubmitting}>
           {isSubmitting
             ? translate('components.fork-ask-question-tool.askCard.submitting', 'Submitting…')
             : translate('components.fork-ask-question-tool.askCard.submit', 'Submit')}
         </Button>
       </div>
+      {review ? (
+        <Dialog open onOpenChange={(open) => !open && setReview(null)}>
+          <DialogContent
+            size="compact"
+            scrollable
+            showCloseButton={false}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              submitRef.current?.focus()
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle size="compact">
+                {translate(
+                  'components.fork-ask-question-tool.askCard.reviewSkips',
+                  'Submit with unanswered questions?'
+                )}
+              </DialogTitle>
+              <DialogDescription size="compact">
+                {translate(
+                  'components.fork-ask-question-tool.askCard.skipList',
+                  'These questions will be skipped:'
+                )}
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="list-disc space-y-1 pl-5 text-sm [overflow-wrap:anywhere]">
+              {model.spec.questions
+                .filter((question) => review.skipped.includes(question.id))
+                .map((question) => (
+                  <li key={question.id}>{withoutOldClientLine(question).question}</li>
+                ))}
+            </ul>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="ghost">
+                  {translate(
+                    'components.fork-ask-question-tool.askCard.keepEditing',
+                    'Keep editing'
+                  )}
+                </Button>
+              </DialogClose>
+              <Button
+                type="button"
+                onClick={() => {
+                  setReview(null)
+                  onSubmit(review.answers, review.skipped)
+                }}
+              >
+                {translate(
+                  'components.fork-ask-question-tool.askCard.submitAndSkip',
+                  'Submit and skip'
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </div>
   )
 }

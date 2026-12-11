@@ -5,10 +5,12 @@ import {
   buildAskSubmission,
   initialAskDrafts,
   type AskDrafts,
-  type AskQuestionDraft
+  type AskQuestionDraft,
+  type AskSubmission
 } from '../ask/ask-answer-drafts'
 import type { MobileAsk } from '../ask/ask-registry-state'
 import { askAnswerRun, askCancelRun, askUpdatePartialRun } from '../ask/mobile-ask-operations'
+import { ConfirmModal } from '../components/ConfirmModal'
 import type { RpcClient } from '../transport/rpc-client'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -45,6 +47,7 @@ export function MobileQuirkyAskCard({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState<Extract<AskSubmission, { ok: true }> | null>(null)
   const busyRef = useRef(false)
   const draftsTouched = useRef(false)
 
@@ -82,7 +85,6 @@ export function MobileQuirkyAskCard({
     }
     busyRef.current = true
     setBusy(true)
-    draftsTouched.current = false
     try {
       setFormError(await send())
     } catch (error) {
@@ -93,14 +95,8 @@ export function MobileQuirkyAskCard({
     }
   }
 
-  const submit = (): Promise<void> =>
+  const sendAnswer = (submission: Extract<AskSubmission, { ok: true }>): Promise<void> =>
     settle(async () => {
-      const submission = buildAskSubmission(spec, drafts)
-      if (!submission.ok) {
-        setFieldErrors(submission.errors)
-        return submission.formError
-      }
-      setFieldErrors({})
       const receipt = askAnswerRun.interpret(
         await askAnswerRun.request(client, {
           askId,
@@ -110,6 +106,25 @@ export function MobileQuirkyAskCard({
       )
       return receipt.committed ? null : 'This question was already answered or closed.'
     })
+
+  const submit = (): void => {
+    if (busyRef.current || !connected) {
+      return
+    }
+    const submission = buildAskSubmission(spec, drafts)
+    if (!submission.ok) {
+      setFieldErrors(submission.errors)
+      setFormError(submission.formError)
+      return
+    }
+    setFieldErrors({})
+    setFormError(null)
+    if (spec.questions.length > 1 && submission.skipped.length > 0) {
+      setReview(submission)
+      return
+    }
+    void sendAnswer(submission)
+  }
 
   const cancel = (): Promise<void> =>
     settle(async () => {
@@ -152,6 +167,27 @@ export function MobileQuirkyAskCard({
           <Text style={[styles.submitText, disabled && styles.submitTextDisabled]}>Submit</Text>
         </Pressable>
       </View>
+      {review ? (
+        <ConfirmModal
+          visible
+          title="Submit with unanswered questions?"
+          message={
+            'These questions will be skipped:\n\n' +
+            spec.questions
+              .filter((question) => review.skipped.includes(question.id))
+              .map((question) => `• ${question.question}`)
+              .join('\n')
+          }
+          cancelLabel="Keep editing"
+          confirmLabel="Submit and skip"
+          onCancel={() => setReview(null)}
+          onConfirm={() => {
+            if (connected) {
+              void sendAnswer(review)
+            }
+          }}
+        />
+      ) : null}
     </View>
   )
 }

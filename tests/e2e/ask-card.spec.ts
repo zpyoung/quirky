@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@stablyai/playwright-test'
+import { execFile } from 'node:child_process'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
+import type { Page, TestInfo } from '@stablyai/playwright-test'
+import type { AskQuestion } from '../../src/shared/fork-ask-question-tool/ask-question-schema'
 import { test, expect } from './helpers/quirky-app'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
+
+const execFileAsync = promisify(execFile)
 
 type RuntimeRpcReply<T> = { ok: true; result: T } | { ok: false; error?: { message?: string } }
 
@@ -42,20 +49,22 @@ type RegisterAskOutcome = { askId: string } | { error: string; retryable: boolea
  * own layout on a slow host, so an `unavailable` answer is retried until the deadline. */
 async function registerAsk(
   page: Page,
-  args: { paneKey: string; worktreeId: string; questionId: string; question: string }
+  args: { paneKey: string; worktreeId: string } & (
+    | { questionId: string; question: string }
+    | { questions: AskQuestion[] }
+  )
 ): Promise<string> {
   const requestId = `e2e-ask-${randomUUID()}`
   const deadline = Date.now() + 15_000
   let outcome: RegisterAskOutcome
+  const { paneKey, worktreeId } = args
+  const questions: AskQuestion[] =
+    'questions' in args
+      ? args.questions
+      : [{ id: args.questionId, type: 'text', question: args.question }]
   do {
     outcome = await page.evaluate(
-      async ({
-        paneKey,
-        worktreeId,
-        questionId,
-        question,
-        requestId
-      }): Promise<RegisterAskOutcome> => {
+      async ({ paneKey, worktreeId, questions, requestId }): Promise<RegisterAskOutcome> => {
         const call = (method: string, params: unknown) =>
           window.api.runtime.call({ method, params })
         const active = (await call('terminal.resolveActive', {})) as RuntimeRpcReply<{
@@ -63,7 +72,7 @@ async function registerAsk(
         }>
         const terminalHandle = active.ok ? (active.result.handle ?? undefined) : undefined
         const response = (await call('ask.register', {
-          spec: { questions: [{ id: questionId, type: 'text', question }] },
+          spec: { questions },
           requestId,
           paneKey,
           ...(terminalHandle ? { terminalHandle } : {}),
@@ -88,7 +97,7 @@ async function registerAsk(
           retryable: true
         }
       },
-      { ...args, requestId }
+      { paneKey, worktreeId, questions, requestId }
     )
     if ('askId' in outcome) {
       return outcome.askId
@@ -269,3 +278,119 @@ test.describe('Ask card', () => {
     await cancelAsk(quirkyPage, askId)
   })
 })
+
+async function captureAskEvidence(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const path = testInfo.outputPath('appearance-screenshots', `${name}.png`)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, Buffer.from(data, 'base64'))
+  } finally {
+    await cdp.detach()
+  }
+}
+
+const NOTES = 'What should the synthetic release notes say?'
+const COUNT = 'How many jobs should the fixture run?'
+const PREVIEW = 'Include a preview?'
+const CHANNEL = 'Which synthetic channel?'
+const MULTIPLE_QUESTIONS: AskQuestion[] = [
+  { id: 'notes', type: 'text', question: NOTES },
+  { id: 'jobs', type: 'number', question: COUNT, integer: true, min: 1, max: 9 },
+  { id: 'preview', type: 'confirm', question: PREVIEW },
+  { id: 'channel', type: 'select', question: CHANNEL, options: [{ value: 'team', label: 'Team' }] }
+]
+
+for (const deliberateSkip of [false, true]) {
+  test(
+    deliberateSkip
+      ? 'Needs You sends only the explicitly confirmed skip to the owner CLI'
+      : 'Needs You keeps a four-question ask open until all four answers are entered',
+    async ({ electronApp, quirkyPage: page }, testInfo) => {
+      await page.setViewportSize({ width: 1280, height: 900 })
+      const origin = await setupAskPane(page)
+      const askId = await registerAsk(page, { ...origin, questions: MULTIPLE_QUESTIONS })
+      const { home, profile } = await electronApp.evaluate(({ app }) => ({
+        home: app.getPath('home'),
+        profile: app.getPath('userData')
+      }))
+
+      await openNeedsYou(page)
+      const title = `${NOTES} (+3 more)`
+      const row = askRow(page, title)
+      const expand = row.getByRole('button', { name: title, exact: true })
+      const notes = row.getByRole('textbox', { name: NOTES, exact: true })
+      const count = row.getByRole('spinbutton', { name: COUNT, exact: true })
+      const submit = row.getByRole('button', { name: 'Submit', exact: true })
+      const review = page.getByRole('dialog', { name: 'Submit with unanswered questions?' })
+      const value = 'Keep the synthetic release small.'
+
+      await expand.click()
+      await notes.fill(value)
+      if (!deliberateSkip) {
+        await submit.press('Enter')
+        await expect(review.getByRole('listitem')).toHaveText([COUNT, PREVIEW, CHANNEL])
+        await expect(review.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+        await page.keyboard.press('Escape')
+        await expect(review).toHaveCount(0)
+        await expect(submit).toBeFocused()
+        await count.fill('10')
+        await submit.click()
+        await expect(row.getByRole('alert')).toHaveText('Enter a number of at most 9.')
+        await expect(review).toHaveCount(0)
+        await count.fill('3')
+      }
+
+      await expect.poll(() => readPersistedDraft(page, { askId, questionId: 'notes' })).toBe(value)
+      if (!deliberateSkip) {
+        await expect.poll(() => readPersistedDraft(page, { askId, questionId: 'jobs' })).toBe('3')
+      }
+      await row.getByRole('button', { name: 'Collapse', exact: true }).click()
+      await expand.click()
+      await expect(notes).toHaveValue(value)
+      await expect(count).toHaveValue(deliberateSkip ? '' : '3')
+      await row.getByRole('group', { name: PREVIEW }).getByRole('button', { name: 'No' }).click()
+      await row.getByRole('button', { name: 'Team', exact: true }).press('Space')
+
+      if (deliberateSkip) {
+        await submit.click()
+        await expect(review.getByRole('listitem')).toHaveText([COUNT])
+        await captureAskEvidence(page, testInfo, 'ask-four-questions-skip-review')
+        await review.getByRole('button', { name: 'Submit and skip' }).click()
+      } else {
+        await captureAskEvidence(page, testInfo, 'ask-four-questions-filled')
+        await submit.click()
+      }
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        [
+          join(process.cwd(), 'out', 'cli', 'index.js'),
+          'ask',
+          'wait',
+          '--id',
+          askId,
+          '--chunk-ms',
+          '5000'
+        ],
+        { env: { HOME: home, QUIRKY_USER_DATA_PATH: profile }, timeout: 15_000 }
+      )
+      const receipt: unknown = JSON.parse(stdout)
+      expect(receipt).toEqual(
+        expect.objectContaining({
+          askId,
+          status: deliberateSkip ? 'partial' : 'answered',
+          answers: {
+            notes: { value, source: 'input' },
+            ...(deliberateSkip ? {} : { jobs: { value: 3, source: 'input' } }),
+            preview: { value: false, source: 'input' },
+            channel: { value: 'team', label: 'Team', source: 'option' }
+          },
+          skipped: deliberateSkip ? ['jobs'] : []
+        })
+      )
+      console.log(`Owner CLI: ${JSON.stringify(receipt)}`)
+      await expect(row).toHaveCount(0)
+    }
+  )
+}
