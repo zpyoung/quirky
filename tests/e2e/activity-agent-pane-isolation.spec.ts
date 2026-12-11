@@ -5,7 +5,6 @@ import { emitCodexHookStatus, readHookEndpoint } from './helpers/agent-hook-endp
 import { test, expect } from './helpers/quirky-app'
 import { getActiveTabId, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForPaneIdentitySnapshot } from './helpers/terminal'
-import { worktreeRow } from './worktree-row-locators'
 
 function terminalPane(page: Page, leafId: string) {
   return page.locator(`.pane[data-leaf-id="${leafId}"]`)
@@ -117,11 +116,12 @@ test.describe('Sidebar agent pane isolation', () => {
       }
 
       await showInlineAgents(page)
-      const agents = worktreeRow(page, worktreeId).getByRole('group', {
-        name: 'Agents',
-        exact: true
-      })
-      const row = (prompt: string) => agents.getByText(prompt, { exact: true })
+      const worktree = page
+        .getByRole('region', { name: 'Worktrees', exact: true })
+        .getByRole('option')
+        .and(page.locator(`[data-worktree-id="${worktreeId}"]`))
+      const agents = worktree.getByRole('group', { name: 'Agents', exact: true })
+      const row = (prompt: string) => agents.getByTitle(prompt, { exact: true })
       await page.locator('[data-rail-tool="files"]').click()
       await page
         .locator('[data-file-explorer-row]')

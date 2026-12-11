@@ -333,6 +333,10 @@ for (const deliberateSkip of [false, true]) {
       }))
 
       await openNeedsYou(page)
+      // Give the standalone panel the full column before proving all four fields are visible.
+      const worktrees = page.getByRole('region', { name: 'Worktrees', exact: true })
+      await worktrees.getByRole('button', { name: 'Close slot', exact: true }).click()
+      await expect(worktrees).toBeHidden()
       const title = `${NOTES} (+3 more)`
       const row = askRow(page, title)
       const expand = row.getByRole('button', { name: title, exact: true })
