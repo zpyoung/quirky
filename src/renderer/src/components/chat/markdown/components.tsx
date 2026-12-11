@@ -8,13 +8,18 @@ import { Blockquote } from './blocks/Alert'
 import { CodeBlock } from './blocks/CodeBlock'
 import { ChartFence, JsonFence, TableFence } from './blocks/DataBlocks'
 import { MermaidFence } from './blocks/MermaidBlock'
-import { PathChip } from './blocks/PathChip'
+import { TargetChip } from './blocks/TargetChip'
 import { RemoteImageChip } from './blocks/RemoteImageChip'
 import { RenderError } from './blocks/RenderError'
 import type { OpenFenceAtEnd } from './fences'
 import { explainMath, readMathFailure } from './math-errors'
-import { isPathCandidate } from './remark-path-candidates'
-import { FilesContext, ImagesContext, RuntimeContext } from './runtime'
+import {
+  nativeChatChipKey,
+  parseNativeChatChipKey
+} from '../../../../../shared/native-chat-chip-scan'
+import type { NativeChatChipTarget } from '../../../../../shared/native-chat-chip-scan'
+import { CHIP_ATTRIBUTE, inlineCodeChip, writtenPath } from './remark-chips'
+import { ChipsContext, FilesContext, ImagesContext, RuntimeContext } from './runtime'
 import { useChatMediaTrigger } from '../chat-media-gallery-context'
 
 export const BUILT_IN_RENDERERS: CustomRenderer[] = [
@@ -270,19 +275,28 @@ function Span({ children, node, ...rest }: ComponentProps<'span'> & ExtraProps) 
   return <span {...rest}>{children}</span>
 }
 
+function markedChip(rest: object): NativeChatChipTarget | null | undefined {
+  const marked: unknown = CHIP_ATTRIBUTE in rest ? Reflect.get(rest, CHIP_ATTRIBUTE) : undefined
+  return typeof marked === 'string' ? parseNativeChatChipKey(marked) : undefined
+}
+
 function InlineCode({ children, ...rest }: ComponentProps<'code'> & ExtraProps) {
   const files = useContext(FilesContext)
+  const chips = useContext(ChipsContext)
   const insideLink = useContext(InsideLinkContext)
   const text = textOf(children)
-  const marked: unknown = 'data-path-candidate' in rest ? rest['data-path-candidate'] : undefined
-  const candidate =
-    typeof marked === 'string' ? marked : isPathCandidate(text) && !insideLink ? text : undefined
-  const resolved = candidate ? files[candidate] : undefined
-  if (candidate && resolved) {
-    return <PathChip candidate={candidate} line={resolved.line} />
+  const marked = markedChip(rest)
+  const target = marked === undefined ? (insideLink ? null : inlineCodeChip(text)?.target) : marked
+  if (target?.kind === 'path') {
+    const resolved = files[writtenPath(target)]
+    if (resolved) {
+      return <TargetChip text={text} target={target} line={resolved.line} />
+    }
+  } else if (target && chips[nativeChatChipKey(target)] === true) {
+    return <TargetChip text={text} target={target} />
   }
-  // a candidate split out of prose that did not resolve is prose again; only written inline code stays code
-  if (typeof marked === 'string') {
+  // a mention split out of prose that did not resolve is prose again; only written inline code stays code
+  if (marked !== undefined) {
     return <>{children}</>
   }
   return <code data-streamdown="inline-code">{children}</code>

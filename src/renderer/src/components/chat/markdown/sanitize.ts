@@ -56,7 +56,7 @@ export const UNTRUSTED_SCHEMA: Schema = {
       'href',
       'id'
     ],
-    code: [['className', CODE_CLASS], 'metastring', 'dataPathCandidate'],
+    code: [['className', CODE_CLASS], 'metastring', 'dataChip'],
     h2: [['className', 'sr-only'], 'id'],
     img: ['alt', 'src', 'title'],
     input: [['disabled', true], ['type', 'checkbox'], 'checked'],

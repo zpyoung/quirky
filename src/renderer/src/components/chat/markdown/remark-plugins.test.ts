@@ -4,13 +4,7 @@ import { unified } from 'unified'
 import { describe, expect, it } from 'vitest'
 import { remarkHtmlAllowlist } from './remark-html-allowlist'
 import { remarkMark } from './remark-mark'
-import {
-  collectPathCandidates,
-  isPathCandidate,
-  PATH_CANDIDATE,
-  remarkPathCandidates,
-  splitPathCandidate
-} from './remark-path-candidates'
+import { collectChipTargets, inlineCodeChip, remarkChips } from './remark-chips'
 
 type Node = {
   type: string
@@ -41,80 +35,71 @@ function find(tree: Node, predicate: (node: Node) => boolean): Node[] {
   return found
 }
 
-describe('PATH_CANDIDATE', () => {
-  const found = (text: string): string[] =>
-    Array.from(text.matchAll(PATH_CANDIDATE), (match) => match[0])
-
-  it('matches relative paths with an extension and an optional line and column', () => {
-    expect(
-      found('see chat/turns.ts:119 and ./src/a.tsx and ../up/b.json:3:9 and a/b/c.d.ts')
-    ).toEqual(['chat/turns.ts:119', './src/a.tsx', '../up/b.json:3:9', 'a/b/c.d.ts'])
+describe('chip helpers', () => {
+  it('inlineCodeChip accepts only code that is wholly a path or a filename', () => {
+    expect(inlineCodeChip('src/a.ts:4')?.target).toEqual({
+      kind: 'path',
+      path: 'src/a.ts',
+      line: 4
+    })
+    expect(inlineCodeChip('logic.md')?.target).toEqual({ kind: 'path', path: 'logic.md' })
+    expect(inlineCodeChip('see src/a.ts')).toBeNull()
+    expect(inlineCodeChip('QRK-38')).toBeNull()
   })
 
-  it('skips urls, emails, bare file names and paths with no extension', () => {
-    expect(found('https://x.io/a/b.html mail me@host.co/x.y plain.ts src/dir/ a/b')).toEqual([])
-  })
-
-  it('captures the path, line and column in groups', () => {
-    const match = new RegExp(PATH_CANDIDATE.source).exec('x a/b.ts:12:3 y')
-    expect([match?.[1], match?.[2], match?.[3]]).toEqual(['a/b.ts', '12', '3'])
-  })
-})
-
-describe('path candidate helpers', () => {
-  it('isPathCandidate accepts only a whole candidate', () => {
-    expect(isPathCandidate('src/a.ts:4')).toBe(true)
-    expect(isPathCandidate('see src/a.ts')).toBe(false)
-    expect(isPathCandidate('a.ts')).toBe(false)
-  })
-
-  it('splitPathCandidate separates the path from the line', () => {
-    expect(splitPathCandidate('src/a.ts')).toEqual({ path: 'src/a.ts' })
-    expect(splitPathCandidate('src/a.ts:12')).toEqual({ path: 'src/a.ts', line: 12 })
-    expect(splitPathCandidate('src/a.ts:12:3')).toEqual({ path: 'src/a.ts', line: 12 })
-  })
-
-  it('collectPathCandidates reads prose and inline code but not fences, links or definitions', () => {
+  it('collectChipTargets reads prose and path-only inline code but not fences, links or definitions', () => {
     const text = [
-      'see src/a.ts:4 and `src/b.ts` and `not a path`',
+      'see src/a.ts:4 and `src/b.ts` and `logic.md` and `not a path` and `QRK-9`',
+      'QRK-38 in PR #770 at 411a6511d1, not #771',
       '',
-      '[src/in-label.ts](src/in-target.ts) and [ref label src/ref.ts][r]',
+      '[src/in-label.ts QRK-1](src/in-target.ts) and [ref label src/ref.ts][r]',
       '',
       '[r]: src/definition.ts',
       '',
       '```',
-      'src/fenced.ts',
+      'src/fenced.ts QRK-2 a1b2c3d',
       '```'
     ].join('\n')
-    expect(collectPathCandidates(text)).toEqual(['src/a.ts:4', 'src/b.ts'])
+    expect(collectChipTargets(text)).toEqual([
+      { kind: 'path', path: 'src/a.ts', line: 4 },
+      { kind: 'path', path: 'src/b.ts' },
+      { kind: 'path', path: 'logic.md' },
+      { kind: 'issue', key: 'QRK-38' },
+      { kind: 'pr', number: 770 },
+      { kind: 'commit', rev: '411a6511d1' }
+    ])
   })
 
-  it('collectPathCandidates lists each distinct candidate once, in order', () => {
-    expect(collectPathCandidates('b/x.ts then a/y.ts then b/x.ts')).toEqual(['b/x.ts', 'a/y.ts'])
+  it('collectChipTargets lists each distinct target once, in order', () => {
+    expect(collectChipTargets('b/x.ts then QRK-1 then b/x.ts and QRK-1')).toEqual([
+      { kind: 'path', path: 'b/x.ts' },
+      { kind: 'issue', key: 'QRK-1' }
+    ])
   })
 })
 
-describe('remarkPathCandidates', () => {
-  it('splits prose paths into marked inline code', () => {
-    const tree = run('open src/a.ts:4 now', remarkPathCandidates)
+describe('remarkChips', () => {
+  it('splits prose mentions into marked inline code that keeps the written text', () => {
+    const tree = run('open src/a.ts:4 for QRK-38 now', remarkChips)
     const chips = find(tree, (node) => node.type === 'inlineCode')
-    expect(chips.map((chip) => chip.value)).toEqual(['src/a.ts:4'])
-    expect(chips[0]?.data?.hProperties).toEqual({ 'data-path-candidate': 'src/a.ts:4' })
+    expect(chips.map((chip) => chip.value)).toEqual(['src/a.ts:4', 'QRK-38'])
+    expect(chips.map((chip) => chip.data?.hProperties)).toEqual([
+      { 'data-chip': 'path:src/a.ts:4' },
+      { 'data-chip': 'issue:QRK-38' }
+    ])
     expect(find(tree, (node) => node.type === 'text').map((node) => node.value)).toEqual([
       'open ',
+      ' for ',
       ' now'
     ])
   })
 
   it('leaves links and code alone', () => {
     const tree = run(
-      '[src/a.ts](https://x.io) and `src/b.ts`\n\n```\nsrc/c.ts\n```',
-      remarkPathCandidates
+      '[src/a.ts QRK-1](https://x.io) and `src/b.ts`\n\n```\nsrc/c.ts PR #3\n```',
+      remarkChips
     )
-    const marked = find(
-      tree,
-      (node) => node.data?.hProperties?.['data-path-candidate'] !== undefined
-    )
+    const marked = find(tree, (node) => node.data?.hProperties?.['data-chip'] !== undefined)
     expect(marked).toEqual([])
   })
 })

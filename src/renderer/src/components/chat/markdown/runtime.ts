@@ -16,7 +16,11 @@ export type FileResolutions = Record<string, { line?: number } | null>
 export type ImageResolutions = Record<string, string | null>
 export type ChartSources = Record<string, { language: string; code: string }>
 
+/** Issue, pull request and commit chips that resolved, keyed by `nativeChatChipKey`. */
+export type ChipResolutions = Record<string, boolean>
+
 export const FilesContext = createContext<FileResolutions>({})
+export const ChipsContext = createContext<ChipResolutions>({})
 export const ImagesContext = createContext<ImageResolutions>({})
 export const ChartSourcesContext = createContext<ChartSources>({})
 export const InsideBlockquoteContext = createContext(false)

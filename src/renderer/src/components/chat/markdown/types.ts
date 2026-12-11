@@ -1,4 +1,8 @@
 import type { Components, CustomRenderer, StreamdownProps } from 'streamdown'
+import type { NativeChatChipTarget } from '../../../../../shared/native-chat-chip-scan'
+
+/** A chip target other than a path; paths resolve and open through `resolveFiles` and `openFile`. */
+export type ChatMarkdownChipTarget = Exclude<NativeChatChipTarget, { kind: 'path' }>
 
 /** What a caller supplies so file paths and workspace images can resolve. Absent means no chips and no local images. */
 export type ChatMarkdownAssets = {
@@ -8,6 +12,14 @@ export type ChatMarkdownAssets = {
   resolveImages(srcs: string[]): Promise<Record<string, string | null>>
   /** Opens a resolved path in the editor; `path` is the candidate as written, relative to the workspace root. */
   openFile(path: string, line?: number): void
+  /**
+   * Maps each issue, pull request and commit target, keyed by `nativeChatChipKey`, to true when it
+   * exists and can open from this chat. Missing, false, ambiguous and inaccessible all stay text.
+   * Absent means only path chips.
+   */
+  resolveChips?(targets: ChatMarkdownChipTarget[]): Promise<Record<string, boolean>>
+  /** Opens a target `resolveChips` reported true for. */
+  openChip?(target: ChatMarkdownChipTarget): void
 }
 
 /** What a caller adds for one extra kind of block: parser plugins, the component that draws it, and what sanitize must let through. */
