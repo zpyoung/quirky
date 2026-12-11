@@ -79,12 +79,10 @@ describe('DelayedRemoteRuntimeReconnectBanner', () => {
   it('keeps a brief resubscribe from flashing the retrying banner', () => {
     vi.useFakeTimers()
     const { rerender } = render(
-      <DelayedRemoteRuntimeReconnectBanner epoch={1} phase="backoff" onReconnect={vi.fn()} />
+      <DelayedRemoteRuntimeReconnectBanner phase="backoff" onReconnect={vi.fn()} />
     )
     act(() => vi.advanceTimersByTime(REMOTE_RUNTIME_RECOVERY_BANNER_DELAY_MS - 1))
-    rerender(
-      <DelayedRemoteRuntimeReconnectBanner epoch={1} phase="recovering" onReconnect={vi.fn()} />
-    )
+    rerender(<DelayedRemoteRuntimeReconnectBanner phase="recovering" onReconnect={vi.fn()} />)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
     act(() => vi.advanceTimersByTime(1))
@@ -94,14 +92,14 @@ describe('DelayedRemoteRuntimeReconnectBanner', () => {
   it('shows a stopped recovery at once and keeps it up through a manual reconnect', () => {
     vi.useFakeTimers()
     const { rerender } = render(
-      <DelayedRemoteRuntimeReconnectBanner epoch={1} phase="disconnected" onReconnect={vi.fn()} />
+      <DelayedRemoteRuntimeReconnectBanner phase="disconnected" onReconnect={vi.fn()} />
     )
     expect(screen.getByText('Remote runtime disconnected')).toBeInTheDocument()
 
-    rerender(
-      <DelayedRemoteRuntimeReconnectBanner epoch={2} phase="recovering" onReconnect={vi.fn()} />
-    )
+    act(() => vi.advanceTimersByTime(2_000))
+    rerender(<DelayedRemoteRuntimeReconnectBanner phase="recovering" onReconnect={vi.fn()} />)
     expect(screen.getByText('Reconnecting to remote runtime')).toBeInTheDocument()
+    expect(screen.getByText('Down for 2 sec')).toBeInTheDocument()
   })
 
   it('lets only one visible pane speak during a proven server outage and the recovery hold', () => {
@@ -126,16 +124,15 @@ describe('DelayedRemoteRuntimeReconnectBanner', () => {
     }
     setTransport('disconnected')
     const retry = vi.fn()
-    const view = render(
+    const panes = (firstPhase: 'backoff' | null) => (
       <>
         <DelayedRemoteRuntimeReconnectBanner
-          epoch={1}
-          phase="backoff"
+          phase={firstPhase}
+          attachmentConfirmed={firstPhase === null}
           environmentId={environmentId}
           onReconnect={retry}
         />
         <DelayedRemoteRuntimeReconnectBanner
-          epoch={1}
           phase="backoff"
           environmentId={environmentId}
           onReconnect={retry}
@@ -143,12 +140,16 @@ describe('DelayedRemoteRuntimeReconnectBanner', () => {
         />
       </>
     )
+    const view = render(panes('backoff'))
     try {
       expect(screen.queryByRole('status')).not.toBeInTheDocument()
       act(() => vi.advanceTimersByTime(5_000))
       expect(screen.getAllByRole('status')).toHaveLength(1)
       expect(screen.getByText('Down for 5 sec')).toBeInTheDocument()
       act(() => setTransport('ready'))
+      expect(screen.queryByText('Reconnected')).not.toBeInTheDocument()
+      expect(screen.getByText('Down for 5 sec')).toBeInTheDocument()
+      view.rerender(panes(null))
       expect(screen.getByText('Reconnected')).toBeInTheDocument()
       expect(screen.queryByText(/stopped responding/)).not.toBeInTheDocument()
       act(() => vi.advanceTimersByTime(2_000))
@@ -161,6 +162,39 @@ describe('DelayedRemoteRuntimeReconnectBanner', () => {
   })
 })
 
+it('keeps a completed short retry quiet and gives the next outage its own elapsed time', () => {
+  vi.useFakeTimers()
+  const retry = vi.fn()
+  const view = render(<DelayedRemoteRuntimeReconnectBanner phase="backoff" onReconnect={retry} />)
+  act(() => vi.advanceTimersByTime(4_999))
+  view.rerender(
+    <DelayedRemoteRuntimeReconnectBanner phase={null} onReconnect={retry} attachmentConfirmed />
+  )
+  act(() => vi.advanceTimersByTime(1_001))
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  view.rerender(<DelayedRemoteRuntimeReconnectBanner phase="disconnected" onReconnect={retry} />)
+  expect(screen.getByText('Down for 0 sec')).toBeInTheDocument()
+  expect(retry).not.toHaveBeenCalled()
+})
+
+it('uses only server settings when a replacement supersedes a retry and sign-in', async () => {
+  const retry = vi.fn()
+  const settings = vi.fn()
+  render(
+    <DelayedRemoteRuntimeReconnectBanner
+      phase="backoff"
+      onReconnect={retry}
+      pairingRefused
+      awaitingSignIn
+      onOpenReplacedServerSettings={settings}
+    />
+  )
+  expect(screen.queryByRole('button', { name: /reconnect|sign in/i })).not.toBeInTheDocument()
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Open server settings' }))
+  expect(settings).toHaveBeenCalledOnce()
+  expect(retry).not.toHaveBeenCalled()
+})
+
 describe('SSH sign-in wait', () => {
   it.each(['backoff', 'disconnected'] as const)(
     'shows the sign-in wait at once during %s, never the runtime-lost copy',
@@ -169,7 +203,6 @@ describe('SSH sign-in wait', () => {
       const user = userEvent.setup()
       render(
         <DelayedRemoteRuntimeReconnectBanner
-          epoch={1}
           phase={phase}
           onReconnect={onReconnect}
           awaitingSignIn

@@ -103,6 +103,7 @@ export function TerminalRemoteRuntimeReconnectBanner({
   const retrying =
     !healthy && phase !== 'disconnected' && !pairingRefused && !signingIn && !waitingForHost
   const serverReplaced = pairingRefused && onOpenReplacedServerSettings !== null
+  const action = (pairingRefused && onOpenReplacedServerSettings) || onReconnect
 
   return (
     <div
@@ -118,9 +119,15 @@ export function TerminalRemoteRuntimeReconnectBanner({
       }
     >
       <div className="pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-md border border-border bg-card/95 px-3 py-3 text-card-foreground shadow-xs backdrop-blur-[1px]">
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+        <div
+          className={`flex size-8 shrink-0 items-center justify-center rounded-md border ${
+            healthy || retrying
+              ? 'border-border bg-muted text-muted-foreground'
+              : 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
+          }`}
+        >
           {retrying ? (
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
           ) : signingIn ? (
             <KeyRound className="size-4" />
           ) : healthy ? (
@@ -218,10 +225,7 @@ export function TerminalRemoteRuntimeReconnectBanner({
           <RecoveryElapsed key={startedAt} startedAt={startedAt} />
         ) : null}
         {!retrying && !healthy ? (
-          <Button
-            size="sm"
-            onClick={serverReplaced ? (onOpenReplacedServerSettings ?? onReconnect) : onReconnect}
-          >
+          <Button size="sm" onClick={action}>
             {serverReplaced
               ? translate(
                   'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.serverReplacedButton',
@@ -244,7 +248,6 @@ export function TerminalRemoteRuntimeReconnectBanner({
 }
 
 export function DelayedRemoteRuntimeReconnectBanner({
-  epoch,
   phase,
   awaitingSignIn,
   pairingRefused,
@@ -256,7 +259,6 @@ export function DelayedRemoteRuntimeReconnectBanner({
   visible = true,
   ...props
 }: Omit<Parameters<typeof TerminalRemoteRuntimeReconnectBanner>[0], 'phase'> & {
-  epoch: number
   phase: VisibleRecoveryPhase | null
   environmentId?: string | null
   worktreeId?: string
@@ -275,7 +277,7 @@ export function DelayedRemoteRuntimeReconnectBanner({
   })
   const shared = useServerReconnectNotice(
     environmentId,
-    visible && !dedicatedAction,
+    visible && !dedicatedAction && (phase !== null || attachmentConfirmed),
     Boolean(needsAction)
   )
   const hostLabel = useAppStore((state) =>
@@ -301,33 +303,28 @@ export function DelayedRemoteRuntimeReconnectBanner({
     return null
   }
   const serverNotice = dedicatedAction ? null : shared.ownNotice
+  if (!needsAction && !serverNotice && (shared.quiet || notice?.shownAt == null)) {
+    return null
+  }
+  // A ready control connection is not proof that the terminal has reattached.
   if (
-    !serverNotice &&
-    ((!dedicatedAction && shared.quiet) || (!needsAction && notice?.shownAt == null))
+    phase === null &&
+    (!attachmentConfirmed || (serverNotice && serverNotice.healthyAt === null))
   ) {
     return null
   }
-  if (!serverNotice && phase === null && !attachmentConfirmed) {
-    return null
-  }
+  const sharedOutage = serverNotice?.healthyAt === null
   return (
     <TerminalRemoteRuntimeReconnectBanner
-      key={epoch}
       {...props}
-      phase={
-        serverNotice
-          ? serverNotice.healthyAt === null
-            ? (phase ?? 'recovering')
-            : 'connected'
-          : (phase ?? 'connected')
-      }
-      cause={serverNotice ? (restarting ? 'restarting' : 'connection') : cause}
+      phase={phase ?? 'connected'}
+      cause={sharedOutage ? (restarting ? 'restarting' : 'connection') : cause}
       waiting={waiting}
       awaitingSignIn={awaitingSignIn}
       pairingRefused={pairingRefused}
       startedAt={serverNotice?.startedAt ?? notice?.startedAt}
       hostLabel={hostLabel}
-      tailscaleHost={serverNotice ? tailscaleReachabilityHost(endpoint) : undefined}
+      tailscaleHost={sharedOutage ? tailscaleReachabilityHost(endpoint) : undefined}
     />
   )
 }

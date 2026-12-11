@@ -2,6 +2,7 @@ import { useCallback, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import {
   CalmReconnectClock,
+  type CalmReconnectMode,
   type CalmReconnectNotice
 } from '../../../../shared/calm-reconnect-notice'
 import { runtimeHostContactForEntry } from '../../../../shared/runtime-host-contact'
@@ -27,6 +28,7 @@ export function terminalServerConnection(entry?: RuntimeEnvironmentStatus): Serv
 
 export class RemoteServerReconnectNotices {
   private readonly clock = new CalmReconnectClock()
+  private clockMode: CalmReconnectMode = 'healthy'
   private readonly surfaces = new Map<symbol, Surface>()
   private connection: ServerConnection = 'unknown'
   private readonly stopClock: () => void
@@ -66,17 +68,19 @@ export class RemoteServerReconnectNotices {
     const down =
       this.connection === 'down' ||
       (this.connection === 'negotiating' && this.clock.getSnapshot()?.healthyAt === null)
-    if (!down) {
-      this.clock.setMode('healthy')
-      return
-    }
-    for (const surface of this.surfaces.values()) {
-      if (surface.visible && surface.actionNeeded) {
-        this.clock.setMode('action')
-        return
+    let mode: CalmReconnectMode = down ? 'recovering' : 'healthy'
+    if (down) {
+      for (const surface of this.surfaces.values()) {
+        if (surface.visible && surface.actionNeeded) {
+          mode = 'action'
+          break
+        }
       }
     }
-    this.clock.setMode('recovering')
+    if (mode !== this.clockMode) {
+      this.clockMode = mode
+      this.clock.setMode(mode)
+    }
   }
 
   private publish(): void {

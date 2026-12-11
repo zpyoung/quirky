@@ -461,6 +461,15 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Upload managed terminal reconnect screenshots
+        if: always() && contains(inputs.test_files, 'tests/e2e/terminal-managed-reconnect-feedback.spec.ts')
+        uses: actions/upload-artifact@v7
+        with:
+          name: terminal-managed-reconnect-feedback${{ inputs.artifact_suffix }}
+          path: test-results/**/managed-reconnect-*.png
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Upload appearance screenshots
         if: always()
         uses: actions/upload-artifact@v7

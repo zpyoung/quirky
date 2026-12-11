@@ -31,6 +31,7 @@ on:
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
             terminal-link-rules,
+            terminal-managed-reconnect-feedback,
             terminal-mobile-atlas-clear,
             terminal-partial-paste,
             terminal-quick-command-policy,
@@ -594,6 +595,38 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: '["tests/e2e/paired-terminal-file-link-placement.spec.ts"]'
+
+  terminal-managed-reconnect-feedback:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-managed-reconnect-feedback'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Verify terminal notice timing, ownership and neighboring transport regressions
+        run: |
+          terminal=src/renderer/src/components/terminal-pane
+          files=(
+            "$terminal"/{TerminalPaneRuntimePortals,TerminalRemoteRuntimeReconnectBanner,TerminalRemoteRuntimeReconnectBanner.test}.tsx
+            "$terminal"/remote-server-reconnect-notices.ts
+            tests/e2e/terminal-managed-reconnect-feedback.spec.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/{local-checks,e2e}.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            "$terminal"/{TerminalRemoteRuntimeReconnectBanner,TerminalSshReconnectOverlay}.test.tsx \
+            "$terminal"/{use-managed-pairing-refused,terminal-remote-runtime-recovery-ui-state,remote-runtime-ssh-sign-in-recovery,remote-runtime-outage-toast-flood-and-stuck-reconnect}.test.ts \
+            src/shared/calm-reconnect-notice.test.ts
+
+  terminal-managed-reconnect-hidden-pane:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-managed-reconnect-feedback'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: '["tests/e2e/terminal-managed-reconnect-feedback.spec.ts"]'
 
   terminal-mobile-atlas-clear:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-mobile-atlas-clear'
