@@ -313,7 +313,6 @@ jobs:
             src/main/native-chat/checkpoints/rewind-checkpoint-host.ts
             src/main/native-chat/checkpoints/rewind-checkpoint-service.ts
             src/renderer/src/components/chat/ChatView.tsx
-            src/renderer/src/components/chat/header/ChatHeader.tsx
             src/renderer/src/components/chat/header/ChatUndoRewindAction.tsx
             src/renderer/src/components/chat/header/ChatUndoRewindAction.test.tsx
             src/renderer/src/components/chat/header/header-rewind-file-review.ts

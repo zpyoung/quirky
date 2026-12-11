@@ -86,11 +86,7 @@ export type AgentSessionRewindResult = {
   filesRestored?: boolean
 }
 
-const RewindFileScopeSchema = z.object({
-  workspaceId: z.string().min(1),
-  directory: z.string().min(1).max(4096)
-})
-export type AgentSessionRewindFileScope = z.infer<typeof RewindFileScopeSchema>
+export type AgentSessionRewindFileScope = { workspaceId: string; directory: string }
 
 export type AgentSessionRewindUndoParams = { sessionId: string } & (
   | { action: 'status' }
@@ -101,13 +97,17 @@ export const AgentSessionRewindUndoResultSchema = z.discriminatedUnion('ok', [
   z.object({
     ok: z.literal(true),
     operationId: z.string().min(1),
-    /** Null explicitly means chat-only; omission does not prove that files are safe. */
-    fileRestore: RewindFileScopeSchema.nullable().optional(),
     redo: AgentSessionRewindRedoOfferSchema.optional()
   }),
   z.object({ ok: z.literal(false), reason: z.enum(AGENT_SESSION_REWIND_REASONS) })
 ])
-export type AgentSessionRewindUndoResult = z.infer<typeof AgentSessionRewindUndoResultSchema>
+type RewindUndoResult = z.infer<typeof AgentSessionRewindUndoResultSchema>
+export type AgentSessionRewindUndoResult =
+  | (Extract<RewindUndoResult, { ok: true }> & {
+      /** Null explicitly means chat-only; omission does not prove that files are safe. */
+      fileRestore?: AgentSessionRewindFileScope | null
+    })
+  | Extract<RewindUndoResult, { ok: false }>
 
 const Key = z.string().min(1).max(4096)
 export const AgentSessionRewindRecordSchema = z.object({

@@ -14,7 +14,6 @@ import { nativeChatRewindReasonCopy } from '@/components/native-chat/native-chat
 import { AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import {
   agentSessionRewindFields,
-  AgentSessionRewindUndoResultSchema,
   type AgentSessionRewindFileScope,
   type AgentSessionRewindResult,
   type AgentSessionRewindUndoResult
@@ -66,17 +65,16 @@ export function ChatUndoRewindAction({
       return
     }
     const read = new AbortController()
-    void callRuntimeRpc<unknown>(
+    void callRuntimeRpc<AgentSessionRewindUndoResult>(
       target,
       'agentSession.undoRewind',
       { sessionId, action: 'status' },
       { signal: read.signal }
     )
-      .then((response) => {
+      .then((result) => {
         if (!read.signal.aborted) {
-          const { data: result } = AgentSessionRewindUndoResultSchema.safeParse(response)
           setAvailability(
-            result?.ok
+            result.ok
               ? { operationId: result.operationId, scope, epoch, fileRestore: result.fileRestore }
               : null
           )
