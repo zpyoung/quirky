@@ -188,6 +188,17 @@ describe("a lead's quirky consult on ACP", () => {
     expect(await hasPromptRow(rig)).toBe(false)
   })
 
+  it('allows a lone consult in the Antigravity command field', async () => {
+    const rig = await runningTurn(false, ANTIGRAVITY_LAUNCH_SPEC)
+    const reply = await permission(rig, 3, {
+      kind: 'execute',
+      rawInput: { CommandLine: 'quirky consult neon "is the cache key stable?"' }
+    })
+
+    expect(reply).toMatchObject(ALLOWED)
+    expect(await hasPromptRow(rig)).toBe(false)
+  })
+
   it('leaves a compound command to the owner', async () => {
     const rig = await runningTurn(false)
     void permission(rig, 4, {

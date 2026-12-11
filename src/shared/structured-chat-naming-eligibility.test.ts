@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem, AgentJournalSnapshot } from './agent-session-journal-types'
 import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
+import { formatAgentMentionTurn } from './agent-mention-turn-text'
 import { formatScreenContextEnvelope } from './avatar/avatar-envelopes'
 import { firstStructuredChatNamingPrompt } from './structured-chat-naming-eligibility'
 
@@ -54,6 +55,40 @@ describe('first-turn chat naming eligibility', () => {
     expect(firstStructuredChatNamingPrompt(state, 100)).toBe('Start the invoice rounding fix')
     state.items[0] = message(envelope)
     expect(firstStructuredChatNamingPrompt(state, 100)).toBe('')
+  })
+
+  it('names a chat started by a ping from the sender’s words', () => {
+    const state = snapshot()
+    const text = 'Check the invoice rounding rules'
+    const pingId = 'ping_abcdefgh'
+    const wrapped = formatAgentMentionTurn({
+      sender: { handle: 'alpha', agent: 'claude', name: null, kind: 'structured' },
+      pingId,
+      origin: 'user',
+      replyTo: null,
+      text
+    })
+    state.items[0] = message(wrapped, {
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: wrapped }],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'ping',
+            pingId,
+            replyTo: null,
+            hop: 1,
+            origin: 'user',
+            handle: 'alpha'
+          }
+        }
+      }
+    })
+
+    expect(firstStructuredChatNamingPrompt(state, 100)).toBe(text)
   })
 
   it('allows an admitted pending send or its accepted provider echo', () => {

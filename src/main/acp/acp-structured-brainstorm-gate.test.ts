@@ -11,6 +11,7 @@ import {
   waitFor,
   type AcpAdapterRig
 } from './acp-structured-adapter.test-support'
+import { ANTIGRAVITY_LAUNCH_SPEC, type AcpLaunchSpec } from './acp-launch-specs'
 
 const SCRATCH = '/state/chat-scratch/0123456789abcdef0123456789abcdef'
 const FOLDER = '/workspace/project/.quirky/brainstorms/csv-export'
@@ -40,8 +41,8 @@ const hello: AgentJournalMessageItem = {
 }
 
 /** A full-access chat with a turn running, which is when the agent may ask permission. */
-async function runningTurn(): Promise<AcpAdapterRig> {
-  const rig = await openAcpAdapterRig({ launch: { fullAccess: true } })
+async function runningTurn(spec?: AcpLaunchSpec): Promise<AcpAdapterRig> {
+  const rig = await openAcpAdapterRig({ launch: { fullAccess: true }, ...(spec ? { spec } : {}) })
   await rig.acquire()
   await rig.adapter.dispatch({
     sessionId: SESSION,
@@ -110,6 +111,18 @@ describe('the read-only brainstorm gate on ACP permission requests', () => {
         result: { outcome: { outcome: 'selected', optionId: 'allow-once' } }
       })
     }
+  })
+
+  it('allows a read-only command in the Antigravity command field', async () => {
+    const rig = await runningTurn(ANTIGRAVITY_LAUNCH_SPEC)
+    const reply = await permission(rig, 7, {
+      kind: 'execute',
+      rawInput: { CommandLine: 'quirky brainstorm step --file /state/chat-scratch/x/step.json' }
+    })
+
+    expect(reply).toMatchObject({
+      result: { outcome: { outcome: 'selected', optionId: 'allow-once' } }
+    })
   })
 
   it('leaves a command it cannot prove harmless to the owner, not to full access', async () => {

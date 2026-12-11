@@ -31,6 +31,8 @@ export function peerFailureText(failure: NonNullable<AgentJournalPeerCardItem['f
       return 'Not available on this host'
     case 'stopped':
       return 'Stopped'
+    case 'no-reply':
+      return 'No reply'
   }
 }
 

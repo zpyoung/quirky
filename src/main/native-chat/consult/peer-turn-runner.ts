@@ -381,7 +381,9 @@ class PeerTurnWatch {
     }
     switch (outcome) {
       case 'success':
-        return { state: 'replied', reply: reply ?? '', usage }
+        return reply === null
+          ? failed('no-reply', 'The peer finished without an answer.', { usage })
+          : { state: 'replied', reply, usage }
       case 'failure':
         return reachedContextLimit(turn.contextUsage)
           ? failed('context-limit', 'The peer ran out of context. Start fresh to retry.', {
@@ -502,7 +504,7 @@ export function finalReply(items: readonly AgentJournalRenderItem[]): string | n
   const text = message.body.blocks
     .flatMap((block) => (block.type === 'text' ? [block.text] : []))
     .join('\n')
-  return text.length > 0 ? text : null
+  return text.trim().length > 0 ? text : null
 }
 
 /** One line for what the peer does now, from its newest root tool call: "reading reattach.ts". */

@@ -22,7 +22,8 @@ export const PEER_FAILURE_REASONS = [
   'timed-out',
   'context-limit',
   'unavailable',
-  'stopped'
+  'stopped',
+  'no-reply'
 ] as const
 export const DEBATE_ROUND_STATES = [
   'running',

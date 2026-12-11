@@ -171,6 +171,7 @@ export async function acquireAcpStructuredSession(input: {
         }
         return answered.response
       }
+      const toolCall = spec.dialect.normalizeToolUpdate?.(request.toolCall) ?? request.toolCall
       // A read-only brainstorm answers before full access can, which would allow every edit.
       const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
       const ask = (
@@ -186,7 +187,7 @@ export async function acquireAcpStructuredSession(input: {
             return { outcome: { outcome: 'selected', optionId: allow.optionId } }
           }
         }
-        const leadConsult = acpLeadConsultResponse(request)
+        const leadConsult = acpLeadConsultResponse({ ...request, toolCall })
         if (leadConsult && !isConsultPeerSession(sessionId)) {
           return leadConsult
         }
@@ -196,7 +197,9 @@ export async function acquireAcpStructuredSession(input: {
       }
       return gate
         ? gate.then((readOnly) => {
-            const answered = readOnly ? brainstormAcpResponse(readOnly, request) : null
+            const answered = readOnly
+              ? brainstormAcpResponse(readOnly, { ...request, toolCall })
+              : null
             if (answered?.verdict === 'deny') {
               deps.logger?.warn('a read-only brainstorm refused a tool call', {
                 scope: 'brainstorm-gate',

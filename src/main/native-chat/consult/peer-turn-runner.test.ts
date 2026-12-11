@@ -184,6 +184,26 @@ describe('runPeerTurn', () => {
     })
   })
 
+  it.each([null, ' \n\t '])(
+    'reports a successful turn without reply text as failed (%j)',
+    async (text) => {
+      const rig = fakeHost()
+      const result = run(rig.host)
+      await settle()
+      rig.turn({})
+      if (text !== null) {
+        rig.reply(text)
+      }
+      rig.turn({ state: 'completed', outcome: 'success' })
+
+      await expect(result).resolves.toMatchObject({
+        state: 'failed',
+        reply: null,
+        failure: { reason: 'no-reply', detail: 'The peer finished without an answer.' }
+      })
+    }
+  )
+
   it('settles a turn Claude opened before echoing the brief, anchored to no submission', async () => {
     const rig = fakeHost()
     const result = run(rig.host)
