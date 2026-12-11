@@ -122,7 +122,9 @@ export const BOT_METHODS = [
           : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
-        homeChatId: home?.id ?? null
+        homeChatId: home?.id ?? null,
+        soulPending: await bound.soul.pending(bot),
+        soulPath: bound.soulPath(bot.id)
       }
     }
   }),
@@ -236,9 +238,10 @@ export const BOT_METHODS = [
       assertBotOwner(context)
       const bound = requireBots(context)
       requireBot(bound, botId)
+      // pressing a settings control is your confirmation, so the change is recorded as yours
       const updated =
         reviewSource === undefined
-          ? { bot: await bound.runtime.update(botId, patch) }
+          ? { bot: await bound.runtime.update(botId, patch, { by: 'owner' }) }
           : await bound.updateReviewSource(botId, reviewSource, patch)
       if (updated === null) {
         throw new PublicRpcError(

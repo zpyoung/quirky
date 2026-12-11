@@ -33,9 +33,12 @@ import { setHostsBots } from './bot-capability'
 import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
 import { botOrphanInput } from './bot-orphan'
-import { ensureBotHome } from './bot-home'
+import { botHomePath, botSoulPath, ensureBotHome, type BotSoulMarker } from './bot-home'
 import { BotRuntime, type BotAvatarPort, type BotChatLauncher } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
+import { BotSoul } from './bot-soul'
+import { migrateTemplateBots } from './bot-template-migration'
+import { createBotPRServices } from './pr/bot-pr-services'
 import { BotStore } from './bot-store'
 import { BotVerbRunner } from './bot-verb-runner'
 import { bindBotServices } from './bot-services'
@@ -92,7 +95,24 @@ function textOfMessage(body: unknown): string | null {
   return text.length > 0 ? text : null
 }
 
-function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): BotChatLauncher {
+const SOUL_MARKER_PREFIX = 'soul-written-hash:'
+
+/** The hash of the SOUL.md text Quirky last wrote for each bot, kept in `bots.db`. */
+function botSoulMarker(botStore: BotStore): BotSoulMarker {
+  return {
+    get: (botId) => {
+      const value = botStore.getSetting(`${SOUL_MARKER_PREFIX}${botId}`)
+      return typeof value === 'string' ? value : null
+    },
+    set: (botId, hash) => botStore.setSetting(`${SOUL_MARKER_PREFIX}${botId}`, hash)
+  }
+}
+
+function createBotChatLauncher(
+  runtime: QuirkyRuntimeService,
+  store: Store,
+  soulMarker: BotSoulMarker
+): BotChatLauncher {
   const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
     const host = await installedHost(runtime)
     const outcome = await sendAgentTurn({
@@ -114,7 +134,8 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
     )
   }
   return {
-    ensureHome: (bot) => ensureBotHome(runtime, store.getProfileStorageDirectory(), bot),
+    ensureHome: (bot) =>
+      ensureBotHome(runtime, store.getProfileStorageDirectory(), bot, soulMarker),
     mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
     launch: async ({ home, sessionId, prompt, model, title, beforePrompt }) => {
       const launched = await launchHostChat(runtime, {
@@ -269,6 +290,7 @@ export function startBots(
     return null
   }
   const botStore = new BotStore(new BotDatabase(() => store.getProfileStorageDirectory()))
+  const soulMarker = botSoulMarker(botStore)
   let gate: AvatarGate | null = null
   let asks: BotAsks | null = null
   const requireAsks = (): BotAsks => {
@@ -287,7 +309,7 @@ export function startBots(
   const vault = new BotChannelVault(botStore)
   const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
-    launcher: createBotChatLauncher(runtime, store),
+    launcher: createBotChatLauncher(runtime, store, soulMarker),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null
@@ -335,6 +357,14 @@ export function startBots(
     void reviewChannel.tick()
   }
   asks = new BotAsks(botRuntime, () => runtime.getAskServices().registry, warn)
+  const soul = new BotSoul({
+    getBot: (botId) => botStore.getBot(botId),
+    update: (botId, patch, record) => botRuntime.update(botId, patch, record),
+    homePath: (botId) => botHomePath(store.getProfileStorageDirectory(), botId),
+    marker: soulMarker,
+    log: (botId, body) => botRuntime.logUpdate(botId, body)
+  })
+  const prs = createBotPRServices(runtime, store, botRuntime, warn)
   const workerAsks = new BotWorkerAsks({
     bots: botRuntime,
     stores: options.avatarStores,
@@ -383,7 +413,8 @@ export function startBots(
       prepareGmailSend: (role, id) => gmail.prepareSend(role, id)
     },
     Date.now,
-    workerAsks
+    workerAsks,
+    prs.access
   )
   gate = createAvatarAuthority({
     runtime,
@@ -395,7 +426,7 @@ export function startBots(
   }).gate
   bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
-  const scheduler = new BotScheduler({ runtime: botRuntime, warn })
+  const scheduler = new BotScheduler({ runtime: botRuntime, prSweep: prs.sweep, warn })
   bindBotLaunch(botRuntime.launchBinding())
   setBotSessionIdentity({
     active: () => botRuntime.hasGatedBotState(),
@@ -415,6 +446,8 @@ export function startBots(
     ),
     runtime: botRuntime,
     scheduler,
+    soul,
+    soulPath: (botId) => botSoulPath(botHomePath(store.getProfileStorageDirectory(), botId)),
     slack,
     pickCredentials: pickBotChannelCredentialFile,
     gmail,
@@ -449,6 +482,16 @@ export function startBots(
     attach()
     asks?.start()
     workerAsks.restore()
+    void migrateTemplateBots({
+      listBots: () => botStore.listBots(),
+      getSetting: (key) => botStore.getSetting(key),
+      setSetting: (key, value) => botStore.setSetting(key, value),
+      ensureHome: (bot) => botRuntime.home(bot),
+      update: (botId, patch, record) => botRuntime.update(botId, patch, record),
+      soul,
+      warn
+    })
+    prs.start()
     scheduler.start()
     slack.start()
     gmail.start()
@@ -461,6 +504,7 @@ export function startBots(
     reviewChannel.dispose()
     gmail.dispose()
     slack.dispose()
+    prs.dispose()
     clearTimeout(timer)
     scheduler.dispose()
     asks?.dispose()

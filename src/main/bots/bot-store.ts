@@ -303,7 +303,7 @@ export class BotStore extends BotWorkerStore {
   openItem(
     input: Pick<
       BotItem,
-      'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId' | 'reviewSource'
+      'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId' | 'reviewSource' | 'prKey'
     >
   ): BotItem {
     return this.database.write((db) => {
@@ -393,6 +393,11 @@ export class BotStore extends BotWorkerStore {
         .all(botId),
       'item_json'
     )
+  }
+
+  /** The bot's open item that follows this PR, or null. Open items are few, so this scans them. */
+  findOpenItemByPRKey(botId: string, prKey: string): BotItem | null {
+    return this.listOpenItems(botId).find((item) => item.prKey === prKey) ?? null
   }
 
   /** A bot's newest items of any status, newest first. */
