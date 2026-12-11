@@ -400,6 +400,52 @@ describe('recordLensReport', () => {
   })
 })
 
+describe('startLensRound with extra members', () => {
+  const extraMembers = [
+    {
+      memberKey: 'worktree:wt-web',
+      memberPath: '/tmp/web',
+      rangeBase: 'web_base',
+      rangeHead: 'web_head'
+    }
+  ]
+
+  it('names every member range in the brief and opens each extra directory to the session', async () => {
+    await startRound(h, { extraMembers })
+
+    expect(h.launchedWorkers).toHaveLength(2)
+    for (const worker of h.launchedWorkers) {
+      expect(worker.brief).toContain('git diff base_sha..head_sha')
+      expect(worker.brief).toContain('worktree:wt-web at /tmp/web: git diff web_base..web_head')
+      expect(worker.additionalDirectories).toEqual(['/tmp/web'])
+    }
+  })
+
+  it('stores the extra members on the round launch record', async () => {
+    const record = await startRound(h, { extraMembers })
+
+    expect(record.launch?.extraMembers).toEqual(extraMembers)
+    expect(currentRoundOf(h).launch?.extraMembers).toEqual(extraMembers)
+  })
+
+  it('keeps every member when a lens is relaunched from the stored record', async () => {
+    await startRound(h, { extraMembers })
+    await reportFor(h, 'correctness', { status: 'not-reviewable' })
+
+    await relaunchLens(runtimeCtx(h), undefined, { lensId: 'correctness' }, ORCH_CALLER)
+
+    const relaunched = h.launchedWorkers.at(-1)
+    expect(relaunched?.additionalDirectories).toEqual(['/tmp/web'])
+    expect(relaunched?.brief).toContain('git diff web_base..web_head')
+  })
+
+  it('launches with no extra directories when the round has a single member', async () => {
+    await startRound(h)
+
+    expect(h.launchedWorkers.every((w) => w.additionalDirectories.length === 0)).toBe(true)
+  })
+})
+
 describe('relaunchLens', () => {
   beforeEach(async () => {
     await startRound(h)

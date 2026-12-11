@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
+  LensRoundExtraMember,
   LensRoundRecord,
   ReviewRunState
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
@@ -60,6 +61,69 @@ export async function reviewRangeBase(input: {
 }): Promise<string> {
   const mergeBase = await input.read(input.path, input.branchBase)
   return mergeBase ?? input.stageStartByMember[input.memberKey] ?? input.fallback
+}
+
+/** What one round launch needs about the members it reviews, each with its own range. */
+export type ReviewRoundRanges = {
+  member: Member
+  memberPath: string
+  rangeBase: string
+  rangeHead: string
+  extraMembers: LensRoundExtraMember[]
+}
+
+/** The head each member's round reviewed up to, which a closure round starts from. */
+export function reviewedHeads(round: LensRoundRecord, primaryKey: string): Record<string, string> {
+  const heads: Record<string, string> = { [primaryKey]: round.rangeHead }
+  for (const extra of round.launch?.extraMembers ?? []) {
+    heads[extra.memberKey] = extra.rangeHead
+  }
+  return heads
+}
+
+/**
+ * Ranges for every member a round covers. Full rounds start at each member's merge-base with the
+ * workstream base; closure rounds (`previousHeads` set) start at that member's previously
+ * reviewed head, falling back to its stage start.
+ */
+export async function reviewRoundRanges(input: {
+  read: typeof readMergeBase
+  branchBase: string
+  primary: ReviewTarget
+  others: ReviewTarget[]
+  stageStartByMember: Record<string, string>
+  previousHeads: Record<string, string> | null
+}): Promise<ReviewRoundRanges> {
+  const baseFor = async (target: ReviewTarget): Promise<string> => {
+    const memberKey = target.member.workspaceKey
+    if (input.previousHeads) {
+      return input.previousHeads[memberKey] ?? input.stageStartByMember[memberKey] ?? target.head
+    }
+    return reviewRangeBase({
+      read: input.read,
+      branchBase: input.branchBase,
+      path: target.path,
+      stageStartByMember: input.stageStartByMember,
+      memberKey,
+      fallback: target.head
+    })
+  }
+  const extraMembers: LensRoundExtraMember[] = []
+  for (const other of input.others) {
+    extraMembers.push({
+      memberKey: other.member.workspaceKey,
+      memberPath: other.path,
+      rangeBase: await baseFor(other),
+      rangeHead: other.head
+    })
+  }
+  return {
+    member: input.primary.member,
+    memberPath: input.primary.path,
+    rangeBase: await baseFor(input.primary),
+    rangeHead: input.primary.head,
+    extraMembers
+  }
 }
 
 function pipelineStartCommits(run: PipelineRun): Record<string, string> {

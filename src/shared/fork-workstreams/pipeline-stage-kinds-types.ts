@@ -216,12 +216,21 @@ export type LensRoundLensState = {
   report: LensReport | null
 }
 
+/** A further member a lens round reviews beside its primary one, with that member's own range. */
+export type LensRoundExtraMember = {
+  memberKey: string
+  memberPath: string
+  rangeBase: string
+  rangeHead: string
+}
+
 /** Launch inputs a lens relaunch needs that the rest of the round record does not hold. */
 export type LensRoundLaunch = {
   criteria: string
   depth: 'standard' | 'deep'
   memberKey: string
   memberPath: string
+  extraMembers?: LensRoundExtraMember[]
 }
 
 export type LensRoundRecord = {

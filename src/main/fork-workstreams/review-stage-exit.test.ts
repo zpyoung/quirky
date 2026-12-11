@@ -20,7 +20,7 @@ import {
   signalKinds,
   type Harness
 } from './lens-round-test-fixtures'
-import { createHarness, MEMBER_API } from './pipeline-test-harness'
+import { createHarness, MEMBER_API, MEMBER_WEB } from './pipeline-test-harness'
 import { evaluateReviewRound, isReviewClean } from './review-stage-exit'
 import { REVIEW_STAGE_DEPS } from './review-stage-ops'
 
@@ -355,6 +355,57 @@ describe('next round', () => {
       rangeHead: NEXT_HEAD
     })
     expect(h.launchedWorkers).toHaveLength(2)
+  })
+
+  it('starts each member of a multi-member closure round from its own previous head', async () => {
+    h.gitHeads.set(h.webDir, 'head_web_2')
+    const previous = roundRecord(1, [HIGH_OPEN], {
+      fixPackets: [packet('p1', ['C1'], 'merged')],
+      launch: {
+        criteria: 'c',
+        depth: 'deep',
+        memberKey: MEMBER_API,
+        memberPath: h.apiDir,
+        extraMembers: [
+          {
+            memberKey: MEMBER_WEB,
+            memberPath: h.webDir,
+            rangeBase: 'web_old',
+            rangeHead: 'web_r1_head'
+          }
+        ]
+      }
+    })
+    await seed({ rounds: [previous], ledger: [entry(HIGH_OPEN)] })
+    await h.mutateWorkstream((draft) => {
+      const review = draft.pipelineRun?.stages['review']?.review
+      if (review) {
+        review.stageStartByMember = { [MEMBER_API]: STAGE_START, [MEMBER_WEB]: 'web_start' }
+      }
+      draft.members.push({
+        hostId: 'local',
+        workspaceKey: MEMBER_WEB,
+        ownership: 'owned',
+        repoIdentity: 'repo-web',
+        branch: 'you/qrk-91',
+        addedAt: NOW,
+        addedBy: 'orchestrator'
+      })
+    })
+
+    await evaluate()
+
+    const next = reviewState()?.review?.rounds.at(1)
+    expect(next).toMatchObject({ mode: 'closure', rangeBase: 'r1_head', rangeHead: NEXT_HEAD })
+    expect(next?.launch?.extraMembers).toEqual([
+      {
+        memberKey: MEMBER_WEB,
+        memberPath: h.webDir,
+        rangeBase: 'web_r1_head',
+        rangeHead: 'head_web_2'
+      }
+    ])
+    expect(h.launchedWorkers.at(0)?.additionalDirectories).toEqual([h.webDir])
   })
 
   it.each([
