@@ -1,10 +1,9 @@
 import type { SupportedUiLocale } from '../../../src/shared/ui-locale'
-import { mobileDictationCatalog } from './mobile-dictation-catalog'
-import { mobileDictationSetupCatalog } from './mobile-dictation-setup-catalog'
+import catalog from './mobile-dictation-catalog.json'
 
-export function getDictationTranslation(
-  locale: Exclude<SupportedUiLocale, 'en'>,
-  key: string
-): string | undefined {
-  return mobileDictationCatalog[key]?.[locale] ?? mobileDictationSetupCatalog[key]?.[locale]
+type DictationLocale = Exclude<SupportedUiLocale, 'en'>
+const translations: Readonly<Record<string, Record<DictationLocale, string> | undefined>> = catalog
+
+export function getDictationTranslation(locale: DictationLocale, key: string): string | undefined {
+  return translations[key]?.[locale]
 }

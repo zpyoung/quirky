@@ -11,6 +11,7 @@ it('preserves translations and interpolation through the packed web catalog', as
     format: 'esm',
     minify: true,
     platform: 'browser',
+    tsconfigRaw: {},
     write: false
   })
   const script = Buffer.from(outputFiles[0].contents).toString('base64')
