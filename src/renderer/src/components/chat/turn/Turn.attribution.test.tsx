@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session-journal-types'
 import type { AgentMessageSource } from '../../../../../shared/agent-session-message-source'
@@ -80,8 +80,11 @@ function avatarSource(names: (string | null)[]): AgentMessageSource {
 
 function renderTurn(
   from: AgentMessageSource | undefined,
-  text = 'Please check the build',
-  switched = false
+  {
+    text = 'Please check the build',
+    switched = false,
+    avatar = false
+  }: { text?: string; switched?: boolean; avatar?: boolean } = {}
 ): void {
   render(
     <ChatTurnEnvContext.Provider value={env}>
@@ -90,6 +93,7 @@ function renderTurn(
         index={0}
         isLatest={false}
         isWorking={false}
+        avatar={avatar}
         expanded={false}
         onToggle={() => {}}
       />
@@ -121,11 +125,11 @@ describe('Turn user message attribution', () => {
 })
 
 describe('Turn screen context', () => {
-  it('shows the context as a chip and leaves it out of copied text', async () => {
+  it('shows leading context separately and copies only the exact user text', async () => {
     const writeClipboardText = vi.fn(async () => undefined)
     vi.stubGlobal('api', { ui: { writeClipboardText } })
     const envelope = formatScreenContextEnvelope({
-      windowId: 'window-1',
+      windowId: 'fixture-window',
       label: 'Billing workspace',
       view: 'terminal',
       worktreeId: null,
@@ -133,21 +137,35 @@ describe('Turn screen context', () => {
       tab: null,
       file: null
     })
-    renderTurn(undefined, `${envelope}\nPlease check the build`, true)
+    const text = 'Please check  the build.\nKeep <screen-context> literal.'
+    renderTurn(undefined, { text: `${envelope}\n${text}`, switched: true, avatar: true })
 
-    expect(screen.getByTestId('avatar-context-chip')).toHaveTextContent('Billing workspace')
-    expect(screen.getByLabelText('Your message')).toHaveTextContent(/^Please check the build$/)
-    fireEvent.keyDown(screen.getByRole('button', { name: 'Turn actions' }), { key: 'Enter' })
+    const transcriptTurn = screen.getByRole('region', { name: 'Turn 1' })
+    const chip = within(transcriptTurn).getByTestId('avatar-context-chip')
+    const bubble = within(transcriptTurn).getByLabelText('Your message')
+    expect(within(chip).getByText('Billing workspace')).toBeVisible()
+    expect(bubble).toBeVisible()
+    expect(bubble).not.toContainElement(chip)
+    expect(bubble.textContent).toBe(text)
+    expect(transcriptTurn).not.toHaveTextContent('fixture-window')
+
+    fireEvent.keyDown(within(transcriptTurn).getByRole('button', { name: 'Turn actions' }), {
+      key: 'Enter'
+    })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy' }))
-    expect(writeClipboardText).toHaveBeenCalledWith('Please check the build')
+    expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(text)
   })
 
-  it('keeps a malformed envelope visible as ordinary message text', () => {
-    renderTurn(undefined, '<screen-context>{bad}</screen-context>\nPlease check the build')
+  it.each([
+    ['invalid JSON', '{bad}'],
+    ['invalid context fields', '{"label":"Incomplete context"}']
+  ])('renders a leading envelope with %s literally', (_kind, payload) => {
+    const text = `<screen-context>${payload}</screen-context>\nPlease check the build`
+    renderTurn(undefined, { text, avatar: true })
 
-    expect(screen.queryByTestId('avatar-context-chip')).toBeNull()
-    expect(screen.getByLabelText('Your message')).toHaveTextContent(
-      '<screen-context>{bad}</screen-context> Please check the build'
-    )
+    expect(screen.queryByTestId('avatar-context-chip')).not.toBeInTheDocument()
+    const bubble = screen.getByLabelText('Your message')
+    expect(bubble).toBeVisible()
+    expect(bubble.textContent).toBe(text)
   })
 })

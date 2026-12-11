@@ -30,7 +30,8 @@ on:
             avatar-rule-coverage,
             avatar-inbox-toggle,
             avatar-target-settlement,
-            avatar-resolved-dismissals
+            avatar-resolved-dismissals,
+            avatar-transcript-screen-context
           ]
         default: contracts
 permissions:
@@ -322,6 +323,20 @@ jobs:
           src/renderer/src/components/avatar/blocks/AvatarBatchCard.test.tsx
           src/shared/avatar/avatar-schema.ts
           src/shared/avatar/avatar-types.ts
+
+  avatar-transcript-screen-context:
+    if: inputs.diagnostics == 'avatar-transcript-screen-context'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check rendered Avatar transcript and Copy
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/renderer/src/components/chat/turn/Turn.attribution.test.tsx
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
