@@ -17,6 +17,13 @@
       "runId": 48866847634,
       "specs": ["tests/e2e/terminal-clipboard-per-gesture.spec.ts"],
       "artifacts": ["terminal-clipboard-per-gesture"]
+    },
+    {
+      "id": "paired-terminal-file-link",
+      "sourceSha": "8941968d0bad851df49d9db3bfaeec6e3731001f",
+      "runId": 48894101681,
+      "specs": ["tests/e2e/paired-terminal-file-link-placement.spec.ts"],
+      "artifacts": ["paired-terminal-file-link"]
     }
   ]
 }
