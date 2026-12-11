@@ -39,6 +39,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   prCache: PRCacheView<PRInfo>
   skipGit: boolean
   forceGitCheck: boolean
+  checkPrunableRegistrations?: boolean
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   releasedWorker?: WorkspaceCleanupReleasedWorker
   repoRefs: WorkspaceCleanupRepoRefs
@@ -89,15 +90,11 @@ export async function buildWorkspaceCleanupCandidate(args: {
   const coordinatorBranch = releasedWorker?.coordinatorBranch
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await readWorkspaceCleanupGitEvidence(
-        worktree,
-        repo,
-        route,
-        prCache,
-        repoRefs,
+    : await readWorkspaceCleanupGitEvidence(worktree, repo, route, prCache, repoRefs, {
         signal,
-        coordinatorBranch
-      )
+        coordinatorBranch,
+        checkPrunableRegistrations: args.checkPrunableRegistrations
+      })
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
@@ -134,6 +131,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
       ...(gitEvidence.dirtyFingerprint ? { dirtyFingerprint: gitEvidence.dirtyFingerprint } : {}),
+      ...(gitEvidence.prunableRegistrationHead
+        ? { prunableRegistrationHead: gitEvidence.prunableRegistrationHead }
+        : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles
     },

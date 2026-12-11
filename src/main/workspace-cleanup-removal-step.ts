@@ -1,3 +1,4 @@
+import type { WorkspaceCleanupPassProgress } from './workspace-cleanup-pass-progress'
 import type { QuirkyRuntimeService } from './runtime/quirky-runtime'
 import type { Store } from './persistence'
 import { getEffectiveHooksAsync } from './hooks'
@@ -92,6 +93,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   removals: readonly CleanupRemovalTarget<TRef>[]
   now: () => number
   signal?: AbortSignal
+  progress?: WorkspaceCleanupPassProgress
 }): Promise<
   { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
 > {
@@ -115,9 +117,14 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         now: args.now(),
         worktreeId: workspace.ref.worktreeId,
         withFolderSiblings: workspace.folderSiblings.length > 0,
-        signal
+        signal,
+        progress: args.progress
       })
-      if (!fresh) {
+      const reviewedRegistration = workspace.input.git.prunableRegistrationHead
+      if (
+        !fresh ||
+        (reviewedRegistration && fresh.input.git.prunableRegistrationHead !== reviewedRegistration)
+      ) {
         results.push({
           ref,
           reason,

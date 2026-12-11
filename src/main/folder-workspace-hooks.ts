@@ -91,14 +91,17 @@ function readFolderSetup(repo: Repo, approval: HookApproval) {
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(repo.hookSettings?.scripts.setup?.trim())
   })
-  if (!command || !shared || policy === 'local-only' || approval.explicit) {
+  if (!command || !shared || policy === 'local-only') {
     return { command, approved: true }
   }
   const saved = approval.uniqueRepoId ? approval.trusted?.[repo.id] : undefined
   const hash = createHash('sha256').update(shared).digest('hex')
   return {
     command,
-    approved: Boolean(saved?.all) || hash === (approval.contentHash ?? saved?.setup?.contentHash)
+    approved:
+      approval.contentHash !== undefined
+        ? hash === approval.contentHash
+        : approval.explicit || Boolean(saved?.all) || hash === saved?.setup?.contentHash
   }
 }
 

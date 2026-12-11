@@ -212,14 +212,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     if (!clientMutationId) {
       return run()
     }
-    // Why the host: two creates for one repo id on different hosts are different creates.
-    const repoKey =
-      typeof target === 'string'
-        ? target
-        : target.repoHostId
-          ? `${target.repoHostId}\0${target.repo}`
-          : target.repo
-    const key = `${repoKey}\0${clientMutationId}`
+    const key = worktreeCreateMutationKey(target, clientMutationId)
     const inflight = this.worktreeCreateByMutationId.get(key)
     if (inflight) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Callers must use one operation/result type per repo and mutation key.
@@ -237,4 +230,22 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     }, drop)
     return created
   }
+
+  replayWorktreeCreate(target: string, clientMutationId: string): Promise<unknown> | undefined {
+    return this.worktreeCreateByMutationId.get(worktreeCreateMutationKey(target, clientMutationId))
+  }
+}
+
+function worktreeCreateMutationKey(
+  target: string | { repo: string; repoHostId?: ExecutionHostId },
+  clientMutationId: string
+): string {
+  // Host qualification prevents different checkouts of the same repo from sharing a receipt.
+  const repo =
+    typeof target === 'string'
+      ? target
+      : target.repoHostId
+        ? `${target.repoHostId}\0${target.repo}`
+        : target.repo
+  return `${repo}\0${clientMutationId}`
 }

@@ -35,6 +35,7 @@ import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
 } from './workspace-cleanup-git-route'
+import { getCleanupPrunableRegistrationHead } from '../workspace-cleanup-prunable-registration'
 
 export type WorkspaceCleanupGitEvidence = {
   clean: boolean | null
@@ -43,6 +44,7 @@ export type WorkspaceCleanupGitEvidence = {
   checkedAt: number | null
   dirtyFileCount?: number | null
   dirtyFingerprint?: string
+  prunableRegistrationHead?: string
   merge?: WorkspaceCleanupMergeEvidence
   /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
   headOnRemote?: boolean
@@ -100,9 +102,13 @@ export async function readWorkspaceCleanupGitEvidence(
   repoRoute: WorkspaceCleanupGitRoute,
   prCache: PRCacheView<PRInfo>,
   repoRefs: WorkspaceCleanupRepoRefs,
-  signal?: AbortSignal,
-  coordinatorBranch?: string | null
+  options: {
+    signal?: AbortSignal
+    coordinatorBranch?: string | null
+    checkPrunableRegistrations?: boolean
+  }
 ): Promise<WorkspaceCleanupGitEvidence> {
+  const { signal, coordinatorBranch, checkPrunableRegistrations } = options
   const route = resolveWorkspaceCleanupWorktreeGitRoute(repoRoute, worktree, repo)
   if (route.kind === 'host-mismatch') {
     // Refusing beats reading one host's checkout and labelling the row with the other's.
@@ -116,6 +122,22 @@ export async function readWorkspaceCleanupGitEvidence(
     return gitStatusErrorEvidence()
   }
   const checkedAt = Date.now()
+  if (checkPrunableRegistrations && worktree.prunable) {
+    const head = await withWorkspaceCleanupTimeout(
+      () => getCleanupPrunableRegistrationHead(worktree),
+      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+      'Timed out checking the missing workspace folder.',
+      signal
+    )
+    return head
+      ? {
+          ...createEmptyWorkspaceCleanupGitEvidence(),
+          clean: true,
+          checkedAt,
+          prunableRegistrationHead: head
+        }
+      : gitStatusErrorEvidence()
+  }
   const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
   let status: GitStatusResult
   try {
@@ -145,19 +167,20 @@ export async function readWorkspaceCleanupGitEvidence(
   const upstreamAhead = hasUpstream ? ahead : null
   const upstreamBehind = hasUpstream ? behind : null
   const atRiskLocalFiles = await readCleanupAtRiskLocalFiles(worktree, repo, signal)
-  const dirtyFingerprint = clean
-    ? undefined
-    : await withWorkspaceCleanupTimeout(
-        () => fingerprintDirtyCheckout(worktree.path, status),
-        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-        'Timed out checking changed workspace files.',
-        signal
-      ).catch((error: unknown) => {
-        if (error instanceof WorkspaceCleanupScanCancelledError) {
-          throw error
-        }
-        return undefined
-      })
+  const dirtyFingerprint =
+    clean || checkPrunableRegistrations
+      ? undefined
+      : await withWorkspaceCleanupTimeout(
+          () => fingerprintDirtyCheckout(worktree.path, status),
+          WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+          'Timed out checking changed workspace files.',
+          signal
+        ).catch((error: unknown) => {
+          if (error instanceof WorkspaceCleanupScanCancelledError) {
+            throw error
+          }
+          return undefined
+        })
   const blockers: WorkspaceCleanupBlocker[] = []
   if (!clean) {
     blockers.push('dirty-files')

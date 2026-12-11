@@ -131,6 +131,7 @@ export async function createWorkerWorktree(args: {
     // setupDecision runs setup without the legacy runHooks activation side effect.
     runHooks: false,
     setupDecision,
+    requireSavedSetupApproval: true,
     awaitTerminalProvisioning: true,
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
@@ -166,7 +167,7 @@ export async function createWorkerWorktree(args: {
   })
   const setupReceipt = {
     requested: setupDecision,
-    effective: setupDecision,
+    effective: created.setupTrustMismatch ? ('skip' as const) : setupDecision,
     source: params.setup ? 'explicit_request' : 'orchestration_default',
     hookFound: created.setupReceipt?.hookFound ?? false,
     startupPolicy: created.setupReceipt?.startupPolicy ?? 'start-immediately',

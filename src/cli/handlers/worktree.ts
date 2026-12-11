@@ -2,8 +2,7 @@ import type {
   RuntimeWorktreeListResult,
   RuntimeWorktreePsResult,
   RuntimeWorktreeRecord,
-  RuntimeWorktreeSetResult,
-  RuntimeWorktreeCreateResult
+  RuntimeWorktreeSetResult
 } from '../../shared/runtime-types'
 import type { CommandHandler } from '../dispatch'
 import { getOptionalWorktreeArchiveFlag } from './worktree-archive-flag'
@@ -52,6 +51,8 @@ import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getOptionalWorktreeUnreadFlag } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
+import { requestWorktreeCreate } from './worktree-create-recovery'
+import { readRetryRequestFlag } from '../retry-request-flag'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -141,6 +142,13 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   },
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
+    const retryRequest = readRetryRequestFlag(flags)
+    if (retryRequest && flags.has('agent')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use --retry-launch, not --retry-request, when creating a workspace with an agent.'
+      )
+    }
     const referenceInputs = getCreateReferenceInputs(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
@@ -235,7 +243,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     const result = await withSetupDecisionRecovery(
-      client.call<RuntimeWorktreeCreateResult>('worktree.create', create)
+      requestWorktreeCreate(client, create, retryRequest)
     )
     printHookWarning(result.result, json)
     printLineageSummary(result.result, json)

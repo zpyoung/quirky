@@ -6,7 +6,8 @@ import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithCommands,
   defaultTabsWithoutCommands,
-  hashQuirkyHookTrustContent
+  hashQuirkyHookTrustContent,
+  savedWorktreeSetupApproval
 } from './created-worktree-setup-trust'
 
 function makeRepo(hookSettings: Partial<NonNullable<Repo['hookSettings']>> = {}): Repo {
@@ -47,6 +48,27 @@ describe('checkCreatedWorktreeSetupTrust', () => {
     expect(
       checkCreatedWorktreeSetupTrust(makeRepo(), hooks, 'run', hashQuirkyHookTrustContent(''))
     ).toMatchObject({ scriptContent: expect.stringContaining('pnpm install') })
+  })
+
+  it('uses only the exact grant for a uniquely owned repo', () => {
+    const repo = makeRepo()
+    const store = {
+      getRepos: () => [repo],
+      getUI: () => ({
+        trustedQuirkyHooks: { [repo.id]: { setup: { contentHash: approvedHash, approvedAt: 1 } } }
+      })
+    }
+    expect(
+      checkCreatedWorktreeSetupTrust(repo, hooks, 'run', savedWorktreeSetupApproval(store, repo.id))
+    ).toBeUndefined()
+    expect(
+      checkCreatedWorktreeSetupTrust(
+        repo,
+        hooks,
+        'run',
+        savedWorktreeSetupApproval({ ...store, getRepos: () => [repo, repo] }, repo.id)
+      )
+    ).toBeDefined()
   })
 
   it('ignores the approval when setup would not run or shared commands are off', () => {

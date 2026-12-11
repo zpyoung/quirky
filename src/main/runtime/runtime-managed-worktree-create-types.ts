@@ -50,6 +50,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   setupDecision?: 'run' | 'skip' | 'inherit'
   /** SHA-256 of the setup content the client approved; see CreateWorktreeArgs. */
   approvedSetupHash?: string
+  /** A worker create cannot mint an approval; use this host's saved, exact grant instead. */
+  requireSavedSetupApproval?: true
   setupOnly?: boolean
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean

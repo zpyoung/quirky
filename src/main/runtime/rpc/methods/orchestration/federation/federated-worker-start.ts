@@ -10,6 +10,7 @@ import {
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
   ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY
 } from '../../../../../../shared/protocol-version'
+import { ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../../../../../shared/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
@@ -114,6 +115,16 @@ export async function startFederatedWorker(args: {
     throw new OrchestrationError(
       'capability_unsupported',
       `Connected server ${server.name} does not support orchestration federation.`
+    )
+  }
+  if (
+    createsWorktree &&
+    resolveWorkerSetupDecision(params.setup) !== 'skip' &&
+    !status.capabilities.includes(ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${server.name} cannot enforce shared setup approval. Update it or pass --setup skip; no workspace was created.`
     )
   }
   assertWorkerLaunchPreferencesRuntimeSupported({

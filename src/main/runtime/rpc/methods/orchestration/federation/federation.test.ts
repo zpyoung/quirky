@@ -4,6 +4,7 @@ import {
   ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY
 } from '../../../../../../shared/protocol-version'
+import { ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../../../../../shared/orchestration-runtime-capabilities'
 import { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/environment-transport'
@@ -215,6 +216,20 @@ describe('orchestration federation', () => {
     })
     expect(response).toHaveProperty('result.setup.source', 'explicit_request')
     expect(workerRuntime.sendTerminalAgentPrompt).toHaveBeenCalledOnce()
+  })
+
+  it('refuses to provision setup on a worker host that cannot check the approval', async () => {
+    workerCapabilities = workerCapabilities.filter(
+      (capability) => capability !== ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY
+    )
+    const task = createHomeTask()
+    await expect(
+      homeDispatcher.dispatch(startRequest(task.id, { setup: 'run' }))
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'capability_unsupported' }
+    })
+    expect(workerRuntime.createManagedWorktree).not.toHaveBeenCalled()
   })
 
   it('fails before remote task input when wait-for-setup fails', async () => {

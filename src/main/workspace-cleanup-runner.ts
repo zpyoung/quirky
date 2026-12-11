@@ -15,6 +15,7 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../shared/workspace-cleanup-run'
 import { scanWorkspaceCleanup } from './ipc/workspace-cleanup-scan'
+import { WorkspaceCleanupPassProgress } from './workspace-cleanup-pass-progress'
 import type { WorkspaceCleanupScanOptions } from './ipc/workspace-cleanup-progress-emitter'
 import {
   persistWorkspaceCleanupScanResult,
@@ -263,7 +264,8 @@ export class WorkspaceCleanupRunner {
 
   private evaluate(
     globalRules: WorkspaceCleanupRules,
-    now: number
+    now: number,
+    progress?: WorkspaceCleanupPassProgress
   ): Promise<DecidedCleanupWorkspace[]> {
     return evaluateWorkspaceCleanupPass({
       store: this.deps.store,
@@ -271,7 +273,8 @@ export class WorkspaceCleanupRunner {
       historyDirectory: this.deps.historyDirectory,
       globalRules,
       now,
-      signal: this.abort.signal
+      signal: this.abort.signal,
+      progress
     })
   }
 
@@ -280,9 +283,12 @@ export class WorkspaceCleanupRunner {
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
     try {
+      const progress =
+        this.enabledRules.size > 0
+          ? await WorkspaceCleanupPassProgress.open(this.deps.historyDirectory)
+          : undefined
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
-      const decided =
-        this.enabledRules.size > 0 ? await this.evaluate(this.globalRules(), startedAt) : []
+      const decided = progress ? await this.evaluate(this.globalRules(), startedAt, progress) : []
       const { keptRows, removals } = partitionDecidedWorkspaceCleanups(decided)
       rows.push(...keptRows)
       await measureRemovalSizes(removals, this.abort.signal)
@@ -294,10 +300,14 @@ export class WorkspaceCleanupRunner {
         globalRules: () => this.globalRules(),
         removals,
         now: () => Date.now(),
-        signal: this.abort.signal
+        signal: this.abort.signal,
+        progress
       })
       for (const { ref, reason, outcome } of removalResults) {
         rows.push({ ...ref, reason, ...outcome })
+      }
+      if (!this.abort.signal.aborted) {
+        await progress?.save()
       }
     } catch (cause) {
       error = errorMessage(cause)

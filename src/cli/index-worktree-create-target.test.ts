@@ -91,6 +91,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
+      clientMutationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'feature',
       displayName: 'feature',
@@ -107,6 +108,42 @@ describe('quirky cli worktree awareness', () => {
       callerTerminalHandle: undefined,
       cliProvenanceRequest: {}
     })
+  })
+
+  it('uses the host lookup instead of creating again when given a retry request', async () => {
+    const request = '81696559-a95c-4e79-be50-87c6141cea85'
+    queueFixtures(
+      callMock,
+      okFixture('req_replay', {
+        worktree: buildWorktree('/tmp/repo/feature', 'feature', 'abc', 'repo-1')
+      })
+    )
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await main(
+      [
+        'worktree',
+        'create',
+        '--repo',
+        'id:repo-1',
+        '--name',
+        'feature',
+        '--no-parent',
+        '--retry-request',
+        request,
+        '--json'
+      ],
+      '/tmp/repo'
+    )
+
+    expect(callMock).toHaveBeenCalledExactlyOnceWith(
+      'worktree.createReplay',
+      expect.objectContaining({
+        repo: 'id:repo-1',
+        name: 'feature',
+        clientMutationId: request
+      })
+    )
   })
 
   it('resolves project and host flags to the matching repo for worktree.create', async () => {
@@ -168,6 +205,7 @@ describe('quirky cli worktree awareness', () => {
     expect(runtimeClientConstructorMock).toHaveBeenCalledWith(null, 'gpu')
     expect(callMock).toHaveBeenNthCalledWith(1, 'projectHostSetup.list')
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
+      clientMutationId: expect.any(String),
       repo: 'id:repo-gpu',
       repoHostId: 'runtime:gpu',
       name: 'feature',
@@ -571,6 +609,7 @@ describe('quirky cli worktree awareness', () => {
 
     expect(callMock).toHaveBeenCalledTimes(2)
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
+      clientMutationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',

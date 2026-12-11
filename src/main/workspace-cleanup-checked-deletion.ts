@@ -38,7 +38,10 @@ export async function deleteCheckedWorkspace(args: {
   try {
     const result = await runtime.removeManagedWorktree(`id:${worktreeId}`, {
       hostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID,
-      waitForBackgroundRemoval: true
+      waitForBackgroundRemoval: true,
+      ...(workspace.input.git.prunableRegistrationHead
+        ? { prunableRegistrationHead: workspace.input.git.prunableRegistrationHead }
+        : {})
     })
     return {
       outcome: 'removed',

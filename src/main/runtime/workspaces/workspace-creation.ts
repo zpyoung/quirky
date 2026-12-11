@@ -31,6 +31,7 @@ import {
 } from '../sidebar-inputs/workspace-creation-registry'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
 import { PORT_RANGE_EXHAUSTED_WARNING } from '../../../shared/worktree/port-block-types'
+import { savedWorktreeSetupApproval } from '../../created-worktree-setup-trust'
 
 export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost {
   protected abstract resolveLineageForWorktreeCreate(
@@ -82,13 +83,17 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
   }
 
   private async createInResolvedProject(
-    args: RuntimeManagedWorktreeCreateArgs,
+    request: RuntimeManagedWorktreeCreateArgs,
     repo: Repo,
     creation: WorkspaceCreationHandle | undefined,
     rearm: PreparationRearmHolder,
     events: RuntimeWorkspaceCreateEvents
   ): Promise<CreateWorktreeResult> {
     const store = this.requireStore()
+    const args =
+      request.requireSavedSetupApproval || request.cliProvenance?.kind === 'created-by-cli'
+        ? { ...request, approvedSetupHash: savedWorktreeSetupApproval(store, repo.id) }
+        : request
     const onWorkspaceCreated = (worktreeId: string): void => {
       creation?.named(worktreeId)
       args.onWorkspaceCreated?.(worktreeId)

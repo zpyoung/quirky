@@ -39,6 +39,8 @@ import { removeRuntimeRegisteredLocalWorktree } from '../runtime-registered-loca
 import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
 import { runBeforeWorktreeRemovalHook } from './before-worktree-removal-hook'
 import { assertWorkspaceNotHeldForRemoval } from '../../workspace-cleanup-holds'
+import { getCleanupPrunableRegistrationHead } from '../../workspace-cleanup-prunable-registration'
+import { isFolderRepo } from '../../../shared/repo-kind'
 import {
   assertWslMoveWorkspaceWritable,
   isWslMoveSourceHost
@@ -119,7 +121,8 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       requireArchiveApproval: options.requireArchiveApproval,
       approvedFolderArchiveHash,
       allowUnverifiedPtyStop,
-      allowFailedArchiveHook
+      allowFailedArchiveHook,
+      prunableRegistrationHead: options.prunableRegistrationHead
     })
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
       cleanupScopeKey,
@@ -146,6 +149,13 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         }
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
+        const expectedRegistrationHead = options.prunableRegistrationHead
+        if (
+          expectedRegistrationHead &&
+          (!repo || isFolderRepo(repo) || removalHostId !== LOCAL_EXECUTION_HOST_ID)
+        ) {
+          throw new Error('Could not verify the missing workspace registration on its owner.')
+        }
         const purgeRemovedWorktree = (): void =>
           this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
@@ -190,7 +200,18 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
-        if (await this.retryFailedRemoval(route, removalTarget, registeredWorktrees, options)) {
+        if (
+          expectedRegistrationHead &&
+          (!registeredWorktree ||
+            (await getCleanupPrunableRegistrationHead(registeredWorktree)) !==
+              expectedRegistrationHead)
+        ) {
+          throw new Error('The missing workspace registration changed. Cleanup left it in place.')
+        }
+        if (
+          !expectedRegistrationHead &&
+          (await this.retryFailedRemoval(route, removalTarget, registeredWorktrees, options))
+        ) {
           return { removing: true }
         }
         if (!registeredWorktree) {
@@ -225,6 +246,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
         }
         if (
+          expectedRegistrationHead ||
           (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
           ((registeredWorktree.prunable === true ||
             (force === true &&

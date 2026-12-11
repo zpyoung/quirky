@@ -75,7 +75,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['no-parent'],
     summary: 'Create a new Quirky-managed worktree',
     usage:
-      'quirky worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] [--agent <id|chat>] [--engine <agent>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector>] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--json]',
+      'quirky worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] [--agent <id|chat>] [--engine <agent>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector>] [--no-parent] [--run-hooks] [--activate] [--retry-request <id>|--retry-launch <operationId>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
@@ -90,6 +90,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'engine',
       'surface',
       'retry-launch',
+      'retry-request',
       'base-branch',
       'branch',
       'reference',
@@ -121,8 +122,9 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'By default this creates the worktree and its first terminal without switching the active Quirky view.',
       'Pass --agent to start an agent in a terminal with the worktree, or --agent chat to start a chat; --engine <agent> picks the agent that runs the chat, and --agent <agent> --surface chat starts the same chat. --prompt sends initial work to it. --model and --effort pick its model and reasoning effort.',
       'After a lost agent launch reply, re-issue the same command from the same directory on the same host with --retry-launch <operationId> from the error. Never retry as a fresh launch; older hosts require inspecting the workspace first.',
+      'After a lost create reply without --agent, re-issue the exact command with the reported --retry-request ID on the same host. The lookup never starts a new create.',
       'With --agent --json, result.launch says what started: launch.outcome.kind (structured chat or terminal), launch.outcome.handle, and launch.receipt.detail for why. An Quirky host older than this returns the terminal agent handle in result.agentTerminalHandle instead.',
-      'Repo-defined setup hooks follow the repository setup policy; pass --setup run to force them.',
+      'Setup follows the project policy. --setup run requests setup, but shared commands still need a matching approval on the owning host.',
       'Pass --activate when the CLI caller intentionally wants to reveal the new worktree in the app.',
       'Passing --run-hooks is kept as a legacy alias for --setup run and reveals the worktree.',
       'Use --pr for GitHub pull requests; --gitlab-issue and --gitlab-mr write separate GitLab links. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.'

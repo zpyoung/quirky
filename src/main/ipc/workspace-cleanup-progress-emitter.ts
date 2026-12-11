@@ -6,6 +6,7 @@ import type {
 } from '../../shared/workspace-cleanup'
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { Worktree } from '../../shared/worktree/types'
 
 const WORKSPACE_CLEANUP_PROGRESS_EMIT_INTERVAL_MS = 100
 
@@ -16,6 +17,9 @@ export type WorkspaceCleanupScanOptions = {
   getOrchestrationDb?: () => OrchestrationDb | null
   /** Pass-scoped automation run lookup so repeated scans reuse one index unless invalidated. */
   findAutomationRun?: WorkspaceCleanupAutomationRunLookup
+  /** The unattended runner can remove just a missing checkout's registration. */
+  checkPrunableRegistrations?: boolean
+  knownLocalWorktrees?: ReadonlyMap<string, Worktree[]>
 }
 
 export type WorkspaceCleanupProgressEmitter = {

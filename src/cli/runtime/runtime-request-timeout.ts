@@ -21,7 +21,7 @@ export function getTimeoutMsParam(params: unknown): unknown {
 
 /** Worktree creation and metadata writes over SSH can exceed 60s under load. */
 export function workspaceMutationTimeoutMs(method: string, params: unknown): number {
-  if (method === 'worktree.create') {
+  if (method === 'worktree.create' || method === 'worktree.createReplay') {
     return WORKTREE_CREATE_TIMEOUT_MS
   }
   if (

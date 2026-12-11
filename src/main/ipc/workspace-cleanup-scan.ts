@@ -17,7 +17,10 @@ import {
   handleRepoWorktreeListError,
   listCleanupGitWorktrees
 } from './workspace-cleanup-worktree-listing'
-import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
+import {
+  resolveWorkspaceCleanupRepoGitRoute,
+  type WorkspaceCleanupGitRoute
+} from './workspace-cleanup-git-route'
 import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
@@ -116,6 +119,8 @@ export async function scanWorkspaceCleanup(
           refreshTargetActivity: args.worktreeId !== undefined || args.refreshActivity === true,
           includeAllWorkspaces: args.includeAllWorkspaces === true,
           skipGitWorktreeIds: new Set(args.skipGitWorktreeIds ?? []),
+          checkPrunableRegistrations: options.checkPrunableRegistrations === true,
+          knownLocalWorktrees: options.knownLocalWorktrees?.get(repo.id),
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
           onCandidateScanned: progress.addCandidate,
@@ -146,6 +151,8 @@ async function scanRepoWorkspaces(
     refreshTargetActivity: boolean
     includeAllWorkspaces: boolean
     skipGitWorktreeIds: Set<string>
+    checkPrunableRegistrations: boolean
+    knownLocalWorktrees?: Worktree[]
     signal?: AbortSignal
   } & WorkspaceCleanupScanRepoProgress
 ): Promise<WorkspaceCleanupScanResult> {
@@ -172,9 +179,13 @@ async function scanRepoWorkspaces(
   let gitWorktrees: GitWorktreeInfo[] = []
 
   try {
-    const discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
-    route = discovered.route
-    gitWorktrees = discovered.gitWorktrees
+    if (args.knownLocalWorktrees) {
+      route = resolveWorkspaceCleanupRepoGitRoute(repo)
+    } else {
+      const discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
+      route = discovered.route
+      gitWorktrees = discovered.gitWorktrees
+    }
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
@@ -210,7 +221,8 @@ async function scanRepoWorkspaces(
   }
 
   const mergedWorktrees =
-    repoIsFolder && includeAllWorkspaces
+    args.knownLocalWorktrees ??
+    (repoIsFolder && includeAllWorkspaces
       ? listWorkspaceCleanupFolderWorkspaces(store, repo, repoOwnerCount)
       : gitWorktrees.map((gitWorktree) => {
           const worktreeId = `${repo.id}::${gitWorktree.path}`
@@ -220,7 +232,7 @@ async function scanRepoWorkspaces(
           const ownedMeta =
             hostMeta ?? (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
           return mergeWorktree(repo.id, gitWorktree, ownedMeta, repo.displayName)
-        })
+        }))
   // Why: with includeAllWorkspaces the browser shows every workspace and lets
   // filters narrow it; an age threshold here would hide rows from all views.
   const candidateWorktrees = targetWorktreeIds
@@ -288,6 +300,7 @@ async function scanRepoWorkspaces(
         // forces a fresh read before any selected row can be deleted.
         skipGit: skipGitWorktreeIds.has(worktreeWithActivity.id) || !isInactive,
         forceGitCheck: Boolean(targetWorktreeIds),
+        checkPrunableRegistrations: args.checkPrunableRegistrations,
         findAutomationRun,
         releasedWorker: await findReleasedWorker(worktreeWithActivity, mergedWorktrees),
         repoRefs,

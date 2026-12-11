@@ -1,3 +1,4 @@
+import type { WorkspaceCleanupPassProgress } from './workspace-cleanup-pass-progress'
 import type { Store } from './persistence'
 import type { QuirkyRuntimeService } from './runtime/quirky-runtime'
 import {
@@ -54,6 +55,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   globalRules: WorkspaceCleanupRules
   now: number
   signal?: AbortSignal
+  progress?: WorkspaceCleanupPassProgress
 }): Promise<DecidedCleanupWorkspace[]> {
   const [workspaces, sizes] = await Promise.all([
     collectWorkspaceCleanupWorkspaces({
@@ -61,7 +63,8 @@ export async function evaluateWorkspaceCleanupPass(args: {
       runtime: args.runtime,
       globalRules: args.globalRules,
       now: args.now,
-      signal: args.signal
+      signal: args.signal,
+      progress: args.progress
     }),
     readWorkspaceCleanupSizes(args.historyDirectory)
   ])

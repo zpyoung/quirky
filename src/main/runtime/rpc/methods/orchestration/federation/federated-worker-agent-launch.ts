@@ -92,6 +92,7 @@ export async function launchFederatedWorkerAgent(args: {
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
           setupDecision,
+          requireSavedSetupApproval: true,
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true,
           createdWithAgent: agent,
@@ -112,7 +113,7 @@ export async function launchFederatedWorkerAgent(args: {
         })
         const setup: WorkerSetupReceipt = {
           requested: setupDecision,
-          effective: setupDecision,
+          effective: result.setupTrustMismatch ? 'skip' : setupDecision,
           source: args.setupSource,
           hookFound: result.setupReceipt?.hookFound ?? false,
           startupPolicy: result.setupReceipt?.startupPolicy ?? 'start-immediately',
