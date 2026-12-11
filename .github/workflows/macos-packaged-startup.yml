@@ -1,0 +1,51 @@
+name: macOS packaged startup evidence
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/macos-packaged-startup.yml'
+      - 'src/main/hang-watchdog/**'
+      - 'tests/e2e/macos-packaged-startup.spec.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-packaged-startup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packaged-startup:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          cache-electron-package: 'true'
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Build a private ad-hoc package
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          # Keep owner names without disabling the normal package minifier.
+          QUIRKY_MAIN_KEEP_NAMES: '1'
+        run: |
+          pnpm run build:release
+          node config/scripts/pinned-node-downloads.mjs darwin-arm64
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dir --arm64 --publish never -c.mac.identity=- \
+            -c.directories.output="$RUNNER_TEMP/quirky-packaged-startup"
+      - name: Check native sampling and window listener lifetime
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          QUIRKY_MAC_PACKAGED_EXECUTABLE: ${{ runner.temp }}/quirky-packaged-startup/mac-arm64/Quirky.app/Contents/MacOS/Quirky
+        run: |
+          test -x "$QUIRKY_MAC_PACKAGED_EXECUTABLE"
+          pnpm run test:e2e tests/e2e/macos-packaged-startup.spec.ts --workers=1

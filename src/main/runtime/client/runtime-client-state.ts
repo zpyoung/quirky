@@ -15,6 +15,7 @@ import { collectMemorySnapshot } from '../../memory/collector'
 import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
 import type { FeatureInteractionId } from '../../../shared/feature-interactions'
 import type { RuntimeClientSettingsUpdate } from '../runtime-client-settings-shape'
+import type { PublicSettingKey } from '../../../shared/rpc-contract/client-settings-params'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch-settings'
 import type { TerminalQuickCommand } from '../../../shared/terminal-quick-command-types'
 import type { TerminalQuickCommandMutation } from '../../../shared/terminal-quick-commands'
@@ -217,8 +218,11 @@ export abstract class QuirkyRuntimeWithPtyForegroundProcessReads extends QuirkyR
     return this.clientSettings.get()
   }
 
-  async updateClientSettings(updates: RuntimeClientSettingsUpdate) {
-    return await this.clientSettings.update(updates)
+  async updateClientSettings(
+    updates: RuntimeClientSettingsUpdate,
+    recordChangedSettings?: (keys: readonly PublicSettingKey[]) => void
+  ) {
+    return await this.clientSettings.update(updates, recordChangedSettings)
   }
 
   getClientTerminalQuickCommands(): TerminalQuickCommand[] {

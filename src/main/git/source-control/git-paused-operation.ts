@@ -9,6 +9,7 @@ import {
 } from '../../../shared/git-paused-operation'
 import { runWithGitOperationLock } from '../../../shared/git-operation-lock'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
+import { offlineGitEnv } from '../command-runner/git-process-env'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
 import { gitReportedPath, literalPathspec } from './git-pathspec'
@@ -108,6 +109,32 @@ export async function updateGitPausedOperation(
   )
 }
 
+async function assertNoNewConflictMarkers(
+  pathspec: string,
+  options: GitExecOptions
+): Promise<void> {
+  try {
+    // Git recognizes conflict-marker-size attributes and skips binary files.
+    await gitExecFileAsync(
+      ['diff', '--check', '--no-ext-diff', '--no-textconv', '--no-color', 'HEAD', '--', pathspec],
+      { ...options, env: offlineGitEnv(options.env) }
+    )
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      error.code !== 2 ||
+      !('stdout' in error) ||
+      typeof error.stdout !== 'string'
+    ) {
+      throw error
+    }
+    if (/^.*:\d+: leftover conflict marker\r?$/m.test(error.stdout)) {
+      throw new Error(errors.markers)
+    }
+  }
+}
+
 async function applyPausedOperation(
   worktreePath: string,
   request: GitPausedOperationAction,
@@ -173,12 +200,24 @@ async function applyPausedOperation(
     if (!file && hasWorkingStage) {
       throw new Error(errors.missing)
     }
+    if (file?.isFile()) {
+      await assertNoNewConflictMarkers(pathspec, gitOptions)
+    }
     await assertSameRun()
     await gitExecFileAsync(['add', '--', pathspec], {
       ...writeOptions,
       canStart: () => {
         const current = lstatSync(absolutePath, { throwIfNoEntry: false })
-        if (file ? !current || file.dev !== current.dev || file.ino !== current.ino : !!current) {
+        if (
+          file
+            ? !current ||
+              file.dev !== current.dev ||
+              file.ino !== current.ino ||
+              file.ctimeMs !== current.ctimeMs ||
+              file.mtimeMs !== current.mtimeMs ||
+              file.size !== current.size
+            : !!current
+        ) {
           throw new Error(errors.replaced)
         }
         return true

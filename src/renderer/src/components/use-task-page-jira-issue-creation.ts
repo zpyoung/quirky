@@ -48,7 +48,7 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
     if (!title || newJiraIssueSubmitting || hasMissingJiraCreateField || jiraCreateFieldsLoading) {
       return
     }
-    const { customFields, userFieldKeys } = buildJiraCreateSubmission(
+    const submission = buildJiraCreateSubmission(
       visibleJiraCreateFields,
       newJiraIssueCustomFieldValues,
       // Why: Jira rejects creates that set a field absent from the create
@@ -64,8 +64,7 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
         issueTypeId: newJiraIssueTargetType.id,
         title,
         description: newJiraIssueBody || undefined,
-        customFields,
-        userFieldKeys
+        ...submission
       })
       if (submitProviderRuntimeContextKey !== providerRuntimeContextKeyRef.current) {
         return

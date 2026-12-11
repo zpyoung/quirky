@@ -127,10 +127,10 @@ export const COMPUTER_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['computer', 'type-text'],
-    summary: 'Type literal text at the current app focus',
+    summary: 'Type literal text at focus or into a specific element',
     usage:
-      'quirky computer type-text --app <app> (--text <text> | --text-stdin) [--window-id <id> | --window-index <n>] [--restore-window] [--no-screenshot] [--full-tree] [--json]',
-    allowedFlags: [...COMPUTER_ACTION_FLAGS, 'text', 'text-stdin']
+      'quirky computer type-text --app <app> (--text <text> | --text-stdin) [--element-index <n>] [--window-id <id> | --window-index <n>] [--restore-window] [--no-screenshot] [--full-tree] [--json]',
+    allowedFlags: [...COMPUTER_ACTION_FLAGS, 'text', 'text-stdin', 'element-index']
   },
   {
     path: ['computer', 'press-key'],

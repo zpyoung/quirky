@@ -601,6 +601,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   worktreeId={ownerWorktreeId ?? undefined}
                   queue={queue}
                   sendThroughLaunch={provisionalLaunch.sendThroughLaunch}
+                  spokenRepliesInForeground={isVisible && isFocusedGroup}
                   starting={provisionalLaunch.starting}
                   transportEnabled={provisionalLaunch.transportEnabled}
                   sendBlockedReason={hostPermission.sendBlockedReason ?? install.sendBlockedReason}

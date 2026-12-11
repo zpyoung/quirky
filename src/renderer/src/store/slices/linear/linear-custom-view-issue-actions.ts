@@ -44,10 +44,11 @@ export function createLinearCustomViewIssueActions(
       const scope = getLinearReadScope(get().settings, options?.sourceContext)
       const { contextKey } = scope
       const effectiveLimit = clampLinearIssueListLimit(limit)
-      const cacheKey = scopedLinearCacheKey(
+      const collectionKey = scopedLinearCacheKey(
         scope,
-        linearCollectionCacheKey(workspaceId, 'custom-view-issues', viewId, effectiveLimit)
+        linearCollectionCacheKey(workspaceId, 'custom-view-issues', viewId)
       )
+      const cacheKey = `${collectionKey}::${effectiveLimit}`
       const cached = get().linearCustomViewIssueCache[cacheKey]
       if (!options?.force && isFresh(cached)) {
         return cached.data ?? emptyLinearCollection<LinearIssue>()
@@ -58,7 +59,7 @@ export function createLinearCustomViewIssueActions(
         inflight &&
         inflight.contextKey === contextKey &&
         inflight.mutationGeneration === getLinearMutationGeneration() &&
-        (!options?.force || inflight.force)
+        !options?.force
       ) {
         return inflight.promise
       }
@@ -113,9 +114,7 @@ export function createLinearCustomViewIssueActions(
             get().linearCustomViewIssueCache[cacheKey]?.data ??
             largestCachedCollectionBelowLimit(
               get().linearCustomViewIssueCache,
-              workspaceId,
-              'custom-view-issues',
-              viewId,
+              collectionKey,
               effectiveLimit
             ) ??
             emptyLinearCollection<LinearIssue>()

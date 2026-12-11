@@ -136,6 +136,27 @@ test.describe('Voice microphone selection', () => {
     )
   })
 
+  test('starts with spoken replies off and persists explicit opt-in', async ({ quirkyPage }) => {
+    await waitForSessionReady(quirkyPage)
+    await prepareVoiceSettings(quirkyPage, null, null)
+    const replies = quirkyPage.getByRole('switch', { name: 'Spoken chat replies' })
+    await expect(replies).not.toBeChecked()
+    await replies.press('Space')
+    await expect(replies).toBeChecked()
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate(
+          async () => (await window.api.settings.get()).voice?.spokenNativeChatReplies
+        )
+      )
+      .toBe(true)
+
+    await quirkyPage.reload({ waitUntil: 'domcontentloaded' })
+    await waitForSessionReady(quirkyPage)
+    await prepareVoiceSettings(quirkyPage, null, null)
+    await expect(replies).toBeChecked()
+  })
+
   test('marks an unplugged device unavailable and follows a relabeled device', async ({
     quirkyPage
   }) => {

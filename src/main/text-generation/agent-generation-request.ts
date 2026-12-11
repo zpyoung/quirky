@@ -127,10 +127,7 @@ export async function runGenerationRequest(input: {
   if (answer === result.rawOutput) {
     return result
   }
-  const rawOutput = cleanGeneratedText(
-    answer,
-    input.operation === 'dictation-cleanup' ? 'prose' : 'git'
-  )
+  const rawOutput = cleanGeneratedText(answer, 'git')
   return rawOutput
     ? { ...result, rawOutput }
     : { success: false, error: `${plan.label} returned an empty ${input.emptyResultName}.` }

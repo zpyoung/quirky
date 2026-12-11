@@ -220,6 +220,7 @@ export function AppearanceWindowSidebarSection({
                       keywords={workspaceCardLayoutEntry.keywords}
                     >
                       <SettingsRow
+                        settingKey="compactWorktreeCards"
                         label={workspaceCardLayoutEntry.title}
                         description={workspaceCardLayoutEntry.description}
                         control={

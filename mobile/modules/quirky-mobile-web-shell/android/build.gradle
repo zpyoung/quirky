@@ -12,6 +12,9 @@ useDefaultAndroidSdkVersions()
 
 android {
   namespace 'expo.modules.quirkymobilewebshell'
+  defaultConfig {
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
 }
 
 dependencies {
@@ -22,4 +25,6 @@ dependencies {
   // test classpath or every manifest check would read null.
   testImplementation 'junit:junit:4.13.2'
   testImplementation 'org.json:json:20240303'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
 }

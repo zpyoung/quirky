@@ -8,6 +8,8 @@ import { SettingsDisabledControlTooltip } from './SettingsDisabledControlTooltip
 import { normalizeColor } from '@/lib/terminal-theme'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import type { PublicSettingKey } from '../../../../shared/rpc-contract/client-settings-params'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 
 export { FontAutocomplete } from './FontAutocomplete'
 export { ThemePicker } from './TerminalThemePicker'
@@ -40,6 +42,7 @@ export function SettingsSwitch({
 
 type SettingsRowProps = {
   id?: string
+  settingKey?: PublicSettingKey
   label: React.ReactNode
   description?: React.ReactNode
   control: React.ReactNode
@@ -53,6 +56,7 @@ type SettingsRowProps = {
 /** Two-column row grammar: left min-w-0 label+description, right shrink-0 control. */
 export function SettingsRow({
   id,
+  settingKey,
   label,
   description,
   control,
@@ -74,6 +78,7 @@ export function SettingsRow({
       <div className={cn('min-w-0 flex-1', description ? 'space-y-1' : 'space-y-0.5')}>
         <Label id={labelId} className="select-text">
           {label}
+          {settingKey && <AgentSettingChangeDot setting={settingKey} />}
         </Label>
         {description ? (
           <p className="select-text text-xs text-muted-foreground">{description}</p>
@@ -86,6 +91,7 @@ export function SettingsRow({
 
 type SettingsSwitchRowProps = {
   id?: string
+  settingKey?: PublicSettingKey
   label: React.ReactNode
   description?: React.ReactNode
   checked: boolean
@@ -97,6 +103,7 @@ type SettingsSwitchRowProps = {
 
 export function SettingsSwitchRow({
   id,
+  settingKey,
   label,
   description,
   checked,
@@ -108,6 +115,7 @@ export function SettingsSwitchRow({
   return (
     <SettingsRow
       id={id}
+      settingKey={settingKey}
       label={label}
       description={description}
       className={className}
@@ -257,6 +265,7 @@ export function SettingsBadge({
 }
 
 type SettingsSubsectionHeaderProps = {
+  settingKeys?: readonly PublicSettingKey[]
   title: React.ReactNode
   description?: React.ReactNode
   action?: React.ReactNode
@@ -267,6 +276,7 @@ type SettingsSubsectionHeaderProps = {
 /** Consistent subsection header: h3 text-sm font-semibold + optional muted description. */
 export function SettingsSubsectionHeader({
   title,
+  settingKeys,
   description,
   action,
   wrapAction = false,
@@ -277,8 +287,14 @@ export function SettingsSubsectionHeader({
       className={cn('flex items-start justify-between gap-3', wrapAction && 'flex-wrap', className)}
     >
       <div className="min-w-0 flex-1 space-y-1">
-        <h3 data-settings-group-heading="" className="text-sm font-semibold">
+        <h3
+          data-settings-group-heading=""
+          className={cn('text-sm font-semibold', settingKeys && 'flex items-center gap-2')}
+        >
           {title}
+          {settingKeys?.map((setting) => (
+            <AgentSettingChangeDot key={setting} setting={setting} />
+          ))}
         </h3>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       </div>
@@ -296,6 +312,7 @@ type ColorFieldProps = {
 }
 
 type NumberFieldProps = {
+  settingKey?: PublicSettingKey
   label: string
   description?: string
   /** undefined renders the field empty — pair it with `placeholder` and `onClear` for an unset state. */
@@ -351,6 +368,7 @@ export function ColorField({
 }
 
 export function NumberField({
+  settingKey,
   label,
   description,
   value,
@@ -408,6 +426,7 @@ export function NumberField({
 
   return (
     <SettingsRow
+      settingKey={settingKey}
       className={className}
       label={label}
       description={

@@ -22,11 +22,16 @@ import {
 import { preventOutsideDismissWhenDirty } from '@/lib/outside-dismiss-guard'
 import { translate } from '@/i18n/i18n'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
+import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import type { JiraConnectArgs } from '../../../shared/jira-types'
+import { jiraConnect } from '@/runtime/runtime-jira-client'
 
 type JiraConnectDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConnected?: () => void
+  target?: RuntimeClientTarget
+  targetSupportsScopedTokens?: boolean
   overlayClassName?: string
   contentClassName?: string
 }
@@ -44,6 +49,8 @@ export function JiraConnectDialog({
   open,
   onOpenChange,
   onConnected,
+  target,
+  targetSupportsScopedTokens,
   overlayClassName,
   contentClassName
 }: JiraConnectDialogProps): React.JSX.Element {
@@ -52,10 +59,14 @@ export function JiraConnectDialog({
   const hostSupportsScopedTokens = useAppStore((s) => s.jiraStatus?.supportsScopedTokens === true)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
-  const remoteRuntime = isEnvironmentRuntimeContextKey(providerRuntimeContextKey)
+  const remoteRuntime = target
+    ? target.kind === 'environment'
+    : isEnvironmentRuntimeContextKey(providerRuntimeContextKey)
   const supportsScopedTokens =
     !remoteRuntime ||
-    (jiraStatusContextKey === providerRuntimeContextKey && hostSupportsScopedTokens)
+    (target
+      ? targetSupportsScopedTokens === true
+      : jiraStatusContextKey === providerRuntimeContextKey && hostSupportsScopedTokens)
   const mountedRef = useMountedRef()
   const siteUrlId = useId()
   const emailId = useId()
@@ -145,14 +156,15 @@ export function JiraConnectDialog({
     setConnectState('connecting')
     setConnectError(null)
     try {
-      const result = await connectJira({
+      const credentials: JiraConnectArgs = {
         siteUrl: trimmedSite,
         // Cloud sends the Atlassian email; self-hosted Basic sends the username;
         // PAT sends nothing, so a stale email can't key/label the stored site.
         email: needsIdentity ? trimmedEmail : '',
         apiToken: trimmedToken,
         authType: instanceType
-      })
+      }
+      const result = await (target ? jiraConnect(target, credentials) : connectJira(credentials))
       if (!mountedRef.current) {
         return
       }

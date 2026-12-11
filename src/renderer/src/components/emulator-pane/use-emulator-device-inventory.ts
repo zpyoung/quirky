@@ -42,7 +42,7 @@ export function useEmulatorDeviceInventory(
         deviceRefreshErrorRef.current = error
         if (mountedRef.current) {
           setDevices([])
-          setError(emulatorPaneErrorMessage(error, 'Could not list emulator devices.'))
+          setError(emulatorPaneErrorMessage(error, 'list'))
         }
         return []
       }

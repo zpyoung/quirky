@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScrcpyStreamSession } from './scrcpy-stream-session'
 
 const io = vi.hoisted(() => ({ spawn: vi.fn(), connect: vi.fn() }))
@@ -8,8 +8,14 @@ vi.mock('node:net', () => ({ connect: io.connect }))
 vi.mock('../emulator-probe', () => ({ emulatorProbe: vi.fn(), emulatorProbeError: vi.fn() }))
 
 class TestSocket extends EventEmitter {
-  destroy = vi.fn()
+  writable = true
+  destroyed = false
+  destroy = vi.fn(() => {
+    this.destroyed = true
+  })
+  write = vi.fn((_: Buffer, callback: (error?: Error) => void) => callback())
   setTimeout = vi.fn()
+  resume = vi.fn()
 }
 
 function packet(size: number, meta = 123n): Buffer {
@@ -28,7 +34,7 @@ function handshake(): Buffer {
   return result
 }
 
-async function startSession() {
+async function startSession({ hasHardwareKeyboard = false } = {}) {
   const video = new TestSocket()
   const control = new TestSocket()
   const server = Object.assign(new EventEmitter(), {
@@ -39,7 +45,15 @@ async function startSession() {
   io.spawn.mockReturnValue(server)
   io.connect.mockReturnValueOnce(video).mockReturnValueOnce(control)
   const callbacks = { onMeta: vi.fn(), onFrame: vi.fn(), onError: vi.fn(), onClose: vi.fn() }
-  const runner = vi.fn().mockResolvedValue({ code: 0, stdout: '41234\n', stderr: '' })
+  const runner = vi.fn(async (_binary: string, args: readonly string[]) => ({
+    code: 0,
+    stdout: args.some((arg) => arg.includes('am get-config'))
+      ? hasHardwareKeyboard
+        ? 'config: -qwerty-'
+        : 'config: -nokeys-'
+      : '41234\n',
+    stderr: ''
+  }))
   const started = ScrcpyStreamSession.start(
     {
       runner,
@@ -56,6 +70,10 @@ async function startSession() {
 beforeEach(() => {
   io.spawn.mockReset()
   io.connect.mockReset()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('ScrcpyStreamSession video buffering', () => {
@@ -199,5 +217,82 @@ describe('ScrcpyStreamSession teardown', () => {
     expect(control.destroy).toHaveBeenCalledTimes(1)
     expect(server.kill).toHaveBeenCalledTimes(1)
     expect(callbacks.onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ScrcpyStreamSession Android keyboard', () => {
+  it('serializes UTF-8 paste with later keys and drops work from a closed pane', async () => {
+    const { control, started, video } = await startSession()
+    video.emit('data', handshake())
+    const session = await started
+    vi.useFakeTimers()
+    const pane = new AbortController()
+    const first = session.sendKeyboard({ kind: 'text', text: 'こんにちは\r\n☕', paste: true })
+    const canceled = session.sendKeyboard({ kind: 'text', text: 'discard' }, pane.signal)
+    const next = session.sendKeyboard({ kind: 'key', key: 'ArrowRight', shift: true })
+    await vi.advanceTimersByTimeAsync(0)
+
+    const [paste] = control.write.mock.calls.map(([packet]) => packet)
+    expect(control.write).toHaveBeenCalledTimes(1)
+    expect(paste[0]).toBe(9)
+    expect(paste[9]).toBe(1)
+    expect(paste.readUInt32BE(10)).toBe(Buffer.byteLength('こんにちは\n☕'))
+    expect(paste.subarray(14).toString()).toBe('こんにちは\n☕')
+
+    pane.abort()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(await Promise.all([first, canceled, next])).toEqual([true, false, true])
+    expect(control.write).toHaveBeenCalledTimes(2)
+    const key = control.write.mock.calls[1][0]
+    expect([key[0], key[1], key.readUInt32BE(2), key.readUInt32BE(10)]).toEqual([0, 0, 22, 65])
+    expect([key[14], key[15], key.readUInt32BE(16), key.readUInt32BE(24)]).toEqual([0, 1, 22, 65])
+    session.close()
+  })
+
+  it('sends matching hardware presses only after the keyboard is created on capable devices', async () => {
+    const { control, started, video } = await startSession({ hasHardwareKeyboard: true })
+    video.emit('data', handshake())
+    const session = await started
+    vi.useFakeTimers()
+    const upper = session.sendKeyboard({
+      kind: 'text',
+      text: 'A',
+      hardware: { usage: 4, shift: true }
+    })
+    const lower = session.sendKeyboard({
+      kind: 'text',
+      text: 'b',
+      hardware: { usage: 5, shift: false }
+    })
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(control.write).toHaveBeenCalledTimes(1)
+    const create = control.write.mock.calls[0][0]
+    expect([create[0], create.readUInt16BE(1), create.readUInt16BE(3)]).toEqual([
+      12,
+      1,
+      create.length - 5
+    ])
+
+    await vi.advanceTimersByTimeAsync(250)
+    expect(await Promise.all([upper, lower])).toEqual([true, true])
+    const reports = control.write.mock.calls.slice(1).map(([packet]) => [...packet])
+    expect(reports).toEqual([
+      [13, 0, 1, 0, 8, 2, 0, 4, 0, 0, 0, 0, 0, 13, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0],
+      [13, 0, 1, 0, 8, 0, 0, 5, 0, 0, 0, 0, 0, 13, 0, 1, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0]
+    ])
+    session.close()
+  })
+
+  it('injects the matching text on a device without a hardware keyboard', async () => {
+    const { control, started, video } = await startSession()
+    video.emit('data', handshake())
+    const session = await started
+    await expect(
+      session.sendKeyboard({ kind: 'text', text: 'A', hardware: { usage: 4, shift: true } })
+    ).resolves.toBe(true)
+    expect(control.write.mock.calls.map(([packet]) => [...packet])).toEqual([[1, 0, 0, 0, 1, 65]])
+    session.close()
+    await expect(session.sendKeyboard({ kind: 'text', text: 'B' })).resolves.toBe(false)
   })
 })

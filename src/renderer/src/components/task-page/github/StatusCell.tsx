@@ -266,7 +266,7 @@ export function GHStatusCell({
             'group/status inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition hover:brightness-125 hover:ring-1 hover:ring-white/10',
             localState === 'closed'
               ? 'border-primary/40 bg-primary/10 text-primary'
-              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
+              : 'border-status-success-border bg-status-success-background text-status-success-foreground'
           )}
         >
           {localState === 'open' ? <CircleDot className="size-2.5" /> : null}

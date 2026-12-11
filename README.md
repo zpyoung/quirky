@@ -34,6 +34,23 @@ The server listens on loopback by default. Use an SSH port forward for remote ac
 Set `QUIRKY_USER_DATA` to keep a server profile separate. The bundle includes `./quirkyd/bin/quirky`
 for CLI calls against the server.
 
+## Save files to local Artifacts
+
+1. Open **Artifacts** in the Quirky desktop app. If the list is empty, click
+   **Open artifacts folder**. If it already has entries, clear any search or filters and
+   click an artifact's name to show it in Finder. If Finder opens inside an `.artifact`
+   bundle, go up one level to the `artifacts` folder.
+2. Copy your file directly into that folder, or select the `artifacts` folder itself in
+   Finder and press Option-Command-C to copy its full path. Give that path to your agent
+   on the same Mac and ask it to save the output there, for example as `report.md`.
+   If the file was generated on a remote host, transfer it to your Mac first.
+3. Click **Refresh** in Artifacts. Use a regular file with a supported extension such as
+   `.md`, `.html`, `.pdf`, `.csv`, or `.png`. Files in ordinary subfolders aren't listed.
+
+Use the folder opened by the profile you're working in, not a path from a different
+profile or the current worktree. Saving here doesn't upload the file or create a hosted
+link.
+
 ## Developer docs
 
 - [AGENTS.md](AGENTS.md): instructions for agents and contributors, including where tests run

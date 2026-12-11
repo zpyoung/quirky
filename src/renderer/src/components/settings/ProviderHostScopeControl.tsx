@@ -8,12 +8,14 @@ type ProviderHostScopeControlProps = {
   labelPrefix: string
   scope: ProviderHostScope
   className?: string
+  showSettingsShortcut?: boolean
 }
 
 export function ProviderHostScopeControl({
   labelPrefix,
   scope,
-  className
+  className,
+  showSettingsShortcut = true
 }: ProviderHostScopeControlProps): React.JSX.Element {
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
@@ -38,19 +40,21 @@ export function ProviderHostScopeControl({
           </span>
           <div className="mt-0.5 text-muted-foreground">{scope.description}</div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="shrink-0"
-          onClick={openHostsSettings}
-        >
-          <ServerCog className="size-3.5" />
-          {translate(
-            'auto.components.settings.ProviderHostScopeControl.change_host',
-            'Open Remote Servers'
-          )}
-        </Button>
+        {showSettingsShortcut ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={openHostsSettings}
+          >
+            <ServerCog className="size-3.5" />
+            {translate(
+              'auto.components.settings.ProviderHostScopeControl.change_host',
+              'Open Remote Servers'
+            )}
+          </Button>
+        ) : null}
       </div>
     </div>
   )

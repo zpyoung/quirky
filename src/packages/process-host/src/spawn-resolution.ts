@@ -40,6 +40,13 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
     shell: false,
     ...(spec.terminationBarrier && platform !== 'win32' ? { detached: true } : {})
   }
+  if (platform === 'darwin' && spec.macosExecHandoff) {
+    return {
+      file: '/bin/sh',
+      args: ['-c', 'exec -- "$@"', 'quirky-exec', spec.program, ...args],
+      options: base
+    }
+  }
 
   if (platform !== 'win32' || !isCmdInterpretedProgram(spec.program)) {
     return { file: spec.program, args, options: base }

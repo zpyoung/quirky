@@ -348,7 +348,8 @@ import {
   PressKey,
   Scroll as ScrollOfComputerSchemasParams,
   SetValue,
-  TypeText
+  TypeText,
+  TypeTextElement
 } from './computer-schemas-params'
 import {
   AgentSessionConsultContinueToLeadParams,
@@ -1300,6 +1301,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.scroll': ScrollOfComputerSchemasParams,
   'computer.setValue': SetValue,
   'computer.typeText': TypeText,
+  'computer.typeTextElement': TypeTextElement,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
   'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,

@@ -338,12 +338,17 @@ export class RuntimeClient {
     if (options?.publicContract) {
       await this.ensurePublicCliContract()
     }
+    const publicRequest = {
+      publicContract: options?.publicContract ? (1 as const) : undefined,
+      caller: options?.caller
+    }
     if (this.remote) {
       const transport = await loadWebSocketTransport()
       await transport.streamWebSocketRequest(this.remote, method, params, onFrame, {
         startTimeoutMs: this.requestTimeoutMs,
         timeoutMs: options?.timeoutMs,
-        signal: options?.signal
+        signal: options?.signal,
+        publicRequest
       })
       return
     }
@@ -352,10 +357,7 @@ export class RuntimeClient {
     await sendStreamingRequest(metadata, method, params, onFrame, {
       signal: options?.signal,
       timeoutMs: options?.timeoutMs,
-      publicRequest: {
-        publicContract: options?.publicContract ? 1 : undefined,
-        caller: options?.caller
-      },
+      publicRequest,
       expectedRuntimeSource
     })
   }
