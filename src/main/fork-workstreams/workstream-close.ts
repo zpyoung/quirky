@@ -217,7 +217,7 @@ async function gitReviewSnapshot(
  * than this machine's view of a different checkout.
  */
 export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): MemberEvidenceReader {
-  return async (member, reviewed) => {
+  return async (member, reviewed): Promise<MemberEvidence> => {
     const scope = parseWorkspaceKey(member.workspaceKey)
     if (!scope || member.hostId !== LOCAL_EXECUTION_HOST_ID) {
       return UNKNOWN_MEMBER_EVIDENCE

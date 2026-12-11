@@ -299,8 +299,9 @@ jobs:
             src/main/runtime/rpc/methods/mobile-worktree-removal-confirmation.ts \
             src/preload/api/workstreams-bridge.ts \
             src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.tsx \
-            src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx \
-            tests/e2e/workstream-close-preview.spec.ts
+            src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only \
+            --tsconfig=config/tsconfig.e2e.json -- tests/e2e/workstream-close-preview.spec.ts
   workstreams:
     if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' && inputs.diagnostics != 'workstreams-desktop-close'
     runs-on: ubuntu-24.04-arm
