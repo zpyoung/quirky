@@ -110,6 +110,13 @@ export function normalizePiCompatibleEvent(
     { resetOnNewTurn: isNewTurnEvent(agentType, eventName) }
   )
 
+  const interrupted =
+    agentType === 'pi' &&
+    eventName === 'agent_end' &&
+    stateName === 'done' &&
+    hookPayload.pi_stop_reason === 'aborted' &&
+    hookPayload.session_boundary !== true
+
   return normalizeAgentStatusPayload({
     state: stateName,
     prompt: resolvePrompt(state, paneKey, promptText, {
@@ -125,11 +132,8 @@ export function normalizePiCompatibleEvent(
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
     subagents,
     // Why: a compaction row and its settle carry one finish time, so the reply is announced once.
-    turnCompletedAt: hookPayload.turn_completed_at,
-    interrupted:
-      agentType === 'pi' && eventName === 'agent_end' && hookPayload.interrupted === true
-        ? true
-        : undefined,
+    turnCompletedAt: interrupted ? undefined : hookPayload.turn_completed_at,
+    interrupted: interrupted || undefined,
     // Why: the extension ends a run whose session was replaced; that is not a completed turn.
     ...(eventName === 'agent_end' && hookPayload.session_boundary === true
       ? { sessionBoundary: true }

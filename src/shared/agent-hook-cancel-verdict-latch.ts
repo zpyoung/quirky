@@ -120,7 +120,10 @@ export function resolveCancelVerdictLatch(
     previous.payload.agentType !== incoming.payload.agentType ||
     restatesAnotherPrompt(previous, incoming) ||
     incoming.payload.mainAgent?.state === 'done' ||
-    opensNewTurn(incoming)
+    opensNewTurn(incoming) ||
+    (incoming.source === 'pi' &&
+      incoming.nativeTurnKey !== undefined &&
+      (incoming.hookEventName === 'before_agent_start' || incoming.hookEventName === 'agent_start'))
   ) {
     return apply
   }

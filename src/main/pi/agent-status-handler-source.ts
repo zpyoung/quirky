@@ -30,7 +30,9 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
           "    post('session_start')",
           ...(kind === 'pi'
             ? [
-                '    replyFinishedAt = undefined',
+                '    lifecycleState.piTurnId = undefined',
+                '    lifecycleState.piAssistantMessage = undefined',
+                '    lifecycleState.piReplyFinish = undefined',
                 '    restoreParkedSubagents()',
                 // Why: the host reads session_start as an idle session; children still hold this one.
                 "    if (lifecycleState.waiting) post('agent_start')"
@@ -156,10 +158,12 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     ...(kind === 'omp' ? getPiPrefillHandlerSourceLines('omp', true) : []),
     `  onStatus('before_agent_start', (event${ctxParam}) => {`,
     ...captureSessionMetadata,
-    "    post('before_agent_start', { prompt: event.prompt ?? '' })",
+    ...(kind === 'pi'
+      ? ["    post('before_agent_start', preparePiReply(event))"]
+      : ["    post('before_agent_start', { prompt: event.prompt ?? '' })"]),
     '  })',
     '',
-    `  onStatus('agent_start', (${bareCtxParams}) => {`,
+    `  onStatus('agent_start', (${kind === 'pi' ? 'event, ctx' : bareCtxParams}) => {`,
     ...captureSessionMetadata,
     '    clearPendingAgentEndCheck()',
     '    lifecycleState.waiting = false',
@@ -167,9 +171,13 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     // Why: a turn cannot begin under a dialog holding input focus, so this is the one
     // boundary that can recover a modal whose close never arrived.
     ...(kind === 'pi'
-      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    replyFinishedAt = undefined']
-      : []),
-    "    post('agent_start')",
+      ? [
+          '    piUiPromptDepth = 0',
+          '    piTurnInFlight = true',
+          '    startPiReply(event)',
+          "    post('agent_start', piTurnFields())"
+        ]
+      : ["    post('agent_start')"]),
     '  })',
     '',
     `  onStatus('tool_execution_start', (event${ctxParam}) => {`,
@@ -206,6 +214,11 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     `  onStatus('message_end', (event${ctxParam}) => {`,
     ...captureSessionMetadata,
     "    if (event.message?.role !== 'assistant') return",
+    ...(kind === 'pi'
+      ? [
+          "    if (event.type === 'message_end' && lifecycleState.piTurnId && isTurnInFlight()) lifecycleState.piAssistantMessage = event.message"
+        ]
+      : []),
     '    const text = extractAssistantText(event.message)',
     '    if (!text) return',
     "    post('message_end', { role: 'assistant', text })",
@@ -227,7 +240,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '    pendingAgentEndCheck = null',
     '    pendingAgentEndContext = null',
     '  }',
-    ...getPiSubagentRosterEventSourceLines(),
+    ...getPiSubagentRosterEventSourceLines(kind),
     // The one answer to "do children still hold this pane"; an exited runner holds through its grace.
     '  function isHeldByChildren(): boolean {',
     '    return lifecycleState.active.size > 0',
@@ -238,6 +251,11 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '  }',
     '',
     '  function postAgentEndOnce(final = false): boolean {',
+    ...(kind === 'pi'
+      ? [
+          '    if (!final && (pendingPiTurnId || (lifecycleState.piTurnId && isTurnInFlight()))) return false'
+        ]
+      : []),
     '    for (const id of lifecycleState.exited ?? []) forgetSubagent(id)',
     '    if (isHeldByChildren()) {',
     '      lifecycleState.waiting = true',
@@ -251,10 +269,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     ...(kind === 'pi' ? ['    piTurnInFlight = false'] : []),
     // Why: a run that ends because its session did has not completed; the host records it quietly.
     ...(kind === 'pi'
-      ? [
-          '    const replyFields = takeCompletedReplyFields()',
-          "    post('agent_end', final ? { session_boundary: true } : replyFields, final)"
-        ]
+      ? ["    post('agent_end', takeCompletedReplyFields(final), final)"]
       : ["    post('agent_end', final ? { session_boundary: true } : {}, final)"]),
     '    return true',
     '  }',
@@ -295,8 +310,8 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     '      clearPendingAgentEndCheck()',
     '      return',
     '    }',
+    ...(kind === 'pi' ? ['    if (!recordReplyFinish(event)) return'] : []),
     '    lifecycleState.endedRunGeneration = lifecycleState.runGeneration',
-    ...(kind === 'pi' ? ['    recordReplyFinish(event)'] : []),
     '    if (isOmpRuntime()) {',
     '      const prunedVisible = forgetFinishedOmpSubagents(ctx)',
     '      if (!postAgentEndOnce() && prunedVisible) postSubagentsUpdate()',

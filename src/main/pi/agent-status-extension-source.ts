@@ -232,6 +232,13 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     '    ompRuntime,',
     '  }',
     '  postQueue.latestPost = postQueue.pendingPost',
+    ...(kind === 'pi'
+      ? [
+          "  if ((hookEventName === 'before_agent_start' || hookEventName === 'agent_start') && extra.pi_turn_id && postQueue.piOpeningPost?.extra.pi_turn_id !== extra.pi_turn_id) {",
+          '    postQueue.piOpeningPost = postQueue.pendingPost',
+          '  }'
+        ]
+      : []),
     '  drainPosts()',
     '}',
     '',

@@ -14,7 +14,7 @@ import {
 export function getPiSubagentSnapshotSourceLines(): string[] {
   return [
     'type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object }',
-    'type SubagentRoster = { active: Set<string>; exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }',
+    'type SubagentRoster = { active: Set<string>; exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; piTurnId?: string; piAssistantMessage?: unknown; piReplyFinish?: { turn_completed_at?: number; pi_stop_reason?: "aborted" }; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }',
     // Why: the host refuses an oversized body whole. Half its limit also keeps the roster under
     // the host's JSON structure-token limit; interpolated so it cannot drift from the host's.
     `const HOOK_BODY_BUDGET_BYTES = ${Math.floor(HOOK_REQUEST_MAX_BYTES / 2)}`,
@@ -111,7 +111,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind): string[]
 
 // Expects post() and postAgentEndOnce() from the handler scope; the latter prunes
 // exited runners, then returns whether it settled the pane.
-export function getPiSubagentRosterEventSourceLines(): string[] {
+export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind): string[] {
   return [
     // Why: a run that reports its own completion does so ~150ms after its runner exits;
     // the grace lets that path (and the wake turn it triggers) settle the pane first.
@@ -228,13 +228,25 @@ export function getPiSubagentRosterEventSourceLines(): string[] {
     // workflow child's step key are shown. The key tells apart siblings that share an agent.
     "      if (!subagentDetails.has(id)) subagentDetails.set(id, { agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })",
     '      syncHeldTurnRepostCheck()',
+    ...(kind === 'pi' ? ['      let childHoldTurnId: string | undefined'] : []),
     // Why: Pi re-opens only a posted completion; an earlier child must leave the idle check intact.
     '      if (!isTurnInFlight() && (isOmpRuntime() || lifecycleState.runGeneration === 0 || lifecycleState.completionPostedGeneration === lifecycleState.runGeneration)) {',
+    ...(kind === 'pi'
+      ? [
+          '        if (lifecycleState.piTurnId) lifecycleState.piTurnId = childHoldTurnId = crypto.randomUUID()'
+        ]
+      : []),
     '        lifecycleState.waiting = true',
     '        lifecycleState.completionPostedGeneration = -1',
     '      }',
     // Only pi-subagents async starts are known detached work; an OMP lifecycle start may be a child of the cancelled turn.
-    "      post('agent_start', forcedStatus === 'started' ? { subagent_started: true } : {})",
+    ...(kind === 'pi'
+      ? [
+          "      post('agent_start', { ...(forcedStatus === 'started' ? { subagent_started: true } : {}), ...(childHoldTurnId ? piTurnFields(childHoldTurnId) : {}) })"
+        ]
+      : [
+          "      post('agent_start', forcedStatus === 'started' ? { subagent_started: true } : {})"
+        ]),
     '      return',
     '    }',
     "    if (status !== 'completed' && status !== 'failed' && status !== 'aborted') return",

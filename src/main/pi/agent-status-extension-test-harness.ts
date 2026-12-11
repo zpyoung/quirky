@@ -210,6 +210,7 @@ export function createAgentStatusExtensionHarness(args: {
     Buffer,
     URL,
     AbortController,
+    crypto: globalThis.crypto,
     Date,
     setTimeout,
     clearTimeout

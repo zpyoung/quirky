@@ -25,6 +25,7 @@ on:
             macos-contracts,
             last-good-shell-snapshot,
             droid-hook-ownership,
+            pi-interrupted-event,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -222,6 +223,26 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node \
             src/main/cursor/hook-service.test.ts \
             -t 'installs Cursor Agent hooks|preserves user-authored Cursor hook entries'
+
+  pi-interrupted-event:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'pi-interrupted-event'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Verify loaded Pi hooks and automation status without launching an agent
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/pi/agent-status-interrupted-event.test.ts
+          src/main/pi/agent-status-compaction.test.ts
+          src/main/pi/agent-status-extension-async-subagents.test.ts
+          src/main/pi/agent-status-extension-nested-run-settlement.test.ts
+          src/main/pi/agent-status-extension-session-change.test.ts
+          src/main/pi/agent-status-reload-delivery.test.ts
+          src/main/automations/runtime-terminal-run-observer-evidence.test.ts
 
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'

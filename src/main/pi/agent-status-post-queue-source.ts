@@ -3,7 +3,7 @@ import type { PiAgentKind } from '../../shared/pi-agent-kind'
 export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[] {
   return [
     'type HookPost = { hookEventName: string; extra: Record<string, unknown>; metadata: Record<string, unknown>; ompRuntime: boolean; revision: number; attempts: number; delivered: boolean; final?: boolean }',
-    'type HookPostQueue = { activePost: HookPost | null; pendingPost: HookPost | null; latestPost: HookPost | null; finalPosts: HookPost[]; finalRetryTimer: ReturnType<typeof setTimeout> | null; postRevision: number; retryTimer: ReturnType<typeof setTimeout> | null }',
+    'type HookPostQueue = { activePost: HookPost | null; pendingPost: HookPost | null; latestPost: HookPost | null; piOpeningPost?: HookPost; finalPosts: HookPost[]; finalRetryTimer: ReturnType<typeof setTimeout> | null; postRevision: number; retryTimer: ReturnType<typeof setTimeout> | null }',
     ...(kind === 'pi'
       ? [
           'declare global { var __quirkyPiStatusPostQueue: HookPostQueue | undefined }',
@@ -53,9 +53,18 @@ export function getPiAgentStatusPostQueueSourceLines(kind: PiAgentKind): string[
     'function drainPosts(): void {',
     // Why: a final post waiting to retry holds newer posts back, so the old session's row is never written last.
     '  if (postQueue.activePost || postQueue.finalRetryTimer !== null) return',
-    '  const next = postQueue.finalPosts[0] ?? postQueue.pendingPost',
-    '  if (!next) return',
-    '  if (!next.final) postQueue.pendingPost = null',
+    '  const queued = postQueue.finalPosts[0] ?? postQueue.pendingPost',
+    '  if (!queued) return',
+    ...(kind === 'pi'
+      ? [
+          '  const opening = postQueue.piOpeningPost',
+          "  const settlesOpening = queued.hookEventName === 'agent_end' && opening && opening.extra.pi_turn_id === queued.extra.pi_turn_id",
+          // A coalesced fast reply still needs its opening frame to arrive before the verdict.
+          '  const next = settlesOpening && !opening.delivered ? opening : queued',
+          '  if (settlesOpening) postQueue.piOpeningPost = undefined'
+        ]
+      : ['  const next = queued']),
+    '  if (next === postQueue.pendingPost) postQueue.pendingPost = null',
     '  postQueue.activePost = next',
     '  void postOnce(next.hookEventName, next.extra, next.metadata, next.ompRuntime, next.final === true)',
     '    .then(() => {',

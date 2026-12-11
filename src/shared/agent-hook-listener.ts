@@ -34,6 +34,7 @@ import {
 } from './agent-hook-listener/opencode-session-registry'
 import { claudeRowHasUnlistedLiveWork } from './agent-hook-listener/providers/claude-pane-hold-evidence'
 import { readString } from './agent-hook-listener/tool-input-preview'
+import { readPiStatusTurnKey } from './agent-hook-turn-end-timing'
 /** Canonical transport-agnostic normalization entry shared by main and relay listeners. */
 const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
   'prompt_input_exit',
@@ -162,6 +163,34 @@ export function normalizeHookPayload(
     return null
   }
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)
+  if (source === 'pi' && eventName === 'agent_end') {
+    if (
+      hookPayloadRecord.interrupted !== undefined ||
+      (hookPayloadRecord.pi_stop_reason !== undefined &&
+        hookPayloadRecord.pi_stop_reason !== 'aborted')
+    ) {
+      return null
+    }
+    const key = readPiStatusTurnKey(eventName, hookPayloadRecord)
+    const currentKey = previousStatus?.hostTurn?.currentTurnKey
+    if (hookPayloadRecord.pi_turn_id !== undefined || currentKey?.startsWith('turn:pi:')) {
+      if (
+        !key ||
+        currentKey !== `turn:${key}` ||
+        previousStatus?.source !== 'pi' ||
+        previousStatus.connectionId !== null ||
+        previousStatus.launchToken !== launchToken ||
+        previousStatus.payload.state === 'done' ||
+        previousStatus.hostTurn?.completed?.turnKey === currentKey ||
+        (previousStatus.providerSession &&
+          previousStatus.providerSession.id !== providerSession?.id)
+      ) {
+        return null
+      }
+    } else if (hookPayloadRecord.pi_stop_reason !== undefined) {
+      return null
+    }
+  }
   const previousReceivedAt =
     previousStatus &&
     'receivedAt' in previousStatus &&

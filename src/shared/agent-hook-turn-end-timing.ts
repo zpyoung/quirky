@@ -16,11 +16,29 @@ type HostTurnEnd = HostTurnEndFacts & { hostTurn?: HostTurnRecord }
 // Why: a record with no verified opening or native key yet (a new session, a pre-record row).
 const UNOPENED_TURN = 'seed'
 
+export function readPiStatusTurnKey(
+  eventName: unknown,
+  hookPayload: Record<string, unknown>
+): string | undefined {
+  if (
+    eventName !== 'before_agent_start' &&
+    eventName !== 'agent_start' &&
+    eventName !== 'agent_end'
+  ) {
+    return undefined
+  }
+  const id = hookPayload.pi_turn_id
+  return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+    ? `pi:${id}`
+    : undefined
+}
+
 /** The hook body's turn facts the host folds into its turn record; in-process only. */
 export function readHostTurnSignals(
   source: AgentHookSource,
   hookPayload: Record<string, unknown>,
-  promptInteractionKey: string | undefined
+  promptInteractionKey: string | undefined,
+  eventName: unknown
 ): Pick<AgentHookEventPayload, 'stopHookActive' | 'nativeTurnKey'> {
   // Why: the agent's own turn id tells a new turn from a re-delivery even when no prompt hook
   // ran (Codex turns woken by agent mail, every Command Code turn).
@@ -29,7 +47,9 @@ export function readHostTurnSignals(
       ? readString(hookPayload, 'turn_id')
       : source === 'command-code'
         ? promptInteractionKey
-        : undefined
+        : source === 'pi'
+          ? readPiStatusTurnKey(eventName, hookPayload)
+          : undefined
   return {
     ...(hookPayload.stop_hook_active === true && agentReportsStopHookContinuation(source)
       ? { stopHookActive: true }
@@ -125,6 +145,12 @@ export function reduceHostTurnEnd(
   const kept = record ? { hostTurn: record } : {}
   if (!done) {
     return kept
+  }
+  // Pi's keyed settlement consumes the run but keeps using the existing reply/interrupt fields.
+  if (record && source === 'pi' && event.hookEventName === 'agent_end' && event.nativeTurnKey) {
+    return {
+      hostTurn: { ...record, completed: { turnKey: record.currentTurnKey, endedAt: at } }
+    }
   }
   if (
     !record ||

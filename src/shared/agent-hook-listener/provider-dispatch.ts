@@ -229,6 +229,6 @@ export function normalizeProviderEvent(input: {
     promptInteractionKey,
     hasTranscriptPromptEvidence,
     eventName,
-    hostTurnSignals: readHostTurnSignals(source, hookPayload, promptInteractionKey)
+    hostTurnSignals: readHostTurnSignals(source, hookPayload, promptInteractionKey, eventName)
   }
 }
