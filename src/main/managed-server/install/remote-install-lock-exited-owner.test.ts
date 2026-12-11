@@ -92,7 +92,10 @@ describe.each([
   it.runIf(runs)('lets only one concurrent caller take it', async () => {
     const lock = lockOwnedBy('t-exited', 10)
     const outputs = await Promise.all(Array.from({ length: 8 }, () => steal(host, lock)))
-    expect(outputs.filter((output) => output.endsWith('OK'))).toHaveLength(1)
+    expect(
+      outputs.filter((output) => output === 'EXITED_OWNER_OK'),
+      outputs.join(', ')
+    ).toHaveLength(1)
     expect(readdirSync(join(lock, '..')).filter((name) => name.includes('.tombstone'))).toEqual([])
   })
 

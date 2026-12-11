@@ -575,6 +575,32 @@ describe('ssh remote command builders', () => {
   )
 
   it.runIf(process.platform !== 'win32')(
+    'keeps a stale install lock when its recovery claim still has a live owner',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'quirky-install-live-claim-'))
+      try {
+        const lockDir = join(root, '.install-lock')
+        const claim = `${lockDir}.steal.0`
+        mkdirSync(lockDir)
+        mkdirSync(claim)
+        writeFileSync(join(claim, 'pid'), `${process.pid} \n`)
+        const staleDate = new Date(Date.now() - 60 * 60_000)
+        utimesSync(lockDir, staleDate, staleDate)
+        utimesSync(claim, staleDate, staleDate)
+        const lockMtime = statSync(lockDir).mtimeMs
+
+        await expect(
+          runShellCommand(tryStealInstallLockCommand(nativePosix, lockDir, 20 * 60))
+        ).resolves.toBe('BUSY\n')
+        expect(statSync(lockDir).mtimeMs).toBe(lockMtime)
+        expect(readFileSync(join(claim, 'pid'), 'utf8')).toBe(`${process.pid} \n`)
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.runIf(process.platform !== 'win32')(
     'atomically replaces a fresh POSIX lock only after the execution host changes',
     async () => {
       const root = mkdtempSync(join(tmpdir(), 'quirky-install-lock-reboot-'))
@@ -595,7 +621,10 @@ describe('ssh remote command builders', () => {
           Array.from({ length: 32 }, () => runShellCommand(recover))
         )
 
-        expect(outputs.filter((output) => output.trim() === 'REBOOT_OK')).toHaveLength(1)
+        expect(
+          outputs.filter((output) => output.trim() === 'REBOOT_OK'),
+          outputs.join('')
+        ).toHaveLength(1)
         expect(readFileSync(join(lockDir, '.boot-id'), 'utf8').trim()).toBe(currentBootId)
         expect(readdirSync(root).some((name) => name.includes('.tombstone'))).toBe(false)
       } finally {
@@ -644,7 +673,7 @@ describe('ssh remote command builders', () => {
         )
         const okCount = outputs.filter((output) => output.trim().endsWith('OK')).length
 
-        expect(okCount).toBe(1)
+        expect(okCount, outputs.join('')).toBe(1)
         expect(existsSync(lockDir)).toBe(true)
         expect(readdirSync(root).some((name) => name.includes('.tombstone'))).toBe(false)
       } finally {
