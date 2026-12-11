@@ -180,21 +180,18 @@ export async function forkStructuredAgentSession(
     ) {
       newSessionId = ports.newSessionId(record, record.provider)
       const copy = await ports.copy(record, newSessionId)
-      const { codexForkPermissionMode } = copy
-      if (record.provider === 'codex' && !codexForkPermissionMode) {
-        throw new Error('Codex did not confirm the saved fork permissions.')
+      if (record.provider === 'codex' && !copy.codexForkPermissionMode) {
+        return { ok: false, reason: 'unsupported' }
       }
       copied = copy
+      const permissionMode =
+        copy.codexForkPermissionMode ?? (record.permissionMode === 'full-access' ? 'ask' : null)
       const nativeHistory = isolated
         ? seededFork(record, record.provider, items, undefined, null, newSessionId, true)
         : undefined
       await ports.create({
         sessionId: newSessionId,
-        record: codexForkPermissionMode
-          ? { ...record, permissionMode: codexForkPermissionMode }
-          : record.permissionMode === 'full-access'
-            ? { ...record, permissionMode: 'ask' }
-            : record,
+        record: permissionMode ? { ...record, permissionMode } : record,
         providerSessionId: copied.providerSessionId,
         openingItems:
           nativeHistory?.openingItems ?? forkedConsultItems(items, params.fromItemId, newSessionId),
@@ -216,11 +213,8 @@ export async function forkStructuredAgentSession(
       })
     } else {
       const source = origin && !origin.live ? origin.dormant : record
-      if (!source) {
-        return { ok: false, reason: 'failed' }
-      }
-      if (source.provider === 'codex' && record.peerOf) {
-        return { ok: false, reason: 'unsupported' }
+      if (!source || (source.provider === 'codex' && record.peerOf)) {
+        return { ok: false, reason: source ? 'unsupported' : 'failed' }
       }
       forkAgent = source.provider
       newSessionId = ports.newSessionId(record, forkAgent)
