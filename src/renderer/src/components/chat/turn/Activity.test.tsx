@@ -145,4 +145,25 @@ describe('WorkRun', () => {
       'Worked for 8s · ran 8 commands'
     )
   })
+
+  it('words single counts in the singular from the English catalog', () => {
+    const items = [
+      row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+      row('r1', {
+        kind: 'tool-call',
+        name: 'Read',
+        input: { file_path: '/repo/a.ts' },
+        callId: 'r1',
+        state: 'completed'
+      }),
+      command('c1', 1),
+      row('a1', { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] })
+    ]
+    render(<Runs items={items} workDetail="compact" live={false} />)
+    // toHaveTextContent matches substrings, so "read 1 files" would pass a plain string check
+    expect(screen.getByRole('button', { expanded: false }).textContent).toMatch(
+      /read 1 file, ran 1 command(?!s)/
+    )
+    expect(screen.getByRole('button', { name: 'Show 1 more step' })).toBeInTheDocument()
+  })
 })
