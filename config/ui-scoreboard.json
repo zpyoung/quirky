@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "workstream-close-preview",
+      "sourceSha": "372e4938ce9e0d8b4c58bf26e3d7fb6b01597743",
+      "runId": 48860874470,
+      "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
+      "artifacts": ["workstream-close-preview-screenshots"]
     }
   ]
 }
