@@ -36,12 +36,30 @@ import * as AntigravitySessionProcess from '../antigravity/antigravity-session-p
 const ANTIGRAVITY = acpLaunchSpecFor('antigravity')!
 const result = (frame: AcpFixtureFrame | undefined) =>
   z.record(z.string(), z.unknown()).parse(frame?.message.result)
-afterEach(closeProviderTimelineRigs)
+let closeHostedChat: (() => Promise<void>) | undefined
+afterEach(async () => {
+  try {
+    await closeHostedChat?.()
+  } finally {
+    closeHostedChat = undefined
+    await closeProviderTimelineRigs()
+  }
+})
 
-it('withholds native Antigravity approval controls from the picker and typed prompts', async () => {
+it('withholds native Antigravity management commands from the picker and typed prompts', async () => {
   const options = new AcpStructuredOptions(ANTIGRAVITY.dialect)
   options.adoptCommands(
-    ['permissions', 'config', '/SETTINGS', 'logout', 'help'].map((name) => ({
+    [
+      'permissions',
+      'config',
+      '/SETTINGS',
+      'logout',
+      'remote-control',
+      'plugin',
+      'hooks',
+      'goal',
+      'help'
+    ].map((name) => ({
       name,
       description: name
     }))
@@ -53,7 +71,16 @@ it('withholds native Antigravity approval controls from the picker and typed pro
       { kind: 'message', role: 'user', blocks: textBlocks.map((text) => ({ type: 'text', text })) },
       { spec: ANTIGRAVITY, connection: { initialize: async () => ({ protocolVersion: 1 }) } }
     )
-  for (const command of ['/permissions', '/config', '/SETTINGS', '/logout']) {
+  for (const command of [
+    '/permissions',
+    '/config',
+    '/SETTINGS',
+    '/logout',
+    '/remote-control',
+    '/plugin install example',
+    '/hooks',
+    '/goal'
+  ]) {
     await expect(dispatch('  ', `${command} `)).resolves.toMatchObject({
       rejection: { kind: 'commandUnavailable' }
     })
@@ -145,7 +172,7 @@ it('launches on its own private folder with file sign-in and no other Google cre
 
 it('runs the chat permission mode picked mid-chat as the server mode on the next send', async () => {
   let resumed = false
-  const { rig, host, fence, ready } = await openHostRig({
+  const { rig, host, fence, ready, closeChatAndSettleProviderExit } = await openHostRig({
     spec: ANTIGRAVITY,
     initialize: RESUMES,
     script: (agent) => {
@@ -159,6 +186,7 @@ it('runs the chat permission mode picked mid-chat as the server mode on the next
       })
     }
   })
+  closeHostedChat = closeChatAndSettleProviderExit
   const attach = hostTestAttachParams(null, {
     provider: 'antigravity',
     agent: 'antigravity',

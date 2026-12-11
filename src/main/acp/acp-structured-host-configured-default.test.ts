@@ -51,11 +51,17 @@ function otherChat(store: AgentSessionRecordStore | null) {
 }
 
 const agents: AcpScriptedAgent[] = []
+let closeHostedChat: (() => Promise<void>) | undefined
 afterEach(async () => {
-  for (const agent of agents.splice(0)) {
-    agent.close()
+  try {
+    await closeHostedChat?.()
+  } finally {
+    closeHostedChat = undefined
+    for (const agent of agents.splice(0)) {
+      agent.close()
+    }
+    await closeProviderTimelineRigs()
   }
-  await closeProviderTimelineRigs()
 })
 
 /** Grok's `initialize` with no session: it computes 4.7 as its current model. */
@@ -143,6 +149,7 @@ async function openGrokHost(runs: string, create?: StructuredAgentSessionFirstMe
       ),
     deps: { resolveLaunch: launch(() => false) }
   })
+  closeHostedChat = rig.closeChatAndSettleProviderExit
   records.store = rig.store
   const listed = await catalog.read({ agent: 'grok', waitForListing: true })
   const opening = create

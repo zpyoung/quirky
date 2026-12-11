@@ -115,6 +115,15 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   // Its command's title is the command line itself; the kind is what names a command row.
   toolName: (update) => (update.kind === 'execute' ? 'execute' : undefined),
-  // Sign-out and permission settings are host controls, not chat commands.
-  withheldCommands: ['logout', 'permissions', 'config', 'settings']
+  // Chat does not manage this host's account, permissions, extensions, or remote access.
+  withheldCommands: [
+    'logout',
+    'permissions',
+    'config',
+    'settings',
+    'remote-control',
+    'plugin',
+    'hooks',
+    'goal'
+  ]
 }

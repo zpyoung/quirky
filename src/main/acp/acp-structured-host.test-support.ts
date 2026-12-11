@@ -97,11 +97,17 @@ export async function openHostRig(
   let generation = 0
   // As the runtime wires it: every exit and late send settlement the adapter observes reaches the host.
   const hosted: { host: StructuredAgentSessionHost | null } = { host: null }
+  const providerExits: Promise<void>[] = []
   const journalDatabase = openTestJournalHostDatabase(state.root)
   const rig = await openAcpAdapterRig({
     ...options,
     deps: {
-      onEvent: (event) => void hosted.host?.handleAdapterEvent(event),
+      onEvent: (event) => {
+        const handling = hosted.host?.handleAdapterEvent(event)
+        if (event.type === 'ended' && handling) {
+          providerExits.push(handling)
+        }
+      },
       onChildWorkEvidence: (sessionId, evidence) =>
         hosted.host?.publishChildWorkEvidence(sessionId, evidence),
       onDispatchSettledLate: (settlement) =>
@@ -164,7 +170,22 @@ export async function openHostRig(
     await rig.settle()
     await host.flushStreamedEvents(SESSION)
   }
-  return { rig, host, store, journalDatabase, fence, messages, exchange, ready }
+  const closeChatAndSettleProviderExit = async () => {
+    await host.close(SESSION, 'evict')
+    await Promise.all(providerExits)
+    expect(state.log.scopes()).not.toContain('exit-owner-release')
+  }
+  return {
+    rig,
+    host,
+    store,
+    journalDatabase,
+    fence,
+    messages,
+    exchange,
+    ready,
+    closeChatAndSettleProviderExit
+  }
 }
 
 /** Grok's capabilities: it loads and resumes sessions; Quirky reopens with `session/load`. */
