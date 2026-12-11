@@ -1,0 +1,51 @@
+name: Settings authorization evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-security-privacy]
+    paths:
+      - '.github/workflows/settings-authorization-evidence.yml'
+      - 'src/main/runtime/runtime-rpc-settings-authorization.test.ts'
+      - 'src/main/ipc/settings.test.ts'
+      - 'src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts'
+      - 'src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx'
+
+permissions:
+  contents: read
+
+jobs:
+  settings-authorization:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the authorization test files
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          files=(
+            src/main/runtime/runtime-rpc-settings-authorization.test.ts
+            src/main/ipc/settings.test.ts
+            src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts
+            src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Exercise settings admission, ownership and mixed-version cases
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/runtime-rpc-settings-authorization.test.ts
+          src/main/runtime/runtime-rpc-mobile-unknown-method-scope-refusal.test.ts
+          src/main/ipc/settings.test.ts
+          src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts
+          src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+          src/renderer/src/components/settings/OrchestrationPane.test.tsx

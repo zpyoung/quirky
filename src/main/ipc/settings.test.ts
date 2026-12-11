@@ -224,6 +224,22 @@ describe('registerSettingsHandlers', () => {
     )
   })
 
+  it('applies nested worker depth through the local renderer settings channel', async () => {
+    let settings = { nestedWorkerMaxDepth: 1 }
+    store.getSettings.mockImplementation(() => settings)
+    store.updateSettings.mockImplementation((updates: Partial<GlobalSettings>) => {
+      settings = { ...settings, ...updates }
+      return settings
+    })
+    registerSettingsHandlers(store as never)
+    const set = handleMock.mock.calls.find(([channel]) => channel === 'settings:set')?.[1]
+
+    await expect(set(settingsInvokeEvent, { nestedWorkerMaxDepth: 5 })).resolves.toMatchObject({
+      nestedWorkerMaxDepth: 5
+    })
+    expect(store.getSettings()).toMatchObject({ nestedWorkerMaxDepth: 5 })
+  })
+
   it('rejects durable Active Server writes through generic settings:set', async () => {
     store.getSettings.mockReturnValue({ activeRuntimeEnvironmentId: null })
     store.updateSettings.mockReturnValue({ activeRuntimeEnvironmentId: null })

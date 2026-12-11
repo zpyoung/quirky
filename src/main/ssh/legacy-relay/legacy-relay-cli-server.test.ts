@@ -160,6 +160,15 @@ describe('the relay-era quirky CLI on the desktop runtime', () => {
     )
   })
 
+  it('refuses settings RPCs even with relay CLI control enabled for a live pane', async () => {
+    expect((await run(['orchestration', 'check', '--json'])).exitCode).toBe(0)
+    const write = vi.spyOn(runtime, 'updateClientSettings')
+    await expect(
+      run(['rpc', 'settings.update', '--params', '{"nestedWorkerMaxDepth":5}'])
+    ).rejects.toThrow(LEGACY_RELAY_CLI_UNSUPPORTED)
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['a pane the bridge does not run', () => panes.clear(), ENV],
     [

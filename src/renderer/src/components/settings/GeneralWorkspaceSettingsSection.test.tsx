@@ -10,6 +10,9 @@ import type {
   GlobalSettings,
   WorktreeVisibilityDefaults
 } from '../../../../shared/global-settings-types'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { projectHostOwnedSettings } from '../../../../shared/host-owned-settings'
+import { SettingsHostScopeProvider } from './settings-host-scope-context'
 
 type VisibilityFixture = {
   loading: boolean
@@ -22,12 +25,12 @@ const mocks = vi.hoisted(() => {
   const visibility: VisibilityFixture = {
     loading: false,
     unavailable: false,
-    defaults: undefined,
     sourceDefaultsSupported: true
   }
-  return { visibility, save: vi.fn() }
+  return { visibility, save: vi.fn(), callRuntimeRpc: vi.fn() }
 })
 
+vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('./use-worktree-visibility-defaults', () => ({
   useWorktreeVisibilityDefaults: () => mocks.visibility
 }))
@@ -50,6 +53,7 @@ beforeEach(() => {
   mocks.save.mockReset()
   container = document.createElement('div')
   document.body.appendChild(container)
+  mocks.callRuntimeRpc.mockReset()
   root = createRoot(container)
 })
 
@@ -64,6 +68,7 @@ function renderSection(
     defaultsSupported?: boolean
     sourceDefaultsSupported?: boolean
     worktreeVisibilityDefaults?: ReturnType<typeof getDefaultSettings>['worktreeVisibilityDefaults']
+    target?: RuntimeClientTarget
   } = {}
 ): void {
   const settings = getDefaultSettings('/home/user')
@@ -76,9 +81,12 @@ function renderSection(
         : (options.worktreeVisibilityDefaults ?? { external: 'hide' }),
     sourceDefaultsSupported: options.sourceDefaultsSupported ?? true
   }
+  const target = options.target ?? { kind: 'local' }
   act(() => {
     root.render(
-      <GeneralWorkspaceSettingsSection settings={settings} updateSettings={updateSettings} />
+      <SettingsHostScopeProvider value={{ scope: { target, available: true }, hostName: 'Lab' }}>
+        <GeneralWorkspaceSettingsSection settings={settings} updateSettings={updateSettings} />
+      </SettingsHostScopeProvider>
     )
   })
 }
@@ -170,5 +178,39 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
     })
     const sourceId = defaults.customSources[0].id
     expect(defaults.sourcePreferences.custom).toEqual({ [sourceId]: 'hide' })
+  })
+})
+
+describe('GeneralWorkspaceSettingsSection host-owned nesting', () => {
+  const target = { kind: 'environment', environmentId: 'lab-host' } as const
+  const selector = 'button[role="switch"][aria-label="Nest Workspaces"]'
+
+  it('reads and changes nesting on the selected host without writing local settings', async () => {
+    const localWrite = vi.fn()
+    const settings = projectHostOwnedSettings({ nestWorkspaces: false })
+    mocks.callRuntimeRpc.mockResolvedValueOnce({ settings }).mockResolvedValueOnce({
+      settings: { ...settings, nestWorkspaces: true }
+    })
+    await act(async () => renderSection(localWrite, { target }))
+    const toggle = container.querySelector<HTMLButtonElement>(selector)
+    expect(toggle?.getAttribute('aria-checked')).toBe('false')
+    await act(async () => toggle?.click())
+    expect(container.querySelector(selector)?.getAttribute('aria-checked')).toBe('true')
+    expect(
+      mocks.callRuntimeRpc.mock.calls.map(([host, method, params]) => [host, method, params])
+    ).toEqual([
+      [target, 'settings.get', undefined],
+      [target, 'settings.update', { nestWorkspaces: true }]
+    ])
+    expect(localWrite).not.toHaveBeenCalled()
+  })
+
+  it('offers no nesting write for an older host with an incomplete settings reply', async () => {
+    const localWrite = vi.fn()
+    mocks.callRuntimeRpc.mockResolvedValueOnce({ settings: { machineName: 'old-lab' } })
+    await act(async () => renderSection(localWrite, { target }))
+    expect(container.querySelector(selector)).toBeNull()
+    expect(mocks.callRuntimeRpc.mock.calls.map(([, method]) => method)).toEqual(['settings.get'])
+    expect(localWrite).not.toHaveBeenCalled()
   })
 })
