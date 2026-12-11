@@ -1,7 +1,12 @@
-import { readAndroidDeviceSystemMetadata } from './android-device-system-metadata'
+import type { AndroidDeviceSystemMetadata } from './android-device-system-metadata'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
-import { adbDevicesArgs, parseAdbDevices, type AndroidAdbDevice } from './adb-devices'
+import {
+  ADB_DEVICES_HEADER,
+  adbDevicesArgs,
+  parseAdbDevices,
+  type AndroidAdbDevice
+} from './adb-devices'
 import { listAvdsArgs, parseAvdList } from './avd-manager'
 import type { EmulatorDevice } from '../backends/emulator-backend'
 
@@ -22,10 +27,13 @@ export async function listRunningAdbDevices(
  * failed census never reads as every device gone. */
 export async function listConfirmedAdbDevices(
   runner: AndroidCommandRunner,
-  sdk: AndroidSdkPaths
+  sdk: AndroidSdkPaths,
+  timeoutMs?: number
 ): Promise<AndroidAdbDevice[] | null> {
-  const result = await runner(sdk.adb, adbDevicesArgs)
-  return result.code === 0 ? parseAdbDevices(result.stdout) : null
+  const result = await runner(sdk.adb, adbDevicesArgs, { timeoutMs })
+  return result.code === 0 && result.stdout.trimStart().startsWith(ADB_DEVICES_HEADER)
+    ? parseAdbDevices(result.stdout)
+    : null
 }
 
 export async function resolveRunningAvdNames(
@@ -66,7 +74,7 @@ export async function findRunningAvdSerial(
 export async function listAndroidDevices(
   runner: AndroidCommandRunner,
   sdk: AndroidSdkPaths,
-  options: { includeSystemMetadata?: boolean } = {}
+  metadata?: AndroidDeviceSystemMetadata
 ): Promise<EmulatorDevice[]> {
   const [running, avds] = await Promise.all([
     listRunningAdbDevices(runner, sdk),
@@ -74,15 +82,7 @@ export async function listAndroidDevices(
   ])
   const runningAvdBySerial = await resolveRunningAvdNames(runner, sdk, running)
   const devices = mergeAndroidDevices(running, avds, runningAvdBySerial)
-  if (options.includeSystemMetadata === false) {
-    return devices
-  }
-  return Promise.all(
-    devices.map(async (device) => ({
-      ...device,
-      ...(await readAndroidDeviceSystemMetadata(device, runner, sdk).catch(() => ({})))
-    }))
-  )
+  return metadata ? metadata.enrich(sdk, running, devices) : devices
 }
 
 export async function listAvdNames(

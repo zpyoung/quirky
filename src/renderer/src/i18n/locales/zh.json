@@ -1,4 +1,20 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "在右侧分栏中新建浏览器标签页"
+    }
+  },
+  "emulatorErrors": {
+    "deviceHub": "Xcode 的 Device Hub 正在运行，因此模拟器会忽略 Quirky 的触控和键盘输入。退出 Device Hub 以关闭模拟器，然后重新连接。",
+    "simulatorTools": "Xcode 的 Simulator 工具不可用。请安装完整版 Xcode，打开一次，然后使用 `{{command}}` 选择它。",
+    "deviceUnavailable": "所选模拟器不可用。请刷新设备列表并选择另一台设备。",
+    "disabled": "移动模拟器已在设置中关闭。",
+    "androidSdk": "找不到 Android SDK。请安装 Android Studio 并设置 ANDROID_HOME。",
+    "androidBootTimeout": "Android 模拟器“{{device}}”未能在规定时间内启动。",
+    "androidBootStopped": "Android 模拟器“{{device}}”在完成启动前已停止。",
+    "list": "无法获取模拟器设备列表。",
+    "shutdown": "无法关闭模拟器。请重试，或在模拟器管理器中停止它。"
+  },
   "agentCliUpdate": {
     "title": "智能体 CLI 更新",
     "updating": "正在更新智能体 CLI",

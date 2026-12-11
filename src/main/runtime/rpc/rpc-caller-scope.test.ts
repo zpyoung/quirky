@@ -40,6 +40,7 @@ describe('every RPC method declares a known permission', () => {
     const permissionOf = (name: string) => ALL_RPC_METHODS.find((m) => m.name === name)?.permission
     expect(permissionOf('computer.click')).toBe('desktop-control')
     expect(permissionOf('computer.typeText')).toBe('desktop-control')
+    expect(permissionOf('computer.typeTextElement')).toBe('desktop-control')
     expect(permissionOf('computer.permissionsStatus')).toBe('workspace')
     expect(permissionOf('accounts.selectClaude')).toBe('accounts-admin')
     expect(permissionOf('settings.update')).toBe('settings-write')

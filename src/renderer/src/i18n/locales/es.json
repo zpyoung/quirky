@@ -1,4 +1,20 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "Nueva pestaña del navegador en una división a la derecha"
+    }
+  },
+  "emulatorErrors": {
+    "deviceHub": "Device Hub de Xcode está en ejecución, por lo que el simulador ignora la entrada táctil y de teclado de Quirky. Cierra Device Hub para apagar el simulador y vuelve a conectarlo.",
+    "simulatorTools": "Las herramientas de Simulator de Xcode no están disponibles. Instala la versión completa de Xcode, ábrela una vez y selecciónala con `{{command}}`.",
+    "deviceUnavailable": "El emulador seleccionado no está disponible. Actualiza la lista de dispositivos y elige otro.",
+    "disabled": "El emulador móvil está desactivado en Ajustes.",
+    "androidSdk": "No se encontró el SDK de Android. Instala Android Studio y configura ANDROID_HOME.",
+    "androidBootTimeout": "El emulador de Android «{{device}}» no terminó de iniciarse a tiempo.",
+    "androidBootStopped": "El emulador de Android «{{device}}» se detuvo antes de terminar de iniciarse.",
+    "list": "No se pudo obtener la lista de dispositivos del emulador.",
+    "shutdown": "No se pudo apagar el emulador. Inténtalo de nuevo o detenlo desde el gestor de emuladores."
+  },
   "agentCliUpdate": {
     "title": "Actualizaciones de CLI de agentes",
     "updating": "Actualizando CLI de agentes",
