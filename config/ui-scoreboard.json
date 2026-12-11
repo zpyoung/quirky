@@ -45,6 +45,16 @@
       "runId": 48889364857,
       "specs": ["tests/e2e/native-chat-terminal-mention-evidence.spec.ts"],
       "artifacts": ["first-message-ping-evidence"]
+    },
+    {
+      "id": "native-chat-first-ping-title",
+      "sourceSha": "15300a72c299356dfd3dacb7fe2e39eb7a53bc10",
+      "runId": 48893086272,
+      "specs": [
+        "tests/e2e/native-chat-first-ping-title.spec.ts",
+        "tests/e2e/native-chat-terminal-mention-evidence.spec.ts"
+      ],
+      "artifacts": ["first-ping-title-evidence"]
     }
   ]
 }
