@@ -2,14 +2,19 @@ import { pollCodexTranscriptStatus } from '../../../shared/agent-hook-listener/p
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener'
 import {
   hasPendingAgentResultText,
-  parseHookBodyPayloadRecord,
   preparePendingGrokResultDiscovery
 } from '../../../shared/agent-hook-listener/grok-result-discovery'
 import { AGENT_DONE_QUIET_MS } from '../../../shared/agent-transitions'
-import { readNewCopilotReply } from '../../../shared/agent-hook-listener/transcript-reader'
-import { normalizeCopilotEventName } from '../../../shared/agent-hook-listener/providers/copilot-tool-fields'
+import {
+  readNewCopilotReply,
+  type CopilotStopTranscript
+} from '../../../shared/agent-hook-listener/transcript-reader'
 import type { AgentHookSource } from '../../../shared/agent-hook-relay'
-import { pickHostTurnEnd } from '../../../shared/agent-status-types'
+import {
+  AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH,
+  pickHostTurnEnd
+} from '../../../shared/agent-status-types'
+import { normalizeOptionalMultilineField } from '../../../shared/agent-status-field-normalization'
 import {
   museHookPollPane,
   museLogOffset,
@@ -35,6 +40,7 @@ type TranscriptPoll = {
 }
 
 export abstract class AgentHookServerStatusRetries extends AgentHookServerStatusUpdate {
+  private readonly cancelCopilotReplyByPane = new Map<string, () => void>()
   private readonly transcriptPollScheduler = new AgentTranscriptPollScheduler<TranscriptPoll>(
     CODEX_SUBAGENT_POLL_MS,
     (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
@@ -44,13 +50,23 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     this.transcriptPollScheduler.clearAll()
   }
 
-  protected clearAssistantMessageRetry(paneKey: string): void {
-    const timer = this.assistantMessageRetryTimers.get(paneKey)
-    if (!timer) {
-      return
+  protected clearAllAssistantMessageRetries(): void {
+    for (const cancel of this.cancelCopilotReplyByPane.values()) {
+      cancel()
     }
-    clearTimeout(timer)
-    this.assistantMessageRetryTimers.delete(paneKey)
+    for (const timer of this.assistantMessageRetryTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.assistantMessageRetryTimers.clear()
+  }
+
+  protected clearAssistantMessageRetry(paneKey: string): void {
+    this.cancelCopilotReplyByPane.get(paneKey)?.()
+    const timer = this.assistantMessageRetryTimers.get(paneKey)
+    if (timer) {
+      clearTimeout(timer)
+      this.assistantMessageRetryTimers.delete(paneKey)
+    }
   }
 
   protected clearTranscriptPoll(paneKey: string): void {
@@ -134,16 +150,6 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     ) {
       return
     }
-    if (source === 'copilot') {
-      if (normalizeCopilotEventName(original.hookEventName) === 'Stop') {
-        const payload = parseHookBodyPayloadRecord(body)
-        const path = payload?.transcript_path ?? payload?.transcriptPath
-        if (typeof path === 'string' && path.trim()) {
-          this.scheduleCopilotReplyRetry(original, path)
-        }
-      }
-      return
-    }
     this.clearAssistantMessageRetry(original.paneKey)
     if (!discoveryReady) {
       const discovery = preparePendingGrokResultDiscovery(source, body)
@@ -175,59 +181,102 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     }
   }
 
-  private scheduleCopilotReplyRetry(original: EnrichedAgentHookEventPayload, path: string): void {
-    const { paneKey } = original
-    const cutoff = Date.now() + AGENT_DONE_QUIET_MS
-    const scan: { mtimeMs?: number; size?: number } = {}
+  protected scheduleCopilotReplyRetry(
+    original: EnrichedAgentHookEventPayload,
+    scan: CopilotStopTranscript
+  ): void {
+    const { paneKey, hostTurn, launchToken, terminalHandle, worktreeId, turnEndedAt } = original
+    if (
+      original.source !== 'copilot' ||
+      original.hookEventName !== 'Stop' ||
+      original.connectionId !== null ||
+      original.isReplay ||
+      original.payload.lastAssistantMessage ||
+      original.turnEndDisposition !== 'identified' ||
+      !hostTurn ||
+      (!launchToken && !terminalHandle) ||
+      original.providerSession?.id !== scan.sessionId ||
+      this.cancelCopilotReplyByPane.has(paneKey)
+    ) {
+      return
+    }
+    const abort = new AbortController()
+    const cutoff = performance.now() + AGENT_DONE_QUIET_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const cancel = () => {
+      this.cancelCopilotReplyByPane.delete(paneKey)
+      clearTimeout(timer)
+      clearTimeout(expiry)
+      abort.abort()
+    }
+    const expiry = setTimeout(cancel, AGENT_DONE_QUIET_MS)
+    expiry.unref()
+    this.cancelCopilotReplyByPane.set(paneKey, cancel)
     const currentEnd = () => {
       const current = this.state.lastStatusByPaneKey.get(paneKey)
-      return this.server &&
+      // A same-turn restatement may replace the row, but never its host turn record.
+      return !abort.signal.aborted &&
+        performance.now() < cutoff &&
+        this.statusHooksEnabled &&
+        this.server &&
         current?.source === 'copilot' &&
+        current.connectionId === null &&
+        current.hostTurn === hostTurn &&
+        current.launchToken === launchToken &&
+        current.terminalHandle === terminalHandle &&
+        current.worktreeId === worktreeId &&
+        current.providerSession?.id === scan.sessionId &&
+        current.turnEndedAt === turnEndedAt &&
         current.payload.state === 'done' &&
-        !current.payload.lastAssistantMessage &&
-        current.payload.prompt === original.payload.prompt &&
-        current.launchToken === original.launchToken &&
-        current.providerSession?.id === original.providerSession?.id &&
-        current.turnEndedAt === original.turnEndedAt
+        !current.payload.interrupted &&
+        !current.payload.lastAssistantMessage
         ? current
         : undefined
     }
-    const arm = (): void => {
-      if (Date.now() + ASSISTANT_MESSAGE_RETRY_MS >= cutoff || !currentEnd()) {
+    const poll = async (): Promise<void> => {
+      if (!currentEnd()) {
+        cancel()
         return
       }
-      const timer = setTimeout(() => {
-        this.assistantMessageRetryTimers.delete(paneKey)
-        if (!currentEnd()) {
+      try {
+        const reply = await readNewCopilotReply(scan, abort.signal)
+        if (abort.signal.aborted) {
           return
         }
-        void readNewCopilotReply(path, scan)
-          .then((text) => {
-            const current = currentEnd()
-            if (!current || Date.now() >= cutoff || this.assistantMessageRetryTimers.has(paneKey)) {
-              return
-            }
-            if (text) {
-              this.applyNormalizedStatus({
-                ...current,
-                payload: {
-                  ...current.payload,
-                  lastAssistantMessage: text,
-                  lastAssistantMessageIsToolOutput: undefined
-                }
-              })
-            } else {
-              arm()
+        const current = currentEnd()
+        if (current && reply === undefined) {
+          arm()
+          return
+        }
+        cancel()
+        const text = normalizeOptionalMultilineField(
+          reply,
+          AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH
+        )
+        if (current && text) {
+          this.applyNormalizedStatus({
+            ...current,
+            ...pickHostTurnEnd(original),
+            payload: {
+              ...current.payload,
+              lastAssistantMessage: text,
+              lastAssistantMessageIsToolOutput: undefined
             }
           })
-          .catch((error: unknown) => {
-            console.error('[agent-hooks] Copilot reply retry failed:', error)
-          })
-      }, ASSISTANT_MESSAGE_RETRY_MS)
-      this.assistantMessageRetryTimers.set(paneKey, timer)
-      timer.unref()
+        }
+      } catch {
+        // Abort and read errors retire this attempt without publishing a reply or exposing its path.
+        if (!abort.signal.aborted) {
+          cancel()
+        }
+      }
     }
-    this.clearAssistantMessageRetry(paneKey)
+    const arm = () => {
+      if (performance.now() + ASSISTANT_MESSAGE_RETRY_MS < cutoff) {
+        timer = setTimeout(() => void poll(), ASSISTANT_MESSAGE_RETRY_MS)
+        timer.unref()
+      }
+    }
     arm()
   }
 

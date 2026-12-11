@@ -10,6 +10,40 @@ import {
 import type { NormalizedLocalHook } from './server-types'
 import { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/claude-profile-installed-router'
+import { captureCopilotStopTranscript } from '../../../shared/agent-hook-listener/transcript-reader'
+import {
+  hasNonEmptyString,
+  hasExplicitLastAssistantResult,
+  parseHookBodyPayloadRecord
+} from '../../../shared/agent-hook-listener/grok-result-discovery'
+import {
+  normalizeCopilotEventName,
+  resolveCopilotEventName
+} from '../../../shared/agent-hook-listener/providers/copilot-tool-fields'
+import { readFirstString } from '../../../shared/agent-hook-listener/interactive-tool'
+import { extractAgentProviderSession } from '../../../shared/agent-session-resume'
+import { isRecord } from '../../../shared/agent-status-child-work-value-guards'
+
+function captureCopilotStop(body: unknown) {
+  const payload = parseHookBodyPayloadRecord(body)
+  if (!payload || hasExplicitLastAssistantResult(payload) || hasNonEmptyString(payload.message)) {
+    return undefined
+  }
+  const envelopeEvent = isRecord(body)
+    ? readFirstString(body, ['hook_event_name', 'hookEventName', 'hook_type', 'hookType'])
+    : undefined
+  if (
+    normalizeCopilotEventName(resolveCopilotEventName(envelopeEvent, payload)) !== 'Stop' ||
+    readFirstString(payload, ['agent_id', 'agentId', 'parent_agent_id', 'parentAgentId'])
+  ) {
+    return undefined
+  }
+  const path = payload.transcript_path ?? payload.transcriptPath
+  const session = extractAgentProviderSession('copilot', payload)
+  return session && typeof path === 'string' && path
+    ? captureCopilotStopTranscript(path, session.id)
+    : undefined
+}
 
 export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
   protected setClaudeBackgroundEvidence(
@@ -35,6 +69,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     isReplay = false
   ): NormalizedLocalHook {
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
+      // Why: the file may append between the immediate read and dispatching its empty status.
+      const copilotStopTranscript =
+        source === 'copilot' && !isReplay ? captureCopilotStop(body) : undefined
       const event = normalizeHookPayload(this.state, source, body, this.env, {
         admitOpenCodeTui: (identity) => {
           const disposition = this.getAgentStatusDisposition(identity.paneKey, {
@@ -59,6 +96,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       }
       return {
         event,
+        copilotStopTranscript,
         onAccepted: () =>
           bindOpenCodeTuiSession(this.state, source, body, event?.providerSession?.id)
       }

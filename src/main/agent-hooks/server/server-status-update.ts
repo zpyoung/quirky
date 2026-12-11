@@ -11,6 +11,7 @@ import {
 } from '../../../shared/agent-status-identity'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import { pickHostTurnEnd } from '../../../shared/agent-status-types'
 import type { AgentStatusObservationOrigin } from '../../../shared/agent-status-observation'
 import { ClaudeOwedNotificationExpiryTimers } from '../../../shared/claude-owed-notification-expiry-timers'
 import { setClaudeMainAgentTurnState } from '../../../shared/agent-hook-listener/providers/claude-roster-state'
@@ -291,7 +292,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       runningNonAgentTask === undefined
         ? unpairedPayload
         : { ...unpairedPayload, claudeRunningNonAgentTask: runningNonAgentTask }
-    const enriched = deriveCliWriterTopology(
+    let enriched = deriveCliWriterTopology(
       {
         ...this.attachStatusTiming(pairedPayload, now, observedAt),
         observation: this.stampObservation(pairedPayload, origin, observedAt ?? now)
@@ -301,6 +302,35 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       newRun,
       incoming.agentPresence?.process
     )
+    // An empty same-turn restatement must not overwrite the reply queued for notification.
+    if (
+      previous?.source === 'copilot' &&
+      enriched.source === 'copilot' &&
+      (enriched.hookEventName === 'SessionEnd' || enriched.hookEventName === 'Stop') &&
+      previous.turnEndDisposition === 'identified' &&
+      enriched.turnEndedAt === previous.turnEndedAt &&
+      enriched.hostTurn === previous.hostTurn &&
+      enriched.launchToken === previous.launchToken &&
+      enriched.terminalHandle === previous.terminalHandle &&
+      enriched.connectionId === previous.connectionId &&
+      enriched.worktreeId === previous.worktreeId &&
+      enriched.providerSession?.id === previous.providerSession?.id &&
+      previous.payload.state === 'done' &&
+      previous.payload.lastAssistantMessage &&
+      !previous.payload.lastAssistantMessageIsToolOutput &&
+      enriched.payload.state === 'done' &&
+      !enriched.payload.interrupted &&
+      !enriched.payload.lastAssistantMessage
+    ) {
+      enriched = {
+        ...enriched,
+        ...pickHostTurnEnd(previous),
+        payload: {
+          ...enriched.payload,
+          lastAssistantMessage: previous.payload.lastAssistantMessage
+        }
+      }
+    }
     if (
       typeof enriched.payload.turnCompletedAt === 'number' &&
       Number.isFinite(enriched.payload.turnCompletedAt)

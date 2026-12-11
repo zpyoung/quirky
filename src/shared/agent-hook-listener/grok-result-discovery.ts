@@ -156,14 +156,6 @@ export function hasPendingAgentResultText(source: AgentHookSource, body: unknown
   if (hasExplicitLastAssistantResult(record)) {
     return false
   }
-  if (source === 'copilot') {
-    // Why: Copilot Stop uses generic `message` as final assistant text; Grok/Antigravity use that field for status instead.
-    if (hasNonEmptyString(record.message)) {
-      return false
-    }
-    const transcriptPath = record.transcript_path ?? record.transcriptPath
-    return typeof transcriptPath === 'string' && transcriptPath.trim().length > 0
-  }
   const eventName =
     envelope?.hook_event_name ??
     envelope?.hookEventName ??

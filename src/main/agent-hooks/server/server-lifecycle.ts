@@ -20,6 +20,8 @@ import { isHookRequestTruncatedError } from '../../../shared/agent-hook-transpor
 import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/listener-state'
 import { sessionInfoService } from '../../fork-session-info/session-info-service'
 import { AgentHookServerStatusHookLifecycle } from './server-status-hook-lifecycle'
+import type { AgentHookSource } from '../../../shared/agent-hook-relay'
+import type { NormalizedLocalHook } from './server-types'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/opencode-startup-prompt'
 import {
   CLAUDE_PERMISSION_HOOK_HEADER,
@@ -75,6 +77,29 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
 
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
     this.claudePermissionHooks.set(holds)
+  }
+
+  protected applyLiveHookStatus(
+    source: AgentHookSource,
+    body: unknown,
+    event: AgentHookEventPayload,
+    normalized: NormalizedLocalHook
+  ) {
+    this.recordCurrentAuthorityObservation(event)
+    this.workerTerminalToolCalls.observe(event)
+    const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
+    if (enriched) {
+      this.checkAgentPresenceAfterHook(event, enriched)
+      if (source === 'copilot') {
+        if (normalized.copilotStopTranscript) {
+          this.scheduleCopilotReplyRetry(enriched, normalized.copilotStopTranscript)
+        }
+      } else {
+        this.scheduleAssistantMessageRetry(source, body, enriched)
+      }
+      this.scheduleTranscriptPoll(source, body, enriched)
+    }
+    return enriched
   }
 
   override setStatusHooksEnabled(enabled: boolean): void {
@@ -254,19 +279,13 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
             req.headers[CLAUDE_PERMISSION_HOOK_HEADER] === CLAUDE_PERMISSION_HOOK_VERSION
           const mayHoldClaudePermission =
             source === 'claude' && !this.claudePermissionHooks.observe(event, decisionHook)
-          this.recordCurrentAuthorityObservation(event)
-          this.workerTerminalToolCalls.observe(event)
-          const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
-          if (enriched) {
-            this.checkAgentPresenceAfterHook(event, enriched)
-            this.scheduleAssistantMessageRetry(source, aliasedBody, enriched)
-            this.scheduleTranscriptPoll(source, aliasedBody, enriched)
-            if (
-              mayHoldClaudePermission &&
-              this.claudePermissionHooks.accept(req, res, event, enriched, body)
-            ) {
-              return
-            }
+          const enriched = this.applyLiveHookStatus(source, aliasedBody, event, normalized)
+          if (
+            enriched &&
+            mayHoldClaudePermission &&
+            this.claudePermissionHooks.accept(req, res, event, enriched, body)
+          ) {
+            return
           }
         }
         res.writeHead(204)
@@ -358,10 +377,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
     this.onStartupPromptClaim = null
     this.onPaneStatusCleared = null
     this.transportInterference.reset()
-    for (const timer of this.assistantMessageRetryTimers.values()) {
-      clearTimeout(timer)
-    }
-    this.assistantMessageRetryTimers.clear()
+    this.clearAllAssistantMessageRetries()
     this.hookSilenceRechecks.clear()
     this.programStatusFacetRepublishes.clear()
     this.clearAllTranscriptPolls()

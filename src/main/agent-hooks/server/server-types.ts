@@ -2,6 +2,7 @@ import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/claude-statusline-rate-limits'
 import type { PersistedAgentExitEvidence } from './agent-exit-evidence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { CopilotStopTranscript } from '../../../shared/agent-hook-listener/transcript-reader'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusState
@@ -151,6 +152,7 @@ export type AgentPromptSentDedupeEntry = {
 export type NormalizedLocalHook = {
   event: AgentHookEventPayload | null
   onAccepted?: () => void
+  copilotStopTranscript?: CopilotStopTranscript
 }
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null

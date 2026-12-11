@@ -26,6 +26,7 @@ on:
             last-good-shell-snapshot,
             droid-hook-ownership,
             pi-interrupted-event,
+            copilot-finish-quiet-window,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -244,6 +245,26 @@ jobs:
           src/main/pi/agent-status-reload-delivery.test.ts
           src/main/automations/runtime-terminal-run-observer-evidence.test.ts
 
+  copilot-finish-quiet-window:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'copilot-finish-quiet-window'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check Copilot Stop transcript recovery and completion dispatch
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/agent-hooks/server-copilot-finish-quiet-window.test.ts
+          src/shared/agent-hook-listener/providers/copilot-transcript-reply.test.ts
+          src/renderer/src/components/terminal-pane/agent-completion-coordinator-hook-done-quiet-window.test.ts
+      - name: Check existing Copilot Stop normalization
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/agent-hooks/server-copilot-normalization.test.ts
+          -t 'Stop reads the final assistant message|captures the Copilot provider session from SessionStart and Stop|does not take a Copilot helper'
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'
     runs-on: macos-15
