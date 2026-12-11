@@ -8,7 +8,6 @@ import {
   subagentStateLabel
 } from '../../../src/shared/native-chat-subagent-group-header'
 import { normalizeSubagentState } from '../../../src/shared/native-chat-subagent-summary'
-import { nativeChatSubagentPreview } from '../../../src/shared/native-chat-subagent-details'
 import { formatNativeChatDuration } from '../../../src/shared/native-chat-turn-status'
 import type {
   NativeChatSubagentEntry,
@@ -29,6 +28,10 @@ import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
+import {
+  mobileNativeChatSubagentDetailLines,
+  nativeChatTaskSubagentEntry
+} from './mobile-native-chat-task-select'
 
 // Desktop's StatusDot tones: the working and failed states speak; every settled one stays muted.
 function stateDotStyle(state: NativeChatSubagentState): ViewStyle {
@@ -74,9 +77,7 @@ function SubagentEntry({
   const details = useContext(MobileNativeChatSubagentDetailsContext)
   const state = normalizeSubagentState(agent.state)
   const needsYou = task?.state === 'needs-you'
-  const { model, role, tool, reply } = nativeChatSubagentPreview(agent, details?.get(agent.id))
-  const facts = [role, model].filter(Boolean).join(' · ')
-  const hint = tool ?? reply
+  const { facts, hint } = mobileNativeChatSubagentDetailLines(agent, details?.get(agent.id))
   const end = state === 'working' ? null : agent.settledAt
   return (
     <View testID="subagent-group-entry" style={styles.entry}>
@@ -278,40 +279,13 @@ export function MobileNativeChatTaskCard({
             task.kind === 'task' ? (
               <TaskEntry key={task.id} task={task} />
             ) : (
-              <SubagentEntry
-                key={task.id}
-                agent={{
-                  id: task.id,
-                  label: task.label,
-                  state: subagentStateOf(task),
-                  ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt }),
-                  ...(task.settledAt === undefined ? {} : { settledAt: task.settledAt })
-                }}
-                task={task}
-              />
+              <SubagentEntry key={task.id} agent={nativeChatTaskSubagentEntry(task)} task={task} />
             )
           )}
         </View>
       ) : null}
     </View>
   )
-}
-
-/** The subagent state its own row's dot and clock read, from the roster's state. */
-function subagentStateOf(task: NativeChatTaskRow): NativeChatSubagentState {
-  switch (task.state) {
-    case 'working':
-    case 'needs-you':
-      return 'working'
-    case 'done':
-    case 'merged':
-      return 'completed'
-    case 'idle':
-    case 'failed':
-    case 'stopped':
-    case 'unverifiable':
-      return task.state
-  }
 }
 
 const styles = themedStyleSheet(() => ({

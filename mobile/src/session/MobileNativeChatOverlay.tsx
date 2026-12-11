@@ -193,7 +193,8 @@ export function MobileNativeChatOverlay({
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true
     },
     backgroundTasks: controller.nativeChatBackgroundTasks,
-    taskStrip
+    taskStrip,
+    onOpenPrompt: controller.nativeChatCollapsedPrompt?.expand
   })
   const hasForkActions =
     fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession

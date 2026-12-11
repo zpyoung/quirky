@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useContext, useMemo, useState } from 'react'
 import {
   Dimensions,
   type LayoutChangeEvent,
@@ -20,6 +20,7 @@ import {
 import {
   NATIVE_CHAT_TASK_COPY,
   nativeChatTaskStripEnglish,
+  type NativeChatTaskRow,
   type NativeChatTaskStrip
 } from '../../../src/shared/native-chat-task-roster'
 import type { AgentChildRowModel } from '../../../src/shared/agent-child-row-model'
@@ -49,6 +50,12 @@ import {
   type MobileBackgroundTaskStopping as Stopping
 } from './use-mobile-background-task-stops'
 import { mobileAgentChildRowName, mobileAgentChildRowText } from './mobile-agent-child-row-text'
+import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
+import {
+  mobileNativeChatSubagentDetailLines,
+  mobileNativeChatTaskOpening,
+  nativeChatTaskSubagentEntry
+} from './mobile-native-chat-task-select'
 
 type TaskKind = AgentSessionBackgroundTask['kind']
 
@@ -68,6 +75,8 @@ function KindIcon({ kind, size }: { kind: TaskKind; size: number }): React.JSX.E
       return <CircleHelp {...props} />
   }
 }
+
+const ROW_ICON_SIZE = 14
 
 // React Native has no root font; its points stand in for desktop's 16 px rem.
 const NARROW_STRIP_WIDTH = NARROW_BACKGROUND_TASKS_STRIP_REM * 16
@@ -151,18 +160,74 @@ function TaskRow({
   )
 }
 
+/** A running subagent in the open strip: pressing it opens the prompt it waits on, else its detail
+ *  beneath it, as the task card shows it. */
+function RosterAgentRow({
+  task,
+  detailOpen,
+  onPress
+}: {
+  task: NativeChatTaskRow
+  detailOpen: boolean
+  onPress: (task: NativeChatTaskRow) => void
+}): React.JSX.Element {
+  useMobileColorScheme()
+  const details = useContext(MobileNativeChatSubagentDetailsContext)
+  const state = NATIVE_CHAT_TASK_COPY.state[task.state]
+  const opensPrompt = mobileNativeChatTaskOpening(task)?.kind === 'prompt'
+  const { facts, hint } = detailOpen
+    ? mobileNativeChatSubagentDetailLines(nativeChatTaskSubagentEntry(task), details?.get(task.id))
+    : { facts: '', hint: undefined }
+  return (
+    <>
+      <Pressable
+        testID="background-task-roster-row"
+        accessibilityRole="button"
+        accessibilityLabel={`${task.label}, ${state}`}
+        {...(opensPrompt ? {} : { accessibilityState: { expanded: detailOpen } })}
+        hitSlop={4}
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        onPress={() => onPress(task)}
+      >
+        {task.state === 'needs-you' ? (
+          <CircleAlert size={ROW_ICON_SIZE} color={colors.statusAmber} strokeWidth={2} />
+        ) : (
+          <KindIcon kind="agent" size={ROW_ICON_SIZE} />
+        )}
+        <Text style={styles.rowText} numberOfLines={1} ellipsizeMode="tail">
+          <Text style={styles.lead}>{task.label}</Text>
+          <Text style={styles.trail}>{` · ${state}`}</Text>
+        </Text>
+      </Pressable>
+      {detailOpen && (facts || hint) ? (
+        <View testID="background-task-roster-detail" style={styles.rosterDetail}>
+          {facts ? <Text style={styles.trail}>{facts}</Text> : null}
+          {hint ? (
+            <Text style={styles.trail} numberOfLines={3}>
+              {hint}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  )
+}
+
 /** The session's running child work — agents, shells, monitors, workflows — as one collapsible box
  *  above the composer. Desktop parity: `NativeChatBackgroundTasksStatus`, from the same host roster
  *  and the same shared grouping, header and Stop rules. Mounted per conversation, so its open and
  *  stopping state outlive the moment a sequential fan-out's roster empties between children. */
 function MobileNativeChatBackgroundTasksImpl({
   tasks,
-  roster
+  roster,
+  onOpenPrompt
 }: {
   tasks: MobileStructuredBackgroundTasks
   /** The chat's task roster across turns, which the strip counts: null once nothing runs.
    *  Absent, the host's background tasks alone decide. */
   roster?: NativeChatTaskStrip | null
+  /** Shows the open prompt above the composer that a selected task waits on. */
+  onOpenPrompt?: (promptId: string) => void
 }): React.JSX.Element | null {
   useMobileColorScheme()
   const { view, rowContext } = tasks
@@ -171,6 +236,7 @@ function MobileNativeChatBackgroundTasksImpl({
   const rosterWords = roster ? nativeChatTaskStripEnglish(roster) : null
   const rosterAgents = roster ? roster.runningTasks.filter((task) => task.kind === 'agent') : []
   const [expanded, setExpanded] = useState(false)
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(null)
   // Before the first layout, the window less the strip's own margins, so it opens in its final form.
   const [narrow, setNarrow] = useState(
     () => Dimensions.get('window').width - 2 * spacing.lg < NARROW_STRIP_WIDTH
@@ -193,6 +259,16 @@ function MobileNativeChatBackgroundTasksImpl({
 
   const onLayout = (event: LayoutChangeEvent): void => {
     setNarrow(event.nativeEvent.layout.width < NARROW_STRIP_WIDTH)
+  }
+  const selectTask = (task: NativeChatTaskRow): void => {
+    const opening = mobileNativeChatTaskOpening(task)
+    if (opening?.kind === 'prompt') {
+      // the prompt waits above the composer; folding the list keeps it in view
+      setExpanded(false)
+      onOpenPrompt?.(opening.promptId)
+    } else if (opening?.kind === 'detail') {
+      setDetailTaskId((current) => (current === opening.taskId ? null : opening.taskId))
+    }
   }
 
   return (
@@ -262,19 +338,12 @@ function MobileNativeChatBackgroundTasksImpl({
               <View style={styles.group}>
                 <Text style={styles.groupLabel}>{backgroundTaskGroupLabel('agent', say)}</Text>
                 {rosterAgents.map((task) => (
-                  <View key={task.id} testID="background-task-roster-row" style={styles.row}>
-                    {task.state === 'needs-you' ? (
-                      <CircleAlert size={14} color={colors.statusAmber} strokeWidth={2} />
-                    ) : (
-                      <KindIcon kind="agent" size={14} />
-                    )}
-                    <Text style={styles.rowText} numberOfLines={1} ellipsizeMode="tail">
-                      <Text style={styles.lead}>{task.label}</Text>
-                      <Text
-                        style={styles.trail}
-                      >{` · ${NATIVE_CHAT_TASK_COPY.state[task.state]}`}</Text>
-                    </Text>
-                  </View>
+                  <RosterAgentRow
+                    key={task.id}
+                    task={task}
+                    detailOpen={detailTaskId === task.id}
+                    onPress={selectTask}
+                  />
                 ))}
               </View>
             ) : null}
@@ -418,6 +487,11 @@ const styles = themedStyleSheet(() => ({
   },
   owned: {
     marginLeft: spacing.lg
+  },
+  rosterDetail: {
+    marginLeft: ROW_ICON_SIZE + spacing.sm,
+    paddingBottom: spacing.xs,
+    gap: spacing.xs / 2
   },
   rowText: {
     flex: 1,

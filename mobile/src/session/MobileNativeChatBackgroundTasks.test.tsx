@@ -5,7 +5,10 @@ import { agentChildRowContextForSessionStream } from '../../../src/shared/agent-
 import type { AgentChildWorkView } from '../../../src/shared/agent-status-child-work-view'
 import type { AgentSessionBackgroundTaskState } from '../../../src/shared/agent-session-wire'
 import { structuredSessionBackgroundTasksView } from '../../../src/shared/structured-session-background-tasks-view'
+import type { NativeChatTaskRow } from '../../../src/shared/native-chat-task-roster'
+import type { NativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
 import { MobileNativeChatBackgroundTasks } from './MobileNativeChatBackgroundTasks'
+import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 
 const NOW = 10_000_000
 const windowWidth = vi.hoisted(() => ({ value: 430 }))
@@ -22,6 +25,7 @@ vi.mock('lucide-react-native', () => ({
   Activity: 'Activity',
   Bot: 'Bot',
   ChevronDown: 'ChevronDown',
+  CircleAlert: 'CircleAlert',
   CircleHelp: 'CircleHelp',
   SquareTerminal: 'SquareTerminal',
   Workflow: 'Workflow'
@@ -514,5 +518,110 @@ describe('MobileNativeChatBackgroundTasks', () => {
     const dots = mounted.root.findAll((node) => String(node.type) === 'AgentStateDot')
     expect(dots.map((dot) => dot.props.state)).toEqual(['unverifiable', 'unverifiable'])
     expect(textOf(mounted.root)).toContain('review a · No update in 0m')
+  })
+})
+
+describe('selecting a task in the strip (SC-12)', () => {
+  let renderer: ReactTestRenderer | null = null
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  const waiting: NativeChatTaskRow = {
+    id: 'agent-3',
+    kind: 'agent',
+    label: 'T3',
+    state: 'needs-you',
+    promptId: 'approval-3'
+  }
+  const working: NativeChatTaskRow = { id: 'agent-1', kind: 'agent', label: 'T1', state: 'working' }
+  const details = new Map<string, NativeChatSubagentDetails>([
+    [
+      'agent-1',
+      {
+        messages: [
+          {
+            id: 'child-1',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'Ran the shared-skills tests.' }],
+            timestamp: null,
+            source: 'transcript',
+            agentId: 'agent-1'
+          }
+        ]
+      }
+    ]
+  ])
+
+  function mount(onOpenPrompt: (promptId: string) => void): ReactTestRenderer {
+    const mounted = create(createElement('View'))
+    renderer = mounted
+    act(() => {
+      mounted.update(
+        createElement(
+          MobileNativeChatSubagentDetailsContext.Provider,
+          { value: details },
+          createElement(MobileNativeChatBackgroundTasks, {
+            tasks: {
+              view: structuredSessionBackgroundTasksView(null, null),
+              rowContext: agentChildRowContextForSessionStream(true, 0),
+              sessionKey: 'session-a',
+              stop: vi.fn(async () => REJECTED)
+            },
+            roster: { running: 2, needsYou: 1, runningTasks: [working, waiting] },
+            onOpenPrompt
+          })
+        )
+      )
+    })
+    return mounted
+  }
+
+  function header(mounted: ReactTestRenderer): ReactTestInstance {
+    return mounted.root.find(
+      (node) =>
+        String(node.type) === 'Pressable' &&
+        node.props.accessibilityLabel === '2 tasks running, 1 needs you'
+    )
+  }
+
+  function textOf(node: ReactTestInstance): string {
+    return node.children
+      .map((child) => (typeof child === 'string' ? child : textOf(child)))
+      .join('')
+  }
+
+  function row(mounted: ReactTestRenderer, label: string): ReactTestInstance {
+    return mounted.root.find(
+      (node) =>
+        node.props.testID === 'background-task-roster-row' &&
+        String(node.props.accessibilityLabel).startsWith(`${label},`)
+    )
+  }
+
+  it('opens the prompt a waiting subagent asked and folds the list so the prompt shows', () => {
+    const onOpenPrompt = vi.fn()
+    const mounted = mount(onOpenPrompt)
+    act(() => header(mounted).props.onPress())
+    act(() => row(mounted, 'T3').props.onPress())
+    expect(onOpenPrompt).toHaveBeenCalledWith('approval-3')
+    expect(header(mounted).props.accessibilityState).toEqual({ expanded: false })
+  })
+
+  it("opens a working subagent's detail beneath its row, and closes it on a second press", () => {
+    const onOpenPrompt = vi.fn()
+    const mounted = mount(onOpenPrompt)
+    act(() => header(mounted).props.onPress())
+    const detail = () =>
+      mounted.root.findAll((node) => node.props.testID === 'background-task-roster-detail')
+    expect(detail()).toHaveLength(0)
+    act(() => row(mounted, 'T1').props.onPress())
+    expect(row(mounted, 'T1').props.accessibilityState).toEqual({ expanded: true })
+    expect(detail().map(textOf)).toEqual([expect.stringContaining('Ran the shared-skills tests.')])
+    act(() => row(mounted, 'T1').props.onPress())
+    expect(detail()).toHaveLength(0)
+    expect(onOpenPrompt).not.toHaveBeenCalled()
   })
 })
