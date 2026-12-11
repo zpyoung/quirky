@@ -31,7 +31,7 @@ function seedRecent(profile: string, title: string, label: string, controls = fa
     text,
     kind: 'judgment',
     action: null,
-    scope: { kind: 'global' },
+    scope: { kind: 'global', id: null },
     coversKinds: ['ask'],
     state: 'active',
     createdBy: 'user',

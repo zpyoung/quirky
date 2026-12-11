@@ -13,6 +13,7 @@ import type {
   AvatarThreadResult
 } from '../../../../shared/rpc-contract/avatar-params'
 import type { z } from 'zod'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import {
@@ -73,7 +74,10 @@ async function readOrNull<T>(method: string, params: object): Promise<T | null> 
 
 /** Reads the Rules view's catalog through this renderer's existing local transport. */
 export function readLocalAvatarRules(): Promise<AvatarRulesResult | null> {
-  return readOrNull<AvatarRulesResult>('avatar.rules', {})
+  // The web client's "local" RPC is an alias for its paired environment.
+  return isWebClientLocation()
+    ? Promise.resolve(null)
+    : readOrNull<AvatarRulesResult>('avatar.rules', {})
 }
 
 async function poll(): Promise<void> {
