@@ -101,6 +101,7 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'gitlab.updateMR.readyForReview.v1',
   'jira.agent-access.v1',
   'jira.attachment-images.v1',
+  'jira.create-textarea-markdown.v1',
   'jira.current-sprint.v1',
   'jira.issue-list-statuses.v1',
   'jira.issue-summary-generation.v1',
