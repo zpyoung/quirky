@@ -34,6 +34,8 @@ export function useMobileSessionTerminalSubscription(
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
     activeHandleRef,
+    pendingMobileReopenRef,
+    markTerminalReopen,
     subscribeSeqRef,
     layoutSeqRef,
     terminalFrameRef,
@@ -113,6 +115,11 @@ export function useMobileSessionTerminalSubscription(
         covered,
         viewportRef.current
       )
+      const pendingReopen = pendingMobileReopenRef.current
+      const mobileReopenId =
+        sentViewport && handle === activeHandleRef.current && pendingReopen?.handle === handle
+          ? pendingReopen.id
+          : undefined
 
       const lifetime = createMobileTerminalStreamLifetime({
         isSubscriptionCurrent: () => subscribeSeqRef.current.get(handle) === seq,
@@ -141,6 +148,7 @@ export function useMobileSessionTerminalSubscription(
           terminal: handle,
           client: { id: clientId, type: 'mobile' as const },
           viewport: sentViewport,
+          ...(mobileReopenId ? { mobileReopenId } : {}),
           capabilities: nativeChatTerminalStream.mobileNativeChatTerminalCapabilities(covered),
           // Undefined on a phone, where no per-message cap exists; omitted rather than sent as
           // undefined so an older host sees the params it has always seen.
@@ -157,6 +165,9 @@ export function useMobileSessionTerminalSubscription(
             return
           }
           if (data.type === 'subscribed') {
+            if (mobileReopenId && pendingMobileReopenRef.current?.id === mobileReopenId) {
+              pendingMobileReopenRef.current = null
+            }
             markNativeChatInputLeaseReady(handle)
             return
           }
@@ -228,7 +239,11 @@ export function useMobileSessionTerminalSubscription(
               seq,
               hostCols,
               hostRows,
-              displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
+              displayMode:
+                (!sentViewport && pendingMobileReopenRef.current?.handle === handle) ||
+                typeof data.displayMode !== 'string'
+                  ? null
+                  : data.displayMode,
               sentViewport: sentViewport ?? null,
               budget: viewportResubscribeBudgetRef.current,
               diagnostics,
@@ -316,13 +331,35 @@ export function useMobileSessionTerminalSubscription(
       clientId,
       getTerminalRef,
       markNativeChatInputLeaseReady,
+      pendingMobileReopenRef,
       scheduleDelayedAction,
       showToast,
       signalTerminalInventoryRecovery
     ]
   )
+  const reopenActiveTerminal = useCallback(
+    (handle: string, id: string) => {
+      if (handle !== activeHandleRef.current) {
+        return
+      }
+      markTerminalReopen(handle, id)
+      if (terminalUnsubsRef.current.has(handle) || subscribingHandlesRef.current.has(handle)) {
+        unsubscribeTerminal(handle)
+      }
+      subscribeToTerminal(handle)
+    },
+    [
+      activeHandleRef,
+      markTerminalReopen,
+      subscribeToTerminal,
+      subscribingHandlesRef,
+      terminalUnsubsRef,
+      unsubscribeTerminal
+    ]
+  )
   return {
-    subscribeToTerminal
+    subscribeToTerminal,
+    reopenActiveTerminal
   }
 }
 

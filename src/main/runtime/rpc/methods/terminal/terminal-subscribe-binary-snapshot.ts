@@ -37,7 +37,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
   } = args
   const { signal } = registration
   if (isMobile && clientId) {
-    await registration.addMobilePresence(ptyId, clientId, params.viewport)
+    await registration.addMobilePresence(ptyId, clientId, params.viewport, params.mobileReopenId)
   } else if (clientId && params.viewport) {
     // Why: terminal.subscribe records geometry without taking ownership; only an explicit activity/claim frame may suppress the host.
     state.registeredRemoteDesktopDriver = true

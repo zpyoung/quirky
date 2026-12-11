@@ -161,16 +161,16 @@ export abstract class QuirkyRuntimeWithApplyLayout extends QuirkyRuntimeWithPick
 
   // ─── Server-Authoritative Mobile Display Mode ─────────────────────
 
-  setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
+  setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop' | 'restored'): void {
     if (mode === 'auto') {
       this.mobileDisplayModes.delete(ptyId)
-    } else {
+    } else if (mode !== 'restored' || this.mobileDisplayModes.get(ptyId) !== 'desktop') {
       this.mobileDisplayModes.set(ptyId, mode)
     }
   }
 
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
-    return this.mobileDisplayModes.get(ptyId) ?? 'auto'
+    return this.mobileDisplayModes.has(ptyId) ? 'desktop' : 'auto'
   }
 
   isMobileSubscriberActive(ptyId: string): boolean {

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
 import { floatingWorkspaceSessionPath } from '../session/floating-workspace'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import { savePinnedIds } from '../storage/preferences'
@@ -426,8 +427,10 @@ export function useHostWorktreeActions(args: {
       // `?? ''` and not a cast: the hook takes `hostId` optional and every other member guards it,
       // so an absent one builds `/h//session/...` — a pathname the shell's segment rule refuses —
       // rather than the string "undefined", which it would accept as a host named undefined.
-      const pane = paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''
-      const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${pane}`
+      const intent = paneKey
+        ? `&paneKey=${encodeURIComponent(paneKey)}`
+        : `&mobileReopenId=${randomV4Uuid()}`
+      const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${intent}`
       navigateFromHostList(workspaceRouteHref(target, owner.executionHost), Boolean(paneKey))
     },
     [
@@ -443,7 +446,7 @@ export function useHostWorktreeActions(args: {
   const openFloatingWorkspace = useCallback(() => {
     // Why: no worktree.activate here — the floating sentinel has no worktree
     // record; session.tabs.list hydrates its host-owned tabs on open.
-    navigateFromHostList(floatingWorkspaceSessionPath(hostId))
+    navigateFromHostList(`${floatingWorkspaceSessionPath(hostId)}&mobileReopenId=${randomV4Uuid()}`)
   }, [hostId, navigateFromHostList])
 
   return {

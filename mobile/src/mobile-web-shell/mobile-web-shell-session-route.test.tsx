@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { BridgeClearableRouteParam } from './bridge/bridge-route-update'
 
 type RouteDependencies = {
   routes: { pathname: string; params?: Record<string, string> }[]
@@ -9,7 +10,7 @@ type RouteDependencies = {
    *  a prop update — and a remount is what drops the old session's bridge and its grants. */
   lifecycle: string[]
   /** Every `onRouteParamClear` the screen was handed, so a case can erase the way the page does. */
-  clears: ((param: 'paneKey', value: string) => void)[]
+  clears: ((param: BridgeClearableRouteParam, value: string) => void)[]
   params: Record<string, string | string[] | undefined>
 }
 
@@ -59,7 +60,7 @@ vi.mock('./MobileWebShellScreen', async () => {
     MobileWebShellScreen: (props: {
       hostId: string
       route: { pathname: string; params?: Record<string, string> }
-      onRouteParamClear?: (param: 'paneKey', value: string) => void
+      onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
     }) => {
       dependencies.routes.push(props.route)
       if (props.onRouteParamClear) {
@@ -228,6 +229,21 @@ describe('the session route that hands off to the shell', () => {
     dependencies.params = { ...dependencies.params, paneKey: 'pane-2' }
     await update(renderer)
     expect(paneKeysSeen().at(-1)).toBe('pane-2')
+    expect(dependencies.lifecycle).toEqual(['mount:/h/host-1/session/wt-1'])
+  })
+
+  it('clears only the current reopen request, without remounting the visible page', async () => {
+    const first = '10000000-0000-4000-8000-000000000001'
+    const second = '10000000-0000-4000-8000-000000000002'
+    dependencies.params = { ...dependencies.params, mobileReopenId: first }
+    const renderer = await renderSession()
+    dependencies.params = { ...dependencies.params, mobileReopenId: second }
+    await update(renderer)
+    await act(async () => dependencies.clears.at(-1)?.('mobileReopenId', first))
+    expect(dependencies.params.mobileReopenId).toBe(second)
+    await act(async () => dependencies.clears.at(-1)?.('mobileReopenId', second))
+    await update(renderer)
+    expect(dependencies.routes.at(-1)?.params?.mobileReopenId).toBeUndefined()
     expect(dependencies.lifecycle).toEqual(['mount:/h/host-1/session/wt-1'])
   })
 })

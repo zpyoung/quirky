@@ -37,8 +37,8 @@ export abstract class QuirkyRuntimeWithMobileTookFloor extends QuirkyRuntimeWith
     // If the display mode is currently 'desktop' (set by an earlier
     // take-back), flip it back to 'auto' (= map absence) and re-apply so
     // phone-fit takes hold again. See docs/mobile-presence-lock.md.
-    if (prev.kind === 'desktop' || currentMode === 'desktop') {
-      if (currentMode === 'desktop') {
+    if (prev.kind === 'desktop' || currentMode !== undefined) {
+      if (currentMode !== undefined) {
         this.mobileDisplayModes.delete(ptyId)
       }
       await this.applyMobileDisplayMode(ptyId)

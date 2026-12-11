@@ -108,6 +108,7 @@ function harness(phone: Terminal) {
     viewportResubscribeBudgetRef: { current: new TerminalViewportResubscribeBudget() },
     webReadyHandlesRef: { current: new Set<string>([HANDLE]) },
     activeHandleRef: { current: HANDLE },
+    pendingMobileReopenRef: { current: null },
     subscribeSeqRef: { current: new Map<string, number>() },
     layoutSeqRef: { current: new Map() },
     terminalFrameRef: { current: { width: 400, height: 700 } },

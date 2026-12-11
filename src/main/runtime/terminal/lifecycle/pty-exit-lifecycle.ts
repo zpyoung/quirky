@@ -153,6 +153,7 @@ export abstract class QuirkyRuntimeWithOnPtyExit extends QuirkyRuntimeWithOnClie
       this.terminalViewSubscribers.clearSubscribers(ptyId)
       this.mainDaemonAttachments.forget(ptyId)
       this.mobileDisplayModes.delete(ptyId)
+      this.acceptedMobileReopens.delete(ptyId)
       this.resizeListeners.delete(ptyId)
       this.lastRendererSizes.delete(ptyId)
       this.recentPtyOutputById.delete(ptyId)

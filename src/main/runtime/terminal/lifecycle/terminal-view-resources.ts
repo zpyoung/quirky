@@ -144,7 +144,8 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
   // value ('phone' = sticky phone-fit after unsubscribe) was removed since
   // the toggle UI never produced it and nothing in product depended on it.
   // In-memory only — modes reset on restart.
-  protected mobileDisplayModes = new Map<string, 'desktop'>()
+  protected mobileDisplayModes = new Map<string, 'desktop' | 'restored'>()
+  protected acceptedMobileReopens = new Map<string, Set<string>>()
 
   // Why: tracks active mobile subscribers per PTY so the runtime can restore
   // desktop dimensions on unsubscribe and prevent orphaned overrides during

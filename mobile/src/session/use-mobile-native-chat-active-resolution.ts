@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import { encodeNativeChatTranscriptIdentity } from '../../../src/shared/native-chat-transcript-retention'
 import { resolveMobileNativeChat, type MobileNativeChatTab } from './mobile-native-chat-eligibility'
 import {
@@ -12,6 +12,7 @@ export function useMobileNativeChatActiveResolution(args: {
   activeSessionTab: MobileNativeChatTab | null
   activeSessionTabId: string | null
   activeHandleRef: MutableRefObject<string | null>
+  onOpenTerminal?: (handle: string) => void
   nativeChatTranscriptIsLocalReadable: boolean
 }): {
   isTabChatView: (tabId: string) => boolean
@@ -35,10 +36,15 @@ export function useMobileNativeChatActiveResolution(args: {
     activeSessionTab,
     activeSessionTabId,
     hostId,
+    onOpenTerminal,
     nativeChatTranscriptIsLocalReadable,
     worktreeId
   } = args
-  const { isTabChatView, setTabView, toggleTabChatView } = useMobileSessionViewMode({
+  const {
+    isTabChatView,
+    setTabView,
+    toggleTabChatView: toggleView
+  } = useMobileSessionViewMode({
     hostId,
     worktreeId
   })
@@ -53,6 +59,28 @@ export function useMobileNativeChatActiveResolution(args: {
   const showNativeChatRef = useRef(showNativeChat)
   const activeChatAgent = activeChatResolution?.agent ?? null
   const activeChatAgentRef = useRef<string | null>(activeChatAgent)
+  const toggleTabChatView = useCallback(
+    (tabId: string) => {
+      const handle = activeHandleRef.current
+      if (
+        tabId === activeSessionTabId &&
+        showNativeChat &&
+        handle &&
+        activeSessionTab?.type === 'terminal'
+      ) {
+        onOpenTerminal?.(handle)
+      }
+      toggleView(tabId)
+    },
+    [
+      activeHandleRef,
+      activeSessionTab?.type,
+      activeSessionTabId,
+      onOpenTerminal,
+      showNativeChat,
+      toggleView
+    ]
+  )
 
   useLayoutEffect(() => {
     showNativeChatRef.current = showNativeChat

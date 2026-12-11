@@ -56,7 +56,12 @@ describe('terminal lease-only subscription', () => {
         true
       )
     )
-    expect(runtime.handleMobileSubscribe).toHaveBeenCalledWith('pty-1', 'phone-1', undefined)
+    expect(runtime.handleMobileSubscribe).toHaveBeenCalledWith(
+      'pty-1',
+      'phone-1',
+      undefined,
+      undefined
+    )
     expect(runtime.subscribeToTerminalData).not.toHaveBeenCalled()
     expect(runtime.registerRemoteTerminalViewSubscriber).not.toHaveBeenCalled()
     expect(runtime.readTerminal).not.toHaveBeenCalled()

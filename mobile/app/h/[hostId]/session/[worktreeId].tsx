@@ -6,6 +6,7 @@ import {
 import { useCallback } from 'react'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { firstParam } from '../../../../src/navigation/route-param-reader'
+import type { BridgeClearableRouteParam } from '../../../../src/mobile-web-shell/bridge/bridge-route-update'
 import {
   shellScreenRoute,
   shellScreenRouteKey
@@ -36,26 +37,23 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
     created?: string | string[]
     warning?: string | string[]
     paneKey?: string | string[]
+    mobileReopenId?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const worktreeId = firstParam(params.worktreeId)
   const executionHost = useWorkspaceExecutionHost()
   const router = useRouter()
   const paneKey = firstParam(params.paneKey) ?? ''
-  // The reader erasing its own request (ruling 34): the page applied a pane and names it back, and
-  // this is where the param it came on lives. Compared rather than obeyed — a tap that moved on
-  // while the page was applying the one before it leaves a newer key here, and that one is not
-  // spent yet. Written empty rather than removed, which is what the notification hook wrote and
-  // what the route builder below drops: a cleared key and a key that was never there are the same
-  // route.
-  const erasePaneKey = useCallback(
-    (param: 'paneKey', value: string) => {
-      if (param !== 'paneKey' || paneKey === '' || value !== paneKey) {
-        return
+  const mobileReopenId = firstParam(params.mobileReopenId) ?? ''
+  // The page spends a navigation request only if the shell still holds that exact value.
+  const eraseRouteParam = useCallback(
+    (param: BridgeClearableRouteParam, value: string) => {
+      const pending = param === 'paneKey' ? paneKey : mobileReopenId
+      if (pending !== '' && value === pending) {
+        router.setParams({ [param]: '' })
       }
-      router.setParams({ paneKey: '' })
     },
-    [paneKey, router]
+    [mobileReopenId, paneKey, router]
   )
 
   // Each omitted when empty, because the screen reads the difference: `created` is a one-shot flag
@@ -64,7 +62,7 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
   // writes back to say the tap is spent.
   const routeParams: Record<string, string> = {
     ...Object.fromEntries(
-      (['name', 'created', 'warning', 'paneKey'] as const)
+      (['name', 'created', 'warning', 'paneKey', 'mobileReopenId'] as const)
         .map((key) => [key, firstParam(params[key])] as const)
         .filter(([, value]) => value !== '')
     ),
@@ -88,13 +86,13 @@ export default withWorkspaceRoute(function MobileSessionScreen() {
   // delivered to the mounted page instead. Derived from the same builder every other route file uses;
   // `shellScreenRouteKey` is untouched, because for the other four a param change *is* an identity
   // change.
-  const { paneKey: _paneKey, ...identity } = routeParams
+  const { paneKey: _paneKey, mobileReopenId: _reopenId, ...identity } = routeParams
   return (
     <MobileWebShellScreen
       key={shellScreenRouteKey({ pathname: route.pathname, params: identity })}
       hostId={hostId}
       route={route}
-      onRouteParamClear={erasePaneKey}
+      onRouteParamClear={eraseRouteParam}
     />
   )
 })

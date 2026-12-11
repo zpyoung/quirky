@@ -201,6 +201,15 @@ export class RpcClientStreamRegistry {
       }
     }
     if (isTerminalSubscribedResult(result) && stream.listener) {
+      if (
+        stream.method === 'terminal.subscribe' &&
+        stream.params &&
+        typeof stream.params === 'object' &&
+        'mobileReopenId' in stream.params
+      ) {
+        const { mobileReopenId: _spent, ...passive } = stream.params
+        stream.params = passive
+      }
       this.terminalRouter.register(response.id, result.streamId, stream.listener)
     }
     if (!stream.cancelled) {

@@ -6,7 +6,7 @@ import {
 
 export abstract class QuirkyRuntimeWithReclaimTerminalForDesktop extends QuirkyRuntimeWithMobileTookFloor {
   abstract isMobileSubscriberActive(ptyId: string): boolean
-  abstract setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void
+  abstract setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop' | 'restored'): void
 
   // Why: invoked from `runtime:restoreTerminalFit` IPC (the desktop "Take
   // back" / "Restore" button). Forces the PTY back to desktop dims and flips
@@ -33,13 +33,16 @@ export abstract class QuirkyRuntimeWithReclaimTerminalForDesktop extends QuirkyR
   // Why the display mode stays 'desktop' afterwards (#28487): the phone
   // re-subscribes on its own after a reconnect, an iOS resume or a refit, and a
   // fresh subscribe in 'auto' mode takes the floor and phone-fits the PTY. Only
-  // a deliberate phone gesture (typing, the phone-mode toggle) may undo a
-  // take-back; mobileTookFloor and terminal.setDisplayMode both clear this mode.
+  // a deliberate phone gesture may undo a take-back. A display mode pinned
+  // to desktop by the user is not a take-back and is never cleared by opening.
   async reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
     this.cancelPendingDriverMutations(ptyId)
     if (this.isMobileSubscriberActive(ptyId)) {
-      this.setMobileDisplayMode(ptyId, 'desktop')
+      this.setMobileDisplayMode(ptyId, 'restored')
       await this.applyMobileDisplayMode(ptyId)
+      if (!this.mobileDisplayModes.has(ptyId)) {
+        return true
+      }
       this.releaseDesktopTakeBack(ptyId)
       if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
         await this.applyRemoteDesktopLayout(ptyId)
@@ -59,8 +62,11 @@ export abstract class QuirkyRuntimeWithReclaimTerminalForDesktop extends QuirkyR
         this.pendingSoftLeavers.delete(ptyId)
       }
       this.setDriver(ptyId, { kind: 'idle' })
-      this.setMobileDisplayMode(ptyId, 'desktop')
+      this.setMobileDisplayMode(ptyId, 'restored')
       const converged = await this.applyRemoteDesktopLayout(ptyId)
+      if (!this.mobileDisplayModes.has(ptyId)) {
+        return true
+      }
       if (!converged) {
         // Explicit take-back always clears the lock; resize convergence is
         // best-effort and the desktop renderer will retry on its next frame.
@@ -80,9 +86,11 @@ export abstract class QuirkyRuntimeWithReclaimTerminalForDesktop extends QuirkyR
       const cols = renderer?.cols ?? heldOverride.previousCols ?? fallback.cols
       const rows = renderer?.rows ?? heldOverride.previousRows ?? fallback.rows
       // Why: set before the await so a resubscribe landing mid-resize reads 'desktop' and stays passive.
-      this.setMobileDisplayMode(ptyId, 'desktop')
+      this.setMobileDisplayMode(ptyId, 'restored')
       await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
-      this.releaseDesktopTakeBack(ptyId)
+      if (this.mobileDisplayModes.has(ptyId)) {
+        this.releaseDesktopTakeBack(ptyId)
+      }
       return true
     }
     // Why: a stale lock — driver still reads mobile with no active subscriber
@@ -91,7 +99,7 @@ export abstract class QuirkyRuntimeWithReclaimTerminalForDesktop extends QuirkyR
     // banner can't linger; there is nothing to resize.
     if (this.getDriver(ptyId).kind === 'mobile') {
       this.releaseDesktopTakeBack(ptyId)
-      this.setMobileDisplayMode(ptyId, 'desktop')
+      this.setMobileDisplayMode(ptyId, 'restored')
       return true
     }
     return false

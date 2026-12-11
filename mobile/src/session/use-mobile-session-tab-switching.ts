@@ -26,6 +26,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     switchSessionTabRef,
     unsubscribeTerminal,
     subscribeToTerminal,
+    markTerminalReopen,
+    pendingMobileReopenRef,
     readMarkdownTab,
     readFileTab,
     showToast
@@ -56,6 +58,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       if (prev && prev !== handle) {
         unsubscribeTerminal(prev)
       }
+      markTerminalReopen(handle)
       // Force a fresh subscribe even if eagerly subscribed without viewport
       if (terminalUnsubsRef.current.has(handle)) {
         unsubscribeTerminal(handle)
@@ -75,7 +78,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         }
       }
     },
-    [client, reportActivation, sessionTabs, subscribeToTerminal, unsubscribeTerminal, worktreeId]
+    [
+      client,
+      markTerminalReopen,
+      reportActivation,
+      sessionTabs,
+      subscribeToTerminal,
+      unsubscribeTerminal,
+      worktreeId
+    ]
   )
 
   const switchSessionTab = useCallback(
@@ -89,6 +100,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
           return
         }
         terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)
+        pendingMobileReopenRef.current = null
         triggerSelection()
         pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
         activeSessionTabTypeRef.current = 'terminal'
@@ -114,6 +126,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       }
 
       triggerSelection()
+      pendingMobileReopenRef.current = null
       terminalDiagnosticsRef.current.tabSwitch(tab.type, tab.id, false)
       pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
       activeSessionTabTypeRef.current = tab.type
@@ -157,6 +170,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       client,
       fileDocs,
       markdownDocs,
+      pendingMobileReopenRef,
       readFileTab,
       readMarkdownTab,
       reportActivation,

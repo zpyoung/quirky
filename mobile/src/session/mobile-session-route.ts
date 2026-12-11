@@ -5,6 +5,7 @@ export type MobileSessionRouteParams = {
   hostId: string
   worktreeId: string
   paneKey?: string
+  mobileReopenId?: string
   name?: string
   /** The server a `runtime:` workspace runs on; absent for the desktop's own workspaces. */
   executionHost?: ExecutionHostId
@@ -17,6 +18,7 @@ export function mobileSessionRouteTarget({
   worktreeId,
   name,
   paneKey,
+  mobileReopenId,
   executionHost
 }: MobileSessionRouteParams): HostStackRouteTarget {
   return {
@@ -26,6 +28,7 @@ export function mobileSessionRouteTarget({
       worktreeId,
       ...(name ? { name } : {}),
       ...(paneKey ? { paneKey } : {}),
+      ...(mobileReopenId && !paneKey ? { mobileReopenId } : {}),
       ...(executionHost ? { executionHost } : {})
     }
   }

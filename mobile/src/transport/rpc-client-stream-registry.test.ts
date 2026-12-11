@@ -81,6 +81,21 @@ describe('RpcClientStreamRegistry', () => {
     ])
   })
 
+  it('replays explicit terminal reopen only until the host admits the subscription', () => {
+    const { registry, sent } = createRegistry()
+    const mobileReopenId = '10000000-0000-4000-8000-000000000001'
+    const terminal = 'term-1'
+    registry.subscribe('terminal.subscribe', { terminal, mobileReopenId }, () => {})
+    registry.markForReplay()
+    registry.replayAfterAuthentication()
+    expect(sent[1]?.params).toEqual({ terminal, mobileReopenId })
+
+    registry.handleResponse(streamingResponse(sent[1]!.id, { type: 'subscribed', streamId: 7 }))
+    registry.markForReplay()
+    registry.replayAfterAuthentication()
+    expect(sent[2]?.params).toEqual({ terminal })
+  })
+
   it.each([
     ['a streamed end', (id: string) => streamingResponse(id, { type: 'end' })],
     [

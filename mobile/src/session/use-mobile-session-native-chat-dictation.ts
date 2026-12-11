@@ -113,6 +113,7 @@ export function useMobileSessionNativeChatDictation(
     activeSessionTabId,
     activeHandleRef,
     deviceTokenRef,
+    onOpenTerminal: scope.markTerminalReopen,
     nativeChatTranscriptIsLocalReadable,
     nativeChatInputLeaseReady,
     connState,

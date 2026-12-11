@@ -31,6 +31,8 @@ import { useMobileSessionBulkClose } from './use-mobile-session-bulk-close'
 import { useMobileSessionPresentation } from './use-mobile-session-presentation'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 
+import { useMobileTerminalRouteReopen } from './use-mobile-terminal-route-reopen'
+
 export function useMobileSessionController() {
   const foundation = useMobileSessionFoundation()
   const screenState = Object.assign(foundation, useMobileSessionScreenState(foundation))
@@ -84,6 +86,7 @@ export function useMobileSessionController() {
   useMobileSessionPreferenceFocus(keyboardState)
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   useNotificationPaneNavigation(tabSwitching)
+  useMobileTerminalRouteReopen(tabSwitching)
   const terminalWebview = Object.assign(tabSwitching, useMobileSessionTerminalWebview(tabSwitching))
   const terminalSendActions = Object.assign(
     terminalWebview,

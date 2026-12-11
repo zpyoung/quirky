@@ -19,7 +19,8 @@ export type TerminalSubscriptionRegistration = {
   addMobilePresence(
     ptyId: string,
     clientId: string,
-    viewport: { cols: number; rows: number } | undefined
+    viewport: { cols: number; rows: number } | undefined,
+    reopenId?: string
   ): Promise<void>
   /** Releases and ends the stream. */
   release(): void
@@ -118,13 +119,13 @@ export function registerTerminalSubscription({
       }
       stopWatchingExit = unsubscribe
     },
-    async addMobilePresence(ptyId, clientId, viewport) {
+    async addMobilePresence(ptyId, clientId, viewport, reopenId) {
       if (released) {
         return
       }
       // Why: presence and the driver are set before the layout await, so a release during it must remove them.
       presence = { ptyId, clientId }
-      await runtime.handleMobileSubscribe(ptyId, clientId, viewport)
+      await runtime.handleMobileSubscribe(ptyId, clientId, viewport, reopenId)
     },
     release,
     releaseSilently() {

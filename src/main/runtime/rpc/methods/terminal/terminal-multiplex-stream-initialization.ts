@@ -142,7 +142,12 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
+    await runtime.handleMobileSubscribe(
+      ptyId,
+      request.client.id,
+      request.viewport,
+      request.mobileReopenId
+    )
   } else if (request.client?.id && request.viewport) {
     // Why: subscribe records this stream's geometry and cleanup key but doesn't claim ownership; activity frames claim later.
     stream.registeredRemoteDesktopDriver = true

@@ -712,6 +712,44 @@ describe('mobile subscribe integration', () => {
       expect(runtime.getMobileDisplayMode('pty-1')).toBe('auto')
     })
 
+    it('lets a new phone reopen undo Restore, but not a passive replay of that gesture', async () => {
+      const { runtime, ptySizes } = createRuntime()
+      const pty = 'pty-1'
+      const client = 'client-a'
+      const viewport = { cols: 45, rows: 20 }
+      const firstOpen = '10000000-0000-4000-8000-000000000001'
+      const secondOpen = '10000000-0000-4000-8000-000000000002'
+      await runtime.handleMobileSubscribe(pty, client, viewport, firstOpen)
+      await runtime.reclaimTerminalForDesktop(pty)
+      await runtime.handleMobileSubscribe(pty, client, viewport)
+      await runtime.handleMobileSubscribe(pty, client, viewport, firstOpen)
+      expect(ptySizes.get(pty)).toEqual({ cols: 150, rows: 40 })
+      expect(runtime.getDriver(pty).kind).not.toBe('mobile')
+
+      await runtime.handleMobileSubscribe(pty, client, undefined, secondOpen)
+      expect(runtime.getMobileDisplayMode(pty)).toBe('desktop')
+      await runtime.handleMobileSubscribe(pty, client, viewport, secondOpen)
+      expect(ptySizes.get(pty)).toEqual(viewport)
+      expect(runtime.getDriver(pty)).toEqual({ kind: 'mobile', clientId: client })
+    })
+
+    it('does not undo a pinned desktop display when a user opens the terminal on their phone', async () => {
+      const { runtime, ptySizes } = createRuntime()
+      const pty = 'pty-1'
+      const client = 'client-a'
+      runtime.setMobileDisplayMode(pty, 'desktop')
+      await runtime.handleMobileSubscribe(pty, client, { cols: 45, rows: 20 })
+      await runtime.reclaimTerminalForDesktop(pty)
+      await runtime.handleMobileSubscribe(
+        pty,
+        client,
+        { cols: 45, rows: 20 },
+        '10000000-0000-4000-8000-000000000001'
+      )
+      expect(ptySizes.get(pty)).toEqual({ cols: 150, rows: 40 })
+      expect(runtime.getDriver(pty).kind).not.toBe('mobile')
+    })
+
     it('reclaim with WS disconnect between cycles — held branch restores correctly each time', async () => {
       // Why: regression — under indefinite hold the held-branch reclaim must restore real desktop dims every cycle, not the current (phone) PTY size.
       settingsState.mobileAutoRestoreFitMs = null

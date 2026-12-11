@@ -23,8 +23,30 @@ export abstract class QuirkyRuntimeWithHandleMobileSubscribe extends QuirkyRunti
   async handleMobileSubscribe(
     ptyId: string,
     clientId: string,
-    viewport?: { cols: number; rows: number }
+    viewport?: { cols: number; rows: number },
+    reopenId?: string
   ): Promise<boolean> {
+    if (viewport && reopenId) {
+      const key = `${clientId}:${reopenId}`
+      let accepted = this.acceptedMobileReopens.get(ptyId)
+      if (!accepted) {
+        accepted = new Set()
+        this.acceptedMobileReopens.set(ptyId, accepted)
+      }
+      if (!accepted.has(key)) {
+        // A lost subscribe reply may replay an already-admitted gesture after a new Restore.
+        if (accepted.size >= 32) {
+          for (const oldest of accepted) {
+            accepted.delete(oldest)
+            break
+          }
+        }
+        accepted.add(key)
+        if (this.mobileDisplayModes.get(ptyId) === 'restored') {
+          this.mobileDisplayModes.delete(ptyId)
+        }
+      }
+    }
     try {
       return await this.handleMobileSubscribeInternal(ptyId, clientId, viewport)
     } finally {

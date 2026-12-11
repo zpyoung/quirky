@@ -32,6 +32,7 @@ function subscriptionHarness(opts: {
   webReady: boolean
   frameWidth?: number
   viewport?: typeof PHONE
+  mobileReopenId?: string
   synchronousEvents?: unknown[]
 }) {
   let fit = opts.fit
@@ -88,6 +89,9 @@ function subscriptionHarness(opts: {
     viewportResubscribeBudgetRef: { current: new TerminalViewportResubscribeBudget() },
     webReadyHandlesRef,
     activeHandleRef: { current: HANDLE },
+    pendingMobileReopenRef: {
+      current: opts.mobileReopenId ? { handle: HANDLE, id: opts.mobileReopenId } : null
+    },
     subscribeSeqRef,
     layoutSeqRef: { current: new Map() },
     terminalFrameRef,
@@ -194,6 +198,21 @@ describe('a terminal first subscribe', () => {
       'init 55x44',
       'init 55x44'
     ])
+  })
+
+  it('retains explicit reopen until an admitted terminal stream, and then reloads passively', async () => {
+    const mobileReopenId = '10000000-0000-4000-8000-000000000001'
+    const harness = subscriptionHarness({ fit: PHONE, webReady: false, mobileReopenId })
+    harness.documentReady()
+    expect(harness.fields.client.subscribe.mock.calls[0]?.[1]).toMatchObject({
+      mobileReopenId,
+      viewport: PHONE
+    })
+    harness.event(0, { type: 'subscribed', streamId: 7 })
+    harness.scrollback(0, PHONE.cols, PHONE.rows)
+    await act(async () => {})
+    harness.documentReady()
+    expect(harness.fields.client.subscribe.mock.calls[1]?.[1]).not.toHaveProperty('mobileReopenId')
   })
 
   it('sizes from the reported box against the laid-out frame', () => {

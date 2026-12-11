@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { requiredString } from '../../../../../shared/rpc-contract/rpc-param-primitives'
 import { TerminalViewport } from '../../../../../shared/rpc-contract/terminal-unary-params'
-import { TerminalHandle } from '../../../../../shared/rpc-contract/terminal-stream-params'
+import {
+  TerminalHandle,
+  TerminalMobileReopenId
+} from '../../../../../shared/rpc-contract/terminal-stream-params'
 
 export const TerminalMultiplexSubscribeFrame = TerminalHandle.extend({
   streamId: z.number().int().min(1),
@@ -12,6 +15,7 @@ export const TerminalMultiplexSubscribeFrame = TerminalHandle.extend({
     })
     .optional(),
   viewport: TerminalViewport.optional(),
+  mobileReopenId: TerminalMobileReopenId.optional(),
   capabilities: z
     .object({
       ackOutput: z.literal(1).optional(),

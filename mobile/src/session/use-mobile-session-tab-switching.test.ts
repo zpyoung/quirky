@@ -64,6 +64,7 @@ function mountSwitching(args: {
         pendingSelectionRef: { current: null },
         activeSessionTabTypeRef: { current: null },
         activeHandleRef: { current: null },
+        pendingMobileReopenRef: { current: null },
         client: null,
         sessionTabs: []
       })

@@ -1,5 +1,6 @@
 import type { PendingSessionSelection } from './pending-session-selection'
 import { useState, useRef, useCallback } from 'react'
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import type { TerminalFrame } from '../terminal/terminal-webview-messages'
 import { Alert, type Keyboard, type TextInput } from 'react-native'
 import { useFocusEffect } from 'expo-router'
@@ -81,6 +82,10 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   // Why: don't subscribe until the WebView fires web-ready — iOS may defer JS in hidden WebViews and init() messages would queue unrendered.
   const webReadyHandlesRef = useRef<Set<string>>(new Set())
   const activeHandleRef = useRef<string | null>(null)
+  const pendingMobileReopenRef = useRef<{ handle: string; id: string } | null>(null)
+  const markTerminalReopen = useCallback((handle: string, id = randomV4Uuid()) => {
+    pendingMobileReopenRef.current = { handle, id }
+  }, [])
   const executionHost = useWorkspaceExecutionHost()
   const bufferedTerminalDraftState = useBufferedTerminalDrafts({
     activeHandle,
@@ -199,6 +204,8 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
     activeHandleRef,
+    pendingMobileReopenRef,
+    markTerminalReopen,
     activeSessionTabTypeRef,
     pendingSelectionRef,
     pendingBrowserFocusPageIdRef,
