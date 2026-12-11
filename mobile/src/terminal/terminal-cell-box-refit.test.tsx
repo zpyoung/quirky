@@ -33,18 +33,15 @@ function refitHarness(cellWidth: number) {
     awaitReady: vi.fn(async () => {})
   }
   const viewportMeasurements = new TerminalViewportMeasurements()
+  viewportMeasurements.recordFrame(HANDLE, { width: 427, height: 710 })
   viewportMeasurements.record(HANDLE, { cols: 55, rows: 47 })
   const subscribeToTerminal = vi.fn()
   const unsubscribeTerminal = vi.fn()
-  const terminalFrameRef: { current: { width: number; height: number } | null } = {
-    current: { width: 427, height: 710 }
-  }
   let refit: ReturnType<typeof useTerminalViewportRefit> | undefined
   function Probe() {
     refit = useTerminalViewportRefit({
       activeHandleRef: { current: HANDLE },
       terminalRefs: { current: new Map([[HANDLE, terminal]]) },
-      terminalFrameRef,
       viewportMeasurements,
       nativeChatCoveredRef: { current: false },
       clientRef: { current: null },
@@ -65,10 +62,10 @@ function refitHarness(cellWidth: number) {
     viewportMeasurements,
     subscribeToTerminal,
     report: (handle: string) => act(() => refit!.notifyTerminalCellBoxChange(handle)),
-    // The session's onLayout: the one frame store, then the width notify.
+    // Phone layout records the pane's geometry before it notifies the refit.
     layOut: (width: number) =>
       act(() => {
-        terminalFrameRef.current = { width, height: 710 }
+        viewportMeasurements.recordFrame(HANDLE, { width, height: 710 })
         refit!.notifyTerminalFrameWidth()
       })
   }

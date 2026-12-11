@@ -75,7 +75,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
           inputSender.cancel(handle)
         }
         terminalResumeRef.current.delete(handle)
-        viewportMeasurements.forget(handle)
+        viewportMeasurements.forgetGrid(handle)
       }
       if (ref) {
         terminalRefs.current.set(handle, ref)
@@ -83,6 +83,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         terminalRefs.current.delete(handle)
         queueMicrotask(() => {
           if (!terminalRefs.current.has(handle)) {
+            viewportMeasurements.forget(handle)
             webReadyHandlesRef.current.delete(handle)
             if (terminalUnsubsRef.current.has(handle) && !leaseOnlyHandlesRef.current.has(handle)) {
               unsubscribeTerminalRef.current(handle)
@@ -137,36 +138,44 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     ]
   )
 
-  const subscribeIntendedActiveTerminal = useCallback(() => {
-    const handle = pendingSelectionHandle(pendingSelectionRef.current) ?? activeHandleRef.current
-    if (handle && !terminalUnsubsRef.current.has(handle)) {
-      subscribeToTerminal(handle)
-    }
-  }, [activeHandleRef, pendingSelectionRef, subscribeToTerminal, terminalUnsubsRef])
-
-  /** The terminal frame React Native laid out: kept in the one frame ref, then what it changed. */
   const notifyTerminalFrame = useCallback(
     (frame: TerminalFrame) => {
-      // Why: notify height imperatively so dock settling re-fits the PTY without rerendering SessionScreen.
-      notifyTerminalFrameHeight(Math.round(frame.height))
-      // Why: the page reports a hidden frame as 0x0; it keeps the box it was laid out at.
-      if (frame.width <= 0) {
+      if (frame.width > 0) {
+        terminalFrameRef.current = frame
+      }
+    },
+    [terminalFrameRef]
+  )
+
+  const notifyTerminalPaneFrame = useCallback(
+    (handle: string, frame: TerminalFrame) => {
+      const active =
+        (pendingSelectionHandle(pendingSelectionRef.current) ?? activeHandleRef.current) === handle
+      if (active) {
+        notifyTerminalFrameHeight(Math.round(frame.height))
+      }
+      if (frame.width <= 0 || frame.height <= 0) {
         return
       }
-      const previous = terminalFrameRef.current
-      terminalFrameRef.current = frame
-      if (!previous) {
-        // Why: a ready document held back for its frame subscribes on the first layout.
-        subscribeIntendedActiveTerminal()
-      } else if (frame.width !== previous.width) {
+      const previous = viewportMeasurements.frame(handle)
+      viewportMeasurements.recordFrame(handle, frame)
+      if (!active) {
+        return
+      }
+      if (!terminalUnsubsRef.current.has(handle)) {
+        subscribeToTerminal(handle)
+      } else if (previous && frame.width !== previous.width) {
         notifyTerminalFrameWidth()
       }
     },
     [
+      activeHandleRef,
       notifyTerminalFrameHeight,
       notifyTerminalFrameWidth,
-      subscribeIntendedActiveTerminal,
-      terminalFrameRef
+      pendingSelectionRef,
+      subscribeToTerminal,
+      terminalUnsubsRef,
+      viewportMeasurements
     ]
   )
 
@@ -194,7 +203,8 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     supportsOrderedTerminalInput: supportsOrdering,
     setTerminalWebViewRef,
     handleTerminalWebReady,
-    notifyTerminalFrame
+    notifyTerminalFrame,
+    notifyTerminalPaneFrame
   }
 }
 

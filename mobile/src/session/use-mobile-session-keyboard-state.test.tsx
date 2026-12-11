@@ -74,7 +74,6 @@ function Harness(): null {
     deviceTokenRef: { current: null },
     showNativeChatRef: { current: false },
     subscribeToTerminal: () => true,
-    terminalFrameRef: { current: null },
     terminalRefs: { current: new Map() },
     unsubscribeTerminal: () => {},
     viewportMeasurements: new TerminalViewportMeasurements()

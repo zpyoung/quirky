@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AppState, StyleSheet, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
+import type { TerminalFrame } from '../terminal/terminal-webview-messages'
 import { TerminalWebView } from '../terminal/TerminalWebView'
 import type {
   MobileTerminalHostSettings,
@@ -24,6 +25,7 @@ type TerminalPaneViewProps = {
   terminalFontStyle?: TerminalFontStyle
   textScale: number
   onRef: (handle: string, ref: TerminalWebViewHandle | null) => void
+  onFrame: (handle: string, frame: TerminalFrame) => void
   onWebReady: (handle: string) => void
   onSelectionMode: (handle: string, active: boolean) => void
   onSelectionCopy: (handle: string, text: string) => void
@@ -53,6 +55,7 @@ export function TerminalPaneView({
   terminalFontStyle,
   textScale,
   onRef,
+  onFrame,
   onWebReady,
   onSelectionMode,
   onSelectionCopy,
@@ -100,6 +103,11 @@ export function TerminalPaneView({
       // Why: inactive terminal WebViews stay mounted to preserve xterm state,
       // while touch and visibility are disabled until the tab is active again.
       pointerEvents={active ? 'auto' : 'none'}
+      onLayout={({
+        nativeEvent: {
+          layout: { width, height }
+        }
+      }) => onFrame(handle, { width, height })}
       style={[
         styles.terminalPane,
         keyboardLift > 0 && { transform: [{ translateY: -keyboardLift }] },

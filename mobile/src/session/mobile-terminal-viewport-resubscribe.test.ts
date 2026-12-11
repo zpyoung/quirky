@@ -278,6 +278,7 @@ describe('runTerminalViewportFitPass', () => {
     })
     const showToast = vi.fn()
     const viewportMeasurements = new TerminalViewportMeasurements()
+    viewportMeasurements.recordFrame(HANDLE, { width: 390, height: 600 })
     if (overrides.viewport) {
       viewportMeasurements.record(HANDLE, overrides.viewport)
       if (!overrides.viewportMeasured) {
@@ -296,7 +297,6 @@ describe('runTerminalViewportFitPass', () => {
       viewportMeasurements,
       subscribeSeqRef: { current: new Map([[HANDLE, 1]]) },
       terminalUnsubsRef,
-      terminalFrameRef: { current: { width: 390, height: 600 } },
       getTerminalRef: () => webView,
       unsubscribeTerminal,
       subscribeToTerminal,

@@ -88,6 +88,7 @@ function harness(phone: Terminal) {
     awaitReady: vi.fn(async () => {})
   }
   const viewportMeasurements = new TerminalViewportMeasurements()
+  viewportMeasurements.recordFrame(HANDLE, { width: 400, height: 700 })
   viewportMeasurements.record(HANDLE, { cols: COLS, rows: ROWS })
   const fields = {
     client: {
@@ -113,7 +114,6 @@ function harness(phone: Terminal) {
     pendingMobileReopenRef: { current: null },
     subscribeSeqRef: { current: new Map<string, number>() },
     layoutSeqRef: { current: new Map() },
-    terminalFrameRef: { current: { width: 400, height: 700 } },
     nativeChatInputLeaseReadyRef: { current: false },
     clearNativeChatInputLease: vi.fn(() => false),
     showNativeChatRef: { current: false },

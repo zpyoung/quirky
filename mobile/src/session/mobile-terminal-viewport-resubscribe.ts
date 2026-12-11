@@ -2,7 +2,6 @@
  *  frame dims can never equal the phone viewport must not re-arm the stream
  *  forever — it broke gesture recognition and drained battery at ~25 cycles/s. */
 
-import type { TerminalFrame } from '../terminal/terminal-webview-messages'
 import type {
   TerminalViewportDims,
   TerminalViewportMeasurements
@@ -206,7 +205,6 @@ export type TerminalViewportFitPassArgs = {
   viewportMeasurements: TerminalViewportMeasurements
   subscribeSeqRef: MutableRef<Map<string, number>>
   terminalUnsubsRef: MutableRef<Map<string, () => void>>
-  terminalFrameRef: MutableRef<TerminalFrame | null>
   getTerminalRef: (handle: string | null) => TerminalFitWebView | undefined
   unsubscribeTerminal: (handle: string) => void
   subscribeToTerminal: (handle: string) => void
@@ -259,7 +257,7 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
     ) {
       return
     }
-    const frame = args.terminalFrameRef.current
+    const frame = args.viewportMeasurements.frame(handle)
     const dims = frame ? terminal.fitDimensions(frame) : null
     if (!dims) {
       return

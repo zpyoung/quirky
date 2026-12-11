@@ -37,6 +37,7 @@ it('retains the terminal but disables interaction on tab hiding, app backgroundi
     keyboardLift: 0,
     textScale: 1,
     onRef: vi.fn(),
+    onFrame: vi.fn(),
     onWebReady: vi.fn(),
     onSelectionMode: vi.fn(),
     onSelectionCopy: vi.fn(),

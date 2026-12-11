@@ -3,7 +3,6 @@ import { AppState, Platform, useWindowDimensions, type AppStateStatus } from 're
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import type { TerminalWebViewHandle } from './TerminalWebView'
-import type { TerminalFrame } from './terminal-webview-messages'
 import { shouldRecoverTerminalOnAppStateChange } from './terminal-foreground-recovery'
 import { terminalViewportUpdate } from './mobile-terminal-operations'
 import type { TerminalViewportMeasurements } from './terminal-viewport-measurements'
@@ -19,8 +18,6 @@ import {
 type TerminalViewportRefitOptions = {
   activeHandleRef: RefObject<string | null>
   terminalRefs: RefObject<Map<string, TerminalWebViewHandle>>
-  // The terminal frame React Native laid out, unrounded; null until its first layout.
-  terminalFrameRef: RefObject<TerminalFrame | null>
   viewportMeasurements: TerminalViewportMeasurements
   // Why: while native chat covers the active terminal, a refit would push phone dims into a PTY nobody on this device is viewing.
   nativeChatCoveredRef: RefObject<boolean>
@@ -39,7 +36,6 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
   const {
     activeHandleRef,
     terminalRefs,
-    terminalFrameRef,
     viewportMeasurements,
     nativeChatCoveredRef,
     clientRef,
@@ -112,7 +108,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
           if (!isCurrentTarget()) {
             return
           }
-          const frame = terminalFrameRef.current
+          const frame = viewportMeasurements.frame(handle)
           const dims = frame ? ref.fitDimensions(frame) : null
           if (!dims) {
             return
@@ -162,7 +158,6 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     [
       activeHandleRef,
       terminalRefs,
-      terminalFrameRef,
       viewportMeasurements,
       nativeChatCoveredRef,
       clientRef,
@@ -219,15 +214,16 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
   // width that still fits the PTY's grid (sub-pixel layout jitter) needs no refit.
   const notifyTerminalFrameWidth = useCallback(() => {
     const handle = activeHandleRef.current
-    const frame = terminalFrameRef.current
+    const frame = handle ? viewportMeasurements.frame(handle) : null
     const fit = handle && frame ? terminalRefs.current.get(handle)?.fitDimensions(frame) : null
     const grid = handle ? viewportMeasurements.latest(handle) : undefined
-    if (fit && grid && fit.cols === grid.cols && fit.rows === grid.rows) {
+    if (handle && fit && grid && fit.cols === grid.cols && fit.rows === grid.rows) {
+      viewportMeasurements.record(handle, fit)
       return
     }
     viewportMeasurements.invalidateAll()
     scheduleViewportRefit()
-  }, [activeHandleRef, terminalFrameRef, terminalRefs, viewportMeasurements, scheduleViewportRefit])
+  }, [activeHandleRef, terminalRefs, viewportMeasurements, scheduleViewportRefit])
 
   const notifyFrameHeightRefitEvent = useCallback(
     (event: TerminalFrameHeightRefitEvent) => {

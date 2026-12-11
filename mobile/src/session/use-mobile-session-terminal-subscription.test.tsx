@@ -66,14 +66,15 @@ function subscriptionHarness(opts: {
   const subscribingHandlesRef = { current: new Set<string>() }
   const initializedHandlesRef = { current: new Set<string>() }
   const webReadyHandlesRef = { current: new Set<string>(opts.webReady ? [HANDLE] : []) }
-  const terminalFrameRef: { current: { width: number; height: number } | null } = {
-    current: opts.frameWidth === 0 ? null : { width: opts.frameWidth ?? 427, height: 751 }
-  }
   const viewportMeasurements = new TerminalViewportMeasurements()
+  if (opts.frameWidth !== 0) {
+    viewportMeasurements.recordFrame(HANDLE, { width: opts.frameWidth ?? 427, height: 751 })
+  }
   if (opts.viewport) {
     viewportMeasurements.record(HANDLE, opts.viewport)
   }
   if (opts.viewportForAnotherTerminal) {
+    viewportMeasurements.recordFrame('other-terminal', { width: 600, height: 940 })
     viewportMeasurements.record('other-terminal', opts.viewportForAnotherTerminal)
   }
   const fields = {
@@ -109,7 +110,7 @@ function subscriptionHarness(opts: {
     },
     subscribeSeqRef,
     layoutSeqRef: { current: new Map() },
-    terminalFrameRef,
+    terminalFrameRef: { current: null },
     scheduleDelayedAction: vi.fn<(fn: () => void, ms: number) => void>(),
     showToast: vi.fn(),
     markNativeChatInputLeaseReady: vi.fn(),
@@ -141,7 +142,7 @@ function subscriptionHarness(opts: {
   fields.unsubscribeTerminalRef.current.mockImplementation(fields.unsubscribeTerminal)
   let subscribe: ((handle: string) => void) | undefined
   let webReady: ((handle: string) => void) | undefined
-  let notifyFrame: ((frame: { width: number; height: number }) => void) | undefined
+  let notifyFrame: ((handle: string, frame: { width: number; height: number }) => void) | undefined
   function Probe() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook destructures only the fields built above.
     const scope = fields as unknown as MobileSessionTerminalSubscriptionFoundationModel
@@ -151,7 +152,7 @@ function subscriptionHarness(opts: {
     const webviewScope = withSubscribe as unknown as MobileSessionTabSwitchingModel
     const webview = useMobileSessionTerminalWebview(webviewScope)
     webReady = webview.handleTerminalWebReady
-    notifyFrame = webview.notifyTerminalFrame
+    notifyFrame = webview.notifyTerminalPaneFrame
     return null
   }
   act(() => {
@@ -177,9 +178,9 @@ function subscriptionHarness(opts: {
       act(() => webReady!(HANDLE))
     },
     fields,
-    terminalFrameRef,
+    viewportMeasurements,
     // The frame's onLayout.
-    layOutFrame: (width: number, height = 751) => act(() => notifyFrame!({ width, height }))
+    layOutFrame: (width: number, height = 751) => act(() => notifyFrame!(HANDLE, { width, height }))
   }
 }
 
@@ -291,6 +292,7 @@ describe('a terminal first subscribe', () => {
       viewportForAnotherTerminal: { cols: 60, rows: 40 }
     })
     harness.subscribe()
+    expect(harness.terminal.fitDimensions).toHaveBeenCalledWith({ width: 427, height: 751 })
     expect(harness.order).toEqual(['subscribe {"cols":55,"rows":44}'])
   })
 
@@ -303,20 +305,20 @@ describe('a terminal first subscribe', () => {
     expect(harness.order).toEqual(['subscribe null'])
   })
 
-  it('keeps one frame, notifies a new width, and subscribes on the first layout only', () => {
+  it('keeps a pane frame, notifies a new width, and subscribes on the first layout only', () => {
     const harness = subscriptionHarness({ fit: null, webReady: true, frameWidth: 0 })
     const { notifyTerminalFrameHeight, notifyTerminalFrameWidth } = harness.fields
     harness.layOutFrame(0, 0)
-    expect(harness.terminalFrameRef.current).toBeNull()
+    expect(harness.viewportMeasurements.frame(HANDLE)).toBeNull()
     harness.layOutFrame(427, 751)
     harness.layOutFrame(427, 700)
     expect(harness.order).toEqual(['subscribe null'])
     expect(notifyTerminalFrameWidth).not.toHaveBeenCalled()
     // A hidden 0x0 layout keeps the box it was laid out at.
     harness.layOutFrame(0, 0)
-    expect(harness.terminalFrameRef.current).toEqual({ width: 427, height: 700 })
+    expect(harness.viewportMeasurements.frame(HANDLE)).toEqual({ width: 427, height: 700 })
     harness.layOutFrame(360.5, 700)
-    expect(harness.terminalFrameRef.current).toEqual({ width: 360.5, height: 700 })
+    expect(harness.viewportMeasurements.frame(HANDLE)).toEqual({ width: 360.5, height: 700 })
     expect(notifyTerminalFrameWidth).toHaveBeenCalledTimes(1)
     expect(notifyTerminalFrameHeight.mock.calls.map(([height]) => height)).toEqual([
       0, 751, 700, 0, 700
@@ -433,7 +435,7 @@ describe('settled terminal fits belong to their stream and document', () => {
   it('still fits the current geometry-only resize', () => {
     const h = start()
     h.event(0, { type: 'resized', seq: 2, cols: 60, rows: 40 })
-    expect(h.terminal.resize).toHaveBeenCalledWith(60, 40, h.terminalFrameRef.current)
+    expect(h.terminal.resize).toHaveBeenCalledWith(60, 40, h.viewportMeasurements.frame(HANDLE))
     act(() => fits(h)[1]())
     expect(h.terminal.resetZoom).toHaveBeenCalledTimes(1)
   })

@@ -1,9 +1,29 @@
+import type { TerminalFrame } from './terminal-webview-messages'
+
 export type TerminalViewportDims = { readonly cols: number; readonly rows: number }
-type Measurement = { dims: TerminalViewportDims; fresh: boolean }
+type Measurement = { dims?: TerminalViewportDims; frame?: TerminalFrame; fresh: boolean }
 
 /** A hidden pane keeps its last grid without supplying the dimensions for another pane. */
 export class TerminalViewportMeasurements {
   private readonly byHandle = new Map<string, Measurement>()
+
+  frame(handle: string): TerminalFrame | null {
+    return this.byHandle.get(handle)?.frame ?? null
+  }
+
+  recordFrame(handle: string, frame: TerminalFrame): void {
+    const measurement = this.byHandle.get(handle)
+    if (!measurement) {
+      this.byHandle.set(handle, { frame, fresh: false })
+    } else if (
+      !measurement.frame ||
+      measurement.frame.width !== frame.width ||
+      measurement.frame.height !== frame.height
+    ) {
+      measurement.frame = frame
+      measurement.fresh = false
+    }
+  }
 
   latest(handle: string): TerminalViewportDims | undefined {
     return this.byHandle.get(handle)?.dims
@@ -37,11 +57,22 @@ export class TerminalViewportMeasurements {
     }
   }
 
+  forgetGrid(handle: string): void {
+    const measurement = this.byHandle.get(handle)
+    if (measurement) {
+      measurement.dims = undefined
+      measurement.fresh = false
+    }
+  }
+
   forget(handle: string): void {
     this.byHandle.delete(handle)
   }
 
-  clear(): void {
-    this.byHandle.clear()
+  clearGrids(): void {
+    for (const measurement of this.byHandle.values()) {
+      measurement.dims = undefined
+      measurement.fresh = false
+    }
   }
 }

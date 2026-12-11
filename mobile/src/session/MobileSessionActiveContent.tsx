@@ -75,6 +75,7 @@ export function MobileSessionActiveContent({
     setTerminalWebViewRef,
     handleTerminalWebReady,
     notifyTerminalFrame,
+    notifyTerminalPaneFrame,
     notifyTerminalCellBoxChange,
     handleFileTap,
     handleNativeChatFileTap,
@@ -338,6 +339,7 @@ export function MobileSessionActiveContent({
               void saveTerminalTextScale(scale)
             }}
             onRef={setTerminalWebViewRef}
+            onFrame={notifyTerminalPaneFrame}
             onWebReady={handleTerminalWebReady}
             onCellBoxChange={notifyTerminalCellBoxChange}
             onSelectionMode={handleSelectionMode}

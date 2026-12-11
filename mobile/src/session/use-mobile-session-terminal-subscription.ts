@@ -42,7 +42,6 @@ export function useMobileSessionTerminalSubscription(
     markTerminalReopen,
     subscribeSeqRef,
     layoutSeqRef,
-    terminalFrameRef,
     scheduleDelayedAction,
     showToast,
     markNativeChatInputLeaseReady,
@@ -89,7 +88,7 @@ export function useMobileSessionTerminalSubscription(
           logSkippedGate('webview-not-ready')
           return false
         }
-        const frame = terminalFrameRef.current
+        const frame = viewportMeasurements.frame(handle)
         if (!viewportMeasurements.fresh(handle)) {
           // Why: the frame's first layout subscribes it; going now would miss the dims (page web-ready precedes it).
           if (!frame) {
@@ -269,7 +268,7 @@ export function useMobileSessionTerminalSubscription(
               })
               return
             }
-            const frame = terminalFrameRef.current
+            const frame = viewportMeasurements.frame(handle)
             const kittyFlags = data.kittyKeyboardFlags
             ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
             initializedHandlesRef.current.add(handle)
@@ -311,7 +310,6 @@ export function useMobileSessionTerminalSubscription(
               viewportMeasurements,
               subscribeSeqRef,
               terminalUnsubsRef,
-              terminalFrameRef,
               getTerminalRef,
               unsubscribeTerminal,
               subscribeToTerminal,
@@ -367,6 +365,7 @@ export function useMobileSessionTerminalSubscription(
             const serialized = typeof data.serialized === 'string' ? data.serialized : null
             diagnostics.streamResized(handle, seq, eventSeq, data, getTerminalRef(handle) != null)
             const oscLinks = isTerminalOscLinkRanges(data.oscLinks) ? data.oscLinks : undefined
+            const frame = viewportMeasurements.frame(handle)
             if (serialized != null) {
               getTerminalRef(handle)?.init({
                 cols,
@@ -375,10 +374,10 @@ export function useMobileSessionTerminalSubscription(
                 preserveScroll: true,
                 oscLinks,
                 kittyFlags: data.kittyKeyboardFlags,
-                frame: terminalFrameRef.current
+                frame
               })
             } else {
-              getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)
+              getTerminalRef(handle)?.resize(cols, rows, frame)
             }
             adoptDisplayMode(data.displayMode)
             lifetime.scheduleSettledFit(getTerminalRef(handle))

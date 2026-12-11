@@ -23,7 +23,6 @@ export type MobileSessionKeyboardScope = Pick<
   | 'setShowCustomKeyModal'
   | 'showNativeChatRef'
   | 'subscribeToTerminal'
-  | 'terminalFrameRef'
   | 'terminalRefs'
   | 'terminals'
   | 'terminalTextScale'
@@ -48,7 +47,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     viewportMeasurements,
     terminalRefs,
     activeHandleRef,
-    terminalFrameRef,
     showNativeChatRef,
     unsubscribeTerminal,
     subscribeToTerminal
@@ -62,7 +60,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
   } = useTerminalViewportRefit({
     activeHandleRef,
     terminalRefs,
-    terminalFrameRef,
     viewportMeasurements,
     nativeChatCoveredRef: showNativeChatRef,
     clientRef,

@@ -70,7 +70,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
     terminalResumeRef.current.clear()
-    viewportMeasurements.clear()
+    viewportMeasurements.clearGrids()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
     webReadyHandlesRef.current.clear()

@@ -229,6 +229,7 @@ describe('terminal panes start when first selected', () => {
               keyboardLift: 0,
               textScale: 1,
               onRef,
+              onFrame: noop,
               onWebReady,
               onTextScaleChange: noop,
               onCellBoxChange: noop,

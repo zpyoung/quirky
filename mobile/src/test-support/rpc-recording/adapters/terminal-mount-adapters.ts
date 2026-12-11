@@ -63,6 +63,9 @@ export function terminalMountAdapters(
       const send = modules.load<
         typeof import('../../../terminal/terminal-live-accessory-raw-send')
       >('mobile/src/terminal/terminal-live-accessory-raw-send.ts').sendTerminalLiveAccessoryRawBytes
+      const { sendLegacyMobileTerminalInput } = modules.load<
+        typeof import('../../../terminal/mobile-terminal-input-sender')
+      >('mobile/src/terminal/mobile-terminal-input-sender.ts')
       let accepted: unknown = 'unsent'
       return {
         action: (_name, args) =>
@@ -73,7 +76,9 @@ export function terminalMountAdapters(
             activeSessionTabType: String(args.tabType ?? 'terminal'),
             connState: args.connected === false ? 'disconnected' : 'connected',
             bytes: String(args.bytes ?? 'ls'),
-            deviceToken: args.deviceToken === null ? null : String(args.deviceToken ?? DEVICE_TOKEN)
+            deviceToken:
+              args.deviceToken === null ? null : String(args.deviceToken ?? DEVICE_TOKEN),
+            sendTerminalUserInput: sendLegacyMobileTerminalInput
           }).then((value: unknown) => {
             accepted = value
             return value
@@ -101,6 +106,7 @@ export function terminalMountAdapters(
       ).useTerminalViewportRefit
       const terminalRefs = { current: new Map([[HANDLE, terminalWebViewHandle(effect, VIEWPORT)]]) }
       const viewportMeasurements = new TerminalViewportMeasurements()
+      viewportMeasurements.recordFrame(HANDLE, { width: 390, height: 600 })
       const connState = 'connected'
       let notifications: ReturnType<typeof useRefit>
       const hook = hookMount(() => {
@@ -108,7 +114,6 @@ export function terminalMountAdapters(
         notifications = useRefit({
           activeHandleRef: { current: HANDLE },
           terminalRefs,
-          terminalFrameRef: { current: { width: 390, height: 600 } },
           viewportMeasurements,
           nativeChatCoveredRef: { current: false },
           clientRef: { current: client },
