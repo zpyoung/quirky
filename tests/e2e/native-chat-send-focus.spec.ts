@@ -65,4 +65,23 @@ test.describe('a click on the native chat composer button keeps focus in the com
     await expect(stop).toHaveCount(0, { timeout: 30_000 })
     await expect(composer).toBeFocused()
   })
+
+  test('and does not pull focus into the composer when it was elsewhere', async ({
+    quirkyPage: page,
+    claudeStub
+  }) => {
+    const { composer, send, stop, reply } = await openChat(page, claudeStub.command)
+    await page.keyboard.type('hello')
+    await composer.evaluate((element) => {
+      const active = element.ownerDocument.activeElement
+      if (active instanceof HTMLElement) {
+        active.blur()
+      }
+    })
+    await expect(composer).not.toBeFocused()
+    await send.click()
+    await expect(reply).toBeVisible({ timeout: 30_000 })
+    await expect(stop).toHaveCount(0)
+    await expect(composer).not.toBeFocused()
+  })
 })

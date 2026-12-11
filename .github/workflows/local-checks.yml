@@ -33,6 +33,7 @@ on:
             native-chat-codex-fork-posture,
             native-chat-turn-receipt,
             native-chat-rewind-buffer,
+            native-chat-composer-focus,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -647,6 +648,13 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: '["tests/e2e/native-chat-undo-rewind.spec.ts"]'
+
+  native-chat-composer-focus:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-composer-focus'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: '["tests/e2e/native-chat-send-focus.spec.ts"]'
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
