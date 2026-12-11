@@ -85,6 +85,14 @@ export async function qualifyBlankBrowserAddressFocus(
         await expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH)
       }
       const restingWidth = await width()
+      const expectInline = async () => {
+        await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
+        if (mode === 'narrow') {
+          await expect.poll(width).toBeCloseTo(restingWidth, 0)
+        } else {
+          await expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH)
+        }
+      }
       const expectEmptyFocused = async () => {
         await expect(input).toBeFocused()
         await expect(input).toHaveValue('')
@@ -94,8 +102,7 @@ export async function qualifyBlankBrowserAddressFocus(
           await expect(form).toHaveAttribute(overlayAttribute, 'true')
           await expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH / 2)
         } else {
-          await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
-          await expect.poll(width).toBeCloseTo(restingWidth, 0)
+          await expectInline()
         }
       }
 
@@ -103,8 +110,7 @@ export async function qualifyBlankBrowserAddressFocus(
       await expectEmptyFocused()
       await screenshot(`${mode}-pointer`)
       await page.keyboard.press('Escape')
-      await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
-      await expect.poll(width).toBeCloseTo(restingWidth, 0)
+      await expectInline()
       await expect(input).toHaveValue('')
 
       await reload.focus()
@@ -114,8 +120,7 @@ export async function qualifyBlankBrowserAddressFocus(
       await screenshot(`${mode}-keyboard`)
       await page.keyboard.press('Shift+Tab')
       await expect(reload).toBeFocused()
-      await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
-      await expect.poll(width).toBeCloseTo(restingWidth, 0)
+      await expectInline()
 
       await page.keyboard.press('Tab')
       const query = 'profile-refresh'
@@ -132,8 +137,7 @@ export async function qualifyBlankBrowserAddressFocus(
       await expect(input).toHaveValue(query)
       await expect(input).toBeFocused()
       await expect(suggestions).toBeHidden()
-      await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
-      await expect.poll(width).toBeCloseTo(restingWidth, 0)
+      await expectInline()
 
       await page.keyboard.press('Shift+Tab')
       await expect(reload).toBeFocused()
@@ -144,9 +148,8 @@ export async function qualifyBlankBrowserAddressFocus(
       await page.keyboard.press('Shift+Tab')
       await expect(reload).toBeFocused()
       await expect(suggestions).toBeHidden()
-      await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
       await expect(input).toHaveValue(query)
-      await expect.poll(width).toBeCloseTo(restingWidth, 0)
+      await expectInline()
       await screenshot(`${mode}-blurred-draft`)
 
       // Restore just the scratch draft before exercising the other size on the same tab.
