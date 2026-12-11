@@ -1,9 +1,5 @@
 name: Local check contracts
 on:
-  push:
-    branches: [zpyoung/overnight-remote-hosts]
-    paths:
-      - .github/workflows/local-checks.yml
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -16,12 +12,6 @@ on:
       - config/scripts/tsrs-typecheck-compiler.mjs
       - config/scripts/run-e2e-typecheck*
   workflow_dispatch:
-    inputs:
-      diagnostics:
-        description: Run contract tests or the fixed pairing scope checks.
-        type: choice
-        options: [contracts, pairing-scope]
-        default: contracts
 permissions:
   contents: read
 concurrency:
@@ -29,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lock:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -41,7 +31,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -65,63 +55,3 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
-
-  pairing-scope:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'pairing-scope')
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          fetch-depth: 64
-      - name: Fetch the dispatch main for changed-file checks
-        run: |
-          git fetch --no-tags --depth=64 origin 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          git update-ref refs/remotes/origin/main FETCH_HEAD
-          git merge-base HEAD refs/remotes/origin/main
-      - uses: ./.github/actions/install-node-dependencies
-        id: pairing-deps
-        with:
-          native-runtime: node
-          cache-pnpm-store: 'false'
-          persist-native-cache: 'false'
-      - name: Check owner pairing scope and mixed versions
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/cli/handlers/pair.test.ts
-          src/main/runtime/pairing-offer-owner-cli.test.ts
-          -t '^(quirky pair|pairing\.createOffer|owner pairing offers)'
-      - name: Check desktop pairing admission and existing opt-in without network binds
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/ipc/mobile.test.ts -t '^registerMobileHandlers'
-      - name: Lint pairing sources
-        run: >-
-          pnpm lint:files --
-          src/cli/handlers/pair.ts
-          src/cli/handlers/pair.test.ts
-          src/cli/specs/pair.ts
-          src/main/ipc/mobile.test.ts
-          src/main/runtime/device-registry.ts
-          src/main/runtime/pairing-offer-owner-cli.test.ts
-          src/main/runtime/pairing-offer-requests.ts
-          src/main/runtime/runtime-rpc/runtime-rpc-mobile-pairing.ts
-          src/main/runtime/runtime-rpc/runtime-rpc-pairing-types.ts
-          src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts
-          src/shared/pairing-create-offer-contract.ts
-      - name: Typecheck pairing sources
-        if: ${{ !cancelled() && steps.pairing-deps.outcome == 'success' }}
-        run: >-
-          pnpm typecheck:files --
-          src/cli/handlers/pair.ts
-          src/cli/handlers/pair.test.ts
-          src/cli/specs/pair.ts
-          src/main/ipc/mobile.test.ts
-          src/main/runtime/device-registry.ts
-          src/main/runtime/pairing-offer-owner-cli.test.ts
-          src/main/runtime/pairing-offer-requests.ts
-          src/main/runtime/runtime-rpc/runtime-rpc-mobile-pairing.ts
-          src/main/runtime/runtime-rpc/runtime-rpc-pairing-types.ts
-          src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts
-          src/shared/pairing-create-offer-contract.ts
