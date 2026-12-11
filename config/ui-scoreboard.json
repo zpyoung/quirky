@@ -17,6 +17,13 @@
       "runId": 48813619890,
       "specs": ["tests/e2e/ask-card.spec.ts", "tests/e2e/native-chat-phone-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-ask-dock",
+      "sourceSha": "0393a7cdac80c71fa82973f97b6e16d82f80afac",
+      "runId": 48845479849,
+      "specs": ["tests/e2e/native-chat-ask-dock.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
