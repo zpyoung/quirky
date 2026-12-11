@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  MCP_AGENT_CONFIG_DELIVERY,
   MCP_SERVER_AGENT_PATTERN,
   MCP_SERVER_ID_PATTERN,
   MCP_SERVER_NAME_PATTERN,
@@ -75,10 +76,22 @@ export const McpServerCopy = z.object({ key: z.string().min(1).max(512) })
 export const McpServerConnect = z.strictObject({
   id: ServerId,
   agent: Agent,
-  workspaceId: z.string().min(1).max(4096).nullable()
+  workspaceId: z.string().min(1).max(4096).nullable(),
+  agentFile: z
+    .strictObject({
+      proof: z.string().regex(/^[A-Za-z0-9_-]{1,96}\.[a-f0-9]{64}$/),
+      workspaceSeal: z.string().regex(/^[a-f0-9]{64}$/)
+    })
+    .optional()
 })
 
 export const McpServerSessionRestartCheck = z.strictObject({
   handle: z.string().min(1).max(512),
   incarnationId: z.string().min(1).max(512)
+})
+
+export const McpServerSetAgentConfigDelivery = z.strictObject({
+  agent: z.enum(MCP_AGENT_CONFIG_DELIVERY),
+  path: z.string().min(1).max(4096),
+  enabled: z.boolean()
 })

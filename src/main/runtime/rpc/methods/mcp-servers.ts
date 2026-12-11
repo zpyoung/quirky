@@ -10,6 +10,7 @@ import {
   McpServerPreviewPaste,
   McpServerSetAgentDelivery,
   McpServerSessionRestartCheck,
+  McpServerSetAgentConfigDelivery,
   McpServerSetAgentEnabled,
   McpServerSetWorkspaces,
   McpServerTarget,
@@ -39,6 +40,12 @@ import {
 } from '../../../mcp-servers/mcp-host-list'
 import { listStaleMcpTerminals } from '../../../mcp-servers/mcp-terminal-staleness'
 import { mcpHostListEpoch } from '../../../mcp-servers/mcp-host-list-file'
+import {
+  mcpAgentFileDeliveryList,
+  refreshEnabledMcpAgentFiles,
+  setMcpAgentFileDelivery
+} from '../../../mcp-servers/mcp-agent-file-delivery'
+import { mayConnectFromMcpAgentFile } from '../../../mcp-servers/mcp-agent-file-connection'
 import {
   discoveredMcpServers,
   readAgentMcpServers
@@ -70,6 +77,7 @@ async function onHost<T>(context: RpcContext, work: () => Promise<T>): Promise<T
   } finally {
     if (mcpHostListEpoch() !== epoch) {
       context.runtime.notifyMcpServersChanged()
+      refreshEnabledMcpAgentFiles()
     }
   }
 }
@@ -129,7 +137,10 @@ export const MCP_SERVER_METHODS = [
           ...(await readMcpHostList()),
           chatAgents: CHAT_MCP_ENGINES,
           terminalAgents: MCP_TERMINAL_DELIVERY_AGENTS,
-          reportsStaleTerminals: true
+          reportsStaleTerminals: true,
+          ...(context.clientKind === 'mobile'
+            ? {}
+            : { agentConfigDelivery: await mcpAgentFileDeliveryList().catch(() => undefined) })
         }
         // A server's URL or command line stays on this host's own desktop and CLI.
         return isOwnerCaller(context)
@@ -149,6 +160,16 @@ export const MCP_SERVER_METHODS = [
     params: McpServerSessionRestartCheck,
     handler: async (params, context) =>
       (await listStaleMcpTerminals(context.runtime, params)).find((row) => row.idle) ?? null
+  }),
+  defineMethod({
+    name: 'mcpServers.setAgentConfigDelivery',
+    permission: 'settings-write',
+    params: McpServerSetAgentConfigDelivery,
+    handler: async (params, context) => {
+      const configDelivery = await setMcpAgentFileDelivery(params)
+      context.runtime.notifyMcpServersChanged()
+      return configDelivery
+    }
   }),
   defineMethod({
     // Whether the host gives an agent's terminals any of its servers.
@@ -342,6 +363,15 @@ export const MCP_SERVER_METHODS = [
     params: McpServerConnect,
     handler: async (params, context): Promise<McpServerConnection> => {
       assertMcpConnectCaller(context)
+      if (
+        params.agentFile &&
+        !(await mayConnectFromMcpAgentFile(context.runtime, {
+          ...params,
+          agentFile: params.agentFile
+        }))
+      ) {
+        return { on: false }
+      }
       const key = params.workspaceId === null ? null : mcpServerWorkspaceKeyOf(params.workspaceId)
       const opened = await openMcpServerForLaunch(params.id, params.agent, key)
       if (opened.kind === 'off') {

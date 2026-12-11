@@ -1,6 +1,7 @@
 // The provider spawn options both spawn lanes build, from facts each lane resolves its own way.
 
 import { planAgentMcpLaunch } from '../../mcp-servers/terminal-mcp-delivery'
+import { planAgentFileMcpLaunch } from '../../mcp-servers/mcp-agent-file-delivery'
 import type { McpTerminalDelivery } from '../../mcp-servers/mcp-terminal-delivery-record'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
@@ -134,13 +135,26 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       ? { wsl: { distro: input.expectedWslDistro ?? undefined } }
       : {})
   })
-  const env = openCodeLaunch.env
+  const fileLaunch = input.preAdoptedStablePane
+    ? null
+    : planAgentFileMcpLaunch({
+        agent: launchAgent,
+        command: openCodeLaunch.command,
+        env: openCodeLaunch.env,
+        envToDelete: input.envToDelete,
+        cwd: input.cwd,
+        worktreeId: args.worktreeId,
+        connectionId
+      })
+  const fileOptions = fileLaunch ? await fileLaunch : undefined
+  const env = fileOptions?.env ?? openCodeLaunch.env
+  const adaptedCommand = fileOptions?.command ?? openCodeLaunch.command
   let mcpDelivery: McpTerminalDelivery | undefined
   const mcpLaunch = input.preAdoptedStablePane
     ? null
     : planAgentMcpLaunch({
         agent: launchAgent,
-        command: openCodeLaunch.command,
+        command: adaptedCommand,
         worktreeId: args.worktreeId,
         connectionId,
         env,
@@ -150,7 +164,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
           mcpDelivery = delivery
         }
       })
-  const launchCommand = mcpLaunch ? await mcpLaunch : openCodeLaunch.command
+  const launchCommand = mcpLaunch ? await mcpLaunch : adaptedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,

@@ -57,7 +57,7 @@ function needsBridge(server: McpLaunchServer, launch: Launch): boolean {
   return server.hasSecrets || (launch.stdioOnly === true && 'url' in server)
 }
 
-function quirkyCli(): { launcher: string; userDataPath: string } | null {
+export function quirkyMcpBridgeLauncher(): { launcher: string; userDataPath: string } | null {
   if (!hasAppEnvironment()) {
     return null
   }
@@ -95,7 +95,9 @@ export async function readDeliveredMcpServers(
     : isMcpConfigAgent(agent)
       ? await agentOwnMcpServerNames(agent, env, env?.HOME, launch.cwd)
       : null
-  const cli = listed.some((server) => needsBridge(server, launch)) ? quirkyCli() : null
+  const cli = listed.some((server) => needsBridge(server, launch))
+    ? quirkyMcpBridgeLauncher()
+    : null
   const servers: DeliveredMcpServer[] = []
   const hash = terminal ? createHash('sha256') : null
   for (const server of listed) {

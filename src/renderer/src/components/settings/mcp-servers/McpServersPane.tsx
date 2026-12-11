@@ -25,6 +25,7 @@ import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { McpServerEditorDialog, type McpServerEditorTarget } from './McpServerEditorDialog'
 import { McpOAuthDialog } from './McpOAuthDialog'
+import { McpAgentFileDelivery } from './McpAgentFileDelivery'
 import { McpStaleTerminals } from './McpStaleTerminals'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useMcpServers } from './use-mcp-servers'
@@ -57,6 +58,7 @@ function ServerRow({
   host,
   agents,
   hostAgentsOff,
+  canSaveSecrets,
   onEdit,
   onRemove,
   onSignIn,
@@ -66,6 +68,7 @@ function ServerRow({
   host: RuntimeClientTarget
   agents: readonly string[]
   hostAgentsOff: readonly string[]
+  canSaveSecrets: boolean
   onEdit: (server: McpServer) => void
   onRemove: (server: McpServer) => void
   onSignIn: (server: McpServer) => void
@@ -118,6 +121,7 @@ function ServerRow({
           <span>{workspacesSummary(server)}</span>
         </div>
         {typeof server.oauthSignedIn === 'boolean' &&
+        (canSaveSecrets || server.oauthSignedIn) &&
         !server.secretNames.some((name) => name.toLowerCase() === 'authorization') ? (
           <div className="mt-1 flex items-center gap-2">
             {server.oauthSignedIn ? (
@@ -428,6 +432,7 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
               host={host}
               agents={agents}
               hostAgentsOff={agentsOff}
+              canSaveSecrets={canSaveSecrets}
               onEdit={edit}
               onRemove={(target) => void remove(target)}
               onSignIn={setSignInServer}
@@ -447,6 +452,9 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
         host={host}
         list={state.list}
       />
+      {state.list.agentConfigDelivery?.length ? (
+        <McpAgentFileDelivery host={host} configs={state.list.agentConfigDelivery} />
+      ) : null}
       <DiscoveredSection host={host} />
       <McpServerEditorDialog
         target={editor}

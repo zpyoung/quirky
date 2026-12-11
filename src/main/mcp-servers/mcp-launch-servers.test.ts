@@ -225,3 +225,41 @@ it('marks only the terminal scopes whose delivered servers changed', async () =>
   )
   await expect(currentMcpTerminalFingerprint(other, snapshot)).resolves.toBe(other.fingerprint)
 })
+
+it('launches only MCP-compatible Pi versions without replacing user extensions', async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-pi-mcp-'))
+  const pi = join(root, 'pi')
+  await writeFile(pi, '', { mode: 0o700 })
+  await addMcpServers([{ name: 'planner', url: 'https://mcp.example.test/' }], { nameGiven: true })
+  const launch = {
+    agent: 'pi' as const,
+    command: 'pi --extension /user/other.ts',
+    env: { HOME: root, PATH: root },
+    worktreeId: 'folder:project',
+    connectionId: undefined
+  }
+  cli.probe.mockImplementation(async ({ args }: { args: string[] }) => ({
+    code: 0,
+    stderr: '',
+    stdout: args[0] === '--version' ? '0.98.0' : '  --extension <file>'
+  }))
+  await expect(planAgentMcpLaunch(launch)).resolves.toBe(launch.command)
+
+  cli.probe.mockImplementation(async ({ args }: { args: string[] }) => ({
+    code: 0,
+    stderr: '',
+    stdout: args[0] === '--version' ? '0.99.0' : '  --extension <file>'
+  }))
+  const planned = await planAgentMcpLaunch(launch)
+  const tokens = planned ? tokenizeStartupCommand(planned, 'posix') : null
+  if (!tokens?.ok) {
+    throw new Error('Could not read Pi’s planned launch')
+  }
+  expect(tokens.tokens).toEqual([
+    pi,
+    '--extension',
+    expect.any(String),
+    '--extension',
+    '/user/other.ts'
+  ])
+})

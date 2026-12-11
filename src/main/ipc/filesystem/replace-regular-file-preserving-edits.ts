@@ -119,3 +119,27 @@ export async function replaceRegularFilePreservingEdits(input: {
     () => ({ published: false })
   )
 }
+
+export async function createRegularFileIfAbsent(
+  path: string,
+  contents: string,
+  mode: number
+): Promise<boolean> {
+  const parent = dirname(path)
+  const staging = await mkdtemp(join(parent, '.quirky-publish-'))
+  const prepared = join(staging, 'contents')
+  try {
+    await writeTempFileDurable(prepared, contents, mode)
+    await link(prepared, path)
+    syncDirectoryDurablySync(parent)
+    return true
+  } catch (error) {
+    if (anotherWriterWon(error)) {
+      return false
+    }
+    throw error
+  } finally {
+    await rm(prepared, { force: true })
+    await rmdir(staging)
+  }
+}

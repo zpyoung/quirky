@@ -18,13 +18,27 @@ export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const MCP_SERVER_AGENTS = ['claude', 'codex'] as const
 export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
 
+export const MCP_AGENT_CONFIG_DELIVERY = ['cursor', 'droid', 'grok', 'antigravity'] as const
+export type McpAgentConfigDeliveryAgent = (typeof MCP_AGENT_CONFIG_DELIVERY)[number]
+
+export type McpAgentConfigDelivery = {
+  agent: McpAgentConfigDeliveryAgent
+  path: string
+  enabled: boolean
+  needsReview?: boolean
+}
+
+/** Only a Quirky terminal launch supplies this workspace scope to file-configured bridges. */
+export const MCP_AGENT_CONFIG_WORKSPACE_ENV = 'QUIRKY_MCP_AGENT_CONFIG_WORKSPACE'
+
 export const MCP_TERMINAL_DELIVERY_AGENTS = [
   ...MCP_SERVER_AGENTS,
   'copilot',
   'amp',
   'opencode',
   'opencode2',
-  'pi'
+  'pi',
+  ...MCP_AGENT_CONFIG_DELIVERY
 ] as const
 
 export function isMcpServerAgent(agent: string): agent is McpServerAgent {
@@ -193,6 +207,7 @@ export type McpHostList = {
   chatAgents?: readonly string[]
   terminalAgents?: readonly string[]
   reportsStaleTerminals?: boolean
+  agentConfigDelivery?: McpAgentConfigDelivery[]
 }
 
 export type StaleMcpTerminal = {

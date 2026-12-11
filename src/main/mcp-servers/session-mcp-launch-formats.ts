@@ -94,5 +94,5 @@ export function sessionMcpLaunchFile(
     catch { console.warn('Quirky could not register an MCP server.'); }
   }
 }\n`
-  return { content: source, extension: 'js', args: (path) => ['--extension', path] }
+  return { content: source, extension: 'ts', args: (path) => ['--extension', path] }
 }

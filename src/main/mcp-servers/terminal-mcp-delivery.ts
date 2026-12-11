@@ -161,13 +161,12 @@ async function withAgentMcpServers(
     } else if (agent === 'codex') {
       args = codexMcpConfigArgs(servers)
     } else {
-      const flag =
-        agent === 'copilot'
-          ? '--additional-mcp-config'
-          : agent === 'amp'
-            ? '--mcp-config'
-            : '--extension'
-      if (parsed.tokens.some((token) => token === flag || token.startsWith(`${flag}=`))) {
+      const flag = agent === 'copilot' ? '--additional-mcp-config' : '--mcp-config'
+      if (
+        agent === 'pi'
+          ? parsed.tokens.includes('--no-extensions')
+          : parsed.tokens.some((token) => token === flag || token.startsWith(`${flag}=`))
+      ) {
         return command
       }
       const program = await probeMcpFileAgent(agent, parsed.tokens[0]!, env, input.cwd)

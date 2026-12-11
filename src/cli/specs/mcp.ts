@@ -15,7 +15,7 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Bridge an agent to one of this host’s MCP servers over stdio',
     usage:
       'quirky mcp connect <id> --agent <agent> (--workspace <worktree-id> | --outside-workspace)',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'agent', 'workspace', 'outside-workspace'],
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'agent', 'workspace', 'outside-workspace', 'agent-file'],
     positionalArgs: ['id'],
     notes: ['Quirky writes this command into an agent’s MCP config; agents run it, not people.']
   }

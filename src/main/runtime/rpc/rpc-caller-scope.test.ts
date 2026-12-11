@@ -118,7 +118,8 @@ it('keeps MCP connection material and config imports out of a phone’s host man
       'mcpServers.connect',
       'mcpServers.discover',
       'mcpServers.copy',
-      'mcpServers.move'
+      'mcpServers.move',
+      'mcpServers.setAgentConfigDelivery'
     ]) {
       expect(errorCode(await dispatchAs(phone, method, {}))).toBe('forbidden')
     }
