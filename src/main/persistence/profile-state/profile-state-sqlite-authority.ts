@@ -36,6 +36,7 @@ import { ProfileStateBackupRotation } from './profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './profile-state-writer-protocol'
 import { refreshProfileStateLegacyDocuments } from './profile-state-legacy-document-refresh'
+import type { ProfileStateSessionDelta } from './profile-state-session-delta'
 
 /**
  * Complete-document authority for the Store cutover.
@@ -54,8 +55,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   constructor(
     private readonly databasePath: string,
-    private readonly profileId: string,
-    private readonly options: { deferLegacyDocumentRefresh?: boolean } = {}
+    private readonly profileId: string
   ) {}
 
   retireForWorker(): ProfileStateWriterInitialization {
@@ -156,7 +156,8 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   writeSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    automationRunsAfter?: readonly unknown[]
+    automationRunsAfter?: readonly unknown[],
+    sessionDeltas?: readonly ProfileStateSessionDelta[]
   ): void {
     this.assertActive()
     if (this.observedRevision === undefined) {
@@ -169,7 +170,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       expectedRevision: this.observedRevision ?? 0,
       replacements,
       automationRunsAfter,
-      deferLegacyDocumentRefresh: this.options.deferLegacyDocumentRefresh
+      sessionDeltas
     }).revision
   }
 
@@ -236,8 +237,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     this.observedRevision = writeProfileStateDomains(opened.db, {
       expectedRevision: this.observedRevision ?? currentRevision,
       replacements: complete,
-      complete: true,
-      deferLegacyDocumentRefresh: this.options.deferLegacyDocumentRefresh
+      complete: true
     }).revision
   }
 

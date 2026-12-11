@@ -2,12 +2,13 @@ import { build } from 'esbuild'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from './profile-state-sqlite-authority'
 import { ProfileStateRevisionConflictError } from './profile-state-document-validation'
 import { openProfileStateDatabase } from './profile-state-database'
 import { readProfileStateSnapshot } from './profile-state-documents'
 import { ProfileStateWorkerAuthority } from './profile-state-worker-authority'
+import { ProfileStateWriterThread } from './profile-state-writer-thread'
 import {
   ProfileStateWriteWorkerClient,
   profileStateWriterFailureOutcome,
@@ -125,6 +126,55 @@ describe('persistent profile state write worker', () => {
     rmSync(f.root, { recursive: true })
     expect(existsSync(f.root)).toBe(false)
   })
+
+  it.each(['workspaceSession', 'workspaceSessionsByHostId'] as const)(
+    'writes acknowledged session deltas without losing untouched entries: %s',
+    async (domain) => {
+      const f = fixture()
+      const client = clientFor(f.initialization)
+      await client.ready
+      const retained = { filePath: '/demo/keep.txt', dirtyDraftContent: 'kept'.repeat(512) }
+      const model: {
+        tabsByWorktree: Record<string, string[]>
+        openFilesByWorktree: Record<string, (typeof retained)[]>
+        activeTabId: string
+      } = {
+        tabsByWorktree: { first: ['before'], removed: ['old'] },
+        openFilesByWorktree: { first: [retained] },
+        activeTabId: 'main-normalized'
+      }
+      const partition = () => (domain === 'workspaceSession' ? model : { 'ssh:host': model })
+      const replacement = () => [{ domain, payload: JSON.stringify(partition()) }]
+      // Whole-state imports leave whole rows. A no-op selective write still acknowledges these bytes.
+      await client.writeSerializedState(Buffer.from(JSON.stringify({ [domain]: partition() })))
+      await client.writeSerializedDomains(replacement())
+
+      const post = vi.spyOn(ProfileStateWriterThread.prototype, 'post')
+      try {
+        model.tabsByWorktree = { second: ['new'], first: ['changed'] }
+        await client.writeSerializedDomains(replacement())
+        expect(post.mock.lastCall?.[0]).toMatchObject({
+          command: 'write-domains',
+          replacements: [],
+          deltas: [expect.objectContaining({ domain })]
+        })
+        expect(JSON.stringify(post.mock.lastCall?.[0])).not.toContain(retained.dirtyDraftContent)
+        expect(readState(f.path, f.profileId)).toEqual({ [domain]: partition() })
+
+        model.tabsByWorktree.first?.splice(0, 1, 'must not commit')
+        await expect(
+          client.writeSerializedDomains([...replacement(), { domain: 'settings', payload: '{' }])
+        ).rejects.toThrow('invalid JSON')
+        model.tabsByWorktree = { first: ['after failure'], second: ['new'] }
+        await client.writeSerializedDomains(replacement())
+        expect(JSON.stringify(readState(f.path, f.profileId))).toBe(
+          JSON.stringify({ [domain]: partition() })
+        )
+      } finally {
+        post.mockRestore()
+      }
+    }
+  )
 
   it('requires a present admitted database and refuses startup revision races', async () => {
     const f = fixture()

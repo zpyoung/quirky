@@ -166,6 +166,38 @@ describe('profile-state CLI recovery', () => {
     expect(getCliStatusMock).toHaveBeenCalledOnce()
   })
 
+  it('previews sections with no readable backup and repairs only after --yes', async () => {
+    const profile = createProfile()
+    getDefaultUserDataPathMock.mockReturnValue(profile.userDataPath)
+    rmSync(profile.databaseFile)
+    rmSync(`${profile.databaseFile}-wal`)
+    rmSync(profile.dataFile)
+    const { db } = openProfileStateDatabase(profile.databaseFile, 'profile-cli-recovery')
+    try {
+      importProfileStateJson(db, '{"repos":["lost"],"ui":{"width":42}}')
+      db.exec("UPDATE profile_state_documents SET payload = 'damaged' WHERE domain = 'repos'")
+    } finally {
+      db.close()
+    }
+    const before = readFileSync(profile.databaseFile)
+
+    await main(['profile', 'state', 'rollback', '--repair'], profile.userDataPath)
+
+    const preview = String(vi.mocked(console.log).mock.calls.at(-1)?.[0])
+    expect(preview).toContain('would repair repos: no readable backup, starts empty')
+    expect(preview).toContain('Re-run with --yes')
+    expect(readFileSync(profile.databaseFile)).toEqual(before)
+
+    await main(['profile', 'state', 'rollback', '--repair', '--yes'], profile.userDataPath)
+
+    const repaired = openProfileStateDatabaseReadOnly(profile.databaseFile, 'profile-cli-recovery')
+    try {
+      expect(JSON.parse(exportProfileStateJson(repaired.db))).toEqual({ ui: { width: 42 } })
+    } finally {
+      repaired.db.close()
+    }
+  })
+
   it('adopts current JSON through CLI with an honest source description', async () => {
     const profile = createProfile()
     getDefaultUserDataPathMock.mockReturnValue(profile.userDataPath)
