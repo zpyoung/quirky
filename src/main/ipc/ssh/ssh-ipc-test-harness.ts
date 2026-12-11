@@ -45,6 +45,8 @@ export function createSshIpcHarness(mocks: SshIpcMocks): SshIpcHarness {
   const handlers = new Map<string, (_event: unknown, args: unknown) => unknown>()
   const mockStore = {
     getRepos: () => [],
+    getSshTargets: () => [],
+    syncQuirkydMigrationScrollbackRetention: vi.fn(),
     getSshRemotePtyLeases: vi.fn().mockReturnValue([]),
     markSshRemotePtyLease: vi.fn(),
     removeSshRemotePtyLeases: vi.fn(),
@@ -101,6 +103,7 @@ export function createSshIpcHarness(mocks: SshIpcMocks): SshIpcHarness {
     mockSshStore.importFromSshConfig.mockReset().mockReturnValue([])
     mockSshStore.lastRepoReadoptions = []
     mockWindow.webContents.send.mockReset()
+    mockStore.syncQuirkydMigrationScrollbackRetention.mockReset()
     mockStore.getSshRemotePtyLeases.mockReset().mockReturnValue([])
     mockStore.markSshRemotePtyLease.mockReset()
     mockStore.removeSshRemotePtyLeases.mockReset()

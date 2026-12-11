@@ -97,6 +97,7 @@ export async function useIpcEventsForCloseRouting({
         setRateLimitsFromPush: vi.fn(),
         setSshConnectionState: vi.fn(),
         setSshTargetLabels: vi.fn(),
+        setSshTargetsMetadata: vi.fn(),
         setPortForwards: vi.fn(),
         clearPortForwards: vi.fn(),
         setDetectedPorts: vi.fn(),

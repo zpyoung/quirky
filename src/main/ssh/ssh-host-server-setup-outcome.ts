@@ -15,7 +15,7 @@ export function setupFailed(
   error: unknown,
   empty: boolean
 ): Promise<HostServerOnConnectResult> {
-  console.warn('[ssh] Managed Quirky server setup failed; using the relay this session:', error)
+  console.warn('[ssh] Managed Quirky server setup failed:', error)
   if (isSshSessionStartFailure(error)) {
     return sshSessionStartFailed(target, deps, empty, error)
   }
