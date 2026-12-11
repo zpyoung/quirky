@@ -1,5 +1,10 @@
 import type * as ReactModule from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshTargetSummary } from '../../../shared/ssh-types'
+import {
+  applySshTargetsMetadata,
+  createSshTargetMetadataState
+} from './ipc-events-ssh-target-metadata-state'
 
 const { closeTerminalTabMock } = vi.hoisted(() => ({
   closeTerminalTabMock: vi.fn()
@@ -41,6 +46,7 @@ describe('useIpcEvents browser tab close routing', () => {
       }
     })
 
+    const sshTargetMetadata = createSshTargetMetadataState()
     vi.doMock('../store', () => ({
       useAppStore: {
         subscribe: vi.fn(() => () => {}),
@@ -65,6 +71,9 @@ describe('useIpcEvents browser tab close routing', () => {
           setRateLimitsFromPush: vi.fn(),
           setSshConnectionState: vi.fn(),
           setSshTargetLabels: vi.fn(),
+          ...sshTargetMetadata,
+          setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
+            applySshTargetsMetadata(sshTargetMetadata, targets),
           setPortForwards: vi.fn(),
           clearPortForwards: vi.fn(),
           setDetectedPorts: vi.fn(),
@@ -206,6 +215,7 @@ describe('useIpcEvents browser tab close routing', () => {
         },
         ssh: {
           listTargets: () => Promise.resolve([]),
+          listRemovedTargetLabels: () => Promise.resolve({}),
           listPortForwards: () => Promise.resolve([]),
           listDetectedPorts: () => Promise.resolve([]),
           getState: () => Promise.resolve(null),
@@ -267,6 +277,7 @@ describe('useIpcEvents browser tab close routing', () => {
       }
     })
 
+    const sshTargetMetadata = createSshTargetMetadataState()
     vi.doMock('../store', () => ({
       useAppStore: {
         subscribe: vi.fn(() => () => {}),
@@ -291,6 +302,9 @@ describe('useIpcEvents browser tab close routing', () => {
           setRateLimitsFromPush: vi.fn(),
           setSshConnectionState: vi.fn(),
           setSshTargetLabels: vi.fn(),
+          ...sshTargetMetadata,
+          setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
+            applySshTargetsMetadata(sshTargetMetadata, targets),
           setPortForwards: vi.fn(),
           clearPortForwards: vi.fn(),
           setDetectedPorts: vi.fn(),
@@ -433,6 +447,7 @@ describe('useIpcEvents browser tab close routing', () => {
         },
         ssh: {
           listTargets: () => Promise.resolve([]),
+          listRemovedTargetLabels: () => Promise.resolve({}),
           listPortForwards: () => Promise.resolve([]),
           listDetectedPorts: () => Promise.resolve([]),
           getState: () => Promise.resolve(null),
@@ -492,6 +507,7 @@ describe('useIpcEvents browser tab close routing', () => {
       }
     })
 
+    const sshTargetMetadata = createSshTargetMetadataState()
     vi.doMock('../store', () => ({
       useAppStore: {
         subscribe: vi.fn(() => () => {}),
@@ -516,6 +532,9 @@ describe('useIpcEvents browser tab close routing', () => {
           setRateLimitsFromPush: vi.fn(),
           setSshConnectionState: vi.fn(),
           setSshTargetLabels: vi.fn(),
+          ...sshTargetMetadata,
+          setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
+            applySshTargetsMetadata(sshTargetMetadata, targets),
           setPortForwards: vi.fn(),
           clearPortForwards: vi.fn(),
           setDetectedPorts: vi.fn(),
@@ -655,6 +674,7 @@ describe('useIpcEvents browser tab close routing', () => {
         },
         ssh: {
           listTargets: () => Promise.resolve([]),
+          listRemovedTargetLabels: () => Promise.resolve({}),
           listPortForwards: () => Promise.resolve([]),
           listDetectedPorts: () => Promise.resolve([]),
           getState: () => Promise.resolve(null),

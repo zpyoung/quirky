@@ -288,6 +288,7 @@ export async function useIpcEventsForCloseRouting({
       },
       ssh: {
         listTargets: () => Promise.resolve([]),
+        listRemovedTargetLabels: () => Promise.resolve({}),
         listPortForwards: () => Promise.resolve([]),
         listDetectedPorts: () => Promise.resolve([]),
         getState: () => Promise.resolve(null),
