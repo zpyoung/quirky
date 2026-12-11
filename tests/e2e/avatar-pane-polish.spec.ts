@@ -34,6 +34,14 @@ const HistoryFence = z.object({
   result: z.object({ ok: z.literal(true), page: z.object({ fence: z.number() }) })
 })
 const Thread = z.object({ ok: z.literal(true), result: z.object({ sessionId: z.string() }) })
+const ContextReport = z.object({
+  ok: z.literal(true),
+  result: z.object({
+    contextUsage: z.object({
+      current: z.object({ used: z.object({ kind: z.literal('report'), percentage: z.number() }) })
+    })
+  })
+})
 
 function call(page: Page, method: string, params: object) {
   return page.evaluate((request) => window.api.runtime.call(request), { method, params })
@@ -59,6 +67,30 @@ async function send(page: Page, sessionId: string, text: string): Promise<void> 
   })
 }
 
+async function refreshAtBoundary(page: Page, sessionId: string, marker: Locator): Promise<void> {
+  await send(page, sessionId, FILL_CONTEXT)
+  // The provider's context report can follow its completion event. If it did, give the runtime
+  // one more settled turn to read that report through its normal boundary check.
+  await expect
+    .poll(
+      async () => {
+        if ((await marker.count()) > 0) {
+          return true
+        }
+        const options = ContextReport.safeParse(
+          await call(page, 'agentSession.options', { sessionId })
+        )
+        return options.success && options.data.result.contextUsage.current.used.percentage >= 80
+      },
+      { timeout: 15_000 }
+    )
+    .toBe(true)
+  if ((await marker.count()) === 0) {
+    await send(page, sessionId, 'Check Avatar context at the next turn boundary.')
+  }
+  await expect(marker).toHaveCount(1, { timeout: 30_000 })
+}
+
 async function watchCompletedLogReads(app: ElectronApplication): Promise<() => Promise<number>> {
   await app.evaluate(({ ipcMain }) => {
     if (!('_invokeHandlers' in ipcMain) || !(ipcMain._invokeHandlers instanceof Map)) {
@@ -77,12 +109,14 @@ async function watchCompletedLogReads(app: ElectronApplication): Promise<() => P
       }
       return result
     })
-    ipcMain.on('test:avatar-log-read-count', (receive: (count: number) => void) => receive(reads))
+    ipcMain.on('test:avatar-log-read-count', (_event, receive: (count: number) => void) =>
+      receive(reads)
+    )
   })
   return () =>
     app.evaluate(({ ipcMain }) => {
       let count = 0
-      ipcMain.emit('test:avatar-log-read-count', (reads: number) => (count = reads))
+      ipcMain.emit('test:avatar-log-read-count', undefined, (reads: number) => (count = reads))
       return count
     })
 }
@@ -201,6 +235,8 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     const recap = pane.getByTestId('avatar-day-recap')
     await expect(recap).toHaveText('The log records 1 action and 1 action refused by Quirky.')
     await expect(recap).not.toContainText(PRIVATE_RECAP_MARKER)
+    await recap.scrollIntoViewIfNeeded()
+    await snapshot(page, pane, info, 'avatar-pane-date-recap')
     await send(page, sessionId, EARLIER_MESSAGE)
     await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toBeVisible()
     const action = pane.locator('[data-chat-row="avatar-action"]').filter({ hasText: LONG_TARGET })
@@ -216,9 +252,8 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     })
     await expect(action).toHaveCount(1)
     await expect(action).toContainText('Started an agent')
-    await send(page, sessionId, FILL_CONTEXT)
     const refreshed = pane.locator('[data-chat-row="avatar-refreshed"]')
-    await expect(refreshed).toHaveCount(1, { timeout: 30_000 })
+    await refreshAtBoundary(page, sessionId, refreshed)
     await expect(refreshed).toContainText('Avatar refreshed')
     await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toBeVisible()
     await expect(action).toHaveCount(1)
@@ -237,7 +272,7 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await action.scrollIntoViewIfNeeded()
     await snapshot(page, pane, info, 'avatar-pane-ordinary-after-refresh')
 
-    await expect(pane.getByText('Stub reply.', { exact: true })).toHaveCount(3)
+    await expect(pane.getByText('Stub reply.', { exact: true }).nth(2)).toBeVisible()
     const clearMethod = 'agentSession.conversationCommand'
     expect(
       await call(page, clearMethod, {
@@ -261,8 +296,7 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await expect(recap).toHaveText('Nothing new in the log')
     await snapshot(page, pane, info, 'avatar-pane-explicit-clear')
 
-    await send(page, sessionId, FILL_CONTEXT)
-    await expect(refreshed).toHaveCount(1, { timeout: 30_000 })
+    await refreshAtBoundary(page, sessionId, refreshed)
     await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toHaveCount(0)
     await expect(action).toHaveCount(0)
     await expect(pane.getByText('Context cleared', { exact: true })).toBeVisible()

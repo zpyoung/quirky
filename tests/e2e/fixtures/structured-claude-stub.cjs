@@ -72,6 +72,7 @@ const transcriptDir = join(
 let questionRequestId = null
 let approvalRequestId = null
 let promptSuggestions = false
+let avatarContextTokens = 10_000
 
 function finishTurn(reply) {
   writeAssistant(reply)
@@ -282,7 +283,8 @@ function startTurn(frame) {
         })
       }
       if (avatarTools.length > 0 && prompt.includes('Measure a full Avatar context')) {
-        writeAssistant('Full context measured.', undefined, 90_000)
+        avatarContextTokens = 90_000
+        writeAssistant('Full context measured.', undefined, avatarContextTokens)
         writeResult('Full context measured.', undefined, 100_000)
       } else {
         finishTurn('Stub reply.')
@@ -435,13 +437,15 @@ process.stdin.on('data', (chunk) => {
     if (subtype === 'interrupt') {
       interruptTurn()
     }
+    const response =
+      subtype === 'initialize'
+        ? initializeResponse
+        : subtype === 'get_context_usage' && avatarTools.length > 0
+          ? { model: 'claude-fake', totalTokens: avatarContextTokens, rawMaxTokens: 100_000 }
+          : {}
     write({
       type: 'control_response',
-      response: {
-        subtype: 'success',
-        request_id: frame.request_id,
-        response: subtype === 'initialize' ? initializeResponse : {}
-      }
+      response: { subtype: 'success', request_id: frame.request_id, response }
     })
     if (subtype === 'initialize' && !initSent) {
       initSent = true

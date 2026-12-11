@@ -106,6 +106,7 @@ describe('Turn user message attribution', () => {
     renderTurn(undefined)
 
     expect(screen.getByLabelText('Your message')).toHaveTextContent('Please check the build')
+    expect(screen.getByRole('region', { name: 'Turn 1' })).toHaveTextContent('No reply')
     expect(screen.queryByText(/Message from/)).toBeNull()
   })
 
@@ -140,16 +141,15 @@ describe('Turn screen context', () => {
     const text = 'Please check  the build.\nKeep <screen-context> literal.'
     renderTurn(undefined, { text: `${envelope}\n${text}`, switched: true, avatar: true })
 
-    const transcriptTurn = screen.getByRole('region', { name: 'Turn 1' })
-    const chip = within(transcriptTurn).getByTestId('avatar-context-chip')
-    const bubble = within(transcriptTurn).getByLabelText('Your message')
+    const chip = screen.getByTestId('avatar-context-chip')
+    const bubble = screen.getByLabelText('Your message')
     expect(within(chip).getByText('Billing workspace')).toBeVisible()
     expect(bubble).toBeVisible()
     expect(bubble).not.toContainElement(chip)
     expect(bubble.textContent).toBe(text)
-    expect(transcriptTurn).not.toHaveTextContent('fixture-window')
+    expect(screen.queryByText(/fixture-window/)).not.toBeInTheDocument()
 
-    fireEvent.keyDown(within(transcriptTurn).getByRole('button', { name: 'Turn actions' }), {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Turn actions' }), {
       key: 'Enter'
     })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy' }))

@@ -29,6 +29,7 @@ const transcript = { items: [ANSWER], hasOlder: false }
 vi.mock('./use-structured-agent-session-read', () => ({
   useStructuredAgentSessionRead: () => ({
     state: {
+      epoch: 'fixture-epoch',
       fence: 3,
       items: transcript.items,
       submissions: [],
@@ -92,7 +93,7 @@ function view(sessionId: string, avatarHistoryScope?: string) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  mocks.call.mockReset().mockResolvedValue(null)
   clearNativeChatComposerDraftsForTests()
   transcript.items = [ANSWER]
   transcript.hasOlder = false
