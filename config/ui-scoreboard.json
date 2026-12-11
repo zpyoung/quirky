@@ -20,6 +20,13 @@
         "tests/e2e/worktree-delete-owner-hold.spec.ts"
       ],
       "artifacts": ["workspace-sidebar-removal-screenshots"]
+    },
+    {
+      "id": "workspace-bulk-unpushed-protection",
+      "sourceSha": "346aa9ae3d5d42cc252fad8d39fae4823877f477",
+      "runId": 48894213592,
+      "specs": ["tests/e2e/workspace-cleanup-unpushed-protection.spec.ts"],
+      "artifacts": ["workspace-cleanup-unpushed-screenshots"]
     }
   ]
 }
