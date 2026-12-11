@@ -14,6 +14,8 @@ import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
+import { foldTranscriptBlocks, placeBetweenTurnMentions } from './chat-transcript-finalization'
+import type { ChatMentionPlacement, ChatTranscript } from './chat-transcript-finalization'
 
 export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
   body: Extract<AgentJournalItemBody, { kind: K }>
@@ -113,6 +115,7 @@ type Draft = {
   agents: Extract<ChatBlock, { type: 'agents' }> | null
   /** Switches the chat had made when this turn opened. */
   switchesBefore: number
+  completedAt?: number | null
 }
 
 /** Whether `next` is a later write of the same identity as `held`: by revision, then by the
@@ -190,10 +193,10 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
  * Each turn also names the harness that made it: the one a switch row before it entered, and before
  * any switch the one the first switch left, which is `sessionAgent` when the chat never switched.
  */
-export function projectChatTurns(
+export function projectChatTranscript(
   items: readonly AgentJournalRenderItem[],
   options: { sessionAgent: string }
-): ChatTurn[] {
+): ChatTranscript {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
   const draftByUserItem = new Map<string, Draft>()
@@ -203,6 +206,7 @@ export function projectChatTurns(
     fallback: Draft | undefined
   }[] = []
   const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
+  const mentions: ChatMentionPlacement[] = []
   const calls = new Map<
     string,
     { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
@@ -217,7 +221,11 @@ export function projectChatTurns(
   const latestRounds = new Map<string, Extract<ChatBlock, { type: 'debate-round' }>>()
   let lastLeadSequence = -1
 
-  let segmentAgent = firstSwitchSource(items) ?? options.sessionAgent
+  const firstSwitch = items.find(
+    (item) => item.body.kind === 'switch' && isRootAgentJournalItem(item)
+  )
+  let segmentAgent =
+    firstSwitch?.body.kind === 'switch' ? firstSwitch.body.fromAgent : options.sessionAgent
   let switchCount = 0
 
   const open = (first: AgentJournalRenderItem, user: AgentJournalRenderItem | null): Draft => {
@@ -488,7 +496,11 @@ export function projectChatTurns(
       const identity = `mention:${item.body.direction}:${item.body.pingId}`
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'mention' as const, item }
-        current(item).turn.blocks.push(block)
+        const draft = drafts.at(-1)
+        if (item.turnScope?.kind !== 'thread') {
+          draft?.turn.blocks.push(block)
+        }
+        mentions.push({ block, draft, observedAt: item.observedAt })
         track('mention', identity, item, block)
       }
     } else if (isKind(item, 'status')) {
@@ -516,6 +528,7 @@ export function projectChatTurns(
       draft.turn.recordRunning = record.state === 'running'
       draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
+      draft.completedAt = record.completedAt
     }
   }
   for (const { draft, item } of reviewBlocks) {
@@ -523,35 +536,15 @@ export function projectChatTurns(
     const owner = scope?.kind === 'turn' ? (draftByTurnItem.get(scope.turnItemId) ?? draft) : draft
     owner.turn.blocks.push({ type: 'status', item })
   }
-  return drafts.map(({ turn, switchesBefore }, index) => ({
-    ...turn,
-    blocks: foldMarkers(turn.blocks),
-    beforeSwitch: switchesBefore < switchCount,
-    switched: switchCount > 0,
-    laterTurns: drafts.length - 1 - index
-  }))
-}
-
-/** The harness the chat started on, named by its first switch row; undefined when it never switched. */
-function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | undefined {
-  for (const item of items) {
-    if (item.body.kind === 'switch' && isRootAgentJournalItem(item)) {
-      return item.body.fromAgent
-    }
+  const { betweenTurns, detached } = placeBetweenTurnMentions(mentions)
+  return {
+    turns: drafts.map(({ turn, switchesBefore }, index) => ({
+      ...turn,
+      blocks: foldTranscriptBlocks(turn.blocks, detached),
+      beforeSwitch: switchesBefore < switchCount,
+      switched: switchCount > 0,
+      laterTurns: drafts.length - 1 - index
+    })),
+    betweenTurns
   }
-  return undefined
-}
-
-/** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */
-export function foldMarkers(blocks: ChatBlock[]): ChatBlock[] {
-  const folded: ChatBlock[] = []
-  for (const block of blocks) {
-    const last = folded.at(-1)
-    if (block.type === 'activity' && last?.type === 'activity') {
-      folded[folded.length - 1] = { type: 'activity', calls: [...last.calls, ...block.calls] }
-    } else {
-      folded.push(block)
-    }
-  }
-  return folded
 }

@@ -4,7 +4,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
 import { chatBlockRowKind } from './chat-block-row-kind'
-import { projectChatTurns } from './chat-turns'
+import { projectChatTranscript } from './chat-turns'
 
 let sequence = 0
 
@@ -36,6 +36,10 @@ const call = (
 ) => row(itemId, { kind: 'tool-call', name, input: { file_path: '/a.ts' }, callId, state })
 
 const options = { sessionAgent: 'claude' }
+
+function projectChatTurns(items: readonly AgentJournalRenderItem[], config: typeof options) {
+  return projectChatTranscript(items, config).turns
+}
 
 describe('projectChatTurns', () => {
   beforeEach(() => {
@@ -630,6 +634,42 @@ describe('projectChatTurns with pings', () => {
 
     expect(turns).toHaveLength(1)
     expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['prose', 'mention', 'mention'])
+  })
+
+  it('shows a composer ping in a fresh chat without inventing a turn', () => {
+    const ping = { ...mention('ping', 'outgoing'), turnScope: { kind: 'thread' } as const }
+    const transcript = projectChatTranscript([ping], options)
+
+    expect(transcript.turns).toEqual([])
+    expect(transcript.betweenTurns?.get(null)).toEqual([{ type: 'mention', item: ping }])
+  })
+
+  it('places pings after a finished turn without changing turn and rewind counts', () => {
+    const opener = user('u1')
+    const answer = reply('a1', 'Done.')
+    const completed = row('t1', {
+      kind: 'turn',
+      turnId: 't1',
+      state: 'completed',
+      userItemId: 'u1',
+      completedAt: 1100
+    })
+    const scoped = { ...mention('scoped', 'outgoing'), turnScope: { kind: 'thread' } as const }
+    const legacy = { ...mention('legacy', 'incoming'), observedAt: 1100 }
+    const transcript = projectChatTranscript(
+      [opener, answer, completed, scoped, legacy, user('u2')],
+      options
+    )
+
+    expect(transcript.turns.map(({ key, laterTurns }) => ({ key, laterTurns }))).toEqual([
+      { key: 'turn-u1', laterTurns: 1 },
+      { key: 'turn-u2', laterTurns: 0 }
+    ])
+    expect(transcript.turns[0]?.blocks.map(({ type }) => type)).toEqual(['prose'])
+    expect(transcript.betweenTurns?.get('turn-u1')).toEqual([
+      { type: 'mention', item: scoped },
+      { type: 'mention', item: legacy }
+    ])
   })
 
   it('keeps a ping revised with its delivery once, where it first appeared', () => {

@@ -30,7 +30,7 @@ import {
 } from './brainstorm/brainstorm-env'
 import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
 import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
-import { projectChatTurns } from './chat-turns'
+import { projectChatTranscript } from './chat-turns'
 import { ChatQuestionBand } from './turn/AskRow'
 import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
@@ -182,8 +182,11 @@ export function ChatView({
         : undefined,
     [hasAvatarFeed, avatarStateRead, avatarRulesRead, avatarLog]
   )
+  const { turns: projected, betweenTurns } = useMemo(
+    () => projectChatTranscript(journalItems, { sessionAgent: agent }),
+    [journalItems, agent]
+  )
   const turns = useMemo(() => {
-    const projected = projectChatTurns(journalItems, { sessionAgent: agent })
     const withActivity = workstreamActivity
       ? interleaveWorkstreamActivity(projected, workstreamActivity, journalItems)
       : projected
@@ -203,7 +206,14 @@ export function ChatView({
           journalItems
         )
       : withActivity
-  }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions, avatarState])
+  }, [
+    projected,
+    journalItems,
+    workstreamActivity,
+    liaisonWorkstreamId,
+    liaisonDecisions,
+    avatarState
+  ])
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
@@ -449,8 +459,12 @@ export function ChatView({
                               )}
                             </p>
                           )}
-                          <ChatTurnList turns={turns} isWorking={controller.isWorking} />
-                          {turns.length === 0 ? emptyState : null}
+                          <ChatTurnList
+                            turns={turns}
+                            betweenTurns={betweenTurns}
+                            isWorking={controller.isWorking}
+                          />
+                          {turns.length === 0 && !betweenTurns?.size ? emptyState : null}
                           <BrainstormTranscriptFooter />
                         </div>
                       </div>

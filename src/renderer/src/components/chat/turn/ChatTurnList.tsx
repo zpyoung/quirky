@@ -1,7 +1,9 @@
-import { memo, useCallback, useState } from 'react'
+import { Fragment, memo, useCallback, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
+import type { ChatTranscript } from '../chat-transcript-finalization'
 import { Turn } from './Turn'
+import { MentionRow } from './MentionRow'
 
 /**
  * The turns of a chat, oldest first. It holds which settled turns the reader has opened, so a
@@ -9,9 +11,11 @@ import { Turn } from './Turn'
  */
 export const ChatTurnList = memo(function ChatTurnList({
   turns,
+  betweenTurns,
   isWorking
 }: {
   turns: readonly ChatTurn[]
+  betweenTurns: ChatTranscript['betweenTurns']
   isWorking: boolean
 }): React.JSX.Element {
   const [openedTurns, setOpenedTurns] = useState<ReadonlySet<string>>(() => new Set())
@@ -30,16 +34,23 @@ export const ChatTurnList = memo(function ChatTurnList({
       role="log"
       aria-label={translate('components.chat.turn.chatLog', 'Chat')}
     >
+      {betweenTurns?.get(null)?.map(({ item }) => (
+        <MentionRow key={item.itemId} item={item} />
+      ))}
       {turns.map((turn, index) => (
-        <Turn
-          key={turn.key}
-          turn={turn}
-          index={index}
-          isLatest={index === turns.length - 1}
-          isWorking={isWorking}
-          expanded={openedTurns.has(turn.key)}
-          onToggle={toggleTurn}
-        />
+        <Fragment key={turn.key}>
+          <Turn
+            turn={turn}
+            index={index}
+            isLatest={index === turns.length - 1}
+            isWorking={isWorking}
+            expanded={openedTurns.has(turn.key)}
+            onToggle={toggleTurn}
+          />
+          {betweenTurns?.get(turn.key)?.map(({ item }) => (
+            <MentionRow key={item.itemId} item={item} />
+          ))}
+        </Fragment>
       ))}
     </div>
   )

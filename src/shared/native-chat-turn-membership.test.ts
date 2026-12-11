@@ -64,7 +64,9 @@ function rows(items: readonly AgentJournalRenderItem[]): { id: string; role: Nat
     if (entry.body.kind === 'message') {
       return [{ id: entry.itemId, role: entry.body.role === 'user' ? 'user' : 'assistant' }]
     }
-    return entry.body.kind === 'status' ? [{ id: entry.itemId, role: 'system' }] : []
+    return entry.body.kind === 'status' || entry.body.kind === 'mention'
+      ? [{ id: entry.itemId, role: 'system' }]
+      : []
   })
 }
 
@@ -153,6 +155,28 @@ describe('nativeChatTurnMembership', () => {
       assistant('orphan', inTurn('gone'))
     ]
     expect(keys(items)).toEqual(['u1', undefined, undefined])
+  })
+
+  it('keeps a thread-scoped ping outside of mobile’s turn groups before and after a turn', () => {
+    const ping = (id: string) =>
+      item(id, {
+        kind: 'mention',
+        direction: 'outgoing',
+        origin: 'user',
+        pingId: id,
+        peer: { handle: 'neon', sessionId: null, terminalHandle: null, agent: null, name: null },
+        text: 'Check the cache settings.',
+        hop: 1
+      })
+    const items = [
+      ping('p1'),
+      user('u1'),
+      turn('t1', 'u1'),
+      assistant('a1', inTurn('t1')),
+      ping('p2')
+    ]
+
+    expect(keys(items)).toEqual([undefined, 'u1', 'u1', undefined])
   })
 
   it('groups by position for a host that states no scope, and with no journal', () => {
