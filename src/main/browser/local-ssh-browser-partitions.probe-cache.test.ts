@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => {
     clearPolicies: vi.fn<(partition: string) => void>(),
     removeTarget: vi.fn(),
     clearStorage: vi.fn<(targetId: string) => Promise<void>>(),
+    evictStorage: vi.fn<(partitions: readonly string[]) => Promise<void>>(),
+    listTargets: vi.fn<() => { id: string }[]>(),
     policy: vi.fn<() => Promise<void>>(),
     sessionForPartition: (_partition: string): object => ({}),
     emitCreated: (_contents: TestContents): void => {},
@@ -56,6 +58,8 @@ vi.mock('./browser-route-partition-binding-runtime', () => {
     activeBrowserRoutePartitionQuirkyProfileId: () => 'quirky-profile-1',
     currentBrowserRoutePartitionBindingStore: () => ({
       get: (partition: string) => fingerprints.get(partition) ?? null,
+      listBindings: () =>
+        new Map([...fingerprints].map(([partition, fingerprint]) => [partition, { fingerprint }])),
       set: (partition: string, fingerprint: string) => {
         fingerprints.set(partition, fingerprint)
         return []
@@ -69,7 +73,7 @@ vi.mock('./browser-route-partition-retention', () => ({
   registerBrowserRoutePartitionRetentionProbe: vi.fn()
 }))
 vi.mock('./browser-route-partition-storage-dependencies', () => ({
-  releaseEvictedBrowserRoutePartitionStorage: vi.fn(async () => {})
+  releaseEvictedBrowserRoutePartitionStorage: mocks.evictStorage
 }))
 vi.mock('./browser-route-session-policy', () => ({
   prepareBrowserRouteSessionPolicy: mocks.policy
@@ -88,7 +92,10 @@ vi.mock('./local-ssh-browser-route', () => ({
   closeLocalSshBrowserRouteForTarget: vi.fn(async () => {})
 }))
 vi.mock('../ssh/targets/ssh-target-registry', () => ({
-  getSshTargetRegistryStore: () => ({ removeTarget: mocks.removeTarget })
+  getSshTargetRegistryStore: () => ({
+    removeTarget: mocks.removeTarget,
+    listTargets: mocks.listTargets
+  })
 }))
 vi.mock('../ssh/ssh-host-server-status', () => ({ clearSshHostServerStatus: vi.fn() }))
 vi.mock('../ssh/connection/ssh-connection-attribution', () => ({
@@ -124,6 +131,8 @@ import {
   prepareLocalSshBrowserPartition,
   releaseLocalSshBrowserPartitionsForTarget
 } from './local-ssh-browser-partitions'
+import { bindLocalSshBrowserPartition } from './local-ssh-browser-partition-bindings'
+import { browserSessionRegistry } from './browser-session-registry'
 import { removeRegisteredSshTarget } from '../ipc/ssh/ssh-session-teardown'
 import { runTargetLifecycle, targetLifecycleInFlight } from '../ipc/ssh/ssh-target-lifecycle-queue'
 
@@ -135,6 +144,8 @@ beforeEach(() => {
   mocks.clearPolicies.mockReset()
   mocks.removeTarget.mockReset()
   mocks.clearStorage.mockReset().mockResolvedValue(undefined)
+  mocks.evictStorage.mockReset().mockResolvedValue(undefined)
+  mocks.listTargets.mockReset().mockReturnValue([])
   mocks.closeGuest.mockReset().mockImplementation((contents) => {
     contents.destroyed = true
   })
@@ -202,6 +213,39 @@ describe('prepareLocalSshBrowserPartition probe caching', () => {
     })
     expect(probed.partition).toBe(skipped.partition)
   })
+})
+
+it('deleting a browser profile closes and retires only its SSH partitions', async () => {
+  const profile = 'retired-browser-profile'
+  const firstHost = 'profile-retirement-host'
+  const otherHost = 'profile-retirement-other-host'
+  mocks.listTargets.mockReturnValue([{ id: firstHost }, { id: otherHost }])
+  const { partition } = await prepareLocalSshBrowserPartition({
+    targetId: firstHost,
+    browserProfileId: profile
+  })
+  const retiredGuest = createContents(partition)
+  const imported = bindLocalSshBrowserPartition(otherHost, profile)
+  const sibling = await prepareLocalSshBrowserPartition({
+    targetId: firstHost,
+    browserProfileId: 'unrelated-browser-profile'
+  })
+  const siblingGuest = createContents(sibling.partition)
+  mocks.evictStorage.mockImplementation(async (partitions) => {
+    expect(retiredGuest.destroyed).toBe(true)
+    expect(partitions).toEqual([partition, imported])
+  })
+
+  const deleteProfile = browserSessionRegistry.onProfileDeleted
+  if (!deleteProfile) {
+    throw new Error('SSH profile retirement is not registered')
+  }
+  await deleteProfile(profile)
+
+  expect(mocks.evictStorage).toHaveBeenCalledOnce()
+  expect(isLocalSshBrowserPartition(partition)).toBe(false)
+  expect(isLocalSshBrowserPartition(sibling.partition)).toBe(true)
+  expect(siblingGuest.destroyed).toBe(false)
 })
 
 describe('releaseLocalSshBrowserPartitionsForTarget', () => {

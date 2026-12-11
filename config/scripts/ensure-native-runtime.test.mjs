@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -219,6 +220,66 @@ describe('ensure-native-runtime', () => {
       }
     }
   )
+
+  it.skipIf(process.platform !== 'darwin')(
+    'produces the history-swipe addon for Electron when it is missing',
+    () => {
+      const projectDir = mkTempProject()
+      try {
+        const scriptDir = join(projectDir, 'config', 'scripts')
+        const electronDir = join(projectDir, 'node_modules', 'electron')
+        const executablePath = join('Electron.app', 'Contents', 'MacOS', 'Electron')
+        const fakeElectron = join(electronDir, 'dist', executablePath)
+        mkdirSync(join(electronDir, 'dist', 'Electron.app', 'Contents', 'MacOS'), {
+          recursive: true
+        })
+        writeFileSync(join(electronDir, 'package.json'), '{"version":"45.6.1"}')
+        writeFileSync(join(electronDir, 'dist', 'version'), 'v45.6.1')
+        writeFileSync(join(electronDir, 'path.txt'), executablePath)
+        symlinkSync(process.execPath, fakeElectron)
+        writeLoadableNativeModules(projectDir, { nativeDir: '../build/Release/' })
+        writeNodePtyPatchFile(projectDir)
+        writePatchedNodePtyBuildArtifacts(projectDir)
+
+        const source = join(projectDir, 'native', 'macos-history-swipe')
+        mkdirSync(source, { recursive: true })
+        writeFileSync(join(source, 'binding.gyp'), '{}')
+        writeFileSync(join(source, 'history-swipe-lift.m'), 'history swipe fixture')
+        writeFileSync(
+          join(scriptDir, 'macos-native-addon.cjs'),
+          `
+const { copyFileSync, mkdirSync } = require('node:fs')
+const { join } = require('node:path')
+exports.buildMacNativeAddon = (destination, arch, source, name) => {
+  if (arch !== process.arch) throw new Error('Unexpected build architecture: ' + arch)
+  mkdirSync(destination, { recursive: true })
+  copyFileSync(join(__dirname, '../..', 'native', source, 'history-swipe-lift.m'), join(destination, name))
+}
+`
+        )
+        const env = envForNativeFixture(projectDir, {
+          ELECTRON_INSTALL_PLATFORM: 'darwin',
+          ELECTRON_OVERRIDE_DIST_PATH: '',
+          QUIRKY_NATIVE_TEST_LOG: join(projectDir, 'native-runtime.log'),
+          QUIRKY_NATIVE_TEST_MARKER: join(projectDir, 'rebuilt.marker')
+        })
+
+        const result = spawnSync(
+          process.execPath,
+          [join(scriptDir, 'ensure-native-runtime.mjs'), '--runtime=electron'],
+          { cwd: projectDir, encoding: 'utf8', env }
+        )
+
+        expect(result.status, result.stderr).toBe(0)
+        expect(readFileSync(join(projectDir, 'out/native/quirky_history_swipe.node'), 'utf8')).toBe(
+          'history swipe fixture'
+        )
+      } finally {
+        rmSync(projectDir, { recursive: true, force: true })
+      }
+    }
+  )
+
   it('finds the installed node-gyp entry from an addon without build tools on PATH', () => {
     const { command, prefixArgs } = resolvePnpmCliInvocation()
     const program = isAbsolute(command) ? command : resolveCliCommand(parse(command).name)
