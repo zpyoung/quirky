@@ -294,7 +294,9 @@ test('GitLab Review shows the MR controls and the Files skeleton before the host
   await dialog.getByRole('tab', { name: 'Files' }).click()
   await expect(dialog.getByRole('status', { name: 'Loading changed files' })).toBeVisible()
   await releaseReviewFixture(electronApp)
-  await expect(dialog.getByText(FILE, { exact: true })).toBeVisible()
+  await expect(
+    dialog.getByRole('combobox').getByRole('option', { name: FILE, exact: true })
+  ).toHaveCount(1)
   await expect(dialog.getByText('-export const pipeline = 1', { exact: false })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Open in GitLab' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Merge', exact: true })).toBeVisible()

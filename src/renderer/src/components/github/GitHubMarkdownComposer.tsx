@@ -77,7 +77,6 @@ export function GitHubMarkdownComposer({
   const draftImageInputRef = useRef<HTMLInputElement | null>(null)
   const draftImagePendingRef = useRef(false)
   const applyingExternalValueRef = useRef(false)
-  const lastSyncedMarkdownRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const onSubmitShortcutRef = useRef(onSubmitShortcut)
   const disabledRef = useRef(disabled)
@@ -242,9 +241,8 @@ export function GitHubMarkdownComposer({
       }
     },
     onCreate: ({ editor: nextEditor }) => {
-      editorRef.current = nextEditor
       normalizeSoftBreaks(nextEditor)
-      lastSyncedMarkdownRef.current = value
+      editorRef.current = nextEditor
       if (autoFocus) {
         requestAnimationFrame(() => nextEditor.commands.focus('end'))
       }
@@ -253,11 +251,10 @@ export function GitHubMarkdownComposer({
       editorRef.current = null
     },
     onUpdate: ({ editor: nextEditor }) => {
-      if (applyingExternalValueRef.current) {
+      if (applyingExternalValueRef.current || editorRef.current !== nextEditor) {
         return
       }
       const markdown = nextEditor.getMarkdown()
-      lastSyncedMarkdownRef.current = markdown
       onChangeRef.current(markdown)
     },
     onSelectionUpdate: () => {
@@ -285,7 +282,6 @@ export function GitHubMarkdownComposer({
     if (!editor) {
       return
     }
-    editorRef.current = editor
     editor.setEditable(!disabled)
   }, [disabled, editor])
 
@@ -293,35 +289,20 @@ export function GitHubMarkdownComposer({
     if (!editor) {
       return
     }
-    // Why: parent clears to '' after submit; always reset the editor so stale
-    // draft text never survives a successful comment post.
-    if (!value.trim()) {
-      if (editor.getMarkdown().trim()) {
-        applyingExternalValueRef.current = true
-        try {
-          editor.commands.clearContent(true)
-          normalizeSoftBreaks(editor)
-          lastSyncedMarkdownRef.current = ''
-        } finally {
-          applyingExternalValueRef.current = false
-        }
-      } else {
-        lastSyncedMarkdownRef.current = ''
-      }
+    const currentMarkdown = editor.getMarkdown()
+    const normalizedValue = value.trim() ? value : ''
+    if (normalizedValue === currentMarkdown || (!normalizedValue && !currentMarkdown.trim())) {
       return
     }
-    if (value === lastSyncedMarkdownRef.current || value === editor.getMarkdown()) {
-      lastSyncedMarkdownRef.current = value
-      return
-    }
+    // The delayed editor create event can run after the parent restores a draft.
+    // Compare against the document, not the value captured by that event.
     applyingExternalValueRef.current = true
     try {
-      editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
+      editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(normalizedValue, codec), {
         contentType: 'markdown',
         emitUpdate: false
       })
       normalizeSoftBreaks(editor)
-      lastSyncedMarkdownRef.current = value
     } finally {
       applyingExternalValueRef.current = false
     }
