@@ -15,6 +15,7 @@ const LOCAL = AVATAR_LOCAL_HOST_ID
 const OTHER_HOST = 'runtime:env-other'
 const WORKSTREAM = 'ws-inert-billing'
 const WORKSPACE = worktreeWorkspaceKey(BILLING_WORKTREE)
+const LOOP = 'loop-billing'
 const STOP = 'loops:stop'
 const MERGE = 'hostedReview.merge'
 
