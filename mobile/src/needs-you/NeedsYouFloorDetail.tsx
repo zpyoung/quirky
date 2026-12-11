@@ -24,6 +24,7 @@ export function NeedsYouFloorDetail({
   onAnswer,
   onBack,
   onOpenSource,
+  allowItemFallback = false,
   onAnswerFocusChange
 }: {
   row: NeedsYouItemRow
@@ -31,13 +32,14 @@ export function NeedsYouFloorDetail({
   onAnswer: (row: NeedsYouItemRow, answer: NeedsYouAnswer) => Promise<NeedsYouActionOutcome>
   onBack: () => void
   onOpenSource: (target: NeedsYouSourceTarget) => void
+  allowItemFallback?: boolean
   onAnswerFocusChange?: (focused: boolean) => void
 }) {
   useMobileColorScheme()
   const { item } = row
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ReturnType<typeof describeOutcome> | null>(null)
-  const target = needsYouSourceTarget(row)
+  const target = needsYouSourceTarget(row, allowItemFallback)
   const title = itemTitle(item)
   const origin = [...(showHost ? [row.hostLabel] : []), ...originParts(item)]
 
@@ -99,7 +101,10 @@ export function NeedsYouFloorDetail({
       ) : null}
       {target !== null ? (
         <View style={styles.actions}>
-          <NeedsYouButton label="Go to source" onPress={() => onOpenSource(target)} />
+          <NeedsYouButton
+            label={target.kind === 'item' ? `Open on ${row.hostLabel}` : 'Go to source'}
+            onPress={() => onOpenSource(target)}
+          />
         </View>
       ) : null}
     </View>

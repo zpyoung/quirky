@@ -82,6 +82,7 @@ export function NeedsYouSections({
         onAnswer={controller.answer}
         onBack={() => setDetailKey(null)}
         onOpenSource={onOpenSource}
+        allowItemFallback={variant === 'embedded'}
         onAnswerFocusChange={onAnswerFocusChange}
       />
     )
@@ -147,6 +148,7 @@ export function NeedsYouSections({
             onCancel={controller.cancel}
             onReview={(reviewed) => setDetailKey(reviewed.key)}
             onOpenSource={onOpenSource}
+            allowItemFallback={variant === 'embedded'}
             onLayoutY={(y) => reportLayout(row.key, y)}
             onAnswerFocusChange={onAnswerFocusChange}
           />
@@ -166,6 +168,7 @@ export function NeedsYouSections({
           showHost={view.multiHost}
           focused={row.key === focusKey}
           held
+          allowItemFallback={variant === 'embedded'}
           onAnswer={controller.answer}
           onCancel={controller.cancel}
           onReview={(reviewed) => setDetailKey(reviewed.key)}

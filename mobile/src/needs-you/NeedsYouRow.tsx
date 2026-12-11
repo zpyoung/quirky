@@ -81,6 +81,7 @@ export function NeedsYouRow({
   onReview,
   onOpenSource,
   onLayoutY,
+  allowItemFallback = false,
   onAnswerFocusChange
 }: {
   row: NeedsYouItemRow
@@ -93,6 +94,7 @@ export function NeedsYouRow({
   onReview: (row: NeedsYouItemRow) => void
   onOpenSource: (target: NeedsYouSourceTarget) => void
   onLayoutY: (y: number) => void
+  allowItemFallback?: boolean
   onAnswerFocusChange?: (focused: boolean) => void
 }) {
   useMobileColorScheme()
@@ -101,7 +103,8 @@ export function NeedsYouRow({
   const [outcome, setOutcome] = useState<{ tone: 'message' | 'error'; text: string } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
-  const target = needsYouSourceTarget(row)
+  const target = needsYouSourceTarget(row, allowItemFallback)
+  const openLabel = target?.kind === 'item' ? `Open on ${row.hostLabel}` : sourceLabel(item.kind)
   const cancelLabel = CANCEL_LABELS[item.kind]
 
   const run = async (action: Promise<NeedsYouActionOutcome>): Promise<void> => {
@@ -169,10 +172,7 @@ export function NeedsYouRow({
             ) : item.answerShape === 'none' ? (
               target !== null ? (
                 <View style={styles.actions}>
-                  <NeedsYouButton
-                    label={sourceLabel(item.kind)}
-                    onPress={() => onOpenSource(target)}
-                  />
+                  <NeedsYouButton label={openLabel} onPress={() => onOpenSource(target)} />
                 </View>
               ) : null
             ) : (
@@ -203,7 +203,10 @@ export function NeedsYouRow({
                   <Text style={styles.textButtonLabel}>{menuOpen ? 'Less' : 'More'}</Text>
                 </Pressable>
                 {menuOpen && target !== null && item.answerShape !== 'none' ? (
-                  <NeedsYouButton label="Go to source" onPress={() => onOpenSource(target)} />
+                  <NeedsYouButton
+                    label={target.kind === 'item' ? openLabel : 'Go to source'}
+                    onPress={() => onOpenSource(target)}
+                  />
                 ) : null}
                 {menuOpen && cancelLabel !== undefined ? (
                   confirmingCancel ? (

@@ -36,6 +36,7 @@ export function NeedsYouOlderAskRow({
     ask.worktreeId === null
       ? null
       : {
+          kind: 'workspace',
           hostId: row.hostId,
           worktreeId: ask.worktreeId,
           ...(ask.paneKey ? { paneKey: ask.paneKey } : {})
