@@ -241,6 +241,8 @@ describe('pre-profile pairing coordinator', () => {
     const deps = dependencies(fakeClient([success({ version: '1.0.0' })]), events)
     const offer: PairingOffer = {
       ...directOffer,
+      scope: 'mobile',
+      followDirectAddress: true,
       relay: {
         v: 1,
         directorUrl: 'https://relay.example',
@@ -257,10 +259,16 @@ describe('pre-profile pairing coordinator', () => {
       startPreProfilePairing({ offer, timeoutMs: 5_000, dependencies: deps }).result
     ).resolves.toEqual({ hostId: `host-${now}` })
 
-    expect(deps.connectDirect).toHaveBeenCalledOnce()
-    expect(deps.savePairedHost).toHaveBeenCalledWith(
-      expect.not.objectContaining({ relay: expect.anything() })
+    expect(deps.connectDirect).toHaveBeenCalledExactlyOnceWith(
+      offer.endpoint,
+      offer.deviceToken,
+      offer.publicKeyB64,
+      undefined
     )
+    const saved = deps.savePairedHost.mock.calls[0]?.[0]
+    expect(saved).toMatchObject({ endpoint: offer.endpoint, publicKeyB64: offer.publicKeyB64 })
+    expect(saved).not.toHaveProperty('relay')
+    expect(saved).not.toHaveProperty('followDirectAddress')
   })
 
   it('saves nothing when the desktop refuses the status probe', async () => {

@@ -87,7 +87,8 @@ export class DeviceRegistry {
     pairingReach: RuntimePairingReach = 'network',
     grants: readonly RuntimeDeviceGrant[] = [],
     offerTtlMs?: number,
-    retireUnexchangedTicket = false
+    retireUnexchangedTicket = false,
+    followDirectAddress = false
   ): TokenDeviceEntry {
     return this.createAndPersistDevice(
       this.devices,
@@ -96,7 +97,8 @@ export class DeviceRegistry {
       pairingReach,
       grants,
       offerTtlMs,
-      retireUnexchangedTicket
+      retireUnexchangedTicket,
+      followDirectAddress
     )
   }
 
@@ -107,7 +109,8 @@ export class DeviceRegistry {
     pairingReach: RuntimePairingReach,
     grants: readonly RuntimeDeviceGrant[],
     offerTtlMs: number | undefined,
-    retireUnexchangedTicket: boolean
+    retireUnexchangedTicket: boolean,
+    followDirectAddress: boolean
   ): TokenDeviceEntry {
     const validatedGrants = validGrants(grants, scope)
     const pairedAt = Date.now()
@@ -119,6 +122,9 @@ export class DeviceRegistry {
       lastSeenAt: 0,
       ticket: true,
       pairingReach,
+      ...(scope === 'mobile' && pairingReach === 'network' && followDirectAddress
+        ? { followDirectAddress: true as const }
+        : {}),
       ...(validatedGrants ? { grants: validatedGrants } : {}),
       ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {}),
       ...(retireUnexchangedTicket ? { retireUnexchangedTicket: true as const } : {})
@@ -141,7 +147,8 @@ export class DeviceRegistry {
     pairingReach: RuntimePairingReach = 'network',
     grants: readonly RuntimeDeviceGrant[] = [],
     offerTtlMs?: number,
-    retireUnexchangedTicket = false
+    retireUnexchangedTicket = false,
+    followDirectAddress = false
   ): TokenDeviceEntry {
     // Never show a QR for an offer an admin removed on disk.
     this.adoptExternalEdits({ fresh: true })
@@ -155,7 +162,8 @@ export class DeviceRegistry {
       offerTtlMs,
       grants,
       retireUnexchangedTicket,
-      pairingReach === 'this-computer'
+      pairingReach === 'this-computer',
+      followDirectAddress
     )
     if (existing) {
       // Why: the same pending token can be re-advertised at a broader reach; widen it but never narrow it,
@@ -163,12 +171,19 @@ export class DeviceRegistry {
       const widen = pairingReach === 'network' && existing.pairingReach === 'this-computer'
       // Removed on disk meanwhile: mint a fresh offer rather than hand out a revoked one.
       const offered = widen ? this.setPairingReach(existing, 'network') : existing
-      return (
-        offered ??
-        this.addDevice(name, scope, pairingReach, grants, offerTtlMs, retireUnexchangedTicket)
-      )
+      if (offered) {
+        return offered
+      }
     }
-    return this.addDevice(name, scope, pairingReach, grants, offerTtlMs, retireUnexchangedTicket)
+    return this.addDevice(
+      name,
+      scope,
+      pairingReach,
+      grants,
+      offerTtlMs,
+      retireUnexchangedTicket,
+      followDirectAddress
+    )
   }
 
   private setPairingReach(
@@ -191,7 +206,8 @@ export class DeviceRegistry {
     pairingReach: RuntimePairingReach = 'network',
     grants: readonly RuntimeDeviceGrant[] = [],
     offerTtlMs?: number,
-    retireUnexchangedTicket = false
+    retireUnexchangedTicket = false,
+    followDirectAddress = false
   ): TokenDeviceEntry {
     // Why: a pending runtime device has no delegated children — its first auth sets lastSeenAt before any sync.
     const pending = new Set<DeviceEntry>(this.listPendingDevices(scope))
@@ -203,7 +219,8 @@ export class DeviceRegistry {
       pairingReach,
       grants,
       offerTtlMs,
-      retireUnexchangedTicket
+      retireUnexchangedTicket,
+      followDirectAddress
     )
   }
 
@@ -247,7 +264,8 @@ export class DeviceRegistry {
     offerTtlMs?: number,
     grants: readonly RuntimeDeviceGrant[] = [],
     retireUnexchangedTicket = false,
-    thisComputerOnly = false
+    thisComputerOnly = false,
+    followDirectAddress?: boolean
   ): TokenDeviceEntry | null {
     this.adoptExternalEdits({ fresh: true })
     return reusablePairingOffer(
@@ -255,6 +273,8 @@ export class DeviceRegistry {
       this.listPendingDevices(scope).filter(
         (d) =>
           (d.retireUnexchangedTicket === true) === retireUnexchangedTicket &&
+          (followDirectAddress === undefined ||
+            (d.followDirectAddress === true) === followDirectAddress) &&
           (!thisComputerOnly || d.pairingReach === 'this-computer')
       ),
       validGrants(grants, scope) ?? [],

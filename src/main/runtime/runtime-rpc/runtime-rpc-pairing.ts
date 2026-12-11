@@ -98,15 +98,30 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       const grants = args.grants ?? []
       const ttl = args.offerTtlMs
       const retire = args.retireUnexchangedTicket === true
+      const followDirectAddress =
+        process.platform === 'darwin' &&
+        scope === 'mobile' &&
+        reach === 'network' &&
+        args.followDirectAddress === true &&
+        canFollowMobileDirectAddress(endpoint)
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, ttl, retire)
+        ? this.deviceRegistry.rotatePendingDevice(
+            deviceName,
+            scope,
+            reach,
+            grants,
+            ttl,
+            retire,
+            followDirectAddress
+          )
         : this.deviceRegistry.getOrCreatePendingDevice(
             deviceName,
             scope,
             reach,
             grants,
             ttl,
-            retire
+            retire,
+            followDirectAddress
           )
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
@@ -120,12 +135,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       publicKeyB64,
       pairedDeviceId: device.deviceId,
       scope,
-      ...(process.platform === 'darwin' &&
-      scope === 'mobile' &&
-      args.followDirectAddress === true &&
-      canFollowMobileDirectAddress(endpoint)
-        ? { followDirectAddress: true as const }
-        : {}),
+      ...(device.followDirectAddress ? { followDirectAddress: true as const } : {}),
       // Why runtime scope only: mobile never pins it, and every byte densifies the phone's QR.
       ...(hostDescriptor && scope === 'runtime' ? { hostDescriptor } : {})
     })

@@ -38,7 +38,6 @@ vi.mock('./host-credential-cleanup', () => ({
 }))
 
 import {
-  cacheAuthenticatedDirectEndpoint,
   loadHostCatalog,
   loadHosts,
   removeHost,
@@ -101,7 +100,7 @@ describe('host-store list mutations', () => {
     )
   })
 
-  it('remembers a host-authenticated fallback without changing the configured address', async () => {
+  it('keeps pairing consent, drops stale stored hints, and disables following after an address edit', async () => {
     const host = {
       ...HOST_ONE,
       endpoint: 'ws://192.168.0.1:6768',
@@ -109,21 +108,29 @@ describe('host-store list mutations', () => {
       followDirectAddress: true as const
     }
     await savePairedHost(host)
-    const fallback = 'ws://192.168.0.2:6768'
-    await cacheAuthenticatedDirectEndpoint(host, fallback)
-    expect((await loadHosts()).find(({ id }) => id === host.id)).toMatchObject({
+    expect((await loadHosts()).find(({ id }) => id === host.id)?.followDirectAddress).toBe(true)
+    storedHostsRaw = JSON.stringify([
+      {
+        ...HOST_ONE,
+        endpoint: host.endpoint,
+        followDirectAddress: true,
+        cachedDirectEndpoint: 'ws://192.168.0.2:6768'
+      }
+    ])
+    resetHostStoreForTests()
+    const reloaded = (await loadHosts()).find(({ id }) => id === host.id)
+    expect(reloaded).toMatchObject({
       endpoint: host.endpoint,
       publicKeyB64: host.publicKeyB64,
-      cachedDirectEndpoint: fallback
+      followDirectAddress: true
     })
+    expect(reloaded).not.toHaveProperty('cachedDirectEndpoint')
 
     const manual = 'wss://my-host.example/pair'
     await updateHostNameAndEndpoint(host.id, { endpoint: manual })
-    await cacheAuthenticatedDirectEndpoint(host, fallback)
     const edited = (await loadHosts()).find(({ id }) => id === host.id)
     expect(edited?.endpoint).toBe(manual)
     expect(edited?.followDirectAddress).toBeUndefined()
-    expect(edited?.cachedDirectEndpoint).toBeUndefined()
   })
 
   it('resolves an existing host by pinned key with one durable read', async () => {

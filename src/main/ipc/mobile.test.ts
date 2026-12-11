@@ -1,5 +1,6 @@
 import '../runtime/rpc/unused-default-rpc-methods.test-fixture'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { randomBytes } from 'node:crypto'
 import type * as NodeOs from 'node:os'
 
 const { defaultRouteInterfaceNamesMock, handleMock, networkInterfacesMock } = vi.hoisted(() => ({
@@ -844,7 +845,7 @@ describe('runtime pairing bind host', () => {
   })
 
   it.runIf(process.platform === 'darwin')(
-    'shares current local addresses only with capable, authenticated mobile sessions',
+    'consents on automatic mobile QR only and advertises only to its authenticated grant',
     async () => {
       const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-mobile-address-'))
       const server = new QuirkyRuntimeRpcServer({
@@ -852,7 +853,7 @@ describe('runtime pairing bind host', () => {
         runtime: new QuirkyRuntimeService(),
         userDataPath,
         enableWebSocket: true,
-        exposeNetworkByDefault: true,
+        pinnedBindHost: '127.0.0.1',
         requireE2EEV2: true,
         wsPort: 0
       })
@@ -862,13 +863,49 @@ describe('runtime pairing bind host', () => {
       })
       try {
         await server.start()
-        const status = async (scope: 'runtime' | 'mobile', capabilities: string[]) => {
-          const offer = server.createPairingOffer({ address: '127.0.0.1', scope, rotate: true })
-          if (!offer.available) {
-            throw new Error(offer.guidance)
+        const endpoint = server.getWebSocketEndpoint()
+        const port = wsTransportOf(server)?.resolvedPort
+        if (!port || endpoint !== `ws://127.0.0.1:${port}`) {
+          throw new Error('expected loopback fixture listener')
+        }
+        registerMobileHandlers(server)
+        // Exercise the real Settings IPC and grant mint without letting the fixture widen the bind.
+        const widen = vi.spyOn(server, 'ensureNetworkExposure').mockResolvedValue(undefined)
+        const qr = async (args: { address: string; useDefaultAddress?: boolean }) => {
+          const offer = await handlers.get('mobile:getPairingQR')?.(null, args)
+          if (
+            !offer ||
+            typeof offer !== 'object' ||
+            !('pairingUrl' in offer) ||
+            typeof offer.pairingUrl !== 'string'
+          ) {
+            throw new Error('expected a mobile pairing offer')
           }
-          const result = await sendRemoteRuntimeRequest(
-            pairedRuntimeConnectionFromOffer(decodePairingOffer(offer.pairingUrl)),
+          return decodePairingOffer(offer.pairingUrl)
+        }
+        const address = '192.168.100.5'
+        const automatic = await qr({ address, useDefaultAddress: true })
+        const manual = await qr({ address })
+        expect(automatic).toMatchObject({
+          scope: 'mobile',
+          endpoint: `ws://${address}:${port}`,
+          followDirectAddress: true
+        })
+        expect(manual.endpoint).toBe(automatic.endpoint)
+        expect(manual.pairedDeviceId).not.toBe(automatic.pairedDeviceId)
+        expect(manual.followDirectAddress).toBeUndefined()
+        expect((await qr({ address, useDefaultAddress: true })).pairedDeviceId).toBe(
+          automatic.pairedDeviceId
+        )
+        const runtime = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime' })
+        if (!runtime.available) {
+          throw new Error(runtime.guidance)
+        }
+
+        const capable = [MOBILE_DIRECT_ADDRESS_CAPABILITY]
+        const status = (offer: typeof automatic, capabilities = capable) =>
+          sendRemoteRuntimeRequest(
+            { ...pairedRuntimeConnectionFromOffer(offer), endpoint },
             'status.get',
             undefined,
             5_000,
@@ -876,20 +913,42 @@ describe('runtime pairing bind host', () => {
             undefined,
             capabilities
           )
-          if (!result.ok) {
-            throw new Error(result.error.code)
-          }
-          return result.result
-        }
-        const port = wsTransportOf(server)?.resolvedPort
-        await expect(status('mobile', [MOBILE_DIRECT_ADDRESS_CAPABILITY])).resolves.toMatchObject({
-          deviceScope: 'mobile',
-          directAddresses: [`ws://192.168.100.5:${port}`]
+        const loopbackStatus = await status(automatic)
+        expect(loopbackStatus).toMatchObject({
+          ok: true,
+          result: { deviceScope: 'mobile', pairedDeviceId: automatic.pairedDeviceId }
         })
-        expect(await status('mobile', [])).not.toHaveProperty('directAddresses')
-        expect(await status('runtime', [MOBILE_DIRECT_ADDRESS_CAPABILITY])).not.toHaveProperty(
-          'directAddresses'
-        )
+        expect(loopbackStatus).not.toHaveProperty('result.directAddresses')
+
+        // Model the advertisement view of an already-wide listener, not the socket or admission.
+        const advertised = vi
+          .spyOn(server, 'getWebSocketEndpoint')
+          .mockReturnValue(`ws://0.0.0.0:${port}`)
+        try {
+          await expect(status(automatic)).resolves.toMatchObject({
+            ok: true,
+            result: {
+              deviceScope: 'mobile',
+              pairedDeviceId: automatic.pairedDeviceId,
+              directAddresses: [`ws://${address}:${port}`]
+            }
+          })
+          for (const result of [
+            await status(automatic, []),
+            await status({ ...manual, followDirectAddress: true }),
+            await status(decodePairingOffer(runtime.pairingUrl))
+          ]) {
+            expect(result).toMatchObject({ ok: true })
+            expect(result).not.toHaveProperty('result.directAddresses')
+          }
+          await expect(
+            status({ ...automatic, deviceToken: randomBytes(24).toString('hex') })
+          ).rejects.toMatchObject({ code: 'unauthorized' })
+        } finally {
+          advertised.mockRestore()
+        }
+        expect(widen).toHaveBeenCalledTimes(3)
+        expect(wsTransportOf(server)?.resolvedHost).toBe('127.0.0.1')
       } finally {
         await server.stop()
         rmSync(userDataPath, { recursive: true, force: true })

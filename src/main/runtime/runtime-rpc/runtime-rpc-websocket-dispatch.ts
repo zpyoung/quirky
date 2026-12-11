@@ -187,6 +187,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     const directAddresses =
       request.method === 'status.get' &&
       device.scope === 'mobile' &&
+      device.followDirectAddress === true &&
       authenticatedSocket?.transport.transport === 'direct' &&
       authenticatedSocket.transcriptHashB64 &&
       authenticatedSocket.clientCapabilities.includes(MOBILE_DIRECT_ADDRESS_CAPABILITY)

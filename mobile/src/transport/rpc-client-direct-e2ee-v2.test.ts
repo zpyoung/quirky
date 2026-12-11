@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesktopMobileE2EEV2Session } from '../../../src/main/runtime/rpc/mobile-e2ee-v2-desktop-session'
 import { decrypt, deriveSharedKey, encrypt } from '../../../src/shared/e2ee-crypto'
 import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../../src/shared/device-key-capability'
+import { decodePairingOffer } from '../../../src/shared/pairing'
 
 const storage = new Map<string, string>()
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -86,6 +87,21 @@ function requestIdOf(plaintext: string | null): string {
   return value && typeof value === 'object' && 'id' in value ? String(value.id) : ''
 }
 
+const originalDirectEndpoint = 'ws://192.168.0.1:6768'
+const replacementDirectEndpoint = 'ws://192.168.0.2:6768'
+
+function sendAddressStatus(
+  socket: MockWebSocket,
+  host: DesktopMobileE2EEV2Session,
+  id: string,
+  directAddresses: string[],
+  deviceScope = 'mobile'
+): void {
+  socket.receive(
+    host.sealText(JSON.stringify({ id, ok: true, result: { deviceScope, directAddresses } }))
+  )
+}
+
 // Plays the current host's direct v2 handshake with real crypto.
 async function completeHostV2Handshake(socket: MockWebSocket): Promise<DesktopMobileE2EEV2Session> {
   const host = DesktopMobileE2EEV2Session.create({
@@ -152,12 +168,9 @@ describe('direct connections use E2EE v2 framing', () => {
     client.close()
   })
 
-  it('redials at a new address only after its pinned host advertises it in a sealed status reply', async () => {
-    const original = 'ws://192.168.0.1:6768'
-    const candidate = 'ws://192.168.0.2:6768'
-    const record = vi.fn()
-    const client = connect(original, 'device-token', desktopPublicKeyB64, {
-      directAddress: { record }
+  it('redials once at a new address learned over a sealed mobile status response and reauthenticates', async () => {
+    const client = connect(originalDirectEndpoint, 'device-token', desktopPublicKeyB64, {
+      followDirectAddress: true
     })
     try {
       const first = sockets[0]!
@@ -165,31 +178,128 @@ describe('direct connections use E2EE v2 framing', () => {
       const host = await completeHostV2Handshake(first)
       const id = requestIdOf(host.openText(String(first.sent.at(-1))))
       expect(id).toMatch(/^mobile-liveness-/)
-      const reply = (id: string, directAddresses: string[]) =>
-        host.sealText(JSON.stringify({ id, ok: true, result: { directAddresses } }))
-      first.receive(reply('uncorrelated', ['ws://192.168.0.99:6768']))
+      sendAddressStatus(first, host, id, [
+        'ws://127.0.0.1:6768',
+        'ws://100.64.0.2:6768',
+        'ws://192.168.0.3:1234',
+        'ws://192.168.0.4:6768/other',
+        replacementDirectEndpoint
+      ])
       await flush()
-      expect(record).not.toHaveBeenCalled()
-      first.receive(
-        reply(id, [
-          'ws://127.0.0.1:6768',
-          'ws://100.64.0.2:6768',
-          'ws://192.168.0.3:1234',
-          'ws://192.168.0.4:6768/other',
-          candidate
-        ])
-      )
-      await flush()
-      expect(record).toHaveBeenCalledExactlyOnceWith(candidate)
       expect(client.getState()).toBe('connected')
-      expect(sockets.map(({ endpoint }) => endpoint)).toEqual([original])
+      expect(sockets.map(({ endpoint }) => endpoint)).toEqual([originalDirectEndpoint])
 
       first.serverClose(1006)
       const second = await nextSocket()
-      expect(second.endpoint).toBe(candidate)
+      expect(second.endpoint).toBe(replacementDirectEndpoint)
       second.open()
       await completeHostV2Handshake(second)
       expect(client.getState()).toBe('connected')
+
+      second.serverClose(1006)
+      expect((await nextSocket()).endpoint).toBe(originalDirectEndpoint)
+    } finally {
+      client.close()
+    }
+  })
+
+  it.each([
+    'uncorrelated',
+    'wrong scope',
+    'expired',
+    'newer status withdrew it',
+    'manual'
+  ] as const)('does not follow an address when the evidence is %s', async (scenario) => {
+    const client = connect(originalDirectEndpoint, 'device-token', desktopPublicKeyB64, {
+      followDirectAddress: scenario === 'manual' ? undefined : true
+    })
+    try {
+      const first = sockets[0]!
+      first.open()
+      const host = await completeHostV2Handshake(first)
+      if (scenario === 'manual') {
+        await vi.advanceTimersByTimeAsync(20_000)
+      }
+      const id = requestIdOf(host.openText(String(first.sent.at(-1))))
+      expect(id).toMatch(/^mobile-liveness-/)
+      sendAddressStatus(
+        first,
+        host,
+        scenario === 'uncorrelated' ? `${id}-not-this-probe` : id,
+        [replacementDirectEndpoint],
+        scenario === 'wrong scope' ? 'runtime' : 'mobile'
+      )
+      await flush()
+      if (scenario === 'expired') {
+        await vi.advanceTimersByTimeAsync(28_000)
+      } else if (scenario === 'newer status withdrew it') {
+        await vi.advanceTimersByTimeAsync(20_000)
+        const newerId = requestIdOf(host.openText(String(first.sent.at(-1))))
+        expect(newerId).not.toBe(id)
+        sendAddressStatus(first, host, newerId, [])
+        await flush()
+      }
+      first.serverClose(1006)
+      expect((await nextSocket()).endpoint).toBe(originalDirectEndpoint)
+    } finally {
+      client.close()
+    }
+  })
+
+  it('does not send its credential to a different owner at the advertised address', async () => {
+    const client = connect(originalDirectEndpoint, 'device-token', desktopPublicKeyB64, {
+      followDirectAddress: true
+    })
+    try {
+      const first = sockets[0]!
+      first.open()
+      const host = await completeHostV2Handshake(first)
+      const id = requestIdOf(host.openText(String(first.sent.at(-1))))
+      sendAddressStatus(first, host, id, [replacementDirectEndpoint])
+      await flush()
+      first.serverClose(1006)
+
+      const second = await nextSocket()
+      expect(second.endpoint).toBe(replacementDirectEndpoint)
+      second.open()
+      const foreignHost = DesktopMobileE2EEV2Session.create({
+        hello: firstFrame(second),
+        serverSecretKey: nacl.box.keyPair().secretKey,
+        expectedContext: { transport: 'direct' }
+      })
+      expect(foreignHost).not.toBeNull()
+      second.receive(JSON.stringify(foreignHost!.ready))
+      await flush()
+      expect(second.sent).toHaveLength(1)
+      expect(client.getState()).not.toBe('connected')
+      expect((await nextSocket()).endpoint).toBe(originalDirectEndpoint)
+    } finally {
+      client.close()
+    }
+  })
+
+  it('only dials the configured address before authentication, ignoring address hints in a pairing URL', async () => {
+    const code = Buffer.from(
+      JSON.stringify({
+        v: 2,
+        scope: 'mobile',
+        endpoint: originalDirectEndpoint,
+        deviceToken: 'device-token',
+        publicKeyB64: desktopPublicKeyB64,
+        followDirectAddress: true,
+        cachedDirectEndpoint: replacementDirectEndpoint,
+        directAddresses: [replacementDirectEndpoint]
+      })
+    ).toString('base64url')
+    const offer = decodePairingOffer(`quirky://pair?code=${code}`)
+    const client = connect(offer.endpoint, offer.deviceToken, offer.publicKeyB64, {
+      followDirectAddress: offer.followDirectAddress
+    })
+    try {
+      const first = sockets[0]!
+      expect(first.endpoint).toBe(originalDirectEndpoint)
+      first.serverClose(1006)
+      expect((await nextSocket()).endpoint).toBe(originalDirectEndpoint)
     } finally {
       client.close()
     }

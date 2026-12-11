@@ -41,6 +41,12 @@ export function normalizeLoadedDeviceRow(device: DeviceEntry): DeviceEntry {
     // Why: registries written before this field existed only ever held network-reach grants (phones and
     // LAN links), so a missing value must keep binding every interface on reconnect.
     pairingReach: device.pairingReach === 'this-computer' ? 'this-computer' : 'network',
+    followDirectAddress:
+      device.scope === 'mobile' &&
+      device.pairingReach === 'network' &&
+      device.followDirectAddress === true
+        ? true
+        : undefined,
     // Why: a malformed row must degrade to "no background push", never fail the load
     // and strand every paired device.
     pushRegistration: parseMobilePushRegistration(device.pushRegistration),

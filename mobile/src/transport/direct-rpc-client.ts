@@ -18,7 +18,11 @@ import {
   type RpcStreamingListener,
   type RpcStreamSubscribeOptions
 } from './rpc-client-stream-registry'
-import { RpcSessionLivenessWatchdog } from './rpc-session-liveness-watchdog'
+import {
+  LIVENESS_IDLE_MS,
+  LIVENESS_PROBE_TIMEOUT_MS,
+  RpcSessionLivenessWatchdog
+} from './rpc-session-liveness-watchdog'
 import { isStaleForegroundDial } from './rpc-stale-dial'
 import type { ConnectionState, ForegroundNudgeReason, RpcResponse } from './types'
 import {
@@ -29,6 +33,7 @@ import {
 const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 const NETWORK_CHANGE_PROBE_MS = 4_000
 const NETWORK_CHANGE_REDIAL_INTERVAL_MS = 12_000
+const DIRECT_ADDRESS_MAX_AGE_MS = LIVENESS_IDLE_MS + LIVENESS_PROBE_TIMEOUT_MS
 
 export class DirectRpcClient implements RpcClient {
   private socketSession: RpcClientSocketSession | null = null
@@ -47,21 +52,16 @@ export class DirectRpcClient implements RpcClient {
   private livenessSession: RpcClientSocketSession | null = null
   private clientHostedBrowserRows = false
   private lastNetworkChangeRedialAt: number | null = null
-  private cachedDirectEndpoint: string | undefined
-  private lastDialEndpoint: string | undefined
-  private addressProbeId: string | undefined
+  private nextDirectDial: { endpoint: string; expiresAt: number } | undefined
+  private addressProbe: { id: string; expiresAt: number } | undefined
 
   constructor(
     private readonly endpoint: string,
     private readonly deviceToken: string,
     serverPublicKeyB64: string,
-    options: ConnectOptions
+    private readonly options: ConnectOptions
   ) {
     this.connectionLog = new DirectConnectionLog(endpoint, options.onLog)
-    const cachedEndpoint = options.directAddress?.cachedEndpoint
-    if (cachedEndpoint && compatibleMobileDirectEndpoint(endpoint, cachedEndpoint)) {
-      this.cachedDirectEndpoint = cachedEndpoint
-    }
     this.reconnect = new RpcClientReconnectSchedule({
       openConnection: () => this.openConnection(),
       rejectConnectWaiters: (reason) => this.connectionState.rejectWaiters(reason),
@@ -276,13 +276,12 @@ export class DirectRpcClient implements RpcClient {
       return
     }
     this.connectionState.publish('connecting')
-    this.addressProbeId = undefined
-    const next =
-      this.lastDialEndpoint === this.endpoint
-        ? (this.cachedDirectEndpoint ?? this.endpoint)
-        : this.endpoint
-    this.lastDialEndpoint = next
-    this.socketSession = this.socketFactory.open(next)
+    this.addressProbe = undefined
+    const next = this.nextDirectDial
+    this.nextDirectDial = undefined
+    this.socketSession = this.socketFactory.open(
+      next && Date.now() < next.expiresAt ? next.endpoint : this.endpoint
+    )
   }
 
   private handleAuthenticated(session: RpcClientSocketSession): void {
@@ -301,7 +300,7 @@ export class DirectRpcClient implements RpcClient {
         this.connectionState.publish('connected')
         this.connectionLog.connected()
         this.streams.replayAfterAuthentication()
-        if (this.options.directAddress) {
+        if (this.options.followDirectAddress && session.isAuthenticatedV2()) {
           this.liveness.probeNow(session)
         }
       },
@@ -311,9 +310,13 @@ export class DirectRpcClient implements RpcClient {
 
   private handleRpcResponse(response: RpcResponse): void {
     if (response.id.startsWith(LIVENESS_REQUEST_ID_PREFIX)) {
-      if (this.addressProbeId === response.id) {
-        this.addressProbeId = undefined
-        this.recordAdvertisedAddress(response)
+      const probe = this.addressProbe
+      if (probe?.id === response.id) {
+        this.addressProbe = undefined
+        this.nextDirectDial = undefined
+        if (Date.now() < probe.expiresAt) {
+          this.recordAdvertisedAddress(response)
+        }
       }
       return
     }
@@ -335,6 +338,7 @@ export class DirectRpcClient implements RpcClient {
   }
 
   private retryAuthentication(reason: string): void {
+    this.nextDirectDial = undefined
     const closing = this.socketSession
     this.socketSession = null
     closing?.clearKey()
@@ -372,21 +376,19 @@ export class DirectRpcClient implements RpcClient {
     }
     const id = `${LIVENESS_REQUEST_ID_PREFIX}${this.nextId()}`
     const sent = this.sendFrame({ id, method: 'status.get' })
-    if (sent && this.options.directAddress) {
-      this.addressProbeId = id
+    if (sent && this.options.followDirectAddress && this.socketSession?.isAuthenticatedV2()) {
+      this.addressProbe = { id, expiresAt: Date.now() + LIVENESS_PROBE_TIMEOUT_MS }
     }
     return sent
   }
 
   private recordAdvertisedAddress(response: RpcResponse): void {
-    const options = this.options.directAddress
     if (
-      !options ||
-      !this.socketSession?.isAuthenticatedV2() ||
-      this.getState() !== 'connected' ||
       !response.ok ||
       typeof response.result !== 'object' ||
       response.result === null ||
+      !('deviceScope' in response.result) ||
+      response.result.deviceScope !== 'mobile' ||
       !('directAddresses' in response.result)
     ) {
       return
@@ -401,9 +403,12 @@ export class DirectRpcClient implements RpcClient {
         value !== this.endpoint &&
         compatibleMobileDirectEndpoint(this.endpoint, value)
     )
-    if (this.cachedDirectEndpoint !== candidate) {
-      this.cachedDirectEndpoint = candidate
-      options.record(candidate)
+    // Why: only the next dial may use this session's fresh hint; it must prove the same key again.
+    if (candidate) {
+      this.nextDirectDial = {
+        endpoint: candidate,
+        expiresAt: Date.now() + DIRECT_ADDRESS_MAX_AGE_MS
+      }
     }
   }
 

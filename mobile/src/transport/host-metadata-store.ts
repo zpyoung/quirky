@@ -33,7 +33,6 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     lastKnownHostPlatform,
     endpoint,
     followDirectAddress,
-    cachedDirectEndpoint,
     publicKeyB64,
     lastConnected
   } = host
@@ -44,7 +43,7 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),
     endpoint,
-    ...(followDirectAddress ? { followDirectAddress, cachedDirectEndpoint } : {}),
+    ...(followDirectAddress ? { followDirectAddress } : {}),
     publicKeyB64,
     lastConnected
   }
