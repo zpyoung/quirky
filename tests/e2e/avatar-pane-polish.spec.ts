@@ -74,7 +74,14 @@ async function history(page: Page, sessionId: string) {
 
 async function expectBriefingReceipt(page: Page, sessionId: string, mode: 'startup' | 'refresh') {
   const { items } = await history(page, sessionId)
-  const receipt = items.findLast((item) => item.body.avatarHostBriefing === mode)
+  let receipt: (typeof items)[number] | undefined
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]
+    if (item?.body.avatarHostBriefing === mode) {
+      receipt = item
+      break
+    }
+  }
   if (!receipt) {
     throw new Error(`No ${mode} briefing in the Avatar journal`)
   }
