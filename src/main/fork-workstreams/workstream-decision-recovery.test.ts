@@ -467,6 +467,20 @@ describe('WorkstreamDecisions recovery and caps', () => {
         expect(env.notices).toHaveLength(1)
       })
 
+      it('cannot pass through a replacement liaison while the original pass waits for the record', async () => {
+        const asked = await env.request()
+        const release = holdWrites()
+        const passing = env.decisions.pass({ decisionId: asked.id }, AS_LIAISON)
+        expect(env.registry.live()).toHaveLength(1)
+        env.store.liaison = { ...liaisonIn('running'), agentSessionId: 'claude_liaison_2' }
+        release()
+
+        await expect(passing).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+        expect(env.byId(asked.id)).toMatchObject({ state: 'awaiting-liaison', askId: null })
+        expect(env.registry.live()).toEqual([])
+        expect(env.notices).toEqual([])
+      })
+
       it('keeps one live ask on the right pane when the liaison stops while an ask is moving to a new liaison pane', async () => {
         const asked = await env.request('Drop it?', { floor: 'irreversible' })
         env.store.liaison = { ...liaisonIn('running'), agentSessionId: 'claude_liaison_2' }

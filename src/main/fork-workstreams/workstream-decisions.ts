@@ -207,7 +207,7 @@ export class WorkstreamDecisions<TEffect = unknown> {
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['liaison'])
-    return commitDecisionPass(this.filingHost(), workstreamId, params)
+    return commitDecisionPass(this.filingHost(), workstreamId, params, caller.agentSessionId)
   }
 
   /** An answer follows the decision's ask as it moves; it settles directly only while the decision holds no ask. */

@@ -312,13 +312,28 @@ export function commitPipelineDecision(
   })
 }
 
+function requireDecisionPassOwner(workstream: Workstream, liaisonSessionId: string | null): void {
+  if (
+    liaisonSessionId === null ||
+    workstream.settings.liaisonEnabled !== true ||
+    workstream.liaison?.agentSessionId !== liaisonSessionId
+  ) {
+    throw workstreamError(
+      'caller_not_allowed',
+      'Only the current enabled liaison can pass a decision.'
+    )
+  }
+}
+
 export async function commitDecisionPass(
   host: DecisionFilingHost,
   workstreamId: string,
-  params: WorkstreamDecisionPassParams
+  params: WorkstreamDecisionPassParams,
+  liaisonSessionId: string | null
 ): Promise<WorkstreamDecisionResult> {
   for (;;) {
     const { workstream } = host.workstreams.get(workstreamId)
+    requireDecisionPassOwner(workstream, liaisonSessionId)
     const current = findDecision(workstream, params.decisionId)
     requireState(current, 'awaiting-liaison')
     const presented =
@@ -341,9 +356,9 @@ export async function commitDecisionPass(
       },
       host.asks.nextGeneration(current)
     )
-    const batchId = target === 'liaison' ? host.asks.joinBatch(workstreamId) : null
     const outcome = { rerouted: false }
     const updated = await host.commitAsked(workstreamId, ask.askId, (draft) => {
+      requireDecisionPassOwner(draft, liaisonSessionId)
       const decision = findDecision(draft, params.decisionId)
       requireState(decision, 'awaiting-liaison')
       if (host.asks.seatChanged(draft, target, ask)) {
@@ -353,7 +368,7 @@ export async function commitDecisionPass(
       decision.state = 'waiting-on-you'
       decision.presented = presented
       decision.askId = ask.askId
-      decision.batchId = batchId
+      decision.batchId = target === 'liaison' ? host.asks.joinBatch(workstreamId) : null
       decision.updatedAt = new Date(host.now()).toISOString()
     })
     if (outcome.rerouted) {

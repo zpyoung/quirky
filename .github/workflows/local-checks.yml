@@ -202,6 +202,20 @@ jobs:
             src/main/runtime/rpc/avatar-input-boundary.test.ts \
             src/renderer/src/components/avatar/use-avatar-state.test.ts
           pnpm --dir mobile exec vitest run src/avatar/use-avatar.test.tsx
+      - name: Check workstream decision and coordinator handoff projections
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/avatar/avatar-liaison-forward.test.ts \
+            src/main/avatar/avatar-liaison-rule-requests.test.ts \
+            src/main/fork-workstreams/workstream-decisions.test.ts \
+            src/main/fork-workstreams/workstream-decision-recovery.test.ts \
+            src/main/fork-workstreams/workstream-decision-restart-adoption.test.ts \
+            src/main/fork-workstreams/workstream-pipeline-decisions.test.ts \
+            src/main/runtime/rpc/methods/fork-workstreams/workstreams.test.ts \
+            src/main/runtime/rpc/methods/fork-workstreams/workstream-rpc-caller.test.ts \
+            src/main/runtime/rpc/methods/fork-ask-question-tool/ask-handoff.test.ts \
+            src/main/runtime/rpc/methods/fork-ask-question-tool/ask-forced-handoff.test.ts \
+            src/main/runtime/rpc/methods/fork-ask-question-tool/ask-subscribe.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
