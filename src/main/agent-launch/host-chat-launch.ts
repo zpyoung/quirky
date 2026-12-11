@@ -41,7 +41,6 @@ export async function launchHostChat(
     sessionId: string
     sessionOptions?: Readonly<Record<string, unknown>>
     role: string
-    beforePrompt?: () => void
   }
 ): Promise<{ tabId: string | null; messageId: string | null }> {
   const { agent, role } = args
@@ -65,15 +64,10 @@ export async function launchHostChat(
     surface: 'chat'
   }
   const context: RpcContext = { runtime }
-  const surfaces = agentLaunchSurfaceFactory(
-    context,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    { early: null, presentation: 'background' },
-    args.beforePrompt
-  )
+  const surfaces = agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
+    early: null,
+    presentation: 'background'
+  })
   const result = await executeAgentLaunch({
     runtime,
     intent,

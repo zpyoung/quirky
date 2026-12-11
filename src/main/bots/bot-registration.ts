@@ -93,6 +93,26 @@ function textOfMessage(body: unknown): string | null {
 }
 
 function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): BotChatLauncher {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
+    const host = await installedHost(runtime)
+    const outcome = await sendAgentTurn({
+      kind: 'structured-session',
+      host,
+      sessionId,
+      callerKey: BOT_WAKE_CALLER_KEY,
+      turn: {
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        operationId: mintAvatarOperationId(Date.now()),
+        expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
+        delivery: beforeRun ? 'now' : 'queue',
+        ...(beforeRun ? { beforeRun } : {})
+      }
+    })
+    return (
+      outcome.kind !== 'refused' &&
+      !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
+    )
+  }
   return {
     ensureHome: (bot) => ensureBotHome(runtime, store.getProfileStorageDirectory(), bot),
     mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
@@ -100,15 +120,18 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
       const launched = await launchHostChat(runtime, {
         agent: 'claude',
         workspaceKey: home.workspaceKey,
-        prompt,
+        // The review seed must pass the same durable admission check as any review wake.
+        prompt: beforePrompt ? '' : prompt,
         sessionId,
         sessionOptions: {
           [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
           ...(model ? { model } : {})
         },
-        role: 'bot',
-        ...(beforePrompt ? { beforePrompt } : {})
+        role: 'bot'
       })
+      if (beforePrompt && !(await send(sessionId, prompt, beforePrompt))) {
+        throw new Error('The review prompt was not admitted.')
+      }
       try {
         await getStructuredAgentSessionHost()?.deps.store.setConversationName(sessionId, title)
       } catch (error) {
@@ -116,26 +139,7 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
       }
       return launched
     },
-    send: async (sessionId, text, beforeRun) => {
-      const host = await installedHost(runtime)
-      const outcome = await sendAgentTurn({
-        kind: 'structured-session',
-        host,
-        sessionId,
-        callerKey: BOT_WAKE_CALLER_KEY,
-        turn: {
-          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-          operationId: mintAvatarOperationId(Date.now()),
-          expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-          delivery: beforeRun ? 'now' : 'queue',
-          ...(beforeRun ? { beforeRun } : {})
-        }
-      })
-      return (
-        outcome.kind !== 'refused' &&
-        !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-      )
-    },
+    send,
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')
     },
