@@ -9,6 +9,7 @@ import {
   type ProviderRelayAttachResult,
   type ProviderRelayDataEvent
 } from '../daemon/daemon-provider-relay-protocol'
+import { ProviderRelayPendingRequests } from '../daemon/provider-relay/provider-relay-pending-requests'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import type { StructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
 import { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
@@ -313,6 +314,81 @@ it('reads the kept thread over held replay, restores only outstanding requests a
     expect.arrayContaining(['relayAck', expect.objectContaining({ keepFrom: 7 })])
   )
   expect(h.ended).not.toHaveBeenCalled()
+})
+
+it('restores only the current Codex approval callback and answers it once after reattach', async () => {
+  const prompt = (id: string, itemId: string) => ({
+    id,
+    method: 'item/commandExecution/requestApproval',
+    params: { itemId, threadId: THREAD_ID, turnId: TURN }
+  })
+  const old = prompt('old', 'replaced-command')
+  const current = prompt('new', 'replaced-command')
+  const withdrawn = prompt('withdrawn', 'withdrawn-command')
+  const index = new ProviderRelayPendingRequests()
+  const pending = () =>
+    index.records().map(({ seq, line }): [number, unknown] => [seq, JSON.parse(line)])
+  const output = (seq: number, value: unknown) =>
+    index.observeAgentLine({ seq, line: JSON.stringify(value) })
+
+  output(7, old)
+  output(8, withdrawn)
+  const initial = harness({ replay: [[8, withdrawn]], pending: pending() })
+  await initial.open()
+  const previousIds = [...initial.rows.entries()]
+    .filter(([, row]) => row.kind === 'approval')
+    .map(([id]) => id)
+  expect(previousIds).toHaveLength(2)
+  for (const id of previousIds) {
+    expect(initial.adapter.holdsCoordinatorApproval(SESSION, FENCE, id)).toBe(true)
+  }
+  initial.saved.resolve({ ok: true })
+  await expect(initial.adapter.detachForRestart(SESSION, FENCE)).resolves.toBe(true)
+
+  const stale = notification('serverRequest/resolved', { requestId: 'old' })
+  const unrelated = notification('serverRequest/resolved', {
+    threadId: 'other-thread',
+    requestId: 'new'
+  })
+  const exact = notification('serverRequest/resolved', { requestId: 'withdrawn' })
+  const replay: [number, unknown][] = [
+    [9, current],
+    [10, stale],
+    [11, unrelated],
+    [12, exact]
+  ]
+  for (const [seq, value] of replay) {
+    output(seq, value)
+  }
+  const restored = harness({ replay, pending: pending() })
+  await restored.open()
+  const answer = (itemId: string, fence = FENCE) =>
+    restored.adapter.answerPrompt({
+      sessionId: SESSION,
+      itemId,
+      fence,
+      kind: 'approval',
+      response: { kind: 'option', optionId: 'decline' },
+      commit: async () => {}
+    })
+  for (const id of previousIds) {
+    expect(restored.adapter.holdsCoordinatorApproval(SESSION, FENCE, id)).toBe(false)
+    await expect(answer(id)).rejects.toThrow('no longer waiting on')
+  }
+  const currentIds = [...restored.rows.entries()]
+    .filter(([, row]) => row.kind === 'approval')
+    .map(([id]) => id)
+  expect(currentIds).toHaveLength(1)
+  const [currentId] = currentIds
+  expect(restored.adapter.holdsCoordinatorApproval(SESSION, FENCE, currentId)).toBe(true)
+  await expect(answer(currentId, FENCE - 1)).rejects.toThrow('no longer waiting on')
+  await expect(answer(currentId)).resolves.toBeUndefined()
+  await expect(answer(currentId)).rejects.toThrow('no longer waiting on')
+  expect(restored.writes.filter((frame) => !('method' in frame))).toEqual([
+    { id: 'new', result: { decision: 'decline' } }
+  ])
+  restored.saved.resolve({ ok: true })
+  await expect(restored.adapter.detachForRestart(SESSION, FENCE)).resolves.toBe(true)
 })
 
 it('preserves a saved prefix when capped replay begins mid-item and retires its split row at completion', async () => {

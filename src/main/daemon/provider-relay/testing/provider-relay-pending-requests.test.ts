@@ -107,7 +107,7 @@ describe('provider relay pending requests', () => {
     relay.write('{"id":41,"method":"turn/start","params":{}}\n')
     stdout.write('{"method":"item/started","params":{"item":{"id":"i1"}}}\n')
     stdout.write(
-      '{"id":0,"method":"item/commandExecution/requestApproval","params":{"itemId":"i1"}}\n'
+      '{"id":0,"method":"item/commandExecution/requestApproval","params":{"threadId":"t","itemId":"i1"}}\n'
     )
     stdout.write(
       '{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool"}}\n'
@@ -128,6 +128,55 @@ describe('provider relay pending requests', () => {
     )
     await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
     await relay.dispose()
+  })
+
+  it('retires only the matching Codex thread and typed request across detach and reattach', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'codex',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'codex.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    const attach = (client: string, cursor: number) =>
+      relay.attach(client, { socket: new PassThrough() }, cursor)
+    const write = (record: unknown) => stdout.write(`${JSON.stringify(record)}\n`)
+    const approval = (id: number | string, threadId: string) =>
+      write({
+        id,
+        method: 'item/commandExecution/requestApproval',
+        params: { threadId, turnId: 'turn', itemId: 'item' }
+      })
+    const resolve = (requestId: number | string, threadId?: string) =>
+      write({ method: 'serverRequest/resolved', params: { threadId, requestId } })
+    try {
+      await attach('app-1', 0)
+      approval(7, 'prior')
+      resolve(7, 'prior')
+      approval(7, 'current')
+      approval('7', 'current')
+      await tick()
+      relay.ack(4)
+      await relay.detach()
+
+      resolve(7, 'prior')
+      resolve(7)
+      resolve('7', 'current')
+      await tick()
+      const reattached = await attach('app-2', 4)
+      expect(reattached.replayThroughSeq).toBe(7)
+      expect(reattached.pending).toEqual([3])
+      relay.ack(7)
+      await relay.detach()
+
+      resolve(7, 'current')
+      await tick()
+      expect((await attach('app-3', 7)).pending).toEqual([])
+    } finally {
+      await relay.dispose()
+    }
   })
 
   it('retains the latest ACP prompt and tags only its actual response across replay', async () => {
