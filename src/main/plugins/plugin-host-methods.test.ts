@@ -163,6 +163,48 @@ function createTerminalHarness(terminalHandles: string[]): {
   }
 }
 
+it('only a consented worker can hide and show a project on its host', async () => {
+  const { delegate } = createTerminalHarness([])
+  const project = { hiddenAt: null as number | null }
+  delegate.updateRepo = async (selector, { hiddenAt }) => {
+    if (
+      typeof selector === 'string' ||
+      selector.selector !== 'id:project-1' ||
+      selector.hostId !== 'local'
+    ) {
+      throw new Error('Project not found on this host')
+    }
+    project.hiddenAt = hiddenAt
+    return project
+  }
+  const services = {
+    ...createServices(vi.fn()),
+    ...bindPluginHostServices({
+      delegate,
+      pluginsDataDir: join(tmpdir(), 'plugin-host-methods-test'),
+      subscribeEvents: () => []
+    })
+  }
+  const call = (hidden: boolean, approved: boolean, viaPanel = false) =>
+    executePluginHostCall({
+      pluginId: 'quirky-samples.demo',
+      method: 'project.setHidden',
+      params: { projectId: 'project-1', hidden },
+      viaPanel,
+      grantedCapabilities: approved ? ['project:visibility'] : [],
+      services,
+      audit: { record: async () => undefined }
+    })
+
+  await expect(call(true, false)).resolves.toMatchObject({ ok: false })
+  await expect(call(true, true, true)).resolves.toMatchObject({ ok: false })
+  expect(project.hiddenAt).toBeNull()
+  await expect(call(true, true)).resolves.toEqual({ ok: true, value: { hidden: true } })
+  expect(project.hiddenAt).toEqual(expect.any(Number))
+  await expect(call(false, true)).resolves.toEqual({ ok: true, value: { hidden: false } })
+  expect(project.hiddenAt).toBeNull()
+})
+
 async function sendTerminalText(
   services: PluginHostServices,
   terminalId: string
