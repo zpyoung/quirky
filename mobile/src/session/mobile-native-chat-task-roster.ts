@@ -7,7 +7,8 @@ import { claimBackgroundTaskTwins } from '../../../src/shared/native-chat-backgr
 import { withoutSubagentGroupTwins } from '../../../src/shared/native-chat-subagent-summary'
 import {
   buildNativeChatTaskRoster,
-  nativeChatBackgroundTaskState,
+  nativeChatBackgroundTaskReport,
+  NO_NATIVE_CHAT_TASK_ROSTER,
   nativeChatTaskSightings,
   nativeChatTaskStrip,
   type NativeChatTaskCard,
@@ -34,14 +35,7 @@ export function mobileNativeChatLiveTaskReports(
   if (!view) {
     return []
   }
-  return [...view.settledTasks, ...view.tasks].map((task) => ({
-    id: task.id,
-    kind: 'task',
-    taskKind: task.kind,
-    label: task.description ?? task.name ?? '',
-    state: nativeChatBackgroundTaskState(task.state),
-    ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt })
-  }))
+  return [...view.settledTasks, ...view.tasks].map(nativeChatBackgroundTaskReport)
 }
 
 function isTaskBlock(block: NativeChatBlock): boolean {
@@ -70,7 +64,7 @@ export type MobileNativeChatTaskPlacement = {
 }
 
 export const NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT: MobileNativeChatTaskPlacement = {
-  roster: buildNativeChatTaskRoster({ sightings: [] }),
+  roster: NO_NATIVE_CHAT_TASK_ROSTER,
   cards: new Map(),
   taskRows: new Set(),
   hidden: new Set()

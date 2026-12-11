@@ -2,7 +2,10 @@
 // each one's card sits in, what state each row shows, and what the strip above the composer
 // counts. Pure: each client hands in what its journal rows, live roster and open prompts say.
 
-import type { AgentSessionBackgroundTaskRunState } from './agent-session-background-task-wire'
+import type {
+  AgentSessionBackgroundTask,
+  AgentSessionBackgroundTaskRunState
+} from './agent-session-background-task-wire'
 import { normalizeBackgroundTaskState } from './native-chat-background-task-row'
 import { namedSubagents } from './native-chat-subagent-items'
 import { normalizeSubagentState } from './native-chat-subagent-summary'
@@ -103,6 +106,20 @@ export function nativeChatBackgroundTaskState(
       return 'done'
     case 'unverifiable':
       return 'unverifiable'
+  }
+}
+
+/** A background task the host holds now, as a roster report. */
+export function nativeChatBackgroundTaskReport(
+  task: AgentSessionBackgroundTask
+): NativeChatTaskReport {
+  return {
+    id: task.id,
+    kind: 'task',
+    taskKind: task.kind,
+    label: task.description ?? task.name ?? '',
+    state: nativeChatBackgroundTaskState(task.state),
+    ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt })
   }
 }
 

@@ -4,7 +4,7 @@ import type { AgentSessionBackgroundTask } from '../../../../shared/agent-sessio
 import { normalizeSubagentState } from '../../../../shared/native-chat-subagent-summary'
 import {
   buildNativeChatTaskRoster,
-  nativeChatBackgroundTaskState,
+  nativeChatBackgroundTaskReport,
   nativeChatSubagentTaskState,
   type NativeChatTaskReport,
   type NativeChatTaskRoster,
@@ -49,17 +49,6 @@ export function focusChatPrompt(root: ParentNode, promptId: string): boolean {
   return true
 }
 
-function backgroundReport(task: AgentSessionBackgroundTask): NativeChatTaskReport {
-  return {
-    id: task.id,
-    kind: 'task',
-    taskKind: task.kind,
-    label: task.description ?? task.name ?? '',
-    state: nativeChatBackgroundTaskState(task.state),
-    ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt })
-  }
-}
-
 /**
  * The roster the task cards and the strip read: every report the turns' cards hold, the subagent
  * roster and background tasks the host holds now, and the open prompts by the subagent that asked.
@@ -87,8 +76,8 @@ export function chatTaskRoster({
       ...(entry.startedAt === undefined ? {} : { startedAt: entry.startedAt }),
       ...(entry.settledAt === undefined ? {} : { settledAt: entry.settledAt })
     })),
-    ...backgroundTasks.settledTasks.map(backgroundReport),
-    ...backgroundTasks.tasks.map(backgroundReport)
+    ...backgroundTasks.settledTasks.map(nativeChatBackgroundTaskReport),
+    ...backgroundTasks.tasks.map(nativeChatBackgroundTaskReport)
   ]
   return buildNativeChatTaskRoster({
     sightings: turns.flatMap((turn) =>
