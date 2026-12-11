@@ -6,7 +6,6 @@ import type {
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
@@ -14,7 +13,11 @@ import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
-import { foldTranscriptBlocks, placeBetweenTurnMentions } from './chat-transcript-finalization'
+import {
+  chatTurnEnd,
+  foldTranscriptBlocks,
+  placeBetweenTurnMentions
+} from './chat-transcript-finalization'
 import type { ChatMentionPlacement, ChatTranscript } from './chat-transcript-finalization'
 
 export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
@@ -131,28 +134,6 @@ function supersedes(
 const noCounter = (): number => 0
 const versionOf = (item: AgentJournalRenderItem): number =>
   item.body.kind === 'plan' || item.body.kind === 'visual' ? item.body.version : 0
-
-function endOf(record: AgentJournalTurnLifecycle): ChatTurnEnd | null {
-  if (record.state === 'running') {
-    return null
-  }
-  const verdict = agentTurnVerdict({ state: record.state, outcome: record.outcome ?? null })
-  const start = record.startedAt ?? record.requestedAt
-  const durationMs =
-    record.durationMs ??
-    (record.completedAt !== undefined && start !== undefined
-      ? Math.max(0, record.completedAt - start)
-      : undefined)
-  const state: ChatTurnEnd['state'] =
-    verdict === 'interruption' || verdict === 'unconfirmed'
-      ? 'interrupted'
-      : verdict === 'failure'
-        ? 'failed'
-        : verdict === 'cancellation' || verdict === 'superseded'
-          ? 'stopped'
-          : 'done'
-  return { state, ...(durationMs === undefined ? {} : { durationMs }) }
-}
 
 function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
   const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [] }
@@ -530,7 +511,7 @@ export function projectChatTranscript(
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
       draftByTurnItem.set(itemId, draft)
-      draft.turn.end = endOf(record)
+      draft.turn.end = chatTurnEnd(record)
       draft.turn.recordRunning = record.state === 'running'
       draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at

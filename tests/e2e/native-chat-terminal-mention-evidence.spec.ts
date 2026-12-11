@@ -294,6 +294,8 @@ test('an explicit historical terminal reply returns only to its originating chat
   await expect(order.nth(2)).toHaveAttribute('data-mention-direction', 'incoming')
   await expect(outgoing.getByText(`To @@${OWNER}`, { exact: true })).toBeVisible()
   await expect(incoming.getByText(`Reply from @@${OWNER}`, { exact: true })).toBeVisible()
+  expect(await isHidden()).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('terminal-mention-between-turn.png') })
 
   await send('Finish the next turn after the mention exchange.')
   await expect(order.nth(3)).toHaveAttribute('aria-label', 'Turn 2')
@@ -304,7 +306,7 @@ test('an explicit historical terminal reply returns only to its originating chat
   expect(await isHidden()).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('terminal-mention-reply.png') })
   receipt('transcript', {
-    viewport: page.viewportSize(),
+    viewport: await page.evaluate(() => ({ width: innerWidth, height: innerHeight })),
     orderedRows: await order.evaluateAll((rows) =>
       rows.map(
         (row) => row.getAttribute('aria-label') ?? row.getAttribute('data-mention-direction')
