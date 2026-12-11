@@ -134,7 +134,9 @@ test('restores a current rewind after reload and explains expiry after later cha
   const laterFile = 'saved after the rewind, untouched by expiry'
   await writeFile(file, laterFile)
   await chatComposer(chat).click()
+  await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.type(laterTurn)
+  await expect(chatComposer(chat)).toHaveText(laterTurn)
   await chatSendButton(chat).click()
   await expect(chat.getByText(laterTurn, { exact: true })).toBeVisible()
   await expect(reply).toBeVisible({ timeout: 30_000 })

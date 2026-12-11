@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as HostCapabilityModule from '@/runtime/structured-agent-session-host-capability'
