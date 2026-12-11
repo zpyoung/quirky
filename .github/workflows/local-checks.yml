@@ -133,7 +133,7 @@ jobs:
           src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
 
   macos-contracts:
-    if: inputs.diagnostics == 'macos-contracts'
+    if: inputs.diagnostics == 'macos-contracts' && github.ref != 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -157,6 +157,69 @@ jobs:
           src/main/macos-press-and-hold-default.defaults-domain.test.ts
           src/main/startup/run-electron-vite-dev-web.test.ts
           src/main/window/clipboard-macos-image-paste.test.ts
+
+  ios-latch-fixture:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'macos-contracts' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
+    runs-on: macos-26
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Exercise pinned native adapter and production JS latch caller
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          export QUIRKY_IOS_LATCH_NATIVE_RECEIPT="$RUNNER_TEMP/native-latch.ndjson"
+          bash scripts/ios-latch-manifest-fixture.sh | tee "$QUIRKY_IOS_LATCH_NATIVE_RECEIPT"
+          pnpm exec vitest run --reporter=verbose scripts/ios-latch-manifest.test.ts \
+            src/transport/e2ee-v2-host-latch.test.ts src/transport/rpc-client-direct-e2ee-v2.test.ts
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.5'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: mobile
+        env:
+          BUNDLE_FROZEN: 'true'
+      - name: Generate production iOS native settings
+        working-directory: mobile
+        run: pnpm exec expo prebuild --platform ios --no-install
+      - name: Install production iOS pod graph
+        working-directory: mobile/ios
+        env:
+          BUNDLE_FROZEN: 'true'
+        run: bundle exec pod install
+      - name: Compile AsyncStorage pod only on iOS simulator SDK
+        working-directory: mobile/ios
+        run: >-
+          xcodebuild -project Pods/Pods.xcodeproj -target RNCAsyncStorage
+          -configuration Release -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO -quiet build
+
+  ios-latch-byte-gate:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'macos-contracts' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm run build:mobile-web
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
