@@ -19,6 +19,8 @@ function statusLabel(status: BotItemStatus): string {
       return translate('components.avatar.bots.item.working', 'In progress')
     case 'waiting':
       return translate('components.avatar.bots.item.waiting', 'Waiting')
+    case 'watching':
+      return translate('components.avatar.bots.item.watching', 'Watching')
     case 'needs-you':
       return translate('components.avatar.bots.item.needsYou', 'Needs you')
     case 'snoozed':
@@ -178,6 +180,7 @@ function HomeView({ detail }: { detail: BotsGetResult }): React.JSX.Element {
       <ItemGroup status="needs-you" items={byStatus('needs-you')} />
       <ItemGroup status="working" items={byStatus('working')} />
       <ItemGroup status="waiting" items={byStatus('waiting')} />
+      <ItemGroup status="watching" items={byStatus('watching')} folded />
       <ItemGroup status="snoozed" items={byStatus('snoozed')} folded />
       <ItemGroup status="planned" items={byStatus('planned')} folded />
       <ItemGroup status="done" items={[...byStatus('done'), ...byStatus('canceled')]} folded />

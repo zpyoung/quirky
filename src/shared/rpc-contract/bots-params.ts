@@ -63,6 +63,20 @@ export type BotsGetResult = {
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
+  /** An edit to SOUL.md on disk that waits for your Apply or Discard. Absent from older hosts. */
+  soulPending?: BotSoulPending | null
+  /** Where SOUL.md lives, for the "Edit in" hint. Absent from older hosts. */
+  soulPath?: string | null
+}
+
+/** A SOUL.md edit, shown as a line diff against the instructions the bot runs on. */
+export type BotSoulPending = {
+  /** sha256 of the file on disk; Apply and Discard name it so a newer edit is never settled blind. */
+  hash: string
+  current: string
+  proposed: string
+  detectedAt: number
+  error: 'empty' | 'too-long' | null
 }
 
 export const BotsChatsParams = BotId.extend({
@@ -142,6 +156,7 @@ export const BotsSlackConfigureParams = BotId.extend({
 export const BotsSlackDisconnectParams = z
   .object({ workspaceId: SlackBindingInput.shape.workspaceId })
   .strict()
+export const BotsSoulSettleParams = BotId.extend({ hash: z.string().regex(/^[0-9a-f]{64}$/) })
 export const BotsTidyNowParams = BotId
 export const BotsHomeChatParams = BotId
 export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }
