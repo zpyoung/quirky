@@ -1,4 +1,5 @@
 import type { Page } from '@stablyai/playwright-test'
+import type { BrowserEvalResult } from '../../src/shared/runtime-browser-contracts'
 import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
@@ -256,6 +257,62 @@ test('offers reconnect when the remote browser never opens at all', async ({
     await expect(page.getByTestId('remote-browser-frame').first()).toBeVisible({
       timeout: 60_000
     })
+  } finally {
+    await client?.dispose()
+    await host.dispose()
+  }
+})
+
+test('answers a JavaScript prompt from a headless browser stream', async ({
+  testRepoPath
+}, testInfo) => {
+  test.setTimeout(180_000)
+  const host = await launchHeadlessPairedRuntimeHost()
+  let client: PairedElectronClient | null = null
+  try {
+    await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
+    client = await launchPairedElectronClient(host.offer, testInfo, 'Remote browser dialog')
+    const { page, environmentId } = client
+    const getWorktreeId = () =>
+      page.evaluate(() => window.__store?.getState().allWorktrees()[0]?.id ?? null)
+    await expect.poll(getWorktreeId, { timeout: 60_000 }).not.toBeNull()
+    const worktreeId = await getWorktreeId()
+    if (!worktreeId) {
+      throw new Error('Expected a paired workspace')
+    }
+    const { browserPageId } = await callEnvironment<{ browserPageId: string }>(
+      page,
+      environmentId,
+      'browser.tabCreate',
+      { worktree: `id:${worktreeId}`, url: 'about:blank', activate: true }
+    )
+    await focusMaterializedRemoteBrowserPane(page, {
+      environmentId,
+      remotePageId: browserPageId,
+      worktreeId
+    })
+    await expect(page.getByTestId('remote-browser-frame').first()).toBeVisible({ timeout: 60_000 })
+
+    const evaluate = (expression: string) =>
+      callEnvironment<BrowserEvalResult>(page, environmentId, 'browser.eval', {
+        worktree: `id:${worktreeId}`,
+        page: browserPageId,
+        expression
+      })
+    const message = 'Pick a color for this browser session'
+    const dialog = page.getByRole('dialog').filter({ hasText: message })
+    await Promise.all([
+      evaluate(
+        `setTimeout(() => { window.promptAnswer = prompt(${JSON.stringify(message)}); }, 0)`
+      ),
+      (async () => {
+        await expect(dialog).toBeVisible({ timeout: 30_000 })
+        await dialog.getByRole('textbox', { name: 'Answer' }).fill('Blue')
+        await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+        await expect(dialog).toHaveCount(0)
+      })()
+    ])
+    await expect.poll(async () => (await evaluate('window.promptAnswer')).result).toBe('Blue')
   } finally {
     await client?.dispose()
     await host.dispose()

@@ -68,10 +68,12 @@ const PAGE_HTML = `<!doctype html>
   </body>
 </html>`
 
-async function startProbeServer(): Promise<{ url: string; close: () => Promise<void> }> {
+async function startProbeServer(
+  html = PAGE_HTML
+): Promise<{ url: string; close: () => Promise<void> }> {
   const server: Server = createServer((_request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-    response.end(PAGE_HTML)
+    response.end(html)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address()
@@ -352,6 +354,56 @@ test('dispatches coordinate pointer input fast enough for real gestures @headful
         { timeout: 10_000 }
       )
       .toBeGreaterThan(0)
+  } finally {
+    await server.close()
+  }
+})
+
+test('delivers coordinate clicks to the modal instead of the iframe beneath it', async ({
+  quirkyPage
+}) => {
+  const server = await startProbeServer(`<!doctype html>
+    <title>Embedded pointer precedence</title>
+    <style>
+      iframe, dialog { position: absolute; top: 20px; left: 20px; width: 160px; height: 80px;
+        border: 0; margin: 0; padding: 0 }
+      dialog > button { width: 100%; height: 100% }
+    </style>
+    <iframe title="Embedded content" srcdoc='<button style="width:140px;height:60px">Open modal</button>
+      <script>document.querySelector("button").onclick = () => parent.postMessage("frame", "*")</script>'></iframe>
+    <dialog><button>Close modal</button></dialog>
+    <script>
+      const hits = window.pointerHits = [];
+      const modal = document.querySelector('dialog');
+      const embedded = document.querySelector('iframe');
+      window.addEventListener('message', (event) => {
+        if (event.source === embedded.contentWindow && event.data === 'frame') {
+          hits.push('frame');
+          modal.showModal();
+        }
+      });
+      modal.querySelector('button').onclick = () => {
+        hits.push('modal');
+        modal.close();
+      };
+    </script>
+  `)
+  try {
+    await waitForActiveWorktree(quirkyPage)
+    const worktreeId = await getActiveWorktreeId(quirkyPage)
+    if (!worktreeId) {
+      throw new Error('Expected an active workspace')
+    }
+    const pageId = await createBrowserTab(quirkyPage, worktreeId, server.url)
+    await expect
+      .poll(() => evaluateInPage(quirkyPage, pageId, 'document.readyState'))
+      .toBe('complete')
+
+    const hits = () => evaluateInPage(quirkyPage, pageId, 'JSON.stringify(window.pointerHits)')
+    for (const expected of [['frame'], ['frame', 'modal'], ['frame', 'modal', 'frame']]) {
+      await driveRpcSequence(quirkyPage, pageId, clickSteps(55, 55))
+      await expect.poll(hits).toBe(JSON.stringify(expected))
+    }
   } finally {
     await server.close()
   }
