@@ -431,12 +431,10 @@ jobs:
             src/main/codex/codex-conversation-copy.ts
             src/main/codex/codex-fork-posture.ts
             src/main/codex/codex-structured-launch-resolution.test.ts
-            src/main/codex/codex-structured-launch-resolution.ts
             src/main/native-chat/agent-session-wire/structured-agent-session-adapter.ts
             src/main/runtime/rpc/methods/structured-agent-session-fork-create.test.ts
             src/main/runtime/rpc/methods/structured-agent-session-fork.test.ts
             src/main/runtime/rpc/methods/structured-agent-session-fork.ts
-            src/main/runtime/structured-agent-launch-composition.ts
             src/shared/ai-vault-resume-preparation.ts
           )
           pnpm lint:files -- "${files[@]}"
