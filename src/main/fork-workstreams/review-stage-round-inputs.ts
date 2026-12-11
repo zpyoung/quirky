@@ -10,6 +10,7 @@ import type {
   StageRunState
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { gitExecFileAsync } from '../git/runner'
 import { lensRoundError } from './lens-round-locate'
 import type { PipelineRuntimeContext } from './pipeline-context'
 import {
@@ -38,13 +39,27 @@ export function emptyReviewState(): ReviewRunState {
   }
 }
 
-/** The commit a member's review range starts from: where the Review stage started on that member. */
-export function reviewRangeBase(
-  stageStartByMember: Record<string, string>,
-  memberKey: string,
+/** Resolves `git merge-base <base> HEAD` in a member's checkout, or null when git cannot. */
+export async function readMergeBase(directory: string, base: string): Promise<string | null> {
+  try {
+    const { stdout } = await gitExecFileAsync(['merge-base', base, 'HEAD'], { cwd: directory })
+    return stdout.trim() || null
+  } catch {
+    return null
+  }
+}
+
+/** Where a full-mode review starts: the member's merge-base with the workstream base, else the stage start. */
+export async function reviewRangeBase(input: {
+  read: typeof readMergeBase
+  branchBase: string
+  path: string
+  stageStartByMember: Record<string, string>
+  memberKey: string
   fallback: string
-): string {
-  return stageStartByMember[memberKey] ?? fallback
+}): Promise<string> {
+  const mergeBase = await input.read(input.path, input.branchBase)
+  return mergeBase ?? input.stageStartByMember[input.memberKey] ?? input.fallback
 }
 
 function pipelineStartCommits(run: PipelineRun): Record<string, string> {

@@ -22,14 +22,18 @@ import {
 } from './lens-round-test-fixtures'
 import { createHarness, MEMBER_API } from './pipeline-test-harness'
 import { evaluateReviewRound, isReviewClean } from './review-stage-exit'
+import { REVIEW_STAGE_DEPS } from './review-stage-ops'
 
 const STAGE_START = 'stage_start'
 const NEXT_HEAD = 'head_api_2'
+const MERGE_BASE = 'merge_base_1'
 
 let h: Harness
+let mergeBase: string | null
 
 beforeEach(async () => {
   h = createHarness()
+  mergeBase = MERGE_BASE
   await seedRun(h)
   h.gitHeads.set(h.apiDir, NEXT_HEAD)
 })
@@ -152,7 +156,10 @@ async function seed(options: Seed): Promise<void> {
 }
 
 function evaluate(): Promise<void> {
-  return evaluateReviewRound(runtimeCtx(h), 'ws_1', 'review')
+  return evaluateReviewRound(runtimeCtx(h), 'ws_1', 'review', {
+    ...REVIEW_STAGE_DEPS,
+    readMergeBase: async () => mergeBase
+  })
 }
 
 function reviewState() {
@@ -362,8 +369,23 @@ describe('next round', () => {
     expect(reviewState()?.review?.rounds.at(1)).toMatchObject({
       round: 2,
       mode: 'full',
-      rangeBase: STAGE_START,
+      rangeBase: MERGE_BASE,
       rangeHead: NEXT_HEAD
+    })
+  })
+
+  it('falls back to the stage start for a full round when the merge-base cannot be resolved', async () => {
+    mergeBase = null
+    await seed({
+      rounds: [fixedRound([packet('p1', ['C1'], 'superseded')])],
+      ledger: [entry(HIGH_OPEN)]
+    })
+
+    await evaluate()
+
+    expect(reviewState()?.review?.rounds.at(1)).toMatchObject({
+      mode: 'full',
+      rangeBase: STAGE_START
     })
   })
 
@@ -378,7 +400,7 @@ describe('next round', () => {
 
     expect(reviewState()?.review?.rounds.at(1)).toMatchObject({
       mode: 'full',
-      rangeBase: STAGE_START
+      rangeBase: MERGE_BASE
     })
   })
 

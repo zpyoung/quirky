@@ -11,17 +11,20 @@ import { openReviewStage, REVIEW_STAGE_DEPS, type ReviewStageDeps } from './revi
 
 const COMMAND = 'pnpm test'
 const HEAD = 'head_api_1'
+const MERGE_BASE = 'merge_base_1'
 
 let h: Harness
 let gateCalls: RunGateCommandsInput[]
 let gateResult: GateRecord['result']
 let treeHash: string | null
+let mergeBase: string | null
 
 beforeEach(async () => {
   h = createHarness()
   gateCalls = []
   gateResult = 'passed'
   treeHash = 'tree_1'
+  mergeBase = MERGE_BASE
   await seedRun(h)
   await setEntryCommand(COMMAND)
 })
@@ -41,6 +44,7 @@ function deps(): ReviewStageDeps {
   return {
     ...REVIEW_STAGE_DEPS,
     cleanTreeHash: async () => treeHash,
+    readMergeBase: async () => mergeBase,
     runGateCommands: async (input): Promise<RunGateCommandsResult> => {
       gateCalls.push(input)
       return {
@@ -116,10 +120,18 @@ describe('openReviewStage entry gate', () => {
     expect(reviewState()?.stageStartByMember).toEqual({ [MEMBER_API]: HEAD })
     expect(reviewState()?.entryGate).toMatchObject({ result: 'passed', memberKey: MEMBER_API })
     expect(reviewState()?.rounds).toMatchObject([
-      { round: 1, mode: 'full', rangeBase: HEAD, rangeHead: HEAD }
+      { round: 1, mode: 'full', rangeBase: MERGE_BASE, rangeHead: HEAD }
     ])
     expect(h.launchedWorkers).toHaveLength(2)
     expect(h.launchedWorkers.at(0)?.brief).toContain('depth: deep')
+  })
+
+  it('falls back to the stage start when the merge-base cannot be resolved', async () => {
+    mergeBase = null
+
+    await open()
+
+    expect(reviewState()?.rounds).toMatchObject([{ round: 1, rangeBase: HEAD }])
   })
 
   it('stores the gate cache a green run produced', async () => {

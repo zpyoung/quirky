@@ -212,7 +212,14 @@ async function openNextRound(
     round: previous.round + 1,
     mode: full ? 'full' : 'closure',
     rangeBase: full
-      ? reviewRangeBase(review.stageStartByMember, memberKey, target.head)
+      ? await reviewRangeBase({
+          read: deps.readMergeBase,
+          branchBase: workstream.branchBase,
+          path: target.path,
+          stageStartByMember: review.stageStartByMember,
+          memberKey,
+          fallback: target.head
+        })
       : previous.rangeHead,
     rangeHead: target.head,
     depth: 'deep',

@@ -16,6 +16,7 @@ import {
   emptyReviewState,
   persistReviewRound,
   resolveReviewTargets,
+  readMergeBase,
   reviewRangeBase,
   type ReviewTarget
 } from './review-stage-round-inputs'
@@ -26,9 +27,15 @@ export type ReviewStageDeps = {
   runGateCommands: typeof runGateCommands
   cleanTreeHash: typeof cleanTreeHash
   startLensRound: typeof startLensRound
+  readMergeBase: typeof readMergeBase
 }
 
-export const REVIEW_STAGE_DEPS: ReviewStageDeps = { runGateCommands, cleanTreeHash, startLensRound }
+export const REVIEW_STAGE_DEPS: ReviewStageDeps = {
+  runGateCommands,
+  cleanTreeHash,
+  startLensRound,
+  readMergeBase
+}
 
 type EntryGateOutcome = { record: GateRecord; cacheUpdates: Record<string, GateCacheEntry> }
 
@@ -272,7 +279,14 @@ export async function openReviewStage(
     lenses: config.lenses,
     round: 1,
     mode: 'full',
-    rangeBase: reviewRangeBase(stageStart, primary.member.workspaceKey, primary.head),
+    rangeBase: await reviewRangeBase({
+      read: deps.readMergeBase,
+      branchBase: current.branchBase,
+      path: primary.path,
+      stageStartByMember: stageStart,
+      memberKey: primary.member.workspaceKey,
+      fallback: primary.head
+    }),
     rangeHead: primary.head,
     depth: 'deep',
     criteria,
