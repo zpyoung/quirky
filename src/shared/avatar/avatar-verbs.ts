@@ -55,7 +55,10 @@ const START_WORK_VERBS = [
         prompt: PromptArg.optional(),
         name: NonEmpty.optional(),
         displayName: NonEmpty.optional(),
-        baseBranch: NonEmpty.optional()
+        baseBranch: NonEmpty.optional(),
+        /** An existing branch to check out, such as a pull request's head branch. */
+        branch: NonEmpty.optional(),
+        linkedPR: z.number().int().positive().optional()
       })
       .strict(),
     toParams: (args) => ({
@@ -64,7 +67,11 @@ const START_WORK_VERBS = [
       displayName: args.displayName,
       baseBranch: args.baseBranch,
       startupAgent: args.agent,
-      startupPrompt: args.prompt
+      startupPrompt: args.prompt,
+      ...(args.branch === undefined
+        ? {}
+        : { branchNameOverride: args.branch, branchIntent: 'reuse' as const }),
+      ...(args.linkedPR === undefined ? {} : { linkedPR: args.linkedPR })
     }),
     target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo),
     prompts: (params) => (params.startupPrompt === undefined ? [] : [params.startupPrompt])

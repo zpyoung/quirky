@@ -266,6 +266,9 @@
           "ddba78647e": "Custom cron",
           "f0202f3a89": "Daily"
         },
+        "AutomationSetupDecisionField": {
+          "874b72195b": "When this automation creates a workspace, prepare it the same way creating a worktree by hand does — run the project's setup and open its terminal tabs."
+        },
         "AutomationsPage": {
           "2695883141": "delete",
           "0329f9bef1": "Close · Esc",

@@ -50,6 +50,16 @@ export async function invokeBotInHost(
   if (frame.verb.name === 'bot_gmail_send') {
     return sendGmailDraft(svc, bots, frame, role, args)
   }
+  if (
+    role.origin === 'outsider' &&
+    (frame.verb.name === 'question.answer' || frame.verb.name === 'approval.respond')
+  ) {
+    throw svc.refuse(
+      frame,
+      'avatar_verb_refused',
+      'An outsider chat cannot decide a worker request.'
+    )
+  }
   if (frame.verb.effect === 'mutate') {
     const context = { ...NO_TARGET, botId: role.botId }
     svc.applyActionRules(frame, context)

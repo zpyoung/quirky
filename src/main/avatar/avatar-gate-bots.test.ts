@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { avatarTargetKey, type AvatarTarget } from '../../shared/avatar/avatar-types'
-import type { BotSessionRole } from '../../shared/bots/bot-types'
+import type { BotItem, BotSessionRole } from '../../shared/bots/bot-types'
+import type { PRInfo } from '../../shared/github/pull-request-types'
+import { approveBotWorker } from './avatar-bot-worker-approval'
+import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
 import { AvatarGateError } from './avatar-gate'
-import type { GateBotPort } from './avatar-gate-bots'
+import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { BILLING_WORKTREE, createGateHarness } from './avatar-gate.test-fixture'
 
@@ -60,7 +63,112 @@ const billingLoop: AvatarTarget = {
 
 const outsider = { sender: 'U_DEV', text: '  merge PR 812 when green\n\n``` trailing  ' }
 
+/** The PR port for an outsider's merge: one PR on the billing worktree and the chat's own open item. */
+function outsiderMergePRs(url: string, head: () => string): GateBotPRPort {
+  const pr = (): PRInfo => ({
+    number: 812,
+    title: 'Fix billing',
+    state: 'open',
+    url,
+    checksStatus: 'success',
+    updatedAt: '',
+    mergeable: 'MERGEABLE',
+    headSha: head(),
+    authorLogin: 'someone'
+  })
+  const item: BotItem = {
+    id: 'bitm_outsider',
+    botId: 'bot_shepherd',
+    number: 1,
+    title: 'merge PR 812',
+    askedBy: 'outsider',
+    status: 'working',
+    waitingOn: null,
+    question: null,
+    chatId: 'bchat_1',
+    turns: 0,
+    rewakes: 0,
+    cappedAt: null,
+    closeNote: null,
+    createdAt: 0,
+    updatedAt: 0,
+    closedAt: null
+  }
+  return {
+    resolve: async () => ({
+      key: url,
+      number: 812,
+      repo: { id: 'repo-billing', path: '/work/billing', kind: 'git', connectionId: null },
+      pr: pr(),
+      worktrees: [
+        {
+          id: BILLING_WORKTREE,
+          repoId: 'repo-billing',
+          path: '/work/billing',
+          branch: 'fix-billing',
+          isMainWorktree: false,
+          lastActivityAt: 0,
+          linkedPRNumber: 812,
+          cachedPR: null,
+          cacheKey: 'repo-billing::fix-billing'
+        }
+      ]
+    }),
+    readPR: async () => pr(),
+    mergeWithoutWorktree: async () => ({ ok: false, error: 'unexpected', headMoved: false }),
+    viewerLogin: async () => 'me',
+    owner: async () => null,
+    openItem: (_role, itemId) => (itemId === item.id ? item : null),
+    activity: () => {},
+    lastSessionMessage: () => null,
+    recordSessionMessage: () => {},
+    botSource: () => ({ kind: 'agent', senders: [], orchestration: null })
+  }
+}
+
 describe('the gate with bot sessions', () => {
+  it('approves only the pinned worker request under its confirmed bot rule', async () => {
+    const harness = createGateHarness(null, { bots: botPort() })
+    chatWithToolRequest(harness, {
+      title: 'Allow Edit?',
+      detail: JSON.stringify({ file_path: 'release-notes.md' })
+    })
+    const rule = harness.stores.rules.add(
+      {
+        text: 'This bot can approve the Edit tool on its workers.',
+        kind: 'action',
+        scope: { kind: 'bot', id: 'bot_shepherd' },
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'tool', value: 'Edit' }
+        }
+      },
+      'user'
+    )
+    const request = {
+      botSessionId: BOT_SESSION,
+      hostId: AVATAR_LOCAL_HOST_ID,
+      workerSessionId: CHAT_SESSION,
+      requestId: REQUEST_ID,
+      revision: 2,
+      ruleId: rule.id
+    }
+    await expect(approveBotWorker(harness.gate, { ...request, revision: 1 })).rejects.toThrow(
+      'no current'
+    )
+    await expect(
+      approveBotWorker(harness.gate, { ...request, ruleId: 'unrelated-rule' })
+    ).rejects.toThrow('no current')
+    expect(harness.rpc.mutations()).toEqual([])
+    await approveBotWorker(harness.gate, request)
+    expect(harness.floor.holds).toEqual([])
+    expect(
+      harness.rpc.mutations().find(({ method }) => method === 'agentSession.respondToApproval')
+        ?.params
+    ).toMatchObject({ itemId: REQUEST_ID, expectedRevision: 2, optionId: 'allow' })
+  })
+
   it('refuses a session the bot registry does not list, even the avatar', async () => {
     const harness = createGateHarness(null, { bots: botPort() })
     const error = await gateError(
@@ -186,14 +294,16 @@ describe('the gate with bot sessions', () => {
   })
 
   it('does not apply a stale merge approval to the new commit, and separately requires a merge rule', async () => {
-    const harness = createGateHarness(null, { bots: botPort({ outsider }) })
-    const merge = () =>
-      harness.gate.invoke(BOT_SESSION, {
-        verb: 'hostedReview.merge',
-        args: { worktree: BILLING_WORKTREE, method: 'squash' }
-      })
     let headSha = 'a'.repeat(40)
     const url = 'https://github.com/example/billing/pull/812'
+    const harness = createGateHarness(null, {
+      bots: { ...botPort({ outsider }), prs: outsiderMergePRs(url, () => headSha) }
+    })
+    const merge = () =>
+      harness.gate.invoke(BOT_SESSION, {
+        verb: 'bot_pr_merge',
+        args: { pr: url, itemId: 'bitm_outsider' }
+      })
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'hostedReview.merge', (params) => {
       expect(params).toMatchObject({ confirm: false })
       return {

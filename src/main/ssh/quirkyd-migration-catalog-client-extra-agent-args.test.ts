@@ -5,6 +5,12 @@ import { computeQuirkydMigrationManifestSha256 } from '../quirkyd/quirkyd-migrat
 import { DORMANT_AUTOMATION } from '../persistence-quirkyd-migration-catalog-fixture'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../shared/pairing'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
+import { AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/automation-runtime-capabilities'
+import {
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY
+} from '../../shared/quirkyd-runtime-capabilities'
+import { NO_SHARED_SETUP_APPROVAL_HASH } from '../../shared/quirky-hook-setup-config'
 
 const sendRequest = vi.hoisted(() => vi.fn())
 const status = vi.hoisted(() => ({ capabilities: ['quirkyd.migration-catalog.v1'] }))
@@ -36,7 +42,11 @@ const {
   stageRemoteQuirkydMigrationCatalog
 } = await import('./quirkyd-migration-catalog-client')
 
-function manifest(extraAgentArgs?: string): QuirkydMigrationManifest {
+function manifest(
+  extraAgentArgs?: string,
+  approvedSetupHash?: string,
+  enabled = false
+): QuirkydMigrationManifest {
   const unsigned = {
     version: QUIRKYD_MIGRATION_MANIFEST_VERSION,
     migrationId: 'migration-1',
@@ -58,7 +68,14 @@ function manifest(extraAgentArgs?: string): QuirkydMigrationManifest {
         sparsePresets: [],
         retiredWorktreeNames: [],
         retiredWorktreeNamespaces: [],
-        automations: [{ ...DORMANT_AUTOMATION, ...(extraAgentArgs ? { extraAgentArgs } : {}) }]
+        automations: [
+          {
+            ...DORMANT_AUTOMATION,
+            ...(enabled ? { enabled, scheduleLaunchPolicy: 'terminal:default:stock:empty' } : {}),
+            ...(extraAgentArgs ? { extraAgentArgs } : {}),
+            ...(approvedSetupHash ? { setupDecision: 'run' as const, approvedSetupHash } : {})
+          }
+        ]
       }
     }
   }
@@ -110,5 +127,48 @@ describe('quirkyd migration of automations with extra agent args', () => {
       stageRemoteQuirkydMigrationCatalog(pairingCode, manifest('--model opus'))
     ).rejects.toThrow('sent')
     expect(sendRequest).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('quirkyd migration of automations with setup approvals', () => {
+  it('blocks stage and commit against older hosts but still allows read and abort', async () => {
+    const reviewed = manifest(undefined, NO_SHARED_SETUP_APPROVAL_HASH)
+    status.capabilities.push(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)
+    for (const request of [
+      stageRemoteQuirkydMigrationCatalog,
+      commitRemoteQuirkydMigrationCatalog
+    ]) {
+      await expect(request(pairingCode, reviewed)).rejects.toThrow(
+        'quirkyd_migration_destination_setup_approval_unsupported'
+      )
+    }
+    expect(sendRequest).not.toHaveBeenCalled()
+    sendRequest.mockResolvedValue({ ok: false, error: { code: 'x', message: 'sent' } })
+    for (const request of [
+      readRemoteQuirkydMigrationCatalogState,
+      abortRemoteQuirkydMigrationCatalog
+    ]) {
+      await expect(request(pairingCode, reviewed)).rejects.toThrow('sent')
+    }
+    status.capabilities.push(QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY)
+    await expect(stageRemoteQuirkydMigrationCatalog(pairingCode, reviewed)).rejects.toThrow('sent')
+  })
+})
+
+describe('quirkyd migration of enabled schedules', () => {
+  it.each([
+    readRemoteQuirkydMigrationCatalogState,
+    stageRemoteQuirkydMigrationCatalog,
+    commitRemoteQuirkydMigrationCatalog,
+    abortRemoteQuirkydMigrationCatalog
+  ])('requires the enabled-schedule capability for %s', async (request) => {
+    const active = manifest(undefined, undefined, true)
+    await expect(request(pairingCode, active)).rejects.toThrow(
+      'quirkyd_migration_enabled_schedules_unsupported'
+    )
+    expect(sendRequest).not.toHaveBeenCalled()
+    status.capabilities.push(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY)
+    sendRequest.mockResolvedValue({ ok: false, error: { code: 'fixture', message: 'sent' } })
+    await expect(request(pairingCode, active)).rejects.toThrow('sent')
   })
 })

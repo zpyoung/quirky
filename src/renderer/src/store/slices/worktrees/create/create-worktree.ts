@@ -272,9 +272,18 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
-          reviewSetupTrustMismatch(get, repoId, creationHostId, result, target)
+          if (!options?.automationProvenanceRequest) {
+            reviewSetupTrustMismatch(get, repoId, creationHostId, result, target)
+          }
           if (result.warning) {
             toast.warning(result.warning)
+          } else if (options?.automationProvenanceRequest && result.setupTrustMismatch) {
+            toast.warning(
+              translate(
+                'automations.setupTrust.changed',
+                'Setup was skipped because its commands changed. Edit the automation to review them again.'
+              )
+            )
           }
           showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
             target,

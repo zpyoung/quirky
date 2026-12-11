@@ -9,6 +9,7 @@ import {
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AvatarLogEntry } from '../../../../../shared/avatar/avatar-types'
+import type { BotDraft } from '../../../../../shared/bots/bot-types'
 import type {
   AvatarRulesResult,
   AvatarStateResult
@@ -27,12 +28,15 @@ export type AvatarFeed = {
   rules: AvatarRulesResult | null
   /** `avatar.log` entries, oldest first. */
   log: readonly AvatarLogEntry[]
+  botDrafts?: readonly BotDraft[]
   /** Reads all three again, after a block ran one of your verbs. */
   refresh(): void
 }
 
 /** The rows Quirky draws from the avatar's log and rules, each at the time it happened. */
-export function avatarTimedBlocks(feed: Pick<AvatarFeed, 'state' | 'rules' | 'log'>): TimedBlock[] {
+export function avatarTimedBlocks(
+  feed: Pick<AvatarFeed, 'state' | 'rules' | 'log' | 'botDrafts'>
+): TimedBlock[] {
   const items = feed.state?.items ?? []
   const reopenedIds = reopenedAvatarItemIds(feed.log)
   const timed: TimedBlock[] = []
@@ -77,6 +81,11 @@ export function avatarTimedBlocks(feed: Pick<AvatarFeed, 'state' | 'rules' | 'lo
       })
     }
   }
+  for (const draft of feed.botDrafts ?? []) {
+    if (draft.state === 'pending') {
+      timed.push({ at: draft.createdAt, block: { type: 'avatar-bot-draft', draft } })
+    }
+  }
   return timed
 }
 
@@ -102,7 +111,7 @@ function withRefreshedRows(turn: ChatTurn): ChatTurn {
  */
 export function interleaveAvatarFeed(
   turns: readonly ChatTurn[],
-  feed: Pick<AvatarFeed, 'state' | 'rules' | 'log'>,
+  feed: Pick<AvatarFeed, 'state' | 'rules' | 'log' | 'botDrafts'>,
   journalItems: readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
 ): readonly ChatTurn[] {
   const first = turns[0]

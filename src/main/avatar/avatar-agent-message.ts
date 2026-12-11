@@ -6,7 +6,7 @@ import {
   type AvatarAgentPresence
 } from '../../shared/avatar/avatar-agent-contract'
 import { AVATAR_AGENT_CAPABILITY } from '../../shared/avatar/avatar-capability'
-import { avatarAgentMessageText } from './avatar-agent-send'
+import { avatarAgentMessageText, type AgentSpeaker } from './avatar-agent-send'
 import { AvatarGateError } from './avatar-gate-contract'
 import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
@@ -14,7 +14,8 @@ import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 /** What the gate needs from this host to message and read the people at its own agents. */
 export type AvatarAgentPort = {
   presence(target: AgentTarget, now: number): Promise<AvatarAgentPresence>
-  sendChat(sessionId: string, text: string): Promise<void>
+  /** `speaker` is set only for a bot's message; absent, the chat sees the avatar. */
+  sendChat(sessionId: string, text: string, speaker?: AgentSpeaker): Promise<void>
   /** Records the avatar's write to a local terminal before it happens, so it isn't read as typing. */
   noteTerminalWrite(handle: string, at: number): void
 }
@@ -80,13 +81,30 @@ export class AvatarAgentMessenger {
     )
   }
 
-  async send(hostId: string, target: AgentTarget, text: string): Promise<void> {
+  /**
+   * Sends `text` under the speaker's header, the avatar's unless `speaker` names a bot. This is
+   * the only place the header is added, so callers pass the bare text. Bots reach only this host.
+   */
+  async send(
+    hostId: string,
+    target: AgentTarget,
+    text: string,
+    speaker?: AgentSpeaker
+  ): Promise<void> {
     const { rpc, agent } = this.deps
     const local = hostId === AVATAR_LOCAL_HOST_ID
+    if (speaker !== undefined && (!local || target.kind === 'worker')) {
+      throw new AvatarGateError(
+        'avatar_verb_refused',
+        'A bot can message only agents on this computer.'
+      )
+    }
     switch (target.kind) {
       case 'chat':
         if (local) {
-          await agent.sendChat(target.sessionId, text)
+          await (speaker === undefined
+            ? agent.sendChat(target.sessionId, text)
+            : agent.sendChat(target.sessionId, text, speaker))
           return
         }
         await rpc.call(hostId, 'avatarAgent.message', {
@@ -100,7 +118,7 @@ export class AvatarAgentMessenger {
           agent.noteTerminalWrite(target.handle, this.deps.now())
         }
         await this.sendGuardedTerminal(hostId, target.handle, {
-          text: avatarAgentMessageText(text)
+          text: avatarAgentMessageText(text, speaker?.header)
         })
         await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
         return

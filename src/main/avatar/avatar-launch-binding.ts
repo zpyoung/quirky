@@ -24,6 +24,7 @@ export type AvatarLaunchBinding = {
   profileFor(record: AvatarLaunchRecord): AvatarToolProfile | null
   isAvatarSession(sessionId: string): boolean
   observeInit(sessionId: string, reportedTools: unknown): void
+  reviewHandoverFence?(sessionId: string): (() => boolean) | undefined
 }
 
 const bindings: { avatar: AvatarLaunchBinding | null; bot: AvatarLaunchBinding | null } = {
@@ -44,6 +45,11 @@ export function bindAvatarLaunch(next: AvatarLaunchBinding | null): void {
 /** The bot runtime's binding: bot sessions get the same one-tool profile over the bot catalog. */
 export function bindBotLaunch(next: AvatarLaunchBinding | null): void {
   bindings.bot = next
+}
+
+/** A review chat's persisted enrollment must still authorize its accepted turns at handoff. */
+export function botReviewHandoverFence(sessionId: string): (() => boolean) | undefined {
+  return bindings.bot?.reviewHandoverFence?.(sessionId)
 }
 
 /**

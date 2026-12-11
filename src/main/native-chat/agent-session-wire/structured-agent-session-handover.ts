@@ -48,6 +48,7 @@ import type {
 import { translateSharedSkillSend } from '../shared-skills/shared-skill-send'
 import { pickedSkillUseItems, type SkillUseLedger } from './structured-agent-session-shared-skills'
 import { isWorkspaceRestoreWaitTimeoutError } from '../checkpoints/rewind-checkpoint-workspace-scope'
+import { botReviewHandoverFence } from '../../avatar/avatar-launch-binding'
 
 /** What a handover reads of the unified skill catalog: the chat's skills, its engine's own `/`
  *  list, the same list merged for clients, and the turn ledger a skill's use is recorded in. */
@@ -100,6 +101,11 @@ export async function beginSubmissionHandover(
   stillCurrent: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   const { clientMessageId } = submission
+  const reviewIsCurrent = botReviewHandoverFence(ctx.sessionId)
+  if (reviewIsCurrent?.() === false) {
+    await resolveHandover(ctx, clientMessageId, cancelledDispatch())
+    return null
+  }
   const body = ctx.journal.itemBody(agentJournalSubmissionKey(clientMessageId))
   if (body?.kind !== 'message') {
     await ctx.journal.resolveDispatch({
@@ -196,14 +202,17 @@ export async function beginSubmissionHandover(
                 translated.body,
                 consult?.body ?? delivered
               ).catch(() => null)
-          outcome = await dispatchSafely(
-            ctx,
-            clientMessageId,
-            handoff?.body ?? consult?.body ?? delivered,
-            requestedAt,
-            submission.options,
-            attempt?.signal
-          )
+          outcome =
+            reviewIsCurrent?.() === false
+              ? cancelledDispatch()
+              : await dispatchSafely(
+                  ctx,
+                  clientMessageId,
+                  handoff?.body ?? consult?.body ?? delivered,
+                  requestedAt,
+                  submission.options,
+                  attempt?.signal
+                )
         }
       } finally {
         attempt?.end()

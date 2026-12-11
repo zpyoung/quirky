@@ -356,7 +356,10 @@ export class AvatarSettlement implements AvatarInHostPort {
         kind: 'reopened',
         id: original.id,
         originalHoldKey: original.holdKey,
-        ...(original.source.botItemId === undefined ? {} : { botItemId: original.source.botItemId })
+        ...(original.source.botItemId === undefined
+          ? {}
+          : { botItemId: original.source.botItemId }),
+        ...(original.source.botOrigin === undefined ? {} : { botOrigin: original.source.botOrigin })
       },
       originalText: original.originalText,
       summary: `Settled under rule ${original.settledBy?.ruleId ?? 'unknown'}: ${(original.settledBy?.actions ?? []).join(', ') || 'no action'}`,
