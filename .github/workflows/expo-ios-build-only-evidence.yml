@@ -79,6 +79,16 @@ jobs:
         env:
           EXPO_OFFLINE: '1'
         run: |
+          # The arm64 linker can emit an ad-hoc signature without an Xcode signing step.
+          bundle exec ruby -r xcodeproj <<'RUBY'
+          project = Xcodeproj::Project.open('Quirky.xcodeproj')
+          target = project.targets.find { |item| item.name == 'Quirky' }
+          settings = target.build_configurations.find { |config| config.name == 'Release' }.build_settings
+          flags = settings.fetch('OTHER_LDFLAGS', '$(inherited)')
+          unsigned = '-Wl,-no_adhoc_codesign'
+          settings['OTHER_LDFLAGS'] = flags.is_a?(Array) ? flags + [unsigned] : "#{flags} #{unsigned}"
+          project.save
+          RUBY
           xcodebuild -workspace Quirky.xcworkspace -scheme Quirky -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/quirky-derived" \
