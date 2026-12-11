@@ -8,7 +8,8 @@ import {
 } from '../../../shared/agent-session-journal-item-key'
 import type {
   AgentJournalItemIdentity,
-  AgentJournalMessageItem
+  AgentJournalMessageItem,
+  AgentJournalToolCallState
 } from '../../../shared/agent-session-journal-types'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
 import { agentSessionSendBodyFingerprint } from '../../../shared/structured-agent-session-send-mutation'
@@ -97,7 +98,10 @@ describe('revisions and tombstones', () => {
 })
 
 describe('observed tool timing', () => {
-  const call = (state: string, timing?: { startedAt: number; completedAt?: number }) => ({
+  const call = (
+    state: AgentJournalToolCallState,
+    timing?: { startedAt: number; completedAt?: number }
+  ) => ({
     kind: 'tool-call' as const,
     name: 'Bash',
     input: null,
