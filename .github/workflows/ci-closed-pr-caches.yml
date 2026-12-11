@@ -26,6 +26,7 @@ jobs:
               ['node-server', 'node-server-tests.yml'],
               ['ssh-hostile-hosts', 'ssh-hostile-hosts.yml'],
               ['mobile', 'mobile.yml'],
+              ['mobile-ios-speech', 'mobile-ios-speech.yml'],
               ['computer-e2e', 'computer-e2e.yml'],
               ['performance-contracts', 'performance-contracts.yml'],
               ['pr-test-loc', 'pr-test-loc.yml'],

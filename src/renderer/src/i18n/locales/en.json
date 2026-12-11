@@ -9699,7 +9699,6 @@
           "2576299196": "args",
           "b3914ecbbc": "Discard",
           "fb09da4345": "Command template",
-          "0740d30915": "Custom command",
           "ee0e5c2a48": "Use default agent",
           "bf84dea6af": "Use variables only when you want Quirky to inject context. Leave the agent as default to follow your normal agent preference.",
           "a79c567194": "Action recipes",
@@ -20975,7 +20974,6 @@
             "confirm": "Turn on",
             "description": "After each dictation, Quirky sends the text to {{agent}} to tidy it before it lands.",
             "goesToAgent": "Wherever {{agent}} on this computer is set up to send prompts.",
-            "goesToKnown": "{{company}}, through {{agent}} on this computer. Counts toward your {{plan}} plan.",
             "goesToLabel": "Goes to",
             "history": "The agent may keep the transcript in its own history.",
             "notSent": "Audio, files, or what’s on screen.",
@@ -21001,8 +20999,8 @@
             "save": "Save"
           },
           "label": "AI cleanup",
-          "noAgent": "No agent can run AI cleanup. Pick one below.",
           "saveFailed": "Could not save AI cleanup.",
+          "toolFreeAgentNeeded": "Choose a cleanup agent without custom commands or arguments.",
           "title": "Cleanup",
           "recipeDescription": "Clean up punctuation, numbers, and spoken corrections in dictated text."
         },
@@ -21048,7 +21046,10 @@
         "micTest": {
           "afterCleanup": "After cleanup · {{agent}}, {{model}} · {{seconds}} s",
           "cleaningUp": "Cleaning up…",
+          "cleanupAgentFailed": "{{agent}} could not run cleanup.",
+          "cleanupEmptyOutput": "{{agent}} did not return cleaned text.",
           "cleanupFailed": "Cleanup failed: {{reason}}",
+          "cleanupInvalidConfig": "Check the selected agent in Voice settings.",
           "cleanupOff": "AI cleanup is off.",
           "cleanupTimedOut": "Cleanup took too long.",
           "heardFailed": "{{model}} couldn’t transcribe the recording.",
@@ -21140,6 +21141,9 @@
           "off": "Off",
           "short": "Ends dictation when you stop talking."
         },
+        "spokenReplies": "Spoken chat replies",
+        "spokenRepliesDescription": "Read the reply to a dictated message aloud while its native chat is in front. Uses a voice on this device.",
+        "spokenRepliesKeyword": "playback",
         "vocabulary": {
           "add": "Add",
           "description": "Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.",
@@ -21509,6 +21513,9 @@
         "debateUsage": "Use /debate @@peer [rounds] <topic>, with a topic after the peer.",
         "debateNoImages": "Remove the images to start a debate",
         "debateButtonHint": "Debate a peer on a topic"
+      },
+      "spokenReplies": {
+        "stop": "Stop speaking"
       },
       "fork": {
         "commandDescription": "Fork through the latest finished reply",

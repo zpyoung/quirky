@@ -2,17 +2,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { LogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
+import { isDictationSetupRequiredError, isSpeechlessServerError } from './mobile-dictation-errors'
 import {
   dictationModelRowAction,
   deleteDictationModel,
   downloadDictationModel,
   fetchDictationSetup,
-  isDictationSetupRequiredError,
-  isSpeechlessServerError,
   isModelInFlight,
   setDictationConfig,
-  type MobileSpeechModel,
-  type MobileSpeechSetup
+  type MobileSpeechModel
 } from './mobile-dictation-setup'
 
 function ok(result: unknown): RpcSuccess {
@@ -66,7 +64,7 @@ describe('isDictationSetupRequiredError', () => {
 
 describe('rpc wrappers', () => {
   it('fetches setup', async () => {
-    const setup: MobileSpeechSetup = {
+    const setup = {
       enabled: false,
       selectedModelId: '',
       dictationMode: 'toggle',
@@ -78,7 +76,7 @@ describe('rpc wrappers', () => {
   })
 
   it('retries the idempotent setup read once after logical-client cutover', async () => {
-    const setup: MobileSpeechSetup = {
+    const setup = {
       enabled: false,
       selectedModelId: '',
       dictationMode: 'toggle',
@@ -109,7 +107,7 @@ describe('rpc wrappers', () => {
   })
 
   it('deletes a model and returns refreshed setup', async () => {
-    const setup: MobileSpeechSetup = {
+    const setup = {
       enabled: true,
       selectedModelId: '',
       dictationMode: 'toggle',
@@ -124,7 +122,7 @@ describe('rpc wrappers', () => {
   })
 
   it('sets config', async () => {
-    const setup: MobileSpeechSetup = {
+    const setup = {
       enabled: true,
       selectedModelId: 'm1',
       dictationMode: 'hold',
