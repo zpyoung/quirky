@@ -129,6 +129,7 @@ describe('worktree RPC methods', () => {
       activate: false,
       navigation: 'host',
       setupDecision: 'skip',
+      requireSavedSetupApproval: repo,
       createdWithAgent: undefined,
       automationProvenance: undefined,
       allowLocalBaseFallback: true,

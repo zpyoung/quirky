@@ -18,6 +18,7 @@ import { WORKTREE_METHODS } from './worktree'
 const methods = buildRegistry([...WORKTREE_METHODS, ...FOLDER_WORKSPACE_METHODS])
 const owner: Partial<RpcContext> = {
   caller: { kind: 'paired-device', deviceId: 'owner-a' },
+  pairedDeviceId: 'owner-a',
   clientKind: 'runtime'
 }
 const git = {
@@ -143,6 +144,7 @@ describe.each(cases)('$method', ({ method, params, effect }) => {
 
     const other = rpcContext(runtime, {
       ...owner,
+      pairedDeviceId: 'owner-b',
       caller: { kind: 'paired-device', deviceId: 'owner-b' }
     })
     const moved =

@@ -52,7 +52,7 @@ import { getOptionalWorktreeUnreadFlag } from './worktree-unread-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { requestWorktreeCreate } from './worktree-create-recovery'
-import { readRetryRequestFlag } from '../retry-request-flag'
+import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session-host-authority'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -142,11 +142,17 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   },
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
-    const retryRequest = readRetryRequestFlag(flags)
+    const retryRequest = getPresentStringFlag(flags, 'retry-request')
     if (retryRequest && flags.has('agent')) {
       throw new RuntimeClientError(
         'invalid_argument',
         'Use --retry-launch, not --retry-request, when creating a workspace with an agent.'
+      )
+    }
+    if (retryRequest && parseAgentSessionOperationTimestamp(retryRequest) === null) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use the exact create receipt ID reported by Quirky. If the host did not provide one, inspect the workspace list on the original host before creating anything again.'
       )
     }
     const referenceInputs = getCreateReferenceInputs(flags)

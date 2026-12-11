@@ -182,6 +182,35 @@ describe('quirky cli worktree awareness', () => {
     }
   })
 
+  it.each([
+    '--retry-request',
+    '--retry-request=',
+    '--retry-request=81696559-a95c-4e79-be50-87c6141cea85'
+  ])('will not turn an unusable %s into a new attempt', async (retry) => {
+    const priorExitCode = process.exitCode
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await main(
+        [
+          'worktree',
+          'create',
+          '--repo',
+          'id:repo-1',
+          '--name',
+          'feature',
+          '--no-parent',
+          '--json',
+          retry
+        ],
+        '/tmp/repo'
+      )
+      expect(process.exitCode).toBe(2)
+      expect(callMock).not.toHaveBeenCalled()
+    } finally {
+      process.exitCode = priorExitCode
+    }
+  })
+
   it('resolves project and host flags to the matching repo for worktree.create', async () => {
     pairRuntimeEnvironment(listEnvironmentsMock, 'gpu')
     queueFixtures(
