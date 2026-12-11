@@ -1,14 +1,31 @@
 #!/usr/bin/env node
 
+import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const API_VERSION = '2022-11-28'
+const STANDALONE_QUIRKYD_ASSET = 'quirkyd-darwin-arm64.tar.gz'
+const STANDALONE_QUIRKYD_SOURCE = 'config/scripts/pack-quirkyd-standalone.mjs'
 
-export function getRequiredReleaseAssetNames() {
-  // Fork: mac-only, arm64-only. The mac .zip assets (names derive from
-  // productName) are added dynamically from latest-mac.yml below, so only the
-  // deterministically-named manifest + dmg installer are hardcoded here.
-  return ['latest-mac.yml', 'quirky-macos-arm64.dmg', 'quirky-macos-arm64.dmg.blockmap']
+export function getRequiredReleaseAssetNames(requireStandalone) {
+  const names = ['latest-mac.yml', 'quirky-macos-arm64.dmg', 'quirky-macos-arm64.dmg.blockmap']
+  if (requireStandalone) {
+    names.push(STANDALONE_QUIRKYD_ASSET)
+  }
+  return names
+}
+
+function tagSupportsStandaloneQuirkyd(tag) {
+  // A missing tag is an error, not evidence that a patch tag predates the archive.
+  return (
+    execFileSync(
+      'git',
+      ['ls-tree', '--name-only', `refs/tags/${tag}^{commit}`, '--', STANDALONE_QUIRKYD_SOURCE],
+      {
+        encoding: 'utf8'
+      }
+    ).trim() === STANDALONE_QUIRKYD_SOURCE
+  )
 }
 
 export function extractManifestAssetNames(manifestText) {
@@ -66,11 +83,13 @@ async function fetchAssetText(repo, asset, token) {
   return res.text()
 }
 
-export async function verifyRequiredReleaseAssets({ repo, tag, token }) {
+export async function verifyRequiredReleaseAssets({ repo, tag, token, requireStandalone }) {
   const release = await fetchRelease(repo, tag, token)
   const assetsByName = new Map(release.assets.map((asset) => [asset.name, asset]))
 
-  const requiredNames = new Set(getRequiredReleaseAssetNames(tag))
+  const requiredNames = new Set(
+    getRequiredReleaseAssetNames(requireStandalone ?? tagSupportsStandaloneQuirkyd(tag))
+  )
   const manifestNames = ['latest-mac.yml']
 
   for (const manifestName of manifestNames) {
