@@ -55,7 +55,8 @@ function QuestionInput({
                 style={[styles.option, selected && styles.optionSelected]}
                 disabled={disabled}
                 accessibilityRole={multi ? 'checkbox' : 'radio'}
-                accessibilityState={{ checked: selected, disabled }}
+                aria-checked={selected}
+                accessibilityState={{ disabled }}
                 onPress={() =>
                   onChange({
                     ...draft,
@@ -161,7 +162,8 @@ function QuestionInput({
                 style={[styles.confirmButton, selected && styles.optionSelected]}
                 disabled={disabled}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected, disabled }}
+                aria-checked={selected}
+                accessibilityState={{ disabled }}
                 onPress={() => onChange({ ...draft, confirm: selected ? null : value })}
               >
                 <Text style={styles.optionLabel}>{value ? 'Yes' : 'No'}</Text>
