@@ -296,6 +296,7 @@ export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, '
   /** The caller just saw this agent's composer accept input, so Enter follows the paste on the
    *  desktop draft paste's timing instead of waiting for the render to settle. */
   composerReady?: boolean
+  beforeHeldDshRetry?: (ptyId: string) => Promise<void>
   /** See buildAgentPromptPasteBytes. */
   leadLine?: string
   /** Return an accepted receipt as soon as input lands, instead of waiting for the turn. */

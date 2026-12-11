@@ -134,6 +134,9 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       inputKind: 'launch',
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
+      ...(args.agent === 'dsh' && args.freshLaunch && args.unprovableHost !== 'write-unless-shell'
+        ? { beforeHeldDshRetry: (ptyId: string) => guard.beforeWrite(ptyId, true) }
+        : {}),
       beforeWrite: guard.beforeWrite,
       // Paired: together these take the queued path, which settles an unobserved turn start into
       // an `input_accepted` receipt rather than raising it. Without the id the write is verified

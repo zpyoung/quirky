@@ -14,7 +14,7 @@ export type LaunchedAgentWriteGuardRuntime = Pick<
   Partial<Pick<QuirkyRuntimeService, 'launchedAgentHostProvesAgent'>>
 
 export type LaunchedAgentWriteGuard = {
-  beforeWrite: (ptyId: string) => Promise<void>
+  beforeWrite: (ptyId: string, refresh?: true) => Promise<void>
   dispose: () => void
 }
 
@@ -48,11 +48,11 @@ export function createLaunchedAgentWriteGuard(
     disposed = true
     clearWatch()
   }
-  const beforeWrite = async (ptyId: string): Promise<void> => {
+  const beforeWrite = async (ptyId: string, refresh?: true): Promise<void> => {
     if (disposed) {
       throw new Error('request_aborted')
     }
-    if (current?.ptyId === ptyId && current.proven && !current.shellMayHaveReturned) {
+    if (!refresh && current?.ptyId === ptyId && current.proven && !current.shellMayHaveReturned) {
       return
     }
     clearWatch()

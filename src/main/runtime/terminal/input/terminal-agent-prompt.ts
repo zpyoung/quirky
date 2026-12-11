@@ -28,12 +28,16 @@ import {
   verifyAgentPromptSubmission
 } from '../../agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
+import { detectDshComposerDraft } from '../../../../shared/dsh-composer-draft'
+import type { TerminalCursorContext } from '../../../../shared/terminal-composer-draft'
+import { submitHeldDshDraft } from './dsh-held-prompt'
 
 export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithTitlelessPaneAgentIdentity {
   protected abstract createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number
   ): { arm: () => void; wait: () => Promise<void>; dispose: () => void } | null
+  protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
 
   protected async writeTerminalAgentPrompt(
     handle: string,
@@ -157,6 +161,43 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       renderGate?.dispose()
     }
     let submits = 1
+    const beforeHeldRetry = options.beforeHeldDshRetry
+    if (
+      beforeHeldRetry &&
+      options.inputKind === 'launch' &&
+      !submitWithPaste &&
+      options.promptForSchedule
+    ) {
+      let lastInputAt = this.terminalRunFacts.readLastInputAt(ptyId)
+      submits += await submitHeldDshDraft({
+        prompt: options.promptForSchedule,
+        firstSubmitSequence: baseline.outputSequence,
+        signal: admissionSignal,
+        beforeRetry: () => waitForAgentPromptPromise(beforeHeldRetry(ptyId), admissionSignal),
+        read: () => {
+          assertWritable(admissionSignal)
+          if (this.terminalRunFacts.readLastInputAt(ptyId) !== lastInputAt) {
+            return null
+          }
+          const activity = this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+          this.assertAgentPromptPermissionSafe(permissionBaseline, activity)
+          if (
+            activity.workingSequence !== baseline.workingSequence ||
+            activity.explicitWorkingStartedAt !== baseline.explicitWorkingStartedAt
+          ) {
+            return null
+          }
+          const cursor = this.readCaughtUpCursor(ptyId, 16)
+          const draft = cursor ? detectDshComposerDraft(cursor) : null
+          return draft ? { outputSequence: activity.outputSequence, draft: draft.text } : null
+        },
+        submit: () => {
+          const accepted = this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, 'launch') === true
+          lastInputAt = this.terminalRunFacts.readLastInputAt(ptyId)
+          return accepted
+        }
+      })
+    }
     const retryAgent = options.composerReady && !submitWithPaste ? this.getPtyAgent(ptyId) : null
     const retryDelay = retryAgent ? TUI_AGENT_CONFIG[retryAgent]?.submitRetryDelayMs : undefined
     if (retryDelay !== undefined) {
