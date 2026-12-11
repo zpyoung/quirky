@@ -125,7 +125,7 @@ export async function readWorkspaceCleanupGitEvidence(
       worktree.path,
       !checkPrunableRegistrations,
       signal,
-      checkPrunableRegistrations
+      true
     )
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
