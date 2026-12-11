@@ -186,7 +186,10 @@
       "header": {
         "name": "Avatar",
         "rules": "Règles ({{count}})",
+        "starting": "Démarrage…",
         "stopped": "arrêté",
+        "unverified": "État non vérifié",
+        "updating": "Mise à jour…",
         "usage": "{{percent}} % utilisé",
         "usageWithReset": "{{percent}} % utilisé · réinitialisation à {{time}}"
       },
@@ -197,7 +200,9 @@
         "namedWatcher": "Surveillant {{name}}"
       },
       "pane": {
-        "starting": "L’avatar démarre…"
+        "starting": "L’avatar démarre…",
+        "unverified": "En attente de vérification du chat de l’avatar.",
+        "updating": "L’avatar se met à jour…"
       },
       "rules": {
         "acceptedSuggestion": "Suggestion acceptée le {{day}}",

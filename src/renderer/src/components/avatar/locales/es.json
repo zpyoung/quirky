@@ -186,7 +186,10 @@
       "header": {
         "name": "Avatar",
         "rules": "Reglas ({{count}})",
+        "starting": "Iniciando…",
         "stopped": "detenido",
+        "unverified": "Estado sin verificar",
+        "updating": "Actualizando…",
         "usage": "{{percent}}% usado",
         "usageWithReset": "{{percent}}% usado · se restablece a las {{time}}"
       },
@@ -197,7 +200,9 @@
         "namedWatcher": "Vigilante {{name}}"
       },
       "pane": {
-        "starting": "El avatar se está iniciando…"
+        "starting": "El avatar se está iniciando…",
+        "unverified": "A la espera de verificar el chat del avatar.",
+        "updating": "El avatar se está actualizando…"
       },
       "rules": {
         "acceptedSuggestion": "Sugerencia aceptada el {{day}}",

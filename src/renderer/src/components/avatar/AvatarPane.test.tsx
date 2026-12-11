@@ -274,7 +274,10 @@ describe('AvatarPane', () => {
     const banner = container.querySelector('[data-testid="avatar-down-banner"]')
     expect(banner?.textContent).toContain("The avatar isn't running")
     expect(banner?.querySelector('[data-testid="needs-you-list"]')).not.toBeNull()
-    expect(container.querySelector('textarea')?.disabled).toBe(true)
+    expect(container.querySelector('textarea')).toMatchObject({
+      disabled: true,
+      placeholder: "The avatar isn't running"
+    })
 
     const restart = [...container.querySelectorAll('button')].find(
       (b) => b.textContent === 'Restart'
@@ -293,6 +296,49 @@ describe('AvatarPane', () => {
 
     const buttons = [...container.querySelectorAll('button')].map((button) => button.textContent)
     expect(buttons).toContain('Turn on')
+  })
+
+  it.each([
+    [null, 'Status not verified', 'Waiting to verify the avatar chat.'],
+    ['running', 'Status not verified', 'Waiting to verify the avatar chat.'],
+    ['starting', 'Starting…', 'The avatar is starting…'],
+    ['refreshing', 'Updating…', 'The avatar is updating…']
+  ] as const)('describes a missing chat without claiming a stop (%s)', (status, label, body) => {
+    mocks.data = {
+      ...mocks.data,
+      thread: null,
+      state: status === null ? null : avatarState({ session: { status } })
+    }
+    render()
+
+    expect(container.querySelector('[data-testid="avatar-pane-header"]')?.textContent).toBe(
+      `Avatar${label}Rules (0)`
+    )
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(body)
+    expect(container.querySelector('[data-testid="avatar-down-banner"]')).toBeNull()
+    expect(container.querySelector('textarea')).toMatchObject({
+      disabled: true,
+      placeholder: label
+    })
+    const buttons = Array.from(container.querySelectorAll('button'))
+    expect(buttons.map((button) => [button.textContent, button.disabled])).toEqual([
+      ['Rules (0)', false],
+      ['Send', true]
+    ])
+    expect(mocks.chats).toHaveLength(0)
+  })
+
+  it('keeps a verified chat mounted during a runtime update', () => {
+    render()
+    const mounted = container.querySelector('[data-testid="chat-session"]')
+    mocks.data = {
+      ...mocks.data,
+      state: avatarState({ session: { status: 'refreshing' } })
+    }
+    render()
+    expect(lastChatProps().sessionId).toBe(THREAD.sessionId)
+    expect(container.querySelector('[data-testid="chat-session"]')).toBe(mounted)
+    expect(container.querySelector('textarea')).toBeNull()
   })
 
   it('empty: a chat with no turns greets you with a status line', () => {

@@ -186,7 +186,10 @@
       "header": {
         "name": "化身",
         "rules": "规则 ({{count}})",
+        "starting": "正在启动…",
         "stopped": "已停止",
+        "unverified": "状态未核实",
+        "updating": "正在更新…",
         "usage": "已用 {{percent}}%",
         "usageWithReset": "已用 {{percent}}% · {{time}} 重置"
       },
@@ -197,7 +200,9 @@
         "namedWatcher": "{{name}} 监视器"
       },
       "pane": {
-        "starting": "化身正在启动…"
+        "starting": "化身正在启动…",
+        "unverified": "正在等待核实化身聊天。",
+        "updating": "化身正在更新…"
       },
       "rules": {
         "acceptedSuggestion": "{{day}} 接受的建议",

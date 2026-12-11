@@ -115,6 +115,12 @@ function mountFixture() {
   const fixture = {
     runtimeId: 'fixture-owner',
     thread: THREAD,
+    readThread: async (): Promise<RuntimeRpcResponse<AvatarThreadResult>> => ({
+      id: 'reply',
+      ok: true,
+      result: structuredClone(fixture.thread),
+      _meta: { runtimeId: fixture.runtimeId }
+    }),
     readList: async (): Promise<RuntimeRpcResponse<BotsListResult>> =>
       botList(EMPTY_BOTS, fixture.runtimeId)
   }
@@ -132,7 +138,10 @@ function mountFixture() {
       if (method === 'bots.list') {
         return fixture.readList()
       }
-      const result = method === 'avatar.thread' ? fixture.thread : results[method]
+      if (method === 'avatar.thread') {
+        return fixture.readThread()
+      }
+      const result = results[method]
       if (result === undefined) {
         unexpected(method)
         throw new Error(`Unexpected fixture RPC: ${method}`)
@@ -204,6 +213,42 @@ it('does no transcript feed work on unchanged timer polls and paints one appende
   expect(replacement.queryByText('Created a worktree')).toBeNull()
   expect(feedWork).toHaveBeenCalledTimes(3)
   expect(unexpected).not.toHaveBeenCalled()
+})
+
+it('keeps the pane unverified until the same owner returns the exact thread again', async () => {
+  const { fixture } = mountFixture()
+  const readVerifiedThread = fixture.readThread
+  const status = () => screen.getByRole('status')
+  const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send' })
+  expect(status().textContent).toBe('Waiting to verify the avatar chat.')
+  expect(send().disabled).toBe(true)
+
+  await act(refreshAvatarState)
+  const oldLog = screen.getByRole('log', { name: 'Chat' })
+  expect(within(oldLog).getByText('Owner turn 7')).not.toBeNull()
+
+  fixture.readThread = async () => ({
+    id: 'refused',
+    ok: false,
+    error: { code: 'forbidden', message: 'Thread not allowed' }
+  })
+  await poll()
+  expect(oldLog.isConnected).toBe(false)
+  expect(status().textContent).toBe('Waiting to verify the avatar chat.')
+  expect(send().disabled).toBe(true)
+  expect(screen.queryByText('Owner turn 7')).toBeNull()
+
+  fixture.thread = { ...THREAD, sessionId: 'other-session' }
+  fixture.readThread = readVerifiedThread
+  await poll()
+  expect(screen.queryByRole('log', { name: 'Chat' })).toBeNull()
+  expect(send().disabled).toBe(true)
+
+  fixture.thread = THREAD
+  await poll()
+  const restoredLog = screen.getByRole('log', { name: 'Chat' })
+  expect(restoredLog).not.toBe(oldLog)
+  expect(within(restoredLog).getByText('Owner turn 7')).not.toBeNull()
 })
 
 it('paints one pending draft, skips equal reads, and drops it when replaced by a live bot', async () => {

@@ -186,7 +186,10 @@
       "header": {
         "name": "アバター",
         "rules": "ルール ({{count}})",
+        "starting": "起動中…",
         "stopped": "停止中",
+        "unverified": "状態を確認できていません",
+        "updating": "更新中…",
         "usage": "{{percent}}% 使用",
         "usageWithReset": "{{percent}}% 使用 · {{time}} にリセット"
       },
@@ -197,7 +200,9 @@
         "namedWatcher": "{{name}} のウォッチャー"
       },
       "pane": {
-        "starting": "アバターを起動しています…"
+        "starting": "アバターを起動しています…",
+        "unverified": "アバターチャットの確認を待っています。",
+        "updating": "アバターを更新しています…"
       },
       "rules": {
         "acceptedSuggestion": "{{day}} に提案を承認",

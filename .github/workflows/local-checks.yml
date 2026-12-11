@@ -6,6 +6,9 @@ on:
       - .github/workflows/local-checks.yml
       - src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
       - src/renderer/src/components/avatar/AvatarPane.tsx
+      - src/renderer/src/components/avatar/AvatarPaneHeader.tsx
+      - src/renderer/src/components/avatar/avatar-pane-state.ts
+      - src/renderer/src/components/avatar/locales/**
       - src/renderer/src/components/avatar/AvatarRulesView.availability.test.tsx
       - src/renderer/src/components/avatar/AvatarRulesView.tsx
       - src/renderer/src/components/avatar/use-avatar-state.test.ts
@@ -391,12 +394,16 @@ jobs:
           src/main/runtime/rpc/methods/agent-launch-structured-prompt.test.ts
           src/main/runtime/agent-session-conversation-clear-commit.test.ts
           src/main/runtime/rpc/methods/avatar.test.ts
+      - name: Check localization catalogs
+        run: pnpm run verify:localization-catalog
       - name: Typecheck Avatar owner polling and rendered surfaces
         run: >-
           pnpm typecheck:files --
           src/renderer/src/components/avatar/use-avatar-state.ts
           src/renderer/src/components/avatar/use-avatar-state.test.ts
           src/renderer/src/components/avatar/AvatarPane.tsx
+          src/renderer/src/components/avatar/AvatarPaneHeader.tsx
+          src/renderer/src/components/avatar/avatar-pane-state.ts
           src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
           src/renderer/src/components/avatar/AvatarPane.test.tsx
           src/renderer/src/components/avatar/AvatarRulesView.tsx

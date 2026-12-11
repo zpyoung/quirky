@@ -15,6 +15,7 @@ import {
   structuredAgentSessionSendBody
 } from '../../src/shared/structured-agent-session-send-mutation'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { chatComposer, chatSendButton } from './helpers/native-chat-view'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { createChatOnHost, SUPPORTED, test } from './helpers/structured-claude-stub'
@@ -27,6 +28,7 @@ test.use({
 const FILL_CONTEXT = 'Measure a full Avatar context'
 const EARLIER_MESSAGE = 'Keep this visible through an Avatar refresh.'
 const ORDINARY_MESSAGE = 'Ordinary chat keeps its turn controls.'
+const RESTORED_MESSAGE = 'The restored Avatar can receive a new message.'
 const LONG_TARGET = `invoice-rounding-${'regression-without-spaces'.repeat(3)}`
 const PRIVATE_RECAP_MARKER = 'Fixture text that does not belong in a recap'
 const STARTUP_SEED_MARKER = 'avatar-fixture-startup-seed-only'
@@ -53,7 +55,10 @@ const History = z.object({
     })
   })
 })
-const Thread = z.object({ ok: z.literal(true), result: z.object({ sessionId: z.string() }) })
+const Thread = z.object({
+  ok: z.literal(true),
+  result: z.object({ sessionId: z.string(), tabId: z.string(), worktreeId: z.string() })
+})
 const ContextReport = z.object({
   ok: z.literal(true),
   result: z.object({
@@ -140,7 +145,9 @@ async function refreshAtBoundary(page: Page, sessionId: string, marker: Locator)
   await expect(marker).toHaveCount(1, { timeout: 30_000 })
 }
 
-async function observeLogReads(app: ElectronApplication) {
+type AvatarPollMode = 'native' | 'mixed-owner' | 'refused-thread' | 'starting' | 'refreshing'
+
+async function controlAvatarPoll(app: ElectronApplication) {
   await app.evaluate(({ ipcMain }) => {
     if (!('_invokeHandlers' in ipcMain) || !(ipcMain._invokeHandlers instanceof Map)) {
       throw new Error('Missing Electron invoke registry')
@@ -150,32 +157,63 @@ async function observeLogReads(app: ElectronApplication) {
       throw new Error('Missing runtime:call handler')
     }
     let reads = 0
-    let staleNextRead = false
-    ipcMain.on('test:avatar-stale-log-read', () => (staleNextRead = true))
+    let refused = 0
+    let mode: AvatarPollMode = 'native'
+    ipcMain.on('test:avatar-poll-mode', (_event, next: AvatarPollMode) => (mode = next))
     ipcMain.removeHandler('runtime:call')
     ipcMain.handle('runtime:call', async (event, request: { method: string }) => {
+      const requestMode = mode
       const result = await original(event, request)
       if (request.method === 'avatar.log') {
         reads += 1
-        if (staleNextRead && result?.ok) {
-          staleNextRead = false
+        if (requestMode === 'mixed-owner' && result?.ok) {
           return { ...result, _meta: { runtimeId: 'retired-fixture-owner' } }
+        }
+      }
+      const transitioning = requestMode === 'starting' || requestMode === 'refreshing'
+      if (request.method === 'avatar.state' && result?.ok && transitioning) {
+        const { session } = result.result
+        return {
+          ...result,
+          result: { ...result.result, session: { ...session, status: requestMode } }
+        }
+      }
+      if (
+        request.method === 'avatar.thread' &&
+        (transitioning || requestMode === 'refused-thread')
+      ) {
+        if (requestMode === 'refused-thread') {
+          refused += 1
+        }
+        return {
+          id: result.id,
+          ok: false,
+          error: { code: 'forbidden', message: 'Fixture refused the Avatar thread.' }
         }
       }
       return result
     })
-    ipcMain.on('test:avatar-log-read-count', (_event, receive: (count: number) => void) =>
-      receive(reads)
+    ipcMain.on(
+      'test:avatar-poll-counts',
+      (_event, receive: (log: number, denied: number) => void) => receive(reads, refused)
     )
   })
+  const counts = () =>
+    app.evaluate(({ ipcMain }) => {
+      let counts = { log: 0, refused: 0 }
+      ipcMain.emit('test:avatar-poll-counts', undefined, (log: number, refused: number) => {
+        counts = { log, refused }
+      })
+      return counts
+    })
   return {
-    completed: () =>
-      app.evaluate(({ ipcMain }) => {
-        let count = 0
-        ipcMain.emit('test:avatar-log-read-count', undefined, (reads: number) => (count = reads))
-        return count
-      }),
-    staleNext: () => app.evaluate(({ ipcMain }) => ipcMain.emit('test:avatar-stale-log-read'))
+    completed: async () => (await counts()).log,
+    refused: async () => (await counts()).refused,
+    setMode: (mode: AvatarPollMode) =>
+      app.evaluate(
+        ({ ipcMain }, next) => ipcMain.emit('test:avatar-poll-mode', undefined, next),
+        mode
+      )
   }
 }
 
@@ -219,6 +257,24 @@ async function snapshot(page: Page, pane: Locator, info: TestInfo, name: string)
   } finally {
     await cdp.detach()
   }
+}
+
+async function expectUnavailableChat(
+  pane: Locator,
+  subtitle: string,
+  body: string,
+  placeholder: string
+): Promise<void> {
+  await expect(
+    pane.getByTestId('avatar-pane-header').getByText(subtitle, { exact: true })
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(pane.getByText(body, { exact: true })).toBeVisible()
+  const composer = pane.getByRole('textbox', { name: 'Message the avatar' })
+  await expect(composer).toBeDisabled()
+  await expect(composer).toHaveAttribute('placeholder', placeholder)
+  await expect(chatSendButton(pane)).toBeDisabled()
+  await expect(pane.getByRole('button', { name: /^Rules \(\d+\)$/ })).toBeEnabled()
+  await expect(pane.getByRole('log', { name: 'Chat' })).toHaveCount(0)
 }
 
 async function expectActionTime(pane: Locator, action: Locator, at: number): Promise<void> {
@@ -265,7 +321,7 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
   await waitForSessionReady(page)
   await page.setViewportSize({ width: 1440, height: 1100 })
   const worktreeId = await waitForActiveWorktree(page)
-  const reads = await observeLogReads(electronApp)
+  const reads = await controlAvatarPoll(electronApp)
   const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const location = getActiveProfileStateLocation(userData)
   if (!location) {
@@ -301,7 +357,8 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
         timeout: 45_000
       }
     )
-    const { sessionId } = Thread.parse(await call(page, 'avatar.thread', {})).result
+    const thread = Thread.parse(await call(page, 'avatar.thread', {})).result
+    const { sessionId } = thread
     const startupBriefing = pane.getByText('Startup briefing from Quirky', { exact: true })
     const refreshBriefing = pane.getByText('Refresh briefing from Quirky', { exact: true })
     const ownerMessages = pane.locator('[aria-label="Your message"]')
@@ -419,16 +476,54 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await refreshBriefing.scrollIntoViewIfNeeded()
     await snapshot(page, pane, info, 'avatar-pane-refresh-after-explicit-clear')
 
-    await reads.staleNext()
-    await expect(pane.getByText('The avatar is starting…', { exact: true })).toBeVisible()
-    await expect(refreshed).toHaveCount(0)
+    await resizeAvatar(page, pane, 350)
+    await reads.setMode('mixed-owner')
+    const expectUnverified = () =>
+      expectUnavailableChat(
+        pane,
+        'Status not verified',
+        'Waiting to verify the avatar chat.',
+        'Status not verified'
+      )
+    await expectUnverified()
+    await expect(pane.getByRole('button', { name: 'Restart', exact: true })).toHaveCount(0)
+    await expect(pane.getByRole('button', { name: 'Turn on', exact: true })).toHaveCount(0)
+    await expect(pane.getByRole('button', { name: 'Open settings', exact: true })).toHaveCount(0)
+    await expect(pane).not.toContainText(REFRESH_SEED_MARKER)
+    await snapshot(page, pane, info, 'avatar-pane-rejects-stale-owner')
+
+    const earlierRefusals = await reads.refused()
+    await reads.setMode('refused-thread')
+    await expect.poll(reads.refused, { timeout: 15_000 }).toBeGreaterThan(earlierRefusals + 1)
+    await expectUnverified()
     await expect(refreshBriefing).toHaveCount(0)
     await expect(action).toHaveCount(0)
-    await snapshot(page, pane, info, 'avatar-pane-rejects-stale-owner')
-    await expect(refreshed).toHaveCount(1)
+    await snapshot(page, pane, info, 'avatar-pane-refuses-thread')
+
+    await reads.setMode('starting')
+    await expectUnavailableChat(pane, 'Starting…', 'The avatar is starting…', 'Starting…')
+    await expect(pane.getByTestId('avatar-down-banner')).toHaveCount(0)
+    await snapshot(page, pane, info, 'avatar-pane-starting')
+    await reads.setMode('refreshing')
+    await expectUnavailableChat(pane, 'Updating…', 'The avatar is updating…', 'Updating…')
+    await expect(pane.getByTestId('avatar-down-banner')).toHaveCount(0)
+    await snapshot(page, pane, info, 'avatar-pane-updating')
+
+    await reads.setMode('native')
+    await expect(refreshed).toHaveCount(1, { timeout: 15_000 })
     await expect(refreshBriefing).toHaveCount(1)
     await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toHaveCount(0)
     await expect(action).toHaveCount(0)
+    expect(Thread.parse(await call(page, 'avatar.thread', {})).result).toEqual(thread)
+    const composer = chatComposer(pane)
+    await expect(composer).toBeEditable()
+    await composer.fill(RESTORED_MESSAGE)
+    await expect(chatSendButton(pane)).toBeEnabled()
+    await chatSendButton(pane).click()
+    const restoredMessage = ownerMessages.filter({ hasText: RESTORED_MESSAGE })
+    await expect(restoredMessage).toBeVisible()
+    await restoredMessage.scrollIntoViewIfNeeded()
+    await snapshot(page, pane, info, 'avatar-pane-same-owner-restored')
 
     const regularId = await createChatOnHost(page, worktreeId)
     const realTabId = await page.waitForFunction(
@@ -454,6 +549,17 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await expect(footer.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
     await expect(pane.getByText(ORDINARY_MESSAGE, { exact: true })).toHaveCount(0)
     await snapshot(page, regular, info, 'regular-chat-turn-controls')
+
+    expect(await call(page, 'avatar.setEnabled', { enabled: false })).toMatchObject({ ok: true })
+    await expectUnavailableChat(
+      pane,
+      'stopped',
+      'The avatar is off, so workstreams, loops and agents reach you directly.',
+      "The avatar isn't running"
+    )
+    await expect(pane.getByRole('button', { name: 'Turn on', exact: true })).toBeEnabled()
+    await expect(pane.getByRole('button', { name: 'Restart', exact: true })).toHaveCount(0)
+    await snapshot(page, pane, info, 'avatar-pane-confirmed-stopped')
 
     expect(
       await electronApp.evaluate(({ BrowserWindow }) =>

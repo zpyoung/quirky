@@ -186,7 +186,10 @@
       "header": {
         "name": "아바타",
         "rules": "규칙 ({{count}})",
+        "starting": "시작 중…",
         "stopped": "멈춤",
+        "unverified": "상태 미확인",
+        "updating": "업데이트 중…",
         "usage": "{{percent}}% 사용",
         "usageWithReset": "{{percent}}% 사용 · {{time}}에 초기화"
       },
@@ -197,7 +200,9 @@
         "namedWatcher": "{{name}} 감시자"
       },
       "pane": {
-        "starting": "아바타를 시작하는 중…"
+        "starting": "아바타를 시작하는 중…",
+        "unverified": "아바타 채팅을 확인할 때까지 기다리는 중입니다.",
+        "updating": "아바타를 업데이트하는 중…"
       },
       "rules": {
         "acceptedSuggestion": "{{day}}에 제안 수락",

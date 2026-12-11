@@ -11,7 +11,7 @@ import {
 import { useAppStore } from '@/store'
 import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
 import type { AvatarThreadResult } from '../../../../shared/rpc-contract/avatar-params'
-import { avatarPaneState } from './avatar-pane-state'
+import { avatarPaneNotice, avatarPaneState } from './avatar-pane-state'
 import { avatarActiveRuleCount } from './avatar-rule-rows'
 import { AvatarContextChip } from './AvatarContextChip'
 import { AvatarDownBanner } from './AvatarDownBanner'
@@ -104,15 +104,14 @@ function AvatarChat({
   )
 }
 
-/** The composer while the avatar is down: shown, so the pane keeps its shape, and disabled. */
-function DisabledComposer(): React.JSX.Element {
+function DisabledComposer({ placeholder }: { placeholder: string }): React.JSX.Element {
   return (
     <div className="flex shrink-0 items-end gap-2 border-t border-border px-3 py-2">
       <Textarea
         disabled
         rows={2}
         aria-label={translate('components.avatar.composer.label', 'Message the avatar')}
-        placeholder={translate('components.avatar.composer.disabled', "The avatar isn't running")}
+        placeholder={placeholder}
         className="min-h-0 resize-none"
       />
       <Button size="sm" disabled>
@@ -131,9 +130,16 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
   const rules = rulesRead.kind === 'ready' ? rulesRead.result : null
   const botDrafts = useAvatarBotDrafts(runtimeId, thread, sidebarOpen)
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
-  const paneState = avatarPaneState({ state, configuredEngine, log })
+  const paneState = avatarPaneState({ state, thread, configuredEngine, log })
+  const notice = avatarPaneNotice(paneState)
   const ruleCount = avatarActiveRuleCount(rules)
-  const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
+  const header = (
+    <AvatarPaneHeader
+      session={state?.session ?? null}
+      subtitle={notice?.subtitle ?? null}
+      ruleCount={ruleCount}
+    />
+  )
   const historyScope =
     thread && JSON.stringify([runtimeId, thread.sessionId, thread.tabId, thread.worktreeId])
   const feed = useMemo<AvatarFeed>(
@@ -147,31 +153,34 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
       data-avatar-pane-state={paneState}
       className="flex h-full min-h-0 flex-col"
     >
-      {paneState !== 'down' && thread && historyScope ? (
-        <AvatarChat
-          key={historyScope}
-          thread={thread}
-          historyScope={historyScope}
-          engine={state?.session.engine ?? null}
-          sidebarOpen={sidebarOpen}
-          header={header}
-          needsYou={state?.needsYou ?? 0}
-          feed={feed}
-        />
-      ) : (
+      {notice ? (
         <>
           {header}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {paneState === 'down' && state !== null ? (
+            {notice.kind === 'down' ? (
               <AvatarDownBanner reason={state?.session.downReason ?? null} />
             ) : (
-              <p className="px-3 py-3 text-sm text-muted-foreground">
-                {translate('components.avatar.pane.starting', 'The avatar is starting…')}
+              <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
+                {notice.body}
               </p>
             )}
           </div>
-          <DisabledComposer />
+          <DisabledComposer placeholder={notice.placeholder} />
         </>
+      ) : (
+        thread &&
+        historyScope && (
+          <AvatarChat
+            key={historyScope}
+            thread={thread}
+            historyScope={historyScope}
+            engine={state?.session.engine ?? null}
+            sidebarOpen={sidebarOpen}
+            header={header}
+            needsYou={state?.needsYou ?? 0}
+            feed={feed}
+          />
+        )
       )}
     </div>
   )
