@@ -1,7 +1,7 @@
 import { runProcess } from '@quirky/process-host'
 import { lstat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { buildConfiguredProxyEnv, type NetworkProxySettings } from '../../shared/network-proxy'
+import type { NetworkProxySettings } from '../../shared/network-proxy'
 import {
   antigravityCredentialFilePath,
   isAntigravityFileStorageHost
@@ -23,6 +23,7 @@ import {
   antigravityCommandName
 } from './antigravity-usage-command'
 import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
+import { resolveAntigravityUsageEnv } from './antigravity-usage-proxy'
 
 import { classifyAntigravityUsageFailure } from './antigravity-usage-error'
 
@@ -212,12 +213,21 @@ export async function fetchAntigravityRateLimits(
     )
   }
 
+  const usageEnv = await resolveAntigravityUsageEnv(env, options.networkProxySettings)
+  if (!usageEnv) {
+    return unavailable(
+      'Antigravity usage cannot apply this host’s system proxy rules. Configure a proxy explicitly in Quirky or the host shell.',
+      'network',
+      now()
+    )
+  }
+
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
     result = await run({
       program,
       args: ANTIGRAVITY_USAGE_ARGS,
-      env: { ...env, ...buildConfiguredProxyEnv(options.networkProxySettings) },
+      env: usageEnv,
       timeoutMs: ANTIGRAVITY_USAGE_TIMEOUT_MS,
       maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
       signal: options.signal
