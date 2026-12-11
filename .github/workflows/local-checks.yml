@@ -281,6 +281,7 @@ jobs:
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
           src/main/runtime/rpc/methods/folder-workspace.ts
           src/main/runtime/workspaces/workspace-registration-removal.ts
+          src/renderer/src/lib/folder-workspace-runtime-owner.ts
           src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
           src/renderer/src/store/slices/worktrees/teardown/remove-worktree.ts
           mobile/src/host-screen/WorkspaceArchiveDelete.tsx

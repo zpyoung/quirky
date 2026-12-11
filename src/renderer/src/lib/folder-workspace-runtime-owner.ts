@@ -16,16 +16,19 @@ import { getPairedWebClientEnvironmentId } from './paired-web-client-host'
 
 type RuntimeExecutionHost = Extract<ParsedExecutionHost, { kind: 'runtime' }>
 
-export type FolderWorkspaceRuntimeOwnerState = SingleRuntimeLegacyOwnerState & {
-  folderWorkspaces?: readonly Pick<
-    FolderWorkspace,
-    'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
-  >[]
-  projectGroups?: readonly Pick<ProjectGroup, 'id' | 'connectionId' | 'executionHostId'>[]
-  restoredRuntimeHostIdByWorkspaceSessionKey?: Record<string, ExecutionHostId>
-  activeWorktreeId?: string | null
-  activeWorkspaceExecutionHostId?: ExecutionHostId | null
-}
+type FolderOwnerRow = Pick<
+  FolderWorkspace,
+  'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
+>
+
+export type FolderWorkspaceRuntimeOwnerState<Row extends FolderOwnerRow = FolderOwnerRow> =
+  SingleRuntimeLegacyOwnerState & {
+    folderWorkspaces?: readonly Row[]
+    projectGroups?: readonly Pick<ProjectGroup, 'id' | 'connectionId' | 'executionHostId'>[]
+    restoredRuntimeHostIdByWorkspaceSessionKey?: Record<string, ExecutionHostId>
+    activeWorktreeId?: string | null
+    activeWorkspaceExecutionHostId?: ExecutionHostId | null
+  }
 
 function getPreferredFolderExecutionHostId(
   state: FolderWorkspaceRuntimeOwnerState,
@@ -40,14 +43,11 @@ function getPreferredFolderExecutionHostId(
     : undefined
 }
 
-export function findFolderWorkspaceOwner(
-  state: FolderWorkspaceRuntimeOwnerState,
+export function findFolderWorkspaceOwner<Row extends FolderOwnerRow>(
+  state: FolderWorkspaceRuntimeOwnerState<Row>,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId
-): Pick<
-  FolderWorkspace,
-  'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
-> | null {
+): Row | null {
   return findIndexedFolderWorkspaceOwner(
     state.folderWorkspaces,
     folderWorkspaceId,

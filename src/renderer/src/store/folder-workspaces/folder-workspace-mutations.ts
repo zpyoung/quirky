@@ -323,13 +323,14 @@ export function createFolderWorkspaceMutationActions(
             executionHostId
           )
           if (
+            !current ||
             currentTarget?.kind !== target.kind ||
             (target.kind === 'environment' &&
               currentTarget?.kind === 'environment' &&
               currentTarget.environmentId !== target.environmentId) ||
             getExecutionHostIdForFolderWorkspace(get(), folderWorkspaceId, executionHostId) !==
               ownerHostId ||
-            current?.folderPath !== reviewedFolder.folderPath ||
+            current.folderPath !== reviewedFolder.folderPath ||
             current.createdAt !== reviewedFolder.registeredAt ||
             current.projectGroupId !== reviewedFolder.projectGroupId
           ) {
