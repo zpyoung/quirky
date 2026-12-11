@@ -6,11 +6,11 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/orche
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { isUserKeptWorkerTerminal } from '../../../../orchestration/worker-terminal-ownership'
+import { worktreeIdsEqual } from '../../../../../../shared/worktree/id'
 import { decideWorkerStartMode } from '../../orchestration-worker-start-mode'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
 import { startLocalWorker } from './local-worker-start'
-import { recordedWorkerLaunch } from './worker-launch-preferences'
 import { inspectWorkerTerminal } from './worker-observation'
 import { resolveWorkerStartRun } from './worker-start-authority'
 import { planClosedWorkerChat } from './worker-closed-chat'
@@ -75,8 +75,59 @@ export async function reopenSettledWorker(
   if (pending) {
     return pending
   }
+  const resource = db.getWorkerTerminalResourceByOwner(id)
+  const hasRetainedPty =
+    worker.runtime_epoch === runtime.getRuntimeId() &&
+    resource?.ownership_state === 'owned' &&
+    (resource.release_state === 'not_requested' || resource.release_state === 'retained') &&
+    resource.worktree_id === worker.worktree_id &&
+    resource.pane_key === dispatch.assignee_pane_key &&
+    resource.process_incarnation === dispatch.process_incarnation &&
+    resource.host_scope === dispatch.host_scope
+  if (id !== args.dispatchId) {
+    const prior = db.getDispatchContextById(args.dispatchId)
+    const wasChat =
+      chatAssigneeSessionId(prior?.assignee_handle ?? null) ||
+      isStructuredWorkerHandle(prior?.assignee_handle ?? '')
+    const current =
+      !wasChat && dispatch.assignee_handle
+        ? runtime.getOrchestrationDispatchAuthority(dispatch.assignee_handle)
+        : null
+    if (
+      !wasChat &&
+      (!hasRetainedPty ||
+        !prior?.assignee_pane_key ||
+        !prior.process_incarnation ||
+        prior.assignee_pane_key !== dispatch.assignee_pane_key ||
+        prior.process_incarnation !== dispatch.process_incarnation ||
+        prior.launch_token_hash !== dispatch.launch_token_hash ||
+        prior.host_scope !== dispatch.host_scope ||
+        !current ||
+        !worker.worktree_id ||
+        !worktreeIdsEqual(current.worktreeId, worker.worktree_id) ||
+        current.paneKey !== dispatch.assignee_pane_key ||
+        current.processIncarnation !== dispatch.process_incarnation ||
+        (current.launchTokenHash ?? null) !== dispatch.launch_token_hash ||
+        JSON.stringify(current.hostScope) !== dispatch.host_scope)
+    ) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        'The follow-up worker is not the original retained terminal. No mail was sent.',
+        { effectsApplied: false }
+      )
+    }
+  }
   if (dispatch.status === 'pending' || dispatch.status === 'dispatched') {
-    return id === args.dispatchId ? null : { dispatchId: id }
+    if (id === args.dispatchId) {
+      return null
+    }
+    if (!dispatch.assignee_handle) {
+      throw new OrchestrationError(
+        'dispatch_inactive',
+        'The follow-up worker is not attached. No mail was sent.'
+      )
+    }
+    return { dispatchId: id }
   }
   if (
     !['succeeded', 'failed', 'stopped', 'abandoned'].includes(worker.state) ||
@@ -86,8 +137,6 @@ export async function reopenSettledWorker(
   }
 
   const next = (async () => {
-    const resource = db.getWorkerTerminalResourceByOwner(id)
-    const launch = recordedWorkerLaunch(worker)
     const assignee = dispatch.assignee_handle
     const structured = resolveStructuredWorkerForDispatch(db, id)
     const chat = chatAssigneeSessionId(assignee)
@@ -115,21 +164,16 @@ export async function reopenSettledWorker(
     const canReuse =
       seen.exact &&
       (seen.status === 'live' || seen.addressable === true) &&
-      releaseState !== 'released'
+      releaseState !== 'released' &&
+      worker.state !== 'stopped' &&
+      (structured || chat || hasRetainedPty)
     const chatRoot = structured?.sessionId ?? chat
     const reopenedChat =
       !canReuse && chatRoot && worker.worktree_id
         ? planClosedWorkerChat(chatRoot, worker.worktree_id, structured)
         : undefined
     const terminal = canReuse || reopenedChat ? (seen.terminalHandle ?? assignee) : null
-    if (!terminal && !launch?.agent) {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        'The worker is unavailable and has no recorded launch to resume.',
-        { effectsApplied: false }
-      )
-    }
-    if (!terminal && (assignee || seen.status !== 'unattached' || resource)) {
+    if (!terminal) {
       throw new OrchestrationError(
         'dispatch_inactive',
         'The worker’s original terminal conversation cannot be resumed here. Start a new worker explicitly rather than losing its history.',
@@ -142,14 +186,7 @@ export async function reopenSettledWorker(
       spec: FollowUp,
       taskTitle: 'Worker follow-up',
       worktree: `id:${worker.worktree_id}`,
-      ...(terminal
-        ? { terminal }
-        : {
-            agent: launch?.agent ?? undefined,
-            model: launch?.model ?? undefined,
-            effort: launch?.effort ?? undefined,
-            ...(launch?.structured ? { surface: 'chat' as const } : {})
-          }),
+      terminal,
       ...(resource && isUserKeptWorkerTerminal(resource) ? { keepOpen: true } : {})
     }
     const receipt = Receipt.safeParse(

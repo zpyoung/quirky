@@ -81,6 +81,7 @@ export function createOrchestrationWorkerReleaseHarness(): OrchestrationWorkerRe
       handle === 'term_worker' || handle === 'term_reminted'
         ? ({
             terminalHandle: handle,
+            worktreeId: 'repo::worktree',
             paneKey: workerPaneKey,
             processIncarnation: 'runtime_test:term_worker:1',
             hostScope: { kind: 'local', hostId: 'local' }
