@@ -9,6 +9,7 @@ import {
   type CodexAppServerRpc
 } from './codex-app-server-session'
 import type { CodexStructuredLaunch } from './codex-structured-session-state'
+import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 
 export const CODEX_CONVERSATION_COPY_TIMEOUT_MS = 60_000
 
@@ -34,7 +35,7 @@ async function onCopyAppServer<T>(
   deps: CodexConversationCopyDeps,
   input: Pick<CopyInput, 'identity' | 'accountHome'>,
   options: { timeoutMs: number; signal: AbortSignal },
-  body: (rpc: CodexAppServerRpc) => Promise<T>
+  body: (rpc: CodexAppServerRpc, launch: CodexStructuredLaunch) => Promise<T>
 ): Promise<T> {
   const { signal } = options
   signal.throwIfAborted()
@@ -61,7 +62,7 @@ async function onCopyAppServer<T>(
       // Thread load can start plugin and MCP children that would outlive a root-only stop.
       treeKillOnFinish: true
     },
-    body
+    (rpc) => body(rpc, launch)
   )
 }
 
@@ -85,13 +86,17 @@ export async function copyCodexConversation(
   options: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<AiVaultConversationCopy> {
   try {
-    const result = await onCopyAppServer(deps, input, copySignal(options), (rpc) =>
-      rpc.request('thread/fork', {
+    const result = await onCopyAppServer(deps, input, copySignal(options), (rpc, launch) => {
+      const { sandbox, approvalPolicy } =
+        launch.permissionPolicy ?? codexStructuredPermissionPolicy('ask')
+      return rpc.request('thread/fork', {
         threadId: input.providerSessionId,
         ephemeral: false,
-        excludeTurns: true
+        excludeTurns: true,
+        sandbox,
+        approvalPolicy
       })
-    )
+    })
     return forkedThread(result, input.providerSessionId)
   } catch (error) {
     if (error instanceof CodexCopyAccountMismatchError) {

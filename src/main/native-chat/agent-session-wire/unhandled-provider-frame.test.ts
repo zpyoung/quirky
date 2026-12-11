@@ -52,6 +52,11 @@ describe('unhandled provider frame journal fallback', () => {
     ).toBeNull()
     expect(unhandledProviderFrameJournalItem('claude', 'message:system:init', {})).toBeNull()
     expect(
+      unhandledProviderFrameJournalItem('claude', 'message:system:session_title_changed', {
+        title: 'A new title'
+      })
+    ).toBeNull()
+    expect(
       unhandledProviderFrameJournalItem('claude', 'message:result', {
         subtype: 'success',
         is_error: false

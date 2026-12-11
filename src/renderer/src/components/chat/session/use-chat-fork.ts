@@ -198,6 +198,21 @@ export function useChatFork({
           onForked(result.sessionId, result.agent)
           return true
         }
+        if (worktreeId && typeof result.agent === 'string' && isTuiAgent(result.agent)) {
+          stopWatching?.()
+          const tab = openStructuredAgentSessionProvisionalTab({
+            worktreeId,
+            executionHostId: executionHostIdForStructuredTarget(target),
+            sessionId: result.sessionId,
+            agent: result.agent,
+            afterTabId: tabId,
+            activate: false,
+            label: title
+          })
+          if (mayPlace) {
+            placeSideChat(worktreeId, tabId, tab.id)
+          }
+        }
         if (input.sideQuestion && result.questionAccepted !== true) {
           report(
             result.questionAccepted === false
@@ -211,24 +226,6 @@ export function useChatFork({
                 )
           )
           return false
-        }
-        if (
-          mayPlace &&
-          worktreeId &&
-          typeof result.agent === 'string' &&
-          isTuiAgent(result.agent)
-        ) {
-          stopWatching?.()
-          const tab = openStructuredAgentSessionProvisionalTab({
-            worktreeId,
-            executionHostId: executionHostIdForStructuredTarget(target),
-            sessionId: result.sessionId,
-            agent: result.agent,
-            afterTabId: tabId,
-            activate: false,
-            label: title
-          })
-          placeSideChat(worktreeId, tabId, tab.id)
         }
         return true
       } finally {

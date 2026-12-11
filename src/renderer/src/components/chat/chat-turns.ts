@@ -37,7 +37,6 @@ export type ChatBlock =
   | { type: 'brainstorm-step'; item: RenderItemOf<'brainstorm-step'> }
   | { type: 'agents'; agentIds: string[] }
   | { type: 'mode'; item: RenderItemOf<'mode'> }
-  | { type: 'fork'; item: RenderItemOf<'fork'> }
   | { type: 'switch'; item: RenderItemOf<'switch'> }
   | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
   | { type: 'mention'; item: RenderItemOf<'mention'> }
@@ -441,8 +440,6 @@ export function projectChatTurns(
       }
     } else if (isKind(item, 'mode')) {
       current(item).turn.blocks.push({ type: 'mode', item })
-    } else if (isKind(item, 'fork')) {
-      current(item).turn.blocks.push({ type: 'fork', item })
     } else if (isKind(item, 'switch')) {
       const identity = `switch:${item.itemId}`
       if (!revise(identity, noCounter, item)) {

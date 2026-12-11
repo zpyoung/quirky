@@ -29,7 +29,6 @@ export function chatBlockRowKind(block: ChatBlock): {
     case 'changes':
     case 'error':
     case 'file-change':
-    case 'fork':
     case 'mode':
     case 'skill-use':
     case 'status':

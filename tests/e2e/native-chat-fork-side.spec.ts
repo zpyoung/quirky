@@ -59,6 +59,7 @@ test.describe('forks and side chats', () => {
     await expect(chat.locator('[data-chat-row="fork"]')).toBeVisible()
     await expect(chat.getByText('First prompt', { exact: true })).toBeVisible()
     await expect(chat.getByText('Second prompt', { exact: true })).toHaveCount(0)
+    await expect(chat.locator('[data-turn-key]')).toHaveCount(1)
 
     await sourceTab.click()
     await send(page, 'slow third prompt')

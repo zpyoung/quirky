@@ -14,6 +14,7 @@ export const CLAUDE_STREAM_JSON_FRAME_KINDS = [
   'message:stream_event:ping',
   'message:system:compact_boundary',
   'message:system:status',
+  'message:system:session_title_changed',
   'message:system:api_retry',
   'message:system:control_request_progress',
   'message:system:model_refusal_fallback',

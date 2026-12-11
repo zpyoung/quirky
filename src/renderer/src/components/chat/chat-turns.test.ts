@@ -42,6 +42,21 @@ describe('projectChatTurns', () => {
     sequence = 0
   })
 
+  it('does not count fork provenance as a turn ahead of the copied conversation', () => {
+    const turns = projectChatTurns(
+      [
+        row('fork', { kind: 'fork', fromSessionId: 'source', fromTitle: 'Parser work' }),
+        user('copied-request'),
+        reply('copied-reply', 'Fixed the parser.')
+      ],
+      options
+    )
+    expect(turns.map((turn) => turn.user?.itemId)).toEqual(['copied-request'])
+    expect(turns[0]?.blocks).toEqual([
+      { type: 'prose', itemId: 'copied-reply', text: 'Fixed the parser.', streaming: false }
+    ])
+  })
+
   it('keeps a late CI result in the turn that pushed the commit', () => {
     const review = row(
       'ci-1',

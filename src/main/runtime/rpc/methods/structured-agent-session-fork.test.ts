@@ -107,6 +107,20 @@ describe('agentSession.fork', () => {
     expect(value.rename).toHaveBeenCalledWith('omp_fork', 'Fork')
   })
 
+  it('names a fork after its source without enabling full access on the new chat', async () => {
+    const { value, created } = ports({
+      record: () => ({ ...SOURCE, permissionMode: 'full-access' })
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({
+      ok: true,
+      sessionId: 'omp_fork'
+    })
+    expect(created[0]?.record.permissionMode).toBe('ask')
+    expect(value.rename).toHaveBeenCalledWith('omp_fork', 'Parser work (fork)')
+  })
+
   it('answers failed, with no record, when the copy or the create throws', async () => {
     const { value } = ports({
       copy: async () => {

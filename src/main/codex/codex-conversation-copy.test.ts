@@ -12,6 +12,7 @@ import {
   identityFor
 } from './codex-structured-session-adapter-fixture'
 import type { CodexStructuredSessionAdapterDeps } from './codex-structured-session-state'
+import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 
 const HOME = { variable: 'CODEX_HOME', path: '/homes/a' }
 const input = {
@@ -26,6 +27,7 @@ const readLaunch: NonNullable<CodexStructuredSessionAdapterDeps['readLaunch']> =
   cwd: '/work/repo',
   codexHome: HOME.path,
   resumeThreadId: THREAD_ID,
+  permissionPolicy: codexStructuredPermissionPolicy('full-access'),
   env: { PATH: '/bin', CODEX_HOME: HOME.path },
   envToDelete: ['QUIRKY_SCRATCH']
 })
@@ -81,7 +83,13 @@ describe('copying a Codex chat conversation', () => {
           treeKillOnFinish: true
         }),
         method: 'thread/fork',
-        params: { threadId: THREAD_ID, ephemeral: false, excludeTurns: true }
+        params: {
+          threadId: THREAD_ID,
+          ephemeral: false,
+          excludeTurns: true,
+          sandbox: 'danger-full-access',
+          approvalPolicy: 'never'
+        }
       }
     ])
 

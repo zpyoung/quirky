@@ -4,6 +4,7 @@
 // carry the host-selected account; reads and pinned chats keep their last launch home.
 
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { isAgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
 import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
 import { linkCodexChatAccountHistory } from './codex-chat-account-history'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
@@ -141,7 +142,13 @@ export function codexStructuredLaunchPart(
         // States every posture outright: a resume inherits the last one for any field left absent.
         permissionPolicy: peer
           ? CODEX_PEER_READ_ONLY_POLICY
-          : codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
+          : codexStructuredPermissionPolicy(
+              basis.permissionMode ??
+                (basis.readingExistingConversation &&
+                isAgentChatPermissionMode(record.permissionMode)
+                  ? record.permissionMode
+                  : 'ask')
+            ),
         ...(model ? { model } : {}),
         ...(visuals ? { visuals } : {}),
         ...(shared?.bundle ? { sharedSkillRoot: shared.bundle.skillRoot } : {}),

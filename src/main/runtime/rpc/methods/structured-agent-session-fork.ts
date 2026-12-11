@@ -47,7 +47,7 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-import { forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
+import { defaultForkTitle, forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
 import { frozenForkSource } from './structured-agent-session-fork-source'
 
 /** The harness stretch a fork continues: what the new chat is created with. */
@@ -126,6 +126,7 @@ export async function forkStructuredAgentSession(
   const { completed } = params
   const sideQuestion = completed?.sideQuestion?.trim()
   let copied: StructuredAgentSessionForkCopy | null = null
+  let title = params.title
   try {
     let items: readonly AgentJournalRenderItem[]
     let fromItemId = params.fromItemId
@@ -159,6 +160,7 @@ export async function forkStructuredAgentSession(
       items = await ports.history(params.sessionId)
       origin = fromItemId ? segmentOfItem(items, record, fromItemId) : null
     }
+    title ??= defaultForkTitle(record, items) ?? undefined
     // A provider started from a handoff does not own the journal prefix it inherited.
     const hasSeededHistory = items.some(
       ({ body }) => body.kind === 'switch' && body.origin === 'fork'
@@ -178,7 +180,8 @@ export async function forkStructuredAgentSession(
         : undefined
       await ports.create({
         sessionId: newSessionId,
-        record,
+        record:
+          record.permissionMode === 'full-access' ? { ...record, permissionMode: 'ask' } : record,
         providerSessionId: copied.providerSessionId,
         openingItems: nativeHistory?.openingItems ?? [
           forkOpeningItem(record, params.fromItemId),
@@ -219,7 +222,12 @@ export async function forkStructuredAgentSession(
           agent: source.provider,
           accountHome,
           ...(source.options ? { options: source.options } : {}),
-          ...(source.permissionMode ? { permissionMode: source.permissionMode } : {})
+          ...(source.permissionMode
+            ? {
+                permissionMode:
+                  source.permissionMode === 'full-access' ? 'ask' : source.permissionMode
+              }
+            : {})
         },
         openingItems,
         seed: {
@@ -248,8 +256,8 @@ export async function forkStructuredAgentSession(
   if (newSessionId === undefined) {
     return { ok: false, reason: 'failed' }
   }
-  if (params.title) {
-    await ports.rename(newSessionId, params.title).catch(() => undefined)
+  if (title) {
+    await ports.rename(newSessionId, title).catch(() => undefined)
   }
   let questionAccepted: boolean | undefined
   if (sideQuestion && ports.askSideQuestion) {
@@ -407,6 +415,9 @@ function hostPorts(
       const options = {
         ...source.options,
         ...(source.permissionMode ? { permissionMode: source.permissionMode } : {})
+      }
+      if (options.permissionMode === 'full-access') {
+        options.permissionMode = 'ask'
       }
       const worktree = `id:${record.location.workspaceId}`
       const baseEnvelope = {

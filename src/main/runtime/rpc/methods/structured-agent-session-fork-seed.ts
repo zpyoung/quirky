@@ -17,6 +17,12 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-reco
 import { openPointIdentity } from '../../../../shared/consult/consult-journal-items'
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
+import {
+  AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH,
+  normalizeAgentSessionConversationName
+} from '../../../../shared/agent-session-conversation-name'
+import { sliceAtCodeUnitLimit } from '../../../../shared/surrogate-safe-text-slice'
+import { conversationNameSeed } from '../../../../shared/conversation-name-generation'
 import type {
   AgentSessionDormantSegment,
   AgentSessionPendingHandoff
@@ -29,6 +35,31 @@ import type { JournalReplacementItem } from '../../../native-chat/agent-session-
 import { settledForFork } from '../../../native-chat/consult/consult-session-lifecycle-hooks'
 
 const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
+
+export function defaultForkTitle(
+  record: AgentSessionRecord,
+  items: readonly AgentJournalRenderItem[]
+): string | null {
+  const suffix = ' (fork)'
+  const source = record.conversationName
+  if (source) {
+    const clipped = sliceAtCodeUnitLimit(
+      source,
+      AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH - suffix.length
+    )
+    return normalizeAgentSessionConversationName(`${clipped.trimEnd()}${suffix}`)
+  }
+  for (const item of items) {
+    if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
+      const text = item.body.blocks.find((block) => block.type === 'text' && block.text.trim())
+      const seed = text?.type === 'text' ? conversationNameSeed(text.text) : null
+      if (seed) {
+        return `${seed}${suffix}`
+      }
+    }
+  }
+  return null
+}
 
 export function forkOpeningItem(
   record: AgentSessionRecord,

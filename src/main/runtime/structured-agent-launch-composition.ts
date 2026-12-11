@@ -99,6 +99,7 @@ export type StructuredAgentLaunchBasis = {
   /** The permission mode the host decided this start runs with; absent asks. */
   permissionMode?: AgentChatPermissionMode
   selectedAccountHome?: LegacyAgentSessionAccountHome
+  readingExistingConversation?: true
 }
 
 export type StructuredLaunchRequest = {
@@ -187,7 +188,8 @@ async function composedPart<L>(
   part: StructuredAgentLaunchPartResolver<L>,
   identity: AgentSessionJournalIdentity,
   permissionMode?: AgentChatPermissionMode,
-  selectedAccountHome?: LegacyAgentSessionAccountHome
+  selectedAccountHome?: LegacyAgentSessionAccountHome,
+  readingExistingConversation?: true
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
@@ -252,7 +254,8 @@ async function composedPart<L>(
         }
       : {}),
     ...(permissionMode ? { permissionMode } : {}),
-    ...(selectedAccountHome ? { selectedAccountHome } : {})
+    ...(selectedAccountHome ? { selectedAccountHome } : {}),
+    ...(readingExistingConversation ? { readingExistingConversation } : {})
   }
   const composed = await part(basis, identity)
   return { ...composed, cwd: await basis.launchDirectory() }
@@ -315,7 +318,10 @@ export function composeStructuredLaunchRead<L>(
       definition,
       sources,
       part,
-      identity
+      identity,
+      undefined,
+      undefined,
+      true
     )
     return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
   }

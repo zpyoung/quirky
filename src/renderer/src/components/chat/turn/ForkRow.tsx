@@ -1,10 +1,8 @@
 import { GitFork } from 'lucide-react'
-import type { RenderItemOf } from '../chat-turns'
 import { translate } from '@/i18n/i18n'
 
 /** Opens a forked chat: says which chat it continues. */
-export function ForkRow({ item }: { item: RenderItemOf<'fork'> }): React.JSX.Element {
-  const { fromTitle } = item.body
+export function ForkRow({ fromTitle }: { fromTitle?: string | undefined }): React.JSX.Element {
   return (
     <div
       role="status"

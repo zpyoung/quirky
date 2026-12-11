@@ -44,7 +44,6 @@ import { Activity } from './Activity'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
 import { ErrorRow } from './ErrorRow'
-import { ForkRow } from './ForkRow'
 import { DebateRoundRow } from './DebateRoundRow'
 import { turnMessageAttribution } from './turn-message-attribution'
 import { ModeMarkerRow } from './ModeMarkerRow'
@@ -246,8 +245,6 @@ function BlockView({
       return <AgentsCard agentIds={block.agentIds} roster={roster} watch={watchAgentsCard} />
     case 'mode':
       return <ModeMarkerRow item={block.item} />
-    case 'fork':
-      return <ForkRow item={block.item} />
     case 'switch':
       return <SwitchRow item={block.item} readFullItem={readFullItem} />
     case 'skill-use':
@@ -343,7 +340,6 @@ function blockKey(block: ChatBlock, index: number): string {
     case 'changes':
     case 'error':
     case 'file-change':
-    case 'fork':
     case 'mode':
     case 'plan':
     case 'mention':

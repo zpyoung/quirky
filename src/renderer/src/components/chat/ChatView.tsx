@@ -40,6 +40,7 @@ import { useChatSubagentSheet } from './panels/use-chat-subagent-sheet'
 import { useChatWorkstreamWorkers } from './panels/use-chat-workstream-workers'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { ChatTurnList } from './turn/ChatTurnList'
+import { ForkRow } from './turn/ForkRow'
 import { ChatMediaGalleryProvider } from './ChatMediaGallery'
 import { attachmentPairingRevision } from './chat-attachment-reader'
 import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
@@ -204,6 +205,7 @@ export function ChatView({
         )
       : withActivity
   }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions, avatarState])
+  const forkMarker = journalItems.find((item) => item.body.kind === 'fork')?.body
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
@@ -449,6 +451,9 @@ export function ChatView({
                               )}
                             </p>
                           )}
+                          {forkMarker?.kind === 'fork' ? (
+                            <ForkRow fromTitle={forkMarker.fromTitle} />
+                          ) : null}
                           <ChatTurnList turns={turns} isWorking={controller.isWorking} />
                           {turns.length === 0 ? emptyState : null}
                           <BrainstormTranscriptFooter />
