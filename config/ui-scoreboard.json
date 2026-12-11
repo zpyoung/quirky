@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "multi-question-ask-review",
+      "sourceSha": "57ede751808574e157dfb8216a05422a4c8c1a1a",
+      "runId": 48809838888,
+      "specs": ["tests/e2e/ask-card.spec.ts", "tests/e2e/native-chat-phone-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

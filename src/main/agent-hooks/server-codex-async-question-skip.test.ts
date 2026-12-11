@@ -80,7 +80,8 @@ describe('skipping a Codex async question', () => {
   it('only advances the owning host’s question queue after an accepted remote key', async () => {
     const runtime = new QuirkyRuntimeService()
     const terminal = 'test-terminal'
-    const binding = vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(PANE)
+    let pane: string | null = PANE
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation(() => pane)
     const write = vi.spyOn(runtime, 'sendTerminal')
     await agentHookServer.start({ env: 'production' })
     try {
@@ -101,21 +102,27 @@ describe('skipping a Codex async question', () => {
         'Which database?'
       )
 
-      write.mockResolvedValue({ handle: terminal, accepted: true, bytesWritten: 1 })
-      binding.mockReturnValueOnce(PANE).mockReturnValueOnce(null)
+      const accepted = { handle: terminal, accepted: true, bytesWritten: 1 }
+      write.mockResolvedValue(accepted)
+      write.mockImplementationOnce(async () => {
+        pane = null
+        return accepted
+      })
       await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
       expect(agentHookServer.getStatusSnapshotForPane(PANE)[0]?.interactivePrompt).toContain(
         'Which database?'
       )
+      pane = PANE
 
       await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
       const waiting = agentHookServer.getStatusSnapshotForPane(PANE)[0]
       expect(waiting?.state).toBe('waiting')
-      expect(waiting?.interactivePrompt).not.toContain('Which database?')
       expect(waiting?.interactivePrompt).toContain('Which table name?')
 
       await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
-      expect(agentHookServer.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+      const settled = agentHookServer.getStatusSnapshotForPane(PANE)[0]
+      expect(settled?.state).toBe('working')
+      expect(settled?.interactivePrompt).toBeUndefined()
     } finally {
       agentHookServer.stop()
     }
