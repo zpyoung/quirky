@@ -1,0 +1,121 @@
+name: Security exact integration evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-security-privacy-exact-evidence-40d808518a]
+    paths:
+      - '.github/workflows/security-exact-integration-evidence.yml'
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: '40d808518a4c6f2e8b211d7d51724dea52708f19'
+  SOURCE_TREE: 'e2abab0762b4217a5fffce86af6c69bdabfe2b18'
+
+jobs:
+  profile-storage:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy-exact-evidence-40d808518a' && github.workflow_sha == github.sha
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '40d808518a4c6f2e8b211d7d51724dea52708f19'
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Assert exact product checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          printf 'Source: %s\nTree: %s\nWorkflow: %s\n' "$SOURCE_SHA" "$SOURCE_TREE" "$GITHUB_WORKFLOW_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the fixed compatibility fixtures
+        run: |
+          files=(
+            src/main/host/electron-secret-store.test.ts
+            tests/e2e/fixtures/profile-state-safe-storage-macos-runner.ts
+            tests/e2e/fixtures/profile-state-safe-storage-macos.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Exercise caller refusal and ordering with synthetic storage
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/host/electron-secret-store.test.ts
+          src/main/host/safe-storage-availability.test.ts
+          src/main/host/safe-storage-import-ratchet.test.ts
+          src/main/protected-secret-persistence-concurrency.test.ts
+          src/main/persistence/profile-state/profile-state-startup-secrets.test.ts
+          src/main/plugins/plugin-secrets-store.test.ts
+      - name: Install the pinned Electron binary
+        run: node config/scripts/install-electron-package-binary.mjs
+      - name: Probe isolated native profile storage
+        run: |
+          pnpm exec esbuild tests/e2e/fixtures/profile-state-safe-storage-macos-runner.ts \
+            --bundle --platform=node --format=cjs --packages=external \
+            --outfile="$RUNNER_TEMP/profile-storage-runner.cjs"
+          NODE_PATH="$GITHUB_WORKSPACE/node_modules" node "$RUNNER_TEMP/profile-storage-runner.cjs"
+
+  settings-authorization:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy-exact-evidence-40d808518a' && github.workflow_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: '40d808518a4c6f2e8b211d7d51724dea52708f19'
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Assert exact product checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          printf 'Source: %s\nTree: %s\nWorkflow: %s\n' "$SOURCE_SHA" "$SOURCE_TREE" "$GITHUB_WORKFLOW_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the authorization test files
+        run: |
+          files=(
+            src/main/runtime/runtime-rpc-settings-authorization.test.ts
+            src/main/ipc/settings.test.ts
+            src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts
+            src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+            src/renderer/src/web/web-runtime-connection-frame-router.ts
+            src/renderer/src/web/web-runtime-client.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Exercise paired browser transport admission
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/renderer/src/web/web-runtime-client.test.ts
+          src/renderer/src/web/web-runtime-connection-frame-router.test.ts
+      - name: Exercise settings admission, ownership and mixed-version cases
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/runtime-rpc-settings-authorization.test.ts
+          src/main/runtime/runtime-rpc-mobile-unknown-method-scope-refusal.test.ts
+          src/main/ipc/settings.test.ts
+          src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts
+          src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+          src/renderer/src/components/settings/OrchestrationPane.test.tsx
+      - name: Exercise bot role and channel ownership boundaries
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-gate-pr-verbs.test.ts
+          src/main/bots/pr/bot-session-access.test.ts
+          src/main/bots/bot-channel-chats.test.ts
+          src/main/bots/channels/gmail-service.test.ts
+          src/main/runtime/rpc/methods/bots.test.ts
