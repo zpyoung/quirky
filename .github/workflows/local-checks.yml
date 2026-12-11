@@ -27,7 +27,8 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
-            mobile-ask-render
+            mobile-ask-render,
+            mobile-badge-accounting
           ]
         default: contracts
 permissions:
@@ -37,7 +38,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mobile-ask-render:
-    if: inputs.diagnostics == 'mobile-ask-render'
+    if: inputs.diagnostics == 'mobile-ask-render' || inputs.diagnostics == 'mobile-badge-accounting'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -55,11 +56,14 @@ jobs:
             mobile/pnpm-lock.yaml
       - uses: ./.github/actions/install-mobile-dependencies
       - run: pnpm run build:packages
+        if: inputs.diagnostics == 'mobile-ask-render'
       - name: Verify the ask RPC owner and native-chat dock
+        if: inputs.diagnostics == 'mobile-ask-render'
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
       - name: Render and answer the mobile session ask in Chrome
+        if: inputs.diagnostics == 'mobile-ask-render'
         run: |
           export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome || command -v google-chrome-stable)"
           export QUIRKY_MOBILE_ASK_SCREENSHOTS="$RUNNER_TEMP/mobile-ask-render"
@@ -69,11 +73,19 @@ jobs:
             config/scripts/mobile-web-app-session-render.test.mjs \
             --testNamePattern 'reviews and submits all four mobile ask answers or one deliberate skip$'
       - uses: actions/upload-artifact@v7
+        if: inputs.diagnostics == 'mobile-ask-render'
         with:
           name: mobile-ask-render
           path: ${{ runner.temp }}/mobile-ask-render/
           if-no-files-found: error
           retention-days: 7
+      - name: Check iOS badge accounting with inert owners
+        if: inputs.diagnostics == 'mobile-badge-accounting'
+        working-directory: mobile
+        run: >-
+          pnpm exec vitest run
+          src/notifications/unread-workspace-badge.test.ts
+          src/worktree/home-host-worktree-fetch.test.ts
 
   lock:
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
