@@ -49,7 +49,7 @@ export function listRounds(state: StageRunState): RoundOwner[] {
 export function roundBySession(state: StageRunState, sessionId: string): RoundOwner | null {
   return (
     listRounds(state)
-      .reverse()
+      .toReversed()
       .find((owner) =>
         Object.values(owner.round.lenses).some((lens) => lens.sessionId === sessionId)
       ) ?? null
