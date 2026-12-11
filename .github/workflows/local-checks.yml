@@ -10,6 +10,8 @@ on:
       - src/renderer/src/components/avatar/AvatarRulesView.tsx
       - src/renderer/src/components/avatar/use-avatar-state.test.ts
       - src/renderer/src/components/avatar/use-avatar-state.ts
+      - src/renderer/src/components/bots/use-bots-state.ts
+      - src/renderer/src/components/chat/ChatView.tsx
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -362,7 +364,7 @@ jobs:
         with:
           native-runtime: node
       - run: pnpm run build:packages
-      - name: Check Avatar polling through the chat transcript and Rules
+      - name: Check Avatar polling, draft rows, and Rules
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
@@ -386,6 +388,9 @@ jobs:
           src/renderer/src/components/avatar/AvatarRulesView.availability.test.tsx
           src/renderer/src/components/avatar/AvatarRulesView.test.tsx
           src/renderer/src/components/avatar/AvatarStatusSegment.test.tsx
+          src/renderer/src/components/bots/use-bots-state.ts
+          src/renderer/src/components/chat/ChatView.tsx
+          src/renderer/src/components/chat/session/ChatSession.tsx
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

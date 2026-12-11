@@ -5,7 +5,8 @@ import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
 import type { BotGmailBindingInput } from '../../../../shared/bots/bot-gmail-config'
 import type { BotReviewSelection } from '../../../../shared/bots/bot-review'
 import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
-import type { BotChannel } from '../../../../shared/bots/bot-types'
+import type { BotChannel, BotDraft } from '../../../../shared/bots/bot-types'
+import type { AvatarThreadResult } from '../../../../shared/rpc-contract/avatar-params'
 import type {
   BotsCreateParams,
   BotsGetResult,
@@ -13,11 +14,13 @@ import type {
   BotsItemResult,
   BotsListResult
 } from '../../../../shared/rpc-contract/bots-params'
+import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
   ensureLocalRuntimeCapabilities,
   subscribeLocalRuntimeCapabilitiesKnown
 } from '@/runtime/local-runtime-capabilities'
+import { useAvatarDesktopStore } from '../avatar/use-avatar-state'
 
 const LOCAL = { kind: 'local' } as const
 const BOTS_POLL_MS = 5_000
@@ -38,18 +41,21 @@ type BotsDesktopData = {
   view: BotsPanelView
 }
 
-type BotsDesktopStore = BotsDesktopData & { set: (patch: Partial<BotsDesktopData>) => void }
+type AvatarDraftScope = { runtimeId: string; thread: AvatarThreadResult }
+type BotsDesktopSnapshot = BotsDesktopData & { draftScope: AvatarDraftScope | null }
+type BotsDesktopStore = BotsDesktopSnapshot & { set: (patch: Partial<BotsDesktopSnapshot>) => void }
 
-const EMPTY: BotsDesktopData = {
+const EMPTY: BotsDesktopSnapshot = {
   available: false,
   list: null,
+  draftScope: null,
   selectedBotId: null,
   detail: null,
   item: null,
   view: { kind: 'home' }
 }
 
-export const useBotsStore = create<BotsDesktopStore>((set) => ({
+const useBotsStore = create<BotsDesktopStore>((set) => ({
   ...EMPTY,
   set: (patch) => set(patch)
 }))
@@ -57,7 +63,7 @@ export const useBotsStore = create<BotsDesktopStore>((set) => ({
 let readers = 0
 let timer: ReturnType<typeof setInterval> | null = null
 let stopCapabilityWatch: (() => void) | null = null
-let inFlight: Promise<void> | null = null
+let inFlight: { scope: AvatarDraftScope | null; done: Promise<void> } | null = null
 
 async function readOrNull<T>(method: string, params: object): Promise<T | null> {
   try {
@@ -67,7 +73,42 @@ async function readOrNull<T>(method: string, params: object): Promise<T | null> 
   }
 }
 
-async function poll(): Promise<void> {
+function sameDrafts(before: readonly BotDraft[], after: readonly BotDraft[]): boolean {
+  return (
+    before.length === after.length &&
+    before.every((draft, i) => {
+      const next = after[i]
+      return (
+        draft.id === next.id &&
+        draft.state === next.state &&
+        draft.createdAt === next.createdAt &&
+        draft.name === next.name &&
+        draft.instructions === next.instructions &&
+        draft.template === next.template &&
+        draft.channels.length === next.channels.length &&
+        draft.channels.every((channel, index) => channel === next.channels[index]) &&
+        draft.schedule?.rrule === next.schedule?.rrule &&
+        draft.schedule?.timezone === next.schedule?.timezone &&
+        draft.schedule?.summary === next.schedule?.summary
+      )
+    })
+  )
+}
+
+async function readBotList() {
+  try {
+    // SAFETY: This is the registered bots.list result; Avatar needs the reply's runtime ID.
+    const reply = (await window.api.runtime.call({
+      method: 'bots.list',
+      params: {}
+    })) as RuntimeRpcResponse<BotsListResult>
+    return reply.ok ? reply : null
+  } catch {
+    return null
+  }
+}
+
+async function poll(scope: AvatarDraftScope | null): Promise<void> {
   const capabilities = await ensureLocalRuntimeCapabilities()
   const store = useBotsStore.getState()
   if (capabilities?.includes(BOTS_CAPABILITY) !== true) {
@@ -76,7 +117,8 @@ async function poll(): Promise<void> {
     }
     return
   }
-  const list = await readOrNull<BotsListResult>('bots.list', {})
+  const reply = await readBotList()
+  const list = reply?.result ?? null
   const { selectedBotId, view } = useBotsStore.getState()
   const [detail, item] = await Promise.all([
     selectedBotId === null
@@ -86,15 +128,46 @@ async function poll(): Promise<void> {
       ? readOrNull<BotsItemResult>('bots.item', { itemId: view.itemId })
       : Promise.resolve(null)
   ])
-  useBotsStore.getState().set({ available: true, list, detail, item })
+  const current = useBotsStore.getState()
+  const avatar = useAvatarDesktopStore.getState()
+  // The thread reference changes when Avatar accepts a different owner or exact locator.
+  const draftScope =
+    scope !== null &&
+    reply?._meta?.runtimeId === scope.runtimeId &&
+    avatar.runtimeId === scope.runtimeId &&
+    avatar.thread === scope.thread
+      ? scope
+      : null
+  const previousDrafts = current.list?.drafts
+  if (
+    list?.drafts &&
+    previousDrafts &&
+    draftScope !== null &&
+    current.draftScope?.thread === draftScope.thread &&
+    current.draftScope.runtimeId === draftScope.runtimeId &&
+    sameDrafts(previousDrafts, list.drafts)
+  ) {
+    list.drafts = previousDrafts
+  }
+  current.set({ available: true, list, draftScope, detail, item })
 }
 
-/** Reads bots again now; concurrent callers share one read. */
+/** Reads bots again now; concurrent callers for the same Avatar scope share one read. */
 export function refreshBots(): Promise<void> {
-  inFlight ??= poll().finally(() => {
+  const { runtimeId, thread } = useAvatarDesktopStore.getState()
+  if (inFlight !== null) {
+    return thread !== null &&
+      runtimeId !== null &&
+      (inFlight.scope?.thread !== thread || inFlight.scope.runtimeId !== runtimeId)
+      ? inFlight.done.then(refreshBots)
+      : inFlight.done
+  }
+  const scope = runtimeId !== null && thread !== null ? { runtimeId, thread } : null
+  const done = poll(scope).finally(() => {
     inFlight = null
   })
-  return inFlight
+  inFlight = { scope, done }
+  return done
 }
 
 function retain(): () => void {
@@ -118,6 +191,27 @@ function retain(): () => void {
 export function useBotsAvailable(enabled = true): boolean {
   useEffect(() => (enabled ? retain() : undefined), [enabled])
   return useBotsStore((s) => s.available)
+}
+
+/** Only a list read for this checked Avatar thread can supply its transcript drafts. */
+export function useAvatarBotDrafts(
+  runtimeId: string | null,
+  thread: AvatarThreadResult | null,
+  enabled: boolean
+): readonly BotDraft[] | undefined {
+  useEffect(
+    () => (enabled && runtimeId !== null && thread !== null ? retain() : undefined),
+    [enabled, runtimeId, thread]
+  )
+  return useBotsStore((state) =>
+    enabled &&
+    state.draftScope !== null &&
+    state.draftScope.runtimeId === runtimeId &&
+    state.draftScope.thread === thread &&
+    state.list?.drafts?.length
+      ? state.list.drafts
+      : undefined
+  )
 }
 
 /** Bots on this machine's host, polled while any caller is mounted. */

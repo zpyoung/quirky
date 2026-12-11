@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChatSession } from '@/components/chat/session/ChatSession'
-import { useBotsAvailable, useBotsStore } from '@/components/bots/use-bots-state'
+import { useAvatarBotDrafts } from '@/components/bots/use-bots-state'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
@@ -126,8 +126,7 @@ function DisabledComposer(): React.JSX.Element {
 export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): React.JSX.Element {
   const { state, rules: rulesRead, log, thread, runtimeId } = useAvatarState({ detail: true })
   const rules = rulesRead.kind === 'ready' ? rulesRead.result : null
-  useBotsAvailable(sidebarOpen)
-  const botDrafts = useBotsStore((state) => state.list?.drafts)
+  const botDrafts = useAvatarBotDrafts(runtimeId, thread, sidebarOpen)
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
   const paneState = avatarPaneState({ state, configuredEngine, log })
   const ruleCount = avatarActiveRuleCount(rules)

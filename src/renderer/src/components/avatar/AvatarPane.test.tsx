@@ -45,7 +45,8 @@ vi.mock('@/store', () => {
 })
 
 vi.mock('./use-avatar-state', () => ({
-  useAvatarState: () => mocks.data,
+  useAvatarDesktopStore: { getState: () => ({ ...mocks.data, runtimeId: 'fixture-owner' }) },
+  useAvatarState: () => ({ ...mocks.data, runtimeId: 'fixture-owner' }),
   setAvatarEnabled: mocks.setAvatarEnabled,
   refreshAvatarState: mocks.refreshAvatarState
 }))

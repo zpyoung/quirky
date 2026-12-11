@@ -172,23 +172,13 @@ export function ChatView({
     liaisonWorkstreamId ? state.workstreamsById[liaisonWorkstreamId]?.decisions : undefined
   )
   const hasAvatarFeed = avatarFeed !== undefined
-  const avatarStateRead = avatarFeed?.state ?? null
-  const avatarRulesRead = avatarFeed?.rules ?? null
-  const avatarLog = avatarFeed?.log
-  const avatarState = useMemo(
-    () =>
-      hasAvatarFeed
-        ? { state: avatarStateRead, rules: avatarRulesRead, log: avatarLog ?? [] }
-        : undefined,
-    [hasAvatarFeed, avatarStateRead, avatarRulesRead, avatarLog]
-  )
   const turns = useMemo(() => {
     const projected = projectChatTurns(journalItems, { sessionAgent: agent })
     const withActivity = workstreamActivity
       ? interleaveWorkstreamActivity(projected, workstreamActivity, journalItems)
       : projected
-    if (avatarState !== undefined) {
-      return interleaveAvatarFeed(withActivity, avatarState, journalItems)
+    if (avatarFeed !== undefined) {
+      return interleaveAvatarFeed(withActivity, avatarFeed, journalItems)
     }
     return liaisonWorkstreamId && liaisonDecisions
       ? interleaveLiaisonSettlements(
@@ -203,7 +193,7 @@ export function ChatView({
           journalItems
         )
       : withActivity
-  }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions, avatarState])
+  }, [journalItems, agent, workstreamActivity, liaisonWorkstreamId, liaisonDecisions, avatarFeed])
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
