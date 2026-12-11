@@ -1,4 +1,10 @@
 {
+  "automations": {
+    "setupTrust": {
+      "changed": "Setup was skipped because its commands changed. Edit the automation to review them again.",
+      "hint": "Review shared setup and terminal tab commands when you save. If the commands change, future runs skip them until you review them again."
+    }
+  },
   "auto": {
     "components": {
       "automations": {

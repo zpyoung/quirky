@@ -63,15 +63,20 @@ function frozenSourceDigest(manifest: QuirkydMigrationManifest, asSuspended = fa
     terminalScrollbackSnapshots: _snapshots,
     ...dormant
   } = payload.dormantState ?? {}
-  if (asSuspended && dormant.automations?.some((row) => row.enabled)) {
-    dormant.automations = dormant.automations.map(({ scheduleLaunchPolicy: _policy, ...row }) =>
-      row.enabled ? { ...row, enabled: false } : row
-    )
-  }
+  const schedules = payload.dormantState?.automations
+  const comparable =
+    asSuspended && schedules?.some((row) => row.enabled)
+      ? {
+          ...dormant,
+          automations: schedules.map(({ scheduleLaunchPolicy: _policy, ...row }) =>
+            row.enabled ? { ...row, enabled: false } : row
+          )
+        }
+      : dormant
   // Export omits an empty dormant payload, so UI state alone can make one appear.
-  const empty = Object.values(dormant).every(
+  const empty = Object.values(comparable).every(
     (value) => value === undefined || (Array.isArray(value) && value.length === 0)
   )
-  const frozen = { ...rest, payload: { ...payload, dormantState: empty ? undefined : dormant } }
+  const frozen = { ...rest, payload: { ...payload, dormantState: empty ? undefined : comparable } }
   return createHash('sha256').update(serializeQuirkydMigrationValue(frozen)).digest('hex')
 }
