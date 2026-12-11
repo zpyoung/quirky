@@ -78,11 +78,13 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   withCurrentRevisionForCleanup(collect: () => void): void {
-    withProfileStateRevisionForCleanup(
-      this.initialization.databasePath,
-      this.writer.acknowledgedRevision,
-      collect
-    )
+    if (!this.closing && !this.stopped && !this.interruptedWrite) {
+      withProfileStateRevisionForCleanup(
+        this.initialization.databasePath,
+        this.writer.lastAcknowledgedRevision,
+        collect
+      )
+    }
   }
 
   writeSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]): Promise<void> {

@@ -404,8 +404,8 @@ jobs:
             src/main/quirkyd-migration-export-holds.test.ts
           )
           ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${sources[@]}" "${changed_tests[@]}"
-          pnpm lint:files -- "${sources[@]}" "${changed_tests[@]}"
-          pnpm typecheck:files -- "${sources[@]}" "${changed_tests[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${sources[@]}" "${changed_tests[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${sources[@]}" "${changed_tests[@]}"
           scratch="$(mktemp -d "$RUNNER_TEMP/scrollback-commit.XXXXXX")"
           export HOME="$scratch/home" TMPDIR="$scratch/tmp"
           export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
