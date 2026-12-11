@@ -1,17 +1,27 @@
-import { once } from 'node:events'
+import { randomBytes } from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
+import { generateKeyPair } from '../../shared/e2ee-crypto'
+import { pairedRuntimeConnectionFromOffer } from '../../shared/paired-runtime-connection'
 import { decodePairingOffer } from '../../shared/pairing'
 import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../shared/pairing-ticket-exchange-capability'
 import { sendRemoteRuntimeRequest } from '../../shared/remote-runtime-client'
+import { RemoteRuntimeSharedControlConnection } from '../../shared/remote-runtime-shared-control-connection'
+import { devicePrincipalOf } from './device-principal'
 import { DeviceRegistry } from './device-registry'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import type { PairingCreateOfferParams } from '../../shared/pairing-create-offer-contract'
 import { createOwnerPairingOffer } from './pairing-offer-requests'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
+import {
+  type AuthenticatedMobileWs,
+  authenticateMobileWsSession,
+  sendEncryptedWsRequest
+} from './runtime-rpc-mobile-ws-test-harness'
 import { PAIRING_METHODS } from './rpc/methods/pairing'
 import { STATUS_METHODS } from './rpc/methods/status'
 
@@ -92,17 +102,38 @@ describe('pairing.createOffer', () => {
 
 describe('pairing.exchangeTicket over WebSocket', () => {
   it.each(['runtime', 'mobile'] as const)(
-    'replaces a %s pairing ticket for future sockets',
+    'recovers a lost %s exchange reply and retires exactly the old socket generation',
     async (scope) => {
-      const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-ticket-exchange-'))
+      const userDataPath = temporaryProfile()
       const server = new QuirkyRuntimeRpcServer({
         methods: [...PAIRING_METHODS, ...STATUS_METHODS],
         runtime: new QuirkyRuntimeService(),
         userDataPath,
         enableWebSocket: true,
+        pinnedBindHost: '127.0.0.1',
         wsPort: 0
       })
+      const registry = new DeviceRegistry(userDataPath)
+      const keys = generateKeyPair()
+      server['initializePairingIdentity'] = () => ({
+        ok: true,
+        deviceRegistry: registry,
+        e2eeKeypair: { ...keys, publicKeyB64: Buffer.from(keys.publicKey).toString('base64') }
+      })
+      // Keep the fixture's credentials in memory; registry planning, admission and promotion are real.
+      server['writeMetadata'] = () => {}
+      const deviceToken = randomBytes(24).toString('hex')
+      const unownedToken = randomBytes(24).toString('hex')
+      const exchangeCommitted = new EventEmitter()
+      registry['writer'].write = (_before, next, options) => {
+        if (options?.durable && next.some((row) => row.exchangeToken === deviceToken)) {
+          exchangeCommitted.emit('proposal')
+        }
+        return [...next]
+      }
 
+      let original: AuthenticatedMobileWs | undefined
+      let recovering: RemoteRuntimeSharedControlConnection | undefined
       try {
         await server.start()
         const offer = server.createPairingOffer({
@@ -112,34 +143,107 @@ describe('pairing.exchangeTicket over WebSocket', () => {
           retireUnexchangedTicket: true
         })
         if (!offer.available) {
-          throw new Error(offer.guidance)
+          throw new Error('missing loopback fixture offer')
         }
         const code = decodePairingOffer(offer.pairingUrl)
-        const ticket = {
-          endpoint: code.endpoint,
-          hostPublicKeyB64: code.publicKeyB64,
-          credential: { kind: 'token' as const, deviceToken: code.deviceToken }
+        const ticket = pairedRuntimeConnectionFromOffer(code)
+        if (
+          ticket.endpoint !== server.getWebSocketEndpoint() ||
+          new URL(ticket.endpoint).hostname !== '127.0.0.1'
+        ) {
+          throw new Error('expected loopback fixture listener')
         }
-        const deviceToken = 'c'.repeat(48)
+        const { deviceId } = offer
+        const withToken = (token: string) => ({
+          ...ticket,
+          credential: { kind: 'token' as const, deviceToken: token }
+        })
+        const params = { deviceToken }
+        const status = { ok: true, result: { pairedDeviceId: deviceId, deviceScope: scope } }
+        const exchange = EXCHANGE_PAIRING_TICKET_METHOD
+
         await expect(
-          sendRemoteRuntimeRequest(ticket, EXCHANGE_PAIRING_TICKET_METHOD, { deviceToken }, 5_000)
-        ).resolves.toMatchObject({ ok: true, result: { deviceId: offer.deviceId } })
+          sendRemoteRuntimeRequest(withToken(unownedToken), exchange, params, 5_000)
+        ).rejects.toMatchObject({ code: 'unauthorized' })
         await expect(
-          sendRemoteRuntimeRequest(ticket, 'status.get', undefined, 5_000)
-        ).rejects.toMatchObject({
-          code: 'unauthorized'
+          server['handleMessage'](
+            JSON.stringify({
+              id: 'owner',
+              method: exchange,
+              authToken: server['authToken'],
+              params
+            })
+          )
+        ).resolves.toMatchObject({
+          ok: false,
+          error: { code: 'runtime_error', message: 'pairing_ticket_exchange_unavailable' }
+        })
+        expect(registry.getDevice(deviceId)?.exchangeToken === undefined).toBe(true)
+
+        original = await authenticateMobileWsSession(offer.pairingUrl)
+        const initial = registry.getDevice(deviceId)
+        if (!initial) {
+          throw new Error('missing admitted fixture row')
+        }
+        const principal = devicePrincipalOf(initial)
+        expect(principal.credentialRevision).toBe(0)
+
+        // Pause reads before proposing, then drop the socket after the write but before receipt.
+        original.ws.pause()
+        const committed = once(exchangeCommitted, 'proposal', {
+          signal: AbortSignal.timeout(3_000)
+        })
+        sendEncryptedWsRequest(original, { id: 'lost', method: exchange, params })
+        await committed
+        original.ws.terminate()
+
+        recovering = new RemoteRuntimeSharedControlConnection(ticket)
+        await expect(recovering.request('status.get', undefined, 5_000)).resolves.toMatchObject(
+          status
+        )
+        const socketGeneration = recovering.socketGeneration.peek()
+        await expect(recovering.request(exchange, params, 5_000)).resolves.toMatchObject({
+          ok: true,
+          result: { deviceId }
         })
         await expect(
-          sendRemoteRuntimeRequest(
-            { ...ticket, credential: { ...ticket.credential, deviceToken } },
-            'status.get',
-            undefined,
-            5_000
-          )
-        ).resolves.toMatchObject({ ok: true, result: { pairedDeviceId: offer.deviceId } })
+          recovering.request('pairing.createOffer', { scope }, 5_000)
+        ).resolves.toMatchObject({ ok: false, error: { code: 'forbidden' } })
+        const pending = registry.getDevice(deviceId)
+        expect(pending?.token === code.deviceToken && pending.exchangeToken === deviceToken).toBe(
+          true
+        )
+        expect(pending?.credentialRevision ?? 0).toBe(0)
+
+        await expect(
+          sendRemoteRuntimeRequest(withToken(deviceToken), 'status.get', undefined, 5_000)
+        ).resolves.toMatchObject(status)
+        const promoted = registry.getDevice(deviceId)
+        if (!promoted) {
+          throw new Error('missing promoted fixture row')
+        }
+        const replacement = devicePrincipalOf(promoted)
+        expect(replacement.credentialRevision).toBe(1)
+        expect(replacement.callerFingerprint === principal.callerFingerprint).toBe(true)
+        expect(
+          promoted.token === deviceToken &&
+            promoted.ticket === undefined &&
+            promoted.exchangeToken === undefined
+        ).toBe(true)
+        expect(registry.listDevices().map((row) => row.deviceId)).toEqual([deviceId])
+
+        await expect(recovering.request('status.get', undefined, 5_000)).resolves.toMatchObject({
+          ok: false,
+          error: { code: 'unauthorized' }
+        })
+        expect(recovering.socketGeneration.peek()).toBe(socketGeneration)
+        await expect(
+          sendRemoteRuntimeRequest(ticket, 'status.get', undefined, 5_000)
+        ).rejects.toMatchObject({ code: 'unauthorized' })
       } finally {
+        original?.ws.terminate()
+        recovering?.close()
         await server.stop()
-        rmSync(userDataPath, { recursive: true, force: true })
       }
     }
   )
