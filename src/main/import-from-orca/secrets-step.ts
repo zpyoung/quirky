@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { SecretStore } from '../../shared/secret-store'
+import type { guardedSafeStorage } from '../host/safe-storage-availability'
 import type { ImportError, ImportKeychainItem } from '../../shared/import-from-orca-types'
 import {
   decryptOsCryptValue,
@@ -13,6 +13,11 @@ import { collectSecretCiphertexts, type SecretSlot } from './plan'
 import type { SourceState } from './source-state'
 
 const ENVELOPE_PATTERN = /^([A-Za-z0-9-]+:v1:)encrypted:([A-Za-z0-9+/=]+)$/
+
+export type ImportSecretSealer = Pick<
+  typeof guardedSafeStorage,
+  'isAsyncEncryptionAvailable' | 'encryptStringAsync'
+>
 
 export type SealedCredentialFile = { name: string; content: string }
 
@@ -74,7 +79,7 @@ export async function resolveSecrets(args: {
   quirkyHome: string
   alreadyImportedSlots: ReadonlySet<string>
   readKeychainPassword: KeychainReader
-  safeStorage: Pick<SecretStore, 'isEncryptionAvailable' | 'encryptString'>
+  safeStorage: ImportSecretSealer
 }): Promise<SecretsOutcome> {
   const skipped: string[] = []
   const outcome: SecretsOutcome = {
@@ -100,7 +105,7 @@ export async function resolveSecrets(args: {
   if (sealed.length === 0) {
     return outcome
   }
-  if (!args.safeStorage.isEncryptionAvailable()) {
+  if (!(await canSealImportedSecrets(args.safeStorage))) {
     skipped.push(...sealed.map((candidate) => candidate.label))
     return outcome
   }
@@ -132,9 +137,8 @@ export async function resolveSecrets(args: {
       if (candidate.kind === 'slot') {
         outcome.plaintext.set(candidate.label, plain)
       } else {
-        const content = `${quirkyEnvelopePrefix(candidate.prefix)}encrypted:${args.safeStorage
-          .encryptString(plain)
-          .toString('base64')}`
+        const ciphertext = await args.safeStorage.encryptStringAsync(plain)
+        const content = `${quirkyEnvelopePrefix(candidate.prefix)}encrypted:${ciphertext.toString('base64')}`
         outcome.sealedFiles.push({ name: candidate.label, content })
       }
     } catch {
@@ -142,4 +146,17 @@ export async function resolveSecrets(args: {
     }
   }
   return outcome
+}
+
+async function canSealImportedSecrets(sealer: ImportSecretSealer): Promise<boolean> {
+  if (!(await sealer.isAsyncEncryptionAvailable())) {
+    return false
+  }
+  try {
+    // Electron 45's availability only means initialization finished, even if no key loaded.
+    await sealer.encryptStringAsync('Quirky import keychain check')
+    return true
+  } catch {
+    return false
+  }
 }

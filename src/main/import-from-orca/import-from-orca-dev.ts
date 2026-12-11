@@ -9,7 +9,7 @@ import type {
   ImportFromOrcaMode,
   ImportReport
 } from '../../shared/import-from-orca-types'
-import { getSecretStore, type SecretStore } from '../../shared/secret-store'
+import { guardedSafeStorage } from '../host/safe-storage-availability'
 import { applyImportPlan, type ApplyResult, type ImportStore } from './apply'
 import { SOURCE_DEFAULT_SUBDIR, SOURCE_HOME_DIRNAME } from './constants'
 import { copyAccountDirs, copyKeybindings, removeWritten, writeSealedFile } from './files'
@@ -25,7 +25,7 @@ import {
   type ImportReceipt
 } from './receipt'
 import type { KeychainReader } from './secrets'
-import { resolveSecrets } from './secrets-step'
+import { resolveSecrets, type ImportSecretSealer } from './secrets-step'
 import { readSourceState, sourceDatabaseExists } from './source-state'
 
 /** Everything environment-specific the importer touches, injectable so tests never reach real data. */
@@ -36,7 +36,7 @@ export type ImportFromOrcaDeps = {
   sourceHome: string
   readKeychainPassword: KeychainReader
   /** Quirky's own secret store; sealing of imported secrets happens through it. */
-  safeStorage: Pick<SecretStore, 'isEncryptionAvailable' | 'encryptString'>
+  safeStorage: ImportSecretSealer
   store: ImportStore
   userDataPath: string
   homeDir: string
@@ -54,7 +54,7 @@ export function resolveImportDeps(
     sourceRoot: partial.sourceRoot ?? join(home, ...SOURCE_DEFAULT_SUBDIR),
     sourceHome: partial.sourceHome ?? join(home, SOURCE_HOME_DIRNAME),
     readKeychainPassword: partial.readKeychainPassword ?? readKeychainPasswordWithSecurity,
-    safeStorage: partial.safeStorage ?? getSecretStore(),
+    safeStorage: partial.safeStorage ?? guardedSafeStorage,
     store: partial.store,
     userDataPath: partial.userDataPath ?? environment().getPath('userData'),
     homeDir: home,

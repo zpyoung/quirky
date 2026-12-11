@@ -30,7 +30,7 @@ export type PluginServiceRunnerDeps = {
   service: PluginServiceContribution
   dataDir: string
   resolveLoginShellEnv: () => Promise<NodeJS.ProcessEnv>
-  readSecret: (name: string) => string | null
+  readSecret: (name: string) => Promise<string | null>
   /** Names of every stored secret, so wildcard patterns can match secrets absent from the shell. */
   listSecretNames?: () => string[]
   ledger: PluginServicePidLedger
@@ -164,7 +164,7 @@ export class PluginServiceRunner {
   /** Re-reads the env and command resolution for display without starting anything. */
   async refreshPreview(): Promise<void> {
     const loginEnv = await this.deps.resolveLoginShellEnv()
-    const { entries } = this.resolveEnv(loginEnv)
+    const { entries } = await this.resolveEnv(loginEnv)
     this.envEntries = entries
     this.resolvedCommand = await resolveCommandPath(
       this.deps.service.command,
@@ -208,10 +208,10 @@ export class PluginServiceRunner {
     this.deps.onChange()
   }
 
-  private resolveEnv(loginEnv: NodeJS.ProcessEnv): {
+  private async resolveEnv(loginEnv: NodeJS.ProcessEnv): Promise<{
     secrets: Record<string, string>
     entries: PluginListServiceEntry['env']
-  } {
+  }> {
     const patterns = this.deps.service.env
     const candidates = new Set([
       ...patterns.filter((pattern) => !pattern.endsWith('*')),
@@ -223,7 +223,7 @@ export class PluginServiceRunner {
     ])
     const secrets: Record<string, string> = {}
     for (const name of candidates) {
-      const value = this.deps.readSecret(name)
+      const value = await this.deps.readSecret(name)
       if (value !== null) {
         secrets[name] = value
       }
@@ -315,8 +315,11 @@ export class PluginServiceRunner {
     if (await this.bail(attempt)) {
       return
     }
+    const { secrets, entries } = await this.resolveEnv(loginEnv)
+    if (await this.bail(attempt)) {
+      return
+    }
     const token = randomBytes(32).toString('base64url')
-    const { secrets, entries } = this.resolveEnv(loginEnv)
     this.envEntries = entries
     const env = buildPluginServiceEnv({
       loginShellEnv: loginEnv,

@@ -5,21 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storageMocks = vi.hoisted(() => ({
   available: true,
-  encryptString: vi.fn((value: string) => Buffer.from(`encrypted:${value}`, 'utf8')),
-  decryptString: vi.fn((value: Buffer) => {
+  encryptStringAsync: vi.fn(async (value: string) => Buffer.from(`encrypted:${value}`, 'utf8')),
+  decryptStringAsync: vi.fn(async (value: Buffer) => {
     const text = value.toString('utf8')
     if (!text.startsWith('encrypted:')) {
       throw new Error('wrong key or corrupt ciphertext')
     }
-    return text.slice('encrypted:'.length)
+    return { result: text.slice('encrypted:'.length), shouldReEncrypt: false }
   })
 }))
 
 vi.mock('electron', () => ({
   safeStorage: {
-    isEncryptionAvailable: () => storageMocks.available,
-    encryptString: storageMocks.encryptString,
-    decryptString: storageMocks.decryptString
+    isAsyncEncryptionAvailable: async () => storageMocks.available,
+    encryptStringAsync: storageMocks.encryptStringAsync,
+    decryptStringAsync: storageMocks.decryptStringAsync
   }
 }))
 
@@ -35,19 +35,23 @@ async function tempRoot(): Promise<string> {
 
 beforeEach(() => {
   storageMocks.available = true
-  storageMocks.encryptString.mockImplementation((value) =>
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  storageMocks.encryptStringAsync.mockReset()
+  storageMocks.encryptStringAsync.mockImplementation(async (value) =>
     Buffer.from(`encrypted:${value}`, 'utf8')
   )
-  storageMocks.decryptString.mockImplementation((value) => {
+  storageMocks.decryptStringAsync.mockReset()
+  storageMocks.decryptStringAsync.mockImplementation(async (value) => {
     const text = value.toString('utf8')
     if (!text.startsWith('encrypted:')) {
       throw new Error('wrong key or corrupt ciphertext')
     }
-    return text.slice('encrypted:'.length)
+    return { result: text.slice('encrypted:'.length), shouldReEncrypt: false }
   })
 })
 
 afterEach(async () => {
+  vi.unstubAllGlobals()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -57,17 +61,17 @@ describe('PluginSecretsStore', () => {
     const first = new PluginSecretsStore(root, 'acme.first')
     const second = new PluginSecretsStore(root, 'acme.second')
 
-    expect(first.set('token', 'top-secret')).toEqual({ ok: true, value: true })
-    expect(first.get('token')).toEqual({ ok: true, value: 'top-secret' })
-    expect(second.get('token')).toEqual({ ok: true, value: null })
+    expect(await first.set('token', 'top-secret')).toEqual({ ok: true, value: true })
+    expect(await first.get('token')).toEqual({ ok: true, value: 'top-secret' })
+    expect(await second.get('token')).toEqual({ ok: true, value: null })
     const persisted = await readFile(join(root, 'acme.first', 'secrets.json.enc'), 'utf8')
     expect(persisted).not.toContain('top-secret')
     if (process.platform !== 'win32') {
       expect((await stat(join(root, 'acme.first', 'secrets.json.enc'))).mode & 0o077).toBe(0)
     }
 
-    first.delete('token')
-    expect(first.get('token')).toEqual({ ok: true, value: null })
+    await first.delete('token')
+    expect(await first.get('token')).toEqual({ ok: true, value: null })
   })
 
   it('lists stored secret names without values and fails on an unreadable vault', async () => {
@@ -75,8 +79,8 @@ describe('PluginSecretsStore', () => {
     const store = new PluginSecretsStore(root, 'acme.demo')
     expect(store.keys()).toEqual({ ok: true, value: [] })
 
-    store.set('HUB_TOKEN', 'a')
-    store.set('OTHER', 'b')
+    await store.set('HUB_TOKEN', 'a')
+    await store.set('OTHER', 'b')
     expect(store.keys()).toEqual({ ok: true, value: ['HUB_TOKEN', 'OTHER'] })
   })
 
@@ -85,8 +89,8 @@ describe('PluginSecretsStore', () => {
     storageMocks.available = false
     const store = new PluginSecretsStore(root, 'acme.demo')
 
-    expect(store.set('token', 'plaintext')).toMatchObject({ ok: false })
-    expect(store.get('token')).toMatchObject({ ok: true, value: null })
+    expect(await store.set('token', 'plaintext')).toMatchObject({ ok: false })
+    expect(await store.get('token')).toMatchObject({ ok: true, value: null })
     await expect(readFile(join(root, 'acme.demo', 'secrets.json.enc'))).rejects.toMatchObject({
       code: 'ENOENT'
     })
@@ -106,15 +110,50 @@ describe('PluginSecretsStore', () => {
     )
     const store = new PluginSecretsStore(root, 'acme.demo')
 
-    expect(store.get('token')).toEqual({ ok: false, error: 'failed to decrypt stored secret' })
+    expect(await store.get('token')).toEqual({
+      ok: false,
+      error: 'failed to decrypt stored secret'
+    })
+  })
+
+  it('keeps existing ciphertext when the key provider rejects decryption or encryption', async () => {
+    const root = await tempRoot()
+    const store = new PluginSecretsStore(root, 'acme.demo')
+    const file = join(root, 'acme.demo', 'secrets.json.enc')
+    await store.set('token', 'original')
+    const saved = await readFile(file)
+
+    storageMocks.decryptStringAsync.mockRejectedValueOnce(new Error('key provider unavailable'))
+    expect(await store.get('token')).toMatchObject({ ok: false })
+    storageMocks.encryptStringAsync.mockRejectedValueOnce(new Error('key provider unavailable'))
+    expect(await store.set('token', 'replacement')).toMatchObject({ ok: false })
+
+    expect(await readFile(file)).toEqual(saved)
+    expect(await store.get('token')).toEqual({ ok: true, value: 'original' })
+  })
+
+  it('does not resurrect a deleted secret after an in-flight write from another store instance', async () => {
+    const root = await tempRoot()
+    const writer = new PluginSecretsStore(root, 'acme.demo')
+    const reader = new PluginSecretsStore(root, 'acme.demo')
+    await writer.set('token', 'original')
+    const pending = Promise.withResolvers<Buffer>()
+    storageMocks.encryptStringAsync.mockReturnValueOnce(pending.promise)
+
+    const write = writer.set('token', 'replacement')
+    const remove = reader.delete('token')
+    pending.resolve(Buffer.from('encrypted:replacement', 'utf8'))
+    expect(await write).toEqual({ ok: true, value: true })
+    await remove
+    expect(await reader.get('token')).toEqual({ ok: true, value: null })
   })
 
   it('refuses ciphertext that would exceed the bounded vault', async () => {
     const root = await tempRoot()
-    storageMocks.encryptString.mockReturnValue(Buffer.alloc(6 * 1024 * 1024))
+    storageMocks.encryptStringAsync.mockResolvedValue(Buffer.alloc(6 * 1024 * 1024))
     const store = new PluginSecretsStore(root, 'acme.demo')
 
-    expect(store.set('token', 'small-input')).toMatchObject({ ok: false })
+    expect(await store.set('token', 'small-input')).toMatchObject({ ok: false })
     await expect(readFile(join(root, 'acme.demo', 'secrets.json.enc'))).rejects.toMatchObject({
       code: 'ENOENT'
     })

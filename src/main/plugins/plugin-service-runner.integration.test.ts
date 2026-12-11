@@ -116,7 +116,7 @@ function createRunner(mode: string): {
     service,
     dataDir,
     resolveLoginShellEnv: async () => ({ PATH: '/usr/bin:/bin' }),
-    readSecret: () => null,
+    readSecret: async () => null,
     ledger,
     awaitSweep: async () => undefined,
     log: () => undefined,

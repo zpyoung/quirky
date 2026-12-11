@@ -27,8 +27,8 @@ function createServices(storageSet: PluginHostServices['storage']['set']): Plugi
       keys: vi.fn().mockReturnValue([])
     },
     secrets: {
-      get: vi.fn().mockReturnValue({ ok: true, value: null }),
-      set: vi.fn().mockReturnValue({ ok: true }),
+      get: vi.fn().mockResolvedValue({ ok: true, value: null }),
+      set: vi.fn().mockResolvedValue({ ok: true }),
       delete: vi.fn()
     },
     settings: {

@@ -29,6 +29,33 @@ export const guardedSafeStorage = {
   isEncryptionAvailable(): boolean {
     return withheldReason === null && safeStorage.isEncryptionAvailable()
   },
+  async isAsyncEncryptionAvailable(): Promise<boolean> {
+    if (withheldReason !== null) {
+      return false
+    }
+    // The macOS async provider uses the login Keychain; keep the existing policy on other hosts.
+    return process.platform === 'darwin'
+      ? safeStorage.isAsyncEncryptionAvailable()
+      : safeStorage.isEncryptionAvailable()
+  },
+  async encryptStringAsync(plainText: string): Promise<Buffer> {
+    if (withheldReason !== null) {
+      throw new SafeStorageWithheldError(withheldReason)
+    }
+    return process.platform === 'darwin'
+      ? safeStorage.encryptStringAsync(plainText)
+      : safeStorage.encryptString(plainText)
+  },
+  async decryptStringAsync(cipher: Buffer): Promise<string> {
+    if (withheldReason !== null) {
+      throw new SafeStorageWithheldError(withheldReason)
+    }
+    if (process.platform !== 'darwin') {
+      return safeStorage.decryptString(cipher)
+    }
+    const { result } = await safeStorage.decryptStringAsync(cipher)
+    return result
+  },
   encryptString(plainText: string): Buffer {
     if (withheldReason !== null) {
       throw new SafeStorageWithheldError(withheldReason)

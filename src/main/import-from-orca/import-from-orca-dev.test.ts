@@ -76,6 +76,11 @@ const quirkyStore: SecretStore = {
   describeProtectionGap: () => null
 }
 
+const quirkyImportSealer = {
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (plain: string) => quirkyStore.encryptString(plain)
+}
+
 type Fixture = {
   root: string
   sourceRoot: string
@@ -243,7 +248,7 @@ function runImport(
       homeDir: fixture.homeDir,
       tempDir: fixture.tempDir,
       readKeychainPassword,
-      safeStorage: quirkyStore,
+      safeStorage: quirkyImportSealer,
       store,
       now: () => NOW
     }
@@ -560,7 +565,7 @@ describe('importFromOrcaDev', () => {
         quirkyHome: join(tmpdir(), 'import-from-orca-no-such-quirky'),
         alreadyImportedSlots: new Set(),
         readKeychainPassword: () => password,
-        safeStorage: quirkyStore
+        safeStorage: quirkyImportSealer
       })
 
     const good = await run(PRIMARY_PASSWORD)
@@ -574,6 +579,33 @@ describe('importFromOrcaDev', () => {
     const wrong = await run('some-other-password')
     expect(wrong.plaintext.size).toBe(0)
     expect(wrong.errors.map((error) => error.code)).toEqual(['SECRETS_NOT_DECRYPTED'])
+  })
+
+  it('skips sealed source data when target initialization succeeds without an available key', async () => {
+    const fixture = makeFixture()
+    const file = join(fixture.sourceHome, 'credential.enc')
+    mkdirSync(fixture.sourceHome, { recursive: true })
+    const cipher = osCryptStore(PRIMARY_PASSWORD).encryptString('source-credential')
+    const content = `orca-credential:v1:encrypted:${cipher.toString('base64')}`
+    writeFileSync(file, content)
+    const outcome = await resolveSecrets({
+      source: { settings: { opencodeSessionCookie: cipher.toString('base64') } },
+      sourceHome: fixture.sourceHome,
+      quirkyHome: fixture.quirkyDir,
+      alreadyImportedSlots: new Set(),
+      readKeychainPassword: () => PRIMARY_PASSWORD,
+      safeStorage: {
+        isAsyncEncryptionAvailable: async () => true,
+        encryptStringAsync: async () => {
+          throw new Error('key provider unavailable')
+        }
+      }
+    })
+
+    expect(outcome.skipped).toEqual(['settings.opencodeSessionCookie', 'credential.enc'])
+    expect(outcome.plaintext.size).toBe(0)
+    expect(outcome.sealedFiles).toEqual([])
+    expect(readFileSync(file, 'utf8')).toBe(content)
   })
 
   it('identity maps and the ssh generation counter come across', async () => {

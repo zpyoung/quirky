@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const safeStorageMock = vi.hoisted(() => ({
   isEncryptionAvailable: vi.fn(() => true),
   encryptString: vi.fn((value: string) => Buffer.from(`sealed:${value}`)),
-  decryptString: vi.fn((cipher: Buffer) => cipher.toString().replace('sealed:', ''))
+  decryptString: vi.fn((cipher: Buffer) => cipher.toString().replace('sealed:', '')),
+  isAsyncEncryptionAvailable: vi.fn(async () => true),
+  encryptStringAsync: vi.fn(async (value: string) => Buffer.from(`sealed:${value}`)),
+  decryptStringAsync: vi.fn(async (cipher: Buffer) => ({
+    result: cipher.toString().replace('sealed:', ''),
+    shouldReEncrypt: false
+  }))
 }))
 vi.mock('electron', () => ({ safeStorage: safeStorageMock }))
 
@@ -18,6 +24,7 @@ const { ElectronSecretStore } = await import('./electron-secret-store')
 describe('guardedSafeStorage', () => {
   afterEach(() => {
     resetSafeStorageWithholdForTests()
+    vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
 
@@ -38,6 +45,22 @@ describe('guardedSafeStorage', () => {
     expect(() => guardedSafeStorage.decryptString(Buffer.from('x'))).toThrow('secrets_unavailable')
     expect(safeStorageMock.isEncryptionAvailable).not.toHaveBeenCalled()
     expect(safeStorageMock.encryptString).not.toHaveBeenCalled()
+  })
+
+  it('withholds asynchronous macOS storage without initializing the Keychain provider', async () => {
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+    withholdSafeStorage('no default keychain')
+
+    await expect(guardedSafeStorage.isAsyncEncryptionAvailable()).resolves.toBe(false)
+    await expect(guardedSafeStorage.encryptStringAsync('token')).rejects.toThrow(
+      'secrets_unavailable'
+    )
+    await expect(guardedSafeStorage.decryptStringAsync(Buffer.from('x'))).rejects.toThrow(
+      'secrets_unavailable'
+    )
+    expect(safeStorageMock.isAsyncEncryptionAvailable).not.toHaveBeenCalled()
+    expect(safeStorageMock.encryptStringAsync).not.toHaveBeenCalled()
+    expect(safeStorageMock.decryptStringAsync).not.toHaveBeenCalled()
   })
 
   it('makes the secret store report why secrets are unavailable, without probing', () => {

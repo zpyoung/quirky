@@ -52,9 +52,13 @@ export type PluginHostServices = {
     get(
       pluginId: string,
       key: string
-    ): { ok: true; value: string | null } | { ok: false; error: string }
-    set(pluginId: string, key: string, value: string): { ok: true } | { ok: false; error: string }
-    delete(pluginId: string, key: string): void
+    ): Promise<{ ok: true; value: string | null } | { ok: false; error: string }>
+    set(
+      pluginId: string,
+      key: string,
+      value: string
+    ): Promise<{ ok: true } | { ok: false; error: string }>
+    delete(pluginId: string, key: string): Promise<void>
   }
   settings: {
     getAll(pluginId: string): Record<string, unknown>
@@ -189,7 +193,7 @@ const HANDLERS = new Map<string, BoundPluginHostMethod>([
   }),
   definePluginMethod('secrets.get', async (params, { pluginId, services }) => {
     const { key } = params as { key: string }
-    const result = services.secrets.get(pluginId, key)
+    const result = await services.secrets.get(pluginId, key)
     if (!result.ok) {
       throw new Error(result.error)
     }
@@ -197,7 +201,7 @@ const HANDLERS = new Map<string, BoundPluginHostMethod>([
   }),
   definePluginMethod('secrets.set', async (params, { pluginId, services }) => {
     const { key, value } = params as { key: string; value: string }
-    const result = services.secrets.set(pluginId, key, value)
+    const result = await services.secrets.set(pluginId, key, value)
     if (!result.ok) {
       throw new Error(result.error)
     }
@@ -205,7 +209,7 @@ const HANDLERS = new Map<string, BoundPluginHostMethod>([
   }),
   definePluginMethod('secrets.delete', async (params, { pluginId, services }) => {
     const { key } = params as { key: string }
-    services.secrets.delete(pluginId, key)
+    await services.secrets.delete(pluginId, key)
     return { ok: true }
   }),
   definePluginMethod('settings.get', async (_params, { pluginId, services }) => {

@@ -87,8 +87,8 @@ export class PluginServiceController {
         service,
         dataDir,
         resolveLoginShellEnv: this.options.resolveLoginShellEnv,
-        readSecret: (name) => {
-          const result = secrets.get(name)
+        readSecret: async (name) => {
+          const result = await secrets.get(name)
           return result.ok ? result.value : null
         },
         listSecretNames: () => {
@@ -174,9 +174,15 @@ export class PluginServiceController {
         `${name} is not a declared service env name`
       )
     }
-    const result = new PluginSecretsStore(this.options.pluginsDataDir, pluginKey).set(name, value)
+    const result = await new PluginSecretsStore(this.options.pluginsDataDir, pluginKey).set(
+      name,
+      value
+    )
     if (!result.ok) {
       throw new Error(result.error)
+    }
+    if (this.tracked.get(pluginKey) !== tracked) {
+      return
     }
     await Promise.all(
       [...tracked.runners.values()].map((runner) =>

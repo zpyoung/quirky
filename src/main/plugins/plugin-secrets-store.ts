@@ -7,6 +7,7 @@ import {
   PLUGIN_STORAGE_TOTAL_MAX_BYTES
 } from '../../shared/plugins/plugin-host-api'
 import { pluginDataDir } from './plugin-storage-store'
+import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
 
 /**
  * Per-plugin secret vault, following the repo's safeStorage-backed
@@ -26,6 +27,7 @@ type PersistedSecretsFile = {
 export type PluginSecretsResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const UNREADABLE_VAULT_ERROR = 'secret vault exists but could not be read; refusing to overwrite it'
+const pendingVaultWrites = new Map<string, Promise<void>>()
 
 export class PluginSecretsStore {
   private readonly filePath: string
@@ -71,7 +73,7 @@ export class PluginSecretsStore {
     return empty
   }
 
-  get(key: string): PluginSecretsResult<string | null> {
+  async get(key: string): Promise<PluginSecretsResult<string | null>> {
     const file = this.read()
     if (!file) {
       return { ok: false, error: UNREADABLE_VAULT_ERROR }
@@ -80,11 +82,14 @@ export class PluginSecretsStore {
     if (typeof ciphertext !== 'string') {
       return { ok: true, value: null }
     }
-    if (!safeStorage.isEncryptionAvailable()) {
-      return { ok: false, error: 'OS-backed encryption is unavailable' }
-    }
     try {
-      return { ok: true, value: safeStorage.decryptString(Buffer.from(ciphertext, 'base64')) }
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+        return { ok: false, error: 'OS-backed encryption is unavailable' }
+      }
+      return {
+        ok: true,
+        value: await safeStorage.decryptStringAsync(Buffer.from(ciphertext, 'base64'))
+      }
     } catch {
       return { ok: false, error: 'failed to decrypt stored secret' }
     }
@@ -99,38 +104,58 @@ export class PluginSecretsStore {
     return { ok: true, value: Object.keys(file.ciphertexts) }
   }
 
-  set(key: string, value: string): PluginSecretsResult<true> {
-    if (!safeStorage.isEncryptionAvailable()) {
-      return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }
-    }
-    const file = this.read()
-    if (!file) {
-      return { ok: false, error: UNREADABLE_VAULT_ERROR }
-    }
-    if (
-      !Object.hasOwn(file.ciphertexts, key) &&
-      Object.keys(file.ciphertexts).length >= PLUGIN_STORAGE_KEY_LIMIT
-    ) {
-      return { ok: false, error: `secret vault exceeds the ${PLUGIN_STORAGE_KEY_LIMIT}-key limit` }
-    }
-    file.ciphertexts[key] = safeStorage.encryptString(value).toString('base64')
-    const nextFile = JSON.stringify(file, null, 2)
-    if (Buffer.byteLength(nextFile, 'utf8') > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
-      return { ok: false, error: `secret vault exceeds ${PLUGIN_STORAGE_TOTAL_MAX_BYTES} bytes` }
-    }
-    writeSecureFile(this.filePath, nextFile)
-    return { ok: true, value: true }
+  set(key: string, value: string): Promise<PluginSecretsResult<true>> {
+    return runKeyedSerializedOperation<PluginSecretsResult<true>>(
+      pendingVaultWrites,
+      this.filePath,
+      async () => {
+        if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+          return { ok: false, error: 'OS-backed encryption is unavailable; secret not stored' }
+        }
+        const file = this.read()
+        if (!file) {
+          return { ok: false, error: UNREADABLE_VAULT_ERROR }
+        }
+        if (
+          !Object.hasOwn(file.ciphertexts, key) &&
+          Object.keys(file.ciphertexts).length >= PLUGIN_STORAGE_KEY_LIMIT
+        ) {
+          return {
+            ok: false,
+            error: `secret vault exceeds the ${PLUGIN_STORAGE_KEY_LIMIT}-key limit`
+          }
+        }
+        let sealed: Buffer
+        try {
+          sealed = await safeStorage.encryptStringAsync(value)
+        } catch {
+          return { ok: false, error: 'failed to encrypt secret; secret not stored' }
+        }
+        file.ciphertexts[key] = sealed.toString('base64')
+        const nextFile = JSON.stringify(file, null, 2)
+        if (Buffer.byteLength(nextFile, 'utf8') > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
+          return {
+            ok: false,
+            error: `secret vault exceeds ${PLUGIN_STORAGE_TOTAL_MAX_BYTES} bytes`
+          }
+        }
+        writeSecureFile(this.filePath, nextFile)
+        return { ok: true, value: true }
+      }
+    )
   }
 
-  delete(key: string): void {
-    const file = this.read()
-    if (!file) {
-      // Rewriting what we could not read would drop every other secret in the vault.
-      return
-    }
-    if (Object.hasOwn(file.ciphertexts, key)) {
-      delete file.ciphertexts[key]
-      writeSecureFile(this.filePath, JSON.stringify(file, null, 2))
-    }
+  delete(key: string): Promise<void> {
+    return runKeyedSerializedOperation(pendingVaultWrites, this.filePath, async () => {
+      const file = this.read()
+      if (!file) {
+        // Rewriting what we could not read would drop every other secret in the vault.
+        return
+      }
+      if (Object.hasOwn(file.ciphertexts, key)) {
+        delete file.ciphertexts[key]
+        writeSecureFile(this.filePath, JSON.stringify(file, null, 2))
+      }
+    })
   }
 }
