@@ -45,15 +45,19 @@ export function avatarDayRecapText(recap: AvatarDayRecap): string {
   }
   const counts = recapList.format(parts)
   return recap.since === null
-    ? counts
-    : translate('components.avatar.blocks.day.since', 'Since {{time}}: {{counts}}', {
-        time: new Date(recap.since).toLocaleString([], {
-          weekday: 'short',
-          hour: '2-digit',
-          minute: '2-digit'
-        }),
-        counts
-      })
+    ? translate('components.avatar.blocks.day.summary', 'The log records {{counts}}.', { counts })
+    : translate(
+        'components.avatar.blocks.day.since',
+        'Since {{time}}, the log records {{counts}}.',
+        {
+          time: new Date(recap.since).toLocaleString([], {
+            weekday: 'short',
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          counts
+        }
+      )
 }
 
 /** The first turn of a local day: the date, and a recap counted from the avatar's log. */
