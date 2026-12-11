@@ -171,7 +171,9 @@ function installWorkerNamespaces(
       'detectLanguage',
       'create',
       'duplicate',
-      'remove'
+      'remove',
+      'move',
+      'discard'
     ]) {
       install(tabs, key, method(`tabs.${key}`))
     }

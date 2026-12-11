@@ -35,10 +35,12 @@ export const extensionTabQuery = z.strictObject({
 
 export type ExtensionTab = {
   id: number
+  pageId?: string
+  discarded?: boolean
   windowId: number
   index: number
   active: boolean
-  status: 'loading' | 'complete'
+  status: 'unloaded' | 'loading' | 'complete'
   audible: boolean
   muted: boolean
   // Read only after the caller passes non-sensitive filters.
@@ -53,7 +55,7 @@ type Query = z.infer<typeof extensionTabQuery>
 export type ExtensionCaller = { id: string; grant: WorkerGrant }
 
 type VisibleFields = { url: string; title: string }
-type ChromeTab = Omit<ExtensionTab, 'contents' | 'guest' | 'muted'> &
+type ChromeTab = Omit<ExtensionTab, 'contents' | 'guest' | 'muted' | 'pageId'> &
   Partial<VisibleFields> & {
     highlighted: boolean
     selected: boolean
@@ -100,9 +102,9 @@ function describeTab(tab: ExtensionTab, visible: VisibleFields | undefined): Chr
     status: tab.status,
     audible: tab.audible,
     mutedInfo: { muted: tab.muted },
-    // Only registered, live Quirky webviews are tabs in this adapter.
+    // App-internal and private profiles are not tabs in this adapter.
     incognito: false,
-    discarded: false,
+    discarded: tab.discarded === true,
     autoDiscardable: true,
     frozen: false,
     pinned: false,
@@ -135,7 +137,6 @@ export function queryExtensionTabs(
     patterns.push(pattern)
   }
   if (
-    query.discarded === true ||
     query.frozen === true ||
     query.pinned === true ||
     query.autoDiscardable === false ||
@@ -156,6 +157,7 @@ export function queryExtensionTabs(
       (query.highlighted !== undefined && query.highlighted !== tab.active) ||
       (query.audible !== undefined && query.audible !== tab.audible) ||
       (query.muted !== undefined && query.muted !== tab.muted) ||
+      (query.discarded !== undefined && query.discarded !== (tab.discarded === true)) ||
       (query.index !== undefined && query.index !== tab.index) ||
       (query.status !== undefined && query.status !== tab.status)
     ) {

@@ -2,6 +2,12 @@ import { BrowserWindow, webContents, type Session, type WebContents } from 'elec
 import { browserManager } from '../../browser-manager'
 import { forgetExtensionTabActions } from './action-api'
 import type { ExtensionTab, ExtensionTabSnapshot } from './tabs-api'
+import { extensionPageIdForTabId, extensionTabIdForPage } from './extension-tab-identities'
+import {
+  discardedExtensionTabs,
+  extensionTabLayoutRow,
+  recordLiveExtensionTabLayout
+} from './browser-extension-tab-layout'
 
 let activation = 0
 const activePages = new WeakMap<
@@ -30,12 +36,30 @@ export function getExtensionPageSelection(host: WebContents): number | undefined
   return activePages.get(host)?.selection
 }
 
+export function extensionTabIdForGuest(session: Session, guestId: number): number {
+  const pageId = browserManager.getTabIdForWebContentsId(guestId)
+  if (!pageId || browserManager.getGuestWebContentsId(pageId) !== guestId) {
+    return -1
+  }
+  const guest = webContents.fromId(guestId)
+  return guest && !guest.isDestroyed() && guest.session === session && guest.getType() === 'webview'
+    ? extensionTabIdForPage(session, pageId, guestId)
+    : -1
+}
+
+export function isExtensionTabLive(session: Session, tabId: number): boolean {
+  const pageId = extensionPageIdForTabId(session, tabId)
+  const guestId = pageId ? browserManager.getGuestWebContentsId(pageId) : null
+  return guestId !== null && extensionTabIdForGuest(session, guestId) === tabId
+}
+
 export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
   const tabs: ExtensionTab[] = []
   const windows = new Map<number, number>()
   const focused = BrowserWindow.getFocusedWindow()?.id
   let currentWindowId: number | null = null
   let lastActivation = -1
+  let hasTrustedOrder = false
   for (const [pageId, id] of browserManager.getWebContentsIdByTabId()) {
     const guest = webContents.fromId(id)
     if (
@@ -59,8 +83,13 @@ export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
       guest.on('did-navigate', () => forgetExtensionTabActions(guest))
     }
     const windowId = window.id
-    const index = windows.get(windowId) ?? 0
-    windows.set(windowId, index + 1)
+    const fallbackIndex = windows.get(windowId) ?? 0
+    windows.set(windowId, fallbackIndex + 1)
+    const layout = extensionTabLayoutRow(host, pageId)
+    if (layout) {
+      hasTrustedOrder = true
+      recordLiveExtensionTabLayout(host, pageId, session)
+    }
     const selected = activePages.get(host)
     const active = selected?.pageId === pageId
     // Never fall back to an active tab or a window that has only another profile's tabs.
@@ -76,9 +105,10 @@ export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
       }
     }
     tabs.push({
-      id,
+      id: extensionTabIdForPage(session, pageId, id),
+      pageId,
       windowId,
-      index,
+      index: layout?.index ?? fallbackIndex,
       active,
       status: guest.isLoadingMainFrame() ? 'loading' : 'complete',
       audible: guest.isCurrentlyAudible(),
@@ -86,6 +116,16 @@ export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
       contents: guest,
       guest
     })
+  }
+  for (const tab of discardedExtensionTabs(session)) {
+    hasTrustedOrder = true
+    tabs.push(tab)
+    if (tab.windowId === focused || currentWindowId === null) {
+      currentWindowId = tab.windowId
+    }
+  }
+  if (hasTrustedOrder) {
+    tabs.sort((left, right) => left.windowId - right.windowId || left.index - right.index)
   }
   return { tabs, currentWindowId }
 }

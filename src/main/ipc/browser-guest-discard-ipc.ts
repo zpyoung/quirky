@@ -55,6 +55,7 @@ export function getBrowserPageIdleDiscard(): ReturnType<typeof createBrowserPage
       return (
         browserManager.getGuestWebContentsId(browserPageId) === guestId &&
         guest !== undefined &&
+        !browserManager.isAgentLedGuest(guestId) &&
         readBrowserGuestDiscardBlock(guest, {
           devToolsActive: browserManager.isGuestDevToolsActive(guest)
         }) === null
@@ -97,7 +98,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
   ipcMain.removeAllListeners('browser:reportGuestVisibility')
   ipcMain.on('browser:reportGuestVisibility', (event, report: BrowserGuestVisibilityReport) => {
     if (
-      !isTrustedBrowserRenderer(event.sender) ||
+      !isTrustedBrowserMainFrame(event) ||
       typeof report?.browserPageId !== 'string' ||
       isWorkspaceDocPageId(report.browserPageId) ||
       typeof report.webContentsId !== 'number' ||
@@ -114,17 +115,19 @@ export function registerBrowserGuestDiscardHandlers(): void {
     if (!guest) {
       return
     }
-    setBrowserGuestSemanticVisibility(guest, report.visible)
     if (!observedGuests.has(guest)) {
       observedGuests.add(guest)
       const { browserPageId, webContentsId } = report
       guest.once('destroyed', () => idleDiscard.close(browserPageId, webContentsId))
     }
-    idleDiscard.report(report, event.sender.id, (request) => {
+    const changed = idleDiscard.report(report, event.sender.id, (request) => {
       if (!event.sender.isDestroyed()) {
         event.sender.send('browser:guestIdleDiscardDue', request)
       }
     })
+    if (changed) {
+      setBrowserGuestSemanticVisibility(guest, report.visible)
+    }
   })
   ipcMain.removeAllListeners('browser:refuseGuestIdleDiscard')
   ipcMain.on('browser:refuseGuestIdleDiscard', (event, request: BrowserGuestIdleDiscardRequest) => {

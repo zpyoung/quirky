@@ -6,6 +6,7 @@ const focus = vi.hoisted(() => ({ id: 4 }))
 vi.mock('electron', () => ({
   BrowserWindow: {
     getFocusedWindow: () => focus,
+    getAllWindows: () => [],
     fromWebContents: (owner: { id: number }) => ({ id: owner.id, isDestroyed: () => false })
   },
   webContents: { fromId: (id: number) => contents.get(id) }
@@ -66,4 +67,11 @@ it('only measures registered visible tab surfaces in the exact Session, using pe
   focus.id = 99
   expect(snapshotExtensionTabs(primary).currentWindowId).toBe(7)
   expect(snapshotExtensionTabs(other).currentWindowId).toBe(4)
+
+  const replacement = guest(primary, host)
+  contents.set(17, replacement)
+  registration.set('one', 17)
+  const remounted = snapshotExtensionTabs(primary).tabs.find((tab) => tab.id === 11)
+  expect(remounted?.guest).toBe(replacement)
+  expect(snapshotExtensionTabs(primary).tabs.some((tab) => tab.id === 17)).toBe(false)
 })

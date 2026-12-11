@@ -6,6 +6,8 @@ import { createBrowserTabInRenderer } from '../../../runtime/browser/browser-tab
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/browser-tab-renderer-close'
 import { browserManager } from '../../browser-manager'
 import { TabOperationError, type BrowserTabLifecycle } from './tab-operations'
+import { extensionTabIdForPage, forgetExtensionTabPage } from './extension-tab-identities'
+import { browserTabLayoutActions } from './browser-tab-layout-actions'
 
 export function registeredExtensionPage(guest: WebContents, session: Session): string | null {
   if (guest.isDestroyed() || guest.session !== session || guest.getType() !== 'webview') {
@@ -26,6 +28,7 @@ export function browserTabLifecycle(
   partition: string
 ): BrowserTabLifecycle {
   return {
+    ...browserTabLayoutActions(session, registeredExtensionPage),
     async create(source, url, authorized) {
       const pageId = registeredExtensionPage(source, session)
       const host = pageId && source.hostWebContents
@@ -70,7 +73,7 @@ export function browserTabLifecycle(
       if (url !== QUIRKY_BROWSER_BLANK_URL) {
         void guest.loadURL(url).catch(() => {})
       }
-      return guest.id
+      return extensionTabIdForPage(session, createdId, guest.id)
     },
     async remove(guest, authorized) {
       const pageId = registeredExtensionPage(guest, session)
@@ -83,6 +86,7 @@ export function browserTabLifecycle(
         worktreeId: browserManager.getWorktreeIdForTab(pageId),
         expectedGuestId: guest.id
       })
+      forgetExtensionTabPage(session, pageId)
     }
   }
 }

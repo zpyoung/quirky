@@ -1,6 +1,7 @@
 import { webFrameMain, type Session, type WebContents } from 'electron'
 import { setBrowserExtensionHeaderDemand } from '../../browser-session-ua-demand'
 import type { ExtensionNetworkSession } from './network-session'
+import { extensionTabIdForGuest, isExtensionTabLive } from '../api-runtime/browser-tabs'
 
 export const extensionNetworkSessions = new WeakMap<Session, ExtensionNetworkSession>()
 const guestSessions = new WeakMap<Session, Set<number>>()
@@ -23,7 +24,11 @@ export async function openExtensionNetworkSession(
         setBrowserExtensionHeaderDemand(session, 'rules', false)
       }
     },
-    session.getStoragePath()
+    session.getStoragePath(),
+    {
+      resolve: (id) => extensionTabIdForGuest(session, id),
+      isLive: (id) => isExtensionTabLive(session, id)
+    }
   )
   extensionNetworkSessions.set(session, instance)
   setBrowserExtensionHeaderDemand(session, 'rules', true)

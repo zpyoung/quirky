@@ -103,7 +103,7 @@ export class ExtensionWorkerApiHost {
     let tab: ExtensionTabSnapshot['tabs'][number] | undefined
     for (const worker of this.events.values()) {
       if (worker.observes(event)) {
-        tab ??= this.tabs().tabs.find((entry) => entry.id === details.webContentsId)
+        tab ??= this.tabs().tabs.find((entry) => entry.guest?.id === details.webContentsId)
         if (!tab) {
           return
         }
@@ -134,12 +134,8 @@ export class ExtensionWorkerApiHost {
       return false
     }
     const snapshot = this.tabs()
-    const target = snapshot.tabs.find(({ id }) => id === gesture.id)
-    if (
-      !target?.active ||
-      target.contents !== gesture.contents ||
-      target.windowId !== gesture.windowId
-    ) {
+    const target = snapshot.tabs.find(({ contents }) => contents === gesture.contents)
+    if (!target?.active || target.windowId !== gesture.windowId) {
       return false
     }
     const { enabled, popup } = readExtensionAction(this.session, extension, target.contents)
@@ -152,7 +148,7 @@ export class ExtensionWorkerApiHost {
           'action.onClicked',
           [tab],
           grant.sidePanel || (grant.permissions.has('activeTab') && gesture.captureCurrent)
-            ? gesture
+            ? { ...gesture, id: target.id }
             : undefined
         )
     )
@@ -336,13 +332,17 @@ export class ExtensionWorkerApiHost {
     if (guest.isDestroyed() || guest.session !== this.session) {
       return
     }
+    const tab = this.tabs().tabs.find((candidate) => candidate.guest === guest)
+    if (!tab) {
+      return
+    }
     const name = `webNavigation.${event.name}` as const
     for (const [id, events] of this.events) {
       const grant = this.grants.get(id)
       if (!grant?.permissions.has('webNavigation') || !this.isLoaded(id, grant)) {
         continue
       }
-      const details = event.detailsFor(id)
+      const details = event.detailsFor(id, tab.id)
       if (details) {
         events.emit(name, [details])
       }

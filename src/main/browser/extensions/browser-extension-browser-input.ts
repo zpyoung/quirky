@@ -15,7 +15,7 @@ import {
 } from '../../../shared/keybindings'
 import { isTrustedBrowserRenderer } from '../../ipc/browser-renderer-trust'
 import { isAgentInjectingInput } from '../agent-input-injection'
-import { getActiveExtensionPageId } from './api-runtime/browser-tabs'
+import { extensionTabIdForGuest, getActiveExtensionPageId } from './api-runtime/browser-tabs'
 import { readContextMenuTarget } from './api-runtime/context-menus'
 import { browserExtensionOwnerForSession } from './browser-extension-sessions'
 import { grantBrowserExtensionSurface } from './browser-extension-surface-admission'
@@ -80,7 +80,11 @@ export function buildExtensionGuestMenu(
   if (!target) {
     return undefined
   }
-  const groups = api.contextMenus(guest.id, target)
+  const tabId = extensionTabIdForGuest(guest.session, guest.id)
+  if (tabId === -1) {
+    return undefined
+  }
+  const groups = api.contextMenus(tabId, target)
   if (!groups.length) {
     return undefined
   }
@@ -119,6 +123,7 @@ export function buildExtensionGuestMenu(
       !guest.isDestroyed() &&
       !frame.detached &&
       frame.url === frameUrl &&
+      extensionTabIdForGuest(guest.session, guest.id) === tabId &&
       guest.getURL() === pageUrl
   })
   return { id, rows }
@@ -173,7 +178,11 @@ export function routeExtensionGuestShortcut(
   ) {
     return false
   }
-  const result = api.command(guest.id, input)
+  const tabId = extensionTabIdForGuest(guest.session, guest.id)
+  if (tabId === -1) {
+    return false
+  }
+  const result = api.command(tabId, input)
   if (result?.kind === 'popup') {
     const window = BrowserWindow.fromWebContents(host)
     const isTargetCurrent = () =>

@@ -164,7 +164,7 @@ export function getExtensionFrame(
 
 export type NavigationEvent = {
   name: NavigationEventName
-  detailsFor: (extensionId: string) => object | null
+  detailsFor: (extensionId: string, tabId: number) => object | null
 }
 
 export function observeExtensionNavigation(
@@ -187,12 +187,12 @@ export function observeExtensionNavigation(
     const timeStamp = Date.now()
     emit({
       name,
-      detailsFor: (id) => {
+      detailsFor: (id, tabId) => {
         const details = projectFrame(frame, id, raw)
         return (
           details && {
             ...details,
-            tabId: guest.id,
+            tabId,
             timeStamp,
             ...(name === 'onBeforeNavigate' || name === 'onErrorOccurred'
               ? {}

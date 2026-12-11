@@ -25,6 +25,15 @@ import {
   type BrowserGuestIdleDiscardRequest,
   type BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
+import {
+  BROWSER_EXTENSION_TAB_LAYOUT_CHANNEL,
+  BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL,
+  BROWSER_EXTENSION_TAB_MUTATION_CHANNEL,
+  BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL,
+  type BrowserExtensionTabLayout,
+  type BrowserExtensionTabMutation,
+  type BrowserExtensionTabMutationReply
+} from '../../shared/browser-extension-tab-layout'
 import { readBrowserClientHostIdArgument } from '../../shared/browser-client-host-id-argument'
 import { browserClientPageRendererRequests } from '../preload-runtime-support'
 import type { PreloadApi } from '../api-types'
@@ -76,6 +85,22 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ipcRenderer.on(BROWSER_CLIENT_GUEST_READY_CHANNEL, listener)
     return () => ipcRenderer.removeListener(BROWSER_CLIENT_GUEST_READY_CHANNEL, listener)
   },
+  reportExtensionTabLayout: (layout: BrowserExtensionTabLayout): void =>
+    ipcRenderer.send(BROWSER_EXTENSION_TAB_LAYOUT_CHANNEL, layout),
+  onExtensionTabMutation: (
+    callback: (request: BrowserExtensionTabMutation) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      request: BrowserExtensionTabMutation
+    ): void => callback(request)
+    ipcRenderer.on(BROWSER_EXTENSION_TAB_MUTATION_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_EXTENSION_TAB_MUTATION_CHANNEL, listener)
+  },
+  admitExtensionTabMutation: (requestId: string): Promise<boolean> =>
+    ipcRenderer.invoke(BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL, requestId),
+  replyExtensionTabMutation: (reply: BrowserExtensionTabMutationReply): void =>
+    ipcRenderer.send(BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL, reply),
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ): (() => void) => {

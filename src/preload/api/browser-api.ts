@@ -8,6 +8,11 @@ import type {
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
+import type {
+  BrowserExtensionTabLayout,
+  BrowserExtensionTabMutation,
+  BrowserExtensionTabMutationReply
+} from '../../shared/browser-extension-tab-layout'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type {
   BrowserDataImportBrowser,
@@ -150,6 +155,10 @@ export type BrowserApi = {
   ) => Promise<boolean>
   wakeClientGuest?: (request: BrowserClientGuestWakeRequest) => Promise<boolean>
   onClientGuestReady?: (callback: (browserPageId: string) => void) => () => void
+  reportExtensionTabLayout?: (layout: BrowserExtensionTabLayout) => void
+  onExtensionTabMutation?: (callback: (request: BrowserExtensionTabMutation) => void) => () => void
+  admitExtensionTabMutation?: (requestId: string) => Promise<boolean>
+  replyExtensionTabMutation?: (reply: BrowserExtensionTabMutationReply) => void
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ) => () => void

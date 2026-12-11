@@ -17,6 +17,7 @@ import {
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
 import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
 import { recordExtensionTabActivation } from '../browser/extensions/api-runtime/browser-tabs'
+import { registerExtensionTabLayoutHandlers } from '../browser/extensions/api-runtime/browser-extension-tab-layout'
 import { registerBrowserExtensionSurfaceHandlers } from './browser-extension-surface-ipc'
 import { registerBrowserExtensionContextMenuHandler } from './browser-extension-context-menu-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
@@ -268,6 +269,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
 
   registerBrowserGuestViewHandlers()
   registerBrowserGuestDiscardHandlers()
+  registerExtensionTabLayoutHandlers()
   if (store) {
     syncBrowserMemorySaverPolicy(store)
   }

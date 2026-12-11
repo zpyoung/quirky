@@ -88,9 +88,10 @@ export class ExtensionNetworkSession {
     private readonly admitted: () => boolean,
     private readonly isGuest: (id: number) => boolean,
     private readonly onClose?: () => void,
-    private readonly storagePath: string | null = null
+    private readonly storagePath: string | null = null,
+    private readonly tabs?: { resolve: (id: number) => number; isLive: (tabId: number) => boolean }
   ) {
-    this.frames = new DnrFrameTracker((id) => (isGuest(id) ? id : -1))
+    this.frames = new DnrFrameTracker(tabs?.resolve ?? ((id) => (isGuest(id) ? id : -1)))
   }
 
   async load(
@@ -142,7 +143,7 @@ export class ExtensionNetworkSession {
           ephemeral.delete(extension.id)
         }
       },
-      feedback ? (filter) => feedback.read(filter, this.isGuest) : undefined
+      feedback ? (filter) => feedback.read(filter, this.tabs?.isLive ?? this.isGuest) : undefined
     )
     this.registeredRules.set(extension.id, rules)
     await rules.load(entry?.version === extension.version ? entry.rules : [])
@@ -200,7 +201,7 @@ export class ExtensionNetworkSession {
       method: details.method,
       type,
       initiator: details.initiatorOrigin ?? null,
-      tabId: id,
+      tabId: this.frames.tabIdFor(id),
       topFrameOrigin: type === 'main_frame' ? null : this.frames.topOrigin(id)
     }
   }
