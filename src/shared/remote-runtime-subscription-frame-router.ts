@@ -3,7 +3,10 @@ import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
 import type { RemoteRuntimeHandshakeState } from './remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
 import { RuntimeRpcEnvelopeSchema, type RuntimeRpcResponse } from './runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+import {
+  parseRemoteRuntimeJsonText,
+  remoteRuntimeRejectedAuthError
+} from './remote-runtime-request-frames'
 import {
   openSealedFrame,
   readSealedFrame,
@@ -105,11 +108,7 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       return
     }
     if (authenticated.kind !== 'authenticated') {
-      const code =
-        authenticated.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
-      this.options.fail(
-        new RemoteRuntimeClientError(code, 'Remote Quirky runtime rejected the pairing token.')
-      )
+      this.options.fail(remoteRuntimeRejectedAuthError(authenticated))
       return
     }
     this.state = 'ready'

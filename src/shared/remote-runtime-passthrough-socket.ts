@@ -6,6 +6,7 @@ import {
   sendRemoteRuntimeTokenAuth
 } from './remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
+import { remoteRuntimeRejectedAuthError } from './remote-runtime-request-frames'
 import { openRemoteRuntimeWebSocket } from './remote-runtime-request-websocket'
 import { closeRemoteRuntimeSocket } from './remote-runtime-socket-close'
 import {
@@ -189,11 +190,10 @@ function openPassthroughOnce(
       const authenticated = handshake.classifyAuthReply(plaintext)
       if (authenticated.kind !== 'authenticated') {
         end(
-          authenticated.kind === 'rejected' && authenticated.errorCode === 'unauthorized'
-            ? new RemoteRuntimeClientError(
-                'unauthorized',
-                'Remote Quirky runtime rejected the pairing token.'
-              )
+          authenticated.kind === 'rejected' &&
+            (authenticated.errorCode === 'unauthorized' ||
+              authenticated.errorCode === 'e2ee_v2_required')
+            ? remoteRuntimeRejectedAuthError(authenticated)
             : protocolError('Remote Quirky runtime returned an invalid E2EE auth frame.')
         )
         return

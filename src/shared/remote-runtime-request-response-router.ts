@@ -6,7 +6,10 @@ import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcResponse
 } from './runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+import {
+  parseRemoteRuntimeJsonText,
+  remoteRuntimeRejectedAuthError
+} from './remote-runtime-request-frames'
 import {
   acceptSealedReady,
   openSealedText,
@@ -118,11 +121,10 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       return
     }
     if (authenticated.kind !== 'authenticated') {
-      const code =
-        authenticated.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
       this.options.finishError(
-        new RemoteRuntimeClientError(code, 'Remote Quirky runtime rejected the pairing token.', {
-          pairingStage: code === 'unauthorized' ? 'access-grant' : 'host-identity'
+        remoteRuntimeRejectedAuthError(authenticated, {
+          pairingStage:
+            authenticated.errorCode === 'unauthorized' ? 'access-grant' : 'host-identity'
         })
       )
       return

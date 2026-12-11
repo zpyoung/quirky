@@ -420,10 +420,58 @@ describe('remote runtime client E2EE framing', () => {
     await vi.waitFor(() => expect(errors).toHaveLength(1))
     subscription?.close()
 
+    expect(errors[0]).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      message: expect.stringContaining('requires E2EE v2')
+    })
     expect(host.authFramings).toEqual([])
     expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
     await expect(ping(host)).resolves.toBe('pong')
     expect(host.authFramings).toEqual(['v2'])
+  })
+
+  it('tells a pooled request that a v2 device must use v2, then reaches the host over v2', async () => {
+    const host = await startHost('current-v2-device')
+    const refused = new RemoteRuntimeRequestConnection(host.connection)
+    try {
+      await expect(refused.request('status.ping', undefined, 5_000)).rejects.toMatchObject({
+        code: 'remote_runtime_unavailable',
+        message: expect.stringContaining('requires E2EE v2')
+      })
+    } finally {
+      refused.close()
+    }
+    expect(host.requests).toEqual([])
+    expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
+
+    const retried = new RemoteRuntimeRequestConnection(host.connection)
+    try {
+      await expect(retried.request('status.ping', undefined, 5_000)).resolves.toMatchObject({
+        ok: true,
+        result: 'pong'
+      })
+    } finally {
+      retried.close()
+    }
+    expect(host.requests).toEqual(['status.ping over v2'])
+  })
+
+  it('tells a passthrough socket that a v2 device must use v2 and sends no request', async () => {
+    const host = await startHost('current-v2-device')
+
+    await expect(
+      openRemoteRuntimePassthroughSocket(
+        host.connection,
+        [],
+        { onText: () => {}, onBinary: () => {}, onClose: () => {} },
+        { timeoutMs: 5_000 }
+      )
+    ).rejects.toMatchObject({
+      code: 'remote_runtime_unavailable',
+      message: expect.stringContaining('requires E2EE v2')
+    })
+    expect(host.requests).toEqual([])
+    expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
   })
 
   it('opens a first subscription to a v2-only host without a preliminary status dial', async () => {

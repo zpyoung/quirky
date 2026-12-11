@@ -4,6 +4,7 @@ import {
   parseRemoteRuntimeRpcFrame,
   remoteRuntimeAuthReplyError,
   remoteRuntimeReadyError,
+  REMOTE_RUNTIME_E2EE_V2_REQUIRED_MESSAGE,
   REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS
 } from './remote-runtime-request-frames'
 
@@ -17,6 +18,20 @@ describe('remote runtime JSON frame admission', () => {
       remoteRuntimeAuthReplyError(handshake.classifyAuthReply('{"type":"e2ee_authenticated"}'))
     ).toBeNull()
     expect(parseRemoteRuntimeRpcFrame('{"_keepalive":true}')).toEqual({ type: 'keepalive' })
+  })
+
+  it('reports a sealed v2 requirement as transient, not as a revoked or invalid token', () => {
+    const error = remoteRuntimeAuthReplyError({
+      kind: 'rejected',
+      type: 'e2ee_error',
+      errorCode: 'e2ee_v2_required'
+    })
+
+    expect(error).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      message: REMOTE_RUNTIME_E2EE_V2_REQUIRED_MESSAGE
+    })
+    expect(error?.pairingStage).toBeUndefined()
   })
 
   it('rejects excessive nesting before JSON.parse', () => {

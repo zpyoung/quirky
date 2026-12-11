@@ -208,6 +208,14 @@ const REQUEST_TRANSPORT_ERRORS: TransportErrorPair[] = [
     remoteRuntimeAuthReplyError({ kind: 'rejected', type: null, errorCode: 'unauthorized' })
   ),
   producedPair(
+    'remoteRuntimeAuthReplyError (sealed v2 requirement)',
+    remoteRuntimeAuthReplyError({
+      kind: 'rejected',
+      type: 'e2ee_error',
+      errorCode: 'e2ee_v2_required'
+    })
+  ),
+  producedPair(
     'remoteRuntimeAuthReplyError (unrecognized auth frame)',
     remoteRuntimeAuthReplyError({ kind: 'rejected', type: 'e2ee_other', errorCode: null })
   ),

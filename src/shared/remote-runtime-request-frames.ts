@@ -3,7 +3,10 @@ import {
   type RuntimeRpcResponse,
   isKeepaliveFrame
 } from './runtime-rpc-envelope'
-import { RemoteRuntimeClientError } from './remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  type RemoteRuntimePairingStage
+} from './remote-runtime-client-error'
 import { assertJsonTextStructureWithinLimits } from './json-text-structure-limit'
 import type { PairedE2EEAuthReply, PairedE2EEReadyVerdict } from './paired-e2ee-client-handshake'
 
@@ -52,6 +55,32 @@ export function remoteRuntimeReadyError(
   )
 }
 
+export const REMOTE_RUNTIME_E2EE_V2_REQUIRED_MESSAGE =
+  'Remote Quirky runtime requires E2EE v2 for this device and refused this connection before running anything. Quirky will use E2EE v2 for the next connection to this host.'
+
+export type RemoteRuntimeRejectedAuthReply = Extract<PairedE2EEAuthReply, { kind: 'rejected' }>
+
+/**
+ * A host's sealed refusal of the pairing token. A sealed `e2ee_v2_required` is the host's own
+ * statement that this device already spoke v2 with it, not a revoked token: it is transient (the
+ * handshake latches the host, so the next dial uses v2) and must not start re-pairing.
+ */
+export function remoteRuntimeRejectedAuthError(
+  reply: RemoteRuntimeRejectedAuthReply,
+  details?: { pairingStage?: RemoteRuntimePairingStage }
+): RemoteRuntimeClientError {
+  if (reply.errorCode === 'e2ee_v2_required') {
+    return new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      REMOTE_RUNTIME_E2EE_V2_REQUIRED_MESSAGE
+    )
+  }
+  const code = reply.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response'
+  return new RemoteRuntimeClientError(code, 'Remote Quirky runtime rejected the pairing token.', {
+    pairingStage: details?.pairingStage
+  })
+}
+
 export function remoteRuntimeAuthReplyError(
   reply: PairedE2EEAuthReply
 ): RemoteRuntimeClientError | null {
@@ -63,10 +92,7 @@ export function remoteRuntimeAuthReplyError(
       'Remote Quirky runtime returned an invalid E2EE auth frame.'
     )
   }
-  return new RemoteRuntimeClientError(
-    reply.errorCode === 'unauthorized' ? 'unauthorized' : 'invalid_runtime_response',
-    'Remote Quirky runtime rejected the pairing token.'
-  )
+  return remoteRuntimeRejectedAuthError(reply)
 }
 
 export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRuntimeFrame {
