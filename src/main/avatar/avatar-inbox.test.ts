@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import {
   AVATAR_INBOX_CAPABILITY,
+  AVATAR_INBOX_LIAISON_RULES_CAPABILITY,
   AVATAR_INBOX_TRACKED_WORK_CAPABILITY
 } from '../../shared/avatar/avatar-capability'
 import {
@@ -126,22 +127,31 @@ function remoteItem(
 }
 
 /** A paired host that advertises the inbox; tests push its subscription events by hand. */
-function fakeRemoteHost(tracksWork = false) {
+function fakeRemoteHost(tracksWork = false, liaisonRules = false) {
   const subscriptions: {
     params: unknown
     callbacks: FleetEnvironmentSubscriptionCallbacks
     closed: boolean
   }[] = []
   const presence: unknown[] = []
+  const rulesAnswers: unknown[] = []
+  let oldSchema = false
+  const invalid = {
+    id: 'r',
+    ok: false,
+    error: { code: 'invalid_argument', message: 'Unknown field' }
+  } as const
   const ok = (result: unknown): RuntimeRpcResponse<unknown> => ({
     id: 'r',
     ok: true,
     result,
     _meta: { runtimeId: 'remote' }
   })
-  const capabilities = tracksWork
-    ? [AVATAR_INBOX_CAPABILITY, AVATAR_INBOX_TRACKED_WORK_CAPABILITY]
-    : [AVATAR_INBOX_CAPABILITY]
+  const capabilities = [
+    AVATAR_INBOX_CAPABILITY,
+    ...(tracksWork ? [AVATAR_INBOX_TRACKED_WORK_CAPABILITY] : []),
+    ...(liaisonRules ? [AVATAR_INBOX_LIAISON_RULES_CAPABILITY] : [])
+  ]
   const environments: FleetEnvironmentTransport = {
     list: () => [{ id: REMOTE_ENV, pairingRevision: 1 }],
     availability: () => 'available',
@@ -150,6 +160,17 @@ function fakeRemoteHost(tracksWork = false) {
     read: async (_identity, method, params) => {
       if (method === 'avatarInbox.presence') {
         presence.push(params)
+        if (oldSchema && typeof params === 'object' && params !== null && 'trackedWork' in params) {
+          return invalid
+        }
+      }
+      if (method === 'workstream.get') {
+        return ok({
+          workstream: { id: 'ws_owner', archivedAt: null, settings: { liaisonEnabled: true } }
+        })
+      }
+      if (method === 'avatarInbox.answerLiaisonRules') {
+        rulesAnswers.push(params)
       }
       return ok({ held: 0 })
     },
@@ -159,6 +180,9 @@ function fakeRemoteHost(tracksWork = false) {
     subscribe: async (_identity, _method, params, callbacks) => {
       const subscription = { params, callbacks, closed: false }
       subscriptions.push(subscription)
+      if (oldSchema && typeof params === 'object' && params !== null && 'liaisonRules' in params) {
+        callbacks.onResponse(invalid)
+      }
       return {
         requestId: `sub-${subscriptions.length}`,
         close: () => {
@@ -172,6 +196,10 @@ function fakeRemoteHost(tracksWork = false) {
     environments,
     subscriptions,
     presence,
+    rulesAnswers,
+    useOldSchema(): void {
+      oldSchema = true
+    },
     emit(event: unknown) {
       subscriptions.at(-1)!.callbacks.onResponse(ok(event))
     }
@@ -182,7 +210,7 @@ function fakeRemoteHost(tracksWork = false) {
  * The avatar host as startup wires it: a running avatar, this host's hold with a live lease, one
  * mirrored paired host, the inbox between them, and the pass.
  */
-async function avatarHost(tracksWork = false) {
+async function avatarHost(tracksWork = false, liaisonRules = false) {
   const rig = await running()
   const inboxTimers = timers()
   const remoteTimers = timers()
@@ -221,10 +249,11 @@ async function avatarHost(tracksWork = false) {
   })
   hold.setPresence({ avatarHostId: 'desktop', expiresAt: NOW + 120_000 })
   hold.onItem((item) => inbox.add(item))
-  const remote = fakeRemoteHost(tracksWork)
+  const remote = fakeRemoteHost(tracksWork, liaisonRules)
   const mirror = new AvatarRemoteInbox({
     environments: remote.environments,
     stores: rig.stores,
+    liveRules: () => rig.stores.rules.listActive(),
     avatarHostId: () => 'desktop',
     onHeld: (item) => inbox.add(item),
     onNativeFallback: (item) => hold.notifyPairedNativeFallback(item),
@@ -523,6 +552,72 @@ describe('AvatarInbox', () => {
       host.mirror.stop()
     }
   )
+
+  it('shares only eligible global rules with the host that owns the requested live liaison', async () => {
+    const host = await avatarHost(false, true)
+    const common = { kind: 'judgment', coversKinds: ['workstream-decision'], action: null } as const
+    const global = host.stores.rules.add(
+      {
+        ...common,
+        coversKinds: [...common.coversKinds],
+        text: 'Prefer the existing release window.',
+        scope: { kind: 'global', id: null }
+      },
+      'user'
+    )
+    host.stores.rules.add(
+      {
+        ...common,
+        coversKinds: [...common.coversKinds],
+        text: 'An unrelated project’s private decision.',
+        scope: { kind: 'project', id: 'project-other' }
+      },
+      'user'
+    )
+    host.mirror.setPresent(true)
+    await mirrorConnected(host)
+    expect(host.remote.subscriptions[0]?.params).toEqual({ liaisonRules: true })
+    host.remote.emit({
+      kind: 'liaison-rules',
+      requestId: 'a09b212c-69f7-4e1f-ad61-a348f48e2951',
+      workstreamId: 'ws_owner'
+    })
+    host.remote.emit({
+      kind: 'liaison-rules',
+      requestId: '2c8d07c7-8de0-4d90-8966-65d3a62d46ec',
+      workstreamId: 'ws_other'
+    })
+    await vi.waitFor(() =>
+      expect(host.remote.rulesAnswers).toEqual([
+        { requestId: 'a09b212c-69f7-4e1f-ad61-a348f48e2951', rules: [global] },
+        { requestId: '2c8d07c7-8de0-4d90-8966-65d3a62d46ec', rules: [] }
+      ])
+    )
+    host.mirror.stop()
+  })
+
+  it('continues renewing and mirroring after a paired host reverts to the old schema', async () => {
+    const host = await avatarHost(true, true)
+    host.mirror.setPresent(true)
+    await mirrorConnected(host)
+    host.remote.useOldSchema()
+    host.mirror.setPresent(false)
+    host.mirror.setPresent(true)
+    host.remote.subscriptions[0]!.callbacks.onClose()
+    host.remoteTimers.fire(1_000)
+    await vi.waitFor(() => {
+      expect(host.remote.presence.slice(1)).toEqual([
+        { avatarHostId: 'desktop', ttlMs: 120_000, trackedWork: [] },
+        { avatarHostId: 'desktop', ttlMs: 120_000 }
+      ])
+      expect(host.remote.subscriptions[1]?.closed).toBe(true)
+    })
+    host.remoteTimers.fire(1_000)
+    await vi.waitFor(() => expect(host.remote.subscriptions[2]?.params).toEqual({ after: 'c0' }))
+    host.remote.emit({ kind: 'item', item: remoteItem('ritm_old_wire', 'held'), cursor: 'c1' })
+    expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_old_wire')?.state).toBe('held')
+    host.mirror.stop()
+  })
 
   it('carries your stop of a loop it steers on the next wake, without a turn of its own (SC-9)', async () => {
     const host = await avatarHost()

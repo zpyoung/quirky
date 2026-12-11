@@ -4,11 +4,12 @@ import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import { INBOX_ITEM_STATE_VALUES } from '../../shared/avatar/avatar-types'
 import { getWorkstreamDecisions } from '../fork-workstreams/workstream-decisions'
 import type { OpenAsk } from '../fork-workstreams/workstream-decision-request-ids'
+import { setPairedWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
 import { deliverNativeNotification } from '../ipc/native-notification-delivery'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import { bindAvatarInbox } from '../runtime/rpc/methods/avatar-inbox'
+import { bindAvatarInbox, readPairedAvatarLiaisonRules } from '../runtime/rpc/methods/avatar-inbox'
 import { bindNeedsYouFeed } from '../runtime/rpc/methods/needs-you'
 import { NeedsYouFeed } from '../needs-you/needs-you-feed'
 import { NeedsYouLedger, setNeedsYouLedger } from '../needs-you/needs-you-ledger'
@@ -145,6 +146,11 @@ export function startAvatarHold(
   })
   const feed = new AvatarHoldFeed(hold)
   bindAvatarInbox(runtime, { hold, feed })
+  if (isServeMode) {
+    setPairedWorkstreamAvatarRuleSource((id, precedentId) =>
+      readPairedAvatarLiaisonRules(runtime, id, precedentId)
+    )
+  }
   setAvatarHold(hold)
   const ledger = new NeedsYouLedger({ hold, persistence, hostId: AVATAR_LOCAL_HOST_ID })
   const needsYouFeed = new NeedsYouFeed(ledger)
@@ -155,6 +161,9 @@ export function startAvatarHold(
   }
   hold.start()
   electron.app?.once?.('will-quit', () => {
+    if (isServeMode) {
+      setPairedWorkstreamAvatarRuleSource(null)
+    }
     setNeedsYouLedger(null)
     setAvatarHold(null)
     needsYouFeed.dispose()

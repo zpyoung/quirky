@@ -92,7 +92,7 @@ export class WorkstreamLiaisonLifecycle {
       workstreamName: record.name,
       folderPath: record.home.folderPath,
       mode,
-      avatarRules: liaisonAvatarRules(record)
+      avatarRules: await liaisonAvatarRules(record)
     })
     const brief =
       mode === 'fresh' ? (await readWorkstreamDoc(record.home.folderPath, 'brief')).trim() : ''

@@ -66,6 +66,8 @@ The **floor** is the fixed set of actions that always come to you, and your rule
 
 The avatar sits **above** per-workstream liaisons ([liaison spec](../2026-12-03-workstream-liaison/logic.md)). Each workstream keeps its liaison, precedent and per-workstream settlement. When the avatar is running, liaisons forward items that need you directly into the avatar's inbox instead of holding a second batch window, and the avatar merges them with other supervisors into one stream. When the avatar is down, each liaison falls back to its own batching and notifications.
 
+The avatar can also message a running liaison on a paired owner that supports it. Paired liaisons can use confirmed global judgment rules that cover workstream decisions while the avatar is reachable; they recheck the rule before settling. Project, repo and workstream-scoped avatar rules stay on the avatar’s Mac.
+
 ## Data flow
 
 **You ask for something.** Your message goes to the avatar along with the screen you're looking at in that window (each desktop window keeps its own "Seeing …" chip above the composer that you can clear for one message). The avatar picks how to run the work:

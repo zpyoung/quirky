@@ -226,6 +226,7 @@ export function startAvatar(
   const remoteInbox = new AvatarRemoteInbox({
     environments: createFleetEnvironmentTransport(() => userDataPath),
     stores,
+    liveRules: () => stores.rules.listActive(),
     avatarHostId: () => runtime.getRuntimeId(),
     onHeld: (item) => inbox.add(item),
     onNativeFallback: (item) => getAvatarHold()?.notifyPairedNativeFallback(item),

@@ -47,6 +47,7 @@ import {
 } from './workstream-decision-ledger-edits'
 import { readAnswer } from './workstream-escalation'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
+import { pairedWorkstreamAvatarRules } from './workstream-avatar-rules'
 import {
   applyReopenInDraft,
   applyUserSettlementInDraft,
@@ -174,11 +175,16 @@ export class WorkstreamDecisions<TEffect = unknown> {
   ): Promise<WorkstreamDecisionResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     this.assertRole(workstreamId, caller, ['liaison'])
-    const choice = readChoice(this.find(workstreamId, params.decisionId), params)
+    const { workstream } = this.deps.workstreams.get(workstreamId)
+    const choice = readChoice(findDecision(workstream, params.decisionId), params)
+    const pairedRules = await pairedWorkstreamAvatarRules(workstream, params.precedentId)
+    const verifiedAt = pairedRules === null ? 0 : performance.now()
     const postCommit: { run: (() => Promise<void>) | null } = { run: null }
     const updated = await this.deps.workstreams.mutate(workstreamId, (draft) => {
       const at = this.isoNow()
-      settleByLiaison(draft, params, choice, at)
+      this.assertRole(workstreamId, caller, ['liaison'])
+      const fresh = pairedRules !== null && performance.now() - verifiedAt < 2_000
+      settleByLiaison(draft, params, choice, at, fresh ? pairedRules : null)
       const decision = findDecision(draft, params.decisionId)
       if (decision.stage) {
         postCommit.run =
@@ -274,7 +280,7 @@ export class WorkstreamDecisions<TEffect = unknown> {
   list(
     params: WorkstreamDecisionListParams,
     caller: WorkstreamCaller
-  ): WorkstreamDecisionListResult {
+  ): Promise<WorkstreamDecisionListResult> {
     const workstreamId = this.deps.workstreams.resolveId(params.id, caller)
     const { workstream } = this.deps.workstreams.get(workstreamId)
     return decisionListOf(workstream, params.state)

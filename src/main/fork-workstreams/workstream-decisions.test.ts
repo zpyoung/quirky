@@ -23,7 +23,10 @@ import {
 import type { AvatarRule } from '../../shared/avatar/avatar-types'
 import { composeWorktreeId } from '../../shared/worktree/id'
 import { createWorkstreamAvatarRuleSource } from '../avatar/avatar-liaison-rules'
-import { setWorkstreamAvatarRuleSource } from './workstream-avatar-rules'
+import {
+  setPairedWorkstreamAvatarRuleSource,
+  setWorkstreamAvatarRuleSource
+} from './workstream-avatar-rules'
 import type { WorkstreamCaller } from './workstream-escalation-port'
 
 describe('WorkstreamDecisions', () => {
@@ -565,13 +568,10 @@ describe('WorkstreamDecisions', () => {
       await env.userAnswered()
       await env.request('open one')
 
-      expect(env.decisions.list({}, AS_ORCHESTRATOR).decisions).toHaveLength(2)
-      expect(
-        env.decisions
-          .list({ state: 'awaiting-liaison' }, AS_LIAISON)
-          .decisions.map((d) => d.question)
-      ).toEqual(['open one'])
-      expect(env.decisions.list({}, AS_USER).rules).toEqual([])
+      expect((await env.decisions.list({}, AS_ORCHESTRATOR)).decisions).toHaveLength(2)
+      const filtered = await env.decisions.list({ state: 'awaiting-liaison' }, AS_LIAISON)
+      expect(filtered.decisions.map((d) => d.question)).toEqual(['open one'])
+      expect((await env.decisions.list({}, AS_USER)).rules).toEqual([])
     })
   })
 
@@ -652,8 +652,8 @@ describe('WorkstreamDecisions', () => {
       expect(env.byId(asked.id).state).toBe('awaiting-liaison')
     })
 
-    it('lists only the rules that guide the liaison, apart from its own', () => {
-      const listed = env.decisions.list({}, AS_LIAISON)
+    it('lists only the rules that guide the liaison, apart from its own', async () => {
+      const listed = await env.decisions.list({}, AS_LIAISON)
 
       expect(listed.rules).toEqual([])
       expect(listed.avatarRules).toEqual([
@@ -665,10 +665,42 @@ describe('WorkstreamDecisions', () => {
       ])
     })
 
-    it('leaves avatarRules out where no avatar runs', () => {
+    it('leaves avatarRules out where no avatar runs', async () => {
       setWorkstreamAvatarRuleSource(null)
 
-      expect(env.decisions.list({}, AS_LIAISON)).not.toHaveProperty('avatarRules')
+      expect(await env.decisions.list({}, AS_LIAISON)).not.toHaveProperty('avatarRules')
+    })
+
+    it('reads a fresh paired rule for each decision and refuses a revoked precedent', async () => {
+      setWorkstreamAvatarRuleSource(null)
+      const rule = avatarRule('arule_paired', {
+        scope: { kind: 'global', id: null },
+        coversKinds: ['workstream-decision']
+      })
+      let live = true
+      const read = async (): Promise<AvatarRule[]> => (live ? [rule] : [])
+      setPairedWorkstreamAvatarRuleSource(read)
+      try {
+        const first = await env.request('First decision')
+        const second = await env.request('Second decision')
+        expect((await env.decisions.list({}, AS_LIAISON)).avatarRules).toMatchObject([
+          { id: rule.id }
+        ])
+        await env.decisions.settle(
+          { decisionId: first.id, optionId: 'helper', precedentId: rule.id },
+          AS_LIAISON
+        )
+        live = false
+        await expect(
+          env.decisions.settle(
+            { decisionId: second.id, optionId: 'helper', precedentId: rule.id },
+            AS_LIAISON
+          )
+        ).rejects.toMatchObject({ reason: 'precedent_not_allowed' })
+        expect(env.byId(second.id).state).toBe('awaiting-liaison')
+      } finally {
+        setPairedWorkstreamAvatarRuleSource(null)
+      }
     })
   })
 

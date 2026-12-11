@@ -10,6 +10,7 @@ import {
   type StandingRule
 } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { StageDecisionMeta } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import type { WorkstreamAvatarRules } from '../../shared/avatar/avatar-rules'
 import {
   nextDecisionNumber,
   precedentAllows
@@ -283,14 +284,14 @@ export function retirePrecedent(draft: Workstream, replaced: DecisionSettlement,
 }
 
 /** The ledger as `workstream.decisionList` returns it, with the avatar rules that guide the liaison when there are any. */
-export function decisionListOf(
+export async function decisionListOf(
   workstream: Workstream,
   state: DecisionState | undefined
-): WorkstreamDecisionListResult {
+): Promise<WorkstreamDecisionListResult> {
   const decisions = (workstream.decisions ?? []).filter(
     (decision) => state === undefined || decision.state === state
   )
-  const avatarRules = liaisonAvatarRules(workstream)
+  const avatarRules = await liaisonAvatarRules(workstream)
   return {
     decisions: structuredClone(decisions),
     rules: structuredClone(workstream.rules ?? []),
@@ -303,7 +304,8 @@ export function settleByLiaison(
   draft: Workstream,
   params: WorkstreamDecisionSettleParams,
   choice: UserAnswer,
-  at: string
+  at: string,
+  pairedRules: WorkstreamAvatarRules | null
 ): void {
   const decision = findDecision(draft, params.decisionId)
   if (decision.floor !== null) {
@@ -316,7 +318,14 @@ export function settleByLiaison(
     )
   }
   requireState(decision, 'awaiting-liaison')
-  if (!precedentAllows(draft, decision, params.precedentId, workstreamAvatarRules(draft))) {
+  if (
+    !precedentAllows(
+      draft,
+      decision,
+      params.precedentId,
+      workstreamAvatarRules(draft) ?? pairedRules
+    )
+  ) {
     throw workstreamError(
       'precedent_not_allowed',
       'Cite one of your earlier answers, a standing rule or a confirmed avatar rule.',

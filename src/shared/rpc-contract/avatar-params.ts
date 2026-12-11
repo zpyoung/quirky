@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { StandingRule } from '../fork-workstreams/workstream-decision-types'
-import { avatarTrackedWorkSchema, ruleScopeSchema } from '../avatar/avatar-schema'
+import { avatarRuleSchema, avatarTrackedWorkSchema, ruleScopeSchema } from '../avatar/avatar-schema'
 import type { AvatarVisibleRule } from '../avatar/avatar-visible-rules'
 import {
   AVATAR_COVERABLE_KIND_VALUES,
@@ -106,11 +106,32 @@ export const AvatarInboxPresenceParams = z
   .strict()
 export type AvatarInboxPresenceResult = { held: number }
 
-export const AvatarInboxSubscribeParams = z.object({ after: NonEmpty.optional() }).strict()
+export const AvatarInboxSubscribeParams = z
+  .object({
+    after: NonEmpty.optional(),
+    liaisonRules: z.literal(true).optional()
+  })
+  .strict()
+
+export const AvatarLiaisonRulesRequestSchema = z.looseObject({
+  kind: z.literal('liaison-rules'),
+  requestId: z.uuid(),
+  workstreamId: NonEmpty,
+  precedentId: NonEmpty.optional()
+})
+export type AvatarLiaisonRulesRequest = z.infer<typeof AvatarLiaisonRulesRequestSchema>
+
+export const AvatarInboxAnswerLiaisonRulesParams = z
+  .object({
+    requestId: z.uuid(),
+    rules: z.array(avatarRuleSchema)
+  })
+  .strict()
 export type AvatarInboxSubscribeEvent =
   | { kind: 'ready'; cursor: string }
   | { kind: 'item'; item: InboxItem; cursor: string }
   | { kind: 'gap' }
+  | AvatarLiaisonRulesRequest
 
 export const AvatarInboxReleaseParams = z
   .object({

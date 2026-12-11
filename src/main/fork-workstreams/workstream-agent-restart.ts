@@ -138,7 +138,7 @@ export class AgentRestart {
         model,
         homeWorkspaceKey,
         sessionId,
-        prompt: this.restartPreamble(record, role),
+        prompt: await this.restartPreamble(record, role),
         ...(role === 'orchestrator' && record.orchestrator.launchOverrides
           ? { launchOverrides: record.orchestrator.launchOverrides }
           : {}),
@@ -241,7 +241,7 @@ export class AgentRestart {
     }
   }
 
-  private restartPreamble(record: Workstream, role: WorkstreamAgentRole): string {
+  private async restartPreamble(record: Workstream, role: WorkstreamAgentRole): Promise<string> {
     return role === 'orchestrator'
       ? buildOrchestratorPreamble({
           workstreamName: record.name,
@@ -255,7 +255,7 @@ export class AgentRestart {
           workstreamName: record.name,
           folderPath: record.home.folderPath,
           mode: 'restart',
-          avatarRules: liaisonAvatarRules(record)
+          avatarRules: await liaisonAvatarRules(record)
         })
   }
 

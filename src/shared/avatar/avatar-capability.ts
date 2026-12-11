@@ -7,6 +7,8 @@ export const AVATAR_INBOX_CAPABILITY = 'avatar-inbox.v1' as const
 /** The owner accepts a scoped list of avatar-started work with its presence lease. */
 export const AVATAR_INBOX_TRACKED_WORK_CAPABILITY = 'avatar-inbox.tracked-work.v1' as const
 
+export const AVATAR_INBOX_LIAISON_RULES_CAPABILITY = 'avatar-inbox.liaison-rules.v1' as const
+
 /** Published by every host that serves the avatar's agent read, message and question methods. */
 export const AVATAR_AGENT_CAPABILITY = 'avatar-agent.v1' as const
 

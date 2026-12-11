@@ -195,6 +195,7 @@ import {
 import {
   AvatarAnswerParams,
   AvatarCheckGetParams,
+  AvatarInboxAnswerLiaisonRulesParams,
   AvatarInboxPresenceParams,
   AvatarInboxReleaseParams,
   AvatarInboxSubscribeParams,
@@ -1126,6 +1127,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarAgent.liaisonMessage': AvatarAgentLiaisonMessageParams,
   'avatarAgent.message': AvatarAgentMessageParams,
   'avatarAgent.presence': AvatarAgentPresenceParams,
+  'avatarInbox.answerLiaisonRules': AvatarInboxAnswerLiaisonRulesParams,
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,

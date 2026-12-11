@@ -95,6 +95,18 @@ export function rulesGuidingLiaison(source: WorkstreamAvatarRules): AvatarRule[]
   )
 }
 
+/** Unqualified scoped IDs cannot be used to export private rules to a different profile. */
+export function guidesPairedLiaison(rule: AvatarRule): boolean {
+  return (
+    rule.scope.kind === 'global' &&
+    rule.kind === 'judgment' &&
+    rule.state === 'active' &&
+    rule.removedAt === null &&
+    ruleIsConfirmed(rule) &&
+    rule.coversKinds?.includes('workstream-decision') === true
+  )
+}
+
 /** The one repo every worktree member sits in, or null when they span several or there are none. */
 export function workstreamRepoId(members: readonly { workspaceKey: string }[]): string | null {
   const repos = new Set(

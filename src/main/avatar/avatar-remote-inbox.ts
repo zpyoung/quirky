@@ -1,17 +1,24 @@
 import { z } from 'zod'
 import {
   AVATAR_INBOX_CAPABILITY,
+  AVATAR_INBOX_LIAISON_RULES_CAPABILITY,
   AVATAR_INBOX_TRACKED_WORK_CAPABILITY
 } from '../../shared/avatar/avatar-capability'
+import { guidesPairedLiaison } from '../../shared/avatar/avatar-rules'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_PRESENCE_RENEW_MS,
   AVATAR_PRESENCE_TTL_MS,
+  type AvatarRule,
   type InboxItem,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
+import {
+  AvatarLiaisonRulesRequestSchema,
+  type AvatarLiaisonRulesRequest
+} from '../../shared/rpc-contract/avatar-params'
 import type {
   FleetEnvironmentIdentity,
   FleetEnvironmentTransport
@@ -25,8 +32,17 @@ const SUBSCRIBE_RETRY_MS = 1_000
 const subscribeEventSchema = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('ready'), cursor: z.string() }),
   z.looseObject({ kind: z.literal('item'), item: inboxItemSchema, cursor: z.string() }),
-  z.looseObject({ kind: z.literal('gap') })
+  z.looseObject({ kind: z.literal('gap') }),
+  AvatarLiaisonRulesRequestSchema
 ])
+
+const activeWorkstreamSchema = z.looseObject({
+  workstream: z.looseObject({
+    id: z.string(),
+    archivedAt: z.null(),
+    settings: z.looseObject({ liaisonEnabled: z.literal(true) })
+  })
+})
 
 /** An open item takes the source host's verdict; an item already settled or resolved here keeps its own. */
 const ADOPTED_FROM: Partial<Record<InboxItemState, readonly InboxItemState[]>> = {
@@ -40,6 +56,7 @@ type MirrorState = {
   hostId: string
   supported: boolean | null
   tracksWork: boolean
+  supportsLiaisonRules: boolean
   renewPending: boolean
   renewFlight: Promise<void> | null
   cursor: string | null
@@ -53,6 +70,7 @@ type MirrorState = {
 export type AvatarRemoteInboxDeps = {
   environments: FleetEnvironmentTransport
   stores: Pick<AvatarStores, 'inbox' | 'targets'>
+  liveRules?(): readonly AvatarRule[]
   /** This host's id as paired hosts know the avatar. */
   avatarHostId(): string
   /** A mirrored item that is held for the avatar. */
@@ -203,6 +221,7 @@ export class AvatarRemoteInbox {
         hostId: toRuntimeExecutionHostId(identity.id),
         supported: null,
         tracksWork: false,
+        supportsLiaisonRules: false,
         renewPending: false,
         renewFlight: null,
         cursor: null,
@@ -221,6 +240,9 @@ export class AvatarRemoteInbox {
       const capabilities = await this.capabilities(identity)
       mirror.supported = capabilities.includes(AVATAR_INBOX_CAPABILITY)
       mirror.tracksWork = capabilities.includes(AVATAR_INBOX_TRACKED_WORK_CAPABILITY)
+      mirror.supportsLiaisonRules =
+        this.deps.liveRules !== undefined &&
+        capabilities.includes(AVATAR_INBOX_LIAISON_RULES_CAPABILITY)
       if (!mirror.supported) {
         return
       }
@@ -271,8 +293,13 @@ export class AvatarRemoteInbox {
       })
       mirror.leaseAcceptedUntil =
         this.present && response.ok ? requestedAt + AVATAR_PRESENCE_TTL_MS : 0
-      if (response.ok !== true && response.error.code === 'method_not_found') {
-        mirror.supported = false
+      if (!response.ok) {
+        if (response.error.code === 'method_not_found') {
+          mirror.supported = false
+        } else if (mirror.tracksWork && response.error.code === 'invalid_argument') {
+          mirror.tracksWork = false
+          mirror.renewPending = true
+        }
       }
     } catch (error) {
       mirror.leaseAcceptedUntil = 0
@@ -297,7 +324,10 @@ export class AvatarRemoteInbox {
       const subscription = await this.deps.environments.subscribe(
         mirror.identity,
         'avatarInbox.subscribe',
-        mirror.cursor === null ? {} : { after: mirror.cursor },
+        {
+          ...(mirror.cursor === null ? {} : { after: mirror.cursor }),
+          ...(mirror.supportsLiaisonRules ? { liaisonRules: true } : {})
+        },
         {
           onResponse: (response) => {
             if (current()) {
@@ -334,6 +364,10 @@ export class AvatarRemoteInbox {
       if (response.error.code === 'method_not_found') {
         mirror.supported = false
         this.closeSubscription(mirror)
+      } else if (mirror.supportsLiaisonRules && response.error.code === 'invalid_argument') {
+        mirror.supportsLiaisonRules = false
+        this.closeSubscription(mirror)
+        this.scheduleRetry(mirror)
       }
       return
     }
@@ -349,9 +383,43 @@ export class AvatarRemoteInbox {
         this.apply(mirror, event.data.item)
         mirror.cursor = event.data.cursor
         return
+      case 'liaison-rules':
+        if (mirror.supportsLiaisonRules && this.present) {
+          void this.answerLiaisonRules(mirror, event.data)
+        }
+        return
       case 'gap':
         // its full snapshot follows on this stream and is reconciled by remoteItemId
         mirror.cursor = null
+    }
+  }
+
+  private async answerLiaisonRules(
+    mirror: MirrorState,
+    request: AvatarLiaisonRulesRequest
+  ): Promise<void> {
+    try {
+      const reply = await this.deps.environments.read(mirror.identity, 'workstream.get', {
+        id: request.workstreamId
+      })
+      const verified = reply.ok ? activeWorkstreamSchema.safeParse(reply.result) : null
+      if (!this.present || this.mirrors.get(mirror.identity.id) !== mirror) {
+        return
+      }
+      const eligible = verified?.success && verified.data.workstream.id === request.workstreamId
+      const rules = eligible
+        ? (this.deps.liveRules?.() ?? []).filter(
+            (rule) =>
+              (request.precedentId === undefined || rule.id === request.precedentId) &&
+              guidesPairedLiaison(rule)
+          )
+        : []
+      await this.deps.environments.read(mirror.identity, 'avatarInbox.answerLiaisonRules', {
+        requestId: request.requestId,
+        rules
+      })
+    } catch {
+      // The owner times out without granting permission.
     }
   }
 

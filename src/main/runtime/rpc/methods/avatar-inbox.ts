@@ -1,5 +1,11 @@
-import { AVATAR_PRESENCE_TTL_MS, isAvatarItemKind } from '../../../../shared/avatar/avatar-types'
+import { guidesPairedLiaison } from '../../../../shared/avatar/avatar-rules'
 import {
+  AVATAR_PRESENCE_TTL_MS,
+  isAvatarItemKind,
+  type AvatarRule
+} from '../../../../shared/avatar/avatar-types'
+import {
+  AvatarInboxAnswerLiaisonRulesParams,
   AvatarInboxPresenceParams,
   AvatarInboxReleaseParams,
   AvatarInboxSubscribeParams,
@@ -9,19 +15,33 @@ import {
 import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
 import type { AvatarHold } from '../../../avatar/avatar-hold'
 import type { AvatarHoldFeed } from '../../../avatar/avatar-hold-feed'
+import { AvatarLiaisonRuleRequests } from '../../../avatar/avatar-liaison-rule-requests'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasRuntimePairedProvenance } from '../user-transport-provenance'
 
-type AvatarInboxBinding = { hold: AvatarHold; feed: AvatarHoldFeed }
+type AvatarInboxBinding = {
+  hold: AvatarHold
+  feed: AvatarHoldFeed
+  rules: AvatarLiaisonRuleRequests
+}
 
 const avatarInboxes = new WeakMap<RuntimeConstructionServices, AvatarInboxBinding>()
 
 export function bindAvatarInbox(
   runtime: RuntimeConstructionServices,
-  binding: AvatarInboxBinding
+  binding: Omit<AvatarInboxBinding, 'rules'>
 ): void {
-  avatarInboxes.set(runtime, binding)
+  const rules = new AvatarLiaisonRuleRequests(() => binding.hold.liveLease())
+  avatarInboxes.set(runtime, { ...binding, rules })
+}
+
+export function readPairedAvatarLiaisonRules(
+  runtime: RuntimeConstructionServices,
+  workstreamId: string,
+  precedentId?: string
+): Promise<readonly AvatarRule[]> {
+  return requireAvatarInbox(runtime).rules.read(workstreamId, precedentId)
 }
 
 function requireAvatarInbox(runtime: RuntimeConstructionServices): AvatarInboxBinding {
@@ -114,8 +134,8 @@ export const AVATAR_INBOX_METHODS = [
     permission: 'workspace',
     params: AvatarInboxSubscribeParams,
     handler: async (params, ctx, emit) => {
-      assertRuntimePaired(ctx)
-      const { feed } = requireAvatarInbox(ctx.runtime)
+      const deviceId = assertRuntimePaired(ctx)
+      const { feed, rules } = requireAvatarInbox(ctx.runtime)
       await new Promise<void>((resolve) => {
         // an older paired desktop would read any other kind as an ask
         const stop = feed.subscribe(params.after, (event) => {
@@ -123,11 +143,13 @@ export const AVATAR_INBOX_METHODS = [
             emit(event)
           }
         })
+        const stopRules = params.liaisonRules ? rules.subscribe(deviceId, emit) : undefined
         subscriptionSeq += 1
         ctx.runtime.registerSubscriptionCleanup(
           `avatar-inbox-${ctx.connectionId ?? 'inproc'}-${subscriptionSeq}`,
           () => {
             stop()
+            stopRules?.()
             resolve()
           },
           ctx.connectionId
@@ -144,6 +166,18 @@ export const AVATAR_INBOX_METHODS = [
       const { hold } = requireAvatarInbox(ctx.runtime)
       assertLeaseHolder(hold, deviceId, 'release')
       return hold.releaseLocal(params.itemIds, params.outcome)
+    }
+  }),
+  defineMethod({
+    name: 'avatarInbox.answerLiaisonRules',
+    permission: 'workspace',
+    params: AvatarInboxAnswerLiaisonRulesParams,
+    handler: (params, ctx): { answered: true } => {
+      const deviceId = assertRuntimePaired(ctx)
+      const { hold, rules } = requireAvatarInbox(ctx.runtime)
+      assertLeaseHolder(hold, deviceId, 'release')
+      rules.reply(deviceId, params.requestId, params.rules.filter(guidesPairedLiaison))
+      return { answered: true }
     }
   })
 ]

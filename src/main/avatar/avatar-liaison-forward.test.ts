@@ -266,7 +266,7 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
     const decision = await passed(decisions)
 
     const listed = workstreamDecisionListResult.parse(
-      decisions.list({ state: 'waiting-on-you' }, AS_USER)
+      await decisions.list({ state: 'waiting-on-you' }, AS_USER)
     )
 
     expect(avatar.offered).toHaveLength(1)
