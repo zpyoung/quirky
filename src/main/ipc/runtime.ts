@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, type WebContents, type WebFrameMain } from 'electron'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type {
   RuntimeBrowserDriverState,
@@ -24,6 +24,18 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
     timer.unref?.()
   })
   return Promise.race([pending, deadline]).finally(() => clearTimeout(timer))
+}
+
+function liveFrameToken(sender: WebContents, frame?: WebFrameMain | null): string | null {
+  try {
+    if (sender.isDestroyed()) {
+      return null
+    }
+    return (frame === undefined ? sender.mainFrame : frame)?.frameToken || null
+  } catch {
+    // The renderer can go away before Electron exposes its frame identity.
+    return null
+  }
 }
 
 export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
@@ -100,7 +112,8 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
       event,
       args: { subscriptionId: string; method: string; params?: unknown }
     ): { subscribed: boolean } => {
-      if (event.senderFrame !== event.sender.mainFrame) {
+      const frameToken = liveFrameToken(event.sender, event.senderFrame)
+      if (frameToken === null || frameToken !== liveFrameToken(event.sender)) {
         throw new Error('Runtime subscription must originate from the current main frame')
       }
       const senderSubscriptions = desktopSenders.subscriptionsFor(event.sender)
@@ -121,7 +134,7 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
           params: args.params
         },
         (response) => {
-          if (!controller.signal.aborted && !event.sender.isDestroyed()) {
+          if (!controller.signal.aborted && liveFrameToken(event.sender) === frameToken) {
             event.sender.send(channel, JSON.parse(response) as RuntimeRpcResponse<unknown>)
           }
         },

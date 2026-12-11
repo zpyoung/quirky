@@ -75,7 +75,7 @@ type SenderHarness = {
   sender: {
     id: number
     isDestroyed: () => boolean
-    mainFrame: object
+    mainFrame: { frameToken: string }
     on: (eventName: string, callback: () => void) => void
     once: (eventName: string, callback: () => void) => void
     send: ReturnType<typeof vi.fn>
@@ -95,7 +95,7 @@ function createSender(id: number): SenderHarness {
       callback()
     }
   }
-  const mainFrame = {}
+  const mainFrame = { frameToken: `frame-${id}` }
   return {
     destroy: () => {
       destroyed = true
@@ -133,15 +133,16 @@ async function call(sender: SenderHarness['sender']): Promise<void> {
   await handler({ sender, senderFrame: sender.mainFrame }, { method: 'agentSession.hold' })
 }
 
-function subscribe(sender: SenderHarness['sender'], subscriptionId: string): void {
+function subscribe(
+  sender: SenderHarness['sender'],
+  subscriptionId: string,
+  senderFrame = sender.mainFrame
+): void {
   const handler = handlers.get('runtime:subscribe')
   if (!handler) {
     throw new Error('runtime:subscribe handler not registered')
   }
-  handler(
-    { sender, senderFrame: sender.mainFrame },
-    { subscriptionId, method: 'agentSession.watch' }
-  )
+  handler({ sender, senderFrame }, { subscriptionId, method: 'agentSession.watch' })
 }
 
 function streamFor(subscriptionId: string): StreamRecord {
@@ -194,6 +195,24 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
 
     stream.emit(FRAME)
     expect(harness.sender.send).not.toHaveBeenCalled()
+  })
+
+  it('accepts the reloaded main document and rejects a replaced frame after a renderer crash', () => {
+    const harness = createSender(9)
+    const previousFrame = harness.sender.mainFrame
+    subscribe(harness.sender, 'sub-before-crash')
+    harness.emitRenderProcessGone()
+    harness.sender.mainFrame = { frameToken: 'frame-after-crash' }
+
+    expect(() => subscribe(harness.sender, 'sub-stale', previousFrame)).toThrow(
+      'current main frame'
+    )
+    subscribe(harness.sender, 'sub-after-crash', { frameToken: 'frame-after-crash' })
+    streamFor('sub-after-crash').emit(FRAME)
+    expect(harness.sender.send).toHaveBeenCalledWith('runtime:subscription:sub-after-crash', {
+      ok: true,
+      result: { seq: 1 }
+    })
   })
 
   it('still aborts on sender destruction', () => {

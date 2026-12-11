@@ -67,7 +67,7 @@ const { supportsAgentLaunch } = await import('../runtime/rpc/methods/agent-launc
 const { agentLaunchOperationCallerKey } = await import('../runtime/rpc/methods/agent-launch-replay')
 
 function rendererEvent() {
-  const mainFrame = {}
+  const mainFrame = { frameToken: 'capability-test-frame' }
   return {
     sender: { id: 1, mainFrame, on: vi.fn(), once: vi.fn(), isDestroyed: () => false },
     senderFrame: mainFrame
