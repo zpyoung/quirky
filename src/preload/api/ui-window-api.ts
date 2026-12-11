@@ -6,12 +6,20 @@ import type {
 import type { ClipboardImageThumbnail } from '../../shared/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../shared/clipboard-text'
 import type {
+  TerminalClipboardPayload,
+  TerminalClipboardReadTarget
+} from '../../shared/terminal-clipboard-payload'
+import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
 } from '../../shared/rich-markdown-context-menu'
 
 export type UiWindowApi = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
+  /** Desktop IPC only; browsers use their clipboard event/API. */
+  readTerminalClipboardPaste?: (
+    target: TerminalClipboardReadTarget
+  ) => Promise<TerminalClipboardPayload>
   readSelectionClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   saveChatAttachment: (
     payload: LocalGeneratedChatAttachment,

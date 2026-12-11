@@ -2,7 +2,12 @@ import {
   isClipboardTextTooLargeError,
   type ReadClipboardTextOptions
 } from '../../../../shared/clipboard-text'
-import { textOnlyLabelsCopiedFiles } from '../native-chat/native-chat-clipboard-payload'
+import { textOnlyLabelsCopiedFiles } from '../../../../shared/clipboard-file-labels'
+import type {
+  TerminalClipboardPayload,
+  TerminalClipboardReadTarget
+} from '../../../../shared/terminal-clipboard-payload'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { TERMINAL_PASTE_MAX_BYTES } from './terminal-paste-limits'
 import type { TerminalPasteTextOptions } from './terminal-paste-model'
 
@@ -19,6 +24,7 @@ export type TerminalClipboardCopiedFiles = {
 }
 
 type PasteTerminalClipboardDeps = {
+  readCapturedPaste?: (target: TerminalClipboardReadTarget) => Promise<TerminalClipboardPayload>
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   saveClipboardImageAsTempFile: SaveClipboardImageAsTempFile
   copiedFiles?: TerminalClipboardCopiedFiles
@@ -48,7 +54,12 @@ export type TerminalClipboardPasteResult =
         | 'text-too-large'
     }
 
+export function getDesktopTerminalClipboardReader(): PasteTerminalClipboardDeps['readCapturedPaste'] {
+  return isWebClientLocation() ? undefined : window.api.ui.readTerminalClipboardPaste
+}
+
 export async function pasteTerminalClipboard({
+  readCapturedPaste,
   readClipboardText,
   saveClipboardImageAsTempFile,
   copiedFiles,
@@ -61,27 +72,40 @@ export async function pasteTerminalClipboard({
   onImagePasteError,
   onLocalImagePasted
 }: PasteTerminalClipboardDeps): Promise<TerminalClipboardPasteResult> {
+  let captured: TerminalClipboardPayload | undefined
   let text = ''
-  // File-manager copies carry the file names as text; read the file list beside it.
-  const copiedFilePathsRead = copiedFiles?.readPaths().catch(() => []) ?? Promise.resolve([])
+  const copiedFilePathsRead = readCapturedPaste
+    ? undefined
+    : copiedFiles?.readPaths().catch(() => [])
   try {
-    text = await readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
+    if (readCapturedPaste) {
+      captured = await readCapturedPaste({ connectionId, runtimeEnvironmentId })
+      text = captured.kind === 'text' ? captured.text : ''
+    } else {
+      text = await readClipboardText({ maxBytes: TERMINAL_PASTE_MAX_BYTES })
+    }
   } catch (error) {
     if (isClipboardTextTooLargeError(error)) {
       onTextPasteError?.(error)
       return { status: 'skipped', reason: 'text-too-large' }
     }
+    if (readCapturedPaste) {
+      onImagePasteError?.(error)
+      return { status: 'skipped', reason: 'image-paste-failed' }
+    }
     // Why: browser clipboard text reads can fail for image-only clipboards.
     // Still try the image path so Cmd/Ctrl+V works for screenshots.
   }
-  const copiedFilePaths = await copiedFilePathsRead
+  const copiedFilePaths =
+    captured?.kind === 'files' ? captured.paths : ((await copiedFilePathsRead) ?? [])
   // Unlabelled files beside a picture (screenshot tools, Windows image files) keep the image path.
   if (
     copiedFiles &&
     copiedFilePaths.length > 0 &&
-    (text
-      ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
-      : !(await copiedFiles.hasImage().catch(() => false)))
+    (captured?.kind === 'files' ||
+      (text
+        ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
+        : !(await copiedFiles.hasImage().catch(() => false))))
   ) {
     await copiedFiles.paste(copiedFilePaths)
     return { status: 'pasted', kind: 'file-paths' }
@@ -103,7 +127,11 @@ export async function pasteTerminalClipboard({
   }
 
   try {
-    const filePath = await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
+    const filePath = captured
+      ? captured.kind === 'image'
+        ? captured.path
+        : null
+      : await saveClipboardImageAsTempFile({ connectionId, runtimeEnvironmentId })
     if (!filePath) {
       return { status: 'skipped', reason: 'empty' }
     }

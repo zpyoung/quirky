@@ -9,7 +9,10 @@ import {
   isClipboardEventPasteRequired
 } from './terminal-clipboard-event-paste'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../shared/clipboard-text'
-import { pasteTerminalClipboard } from './terminal-clipboard-paste'
+import {
+  getDesktopTerminalClipboardReader,
+  pasteTerminalClipboard
+} from './terminal-clipboard-paste'
 import { APP_MENU_PASTE_EVENT } from '@/lib/app-menu-paste'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
@@ -188,6 +191,7 @@ export function registerTerminalPanePasteListeners({
       paneTransportsRef.current.get(pane.id)
     )
     void pasteTerminalClipboard({
+      readCapturedPaste: getDesktopTerminalClipboardReader(),
       readClipboardText: window.api.ui.readClipboardText,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),

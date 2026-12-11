@@ -15,6 +15,10 @@ import type { RuntimeNavigationTarget } from '../../shared/runtime-navigation'
 import type { TerminalSurfaceCloseTarget } from '../../shared/terminal-surface-close-target'
 import type { ClipboardImageThumbnail } from '../../shared/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../shared/clipboard-text'
+import type {
+  TerminalClipboardPayload,
+  TerminalClipboardReadTarget
+} from '../../shared/terminal-clipboard-payload'
 import type { PreloadApi } from '../api-types'
 
 export const uiClipboardAndWindowControlsApi = {
@@ -95,6 +99,9 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readText', options),
+  readTerminalClipboardPaste: (
+    target: TerminalClipboardReadTarget
+  ): Promise<TerminalClipboardPayload> => ipcRenderer.invoke('clipboard:readTerminalPaste', target),
   readSelectionClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readSelectionText', options),
   saveChatAttachment: (

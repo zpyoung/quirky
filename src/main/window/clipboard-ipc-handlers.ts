@@ -48,8 +48,18 @@ import {
   uploadPastedImageToAgentSessionAttachments
 } from '../ipc/agent-session-attachment-upload'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
-import { clipboardFormatReader, writeClipboardBuffer, writeClipboardPng } from './clipboard-formats'
-import { readClipboardImageSource } from './clipboard-image-source'
+import {
+  clipboardFormatReader,
+  writeClipboardBuffer,
+  writeClipboardPng,
+  type ClipboardFormatSnapshot
+} from './clipboard-formats'
+import { readClipboardImageSource, type ClipboardImageSource } from './clipboard-image-source'
+import { captureTerminalClipboard } from './terminal-clipboard-capture'
+import type {
+  TerminalClipboardPayload,
+  TerminalClipboardReadTarget
+} from '../../shared/terminal-clipboard-payload'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
@@ -124,6 +134,23 @@ async function saveClipboardImageBufferForTarget(
   return saveClipboardImageBufferAsTempFile(buffer, args)
 }
 
+async function readClipboardImageBuffer(
+  source: ClipboardImageSource,
+  reader?: ClipboardFormatSnapshot
+): Promise<Buffer | null> {
+  const image = await readClipboardNativeImage(reader)
+  if (image.isEmpty()) {
+    return source.windowsFileFormats
+      ? readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
+          createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
+          openFile: (filePath) => open(filePath, 'r')
+        })
+      : null
+  }
+  assertClipboardImageDimensionsWithinLimit(image.getSize())
+  return image.toPNG()
+}
+
 export function setTrustedClipboardRendererWebContentsId(webContentsId: number | null): void {
   trustedClipboardRendererWebContentsId = webContentsId
 }
@@ -133,6 +160,7 @@ export function registerClipboardHandlers(
   handlerOptions: ClipboardHandlerOptions = {}
 ): void {
   ipcMain.removeHandler('clipboard:readText')
+  ipcMain.removeHandler('clipboard:readTerminalPaste')
   ipcMain.removeHandler('clipboard:readSelectionText')
   ipcMain.removeHandler('clipboard:writeText')
   ipcMain.removeHandler('clipboard:writeTerminalText')
@@ -153,6 +181,26 @@ export function registerClipboardHandlers(
     assertTrustedClipboardTextSender(event)
     return assertClipboardTextWithinLimitWithYield(await clipboard.readText(), options)
   })
+  ipcMain.handle(
+    'clipboard:readTerminalPaste',
+    async (event, target?: TerminalClipboardReadTarget): Promise<TerminalClipboardPayload> => {
+      assertTrustedClipboardSender(event)
+      const captured = await captureTerminalClipboard()
+      if (captured.kind !== 'image') {
+        return captured
+      }
+      const bytes = await readClipboardImageBuffer(captured.source, captured.reader)
+      if (!bytes) {
+        return { kind: 'empty' }
+      }
+      const path = await saveClipboardImageBufferForTarget(
+        bytes,
+        { connectionId: target?.connectionId, runtimeEnvironmentId: target?.runtimeEnvironmentId },
+        handlerOptions
+      )
+      return { kind: 'image', path }
+    }
+  )
   ipcMain.handle(
     'clipboard:saveChatAttachment',
     async (
@@ -276,21 +324,8 @@ export function registerClipboardHandlers(
       if (!source) {
         return null
       }
-      const image = await readClipboardNativeImage()
-      if (image.isEmpty()) {
-        if (!source.windowsFileFormats) {
-          return null
-        }
-        const copiedFilePng = await readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
-          createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
-          openFile: (filePath) => open(filePath, 'r')
-        })
-        return copiedFilePng
-          ? saveClipboardImageBufferForTarget(copiedFilePng, args, handlerOptions)
-          : null
-      }
-      assertClipboardImageDimensionsWithinLimit(image.getSize())
-      return saveClipboardImageBufferForTarget(image.toPNG(), args, handlerOptions)
+      const bytes = await readClipboardImageBuffer(source)
+      return bytes ? saveClipboardImageBufferForTarget(bytes, args, handlerOptions) : null
     }
   )
   // Why: copy the actual file to the OS clipboard so pasting in Finder/Explorer

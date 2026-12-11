@@ -3,7 +3,10 @@ import type { PtyTransport } from './pty-transport-types'
 import { requestNativeChatCoverPaste } from './native-chat-cover-paste'
 import { getConnectionId } from '@/lib/connection-context'
 import { getShortcutPlatform } from '@/lib/shortcut-platform'
-import { pasteTerminalClipboard } from './terminal-clipboard-paste'
+import {
+  getDesktopTerminalClipboardReader,
+  pasteTerminalClipboard
+} from './terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from './terminal-clipboard-copied-files'
 import type { TerminalPasteSource, TerminalPasteTextOptions } from './terminal-paste-model'
 import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
@@ -107,6 +110,7 @@ export const pasteTerminalPaneMenuClipboard = async (
     transport
   )
   const result = await pasteTerminalClipboard({
+    readCapturedPaste: getDesktopTerminalClipboardReader(),
     readClipboardText: window.api.ui.readClipboardText,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
     copiedFiles: createTerminalClipboardCopiedFiles({

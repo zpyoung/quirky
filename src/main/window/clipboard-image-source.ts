@@ -13,7 +13,7 @@ type ClipboardImageReader = {
 // macOS image data beside a file URL can be omitted from availableFormats().
 const MAC_PASTEBOARD_IMAGE_TYPES = ['public.png', 'public.tiff'] as const
 
-type ClipboardImageSource =
+export type ClipboardImageSource =
   | { kind: 'native'; windowsFileFormats: WindowsClipboardFileFormats | null }
   | { kind: 'windows-file'; windowsFileFormats: WindowsClipboardFileFormats }
 

@@ -16,7 +16,10 @@ import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import { scheduleImagePasteWebglAtlasRecovery } from './terminal-webgl-atlas-recovery'
-import { pasteTerminalClipboard } from './terminal-clipboard-paste'
+import {
+  getDesktopTerminalClipboardReader,
+  pasteTerminalClipboard
+} from './terminal-clipboard-paste'
 import { createTerminalClipboardCopiedFiles } from './terminal-clipboard-copied-files'
 import type { ReadClipboardTextOptions } from '../../../../shared/clipboard-text'
 import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
@@ -118,8 +121,7 @@ export function createTerminalPanePasteExecution(
   const pasteFromClipboard = (
     pane: ManagedPane,
     source: Extract<TerminalPasteSource, 'keyboard' | 'paste-event'>,
-    readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string> = window.api.ui
-      .readClipboardText
+    eventClipboardText?: (options?: ReadClipboardTextOptions) => Promise<string>
   ): void => {
     const connectionId = getConnectionId(worktreeId) ?? null
     const runtimeEnvironmentId = resolveTerminalPasteRuntimeEnvironmentId(
@@ -129,7 +131,8 @@ export function createTerminalPanePasteExecution(
     )
     const activeElementAtDispatch = document.activeElement
     void pasteTerminalClipboard({
-      readClipboardText,
+      readCapturedPaste: eventClipboardText ? undefined : getDesktopTerminalClipboardReader(),
+      readClipboardText: eventClipboardText ?? window.api.ui.readClipboardText,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
       copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,

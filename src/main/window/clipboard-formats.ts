@@ -16,7 +16,14 @@ export async function readClipboardBuffer(
   format: string,
   assertByteLength?: (length: number) => void
 ): Promise<Buffer> {
-  const items = await clipboard.read()
+  return readClipboardItemsBuffer(await clipboard.read(), format, assertByteLength)
+}
+
+async function readClipboardItemsBuffer(
+  items: readonly Electron.ClipboardItem[],
+  format: string,
+  assertByteLength?: (length: number) => void
+): Promise<Buffer> {
   for (const type of [format, nativeClipboardFormat(format)]) {
     const item = items.find((entry) => entry.types.includes(type))
     if (!item) {
@@ -56,4 +63,23 @@ export const clipboardFormatReader = {
   availableFormats: async (): Promise<string[]> =>
     (await clipboard.read()).flatMap((item) => item.types),
   has: (format: string): Promise<boolean> => clipboard.has(nativeClipboardFormat(format))
+}
+
+export type ClipboardFormatSnapshot = {
+  readBuffer: typeof readClipboardBuffer
+  availableFormats: () => Promise<string[]>
+  has: (format: string) => Promise<boolean>
+}
+
+/** Each format reader is backed by the same pasteboard capture, even across awaited decodes. */
+export async function captureClipboardFormats(): Promise<ClipboardFormatSnapshot> {
+  const items = await clipboard.read()
+  const formats = items.flatMap((item) => item.types)
+  return {
+    readBuffer: (format, assertByteLength) =>
+      readClipboardItemsBuffer(items, format, assertByteLength),
+    availableFormats: async () => formats,
+    has: async (format) =>
+      formats.includes(format) || formats.includes(nativeClipboardFormat(format))
+  }
 }
