@@ -298,7 +298,7 @@ jobs:
             src/renderer/src/components/onboarding/NotificationStep.test.tsx
             src/renderer/src/components/onboarding/use-onboarding-flow-persistence.ts
             src/renderer/src/components/onboarding/use-onboarding-flow-persistence.test.ts
-            tests/e2e/setup-guide-sidebar.spec.ts
+            tests/e2e/notification-setup-progress.spec.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
