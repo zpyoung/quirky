@@ -22,17 +22,10 @@ export const PROGRAM_STATUS_MAX_RECORDS = 256
 
 const ROOT_KEY = ''
 
-function isAtOrBeneath(id: string, ancestor: string): boolean {
-  return id === ancestor || id.startsWith(`${ancestor}/`)
-}
-
 /** One terminal's OSC 7501 records. Mutators return whether anything changed. */
 export class ProgramStatusRecordSet {
   // Map order doubles as least-recently-updated order: every write re-inserts its key.
-  private readonly records = new Map<
-    string,
-    Omit<ProgramStatusRecord, 'app'> & { ownApp?: string }
-  >()
+  private readonly records = new Map<string, ProgramStatusRecord>()
 
   apply(report: ProgramStatusReport): boolean {
     const key = report.id ?? ROOT_KEY
@@ -40,9 +33,10 @@ export class ProgramStatusRecordSet {
       if (report.id === null) {
         return this.reset()
       }
+      const prefix = `${key}/`
       let changed = false
       for (const existing of this.records.keys()) {
-        if (existing !== ROOT_KEY && isAtOrBeneath(existing, key)) {
+        if (existing !== ROOT_KEY && (existing === key || existing.startsWith(prefix))) {
           this.records.delete(existing)
           changed = true
         }
@@ -57,15 +51,23 @@ export class ProgramStatusRecordSet {
         this.records.delete(oldest)
       }
     }
-    this.records.set(key, {
-      id: report.id,
-      state: report.state,
-      ...(report.kind !== undefined ? { kind: report.kind } : {}),
-      ...(report.progress !== undefined ? { progress: report.progress } : {}),
-      ...(report.app !== undefined ? { ownApp: report.app } : {}),
-      ...(report.title !== undefined ? { title: report.title } : {}),
-      ...(report.msg !== undefined ? { msg: report.msg } : {})
-    })
+    const record: ProgramStatusRecord = { id: report.id, state: report.state }
+    if (report.kind !== undefined) {
+      record.kind = report.kind
+    }
+    if (report.progress !== undefined) {
+      record.progress = report.progress
+    }
+    if (report.app !== undefined) {
+      record.app = report.app
+    }
+    if (report.title !== undefined) {
+      record.title = report.title
+    }
+    if (report.msg !== undefined) {
+      record.msg = report.msg
+    }
+    this.records.set(key, record)
     return true
   }
 
@@ -111,9 +113,13 @@ export class ProgramStatusRecordSet {
     if (!stored) {
       return undefined
     }
-    const { ownApp, ...record } = stored
+    const { app: ownApp, ...fields } = stored
+    const record: ProgramStatusRecord = fields
     const app = ownApp ?? this.inheritedApp(key)
-    return app !== undefined ? { ...record, app } : record
+    if (app !== undefined) {
+      record.app = app
+    }
+    return record
   }
 
   private inheritedApp(key: string): string | undefined {
@@ -121,7 +127,7 @@ export class ProgramStatusRecordSet {
     while (cursor !== ROOT_KEY) {
       const slash = cursor.lastIndexOf('/')
       cursor = slash === -1 ? ROOT_KEY : cursor.slice(0, slash)
-      const app = this.records.get(cursor)?.ownApp
+      const app = this.records.get(cursor)?.app
       if (app !== undefined) {
         return app
       }
