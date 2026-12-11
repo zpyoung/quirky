@@ -38,6 +38,8 @@ import {
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown-spellcheck'
 import { createGitHubComposerLinkEventHandlers } from './github-markdown-composer-link-events'
+import { toast } from 'sonner'
+import { readGitHubDraftImageFile } from './github-draft-image-file'
 
 type GitHubMarkdownComposerProps = {
   value: string
@@ -50,6 +52,9 @@ type GitHubMarkdownComposerProps = {
   onSubmitShortcut?: () => void
   layout?: 'stacked' | 'tabbed'
   previewGithubRepo?: GitHubOwnerRepo | null
+  allowDraftImages?: boolean
+  editorAriaLabel?: string
+  onDraftImagePendingChange?: (pending: boolean) => void
 }
 
 export function GitHubMarkdownComposer({
@@ -62,10 +67,15 @@ export function GitHubMarkdownComposer({
   autoFocus = false,
   onSubmitShortcut,
   layout = 'stacked',
-  previewGithubRepo = null
+  previewGithubRepo = null,
+  allowDraftImages = false,
+  editorAriaLabel,
+  onDraftImagePendingChange
 }: GitHubMarkdownComposerProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
+  const draftImageInputRef = useRef<HTMLInputElement | null>(null)
+  const draftImagePendingRef = useRef(false)
   const applyingExternalValueRef = useRef(false)
   const lastSyncedMarkdownRef = useRef(value)
   const onChangeRef = useRef(onChange)
@@ -139,6 +149,31 @@ export function GitHubMarkdownComposer({
 
   const [linkEvents] = useState(() => createGitHubComposerLinkEventHandlers(closeLinkBubble))
 
+  const attachDraftImage = useCallback(
+    (file: File) => {
+      const current = editorRef.current
+      if (!current || current.isDestroyed || disabledRef.current || draftImagePendingRef.current) {
+        return
+      }
+      draftImagePendingRef.current = true
+      onDraftImagePendingChange?.(true)
+      void readGitHubDraftImageFile(file, current.getMarkdown())
+        .then((src) => {
+          if (editorRef.current === current && !current.isDestroyed && !disabledRef.current) {
+            current.chain().focus().setImage({ src, alt: 'Pasted image' }).run()
+          }
+        })
+        .catch((error: unknown) => {
+          toast.error(error instanceof Error ? error.message : 'Could not attach image.')
+        })
+        .finally(() => {
+          draftImagePendingRef.current = false
+          onDraftImagePendingChange?.(false)
+        })
+    },
+    [onDraftImagePendingChange]
+  )
+
   const editor = useEditor({
     immediatelyRender: false,
     extensions,
@@ -146,10 +181,37 @@ export function GitHubMarkdownComposer({
     content: encodeRawMarkdownHtmlForRichEditor(value, codec),
     contentType: 'markdown',
     editorProps: {
+      handlePaste: (_view, event) => {
+        const image =
+          allowDraftImages &&
+          Array.from(event.clipboardData?.files ?? []).find((file) =>
+            file.type.startsWith('image/')
+          )
+        if (!image) {
+          return false
+        }
+        event.preventDefault()
+        attachDraftImage(image)
+        return true
+      },
+      handleDrop: (_view, event) => {
+        const image =
+          allowDraftImages &&
+          Array.from(event.dataTransfer?.files ?? []).find((file) => file.type.startsWith('image/'))
+        if (!image) {
+          return false
+        }
+        event.preventDefault()
+        attachDraftImage(image)
+        return true
+      },
       handleDOMEvents: linkEvents.domEvents,
       handleClick: linkEvents.handleProseMirrorClick,
       attributes: {
         class: cn('rich-markdown-editor github-markdown-composer-editor', minHeightClassName),
+        ...(editorAriaLabel
+          ? { role: 'textbox', 'aria-label': editorAriaLabel, 'aria-multiline': 'true' }
+          : {}),
         spellcheck: getRichMarkdownSpellcheckAttribute(richMarkdownSpellcheckEnabled)
       },
       handleKeyDown: (_view, event) => {
@@ -326,22 +388,23 @@ export function GitHubMarkdownComposer({
       previewGithubRepo={previewGithubRepo}
     />
   )
-  const attachmentFooter = isTabbed ? (
-    <button
-      type="button"
-      className="github-markdown-composer-attachment"
-      disabled={disabled}
-      onClick={openImagePicker}
-    >
-      <Paperclip className="size-3.5 shrink-0" />
-      <span>
-        {translate(
-          'auto.components.github.GitHubMarkdownComposer.b7e4a1c902',
-          'Paste, drop, or click to add files'
-        )}
-      </span>
-    </button>
-  ) : null
+  const attachmentFooter =
+    isTabbed || allowDraftImages ? (
+      <button
+        type="button"
+        className="github-markdown-composer-attachment"
+        disabled={disabled}
+        onClick={allowDraftImages ? () => draftImageInputRef.current?.click() : openImagePicker}
+      >
+        <Paperclip className="size-3.5 shrink-0" />
+        <span>
+          {translate(
+            'auto.components.github.GitHubMarkdownComposer.b7e4a1c902',
+            'Paste, drop, or click to add files'
+          )}
+        </span>
+      </button>
+    ) : null
   return (
     <div
       ref={rootRef}
@@ -361,6 +424,21 @@ export function GitHubMarkdownComposer({
       )}
       {imageInputRow}
       {isTabbed ? (activeTab === 'write' ? editorPane : previewPane) : editorPane}
+      {allowDraftImages ? (
+        <input
+          type="file"
+          hidden
+          ref={draftImageInputRef}
+          accept="image/png,image/jpeg,image/gif"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            if (file) {
+              attachDraftImage(file)
+            }
+            event.currentTarget.value = ''
+          }}
+        />
+      ) : null}
       {attachmentFooter}
       {linkBubble ? (
         <RichMarkdownLinkBubble

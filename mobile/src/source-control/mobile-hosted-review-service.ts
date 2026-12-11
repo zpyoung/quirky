@@ -23,6 +23,11 @@ import {
   hostStatusProbe,
   readProbedHostCapabilities
 } from '../transport/host-status-probe-operations'
+import {
+  GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY,
+  GITHUB_DRAFT_IMAGES_UPDATE_REQUIRED,
+  mightContainGitHubDraftImages
+} from '../../../src/shared/github/draft-images'
 
 // The mobile worktree id is `${repoId}::${path}`; hosted-review RPCs expect the
 // repo selector separately, matching the desktop/runtime hosted-review service.
@@ -248,11 +253,15 @@ export async function createMobileHostedReview(
   let pushed = false
   try {
     const params = buildMobileHostedReviewCreateParams(worktreeId, input)
-    if (requiresExactHostedReviewBaseCapability(params.base)) {
+    const needsExactBase = requiresExactHostedReviewBaseCapability(params.base)
+    const hasDraftImages = input.provider === 'github' && mightContainGitHubDraftImages(params.body)
+    if (needsExactBase || hasDraftImages) {
       const status = await hostStatusProbe.request(client, undefined)
-      if (
-        !readProbedHostCapabilities(status)?.includes(EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY)
-      ) {
+      const capabilities = readProbedHostCapabilities(status)
+      if (hasDraftImages && !capabilities?.includes(GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY)) {
+        return { ok: false, error: GITHUB_DRAFT_IMAGES_UPDATE_REQUIRED }
+      }
+      if (needsExactBase && !capabilities?.includes(EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY)) {
         return { ok: false, error: EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE }
       }
     }

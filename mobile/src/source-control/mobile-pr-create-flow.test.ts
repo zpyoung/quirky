@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcFailure, RpcResponse, RpcSuccess } from '../transport/types'
 import { createMobilePr } from './mobile-pr-create'
+import { GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY } from '../../../src/shared/github/draft-images'
 
 function ok(result: unknown): RpcSuccess {
   return { id: 'r', ok: true, result, _meta: { runtimeId: 'rt' } }
@@ -81,6 +82,43 @@ describe('createMobilePr', () => {
       })
     ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('newer Quirky server') })
     expect(client.calls.map((call) => call.method)).toEqual(['status.get'])
+  })
+
+  it('refuses to push an image draft when the host would publish without attachments', async () => {
+    const client = clientWith([ok({ capabilities: [] })])
+    await expect(
+      createMobilePr(client, 'repo-1::/tmp/wt', {
+        provider: 'github',
+        base: 'main',
+        title: 'Screenshot',
+        body: '![Pasted image](data:image/png;base64,iVBORw0KGgo=)',
+        draft: false,
+        pushBeforeCreate: true
+      })
+    ).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining('draft was not published')
+    })
+    expect(client.calls.map(({ method }) => method)).toEqual(['status.get'])
+  })
+
+  it('publishes the intact image draft once on a capable host', async () => {
+    const body = '![Pasted image](data:image/png;base64,iVBORw0KGgo=)'
+    const client = clientWith([
+      ok({ capabilities: [GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY] }),
+      ok({ ok: true, number: 42, url: 'https://github.com/o/r/pull/42' }),
+      ok({ worktree: { linkedPR: 42 } })
+    ])
+    await expect(
+      createMobilePr(client, 'repo-1::/tmp/wt', {
+        provider: 'github',
+        base: 'main',
+        title: 'Screenshot',
+        body,
+        draft: false
+      })
+    ).resolves.toMatchObject({ ok: true, number: 42 })
+    expect(client.calls[1]).toMatchObject({ method: 'hostedReview.create', params: { body } })
   })
 
   it('submits and links the exact base on a capable host', async () => {

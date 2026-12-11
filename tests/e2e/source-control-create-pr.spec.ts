@@ -15,6 +15,13 @@ type CreatePRPayload = {
   }
 }
 
+async function getCreatePRPayloads(page: Page): Promise<CreatePRPayload[]> {
+  return page.evaluate(() => {
+    const payloads: CreatePRPayload[] | undefined = Reflect.get(window, '__createPRPayloads')
+    return payloads ?? []
+  })
+}
+
 async function openSourceControl(page: Page, expectedWorktreeId: string): Promise<void> {
   await page.evaluate((expectedWorktreeId) => {
     const state = window.__store?.getState()
@@ -28,16 +35,17 @@ async function openSourceControl(page: Page, expectedWorktreeId: string): Promis
     .poll(
       async () =>
         page.evaluate((expectedWorktreeId) => {
-          const state = window.__store?.getState()
-          if (!state) {
+          const store = window.__store
+          if (!store) {
             return false
           }
+          const state = store.getState()
           if (state.activeWorktreeId !== expectedWorktreeId) {
             state.setActiveWorktree(expectedWorktreeId)
           }
           state.setRightSidebarOpen(true)
           state.setRightSidebarTab('source-control')
-          const current = window.__store.getState()
+          const current = store.getState()
           const activeWorktree = Object.values(current.worktreesByRepo)
             .flat()
             .some((entry) => entry.id === expectedWorktreeId)
@@ -86,7 +94,7 @@ function getCreatePRComposer(page: Page): Locator {
     '"pull request description"'
   return titleInput.locator(
     `
-    xpath=ancestor::*[.//textarea[${descriptionLabelPredicate}]
+    xpath=ancestor::*[.//*[@role="textbox" and ${descriptionLabelPredicate}]
       and .//button[normalize-space(.)="Create PR"]][1]
   `.trim()
   )
@@ -135,6 +143,7 @@ async function seedCreatePREligibleBranch(
     const eligibility = {
       provider: 'github' as const,
       review: null,
+      reviewLookupOutcome: 'not_found' as const,
       canCreate: true,
       blockedReason: null,
       nextAction: null,
@@ -142,8 +151,9 @@ async function seedCreatePREligibleBranch(
       head: branch
     }
 
-    ;(window as unknown as { __createPRPayloads: CreatePRPayload[] }).__createPRPayloads = []
-    store.setState((current) => ({
+    const payloads: CreatePRPayload[] = []
+    Reflect.set(window, '__createPRPayloads', payloads)
+    store.setState((current): Partial<typeof current> => ({
       repos: current.repos.map((candidate) =>
         candidate.id === repo.id ? { ...candidate, worktreeBaseRef: 'origin/main' } : candidate
       ),
@@ -163,7 +173,7 @@ async function seedCreatePREligibleBranch(
       getHostedReviewCreationEligibility: async () => eligibility,
       fetchHostedReviewForBranch: async () => null,
       setUpstreamStatus: () => undefined,
-      fetchUpstreamStatus: async () => undefined,
+      fetchUpstreamStatus: async () => null,
       fetchPRForBranch: async (repoPath: string, targetBranch: string) => {
         store.setState((next) => ({
           prCache: {
@@ -183,7 +193,7 @@ async function seedCreatePREligibleBranch(
       fetchPRChecks: async () => [],
       fetchPRComments: async () => [],
       createHostedReview: async (repoPath, input) => {
-        ;(window as unknown as { __createPRPayloads: CreatePRPayload[] }).__createPRPayloads.push({
+        payloads.push({
           repoPath,
           input
         })
@@ -228,26 +238,16 @@ test.describe('Source Control create pull request', () => {
     await expect(
       quirkyPage.getByRole('combobox', { name: 'Pull request base branch' })
     ).toHaveValue('main')
-    await expect(descriptionInput).toHaveValue('')
-    await descriptionInput.fill('- Initial commit for E2E')
+    await expect(descriptionInput).toHaveText('')
+    await descriptionInput.pressSequentially('- Initial commit for E2E')
     await expect(createButton).toBeEnabled()
     await createButton.click()
 
     await expect
-      .poll(
-        () =>
-          quirkyPage.evaluate(
-            () =>
-              (window as unknown as { __createPRPayloads: CreatePRPayload[] }).__createPRPayloads
-                .length
-          ),
-        { timeout: 10_000 }
-      )
+      .poll(async () => (await getCreatePRPayloads(quirkyPage)).length, { timeout: 10_000 })
       .toBe(1)
 
-    const payloads = await quirkyPage.evaluate(
-      () => (window as unknown as { __createPRPayloads: CreatePRPayload[] }).__createPRPayloads
-    )
+    const payloads = await getCreatePRPayloads(quirkyPage)
     expect(payloads).toHaveLength(1)
     expect(payloads[0].input).toMatchObject({
       provider: 'github',
@@ -257,6 +257,27 @@ test.describe('Source Control create pull request', () => {
       body: '- Initial commit for E2E',
       draft: false
     })
+  })
+
+  test('carries a pasted image in the draft submitted by the PR composer', async ({
+    quirkyPage
+  }) => {
+    const { branch, worktreeId } = await seedCreatePREligibleBranch(quirkyPage)
+    await openSourceControl(quirkyPage, worktreeId)
+    await forceCreatePREligibleStatus(quirkyPage, worktreeId, branch)
+    const composer = getCreatePRComposer(quirkyPage)
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    await composer.locator('input[type=file]').setInputFiles({
+      name: 'screenshot.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(png, 'base64')
+    })
+    await expect(composer.getByRole('img', { name: 'Pasted image' })).toBeVisible()
+    await getCreatePRComposerSubmitButton(quirkyPage).click()
+    await expect
+      .poll(async () => (await getCreatePRPayloads(quirkyPage))[0]?.input.body)
+      .toContain(`data:image/png;base64,${png}`)
   })
 
   test('surfaces create failures without clearing the pull request composer', async ({
@@ -286,7 +307,7 @@ test.describe('Source Control create pull request', () => {
 
     await expect(quirkyPage.getByText(failureMessage)).toBeVisible()
     await expect(titleInput).toHaveValue('Failing PR from E2E')
-    await expect(descriptionInput).toHaveValue('This draft should survive a failed create attempt.')
+    await expect(descriptionInput).toHaveText('This draft should survive a failed create attempt.')
     await expect(
       quirkyPage.getByRole('combobox', { name: 'Pull request base branch' })
     ).toHaveValue('main')

@@ -27,6 +27,7 @@ import { stripBaseRef } from './create-pull-request-base-ref-normalization'
 import type { HostedReviewStackParent } from './useHostedReviewStackParent'
 import type { DropdownActionKind, DropdownEntry } from './source-control-dropdown-item-types'
 import { CreateHostedReviewComposerFields } from './CreateHostedReviewComposerFields'
+import { mightContainGitHubDraftImages } from '../../../../shared/github/draft-images'
 import { getCreateButtonLabel } from './create-hosted-review-button-label'
 import {
   RIGHT_SIDEBAR_MORPHING_PRIMARY_BUTTON_CLASS,
@@ -101,8 +102,8 @@ export function CreateHostedReviewComposer({
   baseSearchError,
   aiGenerationEnabled,
   generating,
-  generateDisabled,
-  generateDisabledReason,
+  generateDisabled: generationUnavailable,
+  generateDisabledReason: generationUnavailableReason,
   generateError,
   createError,
   isCreating,
@@ -122,6 +123,16 @@ export function CreateHostedReviewComposer({
     ? `${normalizedBase}:${stackParentReview.number}`
     : null
   const [stackSelection, setStackSelection] = useState({ key: '', enabled: false })
+  const [draftImagePending, setDraftImagePending] = useState(false)
+  const hasDraftImages = provider === 'github' && mightContainGitHubDraftImages(body)
+  const generateDisabled = generationUnavailable || draftImagePending || hasDraftImages
+  const generateDisabledReason =
+    hasDraftImages || draftImagePending
+      ? translate(
+          'auto.githubDraftImages.generateDisabled',
+          'Remove draft images before generating a new description.'
+        )
+      : generationUnavailableReason
   const effectiveStacked =
     stackedModeAvailable &&
     stackSelectionKey !== null &&
@@ -135,13 +146,19 @@ export function CreateHostedReviewComposer({
   const createDisabled =
     primaryAction.disabled ||
     generating ||
+    draftImagePending ||
     title.trim().length === 0 ||
     normalizedBase.trim().length === 0 ||
     baseSameAsBranch
   // Why: surface a concrete reason on the disabled Create PR button so the
   // user knows what's blocking submission instead of a silent gray state.
   let createDisabledReason: string | undefined
-  if (generating) {
+  if (draftImagePending) {
+    createDisabledReason = translate(
+      'auto.githubDraftImages.pending',
+      'Wait for the image to finish loading.'
+    )
+  } else if (generating) {
     createDisabledReason = translate(
       'auto.components.right.sidebar.SourceControl.318e2a7f88',
       'Wait for AI generation to finish.'
@@ -167,7 +184,7 @@ export function CreateHostedReviewComposer({
   // Why: lock the title/body/base inputs while AI generation is running so
   // the user can't race the request; generated fields only hydrate safely if
   // the hook still sees untouched field revisions.
-  const fieldsLocked = generating
+  const fieldsLocked = generating || isCreating
   const generateDetailsLabel = translate(
     'auto.components.right.sidebar.SourceControl.02d8c04339',
     'Generate {{value0}} details with AI',
@@ -272,6 +289,9 @@ export function CreateHostedReviewComposer({
           normalizedBase={normalizedBase}
           strippedBranch={strippedBranch}
           baseSameAsBranch={baseSameAsBranch}
+          githubDraftImages={
+            provider === 'github' ? { onPendingChange: setDraftImagePending } : undefined
+          }
         />
 
         <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>

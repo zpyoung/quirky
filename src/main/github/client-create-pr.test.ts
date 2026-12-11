@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFile, stat } from 'node:fs/promises'
+import { GITHUB_CLI_DRAFT_IMAGE_UPDATE_REQUIRED } from './client/create/stage-draft-images'
 
 const {
   ghExecFileAsyncMock,
@@ -64,6 +66,10 @@ beforeEach(() => {
   _resetOriginGitHubApiRepositoryCache()
 })
 
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+const DRAFT_IMAGE = `![Screenshot](data:image/png;base64,${PNG})`
+
 describe('createGitHubPullRequest', () => {
   beforeEach(() => {
     ghExecFileAsyncMock.mockReset()
@@ -82,6 +88,97 @@ describe('createGitHubPullRequest', () => {
     acquireMock.mockReset()
     releaseMock.mockReset()
     acquireMock.mockResolvedValue(undefined)
+  })
+
+  it('publishes only the staged pasted image and keeps fenced examples verbatim', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    const code = `\`\`\`md\n${DRAFT_IMAGE}\n\`\`\``
+    let attachmentPath: string | undefined
+    ghExecFileAsyncMock.mockImplementationOnce(async (args: string[]) => {
+      attachmentPath = args[args.indexOf('--attach') + 1]
+      const bodyPath = args[args.indexOf('--body-file') + 1]
+      expect(args.filter((arg) => arg === '--attach')).toHaveLength(1)
+      expect(args).not.toContain(PNG)
+      expect(await readFile(attachmentPath)).toEqual(Buffer.from(PNG, 'base64'))
+      expect(await readFile(bodyPath, 'utf8')).toBe(
+        `Before\n\n![Screenshot](<${attachmentPath}>)\n\n${code}`
+      )
+      expect((await stat(attachmentPath)).mode & 0o077).toBe(0)
+      return { stdout: 'https://github.com/acme/widgets/pull/42' }
+    })
+    await expect(
+      createGitHubPullRequest(
+        '/repo-root',
+        {
+          provider: 'github',
+          base: 'main',
+          head: 'topic',
+          title: 'Screenshot',
+          body: `Before\n\n${DRAFT_IMAGE}\n\n${code}`,
+          draft: true
+        },
+        'local'
+      )
+    ).resolves.toMatchObject({ ok: true, number: 42 })
+    expect(attachmentPath).toBeDefined()
+    if (attachmentPath) {
+      await expect(stat(attachmentPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+  })
+
+  it('refuses old gh instead of retrying the publish without its images', async () => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    ghExecFileAsyncMock.mockRejectedValueOnce(
+      Object.assign(new Error('gh failed'), { stderr: 'unknown flag: --attach' })
+    )
+    await expect(
+      createGitHubPullRequest(
+        '/repo-root',
+        {
+          provider: 'github',
+          base: 'main',
+          head: 'topic',
+          title: 'Screenshot',
+          body: DRAFT_IMAGE,
+          draft: true
+        },
+        'local'
+      )
+    ).resolves.toEqual({
+      ok: false,
+      code: 'validation',
+      error: GITHUB_CLI_DRAFT_IMAGE_UPDATE_REQUIRED
+    })
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['non-image bytes', '![Screenshot](data:image/png;base64,Ym9keQ==)'],
+    [
+      'aggregate limit',
+      Array.from(
+        { length: 2 },
+        () => `![Screenshot](data:image/png;base64,${'A'.repeat(380_000)})`
+      ).join('\n\n')
+    ],
+    ['attachment count', Array.from({ length: 5 }, () => DRAFT_IMAGE).join('\n\n')]
+  ])('refuses %s before invoking gh', async (_label, body) => {
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'acme', repo: 'widgets' })
+    await expect(
+      createGitHubPullRequest(
+        '/repo-root',
+        {
+          provider: 'github',
+          base: 'main',
+          head: 'topic',
+          title: 'Screenshot',
+          body,
+          draft: true
+        },
+        'local'
+      )
+    ).resolves.toMatchObject({ ok: false, code: 'validation' })
+    expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })
 
   it('creates a GitHub pull request with normalized refs and a body file', async () => {

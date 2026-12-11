@@ -200,7 +200,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
       'Generated PR title after switch',
       { timeout: 10_000 }
     )
-    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveValue(
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
     await quirkyPage.screenshot({
@@ -287,7 +287,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
       'Generated PR title after switch',
       { timeout: 10_000 }
     )
-    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveValue(
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
     const finalEvidence = await quirkyPage.evaluate(() => {
@@ -296,9 +296,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
         activeWorktreeId: state?.activeWorktreeId,
         title: (document.querySelector('[aria-label="Pull request title"]') as HTMLInputElement)
           ?.value,
-        body: (
-          document.querySelector('[aria-label="Pull request description"]') as HTMLTextAreaElement
-        )?.value
+        body: document.querySelector('[aria-label="Pull request description"]')?.textContent
       }
     })
     await quirkyPage.screenshot({
@@ -365,7 +363,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
       'Generated PR title after switch',
       { timeout: 10_000 }
     )
-    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveValue(
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
     await quirkyPage.screenshot({

@@ -7,6 +7,8 @@ import type {
   HostedReviewInfo
 } from '../../../../shared/hosted-review'
 import { callRuntimeRpc, assertRuntimeEnvironmentCapability } from '@/runtime/runtime-rpc-client'
+import { assertGitHubDraftImagePublishSupported } from '@/runtime/github-draft-images'
+import { mightContainGitHubDraftImages } from '../../../../shared/github/draft-images'
 import {
   encodeHostedReviewBaseBranch,
   requiresExactHostedReviewBaseCapability
@@ -107,6 +109,9 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     const { repoId: inputRepoId, ...fields } = input
     const hostedReviewInput = { ...fields, base: encodeHostedReviewBaseBranch(fields.base) }
     if (target.kind === 'environment') {
+      if (hostedReviewInput.provider === 'github') {
+        await assertGitHubDraftImagePublishSupported(target, hostedReviewInput.body)
+      }
       if (requiresExactHostedReviewBaseCapability(hostedReviewInput.base)) {
         await assertRuntimeEnvironmentCapability(
           target.environmentId,
@@ -123,7 +128,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
           ...runtimeInput
         },
-        { timeoutMs: 60_000 }
+        { timeoutMs: mightContainGitHubDraftImages(hostedReviewInput.body) ? 120_000 : 60_000 }
       )
     }
     return window.api.hostedReview.create({
@@ -140,6 +145,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     const { repoId: inputRepoId, ...fields } = input
     const hostedReviewInput = { ...fields, base: encodeHostedReviewBaseBranch(fields.base) }
     if (target.kind === 'environment') {
+      await assertGitHubDraftImagePublishSupported(target, hostedReviewInput.body)
       if (requiresExactHostedReviewBaseCapability(hostedReviewInput.base)) {
         await assertRuntimeEnvironmentCapability(
           target.environmentId,
@@ -156,7 +162,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
           ...runtimeInput
         },
-        { timeoutMs: 90_000 }
+        { timeoutMs: mightContainGitHubDraftImages(hostedReviewInput.body) ? 120_000 : 90_000 }
       )
     }
     return window.api.hostedReview.createStacked({

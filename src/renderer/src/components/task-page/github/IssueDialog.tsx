@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   Dialog,
@@ -55,6 +56,12 @@ export function TaskPageGitHubIssueDialog({
     newIssueRepoAssignees,
     handleCreateNewIssue
   } = model
+  const [draftImagePending, setDraftImagePending] = useState(false)
+  const submit = (): void => {
+    if (!draftImagePending) {
+      void handleCreateNewIssue()
+    }
+  }
   return (
     <Dialog
       open={newIssueOpen}
@@ -69,7 +76,7 @@ export function TaskPageGitHubIssueDialog({
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
             event.preventDefault()
-            void handleCreateNewIssue()
+            submit()
           }
         }}
       >
@@ -173,7 +180,7 @@ export function TaskPageGitHubIssueDialog({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault()
-                  void handleCreateNewIssue()
+                  submit()
                 }
               }}
               placeholder={translate('auto.components.TaskPage.578f730c16', 'Short summary')}
@@ -185,12 +192,23 @@ export function TaskPageGitHubIssueDialog({
               {translate('auto.components.TaskPage.7f3f7b4c18', 'Description (optional, markdown)')}
             </label>
             <GitHubMarkdownComposer
+              key={
+                newIssueTargetRepo
+                  ? JSON.stringify([
+                      getRepoExecutionHostId(newIssueTargetRepo),
+                      newIssueTargetRepo.id,
+                      newIssueTargetRepo.issueSourcePreference
+                    ])
+                  : 'no-repository'
+              }
+              allowDraftImages
+              onDraftImagePendingChange={setDraftImagePending}
               value={newIssueBody}
               onChange={setNewIssueBody}
               placeholder={translate('auto.components.TaskPage.34d97ca682', "What's going on?")}
               disabled={newIssueSubmitting}
               minHeightClassName="min-h-40"
-              onSubmitShortcut={() => void handleCreateNewIssue()}
+              onSubmitShortcut={submit}
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -224,8 +242,13 @@ export function TaskPageGitHubIssueDialog({
             {translate('auto.components.TaskPage.ff69a30681', 'Cancel')}
           </Button>
           <Button
-            onClick={() => void handleCreateNewIssue()}
-            disabled={!newIssueTargetRepo || !newIssueTitle.trim() || newIssueSubmitting}
+            onClick={submit}
+            disabled={
+              !newIssueTargetRepo ||
+              !newIssueTitle.trim() ||
+              newIssueSubmitting ||
+              draftImagePending
+            }
           >
             {newIssueSubmitting ? (
               <>
