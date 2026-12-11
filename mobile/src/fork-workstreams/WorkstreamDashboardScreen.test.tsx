@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
+import { RUNTIME_SOURCE_FENCE_RUNTIME_CAPABILITY } from '../../../src/shared/host-runtime-capabilities'
 import type { Workstream } from '../../../src/shared/fork-workstreams/workstream-types'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
@@ -13,6 +14,7 @@ import type {
 } from '../../../src/shared/fork-workstreams/workstream-decision-types'
 import { colors } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
+import type { ConnectionState, RpcResponse } from '../transport/types'
 import { WorkstreamDashboardScreen } from './WorkstreamDashboardScreen'
 import { WorkstreamListSection } from './WorkstreamListSection'
 import type { WorkstreamEntry } from './use-workstreams'
@@ -126,8 +128,27 @@ const CAPABLE_WITH_SUMMARY = [
 ]
 const AT = '2026-12-03T10:00:00.000Z'
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answering is mocked above, so the screen only passes this client through.
-const client = { sendRequest: vi.fn() } as unknown as RpcClient
+let generation = 1
+let connection: ConnectionState = 'connected'
+const listeners = new Set<(state: ConnectionState) => void>()
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Dashboard fixtures exercise requests and connection state only.
+const client = {
+  sendRequest: vi.fn<RpcClient['sendRequest']>(),
+  getState: () => connection,
+  getGeneration: () => generation,
+  getLastConnectedAt: () => generation,
+  onStateChange: (listener: (state: ConnectionState) => void) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+} as RpcClient
+
+function publishConnection(state: ConnectionState) {
+  connection = state
+  for (const listener of listeners) {
+    listener(state)
+  }
+}
 
 const liaison: WorkstreamLiaison = {
   agent: 'claude',
@@ -210,11 +231,11 @@ function entry(overrides: Partial<WorkstreamEntry> = {}): WorkstreamEntry {
 
 let tree: ReactTestRenderer
 
-function screenElement(hostCapabilities: readonly string[]) {
+function screenElement(hostCapabilities: readonly string[], hostId = 'host-1') {
   return createElement(WorkstreamDashboardScreen, {
     client,
     connState: 'connected',
-    hostId: 'host-1',
+    hostId,
     hostCapabilities,
     workstreamId: 'ws_1',
     title: 'Workstream',
@@ -279,11 +300,18 @@ function chatOverlays() {
   return tree.root.findAll((node) => isHost(node, 'MobileNativeChatOverlay'))
 }
 
-function pressByLabel(label: string): void {
-  const target = tree.root.find(
+function button(label: string) {
+  return tree.root.find(
     (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === label
   )
-  act(() => target.props.onPress())
+}
+
+function pressByLabel(label: string): void {
+  act(() => button(label).props.onPress())
+}
+
+function setting(label: string) {
+  return tree.root.find((node) => isHost(node, 'Switch') && node.props.accessibilityLabel === label)
 }
 
 beforeEach(() => {
@@ -294,6 +322,8 @@ beforeEach(() => {
   mocks.markWorkstreamSummarySeen.mockResolvedValue({ kind: 'answered' })
   mocks.summaryStamp.mockClear()
   mocks.onBack.mockClear()
+  connection = 'connected'
+  generation = 1
   vi.mocked(client.sendRequest).mockReset()
 })
 
@@ -333,76 +363,190 @@ describe('WorkstreamDashboardScreen', () => {
   }
 
   const managementCapabilities = [...CAPABLE, WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY]
-  const rpcSuccess = (result: unknown) => ({ ok: true as const, id: 'rpc-1', result })
+  const source = { sourceId: '11111111-1111-4111-8111-111111111111', runtimeId: 'owner-runtime' }
+  const status = {
+    capabilities: [...managementCapabilities, RUNTIME_SOURCE_FENCE_RUNTIME_CAPABILITY],
+    deviceScope: 'mobile',
+    hostDescriptor: { installationId: source.sourceId }
+  }
+  const rpcSuccess = (result: unknown) => ({
+    ok: true as const,
+    id: 'rpc-1',
+    result,
+    _meta: { runtimeId: source.runtimeId }
+  })
+  const rule: StandingRule = {
+    id: 'rule-1',
+    text: 'Keep patches small',
+    createdBy: 'user',
+    fromDecisionId: null,
+    createdAt: AT,
+    removedAt: null
+  }
 
-  it('guides the owner to manual review and saves worker permission and standing rules', async () => {
+  async function openManagement(workstream = workstreamRecord()) {
     mocks.entries = [entry()]
-    const record = workstreamRecord()
-    const workstream = { ...record, settings: { ...record.settings, markReadyAfterQa: true } }
-    const rule: StandingRule = {
-      id: 'rule-1',
-      text: 'Keep patches small',
-      createdBy: 'user',
-      fromDecisionId: null,
-      createdAt: AT,
-      removedAt: null
-    }
     const requests = vi.mocked(client.sendRequest)
     requests
+      .mockResolvedValueOnce(rpcSuccess(status))
       .mockResolvedValueOnce(rpcSuccess({ workstream, liveWorkerCount: 0 }))
-      .mockResolvedValueOnce(
-        rpcSuccess({
-          workstream: {
-            ...workstream,
-            settings: { ...workstream.settings, autoApproveWorkerStarts: true }
-          }
-        })
-      )
-      .mockResolvedValueOnce(rpcSuccess({ rule }))
-      .mockResolvedValueOnce(rpcSuccess(null))
     renderScreen(managementCapabilities)
     await act(async () => pressByLabel('Workstream settings'))
+    return requests
+  }
+
+  it('stages liaison, worker permission, and standing rules until one explicit phone settings save', async () => {
+    const base = workstreamRecord()
+    const workstream = {
+      ...base,
+      settings: { ...base.settings, markReadyAfterQa: true },
+      rules: [rule]
+    }
+    const newRule = { ...rule, text: 'Run the affected checks', id: 'rule-2' }
+    const updated = {
+      ...workstream,
+      settings: { ...workstream.settings, liaisonEnabled: false, autoApproveWorkerStarts: true },
+      rules: [{ ...rule, removedAt: AT }, newRule]
+    }
+    const requests = await openManagement(workstream)
+    requests
+      .mockResolvedValueOnce(rpcSuccess({ rule: newRule }))
+      .mockResolvedValueOnce(rpcSuccess(null))
+      .mockResolvedValueOnce(rpcSuccess({ workstream: updated }))
+      .mockResolvedValueOnce(rpcSuccess({ workstream: updated }))
+      .mockResolvedValueOnce(rpcSuccess({ workstream: updated, liveWorkerCount: 0 }))
     expect(
       shows(
         'After QA, mark the draft ready from its review page. Workstreams do not do this automatically.'
       )
     ).toBe(true)
-    expect(
-      tree.root.findAll(
-        (node) =>
-          isHost(node, 'Switch') &&
-          node.props.accessibilityLabel === 'Mark PRs ready for review after QA'
-      )
-    ).toHaveLength(0)
+    expect(button('Save changes').props.disabled).toBe(true)
+    expect(setting('Workstream liaison').props.value).toBe(true)
+    expect(setting('Start workers without asking').props.value).toBe(false)
+    act(() => setting('Workstream liaison').props.onValueChange(false))
+    act(() => setting('Start workers without asking').props.onValueChange(true))
+    act(() => typeAnswer(` ${newRule.text} `))
+    pressByLabel(`Remove rule: ${rule.text}`)
+    expect(shows('Removed on save')).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual(['status.get', 'workstream.get'])
 
-    const workerApproval = () =>
-      tree.root.find(
-        (node) =>
-          isHost(node, 'Switch') && node.props.accessibilityLabel === 'Start workers without asking'
-      )
-    expect(workerApproval().props.value).toBe(false)
-    await act(async () => workerApproval().props.onValueChange(true))
-    expect(workerApproval().props.value).toBe(true)
-    expect(requests.mock.calls[1]?.slice(0, 2)).toEqual([
-      'workstream.updateSettings',
-      { id: 'ws_1', autoApproveWorkerStarts: true }
+    await act(async () => pressByLabel('Save changes'))
+
+    const fenced = { failWhenDisconnected: true, envelope: { expectedRuntimeSource: source } }
+    expect(requests.mock.calls.slice(1)).toEqual([
+      ['workstream.get', { id: 'ws_1' }, fenced],
+      ['workstream.ruleAdd', { id: 'ws_1', text: newRule.text }, fenced],
+      ['workstream.ruleRemove', { id: 'ws_1', ruleId: rule.id }, fenced],
+      ['workstream.setLiaisonEnabled', { id: 'ws_1', enabled: false }, fenced],
+      ['workstream.updateSettings', { id: 'ws_1', autoApproveWorkerStarts: true }, fenced],
+      ['workstream.get', { id: 'ws_1' }, fenced]
     ])
-
-    act(() => typeAnswer(rule.text))
-    await act(async () => pressByLabel('Add rule'))
-    expect(shows(rule.text)).toBe(true)
-    await act(async () => pressByLabel(`Remove rule: ${rule.text}`))
+    expect(setting('Workstream liaison').props.value).toBe(false)
+    expect(setting('Start workers without asking').props.value).toBe(true)
     expect(shows(rule.text)).toBe(false)
+    expect(shows(newRule.text)).toBe(true)
+    expect(button('Save changes').props.disabled).toBe(true)
+  })
+
+  it.each([
+    ['legacy host', { ...status, capabilities: CAPABLE }],
+    ['host without the source fence', { ...status, capabilities: managementCapabilities }],
+    ['host without a descriptor', { ...status, hostDescriptor: undefined }],
+    ['runtime-paired identity', { ...status, deviceScope: 'runtime' }]
+  ])('does not open a writable phone settings form for a %s', async (_label, reply) => {
+    mocks.entries = [entry()]
+    const requests = vi.mocked(client.sendRequest)
+    requests.mockResolvedValueOnce(rpcSuccess(reply))
+    renderScreen(managementCapabilities)
+    await act(async () => pressByLabel('Workstream settings'))
+    expect(shows('This connection does not support Workstream settings.')).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual(['status.get'])
+  })
+
+  it('rejects a phone settings record from another owner', async () => {
+    const requests = await openManagement({ ...workstreamRecord(), ownerHostId: 'ssh:other' })
+    expect(shows('Couldn’t load workstream settings.')).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual(['status.get', 'workstream.get'])
+  })
+
+  it('discards a phone settings draft on Back and on route replacement', async () => {
+    const requests = await openManagement()
+    act(() => setting('Start workers without asking').props.onValueChange(true))
+    const staleSave = button('Save changes').props.onPress
+    pressByLabel('Back')
+    act(() => staleSave())
+    requests
+      .mockResolvedValueOnce(rpcSuccess(status))
+      .mockResolvedValueOnce(rpcSuccess({ workstream: workstreamRecord(), liveWorkerCount: 0 }))
+    await act(async () => pressByLabel('Workstream settings'))
+    expect(setting('Start workers without asking').props.value).toBe(false)
+    act(() => setting('Workstream liaison').props.onValueChange(false))
+    const routeSave = button('Save changes').props.onPress
+    act(() => tree.update(screenElement(managementCapabilities, 'host-2')))
+    act(() => routeSave())
+    expect(shows('Settings are unavailable for this connection.')).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual([
+      'status.get',
+      'workstream.get',
+      'status.get',
+      'workstream.get'
+    ])
+  })
+
+  it('does not write a staged phone settings draft after a silent generation change', async () => {
+    const requests = await openManagement()
+    act(() => setting('Start workers without asking').props.onValueChange(true))
+    generation++
+    await act(async () => pressByLabel('Save changes'))
+    expect(
+      shows('Connection changed. Go back and reopen settings to check the saved changes.')
+    ).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual(['status.get', 'workstream.get'])
+  })
+
+  it('does not continue a phone settings save after losing its owner during the first write', async () => {
+    const requests = await openManagement()
+    const first = Promise.withResolvers<RpcResponse>()
+    requests.mockReturnValueOnce(first.promise)
+    act(() => typeAnswer(rule.text))
+    act(() => setting('Start workers without asking').props.onValueChange(true))
+    pressByLabel('Save changes')
+    act(() => publishConnection('disconnected'))
+    await act(async () => {
+      generation++
+      publishConnection('connected')
+      first.resolve(rpcSuccess({ rule }))
+    })
+    expect(
+      shows('Connection changed. Go back and reopen settings to check the saved changes.')
+    ).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual([
+      'status.get',
+      'workstream.get',
+      'workstream.ruleAdd'
+    ])
+  })
+
+  it('does not retry or continue a refused phone settings save', async () => {
+    const requests = await openManagement()
+    requests.mockResolvedValueOnce({
+      id: 'rpc-1',
+      ok: false,
+      error: { code: 'forbidden', message: 'Fixture refusal' }
+    })
+    act(() => setting('Workstream liaison').props.onValueChange(false))
+    act(() => setting('Start workers without asking').props.onValueChange(true))
+    await act(async () => pressByLabel('Save changes'))
+    expect(shows('Some changes may have been saved. Reload settings to check.')).toBe(true)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual([
+      'status.get',
+      'workstream.get',
+      'workstream.setLiaisonEnabled'
+    ])
   })
 
   it('offers no close action for an active workstream on a mobile-management host', async () => {
-    mocks.entries = [entry()]
-    const workstream = workstreamRecord()
-    const requests = vi.mocked(client.sendRequest)
-    requests.mockResolvedValueOnce(rpcSuccess({ workstream, liveWorkerCount: 0 }))
-
-    renderScreen(managementCapabilities)
-    await act(async () => pressByLabel('Workstream settings'))
+    const requests = await openManagement()
 
     expect(shows('Start workers without asking')).toBe(true)
     expect(
@@ -412,7 +556,7 @@ describe('WorkstreamDashboardScreen', () => {
           /close workstream|and close/i.test(node.props.accessibilityLabel)
       )
     ).toHaveLength(0)
-    expect(requests.mock.calls.map(([method]) => method)).toEqual(['workstream.get'])
+    expect(requests.mock.calls.map(([method]) => method)).toEqual(['status.get', 'workstream.get'])
   })
 
   it('shows the status summary and the Ask composer on the Dashboard segment when nothing needs you', () => {

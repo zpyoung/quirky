@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -8,10 +8,16 @@ import {
   TextInput,
   View
 } from 'react-native'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host'
+import { WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
 import type { Workstream } from '../../../src/shared/fork-workstreams/workstream-types'
+import { RUNTIME_SOURCE_FENCE_RUNTIME_CAPABILITY } from '../../../src/shared/host-runtime-capabilities'
+import { RuntimeHostDescriptorSchema } from '../../../src/shared/runtime-host-descriptor'
+import type { ExpectedRuntimeSource } from '../../../src/shared/runtime-rpc-envelope'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
-import type { RpcClient } from '../transport/rpc-client'
+import { hostStatusProbe, readProbedHostStatus } from '../transport/host-status-probe-operations'
+import type { RpcClient, SendRequestOptions } from '../transport/rpc-client'
 import { runRpcOperation } from '../transport/rpc-operation'
 import {
   addWorkstreamRule,
@@ -21,7 +27,32 @@ import {
   updateWorkstreamSettings
 } from './workstream-management-rpc'
 
-const CONNECTED_WRITE = { failWhenDisconnected: true }
+const CONNECTED_ONLY = { failWhenDisconnected: true } as const
+
+async function readOwnerSource(client: RpcClient): Promise<ExpectedRuntimeSource | null> {
+  if (client.carriesRpcEnvelope?.() === false) {
+    return null
+  }
+  const reply = await hostStatusProbe.request(client, undefined, CONNECTED_ONLY)
+  const status = readProbedHostStatus(reply)?.status
+  const descriptor = RuntimeHostDescriptorSchema.safeParse(status?.hostDescriptor)
+  const runtimeId = reply._meta?.runtimeId
+  return runtimeId &&
+    descriptor.success &&
+    status?.deviceScope === 'mobile' &&
+    status.capabilities?.includes(WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY) &&
+    status.capabilities.includes(RUNTIME_SOURCE_FENCE_RUNTIME_CAPABILITY)
+    ? { sourceId: descriptor.data.installationId, runtimeId }
+    : null
+}
+
+async function readOwnedSettings(client: RpcClient, id: string, options: SendRequestOptions) {
+  const { workstream } = await runRpcOperation(client, getWorkstream, { id }, options)
+  if (workstream.id !== id || workstream.ownerHostId !== LOCAL_EXECUTION_HOST_ID) {
+    throw new Error('The workstream did not come from its owner.')
+  }
+  return workstream
+}
 
 function SettingSwitch({
   label,
@@ -52,121 +83,211 @@ function SettingSwitch({
   )
 }
 
-export function WorkstreamSettingsScreen({
-  client,
-  id,
-  connected
-}: {
-  client: RpcClient
-  id: string
-  connected: boolean
-}) {
-  const [record, setRecord] = useState<Workstream | null>(null)
-  const [draft, setDraft] = useState('')
+export function WorkstreamSettingsScreen({ client, id }: { client: RpcClient; id: string }) {
+  const [epoch] = useState(() => ({
+    generation: client.getGeneration?.(),
+    connectedAt: client.getLastConnectedAt()
+  }))
+  const [retired, setRetired] = useState(false)
+  const active = useRef(false)
+  const saving = useRef(false)
   const [busy, setBusy] = useState(false)
+  const [loaded, setLoaded] = useState<{ record: Workstream; options: SendRequestOptions } | null>(
+    null
+  )
+  const [draftRule, setDraftRule] = useState('')
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(() => new Set())
+  const [liaison, setLiaison] = useState<boolean | null>(null)
+  const [workerStarts, setWorkerStarts] = useState<boolean | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [unsupported, setUnsupported] = useState(false)
   const [readAttempt, setReadAttempt] = useState(0)
 
+  useLayoutEffect(() => {
+    active.current = true
+    const unsubscribe = client.onStateChange((state) => {
+      if (
+        state !== 'connected' ||
+        client.getGeneration?.() !== epoch.generation ||
+        client.getLastConnectedAt() !== epoch.connectedAt
+      ) {
+        active.current = false
+        setRetired(true)
+      }
+    })
+    return () => {
+      active.current = false
+      unsubscribe()
+    }
+  }, [client, epoch])
+
+  const isCurrent = useCallback(
+    () =>
+      active.current &&
+      client.getState() === 'connected' &&
+      client.getGeneration?.() === epoch.generation &&
+      client.getLastConnectedAt() === epoch.connectedAt,
+    [client, epoch]
+  )
+
   useEffect(() => {
-    if (!connected) {
+    if (!isCurrent()) {
+      setRetired(true)
       return
     }
-    let active = true
-    void runRpcOperation(client, getWorkstream, { id }).then(
-      ({ workstream }) => {
-        if (active) {
-          setRecord(workstream)
-          setError(null)
+    let reading = true
+    void (async () => {
+      try {
+        const expectedRuntimeSource = await readOwnerSource(client)
+        if (!reading || !isCurrent()) {
+          return
         }
-      },
-      () => {
-        if (active) {
+        if (!expectedRuntimeSource) {
+          setUnsupported(true)
+          return
+        }
+        const options = { ...CONNECTED_ONLY, envelope: { expectedRuntimeSource } }
+        const record = await readOwnedSettings(client, id, options)
+        if (reading && isCurrent()) {
+          setLoaded({ record, options })
+        }
+      } catch {
+        if (reading && isCurrent()) {
           setError('Couldn’t load workstream settings.')
         }
       }
-    )
+    })()
     return () => {
-      active = false
+      reading = false
     }
-  }, [client, connected, id, readAttempt])
+  }, [client, id, isCurrent, readAttempt])
 
-  const disabled = !connected || busy || error !== null || record?.archivedAt !== null
-  const save = async (apply: () => Promise<void>): Promise<void> => {
-    if (disabled) {
+  const record = loaded?.record
+  const savedLiaison = record?.settings.liaisonEnabled === true
+  const savedWorkerStarts = record?.settings.autoApproveWorkerStarts === true
+  const nextLiaison = liaison ?? savedLiaison
+  const nextWorkerStarts = workerStarts ?? savedWorkerStarts
+  const newRule = draftRule.trim()
+  const changed =
+    nextLiaison !== savedLiaison ||
+    nextWorkerStarts !== savedWorkerStarts ||
+    newRule !== '' ||
+    removed.size > 0
+  const disabled = busy || error !== null || record?.archivedAt !== null
+
+  const clearDraft = () => {
+    setLiaison(null)
+    setWorkerStarts(null)
+    setDraftRule('')
+    setRemoved(new Set())
+  }
+
+  const save = async () => {
+    if (!loaded || disabled || !changed || saving.current) {
       return
     }
-    setBusy(true)
-    setError(null)
-    try {
-      await apply()
-    } catch {
-      setError('Couldn’t confirm the change. Check the current settings before trying again.')
-    } finally {
-      setBusy(false)
+    if (!isCurrent()) {
+      setRetired(true)
+      return
     }
-  }
-  const setWorkerStartPermission = (value: boolean) => {
-    void save(async () => {
-      const { workstream } = await runRpcOperation(
-        client,
-        updateWorkstreamSettings,
-        { id, autoApproveWorkerStarts: value },
-        CONNECTED_WRITE
-      )
-      setRecord(workstream)
-    })
+    const { options } = loaded
+    saving.current = true
+    setBusy(true)
+    try {
+      // These existing RPCs are separate writes. Stop at the first refusal or owner change.
+      if (newRule) {
+        await runRpcOperation(client, addWorkstreamRule, { id, text: newRule }, options)
+      }
+      for (const ruleId of removed) {
+        if (!isCurrent()) {
+          return
+        }
+        await runRpcOperation(client, removeWorkstreamRule, { id, ruleId }, options)
+      }
+      if (nextLiaison !== savedLiaison && isCurrent()) {
+        await runRpcOperation(
+          client,
+          setWorkstreamLiaisonEnabled,
+          { id, enabled: nextLiaison },
+          options
+        )
+      }
+      if (nextWorkerStarts !== savedWorkerStarts && isCurrent()) {
+        await runRpcOperation(
+          client,
+          updateWorkstreamSettings,
+          { id, autoApproveWorkerStarts: nextWorkerStarts },
+          options
+        )
+      }
+      if (isCurrent()) {
+        const updated = await readOwnedSettings(client, id, options)
+        if (isCurrent()) {
+          setLoaded({ record: updated, options })
+          clearDraft()
+        }
+      }
+    } catch {
+      if (isCurrent()) {
+        setError('Some changes may have been saved. Reload settings to check.')
+      }
+    } finally {
+      saving.current = false
+      if (isCurrent()) {
+        setBusy(false)
+      } else if (active.current) {
+        setRetired(true)
+      }
+    }
   }
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {!connected ? <Text style={styles.detail}>Reconnect to manage this workstream.</Text> : null}
-      {error ? (
+      {retired ? (
+        <Text accessibilityRole="alert" style={styles.detail}>
+          Connection changed. Go back and reopen settings to check the saved changes.
+        </Text>
+      ) : unsupported ? (
+        <Text style={styles.detail}>This connection does not support Workstream settings.</Text>
+      ) : error ? (
         <View style={styles.row}>
           <Text accessibilityRole="alert" style={[styles.rowText, styles.error]}>
             {error}
           </Text>
           <Pressable
             accessibilityRole="button"
-            disabled={!connected || busy}
+            accessibilityLabel="Reload"
             onPress={() => {
+              if (!isCurrent()) {
+                setRetired(true)
+                return
+              }
+              clearDraft()
               setError(null)
-              setRecord(null)
+              setLoaded(null)
               setReadAttempt((attempt) => attempt + 1)
             }}
           >
             <Text style={styles.action}>Reload</Text>
           </Pressable>
         </View>
-      ) : null}
-      {record === null ? (
-        connected && !error ? (
-          <ActivityIndicator color={colors.textSecondary} />
-        ) : null
+      ) : !record ? (
+        <ActivityIndicator color={colors.textSecondary} accessibilityLabel="Loading settings" />
       ) : (
         <>
           <SettingSwitch
             label="Workstream liaison"
             detail="Talk to the liaison from the dashboard."
-            checked={record.settings.liaisonEnabled === true}
+            checked={nextLiaison}
             disabled={disabled}
-            onChange={(enabled) => {
-              void save(async () => {
-                const { workstream } = await runRpcOperation(
-                  client,
-                  setWorkstreamLiaisonEnabled,
-                  { id, enabled },
-                  CONNECTED_WRITE
-                )
-                setRecord(workstream)
-              })
-            }}
+            onChange={setLiaison}
           />
           <SettingSwitch
             label="Start workers without asking"
-            detail="In worktrees of repos this workstream already works in."
-            checked={record.settings.autoApproveWorkerStarts === true}
+            detail="Only for future worker starts in repos where this workstream already has a worktree on that host."
+            checked={nextWorkerStarts}
             disabled={disabled}
-            onChange={setWorkerStartPermission}
+            onChange={setWorkerStarts}
           />
           <Text style={styles.detail}>
             {
@@ -178,76 +299,61 @@ export function WorkstreamSettingsScreen({
           </Text>
           {(record.rules ?? [])
             .filter((rule) => rule.removedAt === null)
-            .map((rule) => (
-              <View key={rule.id} style={styles.row}>
-                <Text style={[styles.rowText, styles.text]}>{rule.text}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove rule: ${rule.text}`}
-                  disabled={disabled}
-                  onPress={() => {
-                    void save(async () => {
-                      await runRpcOperation(
-                        client,
-                        removeWorkstreamRule,
-                        { id, ruleId: rule.id },
-                        CONNECTED_WRITE
-                      )
-                      setRecord(
-                        (previous) =>
-                          previous && {
-                            ...previous,
-                            rules: previous.rules?.filter((row) => row.id !== rule.id)
-                          }
-                      )
-                    })
-                  }}
-                >
-                  <Text style={styles.action}>Remove</Text>
-                </Pressable>
-              </View>
-            ))}
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.rowText, styles.input]}
-              accessibilityLabel="New standing rule"
-              placeholder="New standing rule"
-              placeholderTextColor={colors.textMuted}
-              value={draft}
-              onChangeText={setDraft}
-              editable={!disabled}
-              multiline
-            />
+            .map((rule) => {
+              const pendingRemoval = removed.has(rule.id)
+              return (
+                <View key={rule.id} style={styles.row}>
+                  <View style={styles.rowText}>
+                    <Text style={styles.text}>{rule.text}</Text>
+                    {pendingRemoval ? <Text style={styles.detail}>Removed on save</Text> : null}
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pendingRemoval ? 'Keep' : 'Remove'} rule: ${rule.text}`}
+                    disabled={disabled}
+                    onPress={() => {
+                      setRemoved((previous) => {
+                        const next = new Set(previous)
+                        if (next.has(rule.id)) {
+                          next.delete(rule.id)
+                        } else {
+                          next.add(rule.id)
+                        }
+                        return next
+                      })
+                    }}
+                  >
+                    <Text style={styles.action}>{pendingRemoval ? 'Keep' : 'Remove'}</Text>
+                  </Pressable>
+                </View>
+              )
+            })}
+          <TextInput
+            style={styles.input}
+            accessibilityLabel="New standing rule"
+            placeholder="New standing rule"
+            placeholderTextColor={colors.textMuted}
+            value={draftRule}
+            onChangeText={setDraftRule}
+            editable={!disabled}
+            multiline
+          />
+          {record.archivedAt !== null ? (
+            <Text style={styles.detail}>Archived workstreams are read-only.</Text>
+          ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add rule"
-              disabled={disabled || !draft.trim()}
-              onPress={() => {
-                const text = draft.trim()
-                if (!text) {
-                  return
-                }
-                void save(async () => {
-                  const { rule } = await runRpcOperation(
-                    client,
-                    addWorkstreamRule,
-                    { id, text },
-                    CONNECTED_WRITE
-                  )
-                  setRecord(
-                    (previous) =>
-                      previous && {
-                        ...previous,
-                        rules: [...(previous.rules ?? []), rule]
-                      }
-                  )
-                  setDraft('')
-                })
-              }}
+              accessibilityLabel="Save changes"
+              disabled={disabled || !changed}
+              onPress={() => void save()}
+              style={({ pressed }) => [
+                styles.save,
+                (disabled || !changed || pressed) && styles.saveMuted
+              ]}
             >
-              <Text style={[styles.action, !draft.trim() && styles.detail]}>Add</Text>
+              <Text style={styles.saveText}>Save changes</Text>
             </Pressable>
-          </View>
+          )}
         </>
       )}
     </ScrollView>
@@ -276,5 +382,13 @@ const styles = themedStyleSheet(() => ({
     borderColor: colors.borderSubtle,
     borderWidth: 1
   },
-  action: { fontSize: typography.bodySize, color: colors.accent, paddingVertical: spacing.sm }
+  action: { fontSize: typography.bodySize, color: colors.accent, paddingVertical: spacing.sm },
+  save: {
+    alignItems: 'center',
+    borderRadius: radii.input,
+    backgroundColor: colors.accent,
+    padding: spacing.md
+  },
+  saveMuted: { opacity: 0.45 },
+  saveText: { fontSize: typography.bodySize, color: colors.bgBase, fontWeight: '600' }
 }))

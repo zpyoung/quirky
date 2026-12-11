@@ -264,7 +264,7 @@ jobs:
   workstreams:
     if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -318,6 +318,19 @@ jobs:
         run: pnpm exec vitest run src/ask/ask-registry-state.test.ts
       - name: Run fixed mobile Workstreams management regressions
         working-directory: mobile
+        run: pnpm exec vitest run src/fork-workstreams/WorkstreamDashboardScreen.test.tsx
+      - name: Build and verify the packaged phone bundle
+        run: pnpm run build:mobile-web
+      - run: pnpm exec playwright-core install chromium --only-shell
+      - name: Render the existing Workstream settings route from the verified bundle
+        env:
+          QUIRKY_MOBILE_WORKSTREAM_SETTINGS_PROOF_DIR: ${{ runner.temp }}/mobile-workstream-settings
+          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
         run: >-
-          pnpm exec vitest run src/fork-workstreams/WorkstreamDashboardScreen.test.tsx
-          -t 'offers no close action for an active workstream on a mobile-management host|guides the owner to manual review and saves worker permission and standing rules'
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/mobile-web-app-workstream-settings-render.test.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-workstream-settings
+          path: ${{ runner.temp }}/mobile-workstream-settings/
+          if-no-files-found: error

@@ -298,7 +298,12 @@ export function WorkstreamDashboardScreen({
   const [answerFocused, setAnswerFocused] = useState(false)
   const [segment, setSegment] = useState<DashboardSegment>('dashboard')
   const [handoffOpen, setHandoffOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOwner, setSettingsOwner] = useState<{
+    client: RpcClient
+    hostId: string
+    workstreamId: string
+  } | null>(null)
+  const settingsOpen = settingsOwner !== null
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
@@ -323,7 +328,7 @@ export function WorkstreamDashboardScreen({
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={settingsOpen ? () => setSettingsOpen(false) : onBack}
+          onPress={settingsOpen ? () => setSettingsOwner(null) : onBack}
         >
           <ChevronLeft size={22} color={colors.textSecondary} />
         </Pressable>
@@ -338,24 +343,28 @@ export function WorkstreamDashboardScreen({
             <Text style={styles.chipLabel}>{`${needsYou} need you`}</Text>
           </View>
         ) : null}
-        {!settingsOpen && canManage && entry && client ? (
+        {!settingsOpen && connected && canManage && entry && client ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workstream settings"
             style={styles.backButton}
-            onPress={() => setSettingsOpen(true)}
+            onPress={() => setSettingsOwner({ client, hostId, workstreamId })}
           >
             <Settings size={20} color={colors.textSecondary} />
           </Pressable>
         ) : null}
       </View>
-      {settingsOpen && client && canManage ? (
-        <WorkstreamSettingsScreen
-          key={`${hostId}:${workstreamId}`}
-          client={client}
-          id={workstreamId}
-          connected={connected}
-        />
+      {settingsOwner ? (
+        canManage &&
+        settingsOwner.client === client &&
+        settingsOwner.hostId === hostId &&
+        settingsOwner.workstreamId === workstreamId ? (
+          <WorkstreamSettingsScreen client={client} id={workstreamId} />
+        ) : (
+          <View style={styles.centered}>
+            <Text style={styles.notice}>Settings are unavailable for this connection.</Text>
+          </View>
+        )
       ) : !capable ? (
         <View style={styles.centered}>
           <Text style={styles.notice}>This desktop does not support the workstream dashboard.</Text>

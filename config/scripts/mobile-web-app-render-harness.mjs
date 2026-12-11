@@ -264,6 +264,9 @@ export function installShellDouble({
   pageRouteGrants = null,
   backFrame = null,
   replies,
+  replySequences,
+  replyMeta,
+  recordRequestOptions = false,
   streams = [],
   windowCaps = null,
   safeAreaInsets = null,
@@ -393,16 +396,26 @@ export function installShellDouble({
         return
       }
       if (frame.type === 'request') {
-        globalThis.__quirkyRenderCheckRequests.push({ method: frame.method, params: frame.params })
-      }
-      if (frame.type === 'request' && replies && Object.hasOwn(replies, frame.method)) {
-        answer({
-          v: version,
-          type: 'reply',
-          id: frame.id,
-          payload: { id: frame.id, ok: true, result: replies[frame.method] }
+        globalThis.__quirkyRenderCheckRequests.push({
+          method: frame.method,
+          params: frame.params,
+          ...(recordRequestOptions ? { envelope: frame.envelope, options: frame.options } : {})
         })
-        return
+        const sequence = replySequences?.[frame.method]
+        if (sequence?.length || (replies && Object.hasOwn(replies, frame.method))) {
+          answer({
+            v: version,
+            type: 'reply',
+            id: frame.id,
+            payload: {
+              id: frame.id,
+              ok: true,
+              result: sequence?.length ? sequence.shift() : replies[frame.method],
+              _meta: replyMeta
+            }
+          })
+          return
+        }
       }
       if (frame.type === 'request' || frame.type === 'subscribe') {
         answer({

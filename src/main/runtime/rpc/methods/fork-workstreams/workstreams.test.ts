@@ -2,11 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import {
   WORKSTREAM_RPC_METHODS,
   workstreamCreateResult,
   workstreamDecisionListResult,
   workstreamGetResult,
+  workstreamRuleAddResult,
   workstreamSetLiaisonEnabledResult,
   workstreamSummaryMarkSeenResult,
   workstreamSummarySetResult,
@@ -32,6 +34,8 @@ import {
   type WorkstreamPorts
 } from '../../../../fork-workstreams/workstream-service'
 import { WorkstreamStore } from '../../../../fork-workstreams/workstream-store'
+import { FakeAskRegistry } from '../../../../fork-workstreams/workstream-decision-test-harness'
+import { publishHostDescriptor } from '../../../host-descriptor'
 import type { OrchestrationSessionCaller } from '../../../orchestration/orchestration-caller-identity'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
@@ -323,6 +327,147 @@ describe('workstream RPC calls', () => {
       { workspaceKey: 'folder:docs', ownership: 'attached', addedBy: 'user' }
     ])
   })
+
+  it.each([
+    { phone: 'direct', parent: undefined },
+    { phone: 'delegated', parent: 'fixture-parent' }
+  ])(
+    'admits only the owning $phone phone settings writes without starting a worker',
+    async ({ parent }) => {
+      const created = await createWorkstream({ runtime })
+      const { id } = created
+      await service.registerOwnedMember(id, {
+        hostId: 'local',
+        workspaceKey: WORKER_KEY,
+        branch: null
+      })
+      const decisions = new WorkstreamDecisions({
+        workstreams: {
+          get: (key) => service.get(key),
+          resolveId: (key, caller) => service.resolveId(key, caller),
+          mutate: (key, change) => service.mutate(key, change),
+          activeIds: async () => [id]
+        },
+        registry: new FakeAskRegistry(),
+        signal: () => undefined,
+        notify: () => undefined,
+        dismissNotice: () => undefined,
+        canMove: () => false,
+        paneKeyFor: () => null,
+        roleOf: (key, caller) => service.roleFor(key, caller),
+        now: () => Date.parse('2026-12-11T00:00:00.000Z'),
+        setTimer: () => () => undefined
+      })
+      const runtimeId = runtime.getRuntimeId()
+      const sourceId = '11111111-1111-4111-8111-111111111111'
+      const owner = { sourceId, runtimeId }
+      const dispatcher = new RpcDispatcher({ runtime })
+      const phone = {
+        clientKind: 'mobile',
+        pairedDeviceId: 'fixture-phone',
+        pairedDeviceParentId: parent,
+        callerScope: { kind: 'mobile', delegated: parent !== undefined }
+      } as const
+      const pairedRuntime = {
+        clientKind: 'runtime',
+        pairedDeviceId: 'fixture-desktop',
+        callerScope: { kind: 'runtime-paired', grants: [] }
+      } as const
+      const send = async (
+        method: string,
+        params: unknown,
+        expectedRuntimeSource = owner,
+        transport: Parameters<RpcDispatcher['dispatchStreaming']>[2] = phone
+      ): Promise<unknown> => {
+        let response = ''
+        await dispatcher.dispatchStreaming(
+          { id: method, authToken: 'fixture', method, params, expectedRuntimeSource },
+          (data) => {
+            response = data
+          },
+          transport
+        )
+        return JSON.parse(response)
+      }
+      const startPolicy = { id, autoApproveWorkerStarts: true }
+      const liaison = { id, enabled: false }
+      const newRule = { id, text: 'Use the existing endpoint' }
+      const requests = [
+        ['workstream.updateSettings', startPolicy],
+        ['workstream.setLiaisonEnabled', liaison],
+        ['workstream.ruleAdd', newRule],
+        ['workstream.ruleRemove', { id, ruleId: 'not-present' }]
+      ] as const
+      setWorkstreamDecisions(decisions)
+      publishHostDescriptor(runtimeId, { installationId: sourceId })
+      try {
+        const before = service.get(id).workstream
+        for (const [method, params] of requests) {
+          await expect(
+            send(method, params, { ...owner, runtimeId: 'previous-runtime' })
+          ).resolves.toMatchObject({ ok: false, error: { code: 'runtime_source_mismatch' } })
+          await expect(
+            send(method, params, { ...owner, sourceId: 'other-installation' })
+          ).resolves.toMatchObject({ ok: false, error: { code: 'runtime_source_mismatch' } })
+          await expect(send(method, params, owner, pairedRuntime)).resolves.toMatchObject({
+            ok: false,
+            error: { data: { reason: 'caller_not_allowed' } }
+          })
+        }
+        expect(service.get(id).workstream).toEqual(before)
+
+        await expect(send('workstream.setLiaisonEnabled', liaison)).resolves.toMatchObject({
+          ok: true,
+          result: { workstream: { id, settings: { liaisonEnabled: false } } }
+        })
+        const added = await send('workstream.ruleAdd', newRule)
+        const { rule } = workstreamRuleAddResult.parse(
+          // The dispatch reply is still an untrusted serialized envelope.
+          z.object({ result: z.unknown() }).parse(added).result
+        )
+        expect(rule).toMatchObject({ text: newRule.text, createdBy: 'user', removedAt: null })
+        expect(service.get(id).workstream.rules).toContainEqual(rule)
+        await expect(send('workstream.ruleRemove', { id, ruleId: rule.id })).resolves.toMatchObject(
+          {
+            ok: true
+          }
+        )
+        expect(service.get(id).workstream.rules?.[0]?.removedAt).not.toBeNull()
+
+        const workerHooks = service.workerHooks()
+        const sameRepo = { hostId: 'local', worktreeId: 'repo::/w/next' }
+        expect(workerHooks.approvesWorkerStartWithoutAsking(id, sameRepo)).toBe(false)
+        await expect(send('workstream.updateSettings', startPolicy)).resolves.toMatchObject({
+          ok: true,
+          result: { workstream: { id, settings: { autoApproveWorkerStarts: true } } }
+        })
+        expect(workerHooks.approvesWorkerStartWithoutAsking(id, sameRepo)).toBe(true)
+        expect(
+          workerHooks.approvesWorkerStartWithoutAsking(id, { ...sameRepo, hostId: 'ssh:other' })
+        ).toBe(false)
+        expect(
+          workerHooks.approvesWorkerStartWithoutAsking(id, {
+            ...sameRepo,
+            worktreeId: 'other::/w/next'
+          })
+        ).toBe(false)
+        await expect(send('orchestration.workerStart', {})).resolves.toMatchObject({
+          ok: false,
+          error: { code: 'forbidden' }
+        })
+        await expect(
+          send('workstream.updateSettings', { id, autoApproveWorkerStarts: false })
+        ).resolves.toMatchObject({
+          ok: true,
+          result: { workstream: { id, settings: { autoApproveWorkerStarts: false } } }
+        })
+        expect(workerHooks.approvesWorkerStartWithoutAsking(id, sameRepo)).toBe(false)
+      } finally {
+        publishHostDescriptor(runtimeId, null)
+        setWorkstreamDecisions(null)
+      }
+    }
+  )
 
   it.each([
     { client: 'direct', delegated: false },
