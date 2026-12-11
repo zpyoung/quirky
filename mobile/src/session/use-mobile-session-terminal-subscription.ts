@@ -12,6 +12,10 @@ import {
 } from './mobile-terminal-viewport-resubscribe'
 import { updateTerminalCwdFromStreamEvent } from './mobile-session-route-helpers'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
+import {
+  MobileTerminalResumeProof,
+  readMobileTerminalResumeOffer
+} from './mobile-terminal-resume-proof'
 
 /** Derived from constants, so it is read once rather than on every subscribe. */
 const snapshotByteBudget = mobileTerminalSnapshotByteBudget()
@@ -35,6 +39,7 @@ export function useMobileSessionTerminalSubscription(
     webReadyHandlesRef,
     activeHandleRef,
     pendingMobileReopenRef,
+    terminalResumeRef,
     markTerminalReopen,
     subscribeSeqRef,
     layoutSeqRef,
@@ -120,6 +125,16 @@ export function useMobileSessionTerminalSubscription(
         sentViewport && handle === activeHandleRef.current && pendingReopen?.handle === handle
           ? pendingReopen.id
           : undefined
+      const document = !covered ? getTerminalRef(handle) : undefined
+      const tracksOutput = Boolean(sentViewport && document?.writeWithParseAck)
+      const resume = tracksOutput
+        ? terminalResumeRef.current.get(handle)?.request(document)
+        : undefined
+      let offer: ReturnType<typeof readMobileTerminalResumeOffer> = null
+      let streamId: number | undefined
+      if (!covered) {
+        terminalResumeRef.current.delete(handle)
+      }
 
       const lifetime = createMobileTerminalStreamLifetime({
         isSubscriptionCurrent: () => subscribeSeqRef.current.get(handle) === seq,
@@ -149,7 +164,11 @@ export function useMobileSessionTerminalSubscription(
           client: { id: clientId, type: 'mobile' as const },
           viewport: sentViewport,
           ...(mobileReopenId ? { mobileReopenId } : {}),
-          capabilities: nativeChatTerminalStream.mobileNativeChatTerminalCapabilities(covered),
+          ...(resume ? { resume } : {}),
+          capabilities: {
+            ...nativeChatTerminalStream.mobileNativeChatTerminalCapabilities(covered),
+            ...(tracksOutput ? { mobileOutputResume: 1 } : {})
+          },
           // Undefined on a phone, where no per-message cap exists; omitted rather than sent as
           // undefined so an older host sees the params it has always seen.
           ...(snapshotByteBudget === undefined ? {} : { snapshotByteBudget })
@@ -165,6 +184,32 @@ export function useMobileSessionTerminalSubscription(
             return
           }
           if (data.type === 'subscribed') {
+            if (!covered) {
+              const nextId = typeof data.streamId === 'number' ? data.streamId : undefined
+              if (streamId !== undefined && streamId !== nextId) {
+                initializedHandlesRef.current.delete(handle)
+              }
+              streamId = nextId
+              terminalResumeRef.current.delete(handle)
+              offer = readMobileTerminalResumeOffer(data)
+              if (data.resumed === true) {
+                if (
+                  !resume ||
+                  offer?.seq !== resume.seq ||
+                  !document ||
+                  getTerminalRef(handle) !== document
+                ) {
+                  // A receipt for a document that disappeared cannot apply; recover with a snapshot.
+                  lifetime.end()
+                  return
+                }
+                const proof = new MobileTerminalResumeProof(document, offer)
+                proof.painted()
+                terminalResumeRef.current.set(handle, proof)
+                initializedHandlesRef.current.add(handle)
+                adoptDisplayMode(data.displayMode)
+              }
+            }
             if (mobileReopenId && pendingMobileReopenRef.current?.id === mobileReopenId) {
               pendingMobileReopenRef.current = null
             }
@@ -228,6 +273,22 @@ export function useMobileSessionTerminalSubscription(
             const kittyFlags = data.kittyKeyboardFlags
             ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
             initializedHandlesRef.current.add(handle)
+            if (offer && ref === document) {
+              const proof = new MobileTerminalResumeProof(ref, offer)
+              terminalResumeRef.current.set(handle, proof)
+              void ref
+                .awaitReady()
+                .then(() => {
+                  if (lifetime.isCurrent()) {
+                    proof.painted()
+                  }
+                })
+                .catch(() => {
+                  if (terminalResumeRef.current.get(handle) === proof) {
+                    terminalResumeRef.current.delete(handle)
+                  }
+                })
+            }
             adoptDisplayMode(data.displayMode)
             // Why: cold-start refit — init()'s fit can run against a transient scrollWidth, so re-fire against a settled DOM.
             lifetime.scheduleSettledFit(ref)
@@ -279,13 +340,23 @@ export function useMobileSessionTerminalSubscription(
               })
             }
             if (typeof data.chunk === 'string') {
-              if (deferAck && dataRef.writeWithParseAck) {
-                dataRef.writeWithParseAck(data.chunk, deferAck())
+              const proof = terminalResumeRef.current.get(handle)
+              const parsed =
+                proof?.terminal === dataRef
+                  ? proof.receipt(data.sourceSeq, data.chunk.length)
+                  : undefined
+              if (dataRef.writeWithParseAck && (parsed || deferAck)) {
+                const bridgeAck = deferAck?.()
+                dataRef.writeWithParseAck(data.chunk, (didParse) => {
+                  parsed?.(didParse)
+                  bridgeAck?.()
+                })
               } else {
                 dataRef.write(data.chunk)
               }
             }
           } else if (data.type === 'resized') {
+            terminalResumeRef.current.delete(handle)
             updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
             // Server resize: reinit xterm on a full-buffer snapshot (width reflow rewraps scrollback), else just resize geometry.
             const viewport = viewportMeasuredRef.current ? viewportRef.current : null
@@ -334,7 +405,8 @@ export function useMobileSessionTerminalSubscription(
       pendingMobileReopenRef,
       scheduleDelayedAction,
       showToast,
-      signalTerminalInventoryRecovery
+      signalTerminalInventoryRecovery,
+      terminalResumeRef
     ]
   )
   const reopenActiveTerminal = useCallback(

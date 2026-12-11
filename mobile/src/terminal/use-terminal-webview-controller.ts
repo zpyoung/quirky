@@ -127,14 +127,14 @@ export function useTerminalWebViewController(
     [postMessage]
   )
   const unparsedWrites = useMemo(
-    () => (supportsParseAck ? new Set<() => void>() : null),
+    () => (supportsParseAck ? new Set<(parsed: boolean) => void>() : null),
     [supportsParseAck]
   )
   const discardWrites = useCallback(() => {
     writeCoalescer.clear()
     if (unparsedWrites) {
       for (const settle of unparsedWrites) {
-        settle()
+        settle(false)
       }
     }
   }, [unparsedWrites, writeCoalescer])
@@ -319,23 +319,23 @@ export function useTerminalWebViewController(
       },
       ...(unparsedWrites
         ? {
-            writeWithParseAck(data: string, onParsed: () => void) {
+            writeWithParseAck(data: string, onSettled: (parsed: boolean) => void) {
               if (!isWebReadyRef.current) {
                 writeCoalescer.write(data)
-                onParsed()
+                onSettled(false)
                 return
               }
               writeCoalescer.flushNow()
-              const settle = () => {
+              const settle = (parsed: boolean) => {
                 if (unparsedWrites.delete(settle)) {
-                  onParsed()
+                  onSettled(parsed)
                 }
               }
               unparsedWrites.add(settle)
               try {
-                postMessage({ type: 'write', data, onParsed: settle })
+                postMessage({ type: 'write', data, onParsed: () => settle(true) })
               } catch (error) {
-                settle()
+                settle(false)
                 throw error
               }
             }

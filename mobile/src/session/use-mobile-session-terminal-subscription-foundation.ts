@@ -1,4 +1,5 @@
 import { useRef, useCallback } from 'react'
+import type { MobileTerminalResumeProof } from './mobile-terminal-resume-proof'
 import type { MobileSessionNativeChatDictationModel } from './use-mobile-session-native-chat-dictation'
 
 export function useMobileSessionTerminalSubscriptionFoundation(
@@ -22,6 +23,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     nativeChatInputLeaseReadyRef,
     clearNativeChatInputLease
   } = scope
+  const terminalResumeRef = useRef(new Map<string, MobileTerminalResumeProof>())
   const getTerminalRef = useCallback((handle: string | null) => {
     return handle ? terminalRefs.current.get(handle) : undefined
   }, [])
@@ -66,6 +68,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     subscribingHandlesRef.current.clear()
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
+    terminalResumeRef.current.clear()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
     webReadyHandlesRef.current.clear()
@@ -79,6 +82,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }, [clearNativeChatInputLease])
   return {
     getTerminalRef,
+    terminalResumeRef,
     unsubscribeTerminal,
     unsubscribeTerminalRef,
     clearTerminalCache

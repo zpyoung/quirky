@@ -76,6 +76,7 @@ function sessionScope() {
     setHostEndpoint: vi.fn(),
     connStateRef: { current: 'connecting' },
     terminalRefs: { current: new Map() },
+    terminalResumeRef: { current: new Map() },
     initializedHandlesRef: { current: new Set() },
     activeHandleRef: { current: null },
     scheduleDelayedAction: vi.fn(),

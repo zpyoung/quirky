@@ -23,6 +23,7 @@ import type { TerminalOutputChunk } from './terminal-stream-types'
 import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
 import { activateTerminalSubscribeBinaryLive } from './terminal-subscribe-binary-live'
 import { registerTerminalSubscribeBinaryControlFrames } from './terminal-subscribe-binary-control-frames'
+import { bindPhoneTerminalResume } from './phone-terminal-resume-bindings'
 const TERMINAL_QUERY_REPLAY_MAX_CHARS = 16 * 1024
 export async function runTerminalBinarySubscription(args: TerminalSubscriptionArgs): Promise<void> {
   const { runtime, registration, sendBinary, ptyId, clientId, isMobile } = args
@@ -57,6 +58,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
   const streamClosed = new Promise<void>((resolve) => {
     resolveStream = resolve
   })
+  const phoneResume = bindPhoneTerminalResume(args)
   registration.setTeardown(() => {
     outputBatcher?.flush()
     outputBatcher?.dispose()
@@ -66,6 +68,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     unsubscribeFit()
     unregisterBinaryHandler()
     abortRendererMountWait()
+    phoneResume?.close()
     // Why: phone presence belongs to the registration; only a desktop viewer owns a width floor here.
     if (!isMobile && registeredRemoteDesktopDriver && clientId) {
       runtime.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
@@ -78,14 +81,18 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
   const sendFrame = (
     opcode: TerminalStreamOpcode,
     payload: Uint8Array<ArrayBufferLike> = new Uint8Array(),
-    frameSeq = cursor++
+    frameSeq?: number
   ): void => {
     if (closed || !sendBinary) {
       return
     }
-    sendBinary(encodeTerminalStreamFrame({ opcode, streamId, seq: frameSeq, payload }), {
-      compressible: true
-    })
+    sendBinary(
+      encodeTerminalStreamFrame({ opcode, streamId, seq: frameSeq ?? cursor++, payload }),
+      {
+        compressible: true
+      }
+    )
+    phoneResume?.noteFrame(opcode, frameSeq)
   }
   outputBatcher = createTerminalOutputBatcher((data, meta) => {
     if (meta?.cwd !== undefined) {
@@ -256,6 +263,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
       registeredRemoteDesktopDriver = value
     },
     displayMode: 'auto',
+    beginPhoneResume: phoneResume ? () => phoneResume.resume(state) : undefined,
+    anchorPhoneResume: phoneResume?.anchor,
     streamClosed,
     sendFrame
   }

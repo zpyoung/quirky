@@ -4,6 +4,10 @@ import { TerminalViewport } from './terminal-unary-params'
 
 export const TerminalHandle = z.object({ terminal: requiredString('Missing terminal handle') })
 export const TerminalMobileReopenId = z.string().uuid()
+export const TerminalOutputResumeCursor = z.object({
+  token: z.string().uuid(),
+  seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+})
 
 export const TerminalResizeForClient = z.discriminatedUnion('mode', [
   z.object({
@@ -29,11 +33,13 @@ export const TerminalSubscribe = TerminalHandle.extend({
     .optional(),
   viewport: TerminalViewport.optional(),
   mobileReopenId: TerminalMobileReopenId.optional(),
+  resume: TerminalOutputResumeCursor.optional(),
   capabilities: z
     .object({
       terminalBinaryStream: z.literal(1).optional(),
       desktopViewportClaims: z.literal(1).optional(),
       mobileInputLeaseOnly: z.literal(1).optional(),
+      mobileOutputResume: z.literal(1).optional(),
       writeUnavailable: z.literal(1).optional()
     })
     .optional(),

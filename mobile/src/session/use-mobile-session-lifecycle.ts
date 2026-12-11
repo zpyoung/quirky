@@ -20,6 +20,7 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     setHostEndpoint,
     connStateRef,
     terminalRefs,
+    terminalResumeRef,
     initializedHandlesRef,
     activeHandleRef,
     scheduleDelayedAction,
@@ -130,6 +131,7 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
       if (!shouldRecover) {
         return
       }
+      terminalResumeRef.current.clear()
       for (const terminalRef of terminalRefs.current.values()) {
         terminalRef.prepareForForegroundRecovery()
       }
@@ -148,7 +150,7 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     return () => {
       sub.remove()
     }
-  }, [scheduleDelayedAction, subscribeToTerminal, unsubscribeTerminal])
+  }, [scheduleDelayedAction, subscribeToTerminal, terminalResumeRef, unsubscribeTerminal])
 
   // Why: resume lands mid-reconnect (socket dies in bg); re-run recovery once connected or a blanked WKWebView stays stale.
   useEffect(() => {

@@ -33,6 +33,7 @@ function subscriptionHarness(opts: {
   frameWidth?: number
   viewport?: typeof PHONE
   mobileReopenId?: string
+  settleWrite?: TerminalWebViewHandle['writeWithParseAck']
   synchronousEvents?: unknown[]
 }) {
   let fit = opts.fit
@@ -42,6 +43,7 @@ function subscriptionHarness(opts: {
   const terminal: TerminalWebViewHandle = {
     prepareForForegroundRecovery: vi.fn(),
     write: vi.fn(),
+    writeWithParseAck: opts.settleWrite,
     init: vi.fn(({ cols, rows }: { cols: number; rows: number }) => {
       order.push(`init ${cols}x${rows}`)
       // An init's document reports its laid-out box before its ready.
@@ -85,6 +87,7 @@ function subscriptionHarness(opts: {
     subscribingHandlesRef,
     leaseOnlyHandlesRef: { current: new Set<string>() },
     initializedHandlesRef,
+    terminalResumeRef: { current: new Map() },
     terminalDiagnosticsRef: { current: new MobileTerminalDiagnostics() },
     viewportResubscribeBudgetRef: { current: new TerminalViewportResubscribeBudget() },
     webReadyHandlesRef,
@@ -214,6 +217,45 @@ describe('a terminal first subscribe', () => {
     harness.documentReady()
     expect(harness.fields.client.subscribe.mock.calls[1]?.[1]).not.toHaveProperty('mobileReopenId')
   })
+
+  it.each(['parsed', 'discarded', 'pending'] as const)(
+    'asks for a gap replay only when the warm document has %s its previous output',
+    async (status) => {
+      const parseCallbacks: ((parsed: boolean) => void)[] = []
+      const harness = subscriptionHarness({
+        fit: PHONE,
+        webReady: true,
+        settleWrite: (_data, settle) => parseCallbacks.push(settle)
+      })
+      const token = '10000000-0000-4000-8000-000000000001'
+      harness.subscribe()
+      harness.event(0, { type: 'subscribed', streamId: 7, resumeToken: token, outputSeq: 50 })
+      harness.scrollback(0, PHONE.cols, PHONE.rows)
+      await act(async () => {})
+      harness.event(0, { type: 'data', sourceSeq: 55, chunk: 'hello' })
+      if (status !== 'pending') {
+        act(() => parseCallbacks[0]?.(status === 'parsed'))
+      }
+      act(() => harness.fields.unsubscribeTerminal(HANDLE))
+      harness.subscribe()
+      const request = harness.fields.client.subscribe.mock.calls[1]?.[1]
+      if (status !== 'parsed') {
+        expect(request).not.toHaveProperty('resume')
+        return
+      }
+      expect(request).toMatchObject({ resume: { token, seq: 55 } })
+      harness.event(1, {
+        type: 'subscribed',
+        streamId: 8,
+        resumed: true,
+        resumeToken: '10000000-0000-4000-8000-000000000002',
+        outputSeq: 55
+      })
+      harness.event(1, { type: 'data', sourceSeq: 59, chunk: 'next' })
+      expect(harness.terminal.init).toHaveBeenCalledOnce()
+      expect(parseCallbacks).toHaveLength(2)
+    }
+  )
 
   it('sizes from the reported box against the laid-out frame', () => {
     const harness = subscriptionHarness({ fit: PHONE, webReady: true, frameWidth: 427.5 })

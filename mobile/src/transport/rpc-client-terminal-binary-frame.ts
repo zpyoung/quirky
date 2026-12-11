@@ -16,6 +16,7 @@ type StreamingListener = (result: unknown) => void
 type TerminalBinaryFrameOptions = {
   terminalSnapshots: Map<number, TerminalSnapshotState>
   getListener: (streamId: number) => StreamingListener | undefined
+  tracksOutputSequence?: (streamId: number) => boolean
 }
 
 export function handleTerminalBinaryFrame(
@@ -34,6 +35,7 @@ export function handleTerminalBinaryFrame(
     listener({
       type: 'data',
       streamId: frame.streamId,
+      ...(options.tracksOutputSequence?.(frame.streamId) ? { sourceSeq: frame.seq } : {}),
       chunk: decodeTerminalStreamText(frame.payload)
     })
     return

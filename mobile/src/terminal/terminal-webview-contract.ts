@@ -136,7 +136,7 @@ export type TerminalWebViewHandle = {
   // state; foreground recovery must wait for the document to answer before replay.
   prepareForForegroundRecovery: () => void
   write: (data: string) => void
-  writeWithParseAck?: (data: string, onParsed: () => void) => void
+  writeWithParseAck?: (data: string, onSettled: (parsed: boolean) => void) => void
   init: (init: TerminalInit) => void
   resize: (cols: number, rows: number, frame: TerminalFrame | null) => void
   // Why: reflow the local xterm buffer (scrollback included) to a new width

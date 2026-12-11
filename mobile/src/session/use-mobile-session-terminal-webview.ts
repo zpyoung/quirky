@@ -27,37 +27,47 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     readMarkdownTab,
     readFileTab,
     terminalFrameRef,
+    terminalResumeRef,
     notifyTerminalFrameHeight,
     notifyTerminalFrameWidth
   } = scope
   // Why: only store the ref; subscribe on web-ready to avoid the blank-terminal race (init queued before xterm.js loaded).
-  const setTerminalWebViewRef = useCallback((handle: string, ref: TerminalWebViewHandle | null) => {
-    terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
-    if (ref) {
-      terminalRefs.current.set(handle, ref)
-    } else {
-      terminalRefs.current.delete(handle)
-      queueMicrotask(() => {
-        if (!terminalRefs.current.has(handle)) {
-          webReadyHandlesRef.current.delete(handle)
-          if (terminalUnsubsRef.current.has(handle) && !leaseOnlyHandlesRef.current.has(handle)) {
-            unsubscribeTerminalRef.current(handle)
-          }
-        }
-      })
-      terminalGestureInputBucketsRef.current.delete(handle)
-      const queued = terminalGestureInputQueuesRef.current.get(handle)
-      if (queued?.timer) {
-        clearTimeout(queued.timer)
+  const setTerminalWebViewRef = useCallback(
+    (handle: string, ref: TerminalWebViewHandle | null) => {
+      terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
+      if (terminalRefs.current.get(handle) !== ref) {
+        terminalResumeRef.current.delete(handle)
       }
-      terminalGestureInputQueuesRef.current.delete(handle)
-      terminalGestureInputInFlightRef.current.delete(handle)
-    }
-  }, [])
+      if (ref) {
+        terminalRefs.current.set(handle, ref)
+      } else {
+        terminalRefs.current.delete(handle)
+        queueMicrotask(() => {
+          if (!terminalRefs.current.has(handle)) {
+            webReadyHandlesRef.current.delete(handle)
+            if (terminalUnsubsRef.current.has(handle) && !leaseOnlyHandlesRef.current.has(handle)) {
+              unsubscribeTerminalRef.current(handle)
+            }
+          }
+        })
+        terminalGestureInputBucketsRef.current.delete(handle)
+        const queued = terminalGestureInputQueuesRef.current.get(handle)
+        if (queued?.timer) {
+          clearTimeout(queued.timer)
+        }
+        terminalGestureInputQueuesRef.current.delete(handle)
+        terminalGestureInputInFlightRef.current.delete(handle)
+      }
+    },
+    [terminalResumeRef]
+  )
 
   const handleTerminalWebReady = useCallback(
     (handle: string) => {
       const wasAlreadyReady = webReadyHandlesRef.current.has(handle)
+      if (wasAlreadyReady) {
+        terminalResumeRef.current.delete(handle)
+      }
       webReadyHandlesRef.current.add(handle)
       nativeChatStream.notifyWebReady(handle, wasAlreadyReady)
       terminalDiagnosticsRef.current.webViewReady(
@@ -82,7 +92,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         subscribeToTerminal(handle)
       }
     },
-    [nativeChatStream, subscribeToTerminal, unsubscribeTerminal]
+    [nativeChatStream, subscribeToTerminal, terminalResumeRef, unsubscribeTerminal]
   )
 
   const subscribeIntendedActiveTerminal = useCallback(() => {

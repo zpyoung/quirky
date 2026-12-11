@@ -13,6 +13,7 @@ import {
   untrackAskSurfacePaneSubscription
 } from '../../../../fork-ask-question-tool/ask-attached-surface-roster'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
+import { phoneTerminalResumeLeases } from './phone-terminal-resume-bindings'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   // Streams live terminal output over WebSocket; mobile clients pass client+viewport for server-side auto-fit.
@@ -52,7 +53,18 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       const clientId = canonicalClient?.id
       const canonicalParams =
         canonicalClient === params.client ? params : { ...params, client: canonicalClient }
-      // Why: register before the pty wait so an unsubscribe, a same-slot replacement or a closed socket can end a pending stream.
+      const resumeDevice =
+        isMobile &&
+        useBinaryStream &&
+        params.capabilities?.mobileOutputResume === 1 &&
+        params.capabilities.mobileInputLeaseOnly !== 1
+          ? pairedDeviceId
+          : undefined
+      const resumeGrant =
+        resumeDevice && params.resume
+          ? phoneTerminalResumeLeases(runtime).spend(resumeDevice, params.resume)
+          : undefined
+      // Register only after spending the request's token so replacing a live stream cannot make that token resumable.
       // Client-scoped keys also let a hidden watcher and a visible pane subscribe to one terminal.
       const registration = registerTerminalSubscription({
         runtime,
@@ -115,6 +127,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           ptyId,
           clientId,
           isMobile,
+          resumeDevice,
+          resumeGrant,
           supportsDesktopViewportClaims: params.capabilities?.desktopViewportClaims === 1,
           supportsWriteUnavailable: params.capabilities?.writeUnavailable === 1,
           rendererMountRequestedBeforePty,
@@ -142,7 +156,11 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         registration.releaseSilently()
         throw error
       } finally {
-        registration.release()
+        try {
+          registration.release()
+        } finally {
+          resumeGrant?.release()
+        }
       }
     }
   })

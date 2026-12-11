@@ -46,6 +46,9 @@ export async function publishTerminalSubscribeBinarySnapshot(
   if (state.closed) {
     return
   }
+  if (state.beginPhoneResume?.()) {
+    return
+  }
 
   // Why after the fit: the seed reflows the pane's screen onto the grid the phone now owns.
   const hydratedFromRenderer =
@@ -190,9 +193,18 @@ export async function publishTerminalSubscribeBinarySnapshot(
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Why: only an output offset can cover buffered chunks; layout versions are a separate sequence domain.
   let snapshotOutputSeq = serialized?.seq
+  const resumeToken =
+    snapshotOutputSeq !== undefined &&
+    serialized &&
+    !serialized.pendingEscapeTailAnsi &&
+    !serialized.truncatedByByteBudget &&
+    !initialOutputOverflowed
+      ? state.anchorPhoneResume?.(snapshotOutputSeq, serialized)
+      : undefined
   emit({
     type: 'subscribed',
     streamId: state.streamId,
+    ...(resumeToken ? { resumeToken, outputSeq: snapshotOutputSeq } : {}),
     lines: read.tail,
     truncated: initialOutputOverflowed || (!sendBinary && isTerminalReadPayloadIncomplete(read)),
     cols: serialized?.cols ?? size?.cols,

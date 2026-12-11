@@ -6,6 +6,7 @@ import type { TerminalSubscribe } from '../../../../../shared/rpc-contract/termi
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalStreamOpcode } from '../../../../../shared/terminal-stream-protocol'
 import type { TerminalSubscriptionRegistration } from './terminal-subscription-registration'
+import type { PhoneTerminalResumeLeases } from './phone-terminal-resume-leases'
 
 export type TerminalSubscribeParams = z.infer<typeof TerminalSubscribe>
 export type TerminalSubscriptionEmit = (result: unknown) => void
@@ -20,6 +21,8 @@ export type TerminalSubscriptionArgs = {
   ptyId: string
   clientId: string | undefined
   isMobile: boolean
+  resumeDevice?: string
+  resumeGrant?: ReturnType<PhoneTerminalResumeLeases['spend']>
   supportsDesktopViewportClaims: boolean
   supportsWriteUnavailable: boolean
   missingHeadlessStateBeforeMobileFit: boolean
@@ -46,6 +49,8 @@ export type TerminalSubscribeBinaryState = {
   unsubscribeResize: () => void
   unsubscribeFit: () => void
   registeredRemoteDesktopDriver: boolean
+  beginPhoneResume?: () => boolean
+  anchorPhoneResume?: (seq: number, grid: { cols: number; rows: number }) => string | undefined
   displayMode: string
   readonly streamClosed: Promise<void>
   readonly sendFrame: (
