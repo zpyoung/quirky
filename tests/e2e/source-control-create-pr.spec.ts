@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { openSourceControl } from './helpers/source-control-ai-generation'
 import type { CreateHostedReviewResult } from '../../src/shared/hosted-review'
 
 type CreatePRPayload = {
@@ -20,48 +21,6 @@ async function getCreatePRPayloads(page: Page): Promise<CreatePRPayload[]> {
     const payloads: CreatePRPayload[] | undefined = Reflect.get(window, '__createPRPayloads')
     return payloads ?? []
   })
-}
-
-async function openSourceControl(page: Page, expectedWorktreeId: string): Promise<void> {
-  await page.evaluate((expectedWorktreeId) => {
-    const state = window.__store?.getState()
-    if (state && state.activeWorktreeId !== expectedWorktreeId) {
-      state.setActiveWorktree(expectedWorktreeId)
-    }
-    state?.setRightSidebarOpen(true)
-    state?.setRightSidebarTab('source-control')
-  }, expectedWorktreeId)
-  await expect
-    .poll(
-      async () =>
-        page.evaluate((expectedWorktreeId) => {
-          const store = window.__store
-          if (!store) {
-            return false
-          }
-          const state = store.getState()
-          if (state.activeWorktreeId !== expectedWorktreeId) {
-            state.setActiveWorktree(expectedWorktreeId)
-          }
-          state.setRightSidebarOpen(true)
-          state.setRightSidebarTab('source-control')
-          const current = store.getState()
-          const activeWorktree = Object.values(current.worktreesByRepo)
-            .flat()
-            .some((entry) => entry.id === expectedWorktreeId)
-          return (
-            activeWorktree &&
-            current.activeWorktreeId === expectedWorktreeId &&
-            current.rightSidebarOpen &&
-            current.rightSidebarTab === 'source-control'
-          )
-        }, expectedWorktreeId),
-      { timeout: 5_000 }
-    )
-    .toBe(true)
-  const sourceControlTab = page.getByRole('button', { name: /Source Control/ })
-  await expect(sourceControlTab).toBeVisible()
-  await sourceControlTab.click()
 }
 
 async function forceCreatePREligibleStatus(
@@ -268,11 +227,16 @@ test.describe('Source Control create pull request', () => {
     const composer = getCreatePRComposer(quirkyPage)
     const png =
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-    await composer.locator('input[type=file]').setInputFiles({
-      name: 'screenshot.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(png, 'base64')
-    })
+    await composer
+      .getByRole('textbox', { name: 'Pull request description' })
+      .evaluate((editor, png) => {
+        const clipboardData = new DataTransfer()
+        const bytes = Uint8Array.from(atob(png), (byte) => byte.charCodeAt(0))
+        clipboardData.items.add(new File([bytes], 'screenshot.png', { type: 'image/png' }))
+        editor.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true })
+        )
+      }, png)
     await expect(composer.getByRole('img', { name: 'Pasted image' })).toBeVisible()
     await getCreatePRComposerSubmitButton(quirkyPage).click()
     await expect

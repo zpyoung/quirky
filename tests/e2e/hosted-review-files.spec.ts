@@ -220,7 +220,8 @@ test('paired GitHub Review loads Files and retains inline or split layout with t
   await releaseReviewFixture(electronApp)
   const options = quirkyPage.getByRole('button', { name: 'Diff options' })
   await expect(options).toBeVisible()
-  await quirkyPage.getByRole('button', { name: 'Collapse file tree' }).click()
+  const tree = quirkyPage.getByRole('complementary')
+  await tree.getByRole('button', { name: 'Collapse file tree' }).click()
   await expect(quirkyPage.getByRole('button', { name: 'Show file tree' })).toBeVisible()
   await options.click()
   await quirkyPage.getByRole('menuitemradio', { name: 'Side by Side' }).click()
@@ -229,7 +230,7 @@ test('paired GitHub Review loads Files and retains inline or split layout with t
   await quirkyPage.getByRole('menuitemradio', { name: 'Inline' }).click()
   await expect(options).toHaveText('Inline')
   await quirkyPage.getByRole('button', { name: 'Show file tree' }).click()
-  await expect(quirkyPage.getByRole('button', { name: 'Collapse file tree' })).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'Collapse file tree' })).toBeVisible()
   await expect(quirkyPage.getByRole('button', { name: 'Copy GitHub link' })).toBeVisible()
   await expect
     .poll(() =>
@@ -286,7 +287,9 @@ test('GitLab Review shows the MR controls and the Files skeleton before the host
     { repoPath: testRepoPath, title: GL_TITLE }
   )
   const dialog = quirkyPage.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: GL_TITLE, exact: true })).toBeVisible()
+  await expect(
+    dialog.getByRole('banner').getByRole('heading', { name: GL_TITLE, exact: true })
+  ).toBeVisible()
   await dialog.getByRole('tab', { name: 'Files' }).click()
   await expect(dialog.getByRole('status', { name: 'Loading changed files' })).toBeVisible()
   await releaseReviewFixture(electronApp)

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { test, expect } from './helpers/source-control-generation-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import {
+  closeSourceControl,
   createBranchCommit,
   createStagedCommitMessageChange,
   openChecks,
@@ -346,9 +347,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
     ).toBeVisible()
     await expect.poll(() => readLog(callLogPath)).toContain('start')
 
-    await quirkyPage.evaluate(() => {
-      window.__store?.getState().setRightSidebarTab('explorer')
-    })
+    await closeSourceControl(quirkyPage)
     await expect(
       quirkyPage.getByRole('button', { name: 'Stop generating pull request details' })
     ).toHaveCount(0)
@@ -515,9 +514,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
     ).toBeVisible()
     await expect.poll(() => readLog(callLogPath)).toContain('start')
 
-    await quirkyPage.evaluate(() => {
-      window.__store?.getState().setRightSidebarTab('explorer')
-    })
+    await closeSourceControl(quirkyPage)
     await expect(
       quirkyPage.getByRole('button', { name: 'Stop generating commit message' })
     ).toHaveCount(0)
