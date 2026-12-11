@@ -101,6 +101,7 @@ type HeadlessPairedRuntimeOptions = {
   agentBrowserSocketParent?: string
   executablePath?: string
   initialSettings?: Partial<GlobalSettings>
+  loopbackOnly?: boolean
   /** `mobile` makes its only offer a phone pairing; a desktop plus a direct phone is unsupported. */
   pairingScope?: 'runtime' | 'mobile'
   /** Bind a stable loopback port so `restartServeProcess` can reclaim it. */
@@ -167,6 +168,7 @@ export async function launchHeadlessPairedRuntimeHost(
           String(servePort),
           '--serve-pairing-address',
           '127.0.0.1',
+          ...(options.loopbackOnly ? ['--serve-bind', '127.0.0.1'] : []),
           ...(options.pairingScope === 'mobile' ? ['--serve-mobile-pairing'] : [])
         ],
         env

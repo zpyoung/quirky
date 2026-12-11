@@ -1,10 +1,7 @@
 import type { Page } from '@stablyai/playwright-test'
 import type {} from '../../src/preload/api-types'
 import type { BrowserEvalResult } from '../../src/shared/runtime-browser-contracts'
-import {
-  launchElectronMainOnly,
-  type ElectronTestDriver
-} from './helpers/electron-without-focus-emulation'
+import { launchElectronMainOnly } from './helpers/electron-without-focus-emulation'
 import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
@@ -13,10 +10,14 @@ import {
   focusMaterializedRemoteBrowserPane,
   waitForMaterializedRemoteBrowserPane
 } from './helpers/materialized-remote-browser-pane'
+import {
+  assertOnlyLoopbackListeners,
+  launchPairedBrowserDialogViewer,
+  type PairedBrowserDialogViewer
+} from './helpers/paired-browser-dialog-viewer'
 import { expect, test } from './helpers/quirky-app'
 import {
   launchPairedElectronClient,
-  launchPairedElectronClientWithoutFocusEmulation,
   type PairedElectronClient
 } from './helpers/paired-electron-client'
 import type {} from './helpers/runtime-types'
@@ -270,20 +271,17 @@ test('offers reconnect when the remote browser never opens at all', async ({
   }
 })
 
-test('answers a JavaScript prompt from a headless browser stream', async ({
-  testRepoPath
-}, testInfo) => {
+test('answers a JavaScript prompt from a headless browser stream', async ({ testRepoPath }) => {
   test.setTimeout(180_000)
-  const host = await launchHeadlessPairedRuntimeHost({ launch: launchElectronMainOnly })
-  let client: PairedElectronClient<ElectronTestDriver> | null = null
+  const host = await launchHeadlessPairedRuntimeHost({
+    launch: launchElectronMainOnly,
+    loopbackOnly: true
+  })
+  let client: PairedBrowserDialogViewer | null = null
   try {
+    assertOnlyLoopbackListeners(host.app.process().pid)
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
-    client = await launchPairedElectronClientWithoutFocusEmulation(
-      host.offer,
-      testInfo,
-      'Remote browser dialog',
-      {}
-    )
+    client = await launchPairedBrowserDialogViewer(host.offer)
     const { page, environmentId } = client
     const getWorktreeId = () =>
       page.evaluate(() => window.__store?.getState().allWorktrees()[0]?.id ?? null)

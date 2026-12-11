@@ -1,12 +1,9 @@
-import { once } from 'node:events'
-import { createServer } from 'node:http'
 import type {} from '../../src/preload/api-types'
 import type { BrowserDialogReceipt } from '../../src/shared/browser-javascript-dialog'
 import type { BrowserScreencastResult } from '../../src/shared/runtime-browser-contracts'
 import {
   launchElectronMainOnly,
-  type ElectronMainTestDriver,
-  type ElectronTestDriver
+  type ElectronMainTestDriver
 } from './helpers/electron-without-focus-emulation'
 import {
   launchHeadlessPairedRuntimeHost,
@@ -14,13 +11,14 @@ import {
 } from './helpers/headless-paired-runtime-host'
 import { focusMaterializedRemoteBrowserPane } from './helpers/materialized-remote-browser-pane'
 import {
-  launchPairedElectronClientWithoutFocusEmulation,
-  type PairedElectronClient
-} from './helpers/paired-electron-client'
+  assertOnlyLoopbackListeners,
+  launchPairedBrowserDialogViewer,
+  type PairedBrowserDialogViewer
+} from './helpers/paired-browser-dialog-viewer'
 import { expect, test } from './helpers/quirky-app'
 import type {} from './helpers/runtime-types'
 
-type Viewer = Pick<PairedElectronClient<ElectronTestDriver>, 'page' | 'environmentId'>
+type Viewer = Pick<PairedBrowserDialogViewer, 'page' | 'environmentId'>
 type Probe = { events: BrowserScreencastResult[]; unsubscribe: () => void }
 type ProbeWindow = Window & { dialogProbes?: Record<string, Probe> }
 type BrowserTarget = { worktree: string; page: string }
@@ -88,7 +86,7 @@ async function expectOpened(
   probe: { events: () => Promise<BrowserScreencastResult[]>; subscriptionId: string },
   dialogType: 'alert' | 'confirm',
   message: string,
-  origin: string
+  origin: string | null
 ): Promise<BrowserDialogReceipt> {
   const opened = async () =>
     (await probe.events()).find((event) => event.type === 'dialog' && event.message === message)
@@ -109,61 +107,43 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
   testRepoPath
 }, testInfo) => {
   test.setTimeout(180_000)
-  const fixture = createServer((_request, response) => {
-    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-    response.end(`<!doctype html><title>Offscreen modal witness</title>
-      <script>
-        window.runDialog = (kind, message) => {
-          window.dialogOutcome = 'pending'
-          setTimeout(() => {
-            const result = window[kind](message)
-            window.dialogOutcome = result === undefined ? 'undefined' : result
-          }, 0)
-        }
-      </script>`)
-  })
   let host: HeadlessPairedRuntimeHost<ElectronMainTestDriver> | undefined
-  let owner: PairedElectronClient<ElectronTestDriver> | undefined
+  let owner: PairedBrowserDialogViewer | undefined
   try {
-    const listening = once(fixture, 'listening')
-    fixture.listen(0, '127.0.0.1')
-    await listening
-    const address = fixture.address()
-    if (!address || typeof address === 'string') {
-      throw new Error('The fixture requires an isolated loopback listener')
-    }
-    const origin = `http://127.0.0.1:${address.port}`
-    const server = await launchHeadlessPairedRuntimeHost({ launch: launchElectronMainOnly })
+    const server = await launchHeadlessPairedRuntimeHost({
+      launch: launchElectronMainOnly,
+      loopbackOnly: true
+    })
     host = server
+    assertOnlyLoopbackListeners(server.app.process().pid)
     await server.client.call('repo.add', { path: testRepoPath, kind: 'git' })
-    owner = await launchPairedElectronClientWithoutFocusEmulation(
-      server.offer,
-      testInfo,
-      'Dialog owner',
-      {}
-    )
+    owner = await launchPairedBrowserDialogViewer(server.offer)
     const worktree = `path:${testRepoPath}`
-    const url = `${origin}/raw-dialogs`
+    const url = 'about:blank'
+    const origin = null
     const {
       result: { browserPageId }
-    } = await server.client.call<{ browserPageId: string }>('browser.tabCreate', { worktree, url })
+    } = await server.client.call<{ browserPageId: string }>('browser.tabCreate', {
+      worktree,
+      url,
+      activate: false,
+      placement: { kind: 'server' }
+    })
     const target = { worktree, page: browserPageId }
-    const readGuest = () =>
-      server.app.evaluate(({ BrowserWindow, webContents }, url) => {
-        const guest = webContents.getAllWebContents().find((contents) => contents.getURL() === url)
-        return guest && !guest.isLoading()
-          ? {
-              id: guest.id,
-              visible: BrowserWindow.fromWebContents(guest)?.isVisible()
-            }
-          : null
-      }, url)
-    await expect.poll(readGuest).toMatchObject({ visible: false })
-    const guest = await readGuest()
-    if (!guest) {
-      throw new Error('No offscreen guest for the native fixture URL')
+    const readGuests = () =>
+      server.app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().map((window) => ({
+          id: window.webContents.id,
+          visible: window.isVisible(),
+          url: window.webContents.getURL()
+        }))
+      )
+    const getGuestId = async (): Promise<number> => {
+      await expect.poll(readGuests).toEqual([{ id: expect.any(Number), url, visible: false }])
+      const [guest] = await readGuests()
+      return guest.id
     }
-    const execute = (expression: string) =>
+    const execute = (id: number, expression: string) =>
       server.app.evaluate(
         ({ webContents }, { id, expression }) => {
           const page = webContents.fromId(id)
@@ -172,11 +152,23 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
           }
           return page.executeJavaScript(expression)
         },
-        { id: guest.id, expression }
+        { id, expression }
       )
+    const openGuestDialog = (id: number, kind: 'alert' | 'confirm', message: string) =>
+      execute(
+        id,
+        `(() => {
+        window.dialogOutcome = 'pending'
+        setTimeout(() => {
+          const result = ${kind}(${JSON.stringify(message)})
+          window.dialogOutcome = result === undefined ? 'undefined' : result
+        }, 0)
+      })()`
+      )
+    const guestId = await getGuestId()
     const open = (kind: 'alert' | 'confirm', message: string) =>
-      execute(`window.runDialog(${JSON.stringify(kind)}, ${JSON.stringify(message)})`)
-    const outcome = () => execute('window.dialogOutcome')
+      openGuestDialog(guestId, kind, message)
+    const outcome = () => execute(guestId, 'window.dialogOutcome')
 
     const legacy = await startProbe(owner, target, 'legacy', false)
     await open('confirm', 'No opted-in viewer')
@@ -237,17 +229,17 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     await open('confirm', 'Retire on tab close')
     const closed = await expectOpened(replacement, 'confirm', 'Retire on tab close', origin)
     await server.client.call('browser.tabClose', target)
-    await expect.poll(readGuest).toBeNull()
+    await expect.poll(readGuests).toEqual([])
     expect(await reply(owner, closed)).toMatchObject(rejected)
     await replacement.stop()
 
-    const uiUrl = `${origin}/viewer-dialog`
     const { result: uiTab } = await server.client.call<{ browserPageId: string }>(
       'browser.tabCreate',
       {
         worktree,
-        url: uiUrl,
-        activate: true
+        url,
+        activate: true,
+        placement: { kind: 'server' }
       }
     )
     const viewerPage = owner.page
@@ -273,42 +265,26 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     await expect(viewerPage.getByTestId('remote-browser-frame').first()).toBeVisible({
       timeout: 30_000
     })
-    const executeAt = (url: string, expression: string) =>
-      server.app.evaluate(
-        ({ webContents }, { url, expression }) => {
-          const contents = webContents
-            .getAllWebContents()
-            .find((candidate) => candidate.getURL() === url)
-          if (!contents) {
-            throw new Error('No offscreen guest for the desktop witness')
-          }
-          return contents.executeJavaScript(expression)
-        },
-        { url, expression }
-      )
+    const uiGuest = await getGuestId()
     const message = 'Cancel the real native confirmation'
-    await executeAt(uiUrl, `window.runDialog('confirm', ${JSON.stringify(message)})`)
+    await openGuestDialog(uiGuest, 'confirm', message)
     const dialog = viewerPage.getByRole('dialog').filter({ hasText: message })
     await expect(dialog).toBeVisible()
     await viewerPage.screenshot({ path: testInfo.outputPath('offscreen-browser-dialog.png') })
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect.poll(() => executeAt(uiUrl, 'window.dialogOutcome')).toBe(false)
+    await expect.poll(() => execute(uiGuest, 'window.dialogOutcome')).toBe(false)
     await server.client.call('browser.tabClose', { worktree, page: uiTab.browserPageId })
+    await expect.poll(readGuests).toEqual([])
 
-    expect(
-      await viewerPage.evaluate(() =>
-        window.__store?.getState().setActiveRuntimeEnvironmentPreference(null)
-      )
-    ).toBe(true)
-    const unpairUrl = `${origin}/unpair-dialog`
     const { result: unpairTab } = await server.client.call<{ browserPageId: string }>(
       'browser.tabCreate',
-      { worktree, url: unpairUrl, activate: false }
+      { worktree, url, activate: false, placement: { kind: 'server' } }
     )
     const unpairTarget = { worktree, page: unpairTab.browserPageId }
     const unpairProbe = await startProbe(owner, unpairTarget, 'unpair', true)
-    await executeAt(unpairUrl, `window.runDialog('confirm', 'Retire on unpair')`)
+    const unpairGuest = await getGuestId()
+    await openGuestDialog(unpairGuest, 'confirm', 'Retire on unpair')
     await expectOpened(unpairProbe, 'confirm', 'Retire on unpair', origin)
     const removed = await viewerPage.evaluate(
       (selector) => window.api.runtimeEnvironments.remove({ selector }),
@@ -316,18 +292,9 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     )
     expect(removed.removed.id).toBe(owner.environmentId)
     await expect
-      .poll(() => executeAt(unpairUrl, 'window.dialogOutcome'), { timeout: 10_000 })
+      .poll(() => execute(unpairGuest, 'window.dialogOutcome'), { timeout: 10_000 })
       .toBe(false)
   } finally {
-    try {
-      await Promise.all([owner?.dispose(), host?.dispose()])
-    } finally {
-      if (fixture.listening) {
-        const closed = once(fixture, 'close')
-        fixture.closeAllConnections()
-        fixture.close()
-        await closed
-      }
-    }
+    await Promise.all([owner?.dispose(), host?.dispose()])
   }
 })
