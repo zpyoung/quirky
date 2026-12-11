@@ -30,13 +30,14 @@ const askRepo: Repo = {
 function prepare(
   request: Pick<
     RuntimeManagedWorktreeCreateArgs,
-    'setupDecision' | 'approvedSetupHash' | 'unattendedWorkerSetup'
+    'setupDecision' | 'approvedSetupHash' | 'unattendedWorkerSetup' | 'runHooks' | 'cliProvenance'
   > = {},
-  trusted?: PersistedTrustedQuirkyHooks
+  trusted?: PersistedTrustedQuirkyHooks,
+  repo: Repo = askRepo
 ) {
   return prepareRuntimeLocalWorktreeSetup({
     request: { repoSelector: 'repo-1', name: 'app', ...request },
-    repo: askRepo,
+    repo,
     worktreePath: '/worktrees/app',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings are read only by the setup runner, which this in-process path never builds.
     settings: {} as never,
@@ -87,6 +88,62 @@ describe('runtime create setup for a hook the new branch added', () => {
       expect(runResolvedHook).not.toHaveBeenCalled()
     }
   )
+
+  it.each([
+    ['the matching hash of the checkout, supplied by the worker', { approvedSetupHash }],
+    ['the legacy run-hooks activation', { runHooks: true }],
+    [
+      'a CLI create that asked to run',
+      { cliProvenance: { kind: 'created-by-cli' as const, createdAt: 1 } }
+    ]
+  ])('lets no worker input approve unattended setup: %s', async (_label, input) => {
+    const tabs = [{ title: 'Docs', command: 'echo docs' }, { title: 'Shell' }]
+    loadHooks.mockReturnValue({ scripts: { setup: setupCommand }, defaultTabs: tabs })
+
+    const result = await prepare({ setupDecision: 'run', unattendedWorkerSetup: true, ...input })
+
+    expect(result).toMatchObject({
+      effectiveDecision: 'skip',
+      shouldRunSetup: false,
+      warning: expect.stringContaining('unapproved commands'),
+      defaultTabs: { tabs: [{ title: 'Shell' }], runCommands: false }
+    })
+    expect(result.setupTrustMismatch).toBeUndefined()
+    expect(runResolvedHook).not.toHaveBeenCalled()
+  })
+
+  it("runs only the host's own setup script when its policy ignores shared commands", async () => {
+    const hostSettings = getDefaultRepoHookSettings()
+    const localOnlyRepo: Repo = {
+      ...askRepo,
+      hookSettings: {
+        ...hostSettings,
+        setupRunPolicy: 'ask',
+        commandSourcePolicy: 'local-only',
+        scripts: { ...hostSettings.scripts, setup: 'echo host setup' }
+      }
+    }
+    loadHooks.mockReturnValue({
+      scripts: { setup: setupCommand },
+      defaultTabs: [{ title: 'Docs', command: 'echo docs' }]
+    })
+
+    const result = await prepare(
+      { setupDecision: 'run', unattendedWorkerSetup: true },
+      undefined,
+      localOnlyRepo
+    )
+
+    expect(result).toMatchObject({ effectiveDecision: 'run', shouldRunSetup: true })
+    expect(result.defaultTabs?.runCommands).toBe(false)
+    expect(runResolvedHook).toHaveBeenCalledExactlyOnceWith(
+      'setup',
+      '/worktrees/app',
+      localOnlyRepo,
+      'echo host setup',
+      { portBlock: undefined }
+    )
+  })
 
   it('returns the changed commands for review without running them', async () => {
     const oldHash = createHash('sha256').update('npm install').digest('hex')
