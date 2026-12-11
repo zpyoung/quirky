@@ -11,6 +11,19 @@ public class ExpoTwoWayAudioModule: Module {
     // OnDeviceSpeechController on iOS 26 and later; nil before, where every speech function answers unsupported.
     private var speech: AnyObject?
     public func definition() -> ModuleDefinition {
+        let speechAvailability = AsyncFunction("speechAvailability") { (locale: String) async -> [String: Any] in
+            await self.speechAvailability(locale)
+        }
+        let speechDownload = AsyncFunction("speechDownload") { (locale: String) async -> Bool in
+            await self.downloadSpeech(locale)
+        }
+        let speechStart = AsyncFunction("speechStart") { (locale: String, sampleRate: Double) async -> [String: Any] in
+            await self.startSpeech(locale, sampleRate)
+        }
+        let speechFinish = AsyncFunction("speechFinish") { () async throws -> String in
+            try await self.finishSpeech()
+        }
+
         Name("ExpoTwoWayAudio")
 
         OnCreate { [weak self] in
@@ -140,12 +153,16 @@ public class ExpoTwoWayAudioModule: Module {
             )
         }
 
-        AsyncFunction("speechAvailability", self.speechAvailability)
-        AsyncFunction("speechDownload", self.downloadSpeech)
-        AsyncFunction("speechStart", self.startSpeech)
-        Function("speechFeed", self.feedSpeech)
-        AsyncFunction("speechFinish", self.finishSpeech)
-        Function("speechCancel", self.cancelSpeech)
+        speechAvailability
+        speechDownload
+        speechStart
+        Function("speechFeed") { (pcm: Data) in
+            self.feedSpeech(pcm)
+        }
+        speechFinish
+        Function("speechCancel") {
+            self.cancelSpeech()
+        }
 
         Events([
             ON_MIC_DATA_EVENT_NAME,
