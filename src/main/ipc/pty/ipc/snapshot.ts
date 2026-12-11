@@ -61,7 +61,7 @@ export function installPtySnapshotIpcHandlers(deps: {
         if (typeof snapshot.seq !== 'number') {
           return snapshot
         }
-        // Why: the renderer's post-restore dedupe needs this pending-queue bound, or a stale baseline swallows new chunks whose seq sits below the snapshot counter.
+        // Why: recovery can serialize a provider frame ahead of main even when the queue drains during the await.
         const pending = pendingData.get(args.id)
         if (pending && typeof pending.startSeq !== 'number') {
           // Why: a seq-less backlog cannot be bounded — stay conservative.
@@ -70,7 +70,8 @@ export function installPtySnapshotIpcHandlers(deps: {
         return {
           ...snapshot,
           pendingDeliveryStartSeq: Math.min(
-            pending?.startSeq ?? (providerSnapshot ? runtimeSeqBeforeSnapshot : snapshot.seq),
+            pending?.startSeq ?? snapshot.seq,
+            runtimeSeqBeforeSnapshot,
             snapshot.seq
           )
         }

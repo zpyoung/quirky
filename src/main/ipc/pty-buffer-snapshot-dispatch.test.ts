@@ -296,6 +296,25 @@ describe('registerPtyHandlers', () => {
         source: 'headless'
       })
     })
+    it('retains the pre-capture boundary when runtime recovery returns a newer frame', async () => {
+      let deliveredSeq = 500
+      const runtime = {
+        setPtyController: vi.fn(),
+        getPtyOutputSequence: () => deliveredSeq,
+        readHeadlessTerminalColorState: () => undefined,
+        serializeHiddenOutputRecoveryBuffer: async () => {
+          await Promise.resolve()
+          deliveredSeq = 518
+          return { data: 'recovered frame', cols: 80, rows: 24, seq: 518 }
+        }
+      }
+      handlers.clear()
+      registerPtyHandlers(mainWindow as never, runtime as never)
+
+      await expect(
+        handlers.get('pty:getMainBufferSnapshot')!(null, { id: 'pty-1' })
+      ).resolves.toMatchObject({ seq: 518, pendingDeliveryStartSeq: 500 })
+    })
     it("uses the complete provider model and main's OSC colors after daemon stream thinning", async () => {
       const provider = installObservableDaemonTestProvider()
       provider.getBufferSnapshot.mockResolvedValue({
