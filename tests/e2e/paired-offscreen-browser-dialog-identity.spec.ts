@@ -218,11 +218,13 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     await expect.poll(outcome).toBe(false)
     expect(await reply(owner, expired)).toMatchObject(rejected)
 
+    const replacementOpenedAt = performance.now()
     await open('confirm', 'Retire on viewer replacement')
     const replaced = await expectOpened(first, 'confirm', 'Retire on viewer replacement', origin)
     const replacement = await startProbe(owner, target, 'replacement', true)
     expect(replacement.subscriptionId).not.toBe(first.subscriptionId)
     await expect.poll(outcome).toBe(false)
+    expect(performance.now() - replacementOpenedAt).toBeLessThan(15_000)
     expect(await reply(owner, replaced)).toMatchObject(rejected)
     expect((await replacement.events()).filter((event) => event.type === 'dialog')).toEqual([])
 
@@ -255,7 +257,7 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     await expect.poll(readWorktreeId).toBeTruthy()
     const worktreeId = await readWorktreeId()
     if (!worktreeId) {
-      throw new Error('The paired desktop did not receive the fixture workspace')
+      throw new Error('The paired viewer did not receive the fixture workspace')
     }
     await focusMaterializedRemoteBrowserPane(viewerPage, {
       environmentId: owner.environmentId,
@@ -274,26 +276,22 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     await expect.poll(() => execute(uiGuest, 'window.dialogOutcome')).toBe(false)
-    await server.client.call('browser.tabClose', { worktree, page: uiTab.browserPageId })
-    await expect.poll(readGuests).toEqual([])
 
-    const { result: unpairTab } = await server.client.call<{ browserPageId: string }>(
-      'browser.tabCreate',
-      { worktree, url, activate: false, placement: { kind: 'server' } }
-    )
-    const unpairTarget = { worktree, page: unpairTab.browserPageId }
-    const unpairProbe = await startProbe(owner, unpairTarget, 'unpair', true)
-    const unpairGuest = await getGuestId()
-    await openGuestDialog(unpairGuest, 'confirm', 'Retire on unpair')
-    await expectOpened(unpairProbe, 'confirm', 'Retire on unpair', origin)
+    const unpairOpenedAt = performance.now()
+    const unpairMessage = 'Retire on unpair'
+    await openGuestDialog(uiGuest, 'confirm', unpairMessage)
+    const unpairDialog = viewerPage.getByRole('dialog').filter({ hasText: unpairMessage })
+    await expect(unpairDialog).toBeVisible()
     const removed = await viewerPage.evaluate(
       (selector) => window.api.runtimeEnvironments.remove({ selector }),
       owner.environmentId
     )
     expect(removed.removed.id).toBe(owner.environmentId)
+    await expect(unpairDialog).toHaveCount(0)
     await expect
-      .poll(() => execute(unpairGuest, 'window.dialogOutcome'), { timeout: 10_000 })
+      .poll(() => execute(uiGuest, 'window.dialogOutcome'), { timeout: 10_000 })
       .toBe(false)
+    expect(performance.now() - unpairOpenedAt).toBeLessThan(15_000)
   } finally {
     await Promise.all([owner?.dispose(), host?.dispose()])
   }
