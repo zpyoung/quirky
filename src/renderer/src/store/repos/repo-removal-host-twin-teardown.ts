@@ -11,6 +11,7 @@ import {
   removedHostCanonicalizer,
   type RemovedHostTwinState
 } from './repo-removal-host-twin-attribution'
+import { noticeRemovedUnsavedFiles } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 
 export type RemovedHostTwins = {
   /** Twin ids with the hosts that still publish them. */
@@ -137,10 +138,11 @@ export function closeRemovedHostTwinState(
           hostTwinIds.get(worktreeId) ?? []
         )(launchHostId) === hostId
     )
+    const keepEditorBuffer = removed && noticeRemovedUnsavedFiles(get(), removed.fileIds)
     for (const fileId of removed?.fileIds ?? []) {
       // Why: a file a listing refresh already dropped would make closeFile reset the focused surface.
       if (get().openFiles.some((file) => file.id === fileId)) {
-        get().closeFile(fileId, { captureRecentlyClosed: false })
+        get().closeFile(fileId, { captureRecentlyClosed: false, keepEditorBuffer })
       }
     }
     for (const browserTabId of removed?.browserTabIds ?? []) {
