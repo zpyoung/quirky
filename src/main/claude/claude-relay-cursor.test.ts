@@ -230,21 +230,24 @@ it('consumes more than the bounded receipt buffer of exact UUID-less duplicates 
 }, 20_000)
 
 it('replays a failed handler and repeated duplicates until a restarted reader durably acknowledges them', async () => {
-  const rig = await fixture([dup, dup, tail])
+  const rig = await fixture([dup, dup, dup, tail])
   const observed: unknown[] = []
   const failed = Promise.withResolvers<Error>()
-  const first = await rig.open({
+  const first: ClaudeStreamJsonConnection = await rig.open({
     onMessage: (message) => {
       if (observed.length > 0) {
         throw new Error('Inert application handler failed')
       }
       observed.push(message.text)
+      first.pauseReading?.()
     },
     onFault: failed.resolve
   })
   await vi.waitFor(async () => expect((await rig.row()).ackedSeq).toBe(1), waitOptions)
   const { relayId, pid } = await rig.row()
   const command = first.setModel('inert-fixture', { timeoutMs: 4_000 }).catch(() => {})
+  await vi.waitFor(async () => expect((await rig.row()).ackedSeq).toBe(2), waitOptions)
+  first.resumeReading?.()
   expect((await failed.promise).message).toBe('Inert application handler failed')
   expect(observed).toEqual([dup.text])
   await command
@@ -253,8 +256,8 @@ it('replays a failed handler and repeated duplicates until a restarted reader du
       relayId,
       pid,
       attached: false,
-      ackedSeq: 1,
-      nextSeq: 6
+      ackedSeq: 2,
+      nextSeq: 7
     })
   }, waitOptions)
 
@@ -269,7 +272,7 @@ it('replays a failed handler and repeated duplicates until a restarted reader du
     await relayOf(reopened).releaseReplay({ ...journal, written: async () => barrier })
     expect(replayed).toEqual([dup.text, dup.text, tail.text])
     expect(await relayOf(reopened).detach()).toBe(true)
-    expect(await rig.row()).toMatchObject({ relayId, pid, ackedSeq: barrier.ok ? 5 : 1 })
+    expect(await rig.row()).toMatchObject({ relayId, pid, ackedSeq: barrier.ok ? 6 : 2 })
   }
   const afterCommit = vi.fn()
   const reopened = await rig.restart({ onMessage: afterCommit })
