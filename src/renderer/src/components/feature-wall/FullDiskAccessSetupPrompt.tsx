@@ -14,6 +14,7 @@ import { translate } from '@/i18n/i18n'
 
 type FullDiskAccessStatusState = {
   status: DeveloperPermissionStatus | undefined
+  terminalHostStatus?: DeveloperPermissionStatus
   checking: boolean
 }
 
@@ -32,12 +33,6 @@ export function isFullDiskAccessSetupVisible(
 
 export function isFullDiskAccessReady(status: DeveloperPermissionStatus | undefined): boolean {
   return status === 'granted' || status === 'ready'
-}
-
-function getFullDiskAccessStatus(
-  states: readonly DeveloperPermissionState[]
-): DeveloperPermissionStatus | undefined {
-  return states.find((state) => state.id === FULL_DISK_ACCESS_PERMISSION_ID)?.status
 }
 
 function getFullDiskAccessStatusLabel(args: FullDiskAccessStatusState): string {
@@ -83,12 +78,18 @@ function useFullDiskAccessStatus(): FullDiskAccessStatusState & { refresh: () =>
   })
 
   const finishRefresh = useCallback(
-    (status: DeveloperPermissionStatus | undefined): void => {
+    (permission: DeveloperPermissionState | undefined): void => {
       if (!mountedRef.current) {
         return
       }
+      const status = permission?.status
+      const terminalHostStatus = permission?.terminalHostStatus
       setState((current) =>
-        current.status === status && !current.checking ? current : { status, checking: false }
+        current.status === status &&
+        current.terminalHostStatus === terminalHostStatus &&
+        !current.checking
+          ? current
+          : { status, terminalHostStatus, checking: false }
       )
     },
     [mountedRef]
@@ -96,7 +97,7 @@ function useFullDiskAccessStatus(): FullDiskAccessStatusState & { refresh: () =>
 
   const refresh = useCallback((): void => {
     if (!isMac) {
-      finishRefresh('unsupported')
+      finishRefresh({ id: FULL_DISK_ACCESS_PERMISSION_ID, status: 'unsupported' })
       return
     }
     if (mountedRef.current) {
@@ -107,7 +108,7 @@ function useFullDiskAccessStatus(): FullDiskAccessStatusState & { refresh: () =>
       .getStatus()
       .then((states) => {
         if (refreshId === refreshSequenceRef.current) {
-          finishRefresh(getFullDiskAccessStatus(states))
+          finishRefresh(states.find((state) => state.id === FULL_DISK_ACCESS_PERMISSION_ID))
         }
       })
       .catch(() => {
@@ -139,10 +140,11 @@ function useFullDiskAccessStatus(): FullDiskAccessStatusState & { refresh: () =>
 }
 
 export function FullDiskAccessSetupPrompt(): React.JSX.Element | null {
-  const { checking, refresh, status } = useFullDiskAccessStatus()
+  const { checking, refresh, status, terminalHostStatus } = useFullDiskAccessStatus()
   const mountedRef = useMountedRef()
   const [requesting, setRequesting] = useState(false)
-  const visible = isFullDiskAccessSetupVisible(status)
+  const terminalHostDenied = terminalHostStatus === 'denied'
+  const visible = terminalHostDenied || isFullDiskAccessSetupVisible(status)
 
   const handleOpenFullDiskAccess = useCallback(async (): Promise<void> => {
     setRequesting(true)
@@ -154,16 +156,16 @@ export function FullDiskAccessSetupPrompt(): React.JSX.Element | null {
         return
       }
       refresh()
-      if (result.status === 'granted') {
-        toast.success(
-          translate('auto.components.feature.wall.FullDiskAccessSetupPrompt.48d87edcd2', 'Granted')
-        )
-      } else if (result.openedSystemSettings) {
+      if (result.openedSystemSettings) {
         toast.message(
           translate(
             'auto.components.feature.wall.FullDiskAccessSetupPrompt.fa809e8ada',
             'Opened macOS Privacy & Security'
           )
+        )
+      } else if (result.status === 'granted') {
+        toast.success(
+          translate('auto.components.feature.wall.FullDiskAccessSetupPrompt.48d87edcd2', 'Granted')
         )
       }
     } catch {
@@ -201,10 +203,15 @@ export function FullDiskAccessSetupPrompt(): React.JSX.Element | null {
             <Badge variant="outline">{getFullDiskAccessStatusLabel({ checking, status })}</Badge>
           </div>
           <p className="text-xs leading-snug text-muted-foreground">
-            {translate(
-              'auto.components.feature.wall.FullDiskAccessSetupPrompt.0d6efe9cf4',
-              'Recommended on macOS when projects or worktrees live in protected folders.'
-            )}
+            {terminalHostDenied
+              ? translate(
+                  'auto.components.feature.wall.FullDiskAccessSetupPrompt.terminalHostAccess',
+                  'New terminals may run under Quirky Agents. If they need access to protected folders, add Quirky Agents.app from Quirky.app/Contents/Helpers to Full Disk Access.'
+                )
+              : translate(
+                  'auto.components.feature.wall.FullDiskAccessSetupPrompt.0d6efe9cf4',
+                  'Recommended on macOS when projects or worktrees live in protected folders.'
+                )}
           </p>
         </div>
       </div>

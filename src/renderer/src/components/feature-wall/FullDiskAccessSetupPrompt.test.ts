@@ -114,6 +114,26 @@ describe('FullDiskAccessSetupPrompt state helpers', () => {
     root.unmount()
   })
 
+  it('shows the terminal host grant separately from an already granted desktop', async () => {
+    setUserAgent('Macintosh')
+    const getStatus = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 'full-disk-access', status: 'granted', terminalHostStatus: 'denied' }
+      ])
+      .mockResolvedValueOnce([
+        { id: 'full-disk-access', status: 'granted', terminalHostStatus: 'granted' }
+      ])
+    installDeveloperPermissionsApi({ getStatus })
+    const { container, root } = await renderPrompt()
+    expect(container.textContent).toContain('Quirky Agents.app')
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(container.textContent).not.toContain('Full Disk Access')
+    root.unmount()
+  })
+
   it('keeps the latest macOS status when overlapping refreshes finish out of order', async () => {
     setUserAgent('Macintosh')
     let resolveFirst!: (states: DeveloperPermissionState[]) => void
