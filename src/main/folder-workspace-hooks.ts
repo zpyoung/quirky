@@ -342,7 +342,8 @@ export async function runCapturedFolderArchive(
   root: string,
   workspace: FolderHookWorkspace,
   command: string,
-  allowFailure?: boolean
+  allowFailure?: boolean,
+  assertCurrent?: () => void
 ): Promise<RemoveWorktreeResult> {
   try {
     if (!(await stat(workspace.path)).isDirectory()) {
@@ -358,6 +359,7 @@ export async function runCapturedFolderArchive(
     }
     throw error
   }
+  assertCurrent?.()
   const result = await runResolvedHook('archive', workspace.path, { path: root }, command, {
     workspace,
     portBlock: workspace.portBlock

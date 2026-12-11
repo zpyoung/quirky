@@ -4,6 +4,12 @@ import { resolveRpcWorkspaceCreatorProvenance } from '../workspace-creator-conte
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  ReviewedFolderArchiveRemoval
+} from '../../../../shared/rpc-contract/folder-archive-review'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
@@ -69,6 +75,50 @@ export const FOLDER_WORKSPACE_METHODS = [
           ? { requireArchiveApproval: true }
           : {})
       })
+    }
+  }),
+  // Older hosts must refuse this method rather than strip review fields and remove anyway.
+  defineMethod({
+    name: 'folderWorkspace.removeReviewed',
+    permission: 'workspace',
+    params: ReviewedFolderArchiveRemoval,
+    handler: async ({ runtimeId, approvedHash, target, workspace }, { runtime, clientKind }) => {
+      if (runtimeId !== runtime.getRuntimeId()) {
+        throw new InvalidArgumentError(FOLDER_ARCHIVE_REVIEW_CHANGED)
+      }
+      let result: RemoveWorktreeResult
+      let removed: boolean
+      if (workspace.kind === 'group-folder') {
+        assertWorkspaceNotHeldForRemoval(folderWorkspaceKey(workspace.id))
+        const folder = await runtime.deleteFolderWorkspace(workspace.id, {
+          approvedArchiveHash: approvedHash,
+          folderArchiveTarget: target
+        })
+        result = folder
+        removed = folder.deleted
+      } else {
+        if (clientKind === 'mobile' && workspace.allowFailedArchiveHook) {
+          throw new InvalidArgumentError('Use the desktop to override removal checks.')
+        }
+        result = await runtime.removeManagedWorktree(`id:${workspace.id}`, {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          runHooks: true,
+          approvedFolderArchiveHash: approvedHash,
+          folderArchiveTarget: target,
+          allowFailedArchiveHook: workspace.allowFailedArchiveHook
+        })
+        removed = result.removing !== true
+      }
+      return {
+        ...result,
+        removed,
+        folderArchiveExecution:
+          result.archiveHookRan === true
+            ? ('completed' as const)
+            : result.archiveHookSkipped
+              ? ('not-executed' as const)
+              : ('unknown' as const)
+      }
     }
   }),
   defineMethod({

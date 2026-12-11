@@ -4,6 +4,7 @@ import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import type { FolderArchiveTarget } from '../../shared/rpc-contract/folder-archive-review'
 import {
   createFolderSetupRunner,
   removeFolderWorkspaceSetupRunner,
@@ -70,11 +71,13 @@ export async function archiveProjectGroupFolderWorkspace(
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
     requireArchiveApproval?: boolean
-  }
+    folderArchiveTarget?: FolderArchiveTarget
+  },
+  assertCurrent?: () => void
 ): Promise<RemoveWorktreeResult> {
   const command = group?.folderScripts?.archive.trim()
   if (
-    options.requireArchiveApproval &&
+    (options.requireArchiveApproval || options.approvedArchiveHash !== undefined) &&
     (!command ||
       options.approvedArchiveHash !== createHash('sha256').update(command).digest('hex') ||
       connectionId !== null ||
@@ -89,13 +92,7 @@ export async function archiveProjectGroupFolderWorkspace(
   if (!command || !group) {
     return {}
   }
-  if (connectionId !== null || !isRepoOnCatalogHost(group) || !isRepoOnCatalogHost(workspace)) {
-    return { archiveHookSkipped: { reason: 'skipped' } }
-  }
-  const approved =
-    options.runHooks ||
-    options.approvedArchiveHash === createHash('sha256').update(command).digest('hex')
-  if (!approved) {
+  if (!options.approvedArchiveHash) {
     return { archiveHookSkipped: { reason: 'skipped' } }
   }
   return runCapturedFolderArchive(
@@ -107,6 +104,7 @@ export async function archiveProjectGroupFolderWorkspace(
       portBlock: workspace.portBlock
     },
     command,
-    options.allowFailedArchiveHook
+    options.allowFailedArchiveHook,
+    assertCurrent
   )
 }

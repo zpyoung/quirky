@@ -12,6 +12,15 @@ import {
   settleLostWorktreeRemovalReply
 } from './host-worktree-removal-state'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../../../shared/worktree/archive-hook-removal-gate'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  FOLDER_ARCHIVE_UNCONFIRMED,
+  type FolderArchiveTarget
+} from '../../../../../../shared/rpc-contract/folder-archive-review'
+import {
+  removeWithPairedFolderArchive,
+  type FolderArchiveOwnerPin
+} from '../../../../runtime/paired-folder-archive'
 
 /**
  * Sends the destructive removal over whichever transport owns this workspace.
@@ -27,6 +36,8 @@ export async function dispatchWorktreeRemoval(args: {
   skipArchive: boolean
   approvedArchiveHash?: string
   approvedFolderArchiveHash?: string
+  folderArchiveTarget?: FolderArchiveTarget
+  folderArchiveOwnerPin?: FolderArchiveOwnerPin
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
@@ -43,11 +54,18 @@ export async function dispatchWorktreeRemoval(args: {
       throw error
     }
     // Why: the host may still be deleting; its listing answers what the lost reply would have.
-    await settleLostWorktreeRemovalReply(args.get, {
-      worktreeId: args.worktreeId,
-      hostId: args.hostId,
-      replyError: error
-    })
+    try {
+      await settleLostWorktreeRemovalReply(args.get, {
+        worktreeId: args.worktreeId,
+        hostId: args.hostId,
+        replyError: error
+      })
+    } catch (settlementError) {
+      if (args.approvedFolderArchiveHash) {
+        throw new Error(FOLDER_ARCHIVE_UNCONFIRMED, { cause: settlementError })
+      }
+      throw settlementError
+    }
     return {}
   }
 }
@@ -86,7 +104,10 @@ async function requestWorktreeRemoval(
         ? { approvedArchiveHash: args.approvedArchiveHash }
         : {}),
       ...(args.approvedFolderArchiveHash
-        ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
+        ? {
+            approvedFolderArchiveHash: args.approvedFolderArchiveHash,
+            folderArchiveTarget: args.folderArchiveTarget
+          }
         : {}),
       ...snapshotPruneBatch
     })
@@ -94,6 +115,29 @@ async function requestWorktreeRemoval(
   if (options?.approvedNestedWorktrees) {
     throw new Error(
       'Nested worktree deletion is not supported by this runtime. Delete its children individually first.'
+    )
+  }
+  if (args.approvedFolderArchiveHash) {
+    if (
+      !args.folderArchiveOwnerPin ||
+      !args.folderArchiveTarget ||
+      options?.workspaceCleanupReceipt
+    ) {
+      throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+    }
+    return removeWithPairedFolderArchive(
+      target,
+      args.folderArchiveOwnerPin,
+      {
+        workspace: {
+          kind: 'folder',
+          id: worktreeId,
+          allowFailedArchiveHook: options?.allowFailedArchiveHook
+        },
+        approvedHash: args.approvedFolderArchiveHash,
+        target: args.folderArchiveTarget
+      },
+      { timeoutMs: worktreeRemovalReplyTimeoutMs(true), beforeSend }
     )
   }
   const effectiveHostId =
@@ -113,16 +157,14 @@ async function requestWorktreeRemoval(
       ...(args.approvedArchiveHash !== undefined
         ? { approvedArchiveHash: args.approvedArchiveHash }
         : {}),
-      ...(args.approvedFolderArchiveHash
-        ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
-        : {}),
       runHooks: !skipArchive
     },
     {
       // Why (#19334): the host may run an archive hook before it decides anything, then waits for
       // Git's delete before it replies; outlast both when a hook can run.
       timeoutMs: worktreeRemovalReplyTimeoutMs(!skipArchive),
-      beforeSend
+      beforeSend,
+      ...args.folderArchiveOwnerPin
     }
   )
 }

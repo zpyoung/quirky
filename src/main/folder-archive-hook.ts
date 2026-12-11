@@ -4,17 +4,53 @@ import type { Repo } from '../shared/repo-types'
 import type { RemoveWorktreeResult } from '../shared/worktree/create-types'
 import { runCapturedFolderArchive, type FolderHookWorkspace } from './folder-workspace-hooks'
 import { getEffectiveHooks } from './hooks'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  type FolderArchiveTarget
+} from '../shared/rpc-contract/folder-archive-review'
+import { isFolderRepo } from '../shared/repo-kind'
+import {
+  resolveWorktreeRemovalMetadata,
+  resolveWorktreeRemovalRepoOwner
+} from './worktree-removal-repo-owner'
+import type { WorktreeMeta } from '../shared/worktree/meta-types'
+
+export function folderRepoArchiveGuard(
+  store: Parameters<typeof resolveWorktreeRemovalRepoOwner>[0] & {
+    getWorktreeMeta: (id: string) => WorktreeMeta | undefined
+  },
+  worktreeId: string,
+  repoId: string,
+  target: FolderArchiveTarget
+): () => Repo {
+  return () => {
+    const owner = resolveWorktreeRemovalRepoOwner(store, repoId, LOCAL_EXECUTION_HOST_ID)
+    if (
+      owner.kind !== 'resolved' ||
+      !isFolderRepo(owner.repo) ||
+      owner.repo.path !== target.folderPath ||
+      owner.repo.addedAt !== target.registeredAt ||
+      target.projectGroupId !== undefined ||
+      !resolveWorktreeRemovalMetadata(store, repoId, worktreeId, LOCAL_EXECUTION_HOST_ID)
+    ) {
+      throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+    }
+    return owner.repo
+  }
+}
 
 export async function runApprovedFolderArchiveHook({
   repo,
   workspace,
   approvedHash,
-  allowFailure
+  allowFailure,
+  assertCurrent
 }: {
   repo: Repo
   workspace: FolderHookWorkspace
   approvedHash?: string
   allowFailure?: boolean
+  assertCurrent?: () => Repo
 }): Promise<RemoveWorktreeResult> {
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     if (approvedHash) {
@@ -24,13 +60,26 @@ export async function runApprovedFolderArchiveHook({
       ? { archiveHookSkipped: { reason: 'skipped' } }
       : {}
   }
-  const archive = getEffectiveHooks(repo)?.scripts.archive
   // A boolean alone does not authorize executing a command in the shared folder.
   if (!approvedHash) {
+    const archive = getEffectiveHooks(repo)?.scripts.archive
     return archive ? { archiveHookSkipped: { reason: 'skipped' } } : {}
   }
-  if (!archive || createHash('sha256').update(archive.trim()).digest('hex') !== approvedHash) {
-    throw new Error('The folder archive script changed. Review it before trying again.')
+  const assertApproved = (current: Repo): string => {
+    const script = getEffectiveHooks(current)?.scripts.archive
+    if (!script || createHash('sha256').update(script.trim()).digest('hex') !== approvedHash) {
+      throw new Error('The folder archive script changed. Review it before trying again.')
+    }
+    return script
   }
-  return runCapturedFolderArchive(repo.path, workspace, archive, allowFailure)
+  return runCapturedFolderArchive(
+    repo.path,
+    workspace,
+    assertApproved(repo),
+    allowFailure,
+    assertCurrent &&
+      (() => {
+        assertApproved(assertCurrent())
+      })
+  )
 }

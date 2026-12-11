@@ -49,6 +49,7 @@ import {
 import { removesInBackground } from '../../../worktree-background-removal'
 import { workspaceCleanupReviewCurrent } from '../../../workspace-cleanup-removal-review'
 import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+import { FOLDER_ARCHIVE_REVIEW_CHANGED } from '../../../../shared/rpc-contract/folder-archive-review'
 
 export async function executeWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -67,6 +68,12 @@ export async function executeWorktreeRemoval(
           args.workspaceCleanupReceipt
         )
       : undefined
+  if (
+    args.folderArchiveTarget &&
+    (!isFolderRepo(repo) || !args.approvedFolderArchiveHash || args.skipArchive)
+  ) {
+    throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+  }
   if (isFolderRepo(repo)) {
     if (assertReviewCurrent) {
       throw new WorktreeCheckoutChangedError(worktreePath)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FOLDER_ARCHIVE_REVIEW_VERSION } from '../../../../shared/rpc-contract/folder-archive-review'
 import { defineMethod } from '../core'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
 import { FOLDER_WORKSPACE_METHODS } from './folder-workspace'
@@ -72,7 +73,8 @@ export const REPO_METHODS = [
     params: null,
     handler: (_params, { runtime }) => ({
       groups: runtime.listVisibleProjectGroups(),
-      supportsFolderScripts: true as const
+      supportsFolderScripts: true as const,
+      folderArchiveReviewVersion: FOLDER_ARCHIVE_REVIEW_VERSION
     })
   }),
   defineMethod({

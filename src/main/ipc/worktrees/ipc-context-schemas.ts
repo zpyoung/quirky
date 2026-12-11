@@ -10,6 +10,7 @@ import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-linked-item
 import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachment-schema'
 import { TaskSourceContextSchema } from '../../../shared/task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-linked-item-source-context'
+import type { FolderArchiveTarget } from '../../../shared/rpc-contract/folder-archive-review'
 
 export type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
   automationProvenance?: AutomationWorkspaceProvenance
@@ -28,6 +29,7 @@ export type RemoveWorktreeArgs = {
   skipArchive?: boolean
   approvedArchiveHash?: string
   approvedFolderArchiveHash?: string
+  folderArchiveTarget?: FolderArchiveTarget
   /** Explicit waiver for a FAILED archive hook (#19334). Distinct from `skipArchive`, which
    *  never runs the hook at all, and never implied by `force`. */
   allowFailedArchiveHook?: boolean

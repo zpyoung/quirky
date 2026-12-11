@@ -134,7 +134,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     // Why: a retry or a second client asking while Git still deletes joins that removal.
     const pending = this.joinPendingWorktreeRemoval(removalTarget.id, options)
     if (pending) {
-      if (assertReviewCurrent) {
+      if (assertReviewCurrent || options.folderArchiveTarget) {
         throw new Error(`Worktree deletion already in progress: ${removalTarget.id}`)
       }
       return options.waitForBackgroundRemoval ? await pending : { removing: true }
@@ -157,6 +157,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       approvedArchiveHash: options.approvedArchiveHash,
       requireArchiveApproval: options.requireArchiveApproval,
       approvedFolderArchiveHash,
+      folderArchiveTarget: options.folderArchiveTarget,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook,
       prunableRegistrationHead: options.prunableRegistrationHead
@@ -206,6 +207,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           removalHostId,
           repo,
           approvedFolderArchiveHash: runHooks ? approvedFolderArchiveHash : undefined,
+          folderArchiveTarget: options.folderArchiveTarget,
           allowFailedArchiveHook
         })
         if (orphanOrFolderResult) {

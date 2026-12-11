@@ -38,7 +38,10 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
   })
 
   const remove = async (args: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
-    if (args.workspaceCleanupReceipt !== undefined && args.approvedNestedWorktrees) {
+    if (
+      (args.workspaceCleanupReceipt !== undefined || args.folderArchiveTarget) &&
+      args.approvedNestedWorktrees
+    ) {
       throw new Error('A cleanup review covers only one worktree.')
     }
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
@@ -52,7 +55,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
     // Why: a retry or a second window asking while Git still deletes joins that removal.
     const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
     if (pending) {
-      if (args.workspaceCleanupReceipt !== undefined) {
+      if (args.workspaceCleanupReceipt !== undefined || args.folderArchiveTarget) {
         throw new Error(`Worktree deletion already in progress: ${args.worktreeId}`)
       }
       return { ...(await pending), catalogVersion: getLocalWorktreeCatalogVersion(repoId) }
@@ -85,9 +88,8 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       )
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
-        // Why: another client's removal may have been accepted while we waited for the repo queue.
         if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
-          if (args.workspaceCleanupReceipt !== undefined) {
+          if (args.workspaceCleanupReceipt !== undefined || args.folderArchiveTarget) {
             throw new Error(`Worktree deletion already in progress: ${args.worktreeId}`)
           }
           return { removing: true }

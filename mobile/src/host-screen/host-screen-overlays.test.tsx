@@ -307,27 +307,158 @@ function deferredRemovalReply() {
 }
 
 describe('worktree deletion review', () => {
-  it('shows the host’s shared folder and only sends the archive hash after approval', async () => {
-    const cwd = '/projects/shared'
+  const cwd = '/projects/shared'
+  const folder = { ...removalRow, workspaceKind: 'folder-workspace' as const }
+  const owner = { runtimeId: 'archive-owner' }
+  const hash = 'a'.repeat(64)
+  function folderClient(reply: () => RpcResponse | Promise<RpcResponse>, version?: number) {
     const client = new FakeSession('connected')
-    client.sendRequest.mockImplementation(async (method) =>
-      method === 'repo.hooks'
-        ? {
-            id: 'hooks',
-            ok: true,
-            result: {
-              archiveReview: { kind: 'folder', script: 'echo archive', hash: 'archive-hash', cwd }
+    client.sendRequest.mockImplementation(async (method) => {
+      if (method === 'repo.hooks') {
+        return {
+          id: 'hooks',
+          ok: true,
+          _meta: owner,
+          result: {
+            archiveReview: {
+              kind: 'folder',
+              script: 'inert fixture',
+              hash,
+              cwd,
+              registeredAt: 2,
+              returnsRemovalReceipt: true,
+              folderArchiveReviewVersion: version
             }
           }
-        : { id: 'remove', ok: true, result: { removed: true, archiveHookRan: true } }
-    )
-    const sheet = await renderRemoval(client, { ...removalRow, workspaceKind: 'folder-workspace' })
+        }
+      }
+      return reply()
+    })
+    return client
+  }
+  const folderRequests = (client: FakeSession) =>
+    client.sendRequest.mock.calls.filter(([method]) => method !== 'repo.hooks')
 
+  it('shows the reviewed folder, waits for its receipt, and sends no duplicate', async () => {
+    const pending = deferredRemovalReply()
+    const client = folderClient(() => pending.promise, 1)
+    const sheet = await renderRemoval(client, folder)
     expect(sheet.text(`Runs in the shared folder: ${cwd}`)?.props.selectable).toBe(true)
-    expect(removalRequests(client)).toEqual([])
+    expect(folderRequests(client)).toEqual([])
+    const press = sheet.button('Run archive and remove')?.props.onPress
+    await act(async () => {
+      press()
+      press()
+    })
+    expect(sheet.isOpen()).toBe(true)
+    expect(sheet.button('Run archive and remove')?.props.disabled).toBe(true)
+    expect(folderRequests(client).map(([method, params]) => [method, params])).toEqual([
+      [
+        'folderWorkspace.removeReviewed',
+        {
+          runtimeId: owner.runtimeId,
+          target: { folderPath: cwd, registeredAt: 2 },
+          approvedHash: hash,
+          workspace: { kind: 'folder', id: removalRow.worktreeId }
+        }
+      ]
+    ])
+    await act(async () =>
+      pending.resolve({
+        id: 'remove',
+        ok: true,
+        _meta: owner,
+        result: { removed: true, folderArchiveExecution: 'completed', archiveHookRan: true }
+      })
+    )
+    expect(sheet.isOpen()).toBe(false)
+    expect(sheet.actionError()).toBeFalsy()
+  })
+
+  it('only offers removal without archive on a host without the review version', async () => {
+    const client = folderClient(() => ({ id: 'remove', ok: true, result: { removed: true } }))
+    const sheet = await renderRemoval(client, folder)
+    expect(sheet.button('Run archive and remove')).toBeUndefined()
+    expect(folderRequests(client)).toEqual([])
+    await sheet.press('Remove without archive')
+    expect(removalRequests(client)).toEqual([{ worktree: `id:${removalRow.worktreeId}` }])
+  })
+
+  it.each([
+    [{ removed: true }, 'did not confirm'],
+    [{ removed: true, folderArchiveExecution: 'not-executed' }, 'did not run']
+  ])(
+    'reports uncertain or skipped execution separately from removal (%j)',
+    async (result, message) => {
+      const client = folderClient(() => ({ id: 'remove', ok: true, _meta: owner, result }), 1)
+      const sheet = await renderRemoval(client, folder)
+      await sheet.press('Run archive and remove')
+      expect(sheet.actionError()).toContain(message)
+      expect(folderRequests(client).map(([method]) => method)).toEqual([
+        'folderWorkspace.removeReviewed'
+      ])
+    }
+  )
+
+  it('does not retry a lost receipt or fall back from a refused API', async () => {
+    const lost = folderClient(() => Promise.reject(new Error('socket lost')), 1)
+    const sheet = await renderRemoval(lost, folder)
     await sheet.press('Run archive and remove')
-    expect(removalRequests(client)).toEqual([
-      { worktree: 'id:wt', runHooks: true, approvedFolderArchiveHash: 'archive-hash' }
+    expect(sheet.actionError()).toContain('did not confirm')
+    expect(folderRequests(lost).map(([method]) => method)).toEqual([
+      'folderWorkspace.removeReviewed'
+    ])
+
+    await act(async () => renderer?.unmount())
+    const refused = folderClient(
+      () => ({
+        id: 'remove',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Method refused' }
+      }),
+      1
+    )
+    const retry = await renderRemoval(refused, folder)
+    await retry.press('Run archive and remove')
+    expect(retry.actionError()).toBe('Method refused')
+    expect(folderRequests(refused).map(([method]) => method)).toEqual([
+      'folderWorkspace.removeReviewed'
+    ])
+  })
+
+  it('does not offer a grouped script from catalog replies on different owners', async () => {
+    const client = new FakeSession('connected')
+    client.sendRequest.mockImplementation(async (method) => {
+      if (method === 'folderWorkspace.list') {
+        return {
+          id: 'folders',
+          ok: true,
+          _meta: owner,
+          result: {
+            folderWorkspaces: [{ id: 'ws', projectGroupId: 'group', folderPath: cwd, createdAt: 2 }]
+          }
+        }
+      }
+      if (method === 'projectGroup.list') {
+        return {
+          id: 'groups',
+          ok: true,
+          _meta: { runtimeId: 'different-owner' },
+          result: {
+            supportsFolderScripts: true,
+            folderArchiveReviewVersion: 1,
+            groups: [{ id: 'group', folderScripts: { archive: 'inert fixture' } }]
+          }
+        }
+      }
+      throw new Error(`Unexpected request: ${method}`)
+    })
+    const sheet = await renderRemoval(client, { ...folder, worktreeId: 'folder:ws' })
+    expect(sheet.button('Run archive and remove')).toBeUndefined()
+    expect(sheet.button('Remove without archive')).toBeDefined()
+    expect(client.sendRequest.mock.calls.map(([method]) => method).sort()).toEqual([
+      'folderWorkspace.list',
+      'projectGroup.list'
     ])
   })
 

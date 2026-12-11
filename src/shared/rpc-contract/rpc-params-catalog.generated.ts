@@ -432,6 +432,7 @@ import {
   TerminalArtifactFileChunk,
   TerminalArtifactFileWrite
 } from './files-terminal-artifact-params'
+import { ReviewedFolderArchiveRemoval } from './folder-archive-review'
 import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
@@ -1407,6 +1408,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'folderWorkspace.delete': FolderWorkspaceDelete,
   'folderWorkspace.getPathStatus': FolderWorkspacePathStatus,
   'folderWorkspace.list': null,
+  'folderWorkspace.removeReviewed': ReviewedFolderArchiveRemoval,
   'folderWorkspace.update': FolderWorkspaceUpdate,
   'git.abortMerge': WorktreeSelectorOfGitParams,
   'git.abortRebase': WorktreeSelectorOfGitParams,

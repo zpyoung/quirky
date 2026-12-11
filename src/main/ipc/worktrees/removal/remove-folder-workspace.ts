@@ -15,7 +15,7 @@ import { removeWorktreeMetadataAndTransientState } from './worktree-removal-owne
 import { teardownStops } from '../../../runtime/owned-session-teardown-policy'
 import { removeFolderWorkspaceSetupRunner } from '../../../folder-workspace-hooks'
 import { resolveWorktreeRemovalMetadata } from '../../../worktree-removal-repo-owner'
-import { runApprovedFolderArchiveHook } from '../../../folder-archive-hook'
+import { folderRepoArchiveGuard, runApprovedFolderArchiveHook } from '../../../folder-archive-hook'
 
 export async function removeFolderWorkspace(
   context: WorktreeIpcContext,
@@ -30,8 +30,11 @@ export async function removeFolderWorkspace(
   }
   const ownerHost = parseExecutionHostId(removalHostId)
   const meta = resolveWorktreeRemovalMetadata(store, repo.id, args.worktreeId, removalHostId)
+  const assertCurrent = args.folderArchiveTarget
+    ? folderRepoArchiveGuard(store, args.worktreeId, repoId, args.folderArchiveTarget)
+    : undefined
   const archive = await runApprovedFolderArchiveHook({
-    repo,
+    repo: assertCurrent?.() ?? repo,
     workspace: {
       id: args.worktreeId,
       name: meta?.displayName ?? repo.displayName,
@@ -39,8 +42,10 @@ export async function removeFolderWorkspace(
       portBlock: meta?.portBlock
     },
     approvedHash: args.skipArchive ? undefined : args.approvedFolderArchiveHash,
-    allowFailure: args.allowFailedArchiveHook
+    allowFailure: args.allowFailedArchiveHook,
+    assertCurrent
   })
+  assertCurrent?.()
   // Why: folder workspaces share one root, so there's no Git remove step to close shells; sweep PTYs before dropping metadata.
   await withWorktreeRemoveStageSpan('pty_sweep', 'folder', async () => {
     // Folder projects can be SSH-backed, so fence the sweep to the owning host exactly
@@ -66,6 +71,7 @@ export async function removeFolderWorkspace(
     })
   })
   await removeFolderWorkspaceSetupRunner(args.worktreeId)
+  assertCurrent?.()
   await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
     removeWorktreeMetadataAndTransientState(
       { store, runtime, entryPoint: 'folder-removal' },

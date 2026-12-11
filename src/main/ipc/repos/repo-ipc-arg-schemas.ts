@@ -9,6 +9,7 @@ import { DiffCommentChangesSchema, DiffCommentSchema } from '../../../shared/dif
 import { UNREAD_SOURCES } from '../../../shared/worktree/unread-source'
 import { normalizeExecutionHostId } from '../../../shared/execution-host'
 import { ProjectGroupFolderScriptsSchema } from '../../../shared/rpc-contract/repo-params'
+import { FolderArchiveTarget } from '../../../shared/rpc-contract/folder-archive-review'
 
 export const ProjectGroupCreateArgs = z.object({
   name: z.string().min(1),
@@ -196,6 +197,7 @@ export const FolderWorkspaceSelectorArgs = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
+  folderArchiveTarget: FolderArchiveTarget.optional(),
   includeArchiveResult: z.boolean().optional()
 })
 

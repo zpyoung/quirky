@@ -124,6 +124,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'folderWorkspace.list': legacy('agent'),
   'folderWorkspace.update': legacy('reference'),
   'folderWorkspace.delete': destructive('workspace-delete'),
+  'folderWorkspace.removeReviewed': destructive('workspace-delete'),
   'projectGroup.delete': destructive('workspace-delete'),
   'github.project.deleteIssueCommentBySlug': destructive('workspace-delete'),
 

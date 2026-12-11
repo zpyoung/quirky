@@ -40,6 +40,8 @@ import {
   startProjectGroupFolderSetup,
   type FolderSetupProvision
 } from '../project-groups/project-group-folder-hooks'
+import { FOLDER_ARCHIVE_REVIEW_CHANGED } from '../../shared/rpc-contract/folder-archive-review'
+import { isRepoOnCatalogHost } from '../../shared/execution-host'
 import { removeFolderWorkspaceSetupRunner } from '../folder-workspace-hooks'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 
@@ -377,6 +379,10 @@ export class RuntimeProjectGroupController {
       throw new Error('runtime_unavailable')
     }
     const workspace = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
+    const target = options.folderArchiveTarget
+    if (target && !workspace) {
+      throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+    }
     if (workspace && isLocalWslMoveRow(workspace)) {
       assertWslMoveProjectWritable(store, { folderWorkspaceId })
     }
@@ -394,12 +400,48 @@ export class RuntimeProjectGroupController {
       const group = store
         .getProjectGroups?.()
         .find((entry) => entry.id === workspace.projectGroupId)
-      archive = await archiveProjectGroupFolderWorkspace(group, workspace, connectionId, options)
+      const parentPath = group?.parentPath
+      const command = group?.folderScripts?.archive.trim()
+      const assertCurrent =
+        target &&
+        (() => {
+          const current = store
+            .getFolderWorkspaces?.()
+            .find((entry) => entry.id === folderWorkspaceId)
+          const currentGroup = store
+            .getProjectGroups?.()
+            .find((entry) => entry.id === target.projectGroupId)
+          if (
+            !current ||
+            !currentGroup ||
+            current.projectGroupId !== target.projectGroupId ||
+            current.folderPath !== target.folderPath ||
+            current.createdAt !== target.registeredAt ||
+            currentGroup.parentPath !== parentPath ||
+            currentGroup.folderScripts?.archive.trim() !== command ||
+            !isRepoOnCatalogHost(current) ||
+            !isRepoOnCatalogHost(currentGroup) ||
+            this.deps.resolveFolderConnectionId(current) !== null
+          ) {
+            throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+          }
+        })
+      assertCurrent?.()
+      archive = await archiveProjectGroupFolderWorkspace(
+        group,
+        workspace,
+        connectionId,
+        target ? { ...options, requireArchiveApproval: true } : options,
+        assertCurrent
+      )
+      assertCurrent?.()
       if (connectionId !== undefined) {
         await this.deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }
+      assertCurrent?.()
       this.deps.cleanupRemovedFolderWorkspaceState(worktreeId)
       await removeFolderWorkspaceSetupRunner(worktreeId)
+      assertCurrent?.()
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {

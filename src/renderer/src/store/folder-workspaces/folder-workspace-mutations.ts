@@ -41,6 +41,18 @@ import { warnIfArchiveHookDidNotRun } from '../slices/worktrees/teardown/archive
 import { worktreeRemovalReplyTimeoutMs } from '../../../../shared/worktree/archive-hook-removal-gate'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { toast } from 'sonner'
+import {
+  pinFolderArchiveOwner,
+  removeWithPairedFolderArchive
+} from '../../runtime/paired-folder-archive'
+import { isWorktreeRemovalReplyLost } from '../slices/worktrees/teardown/host-worktree-removal-state'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  FOLDER_ARCHIVE_REVIEW_VERSION,
+  FOLDER_ARCHIVE_UNCONFIRMED,
+  FOLDER_ARCHIVE_UNSUPPORTED
+} from '../../../../shared/rpc-contract/folder-archive-review'
 
 export type FolderWorkspaceUpdateField = keyof FolderWorkspaceUpdates
 
@@ -70,6 +82,7 @@ export function createFolderWorkspaceMutationActions(
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<RepoSlice, 'createFolderWorkspace' | 'updateFolderWorkspace' | 'deleteFolderWorkspace'> {
+  const pendingFolderRemovals = new Set<string>()
   return {
     createFolderWorkspace: async (args, options) => {
       try {
@@ -273,49 +286,108 @@ export function createFolderWorkspaceMutationActions(
       const chatDraftKeys = captureWorkspaceChatDraftKeys(state, [
         { workspaceId: workspaceKey, executionHostId: ownerHostId }
       ])
+      const removalKey = `${ownerHostId}\0${folderWorkspaceId}`
+      if (pendingFolderRemovals.has(removalKey)) {
+        return false
+      }
+      pendingFolderRemovals.add(removalKey)
+      let requestedArchive = false
       try {
         const group = state.projectGroups.find(
           (row) =>
             row.id === workspace.projectGroupId && getRepoExecutionHostId(row) === ownerHostId
         )
+        const reviewedFolder = {
+          folderPath: workspace.folderPath,
+          registeredAt: workspace.createdAt,
+          projectGroupId: workspace.projectGroupId
+        }
         const script = group?.folderScripts?.archive.trim()
+        const pin =
+          script && target.kind === 'environment' ? await pinFolderArchiveOwner(target) : undefined
+        const capability =
+          pin &&
+          (await callRuntimeRpc<{
+            supportsFolderScripts?: boolean
+            folderArchiveReviewVersion?: number
+          }>(target, 'projectGroup.list', undefined, { ...pin, timeoutMs: 15_000 }))
         const approvedArchiveHash = script
           ? await confirmSharedFolderArchive(state, group?.name ?? folderWorkspaceId, script)
           : undefined
-        if (
-          folderWorkspaceOwnerTarget(get(), folderWorkspaceId, executionHostId)?.kind !==
-            target.kind ||
-          getExecutionHostIdForFolderWorkspace(get(), folderWorkspaceId, executionHostId) !==
-            ownerHostId
-        ) {
+        requestedArchive = Boolean(approvedArchiveHash)
+        const assertCurrent = () => {
+          const current = findFolderWorkspaceOwner(get(), folderWorkspaceId, executionHostId)
+          const currentTarget = folderWorkspaceOwnerTarget(
+            get(),
+            folderWorkspaceId,
+            executionHostId
+          )
+          if (
+            currentTarget?.kind !== target.kind ||
+            (target.kind === 'environment' &&
+              currentTarget?.kind === 'environment' &&
+              currentTarget.environmentId !== target.environmentId) ||
+            getExecutionHostIdForFolderWorkspace(get(), folderWorkspaceId, executionHostId) !==
+              ownerHostId ||
+            current?.folderPath !== reviewedFolder.folderPath ||
+            current.createdAt !== reviewedFolder.registeredAt ||
+            current.projectGroupId !== reviewedFolder.projectGroupId
+          ) {
+            throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+          }
+        }
+        assertCurrent()
+        let result: boolean | ({ deleted: boolean } & RemoveWorktreeResult)
+        if (target.kind === 'local') {
+          result = await window.api.folderWorkspaces.delete({
+            folderWorkspaceId,
+            ...(approvedArchiveHash
+              ? { approvedArchiveHash, folderArchiveTarget: reviewedFolder }
+              : {}),
+            ...(script ? { includeArchiveResult: true } : {})
+          })
+        } else if (approvedArchiveHash) {
+          if (
+            !pin ||
+            capability?.supportsFolderScripts !== true ||
+            capability.folderArchiveReviewVersion !== FOLDER_ARCHIVE_REVIEW_VERSION
+          ) {
+            throw new Error(FOLDER_ARCHIVE_UNSUPPORTED)
+          }
+          const receipt = await removeWithPairedFolderArchive(
+            target,
+            pin,
+            {
+              workspace: { kind: 'group-folder', id: folderWorkspaceId },
+              approvedHash: approvedArchiveHash,
+              target: reviewedFolder
+            },
+            { timeoutMs: worktreeRemovalReplyTimeoutMs(true), beforeSend: assertCurrent }
+          )
+          result = { ...receipt, deleted: true }
+        } else {
+          result = await callRuntimeRpc<{ deleted: boolean } & RemoveWorktreeResult>(
+            target,
+            'folderWorkspace.delete',
+            { folderWorkspaceId },
+            { ...pin, beforeSend: assertCurrent, timeoutMs: 15_000 }
+          )
+        }
+        if (typeof result === 'boolean' ? !result : !result?.deleted) {
           return false
         }
-        const args = { folderWorkspaceId, ...(approvedArchiveHash ? { approvedArchiveHash } : {}) }
-        const result =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.delete(
-                script ? { ...args, includeArchiveResult: true } : args
-              )
-            : await callRuntimeRpc<{ deleted: boolean } & RemoveWorktreeResult>(
-                target,
-                'folderWorkspace.delete',
-                args,
-                {
-                  timeoutMs: script
-                    ? worktreeRemovalReplyTimeoutMs(Boolean(approvedArchiveHash))
-                    : 15_000
-                }
-              )
-        if (typeof result === 'boolean' ? !result : !result.deleted) {
-          return false
-        }
-        if (typeof result !== 'boolean') {
-          warnIfArchiveHookDidNotRun(result, false)
-        }
+        warnIfArchiveHookDidNotRun(
+          typeof result === 'boolean' ? undefined : result,
+          false,
+          undefined,
+          requestedArchive
+        )
         set((s) => ({
           folderWorkspaces: s.folderWorkspaces.filter(
             (workspace) =>
               workspace.id !== folderWorkspaceId ||
+              workspace.createdAt !== reviewedFolder.registeredAt ||
+              workspace.folderPath !== reviewedFolder.folderPath ||
               getFolderWorkspaceHostId(workspace, s.projectGroups) !== ownerHostId
           ),
           folderWorkspacePathStatuses: {}
@@ -332,7 +404,18 @@ export function createFolderWorkspaceMutationActions(
         return true
       } catch (err) {
         console.error('Failed to delete folder workspace:', err)
+        if (requestedArchive) {
+          toast.warning(
+            isWorktreeRemovalReplyLost(err)
+              ? FOLDER_ARCHIVE_UNCONFIRMED
+              : err instanceof Error
+                ? err.message
+                : FOLDER_ARCHIVE_UNCONFIRMED
+          )
+        }
         return false
+      } finally {
+        pendingFolderRemovals.delete(removalKey)
       }
     }
   }

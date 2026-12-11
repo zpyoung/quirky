@@ -13,6 +13,13 @@ import {
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore } from './store-test-helpers'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
+import { confirmSharedFolderArchive } from '@/lib/ensure-hooks-confirmed'
+import { toast } from 'sonner'
+
+vi.mock('@/lib/ensure-hooks-confirmed', async (load) => ({
+  ...(await load<typeof import('@/lib/ensure-hooks-confirmed')>()),
+  confirmSharedFolderArchive: vi.fn()
+}))
 
 const folderWorkspacesUpdate = vi.fn()
 const folderWorkspacesDelete = vi.fn()
@@ -570,6 +577,50 @@ describe('folder workspace owner-routed mutations', () => {
     expect(folderWorkspacesDelete).not.toHaveBeenCalled()
     expect(store.getState().folderWorkspaces).toEqual([])
   })
+
+  it.each([
+    { version: undefined, removed: false, warning: 'does not support' },
+    { version: 1, removed: true, warning: 'did not confirm' }
+  ])(
+    'does not infer archive execution from host removal (%j)',
+    async ({ version, removed, warning }) => {
+      const folder = makeFolderWorkspace({ executionHostId: 'runtime:env-owner' })
+      const hash = 'a'.repeat(64)
+      vi.mocked(confirmSharedFolderArchive).mockResolvedValueOnce(hash)
+      const warn = vi.spyOn(toast, 'warning').mockImplementation(() => '')
+      runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeEnvironmentCallRequest) => ({
+        id: 'owner-reply',
+        ok: true,
+        _meta: { runtimeId: 'remote-runtime' },
+        result:
+          method === 'projectGroup.list'
+            ? { supportsFolderScripts: true, folderArchiveReviewVersion: version }
+            : { removed: true }
+      }))
+      const store = createTestStore()
+      store.setState({
+        settings: { activeRuntimeEnvironmentId: 'different-host' } as never,
+        projectGroups: [
+          {
+            ...projectGroup,
+            executionHostId: 'runtime:env-owner',
+            folderScripts: { setup: '', archive: 'inert fixture' }
+          }
+        ],
+        folderWorkspaces: [folder]
+      })
+      try {
+        await expect(store.getState().deleteFolderWorkspace(folder.id)).resolves.toBe(removed)
+        expect(store.getState().folderWorkspaces).toEqual(removed ? [] : [folder])
+        expect(warn.mock.calls[0]?.[0]).toContain(warning)
+        expect(runtimeEnvironmentCall.mock.calls.map(([call]) => call.method)).toEqual(
+          removed ? ['projectGroup.list', 'folderWorkspace.removeReviewed'] : ['projectGroup.list']
+        )
+      } finally {
+        warn.mockRestore()
+      }
+    }
+  )
 
   it('deletes only the host-qualified folder when ids collide', async () => {
     const localFolder = makeFolderWorkspace({ executionHostId: 'local' })

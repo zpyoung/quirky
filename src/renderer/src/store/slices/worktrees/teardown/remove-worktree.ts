@@ -3,7 +3,11 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import { getRepoIdFromWorktreeId } from '../../worktree-helpers'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { approveSharedFolderArchive, ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import {
+  approveSharedFolderArchive,
+  confirmSharedFolderArchive,
+  ensureHooksConfirmed
+} from '@/lib/ensure-hooks-confirmed'
 import { isFolderRepo } from '../../../../../../shared/repo-kind'
 import { findRepoOnHost } from '../../repo-host-identity'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/runtime-client-target'
@@ -45,6 +49,17 @@ import { captureWorktreeStateBeforeRemoval } from './worktree-state-before-remov
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import { warnIfArchiveHookDidNotRun } from './archive-hook-warning-toast'
+import { callRuntimeRpc } from '../../../../runtime/runtime-rpc-client'
+import {
+  pinFolderArchiveOwner,
+  type FolderArchiveOwnerPin
+} from '../../../../runtime/paired-folder-archive'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  FOLDER_ARCHIVE_REVIEW_VERSION,
+  FOLDER_ARCHIVE_UNSUPPORTED,
+  type FolderArchiveTarget
+} from '../../../../../../shared/rpc-contract/folder-archive-review'
 
 export function createRemoveWorktree(
   set: WorktreeSliceSet,
@@ -97,15 +112,66 @@ export function createRemoveWorktree(
       const state = get()
       const repo = hostId ? findRepoOnHost(state.repos, repoId, hostId) : null
       const sharedFolder = Boolean(repo && isFolderRepo(repo))
-      const approvedFolderArchiveHash =
-        !policy.forgetLocalOnly && sharedFolder
-          ? await approveSharedFolderArchive(
-              get,
-              repoId,
-              hostId,
-              removalRoute?.runtimeEnvironmentId
+      const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
+      let approvedFolderArchiveHash: string | undefined
+      let folderArchiveTarget: FolderArchiveTarget | undefined
+      let folderArchiveOwnerPin: FolderArchiveOwnerPin | undefined
+      if (!policy.forgetLocalOnly && repo && sharedFolder) {
+        const reviewedPath = repo.path
+        const reviewedAt = repo.addedAt
+        if (target.kind === 'environment') {
+          folderArchiveOwnerPin = await pinFolderArchiveOwner(target)
+          const { archiveReview } = await callRuntimeRpc<{
+            archiveReview?: {
+              kind?: string
+              script?: string | null
+              cwd?: string
+              returnsRemovalReceipt?: boolean
+              folderArchiveReviewVersion?: number
+              registeredAt?: number
+            }
+          }>(
+            target,
+            'repo.hooks',
+            { repo: `id:${repoId}` },
+            { ...folderArchiveOwnerPin, timeoutMs: 15_000 }
+          )
+          if (archiveReview?.kind !== 'folder') {
+            throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+          }
+          const script = archiveReview.script?.trim()
+          if (script) {
+            approvedFolderArchiveHash = await confirmSharedFolderArchive(
+              state,
+              repo.displayName,
+              script
             )
-          : undefined
+            if (
+              approvedFolderArchiveHash &&
+              (archiveReview.returnsRemovalReceipt !== true ||
+                archiveReview.folderArchiveReviewVersion !== FOLDER_ARCHIVE_REVIEW_VERSION)
+            ) {
+              throw new Error(FOLDER_ARCHIVE_UNSUPPORTED)
+            }
+            if (
+              approvedFolderArchiveHash &&
+              (archiveReview.cwd !== reviewedPath || archiveReview.registeredAt !== reviewedAt)
+            ) {
+              throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+            }
+          }
+        } else {
+          approvedFolderArchiveHash = await approveSharedFolderArchive(
+            get,
+            repoId,
+            hostId,
+            removalRoute?.runtimeEnvironmentId
+          )
+        }
+        if (approvedFolderArchiveHash) {
+          folderArchiveTarget = { folderPath: reviewedPath, registeredAt: reviewedAt }
+        }
+      }
       // Why: forget-local touches no remote, so there's no archive hook to run or trust prompt needed.
       const reviewArchive = (): void => {
         void ensureHooksConfirmed(
@@ -148,7 +214,6 @@ export function createRemoveWorktree(
         removalGenerationGuard?.assertCurrent()
       }
       // Why: forget-local clears Quirky's records via local IPC regardless of host — the remote is gone or unreachable.
-      const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
       const unprovableRemoteRouting = policy.forgetLocalOnly
         ? null
         : refuseUnprovableRemoteHostRouting(get, worktreeId, target.kind)
@@ -165,15 +230,31 @@ export function createRemoveWorktree(
           skipArchive,
           approvedArchiveHash: sharedFolder ? undefined : approvedArchiveHash,
           approvedFolderArchiveHash,
+          folderArchiveTarget,
+          folderArchiveOwnerPin,
           get,
           target,
           options: policy.options,
-          assertCurrent: () => removalGenerationGuard?.assertCurrent()
+          assertCurrent: () => {
+            removalGenerationGuard?.assertCurrent()
+            if (folderArchiveTarget && hostId) {
+              const current = findRepoOnHost(get().repos, repoId, hostId)
+              if (
+                !current ||
+                !isFolderRepo(current) ||
+                current.path !== folderArchiveTarget.folderPath ||
+                current.addedAt !== folderArchiveTarget.registeredAt
+              ) {
+                throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+              }
+            }
+          }
         })
       } catch (error) {
         if (
           !policy.forgetLocalOnly &&
           !options?.workspaceCleanupReceipt &&
+          !approvedFolderArchiveHash &&
           target.kind !== 'local' &&
           (isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error))
         ) {

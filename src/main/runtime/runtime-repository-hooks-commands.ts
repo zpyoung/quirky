@@ -1,4 +1,6 @@
 import { getStoredRepoSshConnectionId } from '../repo-execution-host'
+import { FOLDER_ARCHIVE_REVIEW_VERSION } from '../../shared/rpc-contract/folder-archive-review'
+import { isRepoOnCatalogHost } from '../../shared/execution-host'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Repo } from '../../shared/repo-types'
@@ -51,7 +53,17 @@ export class RuntimeRepositoryHooksCommands {
       archiveReview: {
         ...archiveCommandReview(hooks?.scripts.archive),
         ...(folder
-          ? { kind: 'folder' as const, cwd: repo.path, returnsRemovalReceipt: true as const }
+          ? {
+              kind: 'folder' as const,
+              cwd: repo.path,
+              returnsRemovalReceipt: true as const,
+              ...(isRepoOnCatalogHost(repo)
+                ? {
+                    folderArchiveReviewVersion: FOLDER_ARCHIVE_REVIEW_VERSION,
+                    registeredAt: repo.addedAt
+                  }
+                : {})
+            }
           : { kind: 'git' as const })
       }
     }

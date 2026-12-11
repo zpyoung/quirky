@@ -27,6 +27,7 @@ on:
             codex-history-reference-index,
             workspace-removal-identity,
             workspace-volume-identity,
+            workspace-folder-archive-receipt,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -242,6 +243,38 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/ipc/external-volume-mounts.test.ts
           src/main/ipc/watched-worktree-catalog-notification.test.ts
+
+  workspace-folder-archive-receipt:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-folder-archive-receipt'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Verify folder archive owner admission and desktop receipts
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/runtime/runtime-folder-archive-receipt.test.ts
+          src/main/runtime/runtime-project-group-controller-folder-delete.test.ts
+          src/main/runtime/rpc/public-method-coverage.test.ts
+          src/main/runtime/rpc/methods/repo.test.ts
+          src/main/ipc/worktrees-remove-archive-hooks.test.ts
+          src/renderer/src/store/slices/folder-workspace-owner-routed-mutations.test.ts
+          src/renderer/src/components/sidebar/QuirkyYamlTrustDialog.test.tsx
+      - name: Verify generated RPC parameters
+        run: pnpm run verify:rpc-params-catalog
+      - name: Install phone test dependencies
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify the mounted phone archive review
+        working-directory: mobile
+        run: pnpm exec vitest run --config vitest.config.ts --reporter=verbose src/host-screen/host-screen-overlays.test.tsx
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

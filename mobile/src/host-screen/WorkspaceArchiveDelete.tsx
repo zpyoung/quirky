@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
+import { FOLDER_ARCHIVE_REVIEW_VERSION } from '../../../src/shared/rpc-contract/folder-archive-review'
 import type { RpcClient } from '../transport/rpc-client'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { hostScreenStyles as styles } from './host-screen-styles'
@@ -17,30 +18,65 @@ import {
 async function readArchive(client: RpcClient, row: Worktree): Promise<ArchiveDeleteReview | null> {
   const scope = parseWorkspaceKey(row.worktreeId)
   if (scope?.type !== 'folder') {
-    const { archiveReview } = workspaceArchiveReview.interpret(
-      await workspaceArchiveReview.request(client, { repo: `id:${row.repoId}` })
-    )
-    return archiveReview?.kind === 'folder' && archiveReview.script && !archiveReview.cwd
-      ? null
-      : (archiveReview ?? null)
+    const reply = await workspaceArchiveReview.request(client, { repo: `id:${row.repoId}` })
+    const { archiveReview } = workspaceArchiveReview.interpret(reply)
+    if (archiveReview?.kind !== 'folder' || !archiveReview.script) {
+      return archiveReview ?? null
+    }
+    if (!archiveReview.cwd) {
+      return null
+    }
+    const runtimeId = reply._meta?.runtimeId
+    const folderProof =
+      typeof runtimeId === 'string' &&
+      runtimeId.trim() &&
+      archiveReview.returnsRemovalReceipt === true &&
+      archiveReview.folderArchiveReviewVersion === FOLDER_ARCHIVE_REVIEW_VERSION &&
+      archiveReview.registeredAt !== undefined &&
+      /^[a-f0-9]{64}$/.test(archiveReview.hash)
+        ? {
+            runtimeId,
+            target: { folderPath: archiveReview.cwd, registeredAt: archiveReview.registeredAt }
+          }
+        : undefined
+    return { ...archiveReview, folderProof }
   }
   const [workspaceReply, groupReply] = await Promise.all([
     folderWorkspaceArchiveList.request(client),
     folderWorkspaceArchiveGroups.request(client)
   ])
   const { folderWorkspaces } = folderWorkspaceArchiveList.interpret(workspaceReply)
-  const { groups } = folderWorkspaceArchiveGroups.interpret(groupReply)
+  const { groups, supportsFolderScripts, folderArchiveReviewVersion } =
+    folderWorkspaceArchiveGroups.interpret(groupReply)
   const workspace = folderWorkspaces.find((entry) => entry.id === scope.folderWorkspaceId)
   const group = workspace && groups.find((entry) => entry.id === workspace.projectGroupId)
   if (!workspace || !group) {
     return null
   }
   const script = group.folderScripts?.archive.trim() || null
+  const runtimeId = groupReply._meta?.runtimeId
+  const folderProof =
+    typeof runtimeId === 'string' &&
+    runtimeId.trim() &&
+    runtimeId === workspaceReply._meta?.runtimeId &&
+    supportsFolderScripts === true &&
+    folderArchiveReviewVersion === FOLDER_ARCHIVE_REVIEW_VERSION &&
+    workspace.createdAt !== undefined
+      ? {
+          runtimeId,
+          target: {
+            folderPath: workspace.folderPath,
+            registeredAt: workspace.createdAt,
+            projectGroupId: workspace.projectGroupId
+          }
+        }
+      : undefined
   return {
     kind: 'group-folder',
     script,
     hash: script ? bytesToHex(sha256(script)) : '',
-    cwd: workspace.folderPath
+    cwd: workspace.folderPath,
+    folderProof
   }
 }
 
@@ -66,7 +102,14 @@ export function WorkspaceArchiveDelete({
   onComplete: () => void
   onCancel: () => void
 }) {
-  const [answered, setAnswered] = useState<{ review: ArchiveDeleteReview | null } | null>(null)
+  const [answer, setAnswer] = useState<{
+    review: ArchiveDeleteReview | null
+    client: RpcClient
+    row: Worktree
+    generation: number | undefined
+    connectedAt: number | null
+  } | null>(null)
+  const answered = answer?.client === client && answer.row === row ? answer : null
   const [attempt, setAttempt] = useState<DeleteAttempt | null>(null)
   const currentAttempt = useRef<DeleteAttempt | null | undefined>(undefined)
   useLayoutEffect(() => {
@@ -81,15 +124,17 @@ export function WorkspaceArchiveDelete({
       return
     }
     let active = true
+    const generation = client.getGeneration?.()
+    const connectedAt = client.getLastConnectedAt()
     void readArchive(client, row).then(
       (review) => {
         if (active) {
-          setAnswered({ review })
+          setAnswer({ review, client, row, generation, connectedAt })
         }
       },
       () => {
         if (active) {
-          setAnswered({ review: null })
+          setAnswer({ review: null, client, row, generation, connectedAt })
         }
       }
     )
@@ -100,19 +145,25 @@ export function WorkspaceArchiveDelete({
 
   const verb = folder ? 'Remove' : 'Delete'
   const script = answered?.review?.script
+  const folderArchiveUnavailable = Boolean(folder && script && !answered?.review?.folderProof)
   const dirty = attempt?.dirty
   const confirmationToken = dirty?.confirmationToken
   function remove(archive: ArchiveDeleteReview | null, token?: string): void {
     if (currentAttempt.current !== attempt || attempt?.pending) {
       return
     }
-    const pending = { archive, dirty: dirty ?? null, pending: true }
-    currentAttempt.current = pending
-    if (parseWorkspaceKey(row.worktreeId)?.type === 'folder') {
-      void onRemove(archive)
-      onComplete()
+    if (
+      folder &&
+      (!answered ||
+        !client ||
+        answered.generation !== client.getGeneration?.() ||
+        answered.connectedAt !== client.getLastConnectedAt())
+    ) {
+      onCancel()
       return
     }
+    const pending = { archive, dirty: dirty ?? null, pending: true }
+    currentAttempt.current = pending
     setAttempt(pending)
     void onRemove(archive, token).then((refusal) => {
       if (currentAttempt.current !== pending) {
@@ -162,6 +213,11 @@ export function WorkspaceArchiveDelete({
           </Text>
         ) : !answered ? (
           <Text style={styles.confirmMessage}>Checking archive settings…</Text>
+        ) : folderArchiveUnavailable ? (
+          <Text accessibilityRole="alert" style={styles.confirmMessage}>
+            This host cannot confirm folder archive execution. You can remove the workspace without
+            running the script.
+          </Text>
         ) : script ? (
           <>
             <Text style={styles.confirmMessage}>
@@ -205,7 +261,7 @@ export function WorkspaceArchiveDelete({
             <Text style={styles.confirmBtnCancelText}>{verb} without archive</Text>
           </Pressable>
         ) : null}
-        {!dirty && answered?.review ? (
+        {!dirty && answered?.review && !folderArchiveUnavailable ? (
           <Pressable
             accessibilityRole="button"
             disabled={attempt?.pending}

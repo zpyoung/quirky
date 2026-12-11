@@ -13,7 +13,14 @@ import { killAllProcessesForWorktree } from '../worktree-teardown'
 import { teardownFolderWorkspacePtys } from '../folder-workspace-pty-teardown'
 import { teardownStops } from '../owned-session-teardown-policy'
 import { removeFolderWorkspaceSetupRunner } from '../../folder-workspace-hooks'
-import { runApprovedFolderArchiveHook } from '../../folder-archive-hook'
+import { folderRepoArchiveGuard, runApprovedFolderArchiveHook } from '../../folder-archive-hook'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  type FolderArchiveTarget
+} from '../../../shared/rpc-contract/folder-archive-review'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import { runSerializedWorktreeRemovalAcceptance } from '../../worktree-removal-acceptance-queue'
+import { assertWorkspaceNotHeldForRemoval } from '../../workspace-cleanup-holds'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import { resolveWorktreeRemovalMetadata } from '../../worktree-removal-repo-owner'
 
@@ -39,6 +46,7 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId,
   repo,
   approvedFolderArchiveHash,
+  folderArchiveTarget,
   allowFailedArchiveHook
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
@@ -48,8 +56,18 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId?: ExecutionHostId
   repo?: Repo
   approvedFolderArchiveHash?: string
+  folderArchiveTarget?: FolderArchiveTarget
   allowFailedArchiveHook: boolean
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
+  if (
+    folderArchiveTarget &&
+    (!repo ||
+      !isFolderRepo(repo) ||
+      removalHostId !== LOCAL_EXECUTION_HOST_ID ||
+      !approvedFolderArchiveHash)
+  ) {
+    throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
+  }
   if (!repo) {
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
@@ -120,33 +138,45 @@ export async function removeOrphanOrFolderWorktree({
   // target is addressable only inside that environment, never from this client's SSH table.
   const folderHost = parseExecutionHostId(removalHostId)
   const folderConnectionId = folderHost?.kind === 'ssh' ? folderHost.targetId : null
-  const meta = removalHostId
-    ? resolveWorktreeRemovalMetadata(store, repo.id, removalTarget.id, removalHostId)
-    : undefined
-  const archive = await runApprovedFolderArchiveHook({
-    repo,
-    workspace: {
-      id: removalTarget.id,
-      name: meta?.displayName ?? repo.displayName,
-      path: repo.path,
-      portBlock: meta?.portBlock
-    },
-    approvedHash: approvedFolderArchiveHash,
-    allowFailure: allowFailedArchiveHook
-  })
-  await teardownFolderWorkspacePtys(
-    {
-      runtime,
-      getLocalProvider: () => runtime.getLocalProvider(),
-      onPtyStopped: runtime.onPtyStopped
-    },
-    removalTarget.id,
-    folderConnectionId
-  )
-  await removeFolderWorkspaceSetupRunner(removalTarget.id)
-  runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
-  runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
-  runtime.invalidateResolvedWorktreeCache()
-  runtime.notifyWorktreesChanged(repo.id)
-  return archive
+  const remove = async () => {
+    assertWorkspaceNotHeldForRemoval(removalTarget.id)
+    const assertCurrent = folderArchiveTarget
+      ? folderRepoArchiveGuard(store, removalTarget.id, removalTarget.repoId, folderArchiveTarget)
+      : undefined
+    const meta = removalHostId
+      ? resolveWorktreeRemovalMetadata(store, repo.id, removalTarget.id, removalHostId)
+      : undefined
+    const archive = await runApprovedFolderArchiveHook({
+      repo: assertCurrent?.() ?? repo,
+      workspace: {
+        id: removalTarget.id,
+        name: meta?.displayName ?? repo.displayName,
+        path: repo.path,
+        portBlock: meta?.portBlock
+      },
+      approvedHash: approvedFolderArchiveHash,
+      allowFailure: allowFailedArchiveHook,
+      assertCurrent
+    })
+    assertCurrent?.()
+    await teardownFolderWorkspacePtys(
+      {
+        runtime,
+        getLocalProvider: () => runtime.getLocalProvider(),
+        onPtyStopped: runtime.onPtyStopped
+      },
+      removalTarget.id,
+      folderConnectionId
+    )
+    await removeFolderWorkspaceSetupRunner(removalTarget.id)
+    assertCurrent?.()
+    runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
+    runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+    runtime.invalidateResolvedWorktreeCache()
+    runtime.notifyWorktreesChanged(repo.id)
+    return archive
+  }
+  return removalHostId === LOCAL_EXECUTION_HOST_ID
+    ? runSerializedWorktreeRemovalAcceptance(repo.path, remove)
+    : remove()
 }

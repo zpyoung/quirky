@@ -7,6 +7,7 @@ import {
 import { splitWorktreeId } from '../../shared/worktree/id'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import type { MobileWorktreeRemovalReview } from './runtime-mobile-worktree-removal'
+import type { FolderArchiveTarget } from '../../shared/rpc-contract/folder-archive-review'
 
 export type RuntimeWorktreeRemovalTarget = {
   id: string
@@ -28,6 +29,7 @@ export type RemoveManagedWorktreeOptions = {
   approvedArchiveHash?: string
   requireArchiveApproval?: boolean
   approvedFolderArchiveHash?: string
+  folderArchiveTarget?: FolderArchiveTarget
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
   /** Waives a FAILED archive hook (#19334). Never implied by `force`, never by `runHooks`. */
@@ -49,6 +51,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'approvedArchiveHash'
     | 'requireArchiveApproval'
     | 'approvedFolderArchiveHash'
+    | 'folderArchiveTarget'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
     | 'prunableRegistrationHead'
@@ -68,7 +71,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
         options.mobileRemovalReview.archiveHookRan === true
       ])
     : 'not-mobile'
-  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.prunableRegistrationHead ?? ''}:${options.workspaceCleanupReceipt ?? ''}`
+  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.prunableRegistrationHead ?? ''}:${options.workspaceCleanupReceipt ?? ''}:${JSON.stringify(options.folderArchiveTarget ?? null)}`
 }
 
 // Null executionHostId means host-unaware: path-only callers match any repo, and the first runtime

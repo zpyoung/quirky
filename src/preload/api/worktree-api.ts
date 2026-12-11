@@ -9,6 +9,7 @@ import type {
   ProviderRequestId
 } from '../../shared/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../shared/worktree/nested-removal'
+import type { FolderArchiveTarget } from '../../shared/rpc-contract/folder-archive-review'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { DiffCommentChanges } from '../../shared/diff-comment-changes'
 import type { RetiredNameRegistry } from '../../shared/worktree/retired-name-registry'
@@ -114,6 +115,7 @@ export type WorktreeApi = {
     // `force` — this waives a hook that ran and FAILED.
     allowFailedArchiveHook?: boolean
     approvedFolderArchiveHash?: string
+    folderArchiveTarget?: FolderArchiveTarget
     snapshotPruneBatchId?: string
   }) => Promise<RemoveWorktreeResult>
   // Forget a workspace from Quirky only (no remote Git/FS work) — for workspaces pinned to a removed/disconnected SSH host.
@@ -200,6 +202,7 @@ export type FolderWorkspacesApi = {
   delete: (args: {
     folderWorkspaceId: string
     approvedArchiveHash?: string
+    folderArchiveTarget?: FolderArchiveTarget
     includeArchiveResult?: boolean
   }) => Promise<boolean | ({ deleted: boolean } & RemoveWorktreeResult)>
 }

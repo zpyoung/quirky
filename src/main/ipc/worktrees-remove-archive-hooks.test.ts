@@ -427,4 +427,47 @@ describe('registerWorktreeHandlers', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it('does not execute a reviewed archive twice or against a retargeted registration', async () => {
+    const root = tmpdir()
+    const repo = {
+      id: 'archive-folder',
+      path: root,
+      displayName: 'Scratch folder',
+      badgeColor: '#000',
+      addedAt: 1,
+      kind: 'folder' as const,
+      worktreeBaseRef: null
+    }
+    const worktreeId = `${repo.id}::${root}/scratch`
+    let registered = true
+    store.getWorktreeMeta.mockImplementation(() =>
+      registered ? { displayName: 'Scratch row' } : undefined
+    )
+    store.removeWorktreeMeta.mockImplementation(() => {
+      registered = false
+    })
+    const command = 'inert-archive-fixture'
+    getEffectiveHooksMock.mockReturnValue({ scripts: { archive: command } })
+    runResolvedHook.mockResolvedValue({ success: true, output: '' })
+    const request = {
+      worktreeId,
+      approvedFolderArchiveHash: createHash('sha256').update(command).digest('hex'),
+      folderArchiveTarget: { folderPath: root, registeredAt: 1 }
+    }
+    const retargeted = { ...repo, path: join(root, 'retargeted') }
+    store.getRepos.mockReturnValue([retargeted])
+    store.getRepo.mockReturnValue(retargeted)
+    await expect(removeWorktreeViaIpc(request)).rejects.toThrow('The folder or its host changed')
+    expect(runResolvedHook).not.toHaveBeenCalled()
+    expect(registered).toBe(true)
+
+    store.getRepos.mockReturnValue([repo])
+    store.getRepo.mockReturnValue(repo)
+    await expect(removeWorktreeViaIpc(request)).resolves.toMatchObject({ archiveHookRan: true })
+    await expect(removeWorktreeViaIpc(request)).rejects.toThrow('The folder or its host changed')
+    expect(registered).toBe(false)
+    expect(runResolvedHook).toHaveBeenCalledTimes(1)
+    expect(removeWorktreeMock).not.toHaveBeenCalled()
+  })
 })
