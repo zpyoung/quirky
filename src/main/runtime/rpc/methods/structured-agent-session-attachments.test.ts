@@ -12,11 +12,21 @@ import {
   RUNTIME_CAPABILITIES
 } from '../../../../shared/protocol-version'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import {
+  claimAgentSessionAttachmentsInTransaction,
+  readAgentSessionAttachmentAvailableSessions,
+  recordAgentSessionAttachmentUploadOwner
+} from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import {
+  closeTestJournalHostDatabase,
+  openTestJournalHostDatabase
+} from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from './structured-agent-session-attachments'
 import { isMobileE2EETextPayloadWithinLimit } from '../mobile-e2ee-outbound-admission'
 import {
   clearStructuredHostStub,
+  hostCalls,
   installStructuredHostStub,
   STRUCTURED_CLIENT
 } from './structured-agent-session-rpc.test-fixture'
@@ -26,24 +36,37 @@ let store: AgentSessionAttachmentStore
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-attachment-rpc-'))
+  const { db } = openTestJournalHostDatabase(root)
   store = new AgentSessionAttachmentStore(join(root, 'agent-session-attachments'), {
-    hasSession: (sessionId) => sessionId === 'session-alpha'
+    hasSession: (sessionId) => sessionId === 'session-alpha' || sessionId === 'session-beta',
+    readAvailableSessions: (uploadId, callerKey, sessionId) =>
+      readAgentSessionAttachmentAvailableSessions(db, uploadId, callerKey, sessionId),
+    recordUploadOwner: (uploadId, sessionId, callerKey) =>
+      recordAgentSessionAttachmentUploadOwner(db, uploadId, sessionId, callerKey)
   })
   setAgentSessionAttachmentStore(store)
   installStructuredHostStub()
+  hostCalls.sessionAgent.mockImplementation((id) =>
+    id === 'session-alpha' || id === 'session-beta' ? 'claude' : null
+  )
 })
 
 afterEach(async () => {
   store.clearInFlightForTests()
   setAgentSessionAttachmentStore(null)
   clearStructuredHostStub()
+  closeTestJournalHostDatabase(root)
   await rm(root, { recursive: true, force: true })
 })
 
 async function call(
   method: string,
   params: unknown,
-  client: { clientId?: string; clientKind?: 'runtime' | 'mobile'; clientCapabilities?: string[] }
+  client: {
+    pairedDeviceId?: string
+    clientKind?: 'runtime' | 'mobile'
+    clientCapabilities?: string[]
+  }
 ): Promise<RpcResponse> {
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attachment methods read only the host-install hook and runtime id.
@@ -74,7 +97,8 @@ function result<T>(response: RpcResponse): T {
   return response.result as T
 }
 
-const CLIENT_A = { ...STRUCTURED_CLIENT, clientId: 'client-a' }
+const CLIENT_A = { ...STRUCTURED_CLIENT, pairedDeviceId: 'device-a' }
+const CLIENT_B = { ...STRUCTURED_CLIENT, pairedDeviceId: 'device-b' }
 
 async function uploadBytes(name: string, bytes: Buffer): Promise<string> {
   const { uploadId } = result<{ uploadId: string }>(
@@ -157,6 +181,47 @@ describe('agentSessionAttachment.*', () => {
     expect(outside).toMatchObject({ ok: false })
   })
 
+  it('lets only the uploader preview its draft, then shares it within the attaching chat', async () => {
+    const path = await uploadBytes('notes.txt', Buffer.from('Shared notes'))
+    const read = (client: typeof CLIENT_A, sessionId?: string) =>
+      call('agentSessionAttachment.read', { path, offset: 0, sessionId }, client)
+
+    expect(await read(CLIENT_A, 'session-alpha')).toMatchObject({
+      ok: true,
+      result: { contentBase64: Buffer.from('Shared notes').toString('base64') }
+    })
+    expect(await read(CLIENT_A, 'session-beta')).toMatchObject({ ok: false })
+    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject({ ok: false })
+
+    openTestJournalHostDatabase(root).transaction((db) =>
+      claimAgentSessionAttachmentsInTransaction(db, {
+        stateDirectory: root,
+        sessionId: 'session-alpha',
+        publisherKey: CLIENT_A.pairedDeviceId,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: `@${path}` }] },
+        required: true,
+        now: 0
+      })
+    )
+    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject({
+      ok: true,
+      result: { contentBase64: Buffer.from('Shared notes').toString('base64') }
+    })
+    expect(await read(CLIENT_B, 'session-beta')).toMatchObject({ ok: false })
+    expect(await read(CLIENT_B)).toMatchObject({ ok: true })
+  })
+
+  it('does not offer a desktop-only draft to a paired chat reader', async () => {
+    const path = await store.storeFile('notes.txt', Buffer.from('Unsent notes'))
+    expect(
+      await call(
+        'agentSessionAttachment.read',
+        { path, offset: 0, sessionId: 'session-alpha' },
+        CLIENT_A
+      )
+    ).toMatchObject({ ok: false })
+  })
+
   it('refuses a client that cannot read structured sessions', async () => {
     const response = await call(
       'agentSessionAttachment.uploadStart',
@@ -186,14 +251,7 @@ describe('agentSessionAttachment.*', () => {
         CLIENT_A
       )
     )
-    const response = await call(
-      'agentSessionAttachment.uploadCommit',
-      { uploadId },
-      {
-        ...STRUCTURED_CLIENT,
-        clientId: 'client-b'
-      }
-    )
+    const response = await call('agentSessionAttachment.uploadCommit', { uploadId }, CLIENT_B)
     expect(response).toMatchObject({ ok: false })
     expect(store.isUploadInFlight(uploadId)).toBe(true)
   })

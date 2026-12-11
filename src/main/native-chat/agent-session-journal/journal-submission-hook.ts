@@ -11,7 +11,8 @@ export type JournalAttachmentClaim = (
   db: Database.Database,
   body: AgentJournalMessageItem,
   required: boolean,
-  previous?: AgentJournalMessageItem
+  previous?: AgentJournalMessageItem,
+  publisherKey?: string
 ) => void
 
 /** The submission append's hook, inside its transaction: converts the draft it hands off, if any,
@@ -20,7 +21,10 @@ export type JournalAttachmentClaim = (
 export function journalSubmissionHook(
   queuedMessages: JournalQueuedMessages,
   claimAttachments: JournalAttachmentClaim,
-  input: Pick<JournalSubmissionInput, 'clientMessageId' | 'body' | 'origin' | 'payloadFingerprint'>,
+  input: Pick<
+    JournalSubmissionInput,
+    'clientMessageId' | 'body' | 'origin' | 'payloadFingerprint' | 'attachmentPublisherKey'
+  >,
   consume: JournalSubmissionConsume | undefined
 ): JournalRowTransactionHook {
   return (db) => {
@@ -31,6 +35,12 @@ export function journalSubmissionHook(
         fingerprint: input.payloadFingerprint
       })
     }
-    claimAttachments(db, input.body, input.origin === 'client' && !consume)
+    claimAttachments(
+      db,
+      input.body,
+      input.origin === 'client' && !consume,
+      undefined,
+      input.attachmentPublisherKey
+    )
   }
 }

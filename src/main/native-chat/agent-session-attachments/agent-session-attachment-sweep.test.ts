@@ -38,6 +38,7 @@ import {
 import {
   claimAgentSessionAttachmentsInTransaction,
   isAgentSessionAttachmentExpiredError,
+  LOCAL_ATTACHMENT_OWNER,
   markUnclaimedUploadForSweep
 } from './agent-session-attachment-claims'
 import {
@@ -110,6 +111,7 @@ function claim(sessionId: string, path: string, required = true): void {
       stateDirectory,
       sessionId,
       body,
+      publisherKey: LOCAL_ATTACHMENT_OWNER,
       required,
       now: NOW
     })

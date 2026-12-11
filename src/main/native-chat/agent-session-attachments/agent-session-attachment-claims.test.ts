@@ -14,6 +14,7 @@ import {
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import {
   isAgentSessionAttachmentExpiredError,
+  LOCAL_ATTACHMENT_OWNER,
   markUnclaimedUploadForSweep
 } from './agent-session-attachment-claims'
 import {
@@ -129,6 +130,7 @@ describe('claims written with the message', () => {
       payloadFingerprint: `fp-${id}`,
       body,
       fence: 0,
+      attachmentPublisherKey: LOCAL_ATTACHMENT_OWNER,
       origin: 'client'
     })
   }
@@ -188,10 +190,12 @@ describe('claims written with the message', () => {
     ).toBe(false)
   })
 
-  it("never refuses the host's own message, and claims what it names", async () => {
+  it('carries an already published attachment without publishing missing ones from a host message', async () => {
     const journal = await open()
     const path = await storeUpload(UPLOAD_A)
-    await journal.appendSubmission({
+    await clientSend(journal, 'send-1', message({ type: 'image-ref', path }))
+    const carried = await open('new-chat')
+    await carried.appendSubmission({
       clientMessageId: 'host-1',
       payloadFingerprint: 'fp',
       body: message(
@@ -201,12 +205,11 @@ describe('claims written with the message', () => {
       fence: 0,
       origin: 'host'
     })
-    expect(journal.submission('host-1')).toBeTruthy()
-    expect(
-      claims()
-        .map((claim) => claim.upload_id)
-        .sort()
-    ).toEqual([UPLOAD_A, UPLOAD_B].sort())
+    expect(carried.submission('host-1')).toBeTruthy()
+    expect(claims()).toEqual([
+      { upload_id: UPLOAD_A, session_id: 'new-chat' },
+      { upload_id: UPLOAD_A, session_id: IDENTITY.sessionId }
+    ])
   })
 
   it("refuses a gone upload and keeps a waiting card's attachment claim across clear", async () => {
@@ -231,7 +234,8 @@ describe('claims written with the message', () => {
       body,
       fingerprint: 'fp',
       hostInstance: 'p',
-      requireAttachments: true
+      requireAttachments: true,
+      attachmentPublisherKey: LOCAL_ATTACHMENT_OWNER
     })
     await journal.context.clear(
       { operationId: 'clear', afterFence: 0, clearedAt: 1000 },
@@ -253,7 +257,8 @@ describe('claims written with the message', () => {
       body,
       fingerprint: 'fp',
       hostInstance: 'p',
-      requireAttachments: true
+      requireAttachments: true,
+      attachmentPublisherKey: LOCAL_ATTACHMENT_OWNER
     })
     await rm(join(storeRoot, UPLOAD_A), { recursive: true })
     await journal.appendSubmission(

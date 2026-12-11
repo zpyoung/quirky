@@ -6,6 +6,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
+import { recordAgentSessionAttachmentUploadOwner } from '../agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import {
@@ -39,6 +40,12 @@ function storedPath(name: string): string {
 async function storeUpload(name: string): Promise<string> {
   await mkdir(join(agentSessionAttachmentStoreRoot(rig.root), UPLOAD), { recursive: true })
   await writeFile(storedPath(name), 'bytes')
+  recordAgentSessionAttachmentUploadOwner(
+    openTestJournalHostDatabase(rig.root).db,
+    UPLOAD,
+    SESSION,
+    CALLER.callerKey
+  )
   return storedPath(name)
 }
 

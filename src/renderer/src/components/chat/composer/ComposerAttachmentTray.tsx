@@ -141,6 +141,7 @@ export function ComposerAttachmentTray({
   const host = env
     ? {
         target: env.target,
+        sessionId: env.sessionId,
         worktreeId: env.worktreeId,
         workspaceRoot: env.workspaceRoot,
         pairingRevision: attachmentPairingRevision(env.target)

@@ -12,6 +12,10 @@ import {
   type AgentSessionAttachmentSweeper
 } from '../native-chat/agent-session-attachments/agent-session-attachment-sweep'
 import { agentSessionAttachmentStoreRoot } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
+import {
+  readAgentSessionAttachmentAvailableSessions,
+  recordAgentSessionAttachmentUploadOwner
+} from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import type { JournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database'
 import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
@@ -39,7 +43,23 @@ export function installAgentSessionAttachments(deps: {
     })
   }
   const attachments = new AgentSessionAttachmentStore(root, {
-    hasSession: (sessionId) => deps.store.getRecord(sessionId) !== null
+    hasSession: (sessionId) => deps.store.getRecord(sessionId) !== null,
+    recordUploadOwner: (uploadId, sessionId, callerKey) =>
+      recordAgentSessionAttachmentUploadOwner(
+        deps.journalDatabase.db,
+        uploadId,
+        sessionId,
+        callerKey
+      ),
+    readAvailableSessions: (uploadId, callerKey, sessionId) =>
+      deps.journalDatabase.isClosed
+        ? []
+        : readAgentSessionAttachmentAvailableSessions(
+            deps.journalDatabase.db,
+            uploadId,
+            callerKey,
+            sessionId
+          )
   })
   setAgentSessionAttachmentStore(attachments)
   sweeper = startAgentSessionAttachmentSweeps(

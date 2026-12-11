@@ -3,7 +3,10 @@ import { blobToBase64 } from '@/lib/image-blob-png'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
 import { readRuntimeFilePreview } from '@/runtime/runtime-file-read-client'
-import { AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
+  AGENT_SESSION_ATTACHMENT_SESSION_SCOPE_CAPABILITY
+} from '../../../../shared/agent-session-runtime-capabilities'
 import type { DocPreviewFileChunk } from '../../../../shared/doc-preview-file-access'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { RuntimeFilePreviewResult } from '../../../../shared/runtime-file-contracts'
@@ -17,9 +20,25 @@ export type ChatAttachment = {
   path: string
   image: boolean
   target: RuntimeClientTarget
+  sessionId?: string
   pairingRevision?: number
   worktreeId?: string | null
   workspaceRoot?: string | null
+}
+
+async function attachmentReadAddress(
+  file: ChatAttachment
+): Promise<{ path: string; sessionId?: string }> {
+  const { path, sessionId, target } = file
+  return sessionId &&
+    target.kind === 'environment' &&
+    (await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      AGENT_SESSION_ATTACHMENT_SESSION_SCOPE_CAPABILITY,
+      15_000
+    ))
+    ? { path, sessionId }
+    : { path }
 }
 
 const INLINE_LIMIT = 8 * 1024 * 1024
@@ -46,6 +65,7 @@ export async function* readChatAttachmentChunks(
   file: ChatAttachment,
   signal?: AbortSignal
 ): AsyncGenerator<DocPreviewFileChunk> {
+  const address = await attachmentReadAddress(file)
   let offset = 0
   let version: { size: number; mtimeMs: number; ctimeMs: number } | undefined
   for (;;) {
@@ -53,7 +73,7 @@ export async function* readChatAttachmentChunks(
     const chunk = await callRuntimeRpc<DocPreviewFileChunk>(
       file.target,
       'agentSessionAttachment.read',
-      { path: file.path, offset },
+      { ...address, offset },
       {
         expectedEnvironmentPairingRevision: file.pairingRevision,
         signal,
@@ -99,7 +119,7 @@ async function readWholePreview(
     return callRuntimeRpc(
       file.target,
       'agentSessionAttachment.read',
-      { path: file.path },
+      await attachmentReadAddress(file),
       {
         expectedEnvironmentPairingRevision: file.pairingRevision,
         signal,

@@ -6,10 +6,9 @@
 // `agent-session.attachments.v1`; an older host answers `method_not_found`.
 
 import { defineMethod, type RpcContext } from '../core'
-import {
-  requireInstalledStructuredHost,
-  structuredCallerFor
-} from './structured-agent-session-gate'
+import { requireInstalledStructuredHost } from './structured-agent-session-gate'
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
+import { clientReadsStructuredSessionAgent } from './structured-agent-session-policy'
 import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
@@ -19,16 +18,22 @@ import {
 import { remoteFileContentBudget } from './files-remote-content-budget'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 
-async function requireStore(
-  ctx: RpcContext
-): Promise<{ store: AgentSessionAttachmentStore; callerKey: string }> {
-  await requireInstalledStructuredHost(ctx)
+async function requireStore(ctx: RpcContext): Promise<{
+  store: AgentSessionAttachmentStore
+  callerKey: string
+  host: StructuredAgentSessionHost
+}> {
+  const host = await requireInstalledStructuredHost(ctx)
+  if (!ctx.caller) {
+    throw new Error('Attachment caller is not authenticated')
+  }
   const store = getAgentSessionAttachmentStore()
   if (!store) {
     throw new Error('Chat attachments are not available on this host')
   }
-  return { store, callerKey: structuredCallerFor(ctx).callerKey }
+  return { store, callerKey: rpcCallerOperationKey(ctx.caller), host }
 }
 
 export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
@@ -73,7 +78,21 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     permission: 'workspace',
     params: AttachmentReadParams,
     handler: async (params, ctx) => {
-      const { store } = await requireStore(ctx)
+      const { store, callerKey, host } = await requireStore(ctx)
+      // Local composer previews include files that have not been sent to the chat yet.
+      if (params.sessionId || ctx.caller?.kind !== 'desktop') {
+        let allowed = false
+        for (const sessionId of store.availableSessions(params.path, callerKey, params.sessionId)) {
+          const agent = host.sessionAgent(sessionId)
+          if (agent && clientReadsStructuredSessionAgent(ctx, agent)) {
+            allowed = true
+            break
+          }
+        }
+        if (!allowed) {
+          throw new Error('Attachment was not found in this chat')
+        }
+      }
       if (params.offset !== undefined) {
         return store.readChunk(params.path, params.offset)
       }

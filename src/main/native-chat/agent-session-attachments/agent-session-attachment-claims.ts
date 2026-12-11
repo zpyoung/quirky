@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/definitive-filesystem-absence'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
+import { DESKTOP_RPC_CALLER, rpcCallerOperationKey } from '../../runtime/rpc/rpc-caller-identity'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
   agentSessionAttachmentReferences,
@@ -14,6 +15,7 @@ import {
 } from './agent-session-attachment-references'
 
 const CLAIM_SAVEPOINT = 'agent_session_attachment_claims'
+export const LOCAL_ATTACHMENT_OWNER = rpcCallerOperationKey(DESKTOP_RPC_CALLER)
 
 /**
  * Created at every writable open with no `user_version` bump, like the draft table
@@ -33,7 +35,43 @@ CREATE TABLE IF NOT EXISTS agent_session_attachment_sweeps (
   upload_id  TEXT    NOT NULL PRIMARY KEY,
   started_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS agent_session_attachment_upload_owners (
+  upload_id TEXT NOT NULL PRIMARY KEY,
+  session_id TEXT,
+  caller_key TEXT NOT NULL
+);
 `)
+}
+
+export function recordAgentSessionAttachmentUploadOwner(
+  db: Database.Database,
+  uploadId: string,
+  sessionId: string | null,
+  callerKey: string
+): void {
+  db.prepare(
+    'INSERT INTO agent_session_attachment_upload_owners (upload_id, session_id, caller_key) VALUES (?, ?, ?)'
+  ).run(uploadId, sessionId, callerKey)
+}
+
+export function* readAgentSessionAttachmentAvailableSessions(
+  db: Database.Database,
+  uploadId: string,
+  callerKey: string,
+  sessionId?: string
+): IterableIterator<string> {
+  const sql = `SELECT session_id FROM agent_session_attachment_claims WHERE upload_id = ?
+    UNION ALL SELECT session_id FROM agent_session_attachment_upload_owners WHERE upload_id = ? AND caller_key = ?`
+  const rows = sessionId
+    ? db
+        .prepare(`SELECT session_id FROM (${sql}) WHERE session_id = ?`)
+        .iterate(uploadId, uploadId, callerKey, sessionId)
+    : db.prepare(sql).iterate(uploadId, uploadId, callerKey)
+  for (const row of rows) {
+    if (typeof row.session_id === 'string') {
+      yield row.session_id
+    }
+  }
 }
 
 export class AgentSessionAttachmentExpiredError extends Error {
@@ -85,8 +123,9 @@ export type AgentSessionAttachmentClaim = {
   stateDirectory: string
   sessionId: string
   body: AgentJournalMessageItem
-  /** A client's own new message: every upload of this host's store it names must still be stored,
-   *  or the whole message is refused. The host's own writes (a /clear carry, a draft it sends) never refuse. */
+  /** Authenticated caller for a new attachment reference. */
+  publisherKey?: string
+  /** A client write fails if it cannot publish a referenced upload. */
   required: boolean
   /** The body this one replaces: uploads it already named are claimed best effort, never required. */
   previous?: AgentJournalMessageItem
@@ -111,12 +150,36 @@ export function claimAgentSessionAttachmentsInTransaction(
   const kept = claim.previous
     ? agentSessionAttachmentReferences(root, claim.previous)
     : new Set<string>()
-  const required = claim.required ? [...uploadIds].filter((id) => !kept.has(id)) : []
-  if (required.some((uploadId) => isBeingSwept(db, uploadId) || !uploadIsStored(root, uploadId))) {
-    throw new AgentSessionAttachmentExpiredError()
+  const inChat = db.prepare(
+    'SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ? AND session_id = ?'
+  )
+  const shared = db.prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id = ?')
+  const ownerOf = db.prepare(
+    'SELECT caller_key, session_id FROM agent_session_attachment_upload_owners WHERE upload_id = ?'
+  )
+  const mayPublish = (uploadId: string, carry: boolean): boolean => {
+    if (inChat.get(uploadId, claim.sessionId) || (carry && shared.get(uploadId))) {
+      return true
+    }
+    const owner = ownerOf.get(uploadId)
+    return owner
+      ? owner.caller_key === claim.publisherKey &&
+          (owner.session_id === null || owner.session_id === claim.sessionId)
+      : claim.publisherKey === LOCAL_ATTACHMENT_OWNER
+  }
+  const required: string[] = []
+  const bestEffort: string[] = []
+  for (const id of uploadIds) {
+    if (claim.required && !kept.has(id)) {
+      if (isBeingSwept(db, id) || !uploadIsStored(root, id) || !mayPublish(id, false)) {
+        throw new AgentSessionAttachmentExpiredError()
+      }
+      required.push(id)
+    } else if (mayPublish(id, true)) {
+      bestEffort.push(id)
+    }
   }
   insertClaims(db, required, claim.sessionId, claim.now)
-  const bestEffort = [...uploadIds].filter((id) => !required.includes(id))
   if (bestEffort.length === 0) {
     return
   }
@@ -167,6 +230,7 @@ export function listUploadsBeingSwept(db: Database.Database): string[] {
 
 export function finishUploadSweep(db: Database.Database, uploadId: string): void {
   db.prepare('DELETE FROM agent_session_attachment_sweeps WHERE upload_id = ?').run(uploadId)
+  db.prepare('DELETE FROM agent_session_attachment_upload_owners WHERE upload_id = ?').run(uploadId)
 }
 
 /**
@@ -179,7 +243,8 @@ export function pruneAgentSessionAttachmentClaims(
   facts: { root: string; recordedSessionIds: Pick<ReadonlySet<string>, 'has'> | null }
 ): number {
   const rows = db
-    .prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims')
+    .prepare(`SELECT upload_id, session_id, 0 AS is_owner FROM agent_session_attachment_claims
+      UNION ALL SELECT upload_id, session_id, 1 AS is_owner FROM agent_session_attachment_upload_owners`)
     .all()
     .flatMap((row) =>
       typeof row === 'object' &&
@@ -187,16 +252,22 @@ export function pruneAgentSessionAttachmentClaims(
       'upload_id' in row &&
       'session_id' in row &&
       typeof row.upload_id === 'string' &&
-      typeof row.session_id === 'string'
-        ? [{ uploadId: row.upload_id, sessionId: row.session_id }]
+      (typeof row.session_id === 'string' || (row.is_owner === 1 && row.session_id === null))
+        ? [{ uploadId: row.upload_id, sessionId: row.session_id, isOwner: row.is_owner === 1 }]
         : []
     )
   const remove = db.prepare(
     'DELETE FROM agent_session_attachment_claims WHERE upload_id = ? AND session_id = ?'
   )
+  const removeOwner = db.prepare(
+    'DELETE FROM agent_session_attachment_upload_owners WHERE upload_id = ?'
+  )
   let removed = 0
-  for (const { uploadId, sessionId } of rows) {
-    const chatGone = facts.recordedSessionIds !== null && !facts.recordedSessionIds.has(sessionId)
+  for (const { uploadId, sessionId, isOwner } of rows) {
+    const chatGone =
+      typeof sessionId === 'string' &&
+      facts.recordedSessionIds !== null &&
+      !facts.recordedSessionIds.has(sessionId)
     let uploadGone = chatGone
     try {
       if (!chatGone) {
@@ -209,7 +280,11 @@ export function pruneAgentSessionAttachmentClaims(
       uploadGone = true
     }
     if (uploadGone) {
-      removed += Number(remove.run(uploadId, sessionId).changes)
+      if (isOwner) {
+        removeOwner.run(uploadId)
+      } else {
+        removed += Number(remove.run(uploadId, sessionId).changes)
+      }
     }
   }
   return removed

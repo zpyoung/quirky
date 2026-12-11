@@ -9,6 +9,7 @@ import type { RpcClient } from '../transport/rpc-client'
 export type MobileNativeChatVisualSource = {
   client: RpcClient
   sessionId: string
+  scopedAttachmentReads?: boolean
 }
 
 export type MobileNativeChatVisualRead =

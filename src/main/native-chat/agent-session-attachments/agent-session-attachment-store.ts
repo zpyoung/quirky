@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { constants, createWriteStream } from 'node:fs'
 import { appendFile, lstat, mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
+import { LOCAL_ATTACHMENT_OWNER } from './agent-session-attachment-claims'
 import { extname, join } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
@@ -49,6 +50,7 @@ function isTooLarge(error: unknown): boolean {
 
 type InFlightUpload = {
   callerKey: string
+  sessionId: string
   uploadDir: string
   name: string
   expectedLength: number
@@ -59,6 +61,12 @@ type InFlightUpload = {
 export type AgentSessionAttachmentStoreOptions = {
   /** Whether this host holds the chat: an upload for any other chat is refused at its start. */
   hasSession: (sessionId: string) => boolean
+  recordUploadOwner?: (uploadId: string, sessionId: string | null, callerKey: string) => void
+  readAvailableSessions?: (
+    uploadId: string,
+    callerKey: string,
+    sessionId?: string
+  ) => Iterable<string>
 }
 
 export class AgentSessionAttachmentStore {
@@ -80,6 +88,17 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId)
   }
 
+  *availableSessions(
+    filePath: string,
+    callerKey: string,
+    sessionId?: string
+  ): IterableIterator<string> {
+    const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
+    if (stored && this.options.readAvailableSessions) {
+      yield* this.options.readAvailableSessions(stored.uploadId, callerKey, sessionId)
+    }
+  }
+
   async startUpload(args: {
     callerKey: string
     sessionId: string
@@ -92,6 +111,7 @@ export class AgentSessionAttachmentStore {
     const name = sanitizeAgentSessionAttachmentName(args.name)
     const uploadId = this.uploads.create((id) => ({
       callerKey: args.callerKey,
+      sessionId: args.sessionId,
       uploadDir: join(this.rootDir, id),
       name,
       expectedLength: args.byteLength,
@@ -156,6 +176,7 @@ export class AgentSessionAttachmentStore {
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
+      this.options.recordUploadOwner?.(args.uploadId, upload.sessionId, upload.callerKey)
       return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     } catch (error) {
       await removeQuietly(upload.uploadDir)
@@ -168,13 +189,15 @@ export class AgentSessionAttachmentStore {
   /** Stores bytes this process already holds as one committed upload; returns its path. Not in
    *  flight meanwhile: the sweep leaves a folder this new alone for an hour. */
   async storeFile(name: string, bytes: Buffer): Promise<string> {
-    const uploadDir = join(this.rootDir, randomUUID())
+    const uploadId = randomUUID()
+    const uploadDir = join(this.rootDir, uploadId)
     const finalPath = join(uploadDir, sanitizeAgentSessionAttachmentName(name))
     try {
       await mkdir(uploadDir, { recursive: true, mode: 0o700 })
       const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
       await writeFile(partPath, bytes, { flag: 'wx', mode: 0o600 })
       await renameFileWithWindowsRetryAsync(partPath, finalPath)
+      this.options.recordUploadOwner?.(uploadId, null, LOCAL_ATTACHMENT_OWNER)
     } catch (error) {
       await removeQuietly(uploadDir)
       throw error
@@ -184,10 +207,12 @@ export class AgentSessionAttachmentStore {
 
   /** Trusted local intake of a recorded unpublished 0600 snapshot, never a user path. */
   async importFreshFile(name: string, sourcePath: string, byteLength: number): Promise<string> {
-    const uploadDir = join(this.rootDir, randomUUID())
+    const uploadId = randomUUID()
+    const uploadDir = join(this.rootDir, uploadId)
     const finalPath = join(uploadDir, sanitizeAgentSessionAttachmentName(name))
     try {
       await mkdir(uploadDir, { recursive: true })
+      this.options.recordUploadOwner?.(uploadId, null, LOCAL_ATTACHMENT_OWNER)
       try {
         // Rename is the commit: nothing fallible may follow a successful move.
         await renameFileWithWindowsRetryAsync(sourcePath, finalPath)

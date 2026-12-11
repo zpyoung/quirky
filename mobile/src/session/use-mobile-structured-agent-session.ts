@@ -435,8 +435,15 @@ export function useMobileStructuredAgentSession(
   )
 
   const visualSource = useMemo<MobileNativeChatVisualSource | null>(
-    () => (client && sessionId ? { client, sessionId } : null),
-    [client, sessionId]
+    () =>
+      client && sessionId
+        ? {
+            client,
+            sessionId,
+            ...(hostSupport?.scopedAttachmentReads ? { scopedAttachmentReads: true } : {})
+          }
+        : null,
+    [client, sessionId, hostSupport?.scopedAttachmentReads]
   )
   const rewindUndoSource = useMemo(() => {
     const epoch = state.epoch

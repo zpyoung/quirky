@@ -124,6 +124,8 @@ export type JournalSubmissionInput = {
   clientMessageId: string
   payloadFingerprint: string
   body: AgentJournalMessageItem
+  /** Authenticated caller for attachment publication; not journaled. */
+  attachmentPublisherKey?: string
   fence: number
   /** The send is accepted now and handed over later, by a `dispatch{pending}` row. */
   handoverRecorded?: true

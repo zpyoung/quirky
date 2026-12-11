@@ -96,11 +96,14 @@ export class JournalQueuedMessages {
 
   /** An in-place edit; a changed card spends every edit lease on its old body. Only uploads the
    *  old body did not name must still be stored, so a swept kept image never blocks a text fix. */
-  update(input: QueuedMessageUpdate): Promise<ReturnType<typeof updateQueuedMessage>> {
+  update(
+    input: QueuedMessageUpdate,
+    attachmentPublisherKey?: string
+  ): Promise<ReturnType<typeof updateQueuedMessage>> {
     return this.transact(
       (db) =>
         updateQueuedMessage(db, this.deps.sessionId, input, (body, previous) =>
-          this.deps.claimAttachments(db, body, true, previous)
+          this.deps.claimAttachments(db, body, true, previous, attachmentPublisherKey)
         ),
       (result) => result.status === 'updated',
       undefined,
@@ -157,6 +160,7 @@ export class JournalQueuedMessages {
       fingerprint: string
       hostInstance: string
       requireAttachments?: true
+      attachmentPublisherKey?: string
       holdReason?: QueuedMessageHoldReason
       options?: AgentSessionExecutionOptions
       agent?: QueuedMessageRow['agent']
@@ -164,7 +168,7 @@ export class JournalQueuedMessages {
     receipt?: JournalOperationReceipt
   ): Promise<QueuedMessageRow> {
     const { sessionId } = this.deps
-    const { requireAttachments, ...draft } = input
+    const { requireAttachments, attachmentPublisherKey, ...draft } = input
     let inserted = false
     return this.transact(
       (db) => {
@@ -174,7 +178,13 @@ export class JournalQueuedMessages {
           // gets here, so an existing row is the same accept landing twice.
           return existing
         }
-        this.deps.claimAttachments(db, input.body, requireAttachments === true)
+        this.deps.claimAttachments(
+          db,
+          input.body,
+          requireAttachments === true,
+          undefined,
+          attachmentPublisherKey
+        )
         inserted = true
         const { epoch, lastSequence } = this.deps.state()
         const row = insertQueuedMessage(db, {

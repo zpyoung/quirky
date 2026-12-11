@@ -25,6 +25,8 @@ import { shouldQueueStructuredAgentSessionSend } from './structured-agent-sessio
 import { QUEUED_MESSAGES_PUBLISHED_MAX_BYTES } from './structured-agent-session-queued-published-bytes'
 import { QUEUED_MESSAGE_EDIT_LEASE_MS } from '../agent-session-journal/queued-message-edit-leases'
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import { recordAgentSessionAttachmentUploadOwner } from '../agent-session-attachments/agent-session-attachment-claims'
+import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import type { QueuedMessageImageBlock } from '../../../shared/queued-message-edit'
 
 let rig: QueuedMessageTestRig
@@ -213,6 +215,12 @@ describe("saving a queued card's images", () => {
   async function store(uploadId: string) {
     await mkdir(upload(uploadId), { recursive: true })
     await writeFile(join(upload(uploadId), 'shot.png'), 'bytes')
+    recordAgentSessionAttachmentUploadOwner(
+      openTestJournalHostDatabase(rig.root).db,
+      uploadId,
+      HOST_TEST_SESSION,
+      QUEUED_RIG_CALLER.callerKey
+    )
   }
 
   it('replaces the set by compare-and-set; only a newly named upload must still be stored', async () => {

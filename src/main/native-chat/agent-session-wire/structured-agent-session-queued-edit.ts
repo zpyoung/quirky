@@ -60,7 +60,7 @@ export function updateQueuedStructuredAgentMessage(
         return { ok: false, refusal }
       }
       try {
-        return { ok: true, value: await queued.update(fields) }
+        return { ok: true, value: await queued.update(fields, ctx.resolvedBy) }
       } catch (error) {
         if (isAgentSessionAttachmentExpiredError(error)) {
           return agentSessionAttachmentExpiredRefusal()

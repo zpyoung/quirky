@@ -143,6 +143,7 @@ export async function performSend(
     await ctx.journal.appendSubmission(
       {
         ...submission,
+        attachmentPublisherKey: ctx.resolvedBy,
         options: captured.options,
         fence: ctx.fence,
         ...(inPlace ? {} : { handoverRecorded: true as const })

@@ -13,7 +13,7 @@ export function ChatUserAttachments({
   text: string
   blocks: AgentJournalMessageItem['blocks']
 }): React.JSX.Element {
-  const { target, worktreeId, workspaceRoot } = useChatTurnEnv()
+  const { target, sessionId, worktreeId, workspaceRoot } = useChatTurnEnv()
   const pairingRevision = attachmentPairingRevision(target)
   const { prose, entries } = useMemo(() => {
     const files = chatFileReferences(text)
@@ -27,7 +27,7 @@ export function ChatUserAttachments({
       entries.push({
         name: file.name,
         image,
-        file: { ...file, image, target, worktreeId, workspaceRoot, pairingRevision }
+        file: { ...file, image, target, sessionId, worktreeId, workspaceRoot, pairingRevision }
       })
     }
     prose += text.slice(offset)
@@ -45,6 +45,7 @@ export function ChatUserAttachments({
             name,
             image: true,
             target,
+            sessionId,
             worktreeId,
             workspaceRoot,
             pairingRevision
@@ -56,7 +57,7 @@ export function ChatUserAttachments({
       }
     }
     return { prose, entries }
-  }, [text, blocks, target, worktreeId, workspaceRoot, pairingRevision])
+  }, [text, blocks, target, sessionId, worktreeId, workspaceRoot, pairingRevision])
   return (
     <>
       {prose.trim() ? <p className="whitespace-pre-wrap">{prose}</p> : null}

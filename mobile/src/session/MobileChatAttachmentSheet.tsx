@@ -46,11 +46,12 @@ async function readAttachment(
   path: string,
   active: () => boolean
 ): Promise<AttachmentRead> {
+  const address = source.scopedAttachmentReads ? { path, sessionId: source.sessionId } : { path }
   const read = async (offset: number) =>
     attachmentChunk.interpret(
       await attachmentChunk.request(
         source.client,
-        { path, offset },
+        { ...address, offset },
         { timeoutMs: 15_000, budgetSpansConnect: true }
       )
     )
