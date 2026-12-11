@@ -101,7 +101,8 @@ it('observes the exact launched process after its pane disappears, without follo
     isHistoryEnabled: () => false,
     onSpawned: (id, generation) => runtime.onPtySpawned(id, generation),
     onData: (...args) => runtime.onPtyData(...args),
-    onExit: (...args) => runtime.onPtyExit(...args)
+    onExit: (id, code, incarnationId, cause) =>
+      runtime.onPtyExit(id, code, incarnationId, { cause, providerExitObserved: true })
   })
   onTestFinished(async () => {
     try {
@@ -150,7 +151,7 @@ it('observes the exact launched process after its pane disappears, without follo
         env: { QUIRKY_TERMINAL_HANDLE: preAllocatedHandle ?? '' }
       })
       spawned.push(pty.id)
-      return pty
+      return { id: pty.id, pid: pty.pid, incarnationId: pty.incarnationId }
     },
     listProcesses: () => provider.listProcesses(),
     hasPty: (id) => provider.hasPty(id),
