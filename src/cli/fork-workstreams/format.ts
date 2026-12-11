@@ -39,7 +39,8 @@ export function formatWorkstreamDetail(result: {
   lines.push(
     `Branch base: ${workstream.branchBase}`,
     `Workers ${liveWorkerCount} of ${workstream.settings.workerCap}`,
-    `Orchestrator: ${workstream.orchestrator.state}`
+    `Orchestrator: ${workstream.orchestrator.state}`,
+    `Mark PRs ready for review after QA: ${workstream.settings.markReadyAfterQa === true ? 'on' : 'off'}`
   )
 
   lines.push('', 'Members:')

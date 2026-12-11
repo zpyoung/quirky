@@ -45,7 +45,7 @@ export function buildOrchestratorPreamble(input: {
     "- Several workers in one repo get suffixed branches (-2, -3). Merge any suffixed worker branch into the shared branch before opening that repo's draft PR.",
     input.markReadyAfterQa === true
       ? "- Open draft PRs. Once a QA worker has passed on a PR's final head, you may mark that PR ready for review with the git provider's CLI (for example `gh pr ready` or `glab mr update --ready`). You must never merge a PR."
-      : '- Open draft PRs only. You must never merge a PR or mark one ready for review.',
+      : '- Open draft PRs only. You must never merge a PR or mark one ready for review. The user can enable “Mark PRs ready for review after QA” in the workstream settings. Continue other work while the PR is a draft.',
     "- Keep direct file edits inside your folder. Changes to any other workspace need the user's approval.",
     '- A worker start waiting on that approval stays open in Needs You after your command gives up. Re-run the same command to rejoin it rather than changing it; an `approval-answered` signal tells you when the user answers.',
     '- Quirky wakes you with `worker-quiet` when a worker’s transcript shows a stall, and `settings-changed` when the user changes what you may do. Inspect a stalled worker before deciding whether to steer or retry it.',

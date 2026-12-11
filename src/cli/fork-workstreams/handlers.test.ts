@@ -1004,6 +1004,7 @@ describe('quirky workstream output', () => {
     expect(output).toContain('PRO-123')
     expect(output).toContain('zpyoung/pro-123')
     expect(output).toContain('Workers 3 of 4')
+    expect(output).toContain('Mark PRs ready for review after QA: off')
     expect(output).toContain('running')
     expect(output).toContain('quirky  owned  zpyoung/pro-123/api')
     expect(output).toContain('[~] Write the API')
