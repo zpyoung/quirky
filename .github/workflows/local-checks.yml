@@ -23,6 +23,7 @@ on:
             contracts,
             regressions,
             macos-contracts,
+            native-chat-downgrade,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -157,6 +158,31 @@ jobs:
           src/main/macos-press-and-hold-default.defaults-domain.test.ts
           src/main/startup/run-electron-vite-dev-web.test.ts
           src/main/window/clipboard-macos-image-paste.test.ts
+
+  native-chat-downgrade:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-downgrade'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Qualify native chat downgrade and portable history
+        shell: bash
+        run: |
+          git log -1 --format='fixture source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          HOME="$profile" TMPDIR="$profile/tmp" ./node_modules/.bin/vitest run \
+            --config config/vitest.config.ts --project node \
+            tests/e2e/cross-version-wire/queue-history-recovery.unit.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
