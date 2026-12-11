@@ -4,6 +4,10 @@ import {
   hasPendingAgentResultText,
   preparePendingGrokResultDiscovery
 } from '../../../shared/agent-hook-listener/grok-result-discovery'
+import { AGENT_DONE_QUIET_MS } from '../../../shared/agent-transitions'
+import { readNewCopilotReply } from '../../../shared/agent-hook-listener/transcript-reader'
+import { parseHookBodyPayloadRecord } from '../../../shared/agent-hook-listener/request-body'
+import { normalizeCopilotEventName } from '../../../shared/agent-hook-listener/providers/copilot-tool-fields'
 import type { AgentHookSource } from '../../../shared/agent-hook-relay'
 import { pickHostTurnEnd } from '../../../shared/agent-status-types'
 import {
@@ -130,6 +134,16 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     ) {
       return
     }
+    if (source === 'copilot') {
+      if (normalizeCopilotEventName(original.hookEventName) === 'Stop') {
+        const payload = parseHookBodyPayloadRecord(body)
+        const path = payload?.transcript_path ?? payload?.transcriptPath
+        if (typeof path === 'string' && path.trim()) {
+          this.scheduleCopilotReplyRetry(original, path)
+        }
+      }
+      return
+    }
     this.clearAssistantMessageRetry(original.paneKey)
     if (!discoveryReady) {
       const discovery = preparePendingGrokResultDiscovery(source, body)
@@ -159,6 +173,62 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     if (typeof timer.unref === 'function') {
       timer.unref()
     }
+  }
+
+  private scheduleCopilotReplyRetry(original: EnrichedAgentHookEventPayload, path: string): void {
+    const { paneKey } = original
+    const cutoff = Date.now() + AGENT_DONE_QUIET_MS
+    const scan: { mtimeMs?: number; size?: number } = {}
+    const currentEnd = () => {
+      const current = this.state.lastStatusByPaneKey.get(paneKey)
+      return this.server &&
+        current?.source === 'copilot' &&
+        current.payload.state === 'done' &&
+        !current.payload.lastAssistantMessage &&
+        current.payload.prompt === original.payload.prompt &&
+        current.launchToken === original.launchToken &&
+        current.providerSession?.id === original.providerSession?.id &&
+        current.turnEndedAt === original.turnEndedAt
+        ? current
+        : undefined
+    }
+    const arm = (): void => {
+      if (Date.now() + ASSISTANT_MESSAGE_RETRY_MS >= cutoff || !currentEnd()) {
+        return
+      }
+      const timer = setTimeout(() => {
+        this.assistantMessageRetryTimers.delete(paneKey)
+        if (!currentEnd()) {
+          return
+        }
+        void readNewCopilotReply(path, scan)
+          .then((text) => {
+            const current = currentEnd()
+            if (!current || Date.now() >= cutoff || this.assistantMessageRetryTimers.has(paneKey)) {
+              return
+            }
+            if (text) {
+              this.applyNormalizedStatus({
+                ...current,
+                payload: {
+                  ...current.payload,
+                  lastAssistantMessage: text,
+                  lastAssistantMessageIsToolOutput: undefined
+                }
+              })
+            } else {
+              arm()
+            }
+          })
+          .catch((error: unknown) => {
+            console.error('[agent-hooks] Copilot reply retry failed:', error)
+          })
+      }, ASSISTANT_MESSAGE_RETRY_MS)
+      this.assistantMessageRetryTimers.set(paneKey, timer)
+      timer.unref()
+    }
+    this.clearAssistantMessageRetry(paneKey)
+    arm()
   }
 
   protected applyAssistantMessageRetry(

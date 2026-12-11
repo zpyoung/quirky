@@ -20,6 +20,12 @@ export function normalizeDroidEvent(
   paneKey: string,
   hookPayload: Record<string, unknown>
 ): ParsedAgentStatusPayload | null {
+  const sessionId = readString(hookPayload, 'session_id')
+  const workers = state.droidWorkersByPaneKey.get(paneKey)
+  const fromWorker = sessionId !== undefined && workers?.sessionIds.has(sessionId)
+  if (fromWorker && (eventName === 'SessionStart' || eventName === 'UserPromptSubmit')) {
+    return null
+  }
   if (eventName === 'SessionStart') {
     // Why: Droid's SessionStart fires while idle (TUI open/resume); wait for real activity before a working row.
     clearPaneTurnCacheState(state, paneKey)
@@ -55,6 +61,14 @@ export function normalizeDroidEvent(
     return null
   }
 
+  if (stateName === 'done') {
+    if (fromWorker) {
+      return null
+    }
+    state.droidWorkersByPaneKey.delete(paneKey)
+  } else if (eventName === 'UserPromptSubmit' && sessionId) {
+    state.droidWorkersByPaneKey.set(paneKey, { rootId: sessionId, sessionIds: new Set() })
+  }
   const snapshot = resolveToolState(
     state,
     paneKey,

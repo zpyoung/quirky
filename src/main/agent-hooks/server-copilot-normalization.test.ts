@@ -325,12 +325,13 @@ describe('Copilot hook normalization', () => {
     }
   })
 
-  it('updates Copilot Stop with final transcript text after a non-blocking retry', async () => {
+  it('keeps waiting for a Copilot reply that arrives after the short retry window', async () => {
     const server = new AgentHookServer()
     const tmpDir = mkdtempSync(join(tmpdir(), 'quirky-copilot-transcript-retry-'))
     const transcriptPath = join(tmpDir, 'events.jsonl')
     writeFileSync(transcriptPath, '')
     await server.start({ env: 'production' })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     try {
       const env = server.buildPtyEnv()
       const listener = vi.fn()
@@ -378,8 +379,7 @@ describe('Copilot hook normalization', () => {
         })
       )
 
-      // Let the first 50ms retry miss so continuation across SessionEnd is proven.
-      await new Promise((resolve) => setTimeout(resolve, 70))
+      await vi.advanceTimersByTimeAsync(370)
       writeFileSync(
         transcriptPath,
         `${JSON.stringify({
@@ -387,17 +387,19 @@ describe('Copilot hook normalization', () => {
           data: { content: 'Done after transcript flush.' }
         })}\n`
       )
-      await new Promise((resolve) => setTimeout(resolve, 120))
 
-      expect(listener).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            state: 'done',
-            lastAssistantMessage: 'Done after transcript flush.'
+      await vi.waitFor(() =>
+        expect(listener).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              state: 'done',
+              lastAssistantMessage: 'Done after transcript flush.'
+            })
           })
-        })
+        )
       )
     } finally {
+      vi.useRealTimers()
       server.stop()
       rmSync(tmpDir, { recursive: true, force: true })
     }

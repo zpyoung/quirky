@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AGENT_STATUS_2A_CURRENT_PRODUCER_MODE } from './agent-status-legacy-adapter'
 import {
+  admitLegacyAgentStatus,
   createHookListenerState,
   type HookListenerState
 } from './agent-hook-listener/listener-state'
@@ -256,6 +261,49 @@ describe('shared agent-hook-listener', () => {
     )
     expect(working?.payload.state).toBe('working')
     expect(working?.payload.interactivePrompt).toBeUndefined()
+  })
+
+  it('keeps Droid worker Stop from settling or replacing the root session', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'droid-worker-'))
+    try {
+      const transcript = join(dir, 'worker.jsonl')
+      writeFileSync(transcript, `${JSON.stringify({ callingSessionId: 'root-droid' })}\n`)
+      const post = (payload: Record<string, unknown>) => {
+        const event = normalizeHookPayload(
+          state,
+          'droid',
+          { paneKey: PANE_KEY, payload },
+          'production'
+        )
+        if (event) {
+          admitLegacyAgentStatus(
+            state,
+            'main-status-update',
+            event,
+            AGENT_STATUS_2A_CURRENT_PRODUCER_MODE
+          )
+        }
+        return event
+      }
+      post({ hook_event_name: 'UserPromptSubmit', session_id: 'root-droid', prompt: 'Review' })
+      const working = post({
+        hook_event_name: 'PreToolUse',
+        session_id: 'child-droid',
+        transcript_path: transcript,
+        tool_name: 'Read'
+      })
+      expect(working).toMatchObject({
+        payload: { state: 'working', toolName: 'Read' },
+        providerSession: { id: 'root-droid' }
+      })
+      expect(post({ hook_event_name: 'Stop', session_id: 'child-droid' })).toBeNull()
+      expect(post({ hook_event_name: 'Stop', session_id: 'root-droid' })).toMatchObject({
+        payload: { state: 'done' },
+        providerSession: { id: 'root-droid' }
+      })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('clears stale Droid tool input when a same-tool update has explicit unpreviewable input', () => {

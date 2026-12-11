@@ -1,4 +1,6 @@
-import { closeSync, openSync, readSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { readNodeFileWithinLimit } from '../node-bounded-file-reader'
 import { parseAgentHookJson } from './request-body'
 import { CopilotReplyLineReader } from './providers/copilot-transcript-reply'
 import { extractAssistantTextFromLine } from './transcript-entry-text'
@@ -11,8 +13,11 @@ export const EMPTY_TRANSCRIPT_REGION = Buffer.alloc(0)
 /** Read origin evidence from the first record only; later user records cannot establish root ownership. */
 export function readFirstTranscriptRecord(transcriptPath: string): unknown {
   try {
-    const fd = openSync(transcriptPath, 'r')
+    const fd = openSync(transcriptPath, constants.O_RDONLY | constants.O_NONBLOCK)
     try {
+      if (!fstatSync(fd).isFile()) {
+        return undefined
+      }
       const chunks: Buffer[] = []
       let bytesRead = 0
       while (bytesRead < TRANSCRIPT_MAX_SCAN_BYTES) {
@@ -39,7 +44,40 @@ export function readFirstTranscriptRecord(transcriptPath: string): unknown {
   }
   return undefined
 }
-/** Copilot's events.jsonl has its own turn records; every other transcript reads with the shared rules. */
+
+export async function readNewCopilotReply(
+  transcriptPath: string,
+  scan: { mtimeMs?: number; size?: number }
+): Promise<string | undefined> {
+  try {
+    const stats = await stat(transcriptPath)
+    if (!stats.isFile() || (scan.mtimeMs === stats.mtimeMs && scan.size === stats.size)) {
+      return undefined
+    }
+    const length = Math.min(stats.size, TRANSCRIPT_MAX_SCAN_BYTES)
+    const offset = stats.size - length
+    const { buffer } = await readNodeFileWithinLimit(transcriptPath, length, {
+      regularFileOnly: true,
+      window: { offset, length }
+    })
+    scan.mtimeMs = stats.mtimeMs
+    scan.size = stats.size
+    const firstNewline = offset === 0 ? -1 : buffer.indexOf(10)
+    if (offset !== 0 && firstNewline === -1) {
+      return undefined
+    }
+    return (
+      findLastExtractedTranscriptLineText(
+        buffer.toString('utf8', firstNewline + 1),
+        new CopilotReplyLineReader().extract
+      ) || undefined
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/** Copilot's events.jsonl has its own turn records; other transcripts read with the shared rules. */
 export type AssistantTranscriptFormat = 'shared' | 'copilot'
 
 export function readLastAssistantFromTranscriptOnce(

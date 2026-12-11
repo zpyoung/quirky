@@ -72,6 +72,35 @@ export function readPaneProviderSession(
   if (!providerSession) {
     return null
   }
+  if (source === 'droid') {
+    const workers = state.droidWorkersByPaneKey.get(paneKey)
+    const previous = state.lastStatusByPaneKey.get(paneKey)
+    const owner = previous?.source === 'droid' ? previous.providerSession : undefined
+    if (workers && owner && workers.rootId === owner.id && providerSession.id !== owner.id) {
+      if (workers.sessionIds.has(providerSession.id)) {
+        return owner
+      }
+      const path = readPathFromKeys(hookPayload, ['transcript_path', 'transcriptPath'])
+      const origin = path?.endsWith('.jsonl') ? readFirstTranscriptRecord(path) : undefined
+      // Droid records the calling session only in the origin record.
+      if (
+        typeof origin === 'object' &&
+        origin !== null &&
+        'callingSessionId' in origin &&
+        typeof origin.callingSessionId === 'string' &&
+        (origin.callingSessionId === owner.id || workers.sessionIds.has(origin.callingSessionId))
+      ) {
+        if (workers.sessionIds.size >= 64) {
+          const oldest = workers.sessionIds.values().next().value
+          if (oldest) {
+            workers.sessionIds.delete(oldest)
+          }
+        }
+        workers.sessionIds.add(providerSession.id)
+        return owner
+      }
+    }
+  }
   if (source === 'antigravity') {
     const transcriptPath = readPathFromKeys(hookPayload, ['transcriptPath', 'transcript_path'])
     const origin = transcriptPath ? readFirstTranscriptRecord(transcriptPath) : undefined
