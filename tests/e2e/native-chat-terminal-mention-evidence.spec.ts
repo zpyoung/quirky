@@ -10,6 +10,7 @@ import {
 } from '../../src/shared/agent-session-mention-item'
 import { agentJournalItemKey } from '../../src/shared/agent-session-journal-item-key'
 import type { RuntimeTerminalListResult } from '../../src/shared/runtime-types'
+import { parsePaneKey } from '../../src/shared/stable-pane-id'
 import { RuntimeClient } from '../../src/cli/runtime-client'
 import { quirkyCliResult } from './helpers/compiled-quirky-cli'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
@@ -79,6 +80,18 @@ test('an explicit historical terminal reply returns only to its originating chat
     (await quirkyCliResult<AgentMentionListResult>(profile, ['chat', 'handles'], 10_000)).agents
   const terminals = async () =>
     (await client.call<RuntimeTerminalListResult>('terminal.list')).result.terminals
+  const activate = async (sessionId: string) => {
+    const tab = await page.waitForFunction(
+      ({ sessionId, worktreeId }) =>
+        window.__store
+          ?.getState()
+          .unifiedTabsByWorktree[worktreeId]?.find((row) => row.entityId === sessionId)?.id,
+      { sessionId, worktreeId }
+    )
+    await page
+      .locator(`[data-testid="sortable-tab"][data-tab-id="${await tab.jsonValue()}"]`)
+      .click()
+  }
   const launch = async (paneKey?: string) => {
     const agent = createMailPaneAgent({
       explicitReply: {
@@ -124,8 +137,18 @@ test('an explicit historical terminal reply returns only to its originating chat
       throw new Error('Expected the compiled host to launch an exact terminal pane')
     }
     await expect.poll(() => agent.hasStarted()).toBe(true)
+    const address = parsePaneKey(outcome.paneKey)
+    if (!address) {
+      throw new Error('The launch receipt did not identify a pane')
+    }
+    if (paneKey) {
+      await activate(address.tabId)
+    }
     const lookup = async () => (await terminals()).find((row) => row.handle === outcome.handle)
     await expect.poll(lookup, { timeout: 20_000 }).toMatchObject({
+      tabId: address.tabId,
+      leafId: address.leafId,
+      orphaned: false,
       title: CODEX_IDLE_TITLE,
       connected: true,
       writable: true,
@@ -135,6 +158,10 @@ test('an explicit historical terminal reply returns only to its originating chat
     const pane = await lookup()
     if (!pane?.ptyId || !pane.incarnationId) {
       throw new Error('Expected a live PTY and incarnation')
+    }
+    if (paneKey) {
+      receipt('replacementMounted', ownerProof(pane))
+      agent.setTitle(CODEX_IDLE_TITLE)
     }
     await expect
       .poll(async () => (await handles()).find((row) => row.terminalHandle === pane.handle))
@@ -158,18 +185,6 @@ test('an explicit historical terminal reply returns only to its originating chat
   )
   if (!origin) {
     throw new Error('Compiled chat handles did not list the originating chat')
-  }
-  const activate = async (sessionId: string) => {
-    const tab = await page.waitForFunction(
-      ({ sessionId, worktreeId }) =>
-        window.__store
-          ?.getState()
-          .unifiedTabsByWorktree[worktreeId]?.find((row) => row.entityId === sessionId)?.id,
-      { sessionId, worktreeId }
-    )
-    await page
-      .locator(`[data-testid="sortable-tab"][data-tab-id="${await tab.jsonValue()}"]`)
-      .click()
   }
   const item = (sessionId: string, itemId: string) =>
     desktop('agentSession.item', { sessionId, itemId })
@@ -277,19 +292,20 @@ test('an explicit historical terminal reply returns only to its originating chat
     response: { ok: false, error: { code: 'not_found', data: { reason: 'mention_reply_unknown' } } }
   })
   receipt('wrongGenerationReply', { pane: ownerProof(replacement.pane), reply: replacementReply })
-  expect(
-    await desktop('agentMention.send', {
-      fromSessionId: originalChat,
-      to: `@${OWNER}`,
-      text: 'QRK90_REFUSED_REPLACEMENT'
-    })
-  ).toMatchObject({
+  const staleAlias = await desktop('agentMention.send', {
+    fromSessionId: originalChat,
+    to: `@${OWNER}`,
+    text: 'QRK90_REFUSED_REPLACEMENT'
+  })
+  receipt('staleAlias', staleAlias)
+  expect(staleAlias).toMatchObject({
     ok: false,
     error: { code: 'mention_handle_unknown' }
   })
   expect(primaryBytes()).toBe(acceptedFrame)
   expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
   expect(replacement.agent.readStdin()).toBe(replacementBefore)
+  await activate(originalChat)
   for (const { agent } of [primary, unrelated, replacement]) {
     expect(agent.readLedger().filter((entry) => entry.event === 'ping-reply')).toHaveLength(1)
   }
