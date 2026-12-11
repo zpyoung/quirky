@@ -14,7 +14,10 @@ import type { LayoutBrowserTab, LayoutEditorFile, LayoutTab } from './workspace-
  * Every record of a workspace names its worktree id. Stored data can disagree: the value most
  * records name is kept (the key when none names one).
  */
-export function resolveWorktreeId({ session, key }: WorkspaceLoadArgs): string {
+export function resolveWorktreeId({
+  session,
+  key
+}: Pick<WorkspaceLoadArgs, 'session' | 'key'>): string {
   const named: { worktreeId: string }[] = [
     ...(session.tabsByWorktree?.[key] ?? []),
     ...(session.unifiedTabs?.[key] ?? []),

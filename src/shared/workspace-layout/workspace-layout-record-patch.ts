@@ -7,6 +7,7 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { WorkspaceSessionState } from '../workspace-session-state-types'
 import { editorFileKey } from './workspace-layout-editor-tab-file'
 import { adoptTouchedFoldedRows } from './workspace-layout-folded-rows'
+import { isStoredRecord as isRecord } from './stored-record-fields'
 
 type Json = Record<string, unknown>
 
@@ -40,10 +41,11 @@ const MAP_RECORD_DEPTH = 2
 export function patchStoredSession(
   stored: WorkspaceSessionState,
   before: WorkspaceSessionState,
-  after: WorkspaceSessionState
+  after: WorkspaceSessionState,
+  workspaces?: readonly string[]
 ): WorkspaceSessionState {
   const patched = patchRecords(stored, before, after)
-  const adopted = adoptTouchedFoldedRows(stored, patched, before)
+  const adopted = adoptTouchedFoldedRows(stored, patched, before, workspaces)
   return adopted === stored ? patched : patchRecords(adopted, before, after)
 }
 
@@ -215,10 +217,6 @@ function sameJson(left: unknown, right: unknown): boolean {
   }
   const keys = new Set([...Object.keys(left), ...Object.keys(right)])
   return [...keys].every((key) => sameJson(left[key], right[key]))
-}
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function asJson(value: unknown): Json {

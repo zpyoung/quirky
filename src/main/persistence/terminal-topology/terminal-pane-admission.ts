@@ -15,7 +15,7 @@ import type {
   LayoutRefusalCode
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyLayoutCommand } from '../../../shared/workspace-layout/workspace-layout-commands'
-import { loadWorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/workspace-layout-minted-ids'
 import {
@@ -30,6 +30,8 @@ import {
 } from './pane-remote-session-follow'
 import { pruneClosedTerminalTabTombstones } from '../../../shared/closed-terminal-tab-tombstones'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
+import { loadPaneAdmissionSlice } from './pane-admission-slice'
+import { patchPaneAdmissionSlice, rewritePaneAdmissionSlice } from './pane-admission-slice-records'
 
 /** A new tab, or a split of an existing pane, with the ids its terminal will run under. */
 export type TerminalPaneAdmission =
@@ -48,12 +50,22 @@ export function admitPaneToSession(
   admission: TerminalPaneAdmission
 ): PaneLayoutChange<TerminalPaneAdmissionOutcome> {
   const leafId = admission.type === 'createTerminalTab' ? admission.leafId : admission.newLeafId
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const { loaded, write } = loadPaneChange(hostId, session, {
+    workspace: admission.workspace,
+    tabId: admission.tabId,
+    leaves: admission.type === 'createTerminalTab' ? [leafId] : [admission.leafId, leafId],
+    groups:
+      admission.type === 'createTerminalTab'
+        ? [admission.groupId, admission.split?.besideGroupId].filter(
+            (id): id is string => id !== undefined
+          )
+        : undefined
+  })
   const workspace = loaded.layout.workspaces[admission.workspace]
   if (workspace && locatePane(workspace, paneKeyOf(admission.tabId, leafId))) {
     return { value: 'exists', session: null }
   }
-  const change = applyToSession(loaded, admission, touchedRecordsWrite(session, loaded))
+  const change = applyToSession(loaded, admission, write)
   return { ...change, value: change.value.ok ? 'admitted' : change.value.code }
 }
 
@@ -62,18 +74,44 @@ export function withdrawPaneFromSession(
   session: WorkspaceSessionState,
   pane: CommandOf<'closePane'>
 ): PaneLayoutChange<LayoutRefusalCode | null> {
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
-  const change = applyToSession(loaded, pane, touchedRecordsWrite(session, loaded))
+  const { loaded, write } = loadPaneChange(hostId, session, {
+    workspace: pane.workspace,
+    tabId: pane.tabId,
+    leaves: [pane.leafId]
+  })
+  const change = applyToSession(loaded, pane, write)
   return { ...change, value: change.value.ok ? null : change.value.code }
 }
 
-/** Switch point: in a layout-owner build a runtime pane writes only the records it changes, as
- *  `layout.apply` does; window-owned builds rewrite the whole partition. */
-function touchedRecordsWrite(
+function loadPaneChange(
+  hostId: ExecutionHostId,
   session: WorkspaceSessionState,
+  ids: Parameters<typeof loadPaneAdmissionSlice>[2]
+): {
   loaded: LoadedWorkspaceLayout
-): ((after: WorkspaceSessionState) => WorkspaceSessionState | null) | undefined {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN ? (after) => touchedRecords(session, loaded, after) : undefined
+  write?: (after: WorkspaceSessionState) => WorkspaceSessionState | null
+} {
+  const sliced = loadPaneAdmissionSlice(hostId, session, ids)
+  if (!sliced) {
+    const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+    return {
+      loaded,
+      write: QUIRKY_LAYOUT_OWNER_IS_MAIN
+        ? (after) => touchedRecords(session, loaded, after)
+        : undefined
+    }
+  }
+  const { loaded, slice } = sliced
+  return {
+    loaded,
+    write: (after) => {
+      const patched = patchPaneAdmissionSlice(session, saveWorkspaceLayout(loaded), after)
+      const saved = QUIRKY_LAYOUT_OWNER_IS_MAIN
+        ? patched
+        : rewritePaneAdmissionSlice(patched, slice, after)
+      return saved === session ? null : saved
+    }
+  }
 }
 
 /** The stored partition with only the records the change touched rewritten; null when none. */
@@ -95,7 +133,7 @@ export function applyCommandToSession(
   session: WorkspaceSessionState,
   command: LayoutCommand
 ): PaneLayoutChange<LayoutApplyOutcome> {
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
   const taken = takenIds(loaded.layout, command)
   if (taken) {
     return { value: taken, session: null }
@@ -117,7 +155,7 @@ export function applyRenamesToSession(
   session: WorkspaceSessionState,
   renames: readonly CommandOf<'renameTab'>[]
 ): PaneLayoutChange<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
-  const loaded = loadWorkspaceLayout(hostId, session, nameBasedLoadContext())
+  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
   let layout = loaded.layout
   const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
   for (const rename of renames) {

@@ -35,7 +35,7 @@ import type {
   WorkspaceLayoutRecords
 } from './workspace-layout-model'
 
-function workspaceKeys(session: WorkspaceSessionState): string[] {
+export function workspaceKeys(session: WorkspaceSessionState): string[] {
   return [
     ...new Set([
       ...Object.keys(session.tabsByWorktree ?? {}),

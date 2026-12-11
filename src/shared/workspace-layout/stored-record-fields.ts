@@ -54,3 +54,7 @@ export function filterRecord<T>(
     record && Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)))
   )
 }
+
+export function isStoredRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
