@@ -35,7 +35,10 @@ import {
 
 type QuirkydSourceExportRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage' | 'retainedScrollbackRefsByMigrationId'
+  | 'state'
+  | 'terminalScrollbackSnapshotStorage'
+  | 'retainedScrollbackRefsByMigrationId'
+  | 'pendingScrollbackDeletes'
 >
 
 const quirkydSourceExportContext = Symbol('QuirkydSourceExportPersistence')

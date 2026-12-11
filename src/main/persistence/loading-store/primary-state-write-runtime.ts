@@ -1,4 +1,5 @@
 import type { StoreRuntimeState } from './store-runtime-state'
+import { collectCommittedTerminalScrollbackGarbage } from './terminal-session-cleanup'
 
 export type PrimaryStateWriteOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -13,13 +14,16 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'lastDurableWriteGeneration'
   | 'lastWrittenStateHash'
   | 'pendingSnapshotFileWork'
+  | 'pendingScrollbackDeletes'
   | 'pendingAutomationRunsAfter'
   | 'pendingWrite'
   | 'profileMaintenancePending'
   | 'profileStateAuthority'
   | 'protectedSecrets'
+  | 'retainedScrollbackRefsByMigrationId'
   | 'quitFlushStarted'
   | 'state'
+  | 'terminalScrollbackSnapshotStorage'
   | 'writeGeneration'
   | 'writeTimer'
   | 'writesFrozen'
@@ -28,10 +32,15 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
 >
 
 export function markPrimaryStateWriteDurable(
-  runtime: Pick<StoreRuntimeState, 'lastDurableWriteGeneration'>,
-  generation: number
+  runtime: PrimaryStateWriteOperationsRuntime,
+  generation: number,
+  wroteWorkspaceSession: boolean
 ): void {
   runtime.lastDurableWriteGeneration = Math.max(runtime.lastDurableWriteGeneration, generation)
+  // A later session edit may have queued deletions this commit did not publish.
+  if (wroteWorkspaceSession && runtime.writeGeneration === generation) {
+    collectCommittedTerminalScrollbackGarbage(runtime)
+  }
 }
 
 export function canReuseDurableProfileState(

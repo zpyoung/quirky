@@ -2,11 +2,12 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session-state-types'
+import type { PersistedState } from '../../../shared/persisted-state-types'
 import {
   collectTerminalScrollbackSnapshotRefs,
-  deleteTerminalScrollbackSnapshotSync,
-  type TerminalScrollbackSnapshotStorage
+  deleteTerminalScrollbackSnapshotSync
 } from '../../terminal-scrollback-snapshots'
+import type { StoreRuntimeState } from './store-runtime-state'
 
 // Why localOnlyScrollbackByTabId is deliberately NOT here despite TERMINAL_SCROLLBACK_SESSION_HOMES
 // pairing it with terminalLayoutsByTabId: full normalization reaches the fail-closed strip in
@@ -24,20 +25,64 @@ export function workspaceSessionPatchNeedsFullNormalization(patch: WorkspaceSess
   )
 }
 
-export function deleteRemovedTerminalScrollbackSnapshots(
+export function queueRemovedTerminalScrollbackSnapshots(
+  pending: Set<string>,
   prior: WorkspaceSessionState | undefined,
-  next: WorkspaceSessionState,
-  storage?: TerminalScrollbackSnapshotStorage,
-  /** Refs a pending migration export still reads; they outlive the session row. */
-  retainedRefs: ReadonlySet<string> = new Set()
+  next: WorkspaceSessionState
 ): void {
-  if (!prior) {
+  if (!prior || prior.terminalLayoutsByTabId === next.terminalLayoutsByTabId) {
     return
   }
-  const nextRefs = collectTerminalScrollbackSnapshotRefs(next)
-  for (const ref of collectTerminalScrollbackSnapshotRefs(prior)) {
-    if (!nextRefs.has(ref) && !retainedRefs.has(ref)) {
-      deleteTerminalScrollbackSnapshotSync(ref, storage)
+  const priorRefs = collectTerminalScrollbackSnapshotRefs(prior)
+  if (priorRefs.size === 0) {
+    return
+  }
+  for (const ref of collectTerminalScrollbackSnapshotRefs(next)) {
+    priorRefs.delete(ref)
+  }
+  for (const ref of priorRefs) {
+    pending.add(ref)
+  }
+}
+
+type ScrollbackCleanupState = Pick<
+  StoreRuntimeState,
+  | 'pendingScrollbackDeletes'
+  | 'retainedScrollbackRefsByMigrationId'
+  | 'terminalScrollbackSnapshotStorage'
+> & { state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'> }
+
+export function collectCommittedTerminalScrollbackGarbage(runtime: ScrollbackCleanupState): void {
+  if (runtime.pendingScrollbackDeletes.size > 0) {
+    const committed = [...runtime.pendingScrollbackDeletes]
+    runtime.pendingScrollbackDeletes.clear()
+    deleteUnreferencedTerminalScrollback(runtime, committed)
+  }
+}
+
+export function deleteUnreferencedTerminalScrollback(
+  runtime: ScrollbackCleanupState,
+  refs: readonly string[]
+): void {
+  if (refs.length === 0) {
+    return
+  }
+  const live = collectTerminalScrollbackSnapshotRefs(runtime.state.workspaceSession)
+  for (const session of Object.values(runtime.state.workspaceSessionsByHostId ?? {})) {
+    if (session) {
+      for (const ref of collectTerminalScrollbackSnapshotRefs(session)) {
+        live.add(ref)
+      }
+    }
+  }
+  for (const retained of runtime.retainedScrollbackRefsByMigrationId.values()) {
+    for (const ref of retained) {
+      live.add(ref)
+    }
+  }
+  for (const ref of refs) {
+    if (!live.has(ref) && !runtime.pendingScrollbackDeletes.has(ref)) {
+      deleteTerminalScrollbackSnapshotSync(ref, runtime.terminalScrollbackSnapshotStorage)
     }
   }
 }

@@ -325,7 +325,7 @@ describe('Store', () => {
     )
   })
 
-  it('deletes terminal scrollback snapshot files when refs leave the workspace session', async () => {
+  it('deletes terminal scrollback snapshot files only once their removal is durable', async () => {
     const store = await createStore()
     store.addRepo(makeRepo({ id: 'remote-repo', connectionId: 'ssh-target-1' }))
     const session = makeSessionWithTerminalBuffers()
@@ -353,7 +353,7 @@ describe('Store', () => {
       terminalLayoutsByTabId: {}
     })
 
-    expect(existsSync(join(testState.dir, 'terminal-scrollback', `${ref}.bin`))).toBe(false)
+    expect(existsSync(join(testState.dir, 'terminal-scrollback', `${ref}.bin`))).toBe(true)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The preceding Store save produced the PersistedState snapshot read by this test.
     const stillPublished = JSON.parse(readPersistedStateJson(dataFile())) as {
       workspaceSession: {
@@ -364,9 +364,11 @@ describe('Store', () => {
       stillPublished.workspaceSession.terminalLayoutsByTabId['remote-tab']
         ?.scrollbackRefsByLeafId?.[TEST_LEAF_2]
     ).toBe(ref)
+    store.flushOrThrow()
+    expect(existsSync(join(testState.dir, 'terminal-scrollback', `${ref}.bin`))).toBe(false)
   })
 
-  it('leaves durable state pointing at deleted scrollback when the replacement write fails', async () => {
+  it('preserves published scrollback when a replacement profile write fails', async () => {
     const store = await createStore()
     store.addRepo(makeRepo({ id: 'remote-repo', connectionId: 'ssh-target-1' }))
     const session = makeSessionWithTerminalBuffers()
@@ -409,7 +411,7 @@ describe('Store', () => {
         terminalLayoutsByTabId: {}
       })
 
-      expect(existsSync(snapshotPath)).toBe(false)
+      expect(existsSync(snapshotPath)).toBe(true)
       expect(store.getWorkspaceSession().terminalLayoutsByTabId).toEqual({})
       await expect(store.flushPendingOrThrowAsync()).rejects.toBe(writeError)
     } finally {
@@ -418,6 +420,7 @@ describe('Store', () => {
     }
 
     expect(readPersistedStateJson(dataFile())).toBe(durableBeforeRemoval)
+    expect(existsSync(snapshotPath)).toBe(true)
     const stillPublished = JSON.parse(durableBeforeRemoval) as {
       workspaceSession: {
         terminalLayoutsByTabId: Record<string, { scrollbackRefsByLeafId?: Record<string, string> }>
@@ -427,6 +430,8 @@ describe('Store', () => {
       stillPublished.workspaceSession.terminalLayoutsByTabId['remote-tab']
         ?.scrollbackRefsByLeafId?.[TEST_LEAF_2]
     ).toBe(ref)
+    await store.flushPendingOrThrowAsync()
+    expect(existsSync(snapshotPath)).toBe(false)
   })
 
   it('reads only the replay tail and skips a UTF-8 character cut by the byte limit', async () => {

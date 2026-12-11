@@ -4,7 +4,7 @@ import {
   readTerminalScrollbackStoredBytesSync,
   writeTerminalScrollbackSnapshotSync
 } from '../../terminal-scrollback-snapshots'
-import { deleteUnreferencedQuirkydMigrationScrollback } from './quirkyd-source-scrollback-cleanup'
+import { deleteUnreferencedTerminalScrollback } from '../loading-store/terminal-session-cleanup'
 import {
   findSnapshotBytes,
   matchesQuirkydMigrationSnapshotBytes
@@ -12,7 +12,10 @@ import {
 
 type RetentionRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage' | 'retainedScrollbackRefsByMigrationId'
+  | 'state'
+  | 'terminalScrollbackSnapshotStorage'
+  | 'retainedScrollbackRefsByMigrationId'
+  | 'pendingScrollbackDeletes'
 >
 
 /**
@@ -41,7 +44,7 @@ export function syncQuirkydMigrationScrollbackRetention(
   for (const [migrationId] of released) {
     held.delete(migrationId)
   }
-  deleteUnreferencedQuirkydMigrationScrollback(
+  deleteUnreferencedTerminalScrollback(
     runtime,
     released.flatMap(([, refs]) => [...refs])
   )

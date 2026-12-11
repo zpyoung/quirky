@@ -46,7 +46,7 @@ export async function writeProfileStateInWorker(
     runtime.protectedSecrets.commitRetentionUpdates(prepared.protectedSecretUpdates)
     runtime.lastWrittenStateHash =
       runtime.writeGeneration === generation ? prepared.stateHash : null
-    markPrimaryStateWriteDurable(runtime, generation)
+    markPrimaryStateWriteDurable(runtime, generation, prepared.writesWorkspaceSession)
     if (runtime.writeGeneration === generation) {
       if (runtime.writeTimer) {
         clearTimeout(runtime.writeTimer)
@@ -89,7 +89,12 @@ function beginWrite(
       selective.automationRuns !== undefined
         ? authority.writeSerializedAutomationRuns(selective.replacements, selective.automationRuns)
         : authority.writeSerializedDomains(selective.replacements)
-    return { completion, stateHash: null, protectedSecretUpdates: selective.protectedSecretUpdates }
+    return {
+      completion,
+      stateHash: null,
+      protectedSecretUpdates: selective.protectedSecretUpdates,
+      writesWorkspaceSession: dirtyDomains?.has('workspaceSession') === true
+    }
   }
   const complete = serialization.buildStateToSave(true)
   if (!isCurrent()) {
@@ -104,6 +109,7 @@ function beginWrite(
   return {
     completion,
     stateHash: complete.stateHash,
+    writesWorkspaceSession: true,
     protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
   }
 }

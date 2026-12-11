@@ -27,6 +27,7 @@ export function writeToDiskSync(
     opts.expectedGeneration === undefined
       ? undefined
       : () => runtime.writeGeneration === opts.expectedGeneration
+  const writesWorkspaceSession = runtime.dirtyProfileStateDomains?.has('workspaceSession') === true
   const selective = writeSelectiveProfileState(
     authority,
     serialization,
@@ -43,7 +44,11 @@ export function writeToDiskSync(
     }
     runtime.lastWrittenStateHash = null
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
-    markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    markPrimaryStateWriteDurable(
+      runtime,
+      opts.expectedGeneration ?? runtime.writeGeneration,
+      writesWorkspaceSession
+    )
     authority.scheduleBackup?.()
     return true
   }
@@ -58,7 +63,7 @@ export function writeToDiskSync(
   if (canReuseDurableProfileState(runtime, stateHash)) {
     runtime.dirtyProfileStateDomains = new Set()
     runtime.pendingAutomationRunsAfter = undefined
-    markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration, true)
     return true
   }
   if (built.domains && authority.writeCompleteSerializedDomains) {
@@ -74,7 +79,7 @@ export function writeToDiskSync(
   } else {
     runtime.lastWrittenStateHash = null
   }
-  markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+  markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration, true)
   authority.scheduleBackup?.()
   return true
 }

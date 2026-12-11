@@ -27,11 +27,11 @@ type SessionSnapshotOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'durableMutationPhase'
   | 'pendingSnapshotFileWork'
+  | 'pendingScrollbackDeletes'
   | 'profileMaintenancePending'
   | 'quitFlushStarted'
   | 'state'
   | 'terminalScrollbackSnapshotStorage'
-  | 'retainedScrollbackRefsByMigrationId'
   | 'writesFrozen'
 >
 

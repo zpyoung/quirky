@@ -1,7 +1,5 @@
 import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
 import {
-  collectTerminalScrollbackSnapshotRefs,
-  deleteTerminalScrollbackSnapshot,
   type TerminalScrollbackSnapshotStorage,
   writeTerminalScrollbackSnapshot
 } from './terminal-scrollback-snapshots'
@@ -35,21 +33,4 @@ export async function migrateWorkspaceSessionTerminalScrollbackSnapshotsAsync(
     }
   }
   return terminalLayoutsByTabId ? { ...session, terminalLayoutsByTabId } : session
-}
-
-export async function deleteRemovedTerminalScrollbackSnapshotsAsync(
-  prior: WorkspaceSessionState | undefined,
-  next: WorkspaceSessionState,
-  storage?: TerminalScrollbackSnapshotStorage,
-  retainedRefs: ReadonlySet<string> = new Set()
-): Promise<void> {
-  if (!prior) {
-    return
-  }
-  const nextRefs = collectTerminalScrollbackSnapshotRefs(next)
-  await Promise.all(
-    [...collectTerminalScrollbackSnapshotRefs(prior)]
-      .filter((ref) => !nextRefs.has(ref) && !retainedRefs.has(ref))
-      .map((ref) => deleteTerminalScrollbackSnapshot(ref, storage))
-  )
 }

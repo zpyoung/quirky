@@ -253,15 +253,6 @@ export function deleteTerminalScrollbackSnapshotSync(
   }
 }
 
-export async function deleteTerminalScrollbackSnapshot(
-  ref: string,
-  storage?: TerminalScrollbackSnapshotStorage
-): Promise<void> {
-  await Promise.all(
-    snapshotReadPaths(ref, storage).map((path) => rm(path, { force: true }).catch(() => {}))
-  )
-}
-
 export function collectTerminalScrollbackSnapshotRefs(session: WorkspaceSessionState): Set<string> {
   const refs = new Set<string>()
   for (const layout of Object.values(session.terminalLayoutsByTabId ?? {})) {

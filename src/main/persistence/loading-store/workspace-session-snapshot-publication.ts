@@ -6,10 +6,7 @@ import { setMigrationUnsupportedPty } from '../../agent-hooks/migration-unsuppor
 import { pruneLocalTerminalScrollbackBuffers } from '../../../shared/workspace-session-terminal-buffers'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../shared/workspace-session-browser-history'
 import { migrateWorkspaceSessionTerminalScrollbackSnapshots } from '../../terminal-scrollback-snapshots'
-import {
-  deleteRemovedTerminalScrollbackSnapshotsAsync,
-  migrateWorkspaceSessionTerminalScrollbackSnapshotsAsync
-} from '../../terminal-scrollback-snapshot-async-migration'
+import { migrateWorkspaceSessionTerminalScrollbackSnapshotsAsync } from '../../terminal-scrollback-snapshot-async-migration'
 import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../runtime-authored-workspace-session-fields'
 import { dropClosedTerminalTabs } from '../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../moving-wsl-projects/wsl-move-session-freeze'
@@ -22,7 +19,7 @@ import {
   remapSshRemotePtyLeaseLeafIds,
   type WorkspaceSessionPaneIdentityRemap
 } from '../restoring-sessions/workspace-pane-normalization'
-import { deleteRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
+import { queueRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
 import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-session-terminal-binding-replay'
 import {
   getSessionSnapshotOperationsContext,
@@ -105,18 +102,13 @@ export function setLocalWorkspaceSession(
       context.runtime.terminalScrollbackSnapshotStorage
     )
     session = migratedScrollback.session
-    deleteRemovedTerminalScrollbackSnapshots(
-      prior,
-      session,
-      context.runtime.terminalScrollbackSnapshotStorage,
-      retainedScrollbackRefs(context.runtime)
-    )
   }
   // Why last: the steps above rebase rows on the stored ones; the groups set the order.
   session = orderTerminalRowsByTabGroups(session)
   context.runtime.state.workspaceSession = session
+  queueRemovedTerminalScrollbackSnapshots(context.runtime.pendingScrollbackDeletes, prior, session)
   if (deferSnapshotFiles) {
-    enqueueTerminalScrollbackSnapshotWork(owner, prior, session)
+    enqueueTerminalScrollbackSnapshotWork(owner, session)
   }
   if (
     remappedAcknowledgements.changed ||
@@ -134,9 +126,8 @@ export function setLocalWorkspaceSession(
   }
 }
 
-export function enqueueTerminalScrollbackSnapshotWork(
+function enqueueTerminalScrollbackSnapshotWork(
   owner: SessionSnapshotOperations,
-  prior: WorkspaceSessionState | undefined,
   staged: WorkspaceSessionState
 ): void {
   const context = getSessionSnapshotOperationsContext(owner)
@@ -144,40 +135,25 @@ export function enqueueTerminalScrollbackSnapshotWork(
   const work = previous
     .then(async () => {
       if (context.runtime.state.workspaceSession !== staged) {
-        if (context.runtime.state.workspaceSession) {
-          await deleteRemovedTerminalScrollbackSnapshotsAsync(
-            prior,
-            context.runtime.state.workspaceSession,
-            context.runtime.terminalScrollbackSnapshotStorage,
-            retainedScrollbackRefs(context.runtime)
-          )
-        }
         return
       }
       const migrated = await migrateWorkspaceSessionTerminalScrollbackSnapshotsAsync(
         staged,
         context.runtime.terminalScrollbackSnapshotStorage
       )
-      const current =
-        context.runtime.state.workspaceSession === staged
-          ? migrated
-          : context.runtime.state.workspaceSession
-      if (context.runtime.state.workspaceSession === staged) {
+      const current = context.runtime.state.workspaceSession
+      if (current === staged) {
         context.runtime.state.workspaceSession = migrated
-      } else if (current) {
-        await deleteRemovedTerminalScrollbackSnapshotsAsync(
-          migrated,
-          current,
-          context.runtime.terminalScrollbackSnapshotStorage,
-          retainedScrollbackRefs(context.runtime)
+        queueRemovedTerminalScrollbackSnapshots(
+          context.runtime.pendingScrollbackDeletes,
+          staged,
+          migrated
         )
-      }
-      if (current) {
-        await deleteRemovedTerminalScrollbackSnapshotsAsync(
-          prior,
-          current,
-          context.runtime.terminalScrollbackSnapshotStorage,
-          retainedScrollbackRefs(context.runtime)
+      } else if (current) {
+        queueRemovedTerminalScrollbackSnapshots(
+          context.runtime.pendingScrollbackDeletes,
+          migrated,
+          current
         )
       }
     })
@@ -190,12 +166,4 @@ export function enqueueTerminalScrollbackSnapshotWork(
       }
     })
   context.runtime.pendingSnapshotFileWork = work
-}
-
-function retainedScrollbackRefs(runtime: {
-  retainedScrollbackRefsByMigrationId: ReadonlyMap<string, ReadonlySet<string>>
-}): ReadonlySet<string> {
-  return new Set(
-    [...runtime.retainedScrollbackRefsByMigrationId.values()].flatMap((refs) => [...refs])
-  )
 }
