@@ -50,7 +50,9 @@ export async function execFileCaptureToTermination(
     maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
     signal: options.signal,
     terminationBarrier: true,
-    ...(options.macosCaptureCustody ? { macosCaptureCustody: true } : {}),
+    ...(options.macosCaptureCustody && process.type === 'browser'
+      ? { macosCaptureCustody: true }
+      : {}),
     onChildTerminated: options.onChildTerminated,
     ...(options.stdin === undefined ? {} : { input: options.stdin })
   })

@@ -64,4 +64,5 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts
           config/scripts/macos-cli-node-bundle.test.mjs
           src/cli/runtime/mac-packaged-cli.test.ts
+          src/main/cli/packaged-cli-assets.test.ts
           src/packages/process-host/src/macos-capture-custody.test.ts

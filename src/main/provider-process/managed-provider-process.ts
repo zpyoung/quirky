@@ -101,7 +101,9 @@ export function spawnManagedProviderProcess(
     cwd: spec.cwd,
     env: spec.env,
     detached: spec.detached,
-    ...(platform === 'darwin' && spec.supervised ? { macosExecHandoff: true } : {}),
+    ...(platform === 'darwin' && process.type === 'browser' && spec.supervised
+      ? { macosExecHandoff: true }
+      : {}),
     stdio: ['pipe', 'pipe', 'pipe', ...spec.groupReportStdio]
   })
   guardSupervisedProviderGroup(child, {
