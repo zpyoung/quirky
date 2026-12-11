@@ -10,12 +10,14 @@ import {
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
-import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
+import { constants, copyFile, mkdir, realpath, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
+import { isPathInsideOrEqual } from '../../../shared/cross-platform-path'
+import { undoCreatedLocalPath } from '../../ipc/filesystem/undo-created-path'
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
@@ -245,6 +247,32 @@ export class RuntimeFileMutations {
       destinationTarget.path
     )
     return { ok: true }
+  }
+
+  async undoFileExplorerCreate(
+    worktreeSelector: string,
+    relativePath: string,
+    kind: 'file' | 'directory',
+    expectedSshConnectionGeneration?: number,
+    expectedSshTargetId?: string,
+    expectedExecutionHostId?: string
+  ): Promise<FileWriteResult> {
+    const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
+    assertRuntimeFileMutationExpectation(
+      target.executionHostId,
+      expectedExecutionHostId,
+      expectedSshTargetId,
+      expectedSshConnectionGeneration
+    )
+    requireLocalRuntimeFileRoute(target)
+    const root = await realpath(target.worktree.path)
+    const path = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore(), {
+      preserveSymlink: true
+    })
+    if (path === root || !isPathInsideOrEqual(root, path)) {
+      throw new Error('Undo Create requires a path inside the workspace.')
+    }
+    return undoCreatedLocalPath(path, kind)
   }
 
   async deleteFileExplorerPath(

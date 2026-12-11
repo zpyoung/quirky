@@ -19,6 +19,22 @@ type InFlightMarkdownDocumentList = {
 
 export const MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS = 30_000
 const inFlightMarkdownDocumentLists = new Map<string, InFlightMarkdownDocumentList>()
+const relativePathsByDocuments = new WeakMap<readonly MarkdownDocument[], ReadonlySet<string>>()
+
+export function getMarkdownDocumentRelativePaths(
+  documents: readonly MarkdownDocument[]
+): ReadonlySet<string> {
+  let paths = relativePathsByDocuments.get(documents)
+  if (!paths) {
+    const index = new Set<string>()
+    for (const { relativePath } of documents) {
+      index.add(relativePath)
+    }
+    relativePathsByDocuments.set(documents, index)
+    paths = index
+  }
+  return paths
+}
 
 export function getMarkdownDocumentListRequestKey(
   context: RuntimeFileOperationArgs,

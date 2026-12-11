@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain as defaultIpcMain } from 'electron'
 import type { SearchOptions, SearchResult } from '../../../shared/code-search-types'
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
@@ -9,8 +9,12 @@ import { stopBundledRipgrep } from '../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../ripgrep/bundled-ripgrep-text-search'
 import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
-export function registerFilesystemContentSearchHandler(context: FilesystemHandlerContext): void {
+export function registerFilesystemContentSearchHandler(
+  context: FilesystemHandlerContext,
+  ipcMain: IpcHandleRegistrar = defaultIpcMain
+): void {
   const { store, activeTextSearches } = context
   const searches = createSenderScopedRequestCancellations()
   ipcMain.handle('fs:cancelSearch', (event, args: { requestToken: string }) => {

@@ -8,8 +8,13 @@ import { editorModelRegistry } from '@/lib/editor-model-registry'
 import { canAutoSaveOpenFile } from '@/components/editor/editor-autosave'
 import { flushPendingEditorBuffer } from '@/components/editor/editor-pending-flush'
 import { editorTabModelUri, isCodeViewTab } from '@/components/editor/editor-save-disk-precondition'
+import { editorBufferOf } from '../../editor/buffers/editor-buffer-record'
+import type { PdfFormDraft } from '@/components/editor/pdf-form-state'
 
-export type RemovedEditorDraft = { filePath: string; dirtyDraftContent: string }
+export type RemovedEditorDraft = { filePath: string } & (
+  | { dirtyDraftContent: string }
+  | { pdfForm: PdfFormDraft }
+)
 
 type ReleaseNotice = AppState['releaseKeptEditorBuffers']
 type RemovalNotice = { id: number; drafts: Map<string, RemovedEditorDraft> }
@@ -47,13 +52,20 @@ export function noticeRemovedUnsavedFiles(
     if (keptViews.has(file.id) || !siblings.every((viewId) => removedFileIds.has(viewId))) {
       continue
     }
-    const registry = isCodeViewTab(state, file) ? editorModelRegistry.get() : null
-    const model = registry?.editor.getModel(registry.Uri.parse(editorTabModelUri(state, file)))
-    const content = model?.isAttachedToEditor()
-      ? model.getValue()
-      : (state.editorDrafts[file.id] ?? model?.getValue())
-    if (content === undefined) {
-      continue
+    const pdfForm = editorBufferOf(state, file).pdfForm
+    let draft: RemovedEditorDraft
+    if (pdfForm?.fields) {
+      draft = { filePath: file.filePath, pdfForm }
+    } else {
+      const registry = isCodeViewTab(state, file) ? editorModelRegistry.get() : null
+      const model = registry?.editor.getModel(registry.Uri.parse(editorTabModelUri(state, file)))
+      const content = model?.isAttachedToEditor()
+        ? model.getValue()
+        : (state.editorDrafts[file.id] ?? model?.getValue())
+      if (content === undefined) {
+        continue
+      }
+      draft = { filePath: file.filePath, dirtyDraftContent: content }
     }
     if (!notice) {
       const batch: RemovalNotice = { id: ++nextNotice, drafts: new Map() }
@@ -67,7 +79,7 @@ export function noticeRemovedUnsavedFiles(
         )
       })
     }
-    notice.drafts.set(file.id, { filePath: file.filePath, dirtyDraftContent: content })
+    notice.drafts.set(file.id, draft)
     for (const viewId of siblings) {
       keptViews.add(viewId)
     }

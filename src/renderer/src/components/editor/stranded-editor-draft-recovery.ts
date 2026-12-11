@@ -16,6 +16,7 @@ import { persistWorkspaceSessionByHost } from '@/lib/workspace-session-host-pers
 import type { RemovedEditorDraft } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 
 import type { AppState } from '@/store/types'
+import { writeRuntimeBinaryFileStaged } from '@/runtime/runtime-staged-file-save'
 
 let moving = false
 let rerunRequested = false
@@ -114,6 +115,41 @@ async function createRecoveryFile(
   )
 }
 
+export async function reopenAsRecoveredPdf(
+  draft: Extract<RemovedEditorDraft, { pdfForm: unknown }>,
+  destination: AppState = useAppStore.getState()
+): Promise<void> {
+  // Why lazy: startup recovery usually only handles text.
+  const { serializePdfForm, pdfBytesSha256 } = await import('./pdf-form-save')
+  const bytes = await serializePdfForm(draft.pdfForm)
+  const emptySha256 = await pdfBytesSha256(new Uint8Array(0))
+  const file = createdForDraft.get(draft) ?? (await createRecoveryFile(draft.filePath, destination))
+  createdForDraft.set(draft, file)
+  const provenance = file.operationProvenance
+  const worktree = destination.getKnownWorktreeById(
+    file.worktreeId,
+    provenance?.generation.route.executionHostId ?? undefined
+  )
+  if (!worktree || !provenance) {
+    throw new Error('Could not verify the workspace for PDF recovery.')
+  }
+  const context = getEditorFileOperationContext(destination, file, worktree.path)
+  const result = await writeRuntimeBinaryFileStaged(
+    context,
+    file.filePath,
+    bytes,
+    emptySha256,
+    () => assertEditorFileOperationCurrent(useAppStore.getState(), file.worktreeId, provenance)
+  )
+  if (!result.ok) {
+    throw new Error('The recovery file changed before the PDF could be written.')
+  }
+  useAppStore
+    .getState()
+    .openFile({ ...file, isUntitled: false }, { preview: false, focusEditor: true })
+  createdForDraft.delete(draft)
+}
+
 /** Reopen as new dirty files in the workspace selected when the user clicked Reopen. */
 export async function reopenRemovedEditorDrafts(
   drafts: readonly RemovedEditorDraft[]
@@ -122,7 +158,9 @@ export async function reopenRemovedEditorDrafts(
   const failed: RemovedEditorDraft[] = []
   for (const draft of drafts) {
     try {
-      await reopenAsDirtyDraft(draft, draft.dirtyDraftContent, destination, true)
+      await ('pdfForm' in draft
+        ? reopenAsRecoveredPdf(draft, destination)
+        : reopenAsDirtyDraft(draft, draft.dirtyDraftContent, destination, true))
     } catch {
       failed.push(draft)
     }

@@ -31,7 +31,7 @@ import {
   type CappedLocalListing
 } from '@/components/quick-open-capped-local-listing'
 import { useAppStore } from '@/store'
-import { useKnownWorktreeById, useWorktreesForRepo } from '@/store/selectors'
+import { useWorktreeById, useWorktreesForRepo } from '@/store/selectors'
 import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer-types'
 import {
   getFileExplorerOperationOwnerFromState,
@@ -81,7 +81,7 @@ export function useRuntimeFileListForWorktree({
   hostFilterWhenCapped?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
-  const worktree = useKnownWorktreeById(worktreeId)
+  const worktree = useWorktreeById(worktreeId)
   const worktreePath = worktree?.path ?? null
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
@@ -106,7 +106,9 @@ export function useRuntimeFileListForWorktree({
       detectedWorktreesByRepo: state.detectedWorktreesByRepo,
       folderWorkspaces: state.folderWorkspaces,
       projectGroups: state.projectGroups,
-      restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey
+      restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
+      activeWorktreeId: state.activeWorktreeId,
+      activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
     }))
   )
   const operationOwner = useMemo(

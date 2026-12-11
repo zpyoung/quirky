@@ -78,6 +78,9 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.commitUpload': legacyDestructive('file', 'file-overwrite-delete'),
   'files.rename': legacyDestructive('file', 'file-overwrite-delete'),
   'files.copy': legacyDestructive('file', 'file-overwrite-delete'),
+  'files.undoCreate': internal('guarded undo of a file explorer create'),
+  'files.saveBytesBegin': internal('staging for guarded editor binary saves'),
+  'files.saveBytesCommit': internal('atomic binary editor save with a disk precondition'),
   'files.uploadBegin': internal('private staging for mobile file uploads'),
   'files.uploadCommit': internal('private staging for mobile file uploads'),
 

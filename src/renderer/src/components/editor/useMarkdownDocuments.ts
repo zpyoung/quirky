@@ -17,7 +17,10 @@ import {
   resolveMarkdownDocLink
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
-import { requestSharedMarkdownDocumentList } from './markdown-document-list-request'
+import {
+  getMarkdownDocumentRelativePaths,
+  requestSharedMarkdownDocumentList
+} from './markdown-document-list-request'
 import { findRestoredEditorWorkspaceRuntimeOwner } from './restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
@@ -82,7 +85,10 @@ export function useMarkdownDocuments(
   )
   const requestRef = useRef(0)
   // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
-  const settledListingRef = useRef<{ requestId: number; relativePaths: Set<string> } | null>(null)
+  const settledListingRef = useRef<{
+    requestId: number
+    relativePaths: ReadonlySet<string>
+  } | null>(null)
 
   const isListed = useCallback((relativePath: string): boolean => {
     const listing = settledListingRef.current
@@ -141,7 +147,7 @@ export function useMarkdownDocuments(
         }
         settledListingRef.current = {
           requestId,
-          relativePaths: new Set(documents.map((document) => document.relativePath))
+          relativePaths: getMarkdownDocumentRelativePaths(documents)
         }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {

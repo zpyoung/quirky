@@ -1,6 +1,6 @@
 /**
- * Large text saves and new binary uploads share private, bounded staging. Text uses the
- * same disk guard as a one-request save; an upload can never replace a destination.
+ * Editor saves and new binary uploads share private, bounded staging. Editor saves
+ * require their own disk guard; uploads can never replace a destination.
  */
 import { randomUUID } from 'node:crypto'
 import {
@@ -23,8 +23,9 @@ import { STAGED_FILE_SAVE_LIMITS } from '../../../shared/staged-file-save'
 import { writeLocalTextFileWithDiskPrecondition } from '../../ipc/filesystem/local-disk-write-precondition'
 import { inspectProcessLiveness } from '../../daemon/daemon-process-inspection'
 import type { ProcessLivenessVerdict } from '../../daemon/daemon-incarnation-evidence-types'
+import { replaceLocalBytesIfUnchanged } from '../../ipc/filesystem/local-disk-binary-replace'
 
-export type StagedFileKind = 'save' | 'upload'
+export type StagedFileKind = 'save' | 'binary-save' | 'upload'
 
 type StagedSave = {
   owner: string
@@ -146,6 +147,17 @@ export class StagedFileSaves {
       const content = (await readFile(save.tempPath)).toString('utf8')
       return writeLocalTextFileWithDiskPrecondition(save.targetPath, content, precondition)
     })
+  }
+
+  commitBytes(
+    owner: string,
+    saveId: string,
+    expectedSha256: string,
+    authorize: (requestedPath: string) => Promise<string>
+  ): Promise<FileWriteResult> {
+    return this.finish(owner, saveId, 'binary-save', authorize, (save) =>
+      replaceLocalBytesIfUnchanged(save.targetPath, save.tempPath, expectedSha256)
+    )
   }
 
   commitUpload(
