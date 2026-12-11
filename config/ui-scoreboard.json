@@ -31,6 +31,13 @@
       "runId": 48871532816,
       "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
       "artifacts": ["workstream-close-preview-screenshots"]
+    },
+    {
+      "id": "workstream-phone-settings",
+      "sourceSha": "d7673c5c03566463cea3d8975724bdb069079f18",
+      "runId": 48874530313,
+      "specs": ["config/scripts/mobile-web-app-workstream-settings-render.test.mjs"],
+      "artifacts": ["mobile-workstream-settings"]
     }
   ]
 }
