@@ -617,20 +617,37 @@ describe('ssh remote command builders', () => {
         const previousBootId =
           nativePosix.os === 'darwin' ? 'darwin:0' : 'linux:00000000-0000-0000-0000-000000000000:0'
         writeFileSync(join(lockDir, '.boot-id'), previousBootId)
-        const outputs = await Promise.all(
-          Array.from({ length: 32 }, () => runShellCommand(recover))
+        const owners = Array.from({ length: 8 }, (_, index) => ({
+          fileName: '.quirky-fence-owner',
+          token: `contender-${index}`
+        }))
+        const outputs = await contendForPosixInstallLock(
+          lockDir,
+          owners.map((owner) => tryStealInstallLockCommand(nativePosix, lockDir, 20 * 60, owner))
         )
 
-        expect(
-          outputs.filter((output) => output.trim() === 'REBOOT_OK'),
-          outputs.join('')
-        ).toHaveLength(1)
+        const winner = outputs.indexOf('REBOOT_OK')
+        expect(winner, outputs.join(', ')).toBeGreaterThanOrEqual(0)
+        expect(outputs.filter((_output, index) => index !== winner)).toEqual(
+          Array<string>(7).fill('BUSY')
+        )
+        expect(readFileSync(join(lockDir, '.quirky-fence-owner'), 'utf8')).toBe(
+          owners[winner]?.token
+        )
         expect(readFileSync(join(lockDir, '.boot-id'), 'utf8').trim()).toBe(currentBootId)
         expect(readdirSync(root).some((name) => name.includes('.tombstone'))).toBe(false)
+
+        const lockInode = statSync(lockDir).ino
+        expect((await runShellCommand(recover)).trim()).toBe('BUSY')
+        expect(statSync(lockDir).ino).toBe(lockInode)
+        expect(readFileSync(join(lockDir, '.quirky-fence-owner'), 'utf8')).toBe(
+          owners[winner]?.token
+        )
       } finally {
         rmSync(root, { recursive: true, force: true })
       }
-    }
+    },
+    20_000
   )
 
   it.runIf(process.platform !== 'win32')(
