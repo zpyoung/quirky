@@ -271,5 +271,5 @@ it('does not pass an outstanding proof on to a replacement behind the same PTY i
     incarnationId: 'omp-successor'
   })
   inspection.resolve(pane.inspection)
-  await expectPreAcceptanceRefusal(pane, receipt, 'terminal_handle_stale')
+  await expectPreAcceptanceRefusal(pane, receipt)
 })

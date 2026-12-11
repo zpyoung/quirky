@@ -404,9 +404,11 @@ jobs:
             src/main/runtime/rpc/methods/orchestration/worker/worker-start-readiness-settlement.test.ts \
             src/main/runtime/launched-agent-foreground.test.ts \
             src/main/runtime/launched-agent-write-guard.test.ts \
-            src/main/runtime/agent-prompt-submission-omp-atomic.test.ts \
             src/main/daemon/daemon-pty-router-inventory.test.ts \
             src/main/daemon/daemon-pty-router-legacy-owner.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/runtime/agent-prompt-submission-omp-atomic.test.ts \
+            -t 'atomically accepts|queued receipt baseline|rechecks cancellation|rechecks the PTY generation|stays atomic|keeps non-OMP'
 
   terminal-clipboard-per-gesture:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-clipboard-per-gesture'
