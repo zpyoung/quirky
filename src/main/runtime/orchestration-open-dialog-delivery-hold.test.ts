@@ -89,7 +89,8 @@ describe('mailbox delivery into a pane awaiting the user', () => {
   it.each([
     ['sent', 'driving', '\x1b[2J\x1b[H', 5000],
     ['abandoned past the cap', 'driving', '', USER_INPUT_HOLD_CAP_MS],
-    ["not for Quirky's own launch draft", 'launch', '', 0]
+    ["not for Quirky's own launch draft", 'launch', '', 0],
+    ["not for an unattended writer's unsent text", 'orchestration', '', 0]
   ] as const)(
     'holds the pointer while the composer has an unsent draft; %s',
     async (_label, inputKind, screenAfter, waitAfterMs) => {
@@ -110,7 +111,7 @@ describe('mailbox delivery into a pane awaiting the user', () => {
       insertDirectRunMessage(db, run.id, 'Worker heartbeat')
       runtime.notifyMessageArrived(`run:${run.id}`, 'status')
       await vi.advanceTimersByTimeAsync(10_000)
-      expect(write).toHaveBeenCalledTimes(inputKind === 'launch' ? 2 : 0)
+      expect(write).toHaveBeenCalledTimes(inputKind === 'driving' ? 0 : 2)
 
       runtime.onPtyData(PTY_ID, screenAfter, 3)
       await vi.advanceTimersByTimeAsync(waitAfterMs)
@@ -122,4 +123,37 @@ describe('mailbox delivery into a pane awaiting the user', () => {
       db.close()
     }
   )
+
+  it.each([
+    ['another pane', 'other-pty', false],
+    ["a respawned process that left the earlier run's typing behind", PTY_ID, true]
+  ] as const)('does not hold for a user draft typed in %s', async (_label, typedIn, respawned) => {
+    vi.useFakeTimers()
+    const db = createDatabase('quirky-composer-draft-other-run-')
+    const { runtime, write } = createRuntime(db, {
+      getAgentStatusSnapshot: () => [claudeHookRow('done')],
+      checkHookAgentPresence: async () => 'live',
+      launchAgent: 'claude'
+    })
+    const run = createBoundRun(db, 'Claude Run')
+    await runtime.listTerminals()
+
+    runtime.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'run-1' })
+    runtime.terminalRunFacts.recordInput(typedIn, 'driving', 'please refactor the auth')
+    if (respawned) {
+      runtime.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'run-2' })
+    }
+    runtime.onPtyData(PTY_ID, `\x1b]0;✳ Claude Code\x07${'─'.repeat(40)}\r\n❯ `, 1)
+    runtime.onPtyData(PTY_ID, 'leftover text', 2)
+    await vi.advanceTimersByTimeAsync(200)
+    insertDirectRunMessage(db, run.id, 'Worker heartbeat')
+    runtime.notifyMessageArrived(`run:${run.id}`, 'status')
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(write.mock.calls.map(([, data]) => data)).toEqual([
+      expect.stringContaining('You have 1 orchestration message'),
+      '\r'
+    ])
+    db.close()
+  })
 })

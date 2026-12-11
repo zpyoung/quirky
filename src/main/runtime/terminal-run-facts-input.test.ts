@@ -9,6 +9,7 @@ import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import { writeOrchestrationPointerWithSettlement } from './orchestration/mailbox-pointer-pty-write'
 import { sendTerminalStreamInput } from './rpc/methods/terminal/terminal-input-delivery'
 import { makeStore } from './runtime-rpc-worktree-store-fixtures'
+import { interruptAgentTurn, sendAgentPrompt } from '../fork-loops/loop-agent-session'
 import {
   pasteWorktreeStartupDraftWhenReady,
   sendWorktreeStartupFollowupWhenReady,
@@ -250,5 +251,54 @@ describe('run facts: a created worktree’s startup writes', () => {
     expect(run.kinds).toEqual(['launch', 'launch'])
     expect(run.writes).toHaveLength(2)
     expect(run.firstUserInputAt()).toBeNull()
+  })
+})
+
+describe('run facts: a loop driver writing on its own', () => {
+  it("never records a loop's prompt or interrupt as the user's driving input", async () => {
+    vi.useFakeTimers()
+    const run = await createFreshRun()
+    const attribution = { noteLoopWrite: vi.fn() }
+    const pane = { handle: run.handle, ptyId: PTY_ID }
+
+    const submission = sendAgentPrompt(
+      run.runtime,
+      attribution,
+      pane,
+      'run the next pass',
+      Date.now,
+      0
+    )
+    await vi.runAllTimersAsync()
+    await submission.catch(() => undefined)
+    await interruptAgentTurn(run.runtime, attribution, run.handle, Date.now)
+
+    expect(run.writes.length).toBeGreaterThan(1)
+    expect(new Set(run.kinds)).toEqual(new Set(['orchestration']))
+    expect(run.runtime.terminalRunFacts.readLastDrivingInputAt(PTY_ID)).toBeNull()
+  })
+
+  it("keeps a person's own typing as driving input after the loop wrote", async () => {
+    vi.useFakeTimers()
+    const run = await createFreshRun()
+    const submission = sendAgentPrompt(
+      run.runtime,
+      { noteLoopWrite: vi.fn() },
+      { handle: run.handle, ptyId: PTY_ID },
+      'run the next pass',
+      Date.now,
+      0
+    )
+    await vi.runAllTimersAsync()
+    await submission.catch(() => undefined)
+
+    await sendTerminalStreamInput(run.runtime, {
+      terminal: run.handle,
+      text: 'n',
+      client: undefined,
+      isMobile: false
+    })
+
+    expect(run.runtime.terminalRunFacts.readLastDrivingInputAt(PTY_ID)).not.toBeNull()
   })
 })
