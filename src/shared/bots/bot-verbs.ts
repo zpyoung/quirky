@@ -7,8 +7,8 @@ import { BOT_TEXT_MAX } from './bot-limits'
 /**
  * The avatar catalog's verbs a bot may use, by name. A bot reads workspace state, starts and steers
  * its workers, and may merge under a rule. It doesn't read other chats, yours and the avatar's
- * included, and never removes worktrees, edits automations, answers asks, writes rules or talks to
- * the avatar's own chat; those stay the avatar's or yours.
+ * included, and never removes worktrees, edits automations, writes rules or talks to the avatar's
+ * own chat. It can only answer a worker request delegated to its item under a confirmed bot rule.
  */
 const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
   'status.get',
@@ -79,6 +79,20 @@ export const BOT_VERB_ARGS = {
       options: z.array(Note).max(4).optional()
     })
     .strict(),
+  'question.answer': z
+    .object({
+      requestId: NonEmpty,
+      ruleId: NonEmpty,
+      answer: z
+        .object({
+          optionId: NonEmpty.optional(),
+          text: z.string().trim().min(1).max(2000).optional()
+        })
+        .strict()
+        .refine(({ optionId, text }) => (optionId === undefined) !== (text === undefined))
+    })
+    .strict(),
+  'approval.respond': z.object({ requestId: NonEmpty, ruleId: NonEmpty }).strict(),
   bot_wait: z.object({ itemId: NonEmpty, note: Note, at: When.optional() }).strict(),
   bot_remind: z.object({ note: Note, at: When, itemId: NonEmpty.optional() }).strict(),
   bot_wait_cancel: z.object({ waitId: NonEmpty }).strict(),
@@ -142,6 +156,22 @@ export const BOT_IN_HOST_VERBS = [
     effect: 'mutate',
     authority: 'free',
     args: BOT_VERB_ARGS.bot_ask
+  }),
+  inHostVerb({
+    name: 'question.answer',
+    tier: 'core',
+    summary: 'Answer a delegated question from your worker under a confirmed bot rule',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS['question.answer']
+  }),
+  inHostVerb({
+    name: 'approval.respond',
+    tier: 'core',
+    summary: 'Approve the exact delegated worker request under a matching bot approval rule',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS['approval.respond']
   }),
   inHostVerb({
     name: 'bot_wait',

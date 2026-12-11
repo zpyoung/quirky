@@ -89,6 +89,12 @@ export function BotSlackSettings({
           'Install one Quirky app per workspace. Import a JSON file with botToken (chat:write, im:write) and your userToken (channels:history and/or groups:history). Invite the app to the channel.'
         )}
       </p>
+      <p className="text-muted-foreground">
+        {translate(
+          'components.avatar.bots.slack.historyAccess',
+          'Depending on its scopes, your Slack user token can read history in any public channel and in private channels you belong to. Quirky only reads channels you bind to bots.'
+        )}
+      </p>
       <div>
         <Button
           variant="outline"

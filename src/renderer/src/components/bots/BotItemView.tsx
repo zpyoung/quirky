@@ -1,9 +1,10 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { BotItemStatus } from '../../../../shared/bots/bot-types'
 import type { BotsItemResult } from '../../../../shared/rpc-contract/bots-params'
-import { resumeBotItem } from './use-bots-state'
+import { reopenBotSettlement, resumeBotItem } from './use-bots-state'
 
 function when(at: number): string {
   return new Date(at).toLocaleString(undefined, {
@@ -12,6 +13,43 @@ function when(at: number): string {
     hour: 'numeric',
     minute: '2-digit'
   })
+}
+
+function SettledBotAnswer({
+  itemId,
+  answer
+}: {
+  itemId: string
+  answer: string
+}): React.JSX.Element {
+  const [status, setStatus] = useState<'idle' | 'busy' | 'reopened'>('idle')
+  const reopen = () => {
+    setStatus('busy')
+    void reopenBotSettlement(itemId)
+      .then(() => setStatus('reopened'))
+      .catch((error: unknown) => {
+        setStatus('idle')
+        toast.error(error instanceof Error ? error.message : String(error))
+      })
+  }
+  return (
+    <div className="flex min-w-0 flex-1 items-start gap-2">
+      <span className="min-w-0 flex-1 whitespace-pre-wrap">
+        {translate('components.avatar.bots.settledAnswer', 'Settled by the bot: {{answer}}', {
+          answer
+        })}
+      </span>
+      {status === 'reopened' ? (
+        <span className="text-muted-foreground">
+          {translate('components.avatar.bots.reopened', 'Reopened')}
+        </span>
+      ) : (
+        <Button variant="outline" size="xs" onClick={reopen} disabled={status === 'busy'}>
+          {translate('components.avatar.bots.reopen', 'Reopen')}
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /** One item: what it is, what it waits on, its activity, and the journal line written on close. */
@@ -106,7 +144,11 @@ export function BotItemView(props: {
           {activity.map((entry) => (
             <li key={entry.id} className="flex gap-2">
               <span className="shrink-0 text-muted-foreground">{when(entry.at)}</span>
-              <span className="min-w-0 flex-1 whitespace-pre-wrap">{entry.text}</span>
+              {entry.settledItemId === undefined ? (
+                <span className="min-w-0 flex-1 whitespace-pre-wrap">{entry.text}</span>
+              ) : (
+                <SettledBotAnswer itemId={entry.settledItemId} answer={entry.text} />
+              )}
             </li>
           ))}
         </ol>

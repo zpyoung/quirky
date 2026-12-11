@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { app, powerMonitor, shell } from 'electron'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
+import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queued-submission'
+import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-adjudication'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isBotHomeFolderPath } from '../../shared/avatar/avatar-home-paths'
+import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat } from '../agent-launch/host-chat-launch'
 import { createAvatarAuthority, avatarHoldFor } from '../avatar/avatar-authority'
+import { approveBotWorker } from '../avatar/avatar-bot-worker-approval'
+import { offerToAvatar } from '../avatar/avatar-offer'
 import type { AvatarGate } from '../avatar/avatar-gate'
 import { currentBotSession, runAsBotSession } from '../avatar/avatar-gate-bots'
 import { botToolProfile, toolFreeProfile } from '../avatar/avatar-engine-launch'
@@ -36,9 +41,14 @@ import { BotVerbRunner } from './bot-verb-runner'
 import { bindBotServices } from './bot-services'
 import { purgeBotChannelItemAsks, purgeBotChannelSession } from './bot-channel-session-purge'
 import { BotChannelVault } from './bot-channel-vault'
+import { BotLegacyChannelRecords } from './bot-legacy-channel-records'
 import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
 import { BotSlackService } from './channels/slack-service'
 import { BotGmailService } from './channels/gmail-service'
+import { BotReviewChannel } from './channels/review-channel'
+import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
+import { bindBotWorkerAsks } from './bot-worker-ask-binding'
+import { BotWorkerAsks } from './bot-worker-asks'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 const BOT_RUNTIME_CALLER_KEY = 'bot-runtime'
@@ -83,14 +93,35 @@ function textOfMessage(body: unknown): string | null {
 }
 
 function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): BotChatLauncher {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun) => {
+    const host = await installedHost(runtime)
+    const outcome = await sendAgentTurn({
+      kind: 'structured-session',
+      host,
+      sessionId,
+      callerKey: BOT_WAKE_CALLER_KEY,
+      turn: {
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        operationId: mintAvatarOperationId(Date.now()),
+        expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
+        delivery: beforeRun ? 'now' : 'queue',
+        ...(beforeRun ? { beforeRun } : {})
+      }
+    })
+    return (
+      outcome.kind !== 'refused' &&
+      !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
+    )
+  }
   return {
     ensureHome: (bot) => ensureBotHome(runtime, store.getProfileStorageDirectory(), bot),
     mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
-    launch: async ({ home, sessionId, prompt, model, title }) => {
+    launch: async ({ home, sessionId, prompt, model, title, beforePrompt }) => {
       const launched = await launchHostChat(runtime, {
         agent: 'claude',
         workspaceKey: home.workspaceKey,
-        prompt,
+        // The review seed must pass the same durable admission check as any review wake.
+        prompt: beforePrompt ? '' : prompt,
         sessionId,
         sessionOptions: {
           [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
@@ -98,6 +129,9 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
         },
         role: 'bot'
       })
+      if (beforePrompt && !(await send(sessionId, prompt, beforePrompt))) {
+        throw new Error('The review prompt was not admitted.')
+      }
       try {
         await getStructuredAgentSessionHost()?.deps.store.setConversationName(sessionId, title)
       } catch (error) {
@@ -105,27 +139,36 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
       }
       return launched
     },
-    send: async (sessionId, text) => {
-      const host = await installedHost(runtime)
-      const outcome = await sendAgentTurn({
-        kind: 'structured-session',
-        host,
-        sessionId,
-        callerKey: BOT_WAKE_CALLER_KEY,
-        turn: {
-          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
-          operationId: mintAvatarOperationId(Date.now()),
-          expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-          delivery: 'queue'
-        }
-      })
-      return (
-        outcome.kind !== 'refused' &&
-        !(outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected')
-      )
-    },
+    send,
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')
+    },
+    retireIdle: async (sessionId, retire) => {
+      const host = await installedHost(runtime)
+      const record = host.deps.store.getRecord(sessionId)
+      if (record !== null && !agentSessionLeaseIsReleased(record.lease)) {
+        return
+      }
+      const journal = record === null ? null : await host.conversationJournal(sessionId)
+      let refused = false
+      try {
+        await host.close(sessionId, 'evict', () => {
+          const current = host.deps.store.getRecord(sessionId)
+          const work = host.currentWork(sessionId)
+          refused =
+            (current !== null &&
+              (record === null || !agentSessionLeaseIsReleased(current.lease))) ||
+            work?.working() === true ||
+            work?.hasActionablePrompt() === true ||
+            journal?.submissions().some(isQueuedAgentJournalSubmission) === true ||
+            !retire()
+          return !refused
+        })
+      } catch (error) {
+        if (!refused) {
+          throw error
+        }
+      }
     },
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)
@@ -251,6 +294,8 @@ export function startBots(
     },
     channelIsCurrent: (botId, thread) =>
       thread.kind === 'slack' ? slack.isCurrent(botId, thread) : gmail.isCurrent(botId, thread),
+    reviewRepositoryIsCurrent: (source) =>
+      currentBotReviewRepository(store.getRepos(), source) !== undefined,
     purgeChannelSession: (sessionId) => purgeBotChannelSession(runtime, sessionId),
     purgeChannelItemAsks: (itemId) => purgeBotChannelItemAsks(runtime, itemId),
     removeBotChannels: async (botId) => {
@@ -279,11 +324,55 @@ export function startBots(
   })
   const slack: BotSlackService = new BotSlackService(botRuntime, vault)
   const gmail: BotGmailService = new BotGmailService(botRuntime, vault, options.avatarStores.rules)
+  const reviewChannel = new BotReviewChannel({
+    runtime: botRuntime,
+    repos: () => store.getRepos(),
+    warn
+  })
   const pollChannels = () => {
     void slack.tick()
     void gmail.tick()
+    void reviewChannel.tick()
   }
   asks = new BotAsks(botRuntime, () => runtime.getAskServices().registry, warn)
+  const workerAsks = new BotWorkerAsks({
+    bots: botRuntime,
+    stores: options.avatarStores,
+    rpc: liveRpc,
+    approve: (args) => {
+      if (gate === null) {
+        return Promise.reject(new Error('The bots gate is not ready.'))
+      }
+      return approveBotWorker(gate, args)
+    },
+    publish: offerToAvatar,
+    sourceStillWaiting: async (offer) => {
+      const key = parseHoldKey(offer.holdKey)
+      if (key?.kind === 'ask') {
+        return runtime
+          .getAskServices()
+          .registry.listOpen()
+          .some(({ askId }) => askId === key.askId)
+      }
+      if (key?.kind !== 'chat-prompt') {
+        return false
+      }
+      const host = await installedHost(runtime)
+      if (host.deps.store.getRecord(key.sessionId) === null) {
+        return false
+      }
+      await host.conversationJournal(key.sessionId)
+      return (
+        host
+          .currentWork(key.sessionId)
+          ?.actionablePrompts()
+          .some(
+            ({ itemId, revision }) =>
+              itemId === key.promptId && revision === offer.source.chatPrompt?.revision
+          ) === true
+      )
+    }
+  })
   const runner = new BotVerbRunner(
     botRuntime,
     asks,
@@ -292,7 +381,9 @@ export function startBots(
       slackReply: (role, text) => slack.reply(role, text),
       gmailDraft: (role, text) => gmail.draft(role, text),
       prepareGmailSend: (role, id) => gmail.prepareSend(role, id)
-    }
+    },
+    Date.now,
+    workerAsks
   )
   gate = createAvatarAuthority({
     runtime,
@@ -302,6 +393,7 @@ export function startBots(
     hold: avatarHoldFor(runtime).port,
     bots: runner.gatePort()
   }).gate
+  bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
   const scheduler = new BotScheduler({ runtime: botRuntime, warn })
   bindBotLaunch(botRuntime.launchBinding())
@@ -316,11 +408,23 @@ export function startBots(
         ))
   })
   bindBotServices(runtime, {
+    legacyChannelRecords: new BotLegacyChannelRecords(
+      runtime,
+      botRuntime,
+      options.avatarStores.inbox
+    ),
     runtime: botRuntime,
     scheduler,
     slack,
     pickCredentials: pickBotChannelCredentialFile,
     gmail,
+    reviewRepositories: () =>
+      store.getRepos().flatMap((repo) => {
+        const source = botReviewRepository(repo)
+        return source === null ? [] : [source]
+      }),
+    updateReviewSource: (botId, selection, patch) =>
+      reviewChannel.updateSource(botId, selection, patch),
     openGmailAuthorization: (url) => shell.openExternal(url)
   })
   setHostsBots(true)
@@ -344,19 +448,24 @@ export function startBots(
   const timer = setTimeout(() => {
     attach()
     asks?.start()
+    workerAsks.restore()
     scheduler.start()
     slack.start()
     gmail.start()
+    reviewChannel.start()
     powerMonitor.on('resume', pollChannels)
   }, BOTS_STARTUP_DELAY_MS)
   timer.unref()
   app.once('will-quit', () => {
     powerMonitor.off('resume', pollChannels)
+    reviewChannel.dispose()
     gmail.dispose()
     slack.dispose()
     clearTimeout(timer)
     scheduler.dispose()
     asks?.dispose()
+    workerAsks.dispose()
+    bindBotWorkerAsks(null)
     stopCompletions?.()
     bindBotLaunch(null)
     setBotSessionIdentity(null)
