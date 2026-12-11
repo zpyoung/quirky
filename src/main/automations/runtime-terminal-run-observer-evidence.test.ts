@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusState } from '../../shared/agent-status-types'
 import type { AutomationRun } from '../../shared/automations-types'
 import { AUTOMATION_AGENT_INTERRUPTED_ERROR } from '../../shared/automation-run-interrupted'
-import { AGENT_START_GRACE_MS } from './automation-run-agent-evidence'
+import {
+  AGENT_START_GRACE_MS,
+  createAutomationInterruptionHistory
+} from './automation-run-agent-evidence'
 import {
   createRuntimeAutomationRunTerminalObserver,
   type AutomationRunTerminalHost
@@ -33,6 +36,7 @@ function createPane(initial: {
   let edgeSpent = false
   let tail = initial.tail
   let rows: StatusRow[] = []
+  const history = createAutomationInterruptionHistory()
   const waiters = new Set<() => void>()
   const runtime: AutomationRunTerminalHost = {
     getTerminalHandleForPaneKey: () => HANDLE,
@@ -71,8 +75,18 @@ function createPane(initial: {
   return {
     runtime,
     agentRows: () => rows,
-    report: (row: Partial<StatusRow> = {}) =>
-      (rows = [{ state: 'done', receivedAt: Date.now(), stateStartedAt: Date.now(), ...row }]),
+    recentInterruption: history.interruptedTurnAt,
+    report: (row: Partial<StatusRow> = {}) => {
+      const status: StatusRow = {
+        state: 'done',
+        receivedAt: Date.now(),
+        stateStartedAt: Date.now(),
+        ...row
+      }
+      history.record(PANE_KEY, status)
+      rows = [status]
+    },
+    clearRows: () => (rows = []),
     setTail: (next: string[]) => (tail = next),
     becomeBusy: () => {
       idle = false
@@ -97,6 +111,7 @@ function observe(
 ) {
   const observer = createRuntimeAutomationRunTerminalObserver(pane.runtime, {
     getAgentStatusRowsForPane: (paneKey) => (paneKey === PANE_KEY ? pane.agentRows() : []),
+    interruptedTurnAt: pane.recentInterruption,
     agentCommandsForRun: () => ['goose']
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer reads only these run fields.
@@ -184,6 +199,37 @@ describe('observing a run with agent evidence', () => {
         error: AUTOMATION_AGENT_INTERRUPTED_ERROR
       })
     )
+  })
+
+  it('keeps the interrupted verdict after the agent has quit to a still-open shell', async () => {
+    const pane = createPane({ idle: false, tail: ['working'] })
+    const run = observe(pane)
+    await vi.advanceTimersByTimeAsync(1_000)
+    pane.report({ interrupted: true })
+    pane.clearRows()
+    pane.setTail(['❯'])
+    pane.becomeIdle()
+    await vi.advanceTimersByTimeAsync(AGENT_START_GRACE_MS)
+    await run.promise
+    expect(run.settled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'dispatch_failed',
+        error: AUTOMATION_AGENT_INTERRUPTED_ERROR
+      })
+    )
+  })
+
+  it('does not assign a cleared interruption to the next run reusing that pane', async () => {
+    const pane = createPane({ idle: false, tail: ['working'] })
+    pane.report({ interrupted: true })
+    pane.clearRows()
+    await vi.advanceTimersByTimeAsync(1_000)
+    const run = observe(pane)
+    await vi.advanceTimersByTimeAsync(1_000)
+    pane.report()
+    pane.becomeIdle()
+    await run.promise
+    expect(run.settled).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }))
   })
 
   it("waits out a reused pane's previous done until this run's turn is done", async () => {

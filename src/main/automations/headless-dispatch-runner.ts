@@ -52,7 +52,14 @@ export async function runHeadlessAutomationDispatch(
   // Before the agent is picked or prompted: its turn can end before the launch returns.
   const dispatchedAt = Date.now()
   try {
-    launch = await ctx.dispatcher({ automation, run, target })
+    launch = await ctx.dispatcher({
+      automation,
+      run,
+      target,
+      recordChatLaunch: async (chat) => {
+        await runs.updateRun({ runId: run.id, status: 'dispatching', ...chat })
+      }
+    })
   } catch (error) {
     return runs.updateRun({
       runId: run.id,
