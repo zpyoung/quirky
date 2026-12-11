@@ -64,7 +64,10 @@ async function preparePairedClient(
     }
     await client.page.evaluate(
       ({ environmentId, worktreeId }) => {
-        window.__store?.getState().setActiveWorktree(worktreeId, `runtime:${environmentId}`)
+        const state = window.__store?.getState()
+        // This fixture models an existing user; the intro can cover the suggestion under test.
+        state?.markContextualToursSeen(['client-hosted-browser'])
+        state?.setActiveWorktree(worktreeId, `runtime:${environmentId}`)
       },
       { environmentId: client.environmentId, worktreeId: worktree.id }
     )
