@@ -19,7 +19,8 @@ export function ChangeScopeMenu({
   onOpenChange,
   history,
   allowHistory,
-  onRetry
+  onRetry,
+  onLoadMore
 }: {
   scope: ChangeScope
   onSelect: (scope: ChangeScope) => void
@@ -27,6 +28,7 @@ export function ChangeScopeMenu({
   history: GitHistoryPanelState
   allowHistory: boolean
   onRetry: () => void
+  onLoadMore: () => void
 }) {
   const label =
     typeof scope === 'object'
@@ -71,19 +73,35 @@ export function ChangeScopeMenu({
               </DropdownMenuItem>
             ))}
             {history.status === 'error' ? (
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  onRetry()
-                }}
-              >
-                Retry loading commits
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuLabel className="text-muted-foreground" role="status">
+                  {history.error}
+                </DropdownMenuLabel>
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    onRetry()
+                  }}
+                >
+                  Retry loading commits
+                </DropdownMenuItem>
+              </>
             ) : history.status === 'idle' || history.status === 'loading' ? (
               <DropdownMenuLabel className="text-muted-foreground" role="status">
                 Loading commits…
               </DropdownMenuLabel>
             ) : null}
+            {history.result?.hasMore && history.status !== 'error' && (
+              <DropdownMenuItem
+                disabled={history.status === 'refreshing'}
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onLoadMore()
+                }}
+              >
+                {history.status === 'refreshing' ? 'Loading more commits…' : 'Load more commits'}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => onSelect('history')}>Browse commits</DropdownMenuItem>
           </>
         )}

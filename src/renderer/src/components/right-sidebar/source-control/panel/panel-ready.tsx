@@ -161,6 +161,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               history={gitHistoryState}
               allowHistory={isGitHistoryVisible}
               onRetry={() => void refreshGitHistory()}
+              onLoadMore={() => void model.loadMoreGitHistory()}
             />
           }
           pausedOperationRow={
