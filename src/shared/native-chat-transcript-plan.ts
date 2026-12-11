@@ -131,9 +131,7 @@ export function planNativeChatTranscript(
   entries: readonly NativeChatTranscriptEntry[],
   options: NativeChatTranscriptPlanOptions = {}
 ): NativeChatTranscriptRow[] {
-  const stamps = nativeChatTimeStamps(options.turnStarts ?? [], {
-    ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone })
-  })
+  const stamps = nativeChatTimeStamps(options.turnStarts ?? [], options)
   const rows: NativeChatTranscriptRow[] = []
   const stamped = new Set<string>()
   let run: Extract<NativeChatTranscriptRow, { kind: 'run' }> | null = null
