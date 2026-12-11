@@ -5,6 +5,7 @@ import type { TerminalOscColorQuerySlot } from './terminal-osc-color-reply'
 import type { PtyOwnerBackend } from './pty-owner-backend'
 import { PtyStartupReplyDelivery } from './pty-startup-reply-delivery'
 import { deliverTerminalQueryReplyPayload } from './terminal-query-reply-delivery'
+import { PtyCommandColorReplies } from './pty-command-color-replies'
 import {
   combinePtyIngressSourceSpans,
   slicePtyIngressSourceSpan,
@@ -49,6 +50,9 @@ export class PtyStartupIngress {
   private processing = false
   private closed = false
   private kittyQueryOpen: boolean
+  private readonly commandColorReplies = new PtyCommandColorReplies(() =>
+    this.enqueue({ kind: 'settle-color' })
+  )
   private readonly kittyModes = new TerminalKittyKeyboardModeTracker()
   private rawHighWater = 0
   private queryPending: PtyIngressSourceSpan | null = null
@@ -97,8 +101,8 @@ export class PtyStartupIngress {
     return this.rawHighWater
   }
 
-  snapshotBarrier(): number {
-    this.enqueue({ kind: 'snapshot' })
+  snapshotBarrier(final = false): number {
+    this.enqueue({ kind: 'snapshot', final })
     return this.rawHighWater
   }
 
@@ -136,7 +140,29 @@ export class PtyStartupIngress {
   private applyOperation(operation: PtyStartupIngressOperation): void {
     switch (operation.kind) {
       case 'data':
-        this.processEchoSpan(operation.chunk)
+      case 'echo': {
+        while (this.commandColorReplies.waiting) {
+          const deferred = this.commandColorReplies.defer(operation)
+          if (deferred !== 'settle-first') {
+            if (deferred === 'finished') {
+              this.settleColorReply(true)
+            }
+            return
+          }
+          this.settleColorReply(true)
+        }
+        if (operation.kind === 'echo') {
+          this.releaseQueryPending()
+          this.emit(operation.chunk, true, '')
+        } else if (operation.charged) {
+          this.classifyRead(operation.chunk)
+        } else {
+          this.processEchoSpan(operation.chunk)
+        }
+        return
+      }
+      case 'settle-color':
+        this.settleColorReply(false)
         return
       case 'close-query':
         // Why only Kitty: colour authority never hands off, and the echo hold survives
@@ -152,13 +178,21 @@ export class PtyStartupIngress {
         this.clearDeadline()
         return
       case 'snapshot':
+        if (operation.final) {
+          this.settleColorReply(true, true)
+        }
+        this.releasePendingInSourceOrder(false)
+        return
       case 'release-echo':
         this.releasePendingInSourceOrder(false)
         return
       case 'release-query':
-        this.releaseQueryPending()
+        if (!this.commandColorReplies.waiting) {
+          this.releaseQueryPending()
+        }
         return
       case 'teardown':
+        this.settleColorReply(true, true)
         this.kittyQueryOpen = false
         this.releasePendingInSourceOrder(true)
         this.delivery.close()
@@ -200,6 +234,10 @@ export class PtyStartupIngress {
           if (match.offset > 0) {
             this.processQuerySpan(slicePtyIngressSourceSpan(input, 0, match.offset))
           }
+          if (this.commandColorReplies.waiting) {
+            this.applyOperation({ kind: 'data', chunk: tail, charged: true })
+            return
+          }
           // A still-torn query outranks the echo only while it can still become one:
           // the tail may open with the BEL that terminates it, since the readline
           // projection starts with one. Re-parsing it against the tail is what tells
@@ -234,10 +272,22 @@ export class PtyStartupIngress {
       if (match.offset > 0) {
         this.processQuerySpan(slicePtyIngressSourceSpan(input, 0, match.offset))
       }
+      const echoEnd = match.offset + match.length
+      if (this.commandColorReplies.waiting) {
+        this.applyOperation({
+          kind: 'echo',
+          chunk: slicePtyIngressSourceSpan(input, match.offset, echoEnd)
+        })
+        this.applyOperation({
+          kind: 'data',
+          chunk: slicePtyIngressSourceSpan(input, echoEnd),
+          charged: true
+        })
+        return
+      }
       // Why release first: a retained torn candidate cannot straddle the suppressed
       // range without desynchronizing its raw sequence arithmetic.
       this.releaseQueryPending()
-      const echoEnd = match.offset + match.length
       this.emit(slicePtyIngressSourceSpan(input, match.offset, echoEnd), true, '')
       input = slicePtyIngressSourceSpan(input, echoEnd)
     }
@@ -284,10 +334,17 @@ export class PtyStartupIngress {
         this.emit(slicePtyIngressSourceSpan(input, emittedOffset, candidateIndex), false)
       }
       const querySpan = slicePtyIngressSourceSpan(input, candidateIndex, query.endIndex)
+      const owner =
+        query.kind === 'kitty'
+          ? 'answer'
+          : this.commandColorReplies.consider(input, candidateIndex, query.endIndex)
+      if (owner === 'wait') {
+        return
+      }
       const answered =
         query.kind === 'kitty'
           ? this.delivery.answer(`\x1b[?${this.kittyModes.flags}u`, 'owner')
-          : this.answerColorQuery(query.slots)
+          : owner === 'drop' || this.answerColorQuery(query.slots)
       if (query.kind === 'kitty' && answered) {
         this.kittyQueryOpen = false
       }
@@ -300,6 +357,22 @@ export class PtyStartupIngress {
       }
       scanOffset = query.endIndex
       emittedOffset = query.endIndex
+    }
+  }
+
+  private settleColorReply(drop: boolean, closing = false): void {
+    const held = this.commandColorReplies.take(drop, closing)
+    try {
+      if (held) {
+        this.processQuerySpan(held.first)
+        for (const read of held.later) {
+          this.applyOperation(read)
+        }
+      }
+    } finally {
+      if (closing) {
+        this.commandColorReplies.endFinalFlush()
+      }
     }
   }
 
@@ -331,6 +404,9 @@ export class PtyStartupIngress {
    * view that has no authority to answer it. Only its own hold timer or teardown ends it.
    */
   private releasePendingInSourceOrder(includeColorQuery: boolean): void {
+    if (this.commandColorReplies.waiting) {
+      return
+    }
     if (includeColorQuery || this.queryPending?.data.startsWith('\x1b[')) {
       this.releaseQueryPending()
     }
@@ -380,6 +456,7 @@ export class PtyStartupIngress {
       this.kittyModes.scan(data)
     }
     this.colorQueries.observe(data)
+    this.commandColorReplies.observe(data)
     this.onEmission({ data, rawStartSeq: span.rawStartSeq, rawEndSeq: span.rawEndSeq, transformed })
   }
 

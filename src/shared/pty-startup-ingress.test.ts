@@ -80,6 +80,47 @@ describe('PtyStartupIngress', () => {
     }
   })
 
+  it('drops a scoped color reply once the shell marks that command finished', () => {
+    vi.useFakeTimers()
+    const { ingress, writes, emissions } = createHarness()
+    const start = '\x1b]133;C\x07'
+    const finish = '\x1b]133;D;0\x07'
+    ingress.accept(`${start}\x1b]10;?\x07output${finish.slice(0, -2)}`)
+    ingress.snapshotBarrier()
+    expect(writes).toEqual([])
+    expect(visible(emissions)).toBe(start)
+    ingress.accept(`${finish.slice(-2)}prompt`)
+    expect(writes).toEqual([])
+    expect(visible(emissions)).toBe(`${start}output${finish}prompt`)
+    expect(emissions.at(-1)?.rawEndSeq).toBe(ingress.acceptedRawSequence)
+  })
+
+  it('writes replies from a still-open command in order after one window', () => {
+    vi.useFakeTimers()
+    const { ingress, writes, emissions } = createHarness()
+    const start = '\x1b]133;C\x07'
+    ingress.accept(`${start}\x1b]10;?\x07later`)
+    ingress.accept('\x1b]11;?\x07')
+    vi.advanceTimersByTime(19)
+    expect(writes).toEqual([])
+    expect(visible(emissions)).toBe(start)
+    vi.advanceTimersByTime(1)
+    expect(writes).toEqual([FOREGROUND_REPLY, BACKGROUND_REPLY])
+    expect(visible(emissions)).toBe(`${start}later`)
+  })
+
+  it('flushes bytes at a final checkpoint without sending a held reply into a stale command', () => {
+    vi.useFakeTimers()
+    const { ingress, writes, emissions } = createHarness()
+    const start = '\x1b]133;C\x07'
+    ingress.accept(`${start}\x1b]10;?\x07before checkpoint`)
+    ingress.snapshotBarrier(true)
+    expect(writes).toEqual([])
+    expect(visible(emissions)).toBe(`${start}before checkpoint`)
+    ingress.accept('\x1b]133;D;0\x07\x1b]10;?\x07')
+    expect(writes).toEqual([FOREGROUND_REPLY])
+  })
+
   it('suppresses the first echo immediately and keeps a later exact collision', () => {
     const { ingress, emissions } = createHarness({ projection: true })
     ingress.accept('\x1b]10;?\x07')

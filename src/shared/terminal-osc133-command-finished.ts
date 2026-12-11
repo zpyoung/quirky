@@ -92,7 +92,8 @@ export function createOsc133CommandFinishedScanner(
    * `endInChunk` is the index in the scanned chunk just past the sequence, where the command's own
    * output begins.
    */
-  onCommandStarted?: (endInChunk: number) => void
+  onCommandStarted?: (endInChunk: number) => void,
+  onCommandFinishedPosition?: (endInChunk: number) => void
 ): Osc133CommandFinishedScanner {
   let carry = ''
   // OSC 133 markers seen back to back since the last other output, e.g. 'BC'.
@@ -116,6 +117,7 @@ export function createOsc133CommandFinishedScanner(
     }
     if (sequence === 'D') {
       onCommandFinished(parseBestEffortExitCode(exitCode))
+      onCommandFinishedPosition?.(endInChunk)
     }
   }
 

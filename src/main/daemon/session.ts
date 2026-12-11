@@ -284,7 +284,7 @@ export class Session {
 
   prepareForFinalSnapshot(): string {
     const held = this.shellReady.releaseHeldBytes()
-    this.startupIngress.snapshotBarrier()
+    this.startupIngress.snapshotBarrier(true)
     // Why last: snapshotBarrier can emit held spans into the barrier, and a
     // teardown checkpoint mid-episode must not lose the barrier's queued bytes.
     this.recoveryBarrier.flushPending()
