@@ -4617,6 +4617,17 @@
             "removeWorkspaceButton": "Remove workspace"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
+            "connectionDropped": "The connection dropped.",
+            "downFor": "Down for {{value0}} sec",
+            "reattaching": "Reattaching terminal.",
+            "reconnected": "Reconnected",
+            "retryingRemedy": "Quirky is retrying automatically.",
+            "serverRestarting": "The server is restarting.",
+            "streamEnded": "The terminal stream closed.",
+            "streamStalled": "The terminal stopped responding.",
+            "tailscaleHint": "Check the Tailscale link:",
+            "waitingBody": "Waiting for the server to respond. Reconnect to try now.",
+            "waitingTitle": "Waiting for the server",
             "retryingTitle": "Reconnecting to remote runtime",
             "pairingRefusedTitle": "This host no longer accepts this computer",
             "pairingRefusedBody": "Quirky couldn't pair with it again over SSH. Nothing on the host was stopped. Reconnect to try again.",

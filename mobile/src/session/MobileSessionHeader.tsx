@@ -24,7 +24,8 @@ export function MobileSessionHeader({
   useMobileColorScheme()
   const {
     hostId,
-    connState,
+    displayedConnState,
+    connectionVerdict,
     forceReconnectHost,
     worktreeName,
     activeSessionTabId,
@@ -93,9 +94,11 @@ export function MobileSessionHeader({
             accessibilityRole={showConnectionRetry ? 'button' : undefined}
             accessibilityLabel={showConnectionRetry ? 'Reconnect to desktop' : undefined}
           >
-            <StatusDot state={connState} />
+            <StatusDot state={displayedConnState} verdict={connectionVerdict} />
             <Text style={styles.sessionMetaText} numberOfLines={1}>
-              {worktreeName || terminalSummary}
+              {displayedConnState === 'connected'
+                ? worktreeName || terminalSummary
+                : terminalSummary}
             </Text>
           </Pressable>
         </View>

@@ -165,6 +165,8 @@ type PtyCallbacks = {
 
 export type PtyTransportRecoveryState = {
   reason?: 'ownership' | 'ssh-sign-in'
+  cause?: 'stalled' | 'ended' | 'connection'
+  waiting?: boolean
   phase:
     | 'connecting'
     | 'connected'

@@ -81,7 +81,11 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
   onWriteUnavailable?: () => void
   /** Cumulative host ack of sequenced input through `appliedSeq` (negotiated streams only). */
   onInputAck?: (appliedSeq: number, kind: TerminalInputAckKind) => void
-  onTransportClose?: (event: { recoverable: boolean; retryWithBackoff?: boolean }) => void
+  onTransportClose?: (event: {
+    recoverable: boolean
+    retryWithBackoff?: boolean
+    stalled?: boolean
+  }) => void
 }
 
 export type RemoteRuntimeSnapshotImage = {

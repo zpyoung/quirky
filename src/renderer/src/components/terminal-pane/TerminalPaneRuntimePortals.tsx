@@ -204,16 +204,23 @@ export function TerminalPaneRecoveryPortals({
     <>
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
-        if (!recoveryState || recoveryState.reason === 'ownership') {
+        const transport = paneTransportsRef.current.get(pane.id)
+        if (recoveryState?.reason === 'ownership') {
           return null
         }
-        const awaitingSignIn = recoveryState.reason === 'ssh-sign-in'
+        const awaitingSignIn = recoveryState?.reason === 'ssh-sign-in'
         return createPortal(
           <DelayedRemoteRuntimeReconnectBanner
             // Why per pane, not per epoch: a Reconnect click opens a new epoch and must not hide the banner again.
             key={`remote-runtime-reconnect-${pane.id}`}
-            epoch={recoveryState.epoch}
-            phase={recoveryState.phase}
+            epoch={recoveryState?.epoch ?? 0}
+            phase={recoveryState?.phase ?? null}
+            visible={controller.isVisible}
+            environmentId={transport?.getRuntimeEnvironmentId?.() ?? null}
+            attachmentConfirmed={transport?.getRecoveryState?.().phase === 'connected'}
+            worktreeId={controller.worktreeId}
+            waiting={recoveryState?.waiting}
+            cause={recoveryState?.cause}
             onReconnect={() => {
               const retry = (): void => {
                 paneTransportsRef.current.get(pane.id)?.retryRecovery?.()
@@ -244,7 +251,7 @@ export function TerminalPaneRecoveryPortals({
               }
               retry()
             }}
-            pairingRefused={pairingRefusedEnvironmentId !== null}
+            pairingRefused={Boolean(recoveryState) && pairingRefusedEnvironmentId !== null}
             awaitingSignIn={awaitingSignIn}
             onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
           />,

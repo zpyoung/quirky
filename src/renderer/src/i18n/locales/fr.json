@@ -3864,6 +3864,17 @@
             "removeWorkspaceButton": "Supprimer l'espace de travail"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
+            "connectionDropped": "La connexion a été interrompue.",
+            "downFor": "Déconnecté depuis {{value0}} s",
+            "reattaching": "Reconnexion du terminal.",
+            "reconnected": "Connexion rétablie",
+            "retryingRemedy": "Quirky réessaie automatiquement.",
+            "serverRestarting": "Le serveur redémarre.",
+            "streamEnded": "Le flux du terminal a été fermé.",
+            "streamStalled": "Le terminal ne répond plus.",
+            "tailscaleHint": "Vérifiez la connexion Tailscale :",
+            "waitingBody": "En attente d’une réponse du serveur. Reconnectez-vous pour réessayer maintenant.",
+            "waitingTitle": "En attente du serveur",
             "retryingTitle": "Reconnexion au runtime distant",
             "pairingRefusedTitle": "Cet hôte n'accepte plus cet ordinateur",
             "pairingRefusedBody": "Quirky n'a pas pu s'associer de nouveau à lui via SSH. Rien n'a été arrêté sur l'hôte. Reconnectez-vous pour réessayer.",

@@ -93,6 +93,10 @@ export class RemoteRuntimePtyRecoveryState {
     return this.phase === 'recovering' || this.phase === 'backoff'
   }
 
+  get waitingForExternalTrigger(): boolean {
+    return this.isActive && this.pendingRetry !== null && this.retryTimer === null
+  }
+
   get currentPhase(): RemoteRuntimePtyRecoveryPhase {
     return this.phase
   }
@@ -211,7 +215,11 @@ export class RemoteRuntimePtyRecoveryState {
 
   // Why: a wait that ends with no liveness evidence arms no timer, so park a retry or online/resume/reconnect find nothing to revive.
   parkRetryForExternalTrigger(epoch: number, retry: (epoch: number) => void): boolean {
-    return this.isCurrent(epoch) && this.parkRetry(retry)
+    if (!this.isCurrent(epoch) || !this.parkRetry(retry)) {
+      return false
+    }
+    this.onChange?.()
+    return true
   }
 
   // Why: the deadline can latch while an attempt is still in flight, before schedule() parked anything,
@@ -237,6 +245,7 @@ export class RemoteRuntimePtyRecoveryState {
       return
     }
     this.clearRetryTimer()
+    this.onChange?.()
   }
 
   // Why: resume/online should fire a scheduled or parked retry immediately, not start a new epoch.

@@ -628,6 +628,8 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
+  let recoveryCause: PtyTransportRecoveryState['cause']
+
   function getRecoveryState(): PtyTransportRecoveryState {
     const phase = destroyed
       ? 'disposed'
@@ -649,10 +651,13 @@ export function createRemoteRuntimePtyTransport(
     const awaitingSignIn =
       awaitingSshSignIn &&
       (phase === 'recovering' || phase === 'backoff' || phase === 'disconnected')
+    const recovering = phase === 'recovering' || phase === 'backoff' || phase === 'disconnected'
     return {
       phase,
       epoch: recovery.currentEpoch,
       attempt: recovery.attemptCount,
+      ...(recovering && recoveryCause ? { cause: recoveryCause } : {}),
+      ...(recovery.waitingForExternalTrigger ? { waiting: true } : {}),
       ...(ownership
         ? { reason: 'ownership' as const }
         : awaitingSignIn
@@ -663,7 +668,10 @@ export function createRemoteRuntimePtyTransport(
 
   function emitRecoveryState(force = false): void {
     const state = getRecoveryState()
-    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}`
+    if (state.phase === 'connected' || state.phase === 'ended') {
+      recoveryCause = undefined
+    }
+    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting === true}`
     if (!force && key === lastRecoveryStateKey) {
       return
     }
@@ -3042,6 +3050,7 @@ export function createRemoteRuntimePtyTransport(
             multiplexedStream = null
             multiplexedStreamHandle = null
             clearPendingViewportClaim()
+            recoveryCause = 'ended'
             // Why: a legacy bare end or waiter failure proves only attachment loss; reuse the same handle, pacing flaps.
             const flapDelayMs = sameHandleEndFlapDelayMs(subscribedHandle)
             if (flapDelayMs === null) {
@@ -3108,7 +3117,7 @@ export function createRemoteRuntimePtyTransport(
             inputJournal.acknowledge(appliedSeq, kind)
           }
         },
-        onTransportClose: ({ recoverable, retryWithBackoff }) => {
+        onTransportClose: ({ recoverable, retryWithBackoff, stalled }) => {
           const current = isCurrentSubscription()
           transportClosed = true
           if (!current) {
@@ -3119,6 +3128,7 @@ export function createRemoteRuntimePtyTransport(
           setAttachmentReady(false)
           resetSameHandleEndReuse()
           if (recoverable) {
+            recoveryCause = stalled ? 'stalled' : retryWithBackoff ? undefined : 'connection'
             if (retryWithBackoff) {
               scheduleResubscribeAfterBackoff()
             } else {

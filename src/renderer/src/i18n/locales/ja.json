@@ -3712,6 +3712,17 @@
             "removeWorkspaceButton": "ワークスペースを削除"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
+            "connectionDropped": "接続が切断されました。",
+            "downFor": "切断から {{value0}} 秒",
+            "reattaching": "ターミナルに再接続しています。",
+            "reconnected": "再接続しました",
+            "retryingRemedy": "Quirky が自動で再試行しています。",
+            "serverRestarting": "サーバーが再起動しています。",
+            "streamEnded": "ターミナルのストリームが閉じました。",
+            "streamStalled": "ターミナルが応答しなくなりました。",
+            "tailscaleHint": "Tailscale の接続を確認:",
+            "waitingBody": "サーバーの応答を待っています。今すぐ試すには再接続してください。",
+            "waitingTitle": "サーバーの応答待ち",
             "retryingTitle": "リモートランタイムに再接続中",
             "pairingRefusedTitle": "このホストはこのコンピューターを受け付けなくなりました",
             "pairingRefusedBody": "Quirky は SSH 経由で再ペアリングできませんでした。ホスト上では何も停止していません。再接続してもう一度お試しください。",

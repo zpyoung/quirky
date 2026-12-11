@@ -4,6 +4,8 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { runtimeEnvironmentStatusFromSnapshot } from '../../../../shared/runtime-host-status'
 import {
   DelayedRemoteRuntimeReconnectBanner,
   REMOTE_RUNTIME_RECOVERY_BANNER_DELAY_MS,
@@ -11,7 +13,8 @@ import {
 } from './TerminalRemoteRuntimeReconnectBanner'
 
 vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string) => fallback
+  translate: (_key: string, fallback: string, values?: Record<string, unknown>) =>
+    fallback.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(values?.[key] ?? ''))
 }))
 
 afterEach(() => {
@@ -57,6 +60,21 @@ describe('TerminalRemoteRuntimeReconnectBanner', () => {
   })
 })
 
+it('offers Reconnect to a parked pane without claiming to retry', () => {
+  render(
+    <TerminalRemoteRuntimeReconnectBanner
+      phase="backoff"
+      onReconnect={vi.fn()}
+      waiting
+      hostLabel="Studio"
+    />
+  )
+  expect(screen.getByText('Waiting for the server')).toBeInTheDocument()
+  expect(screen.getByText('Studio')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Reconnect' })).toBeInTheDocument()
+  expect(screen.queryByText(/retrying automatically/)).not.toBeInTheDocument()
+})
+
 describe('DelayedRemoteRuntimeReconnectBanner', () => {
   it('keeps a brief resubscribe from flashing the retrying banner', () => {
     vi.useFakeTimers()
@@ -84,6 +102,62 @@ describe('DelayedRemoteRuntimeReconnectBanner', () => {
       <DelayedRemoteRuntimeReconnectBanner epoch={2} phase="recovering" onReconnect={vi.fn()} />
     )
     expect(screen.getByText('Reconnecting to remote runtime')).toBeInTheDocument()
+  })
+
+  it('lets only one visible pane speak during a proven server outage and the recovery hold', () => {
+    vi.useFakeTimers()
+    const environmentId = 'server-reconnect-notice'
+    const previous = useAppStore.getState().runtimeStatusByEnvironmentId
+    const setTransport = (transport: 'disconnected' | 'ready') => {
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map(previous).set(
+          environmentId,
+          runtimeEnvironmentStatusFromSnapshot({
+            environmentId,
+            pairingRevision: 1,
+            sequence: transport === 'ready' ? 2 : 1,
+            checkedAt: Date.now(),
+            status: null,
+            verification: 'unavailable',
+            transport
+          })
+        )
+      })
+    }
+    setTransport('disconnected')
+    const retry = vi.fn()
+    const view = render(
+      <>
+        <DelayedRemoteRuntimeReconnectBanner
+          epoch={1}
+          phase="backoff"
+          environmentId={environmentId}
+          onReconnect={retry}
+        />
+        <DelayedRemoteRuntimeReconnectBanner
+          epoch={1}
+          phase="backoff"
+          environmentId={environmentId}
+          onReconnect={retry}
+          cause="stalled"
+        />
+      </>
+    )
+    try {
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(5_000))
+      expect(screen.getAllByRole('status')).toHaveLength(1)
+      expect(screen.getByText('Down for 5 sec')).toBeInTheDocument()
+      act(() => setTransport('ready'))
+      expect(screen.getByText('Reconnected')).toBeInTheDocument()
+      expect(screen.queryByText(/stopped responding/)).not.toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(2_000))
+      expect(screen.getByText(/stopped responding/)).toBeInTheDocument()
+    } finally {
+      view.unmount()
+      useAppStore.setState({ runtimeStatusByEnvironmentId: previous })
+      vi.runOnlyPendingTimers()
+    }
   })
 })
 

@@ -1,4 +1,5 @@
 import { classifyConnection, verdictDisplayLabel } from '../transport/connection-health'
+import { useCalmMobileConnection } from '../transport/use-calm-mobile-connection'
 import { computeActiveTerminalKeyboardLift } from '../terminal/terminal-keyboard-avoidance-lift'
 import { useInitialSessionTerminalAutoCreate } from './use-initial-session-terminal-autocreate'
 import { MOBILE_SESSION_STATUS_LABELS } from './mobile-session-route-helpers'
@@ -30,6 +31,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     visibleTabs,
     forceReconnectHost
   } = scope
+  const displayedConnState = useCalmMobileConnection(scope.hostId, connState, lastConnectedAt)
   const showLoadingState = connState === 'connected' && !terminalsLoaded && visibleTabs.length === 0
   const showEmptyState =
     connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
@@ -51,7 +53,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
 
   // Why: reconnect trickles to 90s at its give-up cap; surface tap-to-retry so recovery needn't wait it out (issue #5049).
   const connectionVerdict = classifyConnection({
-    state: connState,
+    state: displayedConnState,
     reconnectAttempts,
     lastConnectedAt,
     endpoint: hostEndpoint
@@ -62,7 +64,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
   const showConnectionRetry = connectionEscalated && forceReconnectHost !== null
 
   const terminalSummary =
-    connState === 'connected'
+    displayedConnState === 'connected'
       ? showLoadingState
         ? 'Loading tabs'
         : // The tab count lives in the tab bar, so the header names the branch instead.
@@ -71,7 +73,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
         ? `${verdictDisplayLabel(connectionVerdict)} — tap to retry`
         : connectionEscalated
           ? verdictDisplayLabel(connectionVerdict)
-          : MOBILE_SESSION_STATUS_LABELS[connState]
+          : MOBILE_SESSION_STATUS_LABELS[displayedConnState]
 
   // Why: iOS keyboard height includes the home-indicator inset; Android IME height does not.
   const keyboardLift =
@@ -93,6 +95,7 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     showLoadingState,
     showEmptyState,
     connectionVerdict,
+    displayedConnState,
     showConnectionRetry,
     terminalSummary,
     keyboardLift,

@@ -57,6 +57,24 @@ export function isTailscaleEndpoint(endpoint: string | null | undefined): boolea
   )
 }
 
+/** A hostname safe to display in a command argument; no endpoint credentials or URL parts. */
+export function tailscaleReachabilityHost(endpoint: string | null | undefined): string | undefined {
+  const host = endpoint ? extractHost(endpoint) : null
+  if (!host) {
+    return undefined
+  }
+  if (IPV4_LITERAL_RE.test(host) && TAILSCALE_CGNAT_RE.test(host)) {
+    return host
+  }
+  if (TAILSCALE_IPV6_RE.test(host) && /^[a-f0-9:]+$/i.test(host)) {
+    // extractHost's URL parser has already checked the IPv6 syntax.
+    return host
+  }
+  return host.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$/i.test(host)
+    ? host
+    : undefined
+}
+
 /**
  * Why: a server already reached over Tailscale fails for tailnet-specific reasons, so "use
  * Tailscale" would be useless — point at the real causes. Already-paired devices keep their

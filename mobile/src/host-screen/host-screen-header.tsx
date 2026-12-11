@@ -15,6 +15,7 @@ import {
 } from 'lucide-react-native'
 import { StatusDot } from '../components/StatusDot'
 import { classifyConnection, type ConnectionVerdict } from '../transport/connection-health'
+import { useCalmMobileConnection } from '../transport/use-calm-mobile-connection'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { hostScreenStyles as styles } from './host-screen-styles'
@@ -41,6 +42,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
     reconnectAttempts,
     state
   } = controller
+  const displayedConnState = useCalmMobileConnection(hostId, connState, lastConnectedAt)
   // The Duo's side rail takes the list's icons: on the cover always, beside the sidebar only while the detail pane is empty.
   const railEdge = useSideRailEdge()
   const railPlacement =
@@ -64,7 +66,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
         </Pressable>
         {(() => {
           const headerVerdict = classifyConnection({
-            state: connState,
+            state: displayedConnState,
             reconnectAttempts,
             lastConnectedAt
           })
@@ -72,7 +74,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
             <>
               <View style={styles.hostIdentity}>
                 <View style={styles.hostIdentityLine}>
-                  <StatusDot state={connState} verdict={headerVerdict} />
+                  <StatusDot state={displayedConnState} verdict={headerVerdict} />
                   <Text style={styles.hostNameText} numberOfLines={1}>
                     {hostDisplay.title}
                   </Text>

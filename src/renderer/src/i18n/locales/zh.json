@@ -3712,6 +3712,17 @@
             "removeWorkspaceButton": "移除工作区"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
+            "connectionDropped": "连接已断开。",
+            "downFor": "已断开 {{value0}} 秒",
+            "reattaching": "正在重新连接终端。",
+            "reconnected": "已重新连接",
+            "retryingRemedy": "Quirky 正在自动重试。",
+            "serverRestarting": "服务器正在重启。",
+            "streamEnded": "终端数据流已关闭。",
+            "streamStalled": "终端已停止响应。",
+            "tailscaleHint": "检查 Tailscale 连接：",
+            "waitingBody": "正在等待服务器响应。选择重新连接可立即重试。",
+            "waitingTitle": "等待服务器响应",
             "retryingTitle": "正在重新连接到远程运行时",
             "pairingRefusedTitle": "此主机不再接受这台电脑",
             "pairingRefusedBody": "Quirky 无法通过 SSH 重新与其配对。主机上没有任何内容被停止。请重新连接以重试。",
