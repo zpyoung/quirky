@@ -184,6 +184,40 @@ describe('a worker starting helpers on the Run it works for', () => {
       'Helper done'
     ])
   })
+
+  it('cannot reuse the Run owner’s task or target another host by requesting setup', async () => {
+    await openChat(COORDINATOR)
+    await openChat(PEER_CHAT)
+    const { runId, taskId } = await coordinatorRunAndTask()
+    await call('orchestration.dispatch', { task: taskId, to: WORKER }, { sessionId: COORDINATOR })
+    const ownerTask = db.createTask({ runId, spec: 'Work owned by the coordinator' })
+    const create = vi.spyOn(runtime, 'createManagedWorktree')
+    const dial = vi.spyOn(runtime, 'callOrchestrationWorkerServer')
+    const target = {
+      run: runId,
+      worktree: 'new-top-level',
+      repo: 'id:registered',
+      setup: 'run',
+      agent: 'codex'
+    }
+
+    expect(
+      await refusal('orchestration.workerStart', { ...target, task: ownerTask.id }, PEER_CHAT)
+    ).toMatchObject({
+      code: 'task_not_found',
+      message: expect.stringContaining('not last run by a helper')
+    })
+    expect(
+      await refusal(
+        'orchestration.workerStart',
+        { ...target, spec: 'Run setup', on: 'paired' },
+        PEER_CHAT
+      )
+    ).toMatchObject({ code: 'invalid_argument', data: { effectsApplied: false } })
+    expect(db.getDispatchContext(ownerTask.id)).toBeUndefined()
+    expect(create).not.toHaveBeenCalled()
+    expect(dial).not.toHaveBeenCalled()
+  })
 })
 
 /** The Run's coordinator, a dispatched chat, its terminal helper, and that helper's own helper. */
