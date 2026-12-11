@@ -72,25 +72,11 @@ export function ChangeScopeMenu({
                 </span>
               </DropdownMenuItem>
             ))}
-            {history.status === 'error' ? (
-              <>
-                <DropdownMenuLabel className="text-muted-foreground" role="status">
-                  {history.error}
-                </DropdownMenuLabel>
-                <DropdownMenuItem
-                  onSelect={(event) => {
-                    event.preventDefault()
-                    onRetry()
-                  }}
-                >
-                  Retry loading commits
-                </DropdownMenuItem>
-              </>
-            ) : history.status === 'idle' || history.status === 'loading' ? (
+            {history.status === 'error' && (
               <DropdownMenuLabel className="text-muted-foreground" role="status">
-                Loading commits…
+                {history.error}
               </DropdownMenuLabel>
-            ) : null}
+            )}
             {history.result?.hasMore && history.status !== 'error' && (
               <DropdownMenuItem
                 disabled={history.status === 'refreshing'}
@@ -102,6 +88,20 @@ export function ChangeScopeMenu({
                 {history.status === 'refreshing' ? 'Loading more commits…' : 'Load more commits'}
               </DropdownMenuItem>
             )}
+            {history.status === 'error' ? (
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onRetry()
+                }}
+              >
+                Retry loading commits
+              </DropdownMenuItem>
+            ) : history.status === 'idle' || history.status === 'loading' ? (
+              <DropdownMenuLabel className="text-muted-foreground" role="status">
+                Loading commits…
+              </DropdownMenuLabel>
+            ) : null}
             <DropdownMenuItem onSelect={() => onSelect('history')}>Browse commits</DropdownMenuItem>
           </>
         )}
