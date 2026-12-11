@@ -9,6 +9,10 @@ import * as environmentStore from '../../../shared/runtime-environment-store'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime-client-error'
 import { RuntimeRpcCallQueueOverloadError } from '../../../shared/runtime-rpc-call-queue'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
+import { AvatarDatabase } from '../../avatar/avatar-database'
+import { createAvatarStores } from '../../avatar/avatar-stores'
+import { AvatarUserActions } from '../../avatar/avatar-user-actions'
 
 const {
   handleMock,
@@ -160,6 +164,75 @@ describe('registerRuntimeEnvironmentHandlers', () => {
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
     )
     expect(sendRemoteRuntimeConnectionRequestMock).not.toHaveBeenCalled()
+  })
+
+  it('records a successful paired desktop mutation against only the owning host’s avatar target', async () => {
+    const database = new AvatarDatabase(':memory:')
+    const stores = createAvatarStores(database)
+    const actions = new AvatarUserActions({
+      stores,
+      currentTurnId: () => null,
+      steer: async () => false,
+      queue: () => undefined
+    })
+    try {
+      registerRuntimeEnvironmentHandlers(store as never, (hostId, method, params) =>
+        actions.observe(method, params, hostId)
+      )
+      sendRemoteRuntimeRequestMock.mockResolvedValue({
+        id: 'status',
+        ok: true,
+        result: { runtimeId: 'runtime-remote', capabilities: [] },
+        _meta: { runtimeId: 'runtime-remote' }
+      })
+      const add = handler<{ name: string; pairingCode: string }, { environment: { id: string } }>(
+        'runtimeEnvironments:addFromPairingCode'
+      )
+      const { environment } = await add(null, { name: 'desk', pairingCode: pairingCode() })
+      const remote = {
+        kind: 'loop',
+        id: 'loop-1',
+        hostId: toRuntimeExecutionHostId(environment.id),
+        repoId: null
+      } as const
+      const local = { ...remote, hostId: 'local' }
+      stores.targets.touch(local)
+      stores.targets.touch(remote)
+      const call = handler<
+        { selector: string; method: string; params?: unknown },
+        RuntimeRpcResponse<unknown>
+      >('runtimeEnvironments:call')
+      const stop = () =>
+        call(null, {
+          selector: 'desk',
+          method: 'loops:stop',
+          params: { loopId: remote.id, mode: 'now' }
+        })
+      sendRemoteRuntimeRequestMock.mockResolvedValue({
+        id: 'rpc-stop',
+        ok: false,
+        error: { code: 'loop_not_found', message: 'Loop not found' },
+        _meta: { runtimeId: 'runtime-remote' }
+      })
+      expect((await stop()).ok).toBe(false)
+      expect(stores.log.list()).toEqual([])
+
+      sendRemoteRuntimeRequestMock.mockResolvedValue({
+        id: 'rpc-stop',
+        ok: true,
+        result: {},
+        _meta: { runtimeId: 'runtime-remote' }
+      })
+      expect((await stop()).ok).toBe(true)
+      expect(stores.log.list()).toEqual([
+        expect.objectContaining({ kind: 'user-acted', target: remote })
+      ])
+      expect(stores.targets.findActive(remote)).toBeNull()
+      expect(stores.targets.findActive(local)).not.toBeNull()
+    } finally {
+      actions.dispose()
+      database.close()
+    }
   })
 
   it('falls back to one-shot RPC when the saved runtime lacks shared-control support', async () => {

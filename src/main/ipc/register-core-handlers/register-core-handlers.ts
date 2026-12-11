@@ -5,6 +5,8 @@ import { registerCliHandlers } from '../cli'
 import { registerPreflightHandlers } from '../preflight'
 import type { Store } from '../../persistence'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
+import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/rpc-caller-identity'
+import { noteAvatarUserMutation } from '../../avatar/avatar-user-actions'
 import type { StatsCollector } from '../../stats/collector'
 import { registerFilesystemHandlers } from '../filesystem'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/commit-message-agent-environment'
@@ -244,7 +246,18 @@ export function registerCoreHandlers(
   registerFilesystemWatcherHandlers()
   registerRuntimeHandlers(runtime)
   registerLedgerHandlers(runtime, { userDataPath: app.getPath('userData') })
-  registerRuntimeEnvironmentHandlers(store)
+  registerRuntimeEnvironmentHandlers(store, (hostId, method, params) =>
+    noteAvatarUserMutation(
+      runtime,
+      method,
+      params,
+      {
+        caller: DESKTOP_RPC_CALLER,
+        clientKind: undefined
+      },
+      hostId
+    )
+  )
   registerEphemeralVmHandlers(store, pluginService)
   // Session history and terminal resume are not chats; a refused host leaves nothing to check.
   const ensureStructuredSessionOwnership = () =>

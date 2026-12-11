@@ -37,10 +37,10 @@ export class AvatarUserActions {
     })
   }
 
-  /** A mutation of yours that succeeded on this host. */
-  observe(method: string, params: unknown): void {
+  /** A mutation of yours that succeeded on the named execution host. */
+  observe(method: string, params: unknown, hostId: string = AVATAR_LOCAL_HOST_ID): void {
     const { stores } = this.deps
-    for (const target of avatarMutationTargets(method, params, AVATAR_LOCAL_HOST_ID)) {
+    for (const target of avatarMutationTargets(method, params, hostId)) {
       const active = stores.targets.findActive(target)
       if (active === null) {
         continue
@@ -104,14 +104,15 @@ export function noteAvatarUserMutation(
   runtime: object,
   method: string,
   params: unknown,
-  context: Pick<RpcContext, 'caller' | 'clientKind'>
+  context: Pick<RpcContext, 'caller' | 'clientKind'>,
+  hostId?: string
 ): void {
   const actions = observers.get(runtime)
   if (actions === undefined || !hasUserTransportProvenance(context.caller, context.clientKind)) {
     return
   }
   try {
-    actions.observe(method, params)
+    actions.observe(method, params, hostId)
   } catch (error) {
     console.warn('[avatar] your action could not be recorded for the avatar', {
       method,

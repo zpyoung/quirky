@@ -11,7 +11,8 @@ import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-lay
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   registerRuntimeEnvironmentConnectivityHandlers,
-  registerRuntimeEnvironmentPassiveHandlers
+  registerRuntimeEnvironmentPassiveHandlers,
+  type PairedDesktopCallSucceeded
 } from './runtime-environment-connectivity-handlers'
 import {
   closeRemoteRuntimeRequestConnection,
@@ -121,7 +122,10 @@ function reactivateRuntimeEnvironmentStatus(environmentId: string): void {
 const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
 
-export function registerRuntimeEnvironmentHandlers(store: Store): void {
+export function registerRuntimeEnvironmentHandlers(
+  store: Store,
+  onCallSucceeded?: PairedDesktopCallSucceeded
+): void {
   stopPreferenceWatch?.()
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), () => {
     forgetPortForwardsOfRemovedEnvironments(readSavedRuntimeEnvironmentIds(getUserDataPath()))
@@ -156,7 +160,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
-  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath)
+  registerRuntimeEnvironmentPassiveHandlers(getUserDataPath, onCallSucceeded)
   setManagedQuirkydPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
     recover: (environmentId) => recoverRefusedManagedPairing(getUserDataPath(), environmentId),

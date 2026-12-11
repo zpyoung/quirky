@@ -13,6 +13,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime-client-
 import { RuntimeRpcCallQueueOverloadError } from '../../../shared/runtime-rpc-call-queue'
 import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
+import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import type { Store } from '../../persistence'
 import { retireRemovedRuntimeEnvironment } from './runtime-environment-removal-cleanup'
 import { removeRedundantManagedPairing } from './runtime-environment-redundant-managed-removal'
@@ -173,9 +174,18 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   )
 }
 
-export function registerRuntimeEnvironmentPassiveHandlers(getUserDataPath: () => string): void {
+export type PairedDesktopCallSucceeded = (
+  hostId: ExecutionHostId,
+  method: string,
+  params: unknown
+) => void
+
+export function registerRuntimeEnvironmentPassiveHandlers(
+  getUserDataPath: () => string,
+  onCallSucceeded?: PairedDesktopCallSucceeded
+): void {
   registerPassiveStatusHandler(getUserDataPath)
-  registerPassiveCallHandler(getUserDataPath)
+  registerPassiveCallHandler(getUserDataPath, onCallSucceeded)
 }
 
 function closeLegacySelectorTransport(selector: string, environmentId: string): void {
@@ -228,7 +238,10 @@ function runtimeEnvironmentCallFailure(
   }
 }
 
-function registerPassiveCallHandler(getUserDataPath: () => string): void {
+function registerPassiveCallHandler(
+  getUserDataPath: () => string,
+  onCallSucceeded: PairedDesktopCallSucceeded | undefined
+): void {
   ipcMain.handle(
     'runtimeEnvironments:call',
     async (
@@ -264,6 +277,9 @@ function registerPassiveCallHandler(getUserDataPath: () => string): void {
           return failure
         }
         throw error
+      }
+      if (response.ok && onCallSucceeded !== undefined) {
+        onCallSucceeded(toRuntimeExecutionHostId(environment.id), args.method, args.params)
       }
       return isRuntimeEnvironmentManuallyDisconnected(environment.id)
         ? manuallyDisconnectedResponse(environment)
