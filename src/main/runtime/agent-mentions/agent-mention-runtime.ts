@@ -23,11 +23,7 @@ import { structuredSessionMailReach } from '../orchestration/structured-session-
 import { resolveLineageRunningSession } from '../orchestration/structured-session-lineage'
 import { AgentMentionDirectory } from './agent-mention-directory'
 import { AgentMentionError } from './agent-mention-error'
-import {
-  AgentMentionService,
-  type AgentMentionHostPort,
-  type AgentMentionTurnDelivery
-} from './agent-mention-service'
+import { AgentMentionService, type AgentMentionHostPort } from './agent-mention-service'
 import { agentMentionTerminalSource } from './agent-mention-terminal-source'
 import {
   observeStructuredMentionDelivery,

@@ -44,7 +44,7 @@ export async function writeStructuredAgentSessionMention(args: {
         args.journal.epoch === expectedEpoch ? { identity: args.identity, body: args.body } : null,
       options
     )
-  } else {
-    await args.journal.appendItem(args.identity, args.body, options)
+    return
   }
+  await args.journal.appendItem(args.identity, args.body, options)
 }
