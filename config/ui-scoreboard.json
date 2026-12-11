@@ -17,6 +17,13 @@
       "runId": 48819234815,
       "specs": ["tests/e2e/native-chat-darwin-terminal-approval.spec.ts"],
       "artifacts": ["darwin-worker-approval-evidence"]
+    },
+    {
+      "id": "codex-worker-approval",
+      "sourceSha": "5aebea1bce6f58f4e5a0debd6d1df7d2889f5054",
+      "runId": 48843147444,
+      "specs": ["tests/e2e/native-chat-codex-coordinator-approval.spec.ts"],
+      "artifacts": ["codex-worker-approval-evidence"]
     }
   ]
 }
