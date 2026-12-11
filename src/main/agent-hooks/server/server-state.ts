@@ -55,6 +55,8 @@ import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 
 /** Shared mutable state for the layered hook-server implementation. */
 export abstract class AgentHookServerState {
+  protected readonly provenClaudeHookSenders = new WeakSet<AgentHookEventPayload>()
+
   protected canWriteLegacyStatusRow(entry: AgentHookEventPayload): boolean {
     return canAdmitLegacyAgentStatusEntry(
       this.state,

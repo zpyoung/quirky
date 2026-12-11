@@ -40,7 +40,6 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
   private readonly startup = new AgentHookStartup()
   private readonly claudePermissionHooks = new ClaudePermissionHookTransport()
   private confirmClaudeHookProcess: ConfirmClaudeHookProcess | undefined
-  protected readonly provenClaudeHookSenders = new WeakSet<AgentHookEventPayload>()
 
   setClaudeHookProcessConfirmer(confirm: ConfirmClaudeHookProcess): void {
     this.confirmClaudeHookProcess = confirm
