@@ -203,9 +203,20 @@ jobs:
         run: bundle exec pod install
       - name: Compile AsyncStorage pod only on iOS simulator SDK
         working-directory: mobile/ios
-        run: >-
-          xcodebuild -project Pods/Pods.xcodeproj -target RNCAsyncStorage
-          -configuration Release -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO -quiet build
+        run: |
+          set -euo pipefail
+          # Keep the real generated settings, headers and sources. The static library needs
+          # neither a link nor a rebuild of the transitive React/Hermes targets.
+          bundle exec ruby -rxcodeproj <<'RUBY'
+          pods = Xcodeproj::Project.open('Pods/Pods.xcodeproj')
+          storage = pods.targets.find { |target| target.name == 'RNCAsyncStorage' }
+          abort 'RNCAsyncStorage missing' unless storage && !storage.dependencies.empty?
+          storage.dependencies.to_a.each(&:remove_from_project)
+          pods.save
+          RUBY
+          xcodebuild -project Pods/Pods.xcodeproj -target RNCAsyncStorage \
+            -configuration Release -sdk iphonesimulator ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
 
   ios-latch-byte-gate:
     if: github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
