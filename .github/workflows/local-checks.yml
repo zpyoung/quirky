@@ -27,6 +27,7 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
+            terminal-hidden-restore-dedupe,
             terminal-quick-command-policy,
             terminal-rpc-record,
             terminal-rpc-replay,
@@ -261,6 +262,33 @@ jobs:
             src/session/use-quick-commands.test.ts \
             src/session/quick-command-draft.test.ts \
             src/terminal/quick-commands.test.ts
+
+  terminal-hidden-restore-dedupe:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Verify daemon-ahead hidden restore and its neighboring regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-hidden-restore.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            tests/e2e/terminal-hidden-restore-dedupe.unit.test.ts \
+            src/main/ipc/pty-buffer-snapshot-dispatch.test.ts \
+            src/main/runtime/hidden-output-restored-provider-snapshot.test.ts \
+            src/renderer/src/components/terminal-pane/pty-connection-hidden-replay.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
