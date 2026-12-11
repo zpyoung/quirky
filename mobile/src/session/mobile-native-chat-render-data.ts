@@ -14,6 +14,7 @@ import {
 import { projectNativeChatTaskListFrames } from '../../../src/shared/native-chat-task-list-frames'
 import { recordNativeChatBlockSources } from '../../../src/shared/native-chat-work-run-sources'
 import { foldSubagentItems } from '../../../src/shared/native-chat-subagent-items'
+import { mergeRevisedNativeChatToolCalls } from '../../../src/shared/native-chat-tool-call-revisions'
 import { prepareNativeChatMessages } from '../../../src/shared/native-chat-message-preparation'
 import {
   isImageRefBlock,
@@ -80,13 +81,16 @@ export function foldMobileNativeChatMessages(
   // user's message. An unrecognised event with no words of its own is stored, not drawn, so
   // it goes before folding and never splits a tool run. A Codex plan update draws as its task
   // list, projected after folding as desktop does, so it never takes another call's result; one
-  // whose payload cannot be read draws nothing, as on desktop.
+  // whose payload cannot be read draws nothing, as on desktop. A call revised by a later journal
+  // item draws once, keyed by its first item, as desktop draws it.
   const unfolded = foldSubagentItems(
     prepareNativeChatMessages(
-      messages.filter(
-        (message) =>
-          (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
-          !isUndrawnProviderFrameMessage(message)
+      mergeRevisedNativeChatToolCalls(
+        messages.filter(
+          (message) =>
+            (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
+            !isUndrawnProviderFrameMessage(message)
+        )
       ),
       agent
     )
