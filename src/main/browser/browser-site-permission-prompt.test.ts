@@ -228,16 +228,24 @@ describe('browser site permission prompts', () => {
     expect(sentRequests(renderer)).toHaveLength(2)
   })
 
-  it('asks for a local file, and every local file shares the answer', async () => {
-    const call = ask(['camera'], { guest: mockGuest('file:///Users/me/lab/permission-lab.html') })
+  it('remembers camera permission for the same file, not other files or legacy grants', async () => {
+    const memory = savedBrowserSitePermissions('default')
+    memory.set('file://', ['camera'], 'allow')
+    const localUrl = 'file:///Users/me/lab/permission-lab.html'
+    const call = ask(['camera'], { memory, guest: mockGuest(localUrl) })
     expect(sentRequests(renderer).at(-1)?.details.origin).toBe('file://')
     await answerLatest('allow')
     await expect(call).resolves.toBe(true)
 
-    await expect(
-      ask(['camera'], { guest: mockGuest('file:///Users/me/other/page.html') })
-    ).resolves.toBe(true)
+    await expect(ask(['camera'], { memory, guest: mockGuest(`${localUrl}#notes`) })).resolves.toBe(
+      true
+    )
     expect(sentRequests(renderer)).toHaveLength(1)
+
+    const other = ask(['camera'], { memory, guest: mockGuest('file:///Users/me/other/page.html') })
+    expect(sentRequests(renderer)).toHaveLength(2)
+    await answerLatest('block')
+    await expect(other).resolves.toBe(false)
   })
 
   it('refuses an opaque page without asking', async () => {

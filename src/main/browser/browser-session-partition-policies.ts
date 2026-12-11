@@ -309,11 +309,13 @@ export async function installBrowserSessionPartitionPolicies(
         details?.mediaType ? [details.mediaType] : undefined
       )
       if (sitePermissions) {
+        // Service-worker checks have no WebContents; use their requesting origin.
+        const pageUrl = webContents?.getURL() ?? requestingOrigin
         const source = {
-          // Service-worker checks have no WebContents; use their requesting origin.
-          pageUrl: webContents?.getURL() ?? requestingOrigin,
-          // Checks supply the frame's inherited origin.
-          frameOrigin: requestingOrigin
+          pageUrl,
+          // File origins omit the document path even for a main-frame check.
+          frameOrigin:
+            details?.isMainFrame && pageUrl.startsWith('file:') ? pageUrl : requestingOrigin
         }
         if (sitePermissions.includes('local-network')) {
           return answerBrowserLocalNetworkCheck({

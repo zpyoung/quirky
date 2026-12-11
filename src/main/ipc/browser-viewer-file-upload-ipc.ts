@@ -6,6 +6,7 @@ import {
 } from '../../shared/browser-client-file-channel-protocol'
 import type { BrowserViewerFileUploadRequest } from '../../shared/browser-viewer-file-transfer'
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
+import { isTrustedBrowserMainFrame } from './browser-renderer-trust'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -18,6 +19,9 @@ export function registerBrowserViewerFileUpload(): void {
   ipcMain.handle(
     'fs:uploadBrowserViewerFile',
     async (event, args: BrowserViewerFileUploadRequest): Promise<void> => {
+      if (!isTrustedBrowserMainFrame(event)) {
+        throw new Error('Not authorized to upload a browser viewer file.')
+      }
       if (!isAbsolute(args.sourcePath) || !args.expectedEnvironmentRuntimeId) {
         throw new Error('A staged local file and its paired runtime are required.')
       }

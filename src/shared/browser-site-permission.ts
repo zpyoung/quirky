@@ -13,7 +13,7 @@ export const BROWSER_SITE_PERMISSIONS = [
 
 export type BrowserSitePermission = (typeof BROWSER_SITE_PERMISSIONS)[number]
 
-/** Every local file shares one site, as in Chrome; a file page's web origin is opaque. */
+/** Display label key for a local file, also used for legacy shared grants. */
 export const BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN = 'file://'
 
 /** A remembered answer; a permission with none is asked again. */

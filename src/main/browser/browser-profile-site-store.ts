@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { constants, copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableSync } from '../durable-file-write'
 
@@ -11,6 +11,10 @@ export type BrowserProfileSiteStore<Entry> = {
   set: (profileId: string, site: string, entry: Entry | null) => void
   list: (profileId: string) => [site: string, entry: Entry][]
   forget: (profileId: string) => void
+}
+
+function hasFileErrorCode(error: unknown, code: string): error is Error & { code: string } {
+  return error instanceof Error && 'code' in error && error.code === code
 }
 
 type StoredSites<Entry> = Record<string, Record<string, Entry>>
@@ -28,6 +32,7 @@ export function createBrowserProfileSiteStore<Entry>({
 }): BrowserProfileSiteStore<Entry> {
   let filePathOverride: string | null = null
   let cached: { path: string; sites: StoredSites<Entry> } | null = null
+  let lastReadFailure: { path: string; malformed: boolean } | null = null
 
   // Why lazy: app.getPath('userData') throws before ready.
   const storePath = (): string => filePathOverride ?? join(app.getPath('userData'), fileName)
@@ -36,11 +41,11 @@ export function createBrowserProfileSiteStore<Entry>({
     const parsed: unknown = JSON.parse(raw)
     const stored: StoredSites<Entry> = {}
     if (!parsed || typeof parsed !== 'object' || !('profiles' in parsed)) {
-      return stored
+      throw new Error('Invalid profile site store')
     }
     const { profiles } = parsed
-    if (!profiles || typeof profiles !== 'object') {
-      return stored
+    if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) {
+      throw new Error('Invalid profile site store')
     }
     for (const [profileId, sites] of Object.entries(profiles)) {
       if (!sites || typeof sites !== 'object') {
@@ -58,24 +63,54 @@ export function createBrowserProfileSiteStore<Entry>({
     return stored
   }
 
-  const load = (): StoredSites<Entry> => {
+  const readFailed = (path: string, error: unknown, malformed: boolean): null => {
+    // Leave the primary untouched; a later read can succeed after the file is repaired.
+    if (lastReadFailure?.path !== path || lastReadFailure.malformed !== malformed) {
+      lastReadFailure = { path, malformed }
+      console.error(`[browser] Could not read ${description}:`, error)
+      if (malformed) {
+        try {
+          copyFileSync(path, `${path}.bak`, constants.COPYFILE_EXCL)
+        } catch (backupError) {
+          if (!hasFileErrorCode(backupError, 'EEXIST')) {
+            console.error(`[browser] Could not back up ${description}:`, backupError)
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  const load = (): StoredSites<Entry> | null => {
     let path: string
     try {
       path = storePath()
     } catch {
-      return {}
+      return null
     }
     if (cached?.path === path) {
       return cached.sites
     }
-    let sites: StoredSites<Entry> = {}
+    let raw: string
     try {
-      sites = parse(readFileSync(path, 'utf-8'))
-    } catch {
-      // Missing or unreadable: every site starts over.
+      raw = readFileSync(path, 'utf-8')
+    } catch (error) {
+      if (!hasFileErrorCode(error, 'ENOENT')) {
+        return readFailed(path, error, false)
+      }
+      const sites = {}
+      cached = { path, sites }
+      lastReadFailure = null
+      return sites
     }
-    cached = { path, sites }
-    return sites
+    try {
+      const sites = parse(raw)
+      cached = { path, sites }
+      lastReadFailure = null
+      return sites
+    } catch (error) {
+      return readFailed(path, error, true)
+    }
   }
 
   const persist = (sites: StoredSites<Entry>): void => {
@@ -98,9 +133,12 @@ export function createBrowserProfileSiteStore<Entry>({
     configure: (profileDirectory) => {
       filePathOverride = join(profileDirectory, fileName)
     },
-    get: (profileId, site) => load()[profileId]?.[site],
+    get: (profileId, site) => load()?.[profileId]?.[site],
     set: (profileId, site, entry) => {
       const stored = load()
+      if (!stored) {
+        return
+      }
       const sites = { ...stored[profileId] }
       if (entry === null) {
         delete sites[site]
@@ -110,10 +148,10 @@ export function createBrowserProfileSiteStore<Entry>({
       persist({ ...stored, [profileId]: sites })
     },
     list: (profileId) =>
-      Object.entries(load()[profileId] ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+      Object.entries(load()?.[profileId] ?? {}).sort(([a], [b]) => a.localeCompare(b)),
     forget: (profileId) => {
       const stored = load()
-      if (!(profileId in stored)) {
+      if (!stored || !(profileId in stored)) {
         return
       }
       const { [profileId]: _forgotten, ...rest } = stored

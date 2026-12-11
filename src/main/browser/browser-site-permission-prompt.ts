@@ -85,9 +85,13 @@ export function sessionBrowserSitePermissions(partition: string): BrowserSitePer
 
 /** The site a page's permissions belong to; null for opaque pages, which are never granted. */
 export function browserSitePermissionOrigin(rawUrl: string | null): string | null {
-  return rawUrl?.startsWith('file:')
-    ? BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
-    : browserPagePromptOrigin(rawUrl)
+  const url = rawUrl ? URL.parse(rawUrl) : null
+  if (url?.protocol === 'file:' && url.hostname === '' && url.pathname !== '/') {
+    url.search = ''
+    url.hash = ''
+    return url.href
+  }
+  return browserPagePromptOrigin(rawUrl)
 }
 
 /**
@@ -181,7 +185,10 @@ export function decideBrowserSitePermissions(args: {
       kind: 'site-permission',
       requester,
       target: browserManager.resolvePagePromptTarget(requester),
-      details: () => ({ origin, permissions: unanswered }),
+      details: () => ({
+        origin: origin.startsWith('file:') ? BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN : origin,
+        permissions: unanswered
+      }),
       // Why: a page asking again for the same thing before the user answers gets one question.
       coalesceKey: `${origin} ${unanswered.join(' ')}`,
       parseAnswer: (value) => (isBrowserSitePermissionDecision(value) ? value : undefined),
