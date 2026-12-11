@@ -170,6 +170,7 @@ jobs:
             matrix-session.terminal-gesture-ordered-input-ordered-wheel-down
             matrix-session.terminal-gesture-ordered-input-orchestration.workerterminaluserinput-1
             matrix-session.terminal-gesture-ordered-input-terminal.clearbuffer-1
+            matrix-session.terminal-paste-terminal.send-1
           )
           if [[ "$DIAGNOSTICS" == terminal-rpc-record ]]; then
             export RPC_FOUNDATION_GOLDENS="$RUNNER_TEMP/terminal-rpc-goldens"
