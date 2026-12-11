@@ -3,6 +3,7 @@ import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/gitlab-job-trace-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import type { PRCheckDetail } from '../../../../../shared/github/check-types'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
 
@@ -75,6 +76,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
         const result = await fetchPRComments(repo.path, targetPRNumber, {
           force,
           repoId: repo.id,
+          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
           prRepo: targetPRRepo
         })
         if (!isCurrentAsyncResult(requestKey)) {
@@ -91,9 +93,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
         }
         console.warn('Failed to fetch PR comments:', err)
         setComments([])
-        setCommentsError(
-          checksPanelLoadErrorMessage(err, forgeOwnerHostIdForWorkspace(repo, activeWorktree))
-        )
+        setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
       } finally {
         if (
           isCurrentAsyncResult(
@@ -169,7 +169,11 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       pr?.headSha
     )
     setCommentsLoading(true)
-    void fetchPRComments(repo.path, prNumber, { repoId: repo.id, prRepo: pr?.prRepo }).then(
+    void fetchPRComments(repo.path, prNumber, {
+      repoId: repo.id,
+      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+      prRepo: pr?.prRepo
+    }).then(
       (result) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           setComments(result)

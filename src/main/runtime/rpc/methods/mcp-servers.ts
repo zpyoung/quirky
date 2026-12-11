@@ -4,14 +4,20 @@ import {
   McpServerAdd,
   McpServerConnect,
   McpServerCopy,
+  McpServerOAuthAttempt,
+  McpServerOAuthFinish,
+  McpServerOAuthStart,
   McpServerPreviewPaste,
   McpServerSetAgentDelivery,
+  McpServerSessionRestartCheck,
+  McpServerSetAgentConfigDelivery,
   McpServerSetAgentEnabled,
   McpServerSetWorkspaces,
   McpServerTarget,
   McpServerUpdate
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import {
+  MCP_TERMINAL_DELIVERY_AGENTS,
   mcpServerWorkspaceKeyOf,
   type McpServer,
   type McpServerConnection
@@ -32,15 +38,33 @@ import {
   setMcpServerWorkspaces,
   updateMcpServer
 } from '../../../mcp-servers/mcp-host-list'
+import { listStaleMcpTerminals } from '../../../mcp-servers/mcp-terminal-staleness'
 import { mcpHostListEpoch } from '../../../mcp-servers/mcp-host-list-file'
+import {
+  mcpAgentFileDeliveryList,
+  refreshEnabledMcpAgentFiles,
+  setMcpAgentFileDelivery
+} from '../../../mcp-servers/mcp-agent-file-delivery'
+import { mayConnectFromMcpAgentFile } from '../../../mcp-servers/mcp-agent-file-connection'
 import {
   discoveredMcpServers,
   readAgentMcpServers
 } from '../../../mcp-servers/agent-mcp-config-read'
+import { moveAgentMcpServer } from '../../../mcp-servers/agent-mcp-config-move'
+import {
+  cancelMcpOAuthSignIn,
+  finishMcpOAuthSignIn,
+  mcpOAuthSignInStatus,
+  signOutMcpOAuth,
+  startMcpOAuthSignIn
+} from '../../../mcp-servers/mcp-oauth-sign-in'
 import { STRUCTURED_AGENT_IDS } from '../../structured-agent-ids'
 import { defineMethod, type RpcContext } from '../core'
 
 const CHAT_MCP_ENGINES = STRUCTURED_AGENT_IDS.filter((agent) => agent !== 'pi')
+
+const mcpOAuthOwner = (context: RpcContext): string =>
+  context.pairedDeviceId ? `device:${context.pairedDeviceId}` : 'owner'
 
 /**
  * Runs `work`; when the list was written since the call began, tells every client to re-read,
@@ -53,6 +77,7 @@ async function onHost<T>(context: RpcContext, work: () => Promise<T>): Promise<T
   } finally {
     if (mcpHostListEpoch() !== epoch) {
       context.runtime.notifyMcpServersChanged()
+      refreshEnabledMcpAgentFiles()
     }
   }
 }
@@ -108,12 +133,43 @@ export const MCP_SERVER_METHODS = [
     params: null,
     handler: (_params, context) =>
       onHost(context, async () => {
-        const list = { ...(await readMcpHostList()), chatAgents: CHAT_MCP_ENGINES }
+        const list = {
+          ...(await readMcpHostList()),
+          chatAgents: CHAT_MCP_ENGINES,
+          terminalAgents: MCP_TERMINAL_DELIVERY_AGENTS,
+          reportsStaleTerminals: true,
+          ...(context.clientKind === 'mobile'
+            ? {}
+            : { agentConfigDelivery: await mcpAgentFileDeliveryList().catch(() => undefined) })
+        }
         // A server's URL or command line stays on this host's own desktop and CLI.
         return isOwnerCaller(context)
           ? list
           : { ...list, servers: list.servers.map((server) => ({ ...server, detail: '' })) }
       })
+  }),
+  defineMethod({
+    name: 'mcpServers.sessions.stale',
+    permission: 'workspace',
+    params: null,
+    handler: (_params, context) => listStaleMcpTerminals(context.runtime)
+  }),
+  defineMethod({
+    name: 'mcpServers.sessions.confirmRestart',
+    permission: 'workspace',
+    params: McpServerSessionRestartCheck,
+    handler: async (params, context) =>
+      (await listStaleMcpTerminals(context.runtime, params)).find((row) => row.idle) ?? null
+  }),
+  defineMethod({
+    name: 'mcpServers.setAgentConfigDelivery',
+    permission: 'settings-write',
+    params: McpServerSetAgentConfigDelivery,
+    handler: async (params, context) => {
+      const configDelivery = await setMcpAgentFileDelivery(params)
+      context.runtime.notifyMcpServersChanged()
+      return configDelivery
+    }
   }),
   defineMethod({
     // Whether the host gives an agent's terminals any of its servers.
@@ -251,12 +307,71 @@ export const MCP_SERVER_METHODS = [
       })
   }),
   defineMethod({
+    name: 'mcpServers.move',
+    permission: 'settings-write',
+    params: McpServerCopy,
+    handler: (params, context) => onHost(context, () => moveAgentMcpServer(params.key))
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.start',
+    permission: 'settings-write',
+    params: McpServerOAuthStart,
+    handler: (params, context) =>
+      startMcpOAuthSignIn(mcpOAuthOwner(context), params.id, params.issuer, () =>
+        context.runtime.notifyMcpServersChanged()
+      )
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.status',
+    permission: 'settings-write',
+    params: McpServerOAuthAttempt,
+    handler: async (params, context) => ({
+      status: mcpOAuthSignInStatus(mcpOAuthOwner(context), params.attemptId)
+    })
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.finish',
+    permission: 'settings-write',
+    params: McpServerOAuthFinish,
+    handler: async (params, context) => ({
+      status: await finishMcpOAuthSignIn(mcpOAuthOwner(context), params.attemptId, params.redirect)
+    })
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.cancel',
+    permission: 'settings-write',
+    params: McpServerOAuthAttempt,
+    handler: async (params, context) => {
+      cancelMcpOAuthSignIn(mcpOAuthOwner(context), params.attemptId)
+      return { cancelled: true }
+    }
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.signOut',
+    permission: 'settings-write',
+    params: McpServerTarget,
+    handler: (params, context) =>
+      onHost(context, async () => {
+        await signOutMcpOAuth(params.id)
+        return { signedOut: true }
+      })
+  }),
+  defineMethod({
     // `quirky mcp connect` in an agent's MCP config. The answer carries saved values.
     name: 'mcpServers.connect',
     permission: 'workspace',
     params: McpServerConnect,
     handler: async (params, context): Promise<McpServerConnection> => {
       assertMcpConnectCaller(context)
+      if (
+        params.agentFile &&
+        !(await mayConnectFromMcpAgentFile(context.runtime, {
+          ...params,
+          agentFile: params.agentFile
+        }))
+      ) {
+        return { on: false }
+      }
       const key = params.workspaceId === null ? null : mcpServerWorkspaceKeyOf(params.workspaceId)
       const opened = await openMcpServerForLaunch(params.id, params.agent, key)
       if (opened.kind === 'off') {

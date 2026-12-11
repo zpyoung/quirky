@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { GitPausedOperationRequest } from './git-params'
 
 const text = z.string().min(1)
 const path = text.max(8192).refine((value) => !value.includes('\0'))
@@ -26,6 +27,7 @@ export const GitScmParams = z.object({
     z.object({ kind: z.literal('details'), commit: oid }),
     z.object({ kind: z.literal('branches') }),
     z.object({ kind: z.literal('repositories') }),
+    z.object({ kind: z.literal('paused-operation') }),
     z.object({
       kind: z.literal('blame-file'),
       filePath: path,
@@ -37,32 +39,45 @@ export const GitScmParams = z.object({
   ])
 })
 
+const graphCommitAction = z.object({
+  kind: z.literal('commit-action'),
+  commit: oid,
+  action: z.enum(['detach', 'cherry-pick', 'revert']),
+  expectedHead
+})
+const switchBranch = z.object({
+  kind: z.literal('switch'),
+  branch,
+  mode: z.enum(['local', 'remote', 'create']),
+  expectedHead
+})
+const indexMutations = [
+  z.object({ kind: z.literal('stage'), filePath: path }),
+  z.object({ kind: z.literal('unstage'), filePath: path }),
+  z.object({
+    kind: z.literal('commit'),
+    message: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64 * 1024)
+  })
+] as const
+
 export const GitScmMutateParams = z.object({
   target,
+  command: z.discriminatedUnion('kind', [graphCommitAction, switchBranch, ...indexMutations])
+})
+
+export const GitFolderScmMutateParams = z.strictObject({
+  target: z.strictObject({ folderWorkspaceId: text.max(256), repositoryPath: path }),
   command: z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('commit-action'),
-      commit: oid,
-      action: z.enum(['detach', 'cherry-pick', 'revert']),
-      expectedHead
-    }),
-    z.object({
-      kind: z.literal('switch'),
-      branch,
-      mode: z.enum(['local', 'remote', 'create']),
-      expectedHead
-    }),
-    z.object({ kind: z.literal('stage'), filePath: path }),
-    z.object({ kind: z.literal('unstage'), filePath: path }),
-    z.object({
-      kind: z.literal('commit'),
-      message: z
-        .string()
-        .trim()
-        .min(1)
-        .max(64 * 1024)
-    })
+    ...indexMutations,
+    switchBranch,
+    z.object({ kind: z.literal('paused-operation'), request: GitPausedOperationRequest })
   ])
 })
+
+export const GitGraphCommitActionParams = z.object({ target, command: graphCommitAction })
 
 export const GitSwitchLocalBranchParams = z.strictObject({ worktree, branch, expectedHead })

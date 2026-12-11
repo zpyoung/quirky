@@ -5,9 +5,18 @@ import UIKit
 
 public class QuirkyMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
+  private let spare = MobileWebShellSpare()
 
   public func definition() -> ModuleDefinition {
     Name("QuirkyMobileWebShell")
+
+    OnAppEntersBackground {
+      DispatchQueue.main.async { self.spare.clear() }
+    }
+    OnAppContextDestroys { [weak self] in
+      guard let spare = self?.spare else { return }
+      DispatchQueue.main.async { spare.clear() }
+    }
 
     Function("generationStoreDirectory") { () throws -> String in
       let files = FileManager.default
@@ -83,8 +92,12 @@ public class QuirkyMobileWebShellModule: Module {
         try view.postBridgeMessage(json, promise: promise)
       }
 
+      AsyncFunction("prewarmNextPage") { (view: QuirkyMobileWebShellView) in
+        view.prewarmNextPage(spare: self.spare)
+      }
+
       OnViewDidUpdateProps { (view: QuirkyMobileWebShellView) in
-        view.propsDidUpdate()
+        view.propsDidUpdate(spare: self.spare)
       }
     }
   }

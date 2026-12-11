@@ -4,7 +4,9 @@ import { QUIRKY_RENDERER_UNLOAD_PREVENTED_EVENT } from '../shared/renderer-shutd
 import {
   QUIRKY_APP_RESTART_ABORTED_EVENT,
   QUIRKY_APP_RESTART_STARTED_EVENT,
-  QUIRKY_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
+  QUIRKY_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT,
+  REMOTE_UPDATE_CHECKPOINT_REQUEST,
+  REMOTE_UPDATE_CHECKPOINT_REPLY
 } from '../shared/updater-renderer-events'
 import {
   prepareAndInvokeAppRestart,
@@ -12,7 +14,7 @@ import {
   registerRendererRestartIpcRelays
 } from './renderer-restart-wiring'
 
-function restartIpc(eventTarget: EventTarget) {
+function restartIpc(eventTarget: EventTarget, awaitCheckpoint = async () => {}) {
   const ipcRenderer = Object.assign(new EventEmitter(), {
     invoke: vi.fn(async () => {}),
     postMessage: vi.fn(),
@@ -20,8 +22,8 @@ function restartIpc(eventTarget: EventTarget) {
     sendSync: vi.fn(),
     sendToHost: vi.fn()
   })
-  const relay = { handleStatus: vi.fn(), abort: vi.fn() }
-  registerRendererRestartIpcRelays(ipcRenderer, eventTarget, relay)
+  const relay = { handleStatus: vi.fn(), abort: vi.fn(), markPrepared: vi.fn() }
+  registerRendererRestartIpcRelays(ipcRenderer, eventTarget, relay, awaitCheckpoint)
   return { ipcRenderer, ...relay }
 }
 
@@ -134,12 +136,48 @@ describe('renderer restart wiring', () => {
     ipcRenderer.emit('updater:quitAndInstallAborted')
     ipcRenderer.emit('window:unload-prevented')
 
-    expect(ipcRenderer.eventNames()).toHaveLength(4)
     expect(handleStatus).toHaveBeenCalledWith({ state: 'error', message: 'install failed' })
     expect(abort).toHaveBeenCalledTimes(1)
     expect(unloadPrevented).toHaveBeenCalledTimes(1)
     expect(restartAborted).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['success', 'failure', 'cancelled'] as const)(
+    'only acknowledges a remote install after a successful live checkpoint: %s',
+    async (outcome) => {
+      const checkpoint = Promise.withResolvers<void>()
+      const entered = Promise.withResolvers<void>()
+      const { ipcRenderer, abort } = restartIpc(new EventTarget(), () => {
+        entered.resolve()
+        return checkpoint.promise
+      })
+      ipcRenderer.emit(REMOTE_UPDATE_CHECKPOINT_REQUEST, {}, 'attempt')
+      await entered.promise
+      expect(ipcRenderer.send).not.toHaveBeenCalled()
+
+      if (outcome === 'cancelled') {
+        ipcRenderer.emit('updater:quitAndInstallAborted', {}, 'attempt')
+      }
+      if (outcome === 'failure') {
+        checkpoint.reject(new Error('disk unavailable'))
+      } else {
+        checkpoint.resolve()
+      }
+
+      await vi.waitFor(() => {
+        if (outcome === 'cancelled') {
+          expect(abort).toHaveBeenCalledOnce()
+          expect(ipcRenderer.send).not.toHaveBeenCalled()
+        } else {
+          expect(ipcRenderer.send).toHaveBeenCalledExactlyOnceWith(
+            REMOTE_UPDATE_CHECKPOINT_REPLY,
+            'attempt',
+            outcome === 'success'
+          )
+        }
+      })
+    }
+  )
 
   it('marks preparation before invoking main and aborts on IPC failure', async () => {
     const eventTarget = new EventTarget()

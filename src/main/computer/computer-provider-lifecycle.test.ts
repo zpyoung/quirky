@@ -19,13 +19,11 @@ describe('ComputerProviderLifecycle', () => {
     const shouldUseMacOSNativeProvider = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
     const lifecycle = new ComputerProviderLifecycle({
       shouldUseMacOSNativeProvider,
-      createMacOSNativeProvider: vi.fn(() => macProvider as never),
-      shouldUseDesktopScriptProvider: vi.fn(() => false),
-      createDesktopScriptProvider: vi.fn()
+      createMacOSNativeProvider: vi.fn(() => macProvider as never)
     })
 
-    expect(lifecycle.current('darwin')).toBeNull()
-    expect(lifecycle.current('darwin')).toBe(macProvider)
+    expect(lifecycle.current()).toBeNull()
+    expect(lifecycle.current()).toBe(macProvider)
     expect(shouldUseMacOSNativeProvider).toHaveBeenCalledTimes(2)
   })
 
@@ -34,45 +32,15 @@ describe('ComputerProviderLifecycle', () => {
     const createMacOSNativeProvider = vi.fn(() => macProvider as never)
     const lifecycle = new ComputerProviderLifecycle({
       shouldUseMacOSNativeProvider: vi.fn(() => true),
-      createMacOSNativeProvider,
-      shouldUseDesktopScriptProvider: vi.fn(() => false),
-      createDesktopScriptProvider: vi.fn()
+      createMacOSNativeProvider
     })
 
-    expect(lifecycle.current('darwin')).toBe(macProvider)
-    expect(lifecycle.current('darwin')).toBe(macProvider)
+    expect(lifecycle.current()).toBe(macProvider)
+    expect(lifecycle.current()).toBe(macProvider)
     expect(createMacOSNativeProvider).toHaveBeenCalledTimes(1)
 
     lifecycle.shutdown()
 
     expect(macProvider.shutdown).toHaveBeenCalledTimes(1)
-  })
-
-  it('uses the desktop script provider on Linux when available', () => {
-    const desktopProvider = provider('desktop')
-    const lifecycle = new ComputerProviderLifecycle({
-      shouldUseMacOSNativeProvider: vi.fn(() => false),
-      createMacOSNativeProvider: vi.fn(),
-      shouldUseDesktopScriptProvider: vi.fn(() => true),
-      createDesktopScriptProvider: vi.fn(() => desktopProvider as never)
-    })
-
-    expect(lifecycle.current('linux')).toBe(desktopProvider)
-  })
-
-  it('shuts down the desktop script provider', () => {
-    const desktopProvider = provider('desktop')
-    const lifecycle = new ComputerProviderLifecycle({
-      shouldUseMacOSNativeProvider: vi.fn(() => false),
-      createMacOSNativeProvider: vi.fn(),
-      shouldUseDesktopScriptProvider: vi.fn(() => true),
-      createDesktopScriptProvider: vi.fn(() => desktopProvider as never)
-    })
-
-    expect(lifecycle.current('linux')).toBe(desktopProvider)
-
-    lifecycle.shutdown()
-
-    expect(desktopProvider.shutdown).toHaveBeenCalledTimes(1)
   })
 })

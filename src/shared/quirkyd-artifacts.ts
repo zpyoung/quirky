@@ -109,6 +109,11 @@ export function quirkydNodePtyNativeArtifacts(target: string): string[] {
 
 export const QUIRKYD_PARCEL_WATCHER_ENTRY = 'node_modules/@parcel/watcher/index.js'
 export const QUIRKYD_PARCEL_WATCHER_NATIVE = 'node_modules/@parcel/watcher/watcher.node'
+export const QUIRKYD_PARCEL_WATCHER_ARTIFACTS: readonly string[] = [
+  'parcel-watcher-process-entry.js',
+  QUIRKYD_PARCEL_WATCHER_ENTRY,
+  QUIRKYD_PARCEL_WATCHER_NATIVE
+]
 export const QUIRKYD_EMOJI_SHORTCODE_DATASET =
   'node_modules/emojibase-data/en/shortcodes/emojibase.json'
 // linear-sdk.ts loads it through createRequire, which the server bundle cannot follow.
@@ -128,7 +133,6 @@ export function quirkydStandaloneMachOs(target: string): string[] {
   return [
     QUIRKYD_STANDALONE_FILENAME,
     ...QUIRKYD_STANDALONE_HELPERS,
-    QUIRKYD_PARCEL_WATCHER_NATIVE,
     quirkydRipgrepArtifact(target)
   ]
 }
@@ -320,10 +324,11 @@ export function quirkydArtifactFilenames(
   return filenames
 }
 
-/** The compiled executable replaces the Node launcher, server entry and Node-only PTY files. */
+/** The compiled server uses the bundled Rust watcher and terminal host. */
 export function quirkydStandaloneArtifactFilenames(
   target: string,
-  mobileWebAssets: readonly string[]
+  mobileWebAssets: readonly string[],
+  includeLegacyParcel = false
 ): string[] {
   return [
     ...QUIRKYD_ARTIFACTS.filter(
@@ -331,6 +336,7 @@ export function quirkydStandaloneArtifactFilenames(
         filename !== QUIRKYD_LAUNCHER_FILENAME &&
         filename !== QUIRKYD_SERVER_ENTRY_FILENAME &&
         filename !== QUIRKYD_NODE_RUNTIME_MARKER_FILENAME &&
+        (includeLegacyParcel || !QUIRKYD_PARCEL_WATCHER_ARTIFACTS.includes(filename)) &&
         !filename.startsWith(`${QUIRKYD_NODE_PTY_DIR}/`)
     ).map(({ filename }) => filename),
     QUIRKYD_STANDALONE_FILENAME,

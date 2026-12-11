@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
 import { BotGmailSettings } from './BotGmailSettings'
+import { BotReviewSettings } from './BotReviewSettings'
 import { BotSlackSettings } from './BotSlackSettings'
 import {
   clearBotSchedule,
@@ -27,11 +28,7 @@ function Group(props: {
   )
 }
 
-/**
- * A bot's settings: agent and tools (fixed), schedule (yours to confirm), soul and memory with the
- * last tidy-ups and Undo, and delete. Changing the soul or channels goes through the avatar's draft,
- * so you confirm it word for word.
- */
+/** A bot's settings and channel access, editable by its owner. */
 export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JSX.Element {
   const { bot } = detail
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -152,6 +149,14 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           </span>
         </div>
       </Group>
+      {detail.reviewRepositories === undefined ? null : (
+        <BotReviewSettings
+          key={`review:${bot.id}`}
+          botId={bot.id}
+          source={bot.reviewSource ?? null}
+          repositories={detail.reviewRepositories}
+        />
+      )}
       {detail.slack === undefined ? null : (
         <BotSlackSettings key={bot.id} botId={bot.id} settings={detail.slack} />
       )}

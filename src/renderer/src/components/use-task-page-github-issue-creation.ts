@@ -1,6 +1,7 @@
 import type { TaskPageWorkspaceActionsModel } from './use-task-page-workspace-actions'
 import { useCallback } from 'react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { assertGitHubDraftImagePublishSupported } from '@/runtime/github-draft-images'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../shared/github/work-item-types'
@@ -24,10 +25,11 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
     clearNewIssueDraft,
     newIssueTargetRepo,
     newIssueSourceContext,
-    newIssueRuntimeTarget
+    newIssueRuntimeTarget,
+    githubSourceWrite
   } = model
   const handleCreateNewIssue = useCallback(async (): Promise<void> => {
-    if (!newIssueTargetRepo) {
+    if (!newIssueTargetRepo || githubSourceWrite.current) {
       return
     }
     const title = newIssueTitle.trim()
@@ -36,6 +38,9 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
     }
     setNewIssueSubmitting(true)
     try {
+      if (newIssueRuntimeTarget) {
+        await assertGitHubDraftImagePublishSupported(newIssueRuntimeTarget, newIssueBody)
+      }
       const result = newIssueRuntimeTarget
         ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.createIssue>>>(
             newIssueRuntimeTarget,
@@ -167,6 +172,7 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
       setNewIssueSubmitting(false)
     }
   }, [
+    githubSourceWrite,
     newIssueBody,
     newIssueAssignees,
     newIssueLabels,

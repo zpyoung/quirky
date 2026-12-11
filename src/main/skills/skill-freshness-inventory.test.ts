@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import {
 import { describeObservedSkillFile, skillPackageDigest } from './skill-package-identity'
 import { MAXIMUM_PLUGIN_SCAN_ENTRIES } from './skill-plugin-cache-scan'
 import { getSkillFreshnessDisplayStatus } from '../../renderer/src/lib/skill-freshness-display-status'
+import { applyGuardedBundledSkillUpdates } from './apply-guarded-bundled-skill-updates'
 
 const temporaryDirectories: string[] = []
 
@@ -108,6 +109,45 @@ afterEach(async () => {
       .splice(0)
       .map((root) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   )
+})
+
+it('applies packaged single-file releases only while the offered bytes still match', async () => {
+  const data = await fixture()
+  const distribution = join(data.root, 'bundle')
+  const installed = await data.writeSkill(join(data.homeDir, '.agents', 'skills'), data.oldMarkdown)
+  await data.writeSkill(distribution, data.currentMarkdown)
+  await writeFile(
+    join(data.resourceRoot, 'skills', 'released-digests.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      skills: { 'quirky-cli': [bundleEntry(data.oldMarkdown).packageDigest] }
+    })
+  )
+  const inventory = await data.scan()
+  if (!inventory.guardedUpdates?.length) {
+    throw new Error('Expected an offer for the unchanged released skill')
+  }
+  const options = {
+    requested: inventory.guardedUpdates,
+    inventory,
+    sourceRoot: distribution,
+    resourceRoot: data.resourceRoot,
+    stateDirectory: join(data.root, 'skill-installs')
+  }
+  const target = join(installed, 'SKILL.md')
+  await writeFile(target, data.unreleasedMarkdown)
+  await expect(applyGuardedBundledSkillUpdates(options)).resolves.toEqual([
+    { name: 'quirky-cli', status: 'changed' }
+  ])
+  expect(await readFile(target, 'utf8')).toBe(data.unreleasedMarkdown)
+  expect((await data.scan()).guardedUpdates).toEqual([])
+
+  await writeFile(target, data.oldMarkdown)
+  await expect(applyGuardedBundledSkillUpdates(options)).resolves.toMatchObject([
+    { name: 'quirky-cli', status: 'updated', recoveryDirectory: expect.any(String) }
+  ])
+  expect(await readFile(target, 'utf8')).toBe(data.currentMarkdown)
+  expect((await data.scan()).eligibleUpdateNames).toEqual([])
 })
 
 const linkType = process.platform === 'win32' ? 'junction' : 'dir'

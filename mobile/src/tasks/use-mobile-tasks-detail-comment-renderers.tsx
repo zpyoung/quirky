@@ -94,7 +94,12 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
         {commentAuthor(comment)}
         {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
       </Text>
-      <MobileMarkdown content={comment.body} />
+      <MobileMarkdown
+        content={comment.body}
+        attachmentImageUrls={
+          detailPayload?.provider === 'github' ? comment.attachmentImageUrls : undefined
+        }
+      />
       {renderCommentReactions(comment)}
       {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
       actionItem?.provider === 'github' &&

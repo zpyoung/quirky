@@ -25,14 +25,7 @@ console.error(
     '',
     'Refusing to run vitest on this workstation.',
     '',
-    '  Use the remote sandbox instead:',
-    '    pnpm test:sandbox --shards=16 --jobs=8            # full unit suite',
-    '    pnpm test:sandbox --shards=16 --only=3            # one shard',
-    '    pnpm test:sandbox --shards=16 --only=3 -- <args>  # extra vitest args',
-    '',
-    `  To override for a single run, export ${OVERRIDE_ENV}=1 first. An inline`,
-    `  \`${OVERRIDE_ENV}=1 pnpm test\` prefix works here, but does not reach the`,
-    '  Claude Code hook, which will still reject it.',
+    '  Run tests in GitHub Actions with the PR marked ready.',
     ''
   ].join('\n')
 )

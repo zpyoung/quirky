@@ -12,6 +12,7 @@ export type NativeMethod =
   | 'scroll'
   | 'drag'
   | 'typeText'
+  | 'typeTextElement'
   | 'pressKey'
   | 'hotkey'
   | 'pasteText'
@@ -53,6 +54,7 @@ export function macOSActionCapabilityKey(
     scroll: 'scroll',
     drag: 'drag',
     typeText: 'typeText',
+    typeTextElement: 'typeTextElement',
     pressKey: 'pressKey',
     hotkey: 'hotkey',
     pasteText: 'pasteText',

@@ -1,4 +1,5 @@
-import ExpoModulesCore
+import Foundation
+import UIKit
 import WebKit
 
 private let networkBlockIdentifier = "dev.quirky.mobile-web-shell.network-block-v1"
@@ -58,6 +59,7 @@ private let bridgeDeliver = """
   globalThis.quirkyBridge.__deliver(m)
   """
 
+@MainActor
 private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
   /// An asset is up to 10 MiB, and WebKit starts and stops scheme tasks on the main thread, so the
   /// read must not happen there.
@@ -68,6 +70,12 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
 
   var sessionId: String?
   var generation: MobileWebShellGeneration?
+
+  func clear() {
+    liveTasks.removeAll()
+    sessionId = nil
+    generation = nil
+  }
 
   func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
     let key = ObjectIdentifier(urlSchemeTask)
@@ -137,64 +145,50 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
 
 /// `WKUserContentController` retains its message handlers, so the back-reference has to be weak or
 /// the view outlives the React element that owned it.
+@MainActor
 private final class MobileWebShellBridgeReceiver: NSObject, WKScriptMessageHandler {
-  weak var view: QuirkyMobileWebShellView?
+  weak var document: MobileWebShellDocument?
 
   func userContentController(
     _ controller: WKUserContentController,
     didReceive message: WKScriptMessage
   ) {
-    view?.receiveBridgeMessage(message)
+    document?.receiveBridgeMessage(message)
   }
 }
 
-/// The RN host sees this, never the page: it is the difference between a request that failed and
-/// one that never settles.
-internal final class MobileWebShellBridgeDeliveryFailedException: GenericException<String>,
-  @unchecked Sendable {
-  override var reason: String {
-    "The mobile web shell bridge could not deliver a message: \(param)"
-  }
+enum MobileWebShellDocumentError: Error {
+  case bridgeUnavailable
+  case messageTooLarge(Int)
 }
 
-internal final class MobileWebShellBridgeUnavailableException: Exception, @unchecked Sendable {
-  override var reason: String {
-    "The mobile web shell bridge is not installed on this view"
-  }
-}
-
-/// Thrown rather than dropped: the only caller is the React Native host, and a silent drop would
-/// turn a chunking bug there into a request that never settles.
-internal final class MobileWebShellBridgeMessageTooLargeException: GenericException<Int>,
-  @unchecked Sendable {
-  override var reason: String {
-    "A bridge message of \(param) bytes exceeds the \(MobileWebShellBridge.maxMessageByteCount) byte cap"
-  }
-}
-
-final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelegate {
-  let onLoadState = EventDispatcher()
-  let onBridgeMessage = EventDispatcher()
-  let onExternalNavigation = EventDispatcher()
-
+@MainActor
+final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate {
   private let schemeHandler = MobileWebShellSchemeHandler()
   private let bridgeReceiver = MobileWebShellBridgeReceiver()
   private let bridgeGate = MobileWebShellBridgeGate()
-  private var bridgeEnabled = false
-  private var bridgeInstalled = false
+  private let originId: String
+  private let bridgeEnabled: Bool
   private var bridgeTarget = MobileWebShellBridgeTarget<WKFrameInfo>()
   private var webView: WKWebView!
-  private var generationDirectory = ""
-  private var sessionId = ""
-  private var applied: MobileWebShellAppliedProps?
-  private var appliedSessionId: String? { applied?.sessionId }
   private var pendingDocumentUrl: URL?
   private var isolationReady = false
   private var isolationFailed = false
+  private var disposed = false
   private let loadState = MobileWebShellLoadStateMachine()
+  private var onLoadState: ((MobileWebShellLoadEmission) -> Void)?
+  private var onBridgeMessage: ((String) -> Void)?
+  private var onExternalNavigation: ((String) -> Void)?
+  private var latestLoadState: MobileWebShellLoadEmission?
+  private var pendingReady: String?
+  private var onPrepared: ((Bool) -> Void)?
 
-  required init(appContext: AppContext? = nil) {
-    super.init(appContext: appContext)
+  var canAdopt: Bool { !disposed && latestLoadState?.state != "failed" }
+
+  init(originId: String, bridgeEnabled: Bool) {
+    self.originId = originId
+    self.bridgeEnabled = bridgeEnabled
+    super.init()
     let configuration = WKWebViewConfiguration()
     configuration.allowsInlineMediaPlayback = true
     configuration.mediaTypesRequiringUserActionForPlayback = .all
@@ -207,8 +201,14 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     // `user-select: none` is what keeps WebKit's selection off its long presses.
     configuration.setURLSchemeHandler(schemeHandler, forURLScheme: MobileWebShellOrigin.scheme)
     configuration.userContentController.addUserScript(Self.makeBlockerScript())
-    bridgeReceiver.view = self
-    webView = WKWebView(frame: bounds, configuration: configuration)
+    bridgeReceiver.document = self
+    if bridgeEnabled {
+      configuration.userContentController.add(bridgeReceiver, name: MobileWebShellBridge.handlerName)
+      configuration.userContentController.addUserScript(
+        WKUserScript(source: bridgeInstaller, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+      )
+    }
+    webView = WKWebView(frame: .zero, configuration: configuration)
     webView.navigationDelegate = self
     webView.uiDelegate = self
     webView.allowsBackForwardNavigationGestures = false
@@ -222,50 +222,57 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     webView.scrollView.contentInsetAdjustmentBehavior = .never
     hideKeyboardAccessoryBar(of: webView)
     ignoreKeyboardNotifications(in: webView)
-    webView.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(webView)
-    NSLayoutConstraint.activate([
-      webView.topAnchor.constraint(equalTo: topAnchor),
-      webView.bottomAnchor.constraint(equalTo: bottomAnchor),
-      webView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      webView.trailingAnchor.constraint(equalTo: trailingAnchor)
-    ])
     installNetworkBlock(into: configuration.userContentController)
   }
 
-  func setGenerationDirectory(_ value: String) {
-    generationDirectory = value
+  func attach(
+    to parent: UIView,
+    load: @escaping (MobileWebShellLoadEmission) -> Void,
+    bridge: @escaping (String) -> Void,
+    navigate: @escaping (String) -> Void
+  ) {
+    webView.frame = parent.bounds
+    webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    parent.addSubview(webView)
+    onLoadState = load
+    onBridgeMessage = bridge
+    onExternalNavigation = navigate
+    onPrepared = nil
+    if let latestLoadState { load(latestLoadState) }
+    let ready = pendingReady
+    pendingReady = nil
+    if let ready, loadState.hasCommittedDocument { bridge(ready) }
   }
 
-  func setSessionId(_ value: String) {
-    sessionId = value
-  }
-
-  func setBridgeEnabled(_ value: Bool) {
-    bridgeEnabled = value
-  }
-
-  /// Props arrive in no defined order, so neither setter starts anything; this does, once both are
-  /// in. A repeat of the same triple is not a retry: a retry is a remount under a new React key.
-  /// `bridgeEnabled` is in the record because a document-start script only takes effect at the next
-  /// document start: toggling it has to reload, or the prop would silently do nothing.
-  func propsDidUpdate() {
-    let next = MobileWebShellAppliedProps(
-      generationDirectory: generationDirectory,
-      sessionId: sessionId,
-      bridgeEnabled: bridgeEnabled
-    )
-    guard applied?.matches(next) != true else { return }
-    applied = next
+  func destroy() {
+    guard !disposed else { return }
+    disposed = true
+    onLoadState = nil
+    onBridgeMessage = nil
+    onExternalNavigation = nil
     clearBridgeTarget()
-    loadState.reset()
+    onPrepared = nil
     pendingDocumentUrl = nil
+    schemeHandler.clear()
+    if bridgeEnabled {
+      webView.configuration.userContentController.removeScriptMessageHandler(
+        forName: MobileWebShellBridge.handlerName
+      )
+    }
+    webView.navigationDelegate = nil
+    webView.uiDelegate = nil
     webView.stopLoading()
+    webView.removeFromSuperview()
+  }
+
+  func load(generationDirectory: String, prepared: ((Bool) -> Void)? = nil) {
+    onPrepared = prepared
+    loadState.reset()
     webView.isHidden = false
     emit(loadState.started())
     guard
-      MobileWebShellOrigin.isValidSessionId(sessionId),
-      let documentUrl = MobileWebShellOrigin.documentUrl(sessionId: sessionId)
+      MobileWebShellOrigin.isValidSessionId(originId),
+      let documentUrl = MobileWebShellOrigin.documentUrl(sessionId: originId)
     else {
       // The private origin is the isolation primitive; a malformed session id leaves us without one.
       failPropUpdate(.isolationUnavailable)
@@ -277,9 +284,8 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
       failPropUpdate(.generationUnreadable)
       return
     }
-    schemeHandler.sessionId = sessionId
+    schemeHandler.sessionId = originId
     schemeHandler.generation = generation
-    applyBridgeInstallation()
     if isolationFailed {
       failPropUpdate(.isolationUnavailable)
       return
@@ -310,34 +316,8 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     )
   }
 
-  /// Nothing here runs while the prop stays false, which is what keeps Phase B byte-identical.
-  private func applyBridgeInstallation() {
-    guard bridgeEnabled != bridgeInstalled else { return }
-    clearBridgeTarget()
-    let controller = webView.configuration.userContentController
-    if bridgeEnabled {
-      controller.add(bridgeReceiver, name: MobileWebShellBridge.handlerName)
-      controller.addUserScript(
-        WKUserScript(
-          source: bridgeInstaller,
-          injectionTime: .atDocumentStart,
-          // A convenience, not the fence: a subframe can reach a handler this never ran in, and
-          // `accepts` is what refuses it.
-          forMainFrameOnly: true
-        )
-      )
-    } else {
-      controller.removeScriptMessageHandler(forName: MobileWebShellBridge.handlerName)
-      controller.removeAllUserScripts()
-      controller.addUserScript(Self.makeBlockerScript())
-    }
-    bridgeInstalled = bridgeEnabled
-  }
-
-  /// The session the page was loaded under, not the latest prop: a document served under the
-  /// previous one is still alive until the next load commits, and it must not be heard.
   fileprivate func receiveBridgeMessage(_ message: WKScriptMessage) {
-    guard bridgeInstalled, let json = message.body as? String else { return }
+    guard !disposed, bridgeEnabled, let json = message.body as? String else { return }
     let origin = message.frameInfo.securityOrigin
     let source = MobileWebShellBridgeSource(
       isOurWebView: message.webView === webView,
@@ -347,15 +327,25 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
       originHost: origin.host
     )
     guard
-      MobileWebShellBridge.accepts(source, sessionId: appliedSessionId ?? ""),
+      MobileWebShellBridge.accepts(source, sessionId: originId),
       bridgeGate.accepts(byteCount: json.utf8.count)
     else { return }
-    bridgeTarget.arm(frame: message.frameInfo, originHost: origin.host)
-    onBridgeMessage(["json": json])
+    if let deliver = onBridgeMessage {
+      bridgeTarget.arm(frame: message.frameInfo, originHost: origin.host)
+      deliver(json)
+    } else if json.utf8.count <= 1024,
+      let frame = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+      frame["type"] as? String == "ready"
+    {
+      bridgeTarget.arm(frame: message.frameInfo, originHost: origin.host)
+      pendingReady = json
+      reportPreparation()
+    }
   }
 
   /// Anything that ends the document the page spoke from ends the only target native has.
   private func clearBridgeTarget() {
+    pendingReady = nil
     bridgeTarget.clear()
   }
 
@@ -363,20 +353,24 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
   /// that failed to load, a navigation still in flight or a page that has never spoken rejects here,
   /// and the delivery itself resolves only once the page has run it. Resolving any of those
   /// optimistically turns a request the RN host is waiting on into one that never settles.
-  func postBridgeMessage(_ json: String, promise: Promise) throws {
+  func postBridgeMessage(
+    _ json: String,
+    completion: @escaping @MainActor @Sendable (Result<Any, Error>) -> Void
+  ) throws {
     guard
+      onBridgeMessage != nil,
       MobileWebShellBridge.canPost(
         toFrameOriginHost: bridgeTarget.originHost,
-        sessionId: appliedSessionId ?? "",
+        sessionId: originId,
         hasCommittedDocument: loadState.hasCommittedDocument
       ),
       let frame = bridgeTarget.frame
     else {
-      throw MobileWebShellBridgeUnavailableException()
+      throw MobileWebShellDocumentError.bridgeUnavailable
     }
     let byteCount = json.utf8.count
     guard MobileWebShellBridge.acceptsByteCount(byteCount) else {
-      throw MobileWebShellBridgeMessageTooLargeException(byteCount)
+      throw MobileWebShellDocumentError.messageTooLarge(byteCount)
     }
     // Two `in:` labels is the real signature: `in frame:` and `in contentWorld:`. Naming the
     // completion handler is what picks it over the `async` overload. The frame is the one that
@@ -385,15 +379,9 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
       bridgeDeliver,
       arguments: ["m": json],
       in: frame,
-      in: .page
-    ) { result in
-      switch result {
-      case .success:
-        promise.resolve()
-      case .failure(let error):
-        promise.reject(MobileWebShellBridgeDeliveryFailedException(error.localizedDescription))
-      }
-    }
+      in: .page,
+      completionHandler: completion
+    )
   }
 
   private func installNetworkBlock(into controller: WKUserContentController) {
@@ -409,13 +397,12 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
       encodedContentRuleList: networkBlockRules
     ) { [weak self] ruleList, _ in
       DispatchQueue.main.async {
-        guard let self else { return }
+        guard let self, !self.disposed else { return }
         guard let ruleList else {
           self.isolationFailed = true
-          self.pendingDocumentUrl = nil
           // Compiling is asynchronous, so this can land after the generation was already refused;
           // the state machine is what keeps that from being a second terminal reason.
-          if self.appliedSessionId != nil {
+          if self.pendingDocumentUrl != nil {
             self.failPropUpdate(.isolationUnavailable)
           }
           return
@@ -437,12 +424,18 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
   }
 
   private func emit(_ emission: MobileWebShellLoadEmission?) {
-    guard let emission else { return }
-    var payload: [String: Any] = ["state": emission.state]
-    if let reason = emission.reason {
-      payload["reason"] = reason
-    }
-    onLoadState(payload)
+    guard !disposed, let emission else { return }
+    latestLoadState = emission
+    onLoadState?(emission)
+    reportPreparation()
+  }
+
+  private func reportPreparation() {
+    guard let complete = onPrepared else { return }
+    let failed = latestLoadState?.state == "failed"
+    guard failed || (latestLoadState?.state == "ready" && pendingReady != nil) else { return }
+    onPrepared = nil
+    complete(!failed)
   }
 
   private func reportDocumentFailure() {
@@ -461,7 +454,7 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
 
   private func isDocumentUrl(_ url: URL?) -> Bool {
     guard let url, let parts = MobileWebShellRequestParts(url: url) else { return false }
-    return MobileWebShellOrigin.resolveRequestPath(parts, sessionId: sessionId) == "/"
+    return MobileWebShellOrigin.resolveRequestPath(parts, sessionId: originId) == "/"
   }
 
   func webView(
@@ -486,7 +479,7 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
       isDownload: isDownload
     )
     if case let .cancelAndOffer(url) = verdict {
-      onExternalNavigation(["url": url])
+      onExternalNavigation?(url)
     }
     if verdict == .allow && isMainFrame {
       // Spent here, before the decision is handed back: the next main-frame action gets no allow on
@@ -518,7 +511,6 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     // envelope has it do.
     clearBridgeTarget()
     loadState.documentEnded()
-    guard appliedSessionId != nil else { return }
     emit(loadState.started())
   }
 

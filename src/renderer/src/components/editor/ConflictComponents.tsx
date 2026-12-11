@@ -89,7 +89,7 @@ export function ConflictBanner({
         'border-b px-4 py-2 text-xs',
         isUnresolved
           ? 'border-destructive/20 bg-destructive/5'
-          : 'border-emerald-500/20 bg-emerald-500/5'
+          : 'border-status-success-border bg-status-success-background'
       )}
     >
       <div className="flex items-center justify-between gap-3">
@@ -97,7 +97,7 @@ export function ConflictBanner({
           {isUnresolved ? (
             <TriangleAlert className="size-3.5 shrink-0 text-destructive" />
           ) : (
-            <CircleCheck className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <CircleCheck className="size-3.5 shrink-0 text-status-success-foreground" />
           )}
           <span className="min-w-0 truncate font-medium text-foreground">
             {label}{' '}

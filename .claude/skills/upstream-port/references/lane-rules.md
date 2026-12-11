@@ -23,7 +23,14 @@ Follow the "Checks Run on GitHub Actions" section of `AGENTS.md` for what may ru
 - Install with `pnpm install --frozen-lockfile --prefer-offline --ignore-scripts`.
 - Format changed files as `AGENTS.md` says, then `git commit --no-verify`.
 - Commit, then run broader checks on the check host from your worktree: `{{SCRIPTS}}/remote-check.sh typecheck node web cli`, `remote-check.sh test <files>`, `remote-check.sh lint <files>`, `remote-check.sh l10n`. Do this before every push.
-- CI is the real gate. Open PRs as ready, not draft (drafts skip CI). Read results with `gh pr checks <n> -R {{REPO}}` and `gh run view --job <id> -R {{REPO}} --log-failed`. A cancelled macOS job isn't a failure. If you need a macOS result, dispatch the workflow on your branch with `gh workflow run <file> --ref <branch>`. For UI, dispatch `e2e.yml` with `ref` and `test_files`.
+- CI is the real gate. Open PRs as ready, not draft (drafts skip CI). Read results with `gh pr checks <n> -R {{REPO}}` and `gh run view --job <id> -R {{REPO}} --log-failed`. A cancelled macOS job isn't a failure. If you need a macOS result, dispatch the workflow on your branch with `gh workflow run <file> --ref <branch>`.
+- For UI, pass `test_files` as a JSON array even for one spec. With `branch` set to your PR branch:
+
+  ```sh
+  gh workflow run e2e.yml -R {{REPO}} --ref "$branch" -f "ref=$branch" \
+    -f 'test_files=["tests/e2e/headless-serve-mobile-markdown.spec.ts"]'
+  ```
+
 - Batch pushes; every push queues several workflows.
 - Port an upstream test only when it guards behavior Quirky keeps.
 

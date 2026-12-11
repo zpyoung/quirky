@@ -102,6 +102,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
 
     const pendingCreate = createWebRuntimeSessionBrowserTab({
       worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID,
       url: 'https://example.com/'
     })
 
@@ -179,7 +180,10 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     })
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
-    const pendingCreate = createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    const pendingCreate = createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
     await vi.waitFor(() =>
       expect(
         runtimeCall.mock.calls.some(([request]) => request.method === 'browser.tabCreate')
@@ -221,7 +225,10 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     })
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
-    const pendingCreate = createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    const pendingCreate = createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
     await vi.waitFor(() => expect(listener).not.toBeNull())
     const editorBState = {
       ...state,
@@ -276,7 +283,10 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       .mockReturnValueOnce(listResponse)
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
-    const pendingCreate = createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    const pendingCreate = createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
     await vi.waitFor(() => expect(runtimeCall).toHaveBeenCalledTimes(2))
     const editorBState = {
       ...state,
@@ -352,7 +362,10 @@ describe('createWebRuntimeSessionBrowserTab', () => {
         .mockReturnValueOnce(listResponse)
       stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
-      const pendingCreate = createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+      const pendingCreate = createWebRuntimeSessionBrowserTab({
+        worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID
+      })
       await vi.waitFor(() => expect(runtimeCall).toHaveBeenCalledTimes(2))
       const awayState = leave(state)
       listener!(awayState, state)
@@ -411,6 +424,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         url: 'https://example.com/'
       })
     ).resolves.toBe(true)
@@ -492,6 +506,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         url: 'https://example.com/',
         selectWorktree: false
       })
@@ -543,6 +558,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         url: 'https://example.com/'
       })
     ).resolves.toBe(true)
@@ -574,6 +590,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         url: 'https://example.com/'
       })
     ).resolves.toBe(true)

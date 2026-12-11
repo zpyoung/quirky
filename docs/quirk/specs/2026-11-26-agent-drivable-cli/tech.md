@@ -428,7 +428,7 @@ Run one file at a time locally (`QUIRKY_ALLOW_LOCAL_TESTS=1 pnpm exec vitest run
 - **U5:** `src/main/runtime/rpc/methods/ui-actions.test.ts` (no_ui, not_applicable, timeout, destructive preview), `src/renderer/src/lib/app-command-dispatch.test.ts` (the `rpc` source and reason), and `src/shared/keybindings/action-catalog.test.ts` (coverage).
 - **U6:** `src/cli/handlers/chat.test.ts` (envelope construction, respond mapping, send --wait settle).
 - **U7:** extend `src/cli/handler-group-manifest.test.ts` for the new groups.
-- **U8:** `src/main/runtime/approvals/approval-gate.test.ts` and `src/main/runtime/activity-trail/activity-trail-store.test.ts`. The renderer UI change needs the plugin `ui-scoreboard.json` update where CI's typecheck requires it.
+- **U8:** `src/main/runtime/approvals/approval-gate.test.ts` and `src/main/runtime/activity-trail/activity-trail-store.test.ts`. For renderer changes, record the passing E2E run in the [UI scoreboard](../../../../config/ui-scoreboard.json).
 - **Scripted agent scenario (success criterion):** `tests/e2e/agent-drives-quirky.spec.ts` runs the CLI-only flow from logic.md Scope. It runs on CI, not locally.
 
 ## Non-goals

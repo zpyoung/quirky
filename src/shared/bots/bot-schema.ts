@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { openEnum, salvagingArray } from '../zod-salvage'
+import { botReviewSourceSchema } from './bot-review'
 import {
   BOT_ASKER_VALUES,
   BOT_EXTERNAL_CHANNEL_VALUES,
@@ -47,6 +48,7 @@ export const botDefinitionSchema: z.ZodType<BotDefinition, unknown> = z.looseObj
   name: z.string(),
   instructions: z.string(),
   channels: channelsSchema,
+  reviewSource: botReviewSourceSchema.nullable().optional(),
   schedule: botScheduleSchema.nullable(),
   template: z.string().nullable(),
   model: z.string().nullable(),
@@ -63,6 +65,7 @@ export const botItemSchema: z.ZodType<BotItem, unknown> = z.looseObject({
   title: z.string(),
   askedBy: openEnum(BOT_ASKER_VALUES, 'owner'),
   asker: z.string().optional(),
+  reviewSource: botReviewSourceSchema.optional(),
   // an unknown status reads as needing you, so it can still be seen and answered
   status: openEnum(BOT_ITEM_STATUS_VALUES, 'needs-you'),
   waitingOn: z.string().nullable(),
@@ -86,6 +89,7 @@ export const botChatSchema: z.ZodType<BotChat, unknown> = z.looseObject({
   kind: openEnum(BOT_CHAT_KIND_VALUES, 'avatar'),
   title: z.string(),
   sessionId: z.string().nullable(),
+  lastSessionId: z.string().optional(),
   tabId: z.string().nullable(),
   itemId: z.string().nullable().optional(),
   createdAt: z.number(),
@@ -111,10 +115,11 @@ export const botItemActivitySchema: z.ZodType<BotItemActivity, unknown> = z.loos
   itemId: z.string(),
   at: z.number(),
   kind: openEnum(
-    ['opened', 'status', 'note', 'wait', 'capped', 'journal', 'asked', 'answered'],
+    ['opened', 'status', 'note', 'wait', 'capped', 'journal', 'asked', 'answered', 'review-event'],
     'note'
   ),
-  text: z.string()
+  text: z.string(),
+  settledItemId: z.string().optional()
 })
 
 export const botDraftSchema: z.ZodType<BotDraft, unknown> = z.looseObject({

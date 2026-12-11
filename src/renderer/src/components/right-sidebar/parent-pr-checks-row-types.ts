@@ -67,7 +67,6 @@ export type ParentPrChecksRow = {
   reviewLabel: string | null
   reviewUrl: string | null
   reviewState: HostedReviewInfo['state'] | null
-  reviewStatus: HostedReviewInfo['status'] | null
   provider: HostedReviewInfo['provider'] | null
   githubRepository?: GitHubRepositoryIdentity | null
   summary: string

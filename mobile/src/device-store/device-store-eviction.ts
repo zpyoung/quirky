@@ -68,13 +68,6 @@ export function forgetIndexedDirectory(index: RootIndex, directoryUri: string): 
   }
 }
 
-// After the whole root was deleted: nothing is on disk, so the empty index is exact.
-export function resetRootIndex(index: RootIndex): void {
-  index.entries.clear()
-  index.total = 0
-  index.exact = true
-}
-
 // Drops the per-bucket estimates before an exact pass re-adds every file it finds.
 export function keepOnlyIndexedFiles(index: RootIndex): void {
   index.total = 0

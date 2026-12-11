@@ -94,10 +94,17 @@ describe('zoom over RPC', () => {
 
 describe('tab.reopenClosed over RPC', () => {
   function reopenStore(kinds: string[], reopened: boolean) {
-    const reopenClosedTab = vi.fn(() => reopened)
+    let activeTabId = 'prior-tab'
+    const reopenClosedTab = vi.fn(() => {
+      if (reopened) {
+        activeTabId = 'reopened-tab'
+      }
+      return reopened
+    })
     mocks.store = {
       activeWorktreeId: WORKTREE_ID,
       recentlyClosedTabKindsByWorktree: { [WORKTREE_ID]: kinds },
+      getActiveTab: () => ({ id: activeTabId }),
       reopenClosedTab
     }
     return reopenClosedTab
@@ -131,10 +138,31 @@ describe('tab.reopenClosed over RPC', () => {
     ).toEqual({ claimed: true })
     expect(reopenClosedTab).not.toHaveBeenCalled()
     expect(runAppCommand(appState(), 'tab.reopenClosed', { source: 'rpc' })).toEqual({
-      claimed: true
+      claimed: true,
+      tab: 'reopened-tab'
     })
     expect(reopenClosedTab).toHaveBeenCalledWith(WORKTREE_ID)
   })
+})
+
+it('reports the exact created tab even when focus belongs to a different tab on completion', async () => {
+  const created = Promise.withResolvers<string>()
+  const openNewBrowserTabInActiveWorkspace = vi.fn(() => created.promise)
+  mocks.store = {
+    activeGroupIdByWorktree: { [WORKTREE_ID]: 'group-1' },
+    openNewBrowserTabInActiveWorkspace,
+    getActiveTab: () => ({ id: 'unrelated-tab' })
+  }
+  const state = appState()
+
+  expect(runAppCommand(state, 'tab.newBrowser', { source: 'rpc', probeOnly: true })).toEqual({
+    claimed: true
+  })
+  expect(openNewBrowserTabInActiveWorkspace).not.toHaveBeenCalled()
+
+  const { tab } = runAppCommand(state, 'tab.newBrowser', { source: 'rpc' })
+  created.resolve('created-browser-tab')
+  expect(await tab).toBe('created-browser-tab')
 })
 
 describe('workspace.delete target over RPC', () => {

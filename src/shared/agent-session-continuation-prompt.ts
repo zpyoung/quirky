@@ -58,9 +58,19 @@ export function buildAgentSessionTranscriptContext(args: {
   transcriptPath: string | null
   capturedTranscript: string | null
   captureLabel: string
+  exportedSnapshot?: boolean
 }): string[] {
   if (args.transcriptPath) {
     const pathBlock = fencedText(args.transcriptPath)
+    if (args.exportedSnapshot) {
+      return [
+        args.mode === 'full'
+          ? 'Read this read-only export of the selected session before continuing:'
+          : 'A read-only export of the selected session is available if you need more context:',
+        ...pathBlock,
+        'Do not modify or delete the export.'
+      ]
+    }
     return args.mode === 'full'
       ? [
           'Read the complete original session transcript from this path before continuing:',

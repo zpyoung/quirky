@@ -1,15 +1,21 @@
+import type { BotReviewRepository } from '../../shared/bots/bot-review'
 import type { RuntimeConstructionServices } from '../runtime/construction/runtime-construction-services'
+import type { BotLegacyChannelRecords } from './bot-legacy-channel-records'
 import type { BotRuntime } from './bot-runtime'
 import type { BotScheduler } from './bot-scheduler'
 import type { BotSlackService } from './channels/slack-service'
 import type { BotGmailService } from './channels/gmail-service'
+import type { BotReviewChannel } from './channels/review-channel'
 
 export type BotServices = {
   runtime: BotRuntime
   scheduler: BotScheduler
+  legacyChannelRecords: BotLegacyChannelRecords
   slack: BotSlackService
   pickCredentials(title: string): Promise<string | null>
   gmail: BotGmailService
+  reviewRepositories(): BotReviewRepository[]
+  updateReviewSource: BotReviewChannel['updateSource']
   openGmailAuthorization(url: string): Promise<void>
 }
 

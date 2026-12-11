@@ -52,7 +52,7 @@ export function TerminalTccAttributionNotice(props: {
   return (
     <div
       role="alert"
-      className="flex items-start justify-between gap-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-amber-700 dark:text-amber-300"
+      className="flex items-start justify-between gap-4 rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-status-warning-foreground"
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <TriangleAlert className="mt-0.5 size-4 shrink-0" />

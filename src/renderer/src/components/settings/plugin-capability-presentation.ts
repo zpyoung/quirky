@@ -7,6 +7,11 @@ export function pluginCapabilityDescription(kind: string, fallback: string): str
         'auto.components.settings.PluginConsentDialog.capability.workspaceRead',
         'Read the name, branch, and terminal list of your focused worktree'
       )
+    case 'project:visibility':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.projectVisibility',
+        'Hide or show projects on this host'
+      )
     case 'terminal:send':
       return translate(
         'auto.components.settings.PluginConsentDialog.capability.terminalSend',

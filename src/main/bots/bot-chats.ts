@@ -1,5 +1,7 @@
 import { buildBotSeed } from '../../shared/bots/bot-seed'
+import type { BotReviewSource } from '../../shared/bots/bot-review'
 import {
+  BOT_CHAT_IDLE_MS,
   BOT_ITEM_REWAKE_CAP,
   BOT_ITEM_TURN_CAP,
   BOT_SEED_JOURNAL_LINES
@@ -12,12 +14,18 @@ import type {
   BotSessionRole
 } from '../../shared/bots/bot-types'
 import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
+import { retireIdleBotChat } from './bot-idle-chats'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
-import { verifyAvatarTools } from '../avatar/avatar-engine-launch'
+import { createBotChatLaunchBinding } from './bot-chat-launch-binding'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
+import {
+  reviewItemIsEnrolled,
+  reviewWakeFence,
+  type ReviewWakeFence
+} from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
 
@@ -33,10 +41,13 @@ export type BotChatLauncher = {
     prompt: string
     model: string | null
     title: string
+    beforePrompt?: () => void
   }): Promise<{ tabId: string | null }>
   /** A host turn into a running or idle chat, queued behind its current turn. */
-  send(sessionId: string, text: string): Promise<boolean>
+  send(sessionId: string, text: string, beforeRun?: () => void): Promise<boolean>
   close(sessionId: string): Promise<void>
+  /** Commits retirement only while the native chat cannot have a live or queued turn. */
+  retireIdle(sessionId: string, retire: () => boolean): Promise<void>
   /** The text of the chat's newest assistant message, or null. */
   lastReply(sessionId: string): Promise<string | null>
 }
@@ -68,6 +79,7 @@ export type BotRuntimeDeps = {
   toolFreeProfile(): AvatarToolProfile
   isBotHomeLocation(location: AvatarLaunchRecord['location']): boolean
   channelIsCurrent?(botId: string, thread: BotChannelThread): boolean
+  reviewRepositoryIsCurrent?(source: BotReviewSource): boolean
   purgeChannelSession?(sessionId: string): Promise<void>
   purgeChannelItemAsks?(itemId: string): void | Promise<void>
   removeBotChannels?(botId: string): Promise<void>
@@ -88,7 +100,7 @@ export function errorText(error: unknown): string {
  */
 export class BotChats {
   private readonly homes = new Map<string, BotHomeFiles>()
-  private readonly launching = new Set<string>()
+  private readonly launching = new Map<string, BotChat['kind']>()
   private readonly rejected = new Set<string>()
   private readonly toolFree = new Map<string, (finished: boolean) => void>()
   private chain: Promise<unknown> = Promise.resolve()
@@ -129,7 +141,7 @@ export class BotChats {
       return null
     }
     const chat = this.deps.store.chatBySession(sessionId)
-    if (chat === null) {
+    if (chat === null || chat.kind === 'review') {
       return null
     }
     const bot = this.deps.store.getBot(chat.botId)
@@ -157,7 +169,7 @@ export class BotChats {
       ...this.deps.store
         .listSessionChats()
         .flatMap((chat) => (chat.sessionId === null ? [] : [chat.sessionId])),
-      ...this.deps.store.listRetiredChannelSessionIds()
+      ...this.deps.store.listRetiredSessionIds()
     ])
     return (
       this.toolFree.has(sessionId) || this.launching.has(sessionId) || this.sessions.has(sessionId)
@@ -174,69 +186,14 @@ export class BotChats {
     return this.deps.store.getSetting(PAUSE_ALL_KEY) === true
   }
 
-  /**
-   * The launch binding for bot sessions. A bot chat gets its one-tool profile; any other chat in a
-   * bot home refuses to launch, and so does a deleted bot's chat.
-   */
   launchBinding(): AvatarLaunchBinding {
-    return {
-      profileFor: (record) => {
-        if (this.toolFree.has(record.sessionId)) {
-          return this.deps.toolFreeProfile()
-        }
-        if (this.launching.has(record.sessionId)) {
-          return this.deps.toolProfile(record.sessionId)
-        }
-        const chat = this.deps.store.chatBySession(record.sessionId)
-        if (chat !== null) {
-          const bot = this.deps.store.getBot(chat.botId)
-          if (bot === null || bot.deletedAt !== null) {
-            throw new Error('This bot was deleted; its chats stay readable but never run again.')
-          }
-          if (
-            chat.channel !== undefined &&
-            this.deps.channelIsCurrent?.(chat.botId, chat.channel) === false
-          ) {
-            throw new Error('This bot chat is no longer bound to its channel.')
-          }
-          return this.deps.toolProfile(record.sessionId)
-        }
-        if (this.isBotSession(record.sessionId)) {
-          throw new Error('This bot session was replaced; its transcript is read-only.')
-        }
-        if (this.deps.isBotHomeLocation(record.location)) {
-          throw new Error("This chat is in a bot's home, where only that bot runs.")
-        }
-        return null
-      },
-      isAvatarSession: (sessionId) => this.isBotSession(sessionId),
-      observeInit: (sessionId, reportedTools) => this.observeInit(sessionId, reportedTools)
-    }
-  }
-
-  private observeInit(sessionId: string, reportedTools: unknown): void {
-    if (this.toolFree.has(sessionId)) {
-      if (!Array.isArray(reportedTools) || reportedTools.length > 0) {
-        this.warn('a tool-free bot run reported tools; stopping it', { sessionId })
-        this.toolFree.get(sessionId)?.(false)
-      }
-      return
-    }
-    const verdict = verifyAvatarTools(reportedTools)
-    if (verdict.ok) {
-      return
-    }
-    this.rejected.add(sessionId)
-    this.warn('a bot chat reported tools beyond its one tool; closing it', {
-      sessionId,
-      extra: verdict.extra,
-      missing: verdict.missing
+    return createBotChatLaunchBinding(this.deps, {
+      launching: this.launching,
+      toolFree: this.toolFree,
+      rejected: this.rejected,
+      isBotSession: (sessionId) => this.isBotSession(sessionId),
+      warn: (message, fields) => this.warn(message, fields)
     })
-    void this.deps.launcher
-      .close(sessionId)
-      .catch((error: unknown) =>
-        this.warn('the rejected bot chat could not close', { error: errorText(error) })
-      )
   }
 
   // homes
@@ -275,6 +232,9 @@ export class BotChats {
       return null
     }
     if (!this.isRunnable(bot.id)) {
+      if (trigger.kind === 'review') {
+        return null
+      }
       if (!this.queue.push(trigger)) {
         await this.queueOverflowed(trigger)
       }
@@ -301,24 +261,35 @@ export class BotChats {
     }
     const itemId = trigger.itemId ?? existing?.itemId
     const item = itemId == null ? null : this.store.getItem(itemId)
+    const fence =
+      trigger.kind === 'review'
+        ? reviewWakeFence(this.deps, bot.id, itemId, () => this.isRunnable(bot.id))
+        : undefined
+    if (fence && (!fence.isCurrent() || (existing !== null && existing.itemId !== itemId))) {
+      return null
+    }
+    if (existing !== null && (existing.kind === 'review') !== (trigger.kind === 'review')) {
+      return null
+    }
     if (item?.askedBy === 'outsider' && channel === undefined && existing?.channel === undefined) {
       return null
     }
-    if (item !== null && trigger.rewake === true) {
-      const counted: BotItem = { ...item, rewakes: item.rewakes + 1, updatedAt: this.now() }
-      this.deps.store.saveItem(counted)
-      if (counted.rewakes > BOT_ITEM_REWAKE_CAP) {
-        await this.cap(bot, counted, 'rewakes')
+    if (item !== null) {
+      if (item.cappedAt !== null) {
         return null
       }
-    }
-    if (item !== null && item.cappedAt !== null) {
-      return null
+      if (trigger.rewake === true) {
+        if (item.rewakes >= BOT_ITEM_REWAKE_CAP) {
+          await this.cap(bot, item, 'rewakes')
+          return null
+        }
+        this.store.saveItem({ ...item, rewakes: item.rewakes + 1, updatedAt: this.now() })
+      }
     }
     this.deps.store.addUsage(bot.id, { wakes: 1 })
     if (channel?.outsider != null && existing?.channel?.outsider === null) {
       const sessionId = existing.sessionId
-      existing = this.store.retireChannelSession(existing, channel)
+      existing = this.store.retireSession(existing, channel)
       if (sessionId !== null) {
         await this.deps.launcher.close(sessionId)
       }
@@ -334,8 +305,17 @@ export class BotChats {
       }
       this.store.saveChat(existing)
     }
+    existing &&= await retireIdleBotChat(this.deps, existing, this.now() - BOT_CHAT_IDLE_MS)
+    if (fence?.isCurrent() === false) {
+      return null
+    }
     if (existing !== null && existing.sessionId !== null) {
-      const sent = await this.deps.launcher.send(existing.sessionId, trigger.text)
+      const sent = fence
+        ? await this.deps.launcher.send(existing.sessionId, trigger.text, fence.beforeRun)
+        : await this.deps.launcher.send(existing.sessionId, trigger.text)
+      if (fence?.isCurrent() === false) {
+        return null
+      }
       if (sent) {
         const touched: BotChat = {
           ...(this.store.getChat(existing.id) ?? existing),
@@ -346,21 +326,26 @@ export class BotChats {
         return touched
       }
       if (existing.channel !== undefined) {
-        existing = this.store.retireChannelSession(existing)
+        existing = this.store.retireSession(existing)
       } else {
         this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
         existing = null
       }
     }
-    return this.startChat(bot, trigger, existing)
+    return this.startChat(bot, trigger, existing, fence)
   }
 
   private async startChat(
     bot: BotDefinition,
     trigger: BotTrigger,
-    existing: BotChat | null
-  ): Promise<BotChat> {
+    existing: BotChat | null,
+    fence: ReviewWakeFence | undefined
+  ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
+    const review = fence !== undefined
+    if (fence?.isCurrent() === false) {
+      return null
+    }
     const files = this.homeFiles(bot.id, home.folderPath)
     const at = this.now()
     const sessionId = this.deps.launcher.mintSessionId()
@@ -383,13 +368,13 @@ export class BotChats {
     const prompt = buildBotSeed({
       bot,
       chatKind: chat.kind,
-      memory: outsider ? '' : await files.readMemory(),
-      journal: outsider ? [] : await files.recentJournal(BOT_SEED_JOURNAL_LINES),
-      openItems: outsider ? [] : this.deps.store.listOpenItems(bot.id),
+      memory: outsider || review ? '' : await files.readMemory(),
+      journal: outsider || review ? [] : await files.recentJournal(BOT_SEED_JOURNAL_LINES),
+      openItems: outsider || review ? [] : this.deps.store.listOpenItems(bot.id),
       outsider,
       trigger: trigger.text
     })
-    this.launching.add(sessionId)
+    this.launching.set(sessionId, chat.kind)
     try {
       this.deps.store.saveChat(chat)
       this.sessions?.add(sessionId)
@@ -398,10 +383,20 @@ export class BotChats {
         sessionId,
         prompt,
         model: bot.model,
-        title: `${bot.name} · ${chat.title}`
+        title: `${bot.name} · ${chat.title}`,
+        ...(fence ? { beforePrompt: fence.beforeRun } : {})
       })
+      if (fence?.isCurrent() === false) {
+        return null
+      }
       const started = { ...(this.store.getChat(chat.id) ?? chat), tabId: launched.tabId }
       this.deps.store.saveChat(started)
+      if (review && chat.itemId != null) {
+        const item = this.store.getItem(chat.itemId)
+        if (item !== null) {
+          this.store.saveItem({ ...item, chatId: chat.id })
+        }
+      }
       return started
     } finally {
       this.launching.delete(sessionId)
@@ -472,7 +467,8 @@ export class BotChats {
         bot === null ||
         item === null ||
         item.cappedAt !== null ||
-        !BOT_OPEN_ITEM_STATUSES.includes(item.status)
+        !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
+        (current.kind === 'review' && !reviewItemIsEnrolled(this.deps, bot, item))
       ) {
         return
       }
@@ -572,6 +568,6 @@ export class BotChats {
 
   /** The bot's Home chat, where your messages count as your instructions. */
   homeChat(botId: string): BotChat | null {
-    return this.deps.store.listChats(botId).find((chat) => chat.kind === 'home') ?? null
+    return this.store.getHomeChat(botId)
   }
 }

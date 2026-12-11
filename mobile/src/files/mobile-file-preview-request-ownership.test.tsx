@@ -35,6 +35,7 @@ vi.mock('../navigation/route-handoff', () => ({
   useRouteHandoff: () => ({ back() {}, canGoBack: () => false, push() {} })
 }))
 vi.mock('../components/ConfirmModal', () => ({ ConfirmModal: () => null }))
+vi.mock('./MobileFileBlame', () => ({ MobileFileBlame: () => null }))
 vi.mock('./MobileFileMediaPreview', () => ({ MobileFileMediaPreview: () => null }))
 vi.mock('./MobileFileMarkdownPreview', () => ({
   MobileFileMarkdownPreview: 'MobileFileMarkdownPreview'

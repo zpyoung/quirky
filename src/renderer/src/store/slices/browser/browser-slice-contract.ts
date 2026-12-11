@@ -177,7 +177,7 @@ export type BrowserSlice = {
   openNewBrowserTabInActiveWorkspace: (
     target: TabCreationTarget,
     splitDirection?: TabSplitDirection
-  ) => Promise<void>
+  ) => Promise<string | undefined>
   /** `profileId: null` uses the workspace default profile. */
   openBrowserProfileTabInActiveWorkspace: (
     url: string,

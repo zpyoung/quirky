@@ -119,6 +119,10 @@ describe('markdown table of contents', () => {
     expect(toc.map((item) => item.id)).toEqual(['repeat', 'repeat-1'])
   })
 
+  it('keeps single and double arrow entities distinct in heading labels', () => {
+    expect(stripInlineMarkdownForToc('&lArr; &larr; &rarr; &rArr;')).toBe('⇐ ← → ⇒')
+  })
+
   it('decodes HTML entities before slugging headings', () => {
     const toc = buildMarkdownTableOfContents('# A &amp; B')
 

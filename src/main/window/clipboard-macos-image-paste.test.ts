@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   pasteboard: new Map<string, Buffer>(),
   read: vi.fn(),
-  has: vi.fn(),
   createFromBuffer: vi.fn(),
   toPNG: vi.fn(),
   writeFile: vi.fn()
@@ -21,7 +20,7 @@ const native = (type: string): string => `electron application/osclipboard;forma
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp' },
-  clipboard: { read: mocks.read, has: mocks.has },
+  clipboard: { read: mocks.read },
   ipcMain: {
     removeHandler: (channel: string) => mocks.handlers.delete(channel),
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
@@ -94,13 +93,15 @@ beforeEach(() => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   installFakeAppEnvironment({ getPath: () => '/tmp' })
   setPasteboard({ 'text/uri-list': 'file:///Users/me/shot.png', [native('public.png')]: IMAGE })
-  mocks.read.mockImplementation(async () => [
-    {
-      types: [...mocks.pasteboard.keys()],
-      getType: async (type: string) => new Blob([new Uint8Array(mocks.pasteboard.get(type)!)])
-    }
-  ])
-  mocks.has.mockImplementation(async (type: string) => mocks.pasteboard.has(type))
+  mocks.read.mockImplementation(async () => {
+    const entries = new Map(mocks.pasteboard)
+    return [
+      {
+        types: [...entries.keys()],
+        getType: async (type: string) => new Blob([new Uint8Array(entries.get(type)!)])
+      }
+    ]
+  })
   mocks.createFromBuffer.mockReturnValue(decodedImage())
   mocks.toPNG.mockReturnValue(PNG)
   mocks.writeFile.mockResolvedValue(undefined)
@@ -127,6 +128,39 @@ describe('macOS clipboard image data beside a file URL', () => {
       expect(mocks.createFromBuffer).toHaveBeenCalledWith(IMAGE)
     }
   )
+
+  it('uses one pasteboard snapshot per request even if another copy arrives mid-paste', async () => {
+    const read = mocks.read.getMockImplementation()
+    mocks.read.mockImplementationOnce(async () => {
+      const snapshot = await read?.()
+      setPasteboard({ 'text/plain': 'later copy' })
+      return snapshot
+    })
+
+    const savedPath = await invoke('clipboard:saveImageAsTempFile')
+    expect(savedPath).toMatch(/quirky-paste-.+\.png$/)
+    expect(mocks.writeFile).toHaveBeenCalledWith(savedPath, PNG)
+    await expect(invoke('clipboard:hasImage')).resolves.toBe(false)
+  })
+
+  it('matches Finder file paths from one pasteboard enumeration', async () => {
+    setPasteboard({
+      'text/uri-list': 'file:///Users/me/first.png',
+      [native('NSFilenamesPboardType')]:
+        '<array><string>/Users/me/first.png</string><string>/Users/me/second.png</string></array>'
+    })
+    const read = mocks.read.getMockImplementation()
+    mocks.read.mockImplementationOnce(async () => {
+      const snapshot = await read?.()
+      setPasteboard({ 'text/plain': 'later copy' })
+      return snapshot
+    })
+
+    await expect(invoke('clipboard:readFilePaths')).resolves.toEqual([
+      '/Users/me/first.png',
+      '/Users/me/second.png'
+    ])
+  })
 
   it('does not decode or save a copied file without native image data', async () => {
     setPasteboard({ 'text/uri-list': 'file:///Users/me/shot.png' })
@@ -200,7 +234,6 @@ describe('macOS clipboard image data beside a file URL', () => {
   it('checks the renderer before probing native image types', async () => {
     setTrustedClipboardRendererWebContentsId(42)
     await expect(invoke('clipboard:hasImage')).rejects.toThrow('Unauthorized clipboard IPC sender')
-    expect(mocks.has).not.toHaveBeenCalled()
     expect(mocks.read).not.toHaveBeenCalled()
   })
 

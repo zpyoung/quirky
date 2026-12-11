@@ -46,11 +46,7 @@ export function useEmulatorPaneShutdown({
         )
         void refreshDevices()
       } catch (e: unknown) {
-        const msg = emulatorPaneErrorMessage(
-          e,
-          'Could not shut down the emulator. Try again, or stop it from your emulator manager.'
-        )
-        setError(msg)
+        setError(emulatorPaneErrorMessage(e, 'shutdown'))
       } finally {
         if (mountedRef.current) {
           setLoading(false)

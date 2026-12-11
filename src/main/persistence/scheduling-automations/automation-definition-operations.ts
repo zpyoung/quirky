@@ -7,6 +7,7 @@ import type {
   AutomationUpdateInput
 } from '../../../shared/automations-types'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import { getRepoExecutionHostId } from '../../../shared/execution-host'
 import {
   foldLegacyLaunchAgentArgs,
   legacyLaunchOverridesAgentArgs,
@@ -50,13 +51,73 @@ import {
 export type AutomationDefinitionOperations = {
   state: PersistedState
   storageAuthority: AutomationStorageAuthority
-  flush: () => void
+  flush: (repoApprovalsChanged?: boolean) => void
   recordCreated: () => void
   recordAutomationRunsMutation?: (runs: readonly AutomationRun[]) => void
 }
 
-export function listAutomations(state: PersistedState): Automation[] {
-  return (state.automations ?? [])
+const MAX_AUTOMATION_SETUP_APPROVALS = 20
+
+function rememberSetupApproval(
+  state: PersistedState,
+  automation: Automation,
+  hash: string
+): boolean {
+  const repo = approvalRepo(state, automation)
+  if (!repo) {
+    return false
+  }
+  const host = getRepoExecutionHostId(repo)
+  const trusted = state.ui.trustedQuirkyHooks ?? {}
+  const grant = Object.hasOwn(trusted, repo.id) ? trusted[repo.id] : undefined
+  const previous = grant?.automationSetupByHost?.[host] ?? []
+  if (previous[0] === hash) {
+    return false
+  }
+  const hashes = [hash]
+  for (const prior of previous) {
+    if (hashes.length >= MAX_AUTOMATION_SETUP_APPROVALS) {
+      break
+    }
+    if (prior !== hash) {
+      hashes.push(prior)
+    }
+  }
+  state.ui = {
+    ...state.ui,
+    trustedQuirkyHooks: {
+      ...trusted,
+      [repo.id]: {
+        ...grant,
+        automationSetupByHost: { ...grant?.automationSetupByHost, [host]: hashes }
+      }
+    }
+  }
+  return true
+}
+
+function approvedSetupHashFor(
+  decision: Automation['setupDecision'],
+  hash: string | null | undefined
+): string | undefined {
+  return decision === 'run' && hash && /^[a-f0-9]{64}$/.test(hash) ? hash : undefined
+}
+
+function approvalRepo(state: PersistedState, automation: Automation) {
+  const repoId = automation.runContext?.repoId ?? automation.projectId
+  const hostId = automation.runContext?.hostId
+  const matches = state.repos.filter(
+    (entry) => entry.id === repoId && (!hostId || getRepoExecutionHostId(entry) === hostId)
+  )
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+export function listAutomations(
+  state: PersistedState,
+  visible?: (automation: Automation) => boolean
+): Automation[] {
+  const rows = state.automations ?? []
+  return (visible ? rows.filter(visible) : rows)
     .map((automation) =>
       normalizeAutomationSessionReuse(migrateLegacyAutomationLaunchArgs(automation))
     )
@@ -139,10 +200,17 @@ export function createAutomation(
     createdAt: now,
     updatedAt: now
   }
+  const approvedSetupHash = approvedSetupHashFor(automation.setupDecision, input.approvedSetupHash)
+  if (approvedSetupHash) {
+    automation.approvedSetupHash = approvedSetupHash
+  }
   assertAutomationExtraAgentArgs(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]
+  const repoApprovalsChanged = Boolean(
+    approvedSetupHash && rememberSetupApproval(operations.state, automation, approvedSetupHash)
+  )
   operations.recordCreated()
-  operations.flush()
+  operations.flush(repoApprovalsChanged)
   return automation
 }
 
@@ -202,9 +270,11 @@ export function updateAutomation(
       ? null
       : normalizeAutomationLaunchOverrides(definedUpdates.launchOverrides)
     : current.launchOverrides
+  const suppliedSetupHash = definedUpdates.approvedSetupHash
   const merged: Automation = {
     ...current,
     ...definedUpdates,
+    approvedSetupHash: undefined,
     name: updates.name !== undefined ? updates.name.trim() || 'Untitled automation' : current.name,
     precheck: Object.hasOwn(definedUpdates, 'precheck')
       ? normalizeAutomationPrecheck(definedUpdates.precheck)
@@ -288,11 +358,40 @@ export function updateAutomation(
     executionTarget,
     workspaceSshPinMoved ? undefined : workspaceSshPin
   )
+  const sameSetupOwner =
+    updated.projectId === current.projectId &&
+    updated.baseBranch === current.baseBranch &&
+    updated.schedulerOwner === current.schedulerOwner &&
+    updated.executionTargetType === current.executionTargetType &&
+    updated.executionTargetId === current.executionTargetId &&
+    updated.executionTargetGeneration === current.executionTargetGeneration &&
+    updated.runContext?.hostId === current.runContext?.hostId &&
+    updated.runContext?.projectHostSetupId === current.runContext?.projectHostSetupId &&
+    updated.runContext?.path === current.runContext?.path
+  const approvedSetupHash = approvedSetupHashFor(
+    updated.setupDecision,
+    suppliedSetupHash !== undefined
+      ? suppliedSetupHash
+      : sameSetupOwner
+        ? current.approvedSetupHash
+        : undefined
+  )
+  if (approvedSetupHash) {
+    updated.approvedSetupHash = approvedSetupHash
+  } else {
+    delete updated.approvedSetupHash
+  }
   // Replaced, not patched in place: the list projection caches on array identity.
   operations.state.automations = operations.state.automations.map((entry) =>
     entry.id === id ? updated : entry
   )
-  operations.flush()
+  operations.flush(
+    Boolean(
+      approvedSetupHash &&
+      suppliedSetupHash &&
+      rememberSetupApproval(operations.state, updated, approvedSetupHash)
+    )
+  )
   return updated
 }
 

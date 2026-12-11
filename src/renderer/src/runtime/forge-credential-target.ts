@@ -14,14 +14,25 @@ export type ForgeRepoSelector = {
   repoOwnerExecutionHostId?: string
 }
 
-/**
- * Where a forge call for this repo runs (`credential` ownership): a server-owned repo asks its
- * server; a local or SSH repo uses this computer's CLI. Never the focused server.
- */
+function forgeOwnerMismatch(): Error {
+  return new Error(
+    translate(
+      'auto.runtime.forgeCredentialTarget.ownerMismatch',
+      'The review and repository are owned by different machines. Reopen the workspace and try again.'
+    )
+  )
+}
+
+/** Forge credentials live on the paired owner, or on this computer for a direct SSH repo. */
 export function forgeCredentialTarget(
   selector: Pick<ForgeRepoSelector, 'sourceContext' | 'repoOwnerExecutionHostId'>
 ): RuntimeClientTarget {
-  const hostId = selector.sourceContext?.hostId || selector.repoOwnerExecutionHostId
+  const source = selector.sourceContext?.hostId
+  const owner = selector.repoOwnerExecutionHostId
+  if (source && owner && source !== owner) {
+    throw forgeOwnerMismatch()
+  }
+  const hostId = source || owner
   if (!hostId) {
     return { kind: 'local' }
   }
@@ -47,9 +58,11 @@ export function forgeOwnerHostIdForWorkspace(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>,
   worktree: Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'> | null | undefined
 ): string {
+  const repoHost = getRepoExecutionHostId(repo)
   const serverId = worktree?.runtimeOwnerEnvironmentId?.trim()
-  if (serverId) {
-    return toRuntimeExecutionHostId(serverId)
+  const worktreeHost = serverId ? toRuntimeExecutionHostId(serverId) : worktree?.hostId
+  if (worktreeHost && worktreeHost !== repoHost) {
+    throw forgeOwnerMismatch()
   }
-  return worktree?.hostId || getRepoExecutionHostId(repo)
+  return repoHost
 }

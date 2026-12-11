@@ -1,3 +1,5 @@
+import type { ScrcpyKeyboardInput } from '../../shared/emulator-scrcpy-keyboard'
+
 export type EmulatorApi = {
   onPaneFocus: (callback: (data: { worktreeId: string }) => void) => () => void
   onAutoAttach: (
@@ -18,6 +20,9 @@ export type EmulatorApi = {
   ) => () => void
   startVideoStream: (args: { deviceId: string; streamId: string }) => Promise<{ streamId: string }>
   stopVideoStream: (args: { streamId: string }) => Promise<void>
+  sendScrcpyKeyboard?: (
+    args: { streamId: string; input: ScrcpyKeyboardInput } | { streamId: string; cancel: true }
+  ) => Promise<boolean>
   onVideoStreamMeta: (
     callback: (data: {
       streamId: string

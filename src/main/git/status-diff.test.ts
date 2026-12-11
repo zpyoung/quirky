@@ -134,6 +134,37 @@ describe('getDiff', () => {
     )
   })
 
+  it.each([
+    ['gbk', [0xc4, 0xe3, 0xba, 0xc3]],
+    ['big5', [0xa7, 0x41, 0xa6, 0x6e]]
+  ] as const)(
+    'previews %s text on the working side without replacing a valid UTF-8 base',
+    async (encoding, bytes) => {
+      gitExecFileAsyncBufferMock.mockResolvedValueOnce({
+        stdout: Buffer.from('already UTF-8: 東京\n')
+      })
+      readFileMock.mockResolvedValue(Buffer.from(bytes))
+      const result = await getDiff('/repo', `${encoding}.txt`, false, false, {
+        legacyDiffEncoding: encoding
+      })
+      expect(result).toMatchObject({
+        kind: 'text',
+        originalContent: 'already UTF-8: 東京\n',
+        modifiedContent: '你好',
+        legacyEncoding: encoding
+      })
+    }
+  )
+
+  it('does not make a binary file editable through a legacy text preference', async () => {
+    gitExecFileAsyncBufferMock.mockResolvedValueOnce({ stdout: Buffer.from('baseline') })
+    readFileMock.mockResolvedValue(Buffer.from([0xa7, 0x41, 0x00, 0x00]))
+    const result = await getDiff('/repo', 'binary.dat', false, false, {
+      legacyDiffEncoding: 'big5'
+    })
+    expect(result).toMatchObject({ kind: 'binary', modifiedIsBinary: true, modifiedContent: '' })
+  })
+
   it('falls back to HEAD for unstaged diffs when the file is not in the index', async () => {
     gitExecFileAsyncBufferMock
       .mockRejectedValueOnce(

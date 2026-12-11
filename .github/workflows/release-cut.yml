@@ -1256,7 +1256,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
-        run: node config/scripts/verify-release-required-assets.mjs "$TAG"
+        run: |
+          git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          node config/scripts/verify-release-required-assets.mjs "$TAG"
 
       - name: Publish release
         # Why: derive `--prerelease` from the tag shape (not from whatever

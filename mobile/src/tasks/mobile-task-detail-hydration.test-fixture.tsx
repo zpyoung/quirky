@@ -12,6 +12,7 @@ export const GITLAB_DETAILS = {
   comments: [],
   item: { labels: ['performance'], mergeable: 'MERGEABLE' },
   assignees: ['reviewer'],
+  headSha: 'a'.repeat(40),
   pipelineJobs: [{ id: 1, name: 'test', stage: 'test', status: 'success' }],
   reviewers: [{ username: 'reviewer' }],
   approvalState: { approvalsRequired: 1, approvalsLeft: 0 }

@@ -64,7 +64,8 @@ export type LocalhostLinkWorktree = {
 export function localhostLabelRouteForHttpLink(
   url: string,
   state: HttpLinkStoreState,
-  sourceOwner?: HttpLinkSourceOwner
+  sourceOwner: HttpLinkSourceOwner | undefined,
+  useLegacyLocalProjection = false
 ): LocalhostWorktreeLabelRoute | null {
   if (sourceOwner && sourceOwner.kind !== 'local') {
     return null
@@ -73,7 +74,11 @@ export function localhostLabelRouteForHttpLink(
     sourceOwner?.kind === 'local'
       ? (state.workspacePortScansByKey?.['local:all'] ?? null)
       : undefined
-  return localhostLabelRouteForTerminalLink(url, state, sourceOwner?.kind === 'local', sourceScan)
+  return localhostLabelRouteForTerminalLink(
+    url,
+    state,
+    useLegacyLocalProjection ? state.workspacePortScan?.result : sourceScan
+  )
 }
 
 export async function openLabeledLocalhostLink(
@@ -92,13 +97,9 @@ export async function openLabeledLocalhostLink(
 function localhostLabelRouteForTerminalLink(
   rawUrl: string,
   state: HttpLinkStoreState,
-  ignoreActiveRuntime = false,
-  sourceScan?: WorkspacePortScanResult | null
+  scan: WorkspacePortScanResult | null | undefined
 ): LocalhostWorktreeLabelRoute | null {
-  if (
-    state.settings?.localhostWorktreeLabelsEnabled !== true ||
-    (!ignoreActiveRuntime && state.settings?.activeRuntimeEnvironmentId?.trim())
-  ) {
+  if (state.settings?.localhostWorktreeLabelsEnabled !== true) {
     return null
   }
   // Why: only loopback links we can attribute to a scanned workspace port
@@ -107,7 +108,6 @@ function localhostLabelRouteForTerminalLink(
   if (!parsed) {
     return null
   }
-  const scan = sourceScan === undefined ? state.workspacePortScan?.result : sourceScan
   const port = findWorkspacePortByNumber(scan, Number(parsed.port))
   if (!port) {
     return null

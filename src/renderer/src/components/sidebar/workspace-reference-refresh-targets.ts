@@ -72,7 +72,8 @@ export function getWorkspaceReferenceRefreshTargets(
           state: review?.state,
           checksStatus: review?.status,
           hasReview: review ? true : null,
-          selected
+          selected,
+          floorMinutes: candidate.refreshFloorMinutes
         }),
         refresh: (_force, signal) =>
           withTimeout(

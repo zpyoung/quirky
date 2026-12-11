@@ -120,6 +120,10 @@ vi.mock('@electron-toolkit/utils', () => ({
 }))
 
 vi.mock('./ipc/pty/kill-all', () => ({ killAllPty: killAllPtyMock }))
+vi.mock('./update-install-exit-watchdog', () => ({
+  armUpdateInstallExitWatchdog: vi.fn(),
+  disarmUpdateInstallExitWatchdog: vi.fn()
+}))
 
 vi.mock('./updater/shipit-leftover-recovery', () => ({
   prepareThisProcessShipItStaging: prepareShipItStagingMock

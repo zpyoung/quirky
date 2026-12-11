@@ -56,7 +56,7 @@ describe('GitLab task detail hydration', () => {
     expect(fixture.state()).toMatchObject({
       loading: false,
       error: '',
-      payload: { provider: 'gitlab', body: GITLAB_DETAILS.body }
+      payload: { provider: 'gitlab', body: GITLAB_DETAILS.body, headSha: GITLAB_DETAILS.headSha }
     })
   })
 

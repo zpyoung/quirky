@@ -67,11 +67,15 @@ export async function glabExecFileAsync(
           timeout: timeoutMs,
           env,
           signal: options.signal,
+          macosCaptureCustody: true,
           onDeadlineKill: () => logHostedCliDeadlineKill('glab', resolved.binary, args, timeoutMs)
         }
       )
       return { stdout: stdout as string, stderr: stderr as string }
     } catch (err) {
+      if (err instanceof Error && 'code' in err && err.code === 'termination_unverified') {
+        throw err
+      }
       lastError = err
       const { stderr } = extractExecError(err)
       const isLastAttempt = attempt >= GH_RETRY_DELAYS_MS.length

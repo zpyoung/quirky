@@ -115,7 +115,7 @@ export function LocalNetworkConnectionTest(): React.JSX.Element {
             <span
               className={cn(
                 'flex items-center gap-1.5 text-xs font-normal',
-                lastSuccess ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'
+                lastSuccess ? 'text-status-success-foreground' : 'text-muted-foreground'
               )}
             >
               {lastSuccess && <CheckCircle2 className="size-3.5" />}

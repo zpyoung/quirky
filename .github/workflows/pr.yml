@@ -38,11 +38,13 @@ jobs:
       reused_run_id: ${{ steps.readiness.outputs.run_id }}
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
+      rust_native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.rust_native }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
       mobile_ci_tools: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_ci_tools }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
+      mobile-web-shell-native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile-web-shell-native }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -61,6 +63,8 @@ jobs:
             /docs/readme/
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
+            /.github/scripts/check-ui-scoreboard.mjs
+            /config/ui-scoreboard.json
             /.github/workflows/
             /config/.bun-version
             /config/scripts/check-readme-local-links.mjs
@@ -84,6 +88,9 @@ jobs:
       # The full Git index retains link targets outside the sparse working tree.
       - name: Check README local links
         run: node config/scripts/check-readme-local-links.mjs
+
+      - name: Validate recorded UI evidence
+        run: node .github/scripts/check-ui-scoreboard.mjs
 
       - name: Set up Bun for required workflow validation
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -123,12 +130,23 @@ jobs:
           # thousands of paths (~330KB), so the pipe form fails every time on those.
           CHANGED_COUNT="$(wc -l < "$RUNNER_TEMP/changed-paths.txt")"
           echo "changed_count=$((CHANGED_COUNT))" >> "$GITHUB_OUTPUT"
+          native_mobile_inputs='^(mobile/(modules/quirky-mobile-web-shell/|app\.(json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github/workflows/(pr|mobile-web-shell-native)\.yml$)'
+          if [ "$CHANGED_COUNT" -eq 0 ] || grep -Eq "$native_mobile_inputs" "$RUNNER_TEMP/changed-paths.txt"; then
+            echo "mobile-web-shell-native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile-web-shell-native=false" >> "$GITHUB_OUTPUT"
+          fi
           MOBILE_CI_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
             MOBILE_CI_ARGS=(--mobile-ci-tools --daemon-init-test-support)
           fi
           node config/scripts/pr-code-change-scope.mjs "${MOBILE_CI_ARGS[@]}" \
             < "$RUNNER_TEMP/changed-paths.txt" | tee -a "$GITHUB_OUTPUT"
+
+  rust_native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.rust_native == 'true'
+    uses: ./.github/workflows/rust-native.yml
 
   preflight:
     name: static analysis and typecheck
@@ -241,6 +259,15 @@ jobs:
 
       - wait: typecheck
 
+      - name: Ratchet changed E2E types
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          git diff --name-only --no-renames -z "$DIFF_BASE" HEAD \
+            -- tests config/tsconfig.e2e.json config/e2e-typecheck-baseline.txt > "$RUNNER_TEMP/e2e-typecheck-paths"
+          node config/scripts/check-e2e-typecheck-ratchet.mjs --changed-files "$RUNNER_TEMP/e2e-typecheck-paths"
+
       - wait: unit-plan
 
       - uses: actions/upload-artifact@v7
@@ -280,6 +307,7 @@ jobs:
       phase_diagnostics: true
       shards: ${{ needs.preflight.outputs.shards }}
       run_shards: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
+      run_macos: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
 
   # Why a sibling and not part of the test workflow: it is advisory, so it must not delay the
   # gate. Inside unit-tests.yml a caller's `needs: test` waited for it, holding verify ~36s
@@ -356,15 +384,22 @@ jobs:
         if: steps.release.outputs.exists == 'true'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
 
+  mobile-web-shell-native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.mobile-web-shell-native == 'true'
+    uses: ./.github/workflows/mobile-web-shell-native.yml
+
   verify:
     name: PR checks passed
     # Publish an explicit result after every required dependency settles.
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     needs:
+      - rust_native
       - code_paths
       - preflight
       - test
       - cross-version-wire
+      - mobile-web-shell-native
     # Evaluating job results only needs the lightweight container runner.
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -374,6 +409,8 @@ jobs:
         env:
           CODE_PATHS: ${{ needs.code_paths.result }}
           SHOULD_RUN: ${{ needs.code_paths.outputs.should_run }}
+          RUST_NATIVE: ${{ needs.rust_native.result }}
+          RUST_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.rust_native }}
           PREFLIGHT: ${{ needs.preflight.result }}
           STATIC_ANALYSIS_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis }}
           TYPECHECK_SHOULD_RUN: ${{ needs.code_paths.outputs.typecheck }}
@@ -382,6 +419,8 @@ jobs:
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
+          MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
+          MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile-web-shell-native }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -412,7 +451,9 @@ jobs:
             fi
           }
           # Require success when the PR has code-relevant changes
+          check_job rust_native "$RUST_NATIVE" "$RUST_NATIVE_SHOULD_RUN"
           check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
+          check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
           exit "$failed"

@@ -6,6 +6,7 @@ import {
   listAndroidDevices,
   mergeAndroidDevices
 } from './android-device-inventory'
+import { AndroidDeviceSystemMetadata } from './android-device-system-metadata'
 import { parseAdbDevices } from './adb-devices'
 
 const SDK: AndroidSdkPaths = {
@@ -17,8 +18,7 @@ const SDK: AndroidSdkPaths = {
 const ok = (stdout: string): AndroidCommandResult => ({ stdout, stderr: '', code: 0 })
 
 function runner(handler: (binary: string, joinedArgs: string) => string): AndroidCommandRunner {
-  return (async (binary: string, args: readonly string[]) =>
-    ok(handler(binary, args.join(' ')))) as unknown as AndroidCommandRunner
+  return async (binary, args) => ok(handler(binary, args.join(' ')))
 }
 
 describe('mergeAndroidDevices', () => {
@@ -75,7 +75,7 @@ describe('listAndroidDevices', () => {
         return ''
       })
     )
-    const devices = await listAndroidDevices(fake as unknown as AndroidCommandRunner, SDK)
+    const devices = await listAndroidDevices(fake, SDK, new AndroidDeviceSystemMetadata(fake))
     expect(devices).toHaveLength(1)
     expect(devices[0]).toMatchObject({
       id: 'emulator-5554',
@@ -84,6 +84,61 @@ describe('listAndroidDevices', () => {
       osVersion: '16',
       apiLevel: '36'
     })
+  })
+
+  it('shares getprop across overlapping refreshes and reloads on a new adb transport', async () => {
+    let transport = 1
+    let reads = 0
+    const fake = runner((_binary, args) => {
+      if (args === 'devices -l') {
+        return `List of devices attached\nUSB123\tdevice transport_id:${transport}`
+      }
+      if (args.endsWith('getprop')) {
+        reads++
+        return `[ro.build.version.sdk]: [${transport === 1 ? 35 : 36}]`
+      }
+      return ''
+    })
+    const metadata = new AndroidDeviceSystemMetadata(fake)
+
+    const [first, second] = await Promise.all([
+      listAndroidDevices(fake, SDK, metadata),
+      listAndroidDevices(fake, SDK, metadata)
+    ])
+    expect(first[0]?.apiLevel).toBe('35')
+    expect(second[0]?.apiLevel).toBe('35')
+    expect(reads).toBe(1)
+
+    transport = 2
+    expect((await listAndroidDevices(fake, SDK, metadata))[0]?.apiLevel).toBe('36')
+    expect(reads).toBe(2)
+  })
+
+  it('retries unavailable metadata and forgets disconnected devices', async () => {
+    let connected = true
+    let apiLevel: string | undefined
+    const fake: AndroidCommandRunner = async (_binary, args) => {
+      if (args[0] === 'devices') {
+        return ok(connected ? 'USB123\tdevice transport_id:1' : '')
+      }
+      if (args.at(-1) === 'getprop') {
+        return apiLevel
+          ? ok(`[ro.build.version.sdk]: [${apiLevel}]`)
+          : { stdout: '', stderr: 'device not ready', code: 1 }
+      }
+      return ok('')
+    }
+    const metadata = new AndroidDeviceSystemMetadata(fake)
+
+    expect((await listAndroidDevices(fake, SDK, metadata))[0]?.apiLevel).toBeUndefined()
+    apiLevel = '35'
+    expect((await listAndroidDevices(fake, SDK, metadata))[0]?.apiLevel).toBe('35')
+
+    connected = false
+    expect(await listAndroidDevices(fake, SDK, metadata)).toEqual([])
+    connected = true
+    apiLevel = '36'
+    expect((await listAndroidDevices(fake, SDK, metadata))[0]?.apiLevel).toBe('36')
   })
 })
 

@@ -20,11 +20,16 @@ import {
   projectFieldDisplayLabel,
   projectRowStatusLabel
 } from './mobile-tasks-legacy-foundation'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
-export function renderMobileTasksGitHubProjectList(
-  model: ConnectionPresentationModel,
+export function MobileTasksGitHubProjectList({
+  model,
+  colorScheme
+}: {
+  model: ConnectionPresentationModel
   colorScheme: MobileColorScheme
-) {
+}) {
+  const t = useMobileTranslation()
   const {
     activeGitHubProject,
     findProjectRowRepo,
@@ -154,14 +159,15 @@ export function renderMobileTasksGitHubProjectList(
               {githubProjectSummaryFields.length > 0 ? (
                 <View style={styles.projectFieldPillRow}>
                   {githubProjectSummaryFields.slice(0, 4).map((field) => {
-                    const value = projectFieldDisplayLabel(row, field)
-                    const isEmpty = value === 'Empty'
+                    const value = projectFieldDisplayLabel(row, field, t)
                     return (
                       <View key={field.id} style={styles.projectFieldPill}>
                         <Text style={styles.projectFieldPillText} numberOfLines={1}>
                           {field.name}:{' '}
-                          <Text style={isEmpty ? styles.projectFieldPillEmptyText : undefined}>
-                            {value}
+                          <Text
+                            style={value === null ? styles.projectFieldPillEmptyText : undefined}
+                          >
+                            {value ?? t('tasks.projectFields.empty', 'Empty')}
                           </Text>
                         </Text>
                       </View>

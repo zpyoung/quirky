@@ -111,7 +111,9 @@ describe('web runtime browser client placement', () => {
     const runtimeCall = successfulCreateCalls()
     stubRuntimeApi(preparePlacement, runtimeCall)
 
-    await expect(createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })).resolves.toBe(true)
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
+    ).resolves.toBe(true)
 
     expect(preparePlacement).toHaveBeenCalledWith(
       expect.objectContaining({ selector: ENVIRONMENT_ID, preference: 'auto' })
@@ -129,7 +131,9 @@ describe('web runtime browser client placement', () => {
     const runtimeCall = successfulCreateCalls()
     stubRuntimeApi(preparePlacement, runtimeCall)
 
-    await expect(createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })).resolves.toBe(true)
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
+    ).resolves.toBe(true)
 
     expect(runtimeCall.mock.calls[0]?.[0].params).not.toHaveProperty('placement')
   })
@@ -142,6 +146,7 @@ describe('web runtime browser client placement', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         placementPreference: 'server'
       })
     ).resolves.toBe(true)
@@ -156,7 +161,10 @@ describe('web runtime browser client placement', () => {
     const runtimeCall = vi.fn()
     stubRuntimeApi(preparePlacement, runtimeCall)
 
-    const creation = createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    const creation = createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
     await expect(creation).rejects.toThrow(
       "Couldn't start the remote browser on this desktop. Check the paired connection and try again."
     )
@@ -185,6 +193,7 @@ describe('web runtime browser client placement', () => {
 
     const creation = createWebRuntimeSessionBrowserTab({
       worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID,
       focusOnCreate: false
     })
     await vi.waitFor(() => expect(publishStoreState).toBeTypeOf('function'))

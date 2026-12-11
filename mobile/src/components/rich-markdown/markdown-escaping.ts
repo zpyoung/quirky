@@ -55,8 +55,17 @@ export function escapeAttr(value: string): string {
 
 // Decode first: the HTML parser would otherwise turn an encoded scheme back into a live URL.
 export function isSafeUrl(value: string | null | undefined): boolean {
-  const scheme = decodeMarkdownEntities(value ?? '')
-    .replace(/[\r\n\t]/g, '')
-    .trimStart()
-  return !/^(?:javascript|vbscript|data):/i.test(scheme)
+  const url = decodeMarkdownEntities(value ?? '').replace(/[\r\n\t]/g, '')
+  let first = 0
+  while (first < url.length && url.charCodeAt(first) <= 0x20) {
+    first += 1
+  }
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(url.slice(first))?.[0].toLowerCase()
+  return (
+    !scheme ||
+    scheme === 'https:' ||
+    scheme === 'http:' ||
+    scheme === 'mailto:' ||
+    scheme === 'tel:'
+  )
 }

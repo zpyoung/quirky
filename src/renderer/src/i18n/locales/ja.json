@@ -1,4 +1,20 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "右の分割ペインに新しいブラウザータブを開く"
+    }
+  },
+  "emulatorErrors": {
+    "deviceHub": "Xcode の Device Hub が動作中のため、シミュレータは Quirky のタッチ入力とキーボード入力を受け付けません。Device Hub を終了してシミュレータを停止し、再接続してください。",
+    "simulatorTools": "Xcode の Simulator ツールを利用できません。Xcode の完全版をインストールして一度起動し、`{{command}}` で選択してください。",
+    "deviceUnavailable": "選択したエミュレータを利用できません。デバイス一覧を更新し、別のデバイスを選択してください。",
+    "disabled": "モバイルエミュレータが設定で無効になっています。",
+    "androidSdk": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
+    "androidBootTimeout": "Android エミュレータ「{{device}}」が制限時間内に起動しませんでした。",
+    "androidBootStopped": "Android エミュレータ「{{device}}」が起動完了前に停止しました。",
+    "list": "エミュレータのデバイス一覧を取得できませんでした。",
+    "shutdown": "エミュレータを終了できませんでした。再試行するか、エミュレータの管理ツールから停止してください。"
+  },
   "agentCliUpdate": {
     "title": "Agent CLI の更新",
     "updating": "Agent CLI を更新中",
@@ -184,6 +200,7 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "agentChanged": "{{caller}} が変更しました",
     "mobile": {
       "allowPairedPhoneUpdates": "ペアリング済みのスマートフォンからの更新を許可",
       "allowPairedPhoneUpdatesDescription": "このコンピュータと直接ペアリングしたスマートフォンから、Quirky、対応する Agent CLI、管理対象サーバーを更新できます。Quirky の更新時にアプリが再起動する場合があります。"
@@ -8710,7 +8727,6 @@
           "2576299196": "引数",
           "b3914ecbbc": "破棄",
           "fb09da4345": "コマンドテンプレート",
-          "0740d30915": "カスタムコマンド",
           "ee0e5c2a48": "デフォルトの Agent を使用する",
           "bf84dea6af": "Quirky にコンテキストを挿入する場合にのみ変数を使用します。通常の Agent 設定に従い、Agent をデフォルトのままにしておきます。",
           "a79c567194": "操作レシピ",
@@ -19653,7 +19669,6 @@
             "confirm": "オンにする",
             "description": "音声入力のたびに、Quirky はテキストを {{agent}} に送信し、入力される前に整えます。",
             "goesToAgent": "このコンピュータの {{agent}} がプロンプトを送信するよう設定されている送信先。",
-            "goesToKnown": "{{company}}（このコンピュータの {{agent}} 経由）。{{plan}} プランの使用量に含まれます。",
             "goesToLabel": "送信先",
             "history": "Agent が文字起こしを自身の履歴に保存する場合があります。",
             "notSent": "音声、ファイル、画面に表示されている内容。",
@@ -19679,7 +19694,6 @@
             "save": "保存"
           },
           "label": "AI クリーンアップ",
-          "noAgent": "AI クリーンアップを実行できる Agent がありません。以下から選択してください。",
           "saveFailed": "AI クリーンアップを保存できませんでした。",
           "title": "クリーンアップ",
           "recipeDescription": "音声入力されたテキストの句読点、数字、言い直しを整えます。"

@@ -17,3 +17,7 @@ export const NEW_IPYNB_CONTENT = `${JSON.stringify(
   null,
   1
 )}\n`
+
+export function initialContentForNewFile(name: string): string {
+  return name.toLowerCase().endsWith('.ipynb') ? NEW_IPYNB_CONTENT : ''
+}

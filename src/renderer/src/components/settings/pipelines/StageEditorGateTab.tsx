@@ -19,10 +19,34 @@ import type {
 import { NumberField } from '../SettingsFormControls'
 
 const GATE_KINDS: readonly { value: StageGate['kind']; label: string }[] = [
-  { value: 'evidence', label: 'Evidence check' },
-  { value: 'approval', label: 'Your approval' },
-  { value: 'reviewer', label: 'Reviewer verdict' },
-  { value: 'orchestrator', label: "Orchestrator's word" }
+  {
+    value: 'evidence',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorGateTab.46d9834fa3',
+      'Evidence check'
+    )
+  },
+  {
+    value: 'approval',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorGateTab.18e5e2b0fe',
+      'Your approval'
+    )
+  },
+  {
+    value: 'reviewer',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorGateTab.89e7cb90ec',
+      'Reviewer verdict'
+    )
+  },
+  {
+    value: 'orchestrator',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorGateTab.7927d947be',
+      "Orchestrator's word"
+    )
+  }
 ]
 
 const EVIDENCE_CHECK_LABELS: Record<EvidenceGateCheck, string> = {
@@ -146,8 +170,14 @@ export function StageEditorGateTab({
                 value={stage.gate.command ?? ''}
                 placeholder={
                   stage.gate.check === 'shell' || stage.gate.check === 'tests-pass'
-                    ? 'pnpm test'
-                    : 'Optional command override'
+                    ? translate(
+                        'auto.components.settings.pipelines.StageEditorGateTab.3d597ddbfe',
+                        'pnpm test'
+                      )
+                    : translate(
+                        'auto.components.settings.pipelines.StageEditorGateTab.0cfa90cf4b',
+                        'Optional command override'
+                      )
                 }
                 onChange={(event) => {
                   if (stage.gate.kind === 'evidence') {
@@ -225,7 +255,10 @@ export function StageEditorGateTab({
               )}
               aria-invalid={regexError !== null}
               value={stage.gate.failedTestPattern ?? ''}
-              placeholder="Optional regex (e.g. FAIL\\s+)"
+              placeholder={translate(
+                'auto.components.settings.pipelines.StageEditorGateTab.777c2936af',
+                'Optional regex (e.g. FAIL\\\\s+)'
+              )}
               onChange={(event) => {
                 if (stage.gate.kind === 'evidence') {
                   onChange({

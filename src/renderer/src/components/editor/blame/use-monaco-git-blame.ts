@@ -5,11 +5,8 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getRuntimeGitBlame } from '@/runtime/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git-blame-types'
-import {
-  commitIndexForHeadLine,
-  mapBufferLinesToHead,
-  UNCOMMITTED_LINE
-} from './blame-line-mapping'
+import { commitIndexForHeadLine } from '../../../../../shared/git-blame-range'
+import { mapBufferLinesToHead, UNCOMMITTED_LINE } from './blame-line-mapping'
 import { focusedLineBlame, publishLineBlame, type LineBlame } from './focused-line-blame'
 import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
 import { resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'

@@ -1,4 +1,5 @@
 import type * as pdfjsLib from 'pdfjs-dist'
+import { AnnotationMode } from 'pdfjs-dist'
 import {
   EventBus,
   PDFFindController,
@@ -37,6 +38,7 @@ export function createPdfViewerSession({
   viewerDiv,
   doc,
   scrollCacheKey,
+  editForms,
   getScalePreference,
   scaleBounds,
   onScaleChanging,
@@ -46,6 +48,7 @@ export function createPdfViewerSession({
   viewerDiv: HTMLDivElement
   doc: pdfjsLib.PDFDocumentProxy
   scrollCacheKey: string | null
+  editForms?: boolean
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
   onScaleChanging: (scale: number) => void
@@ -72,6 +75,7 @@ export function createPdfViewerSession({
     findController,
     textLayerMode: 1,
     removePageBorders: true,
+    annotationMode: editForms ? AnnotationMode.ENABLE_FORMS : AnnotationMode.ENABLE,
     abortSignal: abortController.signal
   }
   const viewer = new PdfJsViewer(viewerOptions)

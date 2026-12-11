@@ -7,7 +7,11 @@ import process from 'node:process'
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
 
-import { collectLocalizationCandidates } from './audit-localization-coverage.mjs'
+import {
+  collectLocalizationCandidates,
+  findNewCandidates,
+  isSkippedFile
+} from './audit-localization-coverage.mjs'
 
 const TRANSLATE_IMPORT = "import { translate } from '@/i18n/i18n'\n"
 
@@ -18,9 +22,9 @@ function keySegment(value) {
     .replace(/(^\.+|\.+$)/g, '')
 }
 
-function keyForCandidate(candidate) {
+function keyForCandidate(candidate, fallback) {
   const withoutPrefix = candidate.filePath.replace(/^src\/renderer\/src\//, '')
-  const source = `${candidate.filePath}:${candidate.text}`
+  const source = `${candidate.filePath}:${fallback}`
   const hash = createHash('sha1').update(source).digest('hex').slice(0, 10)
   return `auto.${keySegment(withoutPrefix)}.${hash}`
 }
@@ -56,8 +60,8 @@ function isInsideJsxExpression(node) {
 function editForCandidate(candidate, key, translation, sourceFile) {
   const call = translateCall(key, translation.fallback, translation.options)
   const node = findNodeByRange(sourceFile, candidate.start, candidate.end)
-  if (candidate.kind === 'jsx-text') {
-    return { start: candidate.start, end: candidate.end, text: `{${call}}` }
+  if (candidate.kind === 'jsx-text' && node && ts.isJsxText(node)) {
+    return { start: node.getFullStart(), end: node.getEnd(), text: `{${call}}` }
   }
   if (candidate.kind === 'jsx-expression') {
     return { start: candidate.start, end: candidate.end, text: call }
@@ -95,12 +99,34 @@ function findNodeByRange(sourceFile, start, end) {
   return match
 }
 
+function jsxChildCopy(text) {
+  const lines = text.split(/\r\n|\n|\r/)
+  const lastCopyLine = lines.findLastIndex((line) => /\S/.test(line))
+  let copy = ''
+  for (let index = 0; index < lines.length; index++) {
+    let line = lines[index].replaceAll('\t', ' ')
+    if (index !== 0) {
+      line = line.trimStart()
+    }
+    if (index !== lines.length - 1) {
+      line = line.trimEnd()
+    }
+    if (line) {
+      copy += line + (index < lastCopyLine ? ' ' : '')
+    }
+  }
+  return copy
+}
+
 function translationForCandidate(candidate, sourceFile) {
+  const node = findNodeByRange(sourceFile, candidate.start, candidate.end)
   if (!candidate.dynamic) {
-    return { fallback: candidate.text }
+    if (node && ts.isJsxText(node)) {
+      return { fallback: jsxChildCopy(node.text) }
+    }
+    return { fallback: node && ts.isStringLiteralLike(node) ? node.text : candidate.text }
   }
 
-  const node = findNodeByRange(sourceFile, candidate.start, candidate.end)
   if (!node || !ts.isTemplateExpression(node)) {
     return null
   }
@@ -172,7 +198,7 @@ function applyReplacements(filePath, sourceText, candidates, catalog) {
 
   let nextSource = sourceText
   for (const { candidate, translation } of replacements) {
-    const key = keyForCandidate(candidate)
+    const key = keyForCandidate(candidate, translation.fallback)
     setCatalogValue(catalog, key, translation.fallback)
     const edit = editForCandidate(candidate, key, translation, sourceFile)
     nextSource = `${nextSource.slice(0, edit.start)}${edit.text}${nextSource.slice(edit.end)}`
@@ -181,9 +207,12 @@ function applyReplacements(filePath, sourceText, candidates, catalog) {
   return replacements.length > 0 ? addTranslateImport(nextSource) : nextSource
 }
 
-async function localizeFile(root, filePath, catalog) {
+async function localizeFile(root, filePath, catalog, allowlist) {
   const sourceText = await fs.readFile(filePath, 'utf8')
-  const candidates = collectLocalizationCandidates(filePath, sourceText, root)
+  const candidates = findNewCandidates(
+    collectLocalizationCandidates(filePath, sourceText, root),
+    allowlist
+  )
   if (candidates.length === 0) {
     return 0
   }
@@ -214,9 +243,7 @@ async function collectCandidateFiles(root) {
       if (
         entry.isFile() &&
         /\.(?:ts|tsx|js|jsx|mts|cts)$/.test(entry.name) &&
-        !entry.name.endsWith('.d.ts') &&
-        !entry.name.includes('.test.') &&
-        !entry.name.includes('.spec.')
+        !isSkippedFile(root, fullPath)
       ) {
         reports.push(fullPath)
       }
@@ -228,11 +255,16 @@ async function collectCandidateFiles(root) {
 export async function main(root = process.cwd()) {
   const catalogPath = path.join(root, 'src', 'renderer', 'src', 'i18n', 'locales', 'en.json')
   const catalog = JSON.parse(await fs.readFile(catalogPath, 'utf8'))
+  const entries = JSON.parse(
+    await fs.readFile(path.join(root, 'config', 'localization-coverage-allowlist.json'), 'utf8')
+  )
+  const allowlistByFile = Map.groupBy(entries, ({ filePath }) => filePath)
   const files = await collectCandidateFiles(root)
   let count = 0
 
   for (const filePath of files) {
-    count += await localizeFile(root, filePath, catalog)
+    const relativePath = path.relative(root, filePath).split(path.sep).join('/')
+    count += await localizeFile(root, filePath, catalog, allowlistByFile.get(relativePath) ?? [])
   }
 
   await fs.writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`)

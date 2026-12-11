@@ -57,8 +57,9 @@ export function AgentDefaultSetting({
         !enabledDetectedAgents.some((agent) => agent.id === defaultAgent)))
 
   return (
-    <section className="space-y-4">
+    <section data-settings-row="" className="space-y-4">
       <SettingsSubsectionHeader
+        settingKeys={chat ? ['defaultTuiAgent', 'defaultAgentOpensChat'] : undefined}
         title={translate('auto.components.settings.AgentsPane.385212c7a1', 'Default Agent')}
         description={description}
       />

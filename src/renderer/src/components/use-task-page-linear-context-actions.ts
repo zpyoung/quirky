@@ -18,6 +18,8 @@ export function useTaskPageLinearContextActions(model: TaskPageLinearContextStat
     setTaskResumeState,
     clearSelectedLinearIssue,
     setLinearMode,
+    linearMode,
+    setLinearIssues,
     setSelectedLinearProject,
     setSelectedLinearProjectDetail,
     setLinearProjectTab,
@@ -35,21 +37,26 @@ export function useTaskPageLinearContextActions(model: TaskPageLinearContextStat
   } = model
   const patchScopedLinearIssue = useCallback(
     (issueId: string, patch: Partial<LinearIssue>) => {
-      const patchResult = (result: LinearCollectionResult<LinearIssue>) => ({
-        ...result,
-        items: result.items.map((item) =>
-          item.id === issueId
-            ? {
-                ...item,
-                ...patch
-              }
-            : item
-        )
-      })
+      const patchRows = (items: LinearIssue[]): LinearIssue[] => {
+        const index = items.findIndex((item) => item.id === issueId)
+        if (index === -1) {
+          return items
+        }
+        const next = items.slice()
+        next[index] = { ...items[index], ...patch }
+        return next
+      }
+      const patchResult = (result: LinearCollectionResult<LinearIssue>) => {
+        const items = patchRows(result.items)
+        return items === result.items ? result : { ...result, items }
+      }
+      if (linearMode === 'in-quirky') {
+        setLinearIssues(patchRows)
+      }
       setLinearProjectIssuesResult(patchResult)
       setLinearCustomViewIssuesResult(patchResult)
     },
-    [setLinearCustomViewIssuesResult, setLinearProjectIssuesResult]
+    [linearMode, setLinearIssues, setLinearCustomViewIssuesResult, setLinearProjectIssuesResult]
   )
   const selectLinearMode = useCallback(
     (mode: LinearMode) => {

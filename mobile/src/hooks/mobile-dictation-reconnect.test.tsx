@@ -17,6 +17,7 @@ import { useMobileDictation, type UseMobileDictationResult } from './use-mobile-
 
 const microphone = vi.hoisted(() => ({
   recording: false,
+  tail: [] as number[],
   listeners: new Set<(chunk: DictationCaptureChunk) => void>()
 }))
 
@@ -32,6 +33,10 @@ vi.mock('../platform/audio-capture/dictation-capture', () => {
       return true
     },
     end: async () => {
+      if (microphone.tail.length > 0) {
+        emitAudio(...microphone.tail)
+        microphone.tail.length = 0
+      }
       microphone.recording = false
     },
     release: () => {
@@ -99,6 +104,7 @@ describe('mobile dictation across a connection drop', () => {
     }
     onTestFinished(async () => {
       try {
+        microphone.tail.length = 0
         act(() => mounted.tree?.unmount())
         await act(async () => {
           setConnection('connected')
@@ -169,17 +175,28 @@ describe('mobile dictation across a connection drop', () => {
     })
     expect(current().transcriptSoFar).toBe('Keep on talking')
 
+    microphone.tail.push(7, 8)
     let stopping = Promise.resolve()
     await act(async () => {
       stopping = current().stop()
     })
+    const tail = takeRequest('speech.dictation.chunk')
+    expect(DictationChunk.parse(tail.args[1])).toMatchObject({
+      dictationId,
+      seq: 3,
+      audioBase64: 'Bwg='
+    })
+    expect(rpc.requests.slice(requestIndex)).toEqual([])
+    await act(async () => {
+      tail.resolve(rpcSuccess('tail', { dictationId, text: 'Keep on talking now', revision: 4 }))
+    })
     const finish = takeRequest('speech.dictation.finish')
     expect(DictationHandle.parse(finish.args[1]).dictationId).toBe(dictationId)
     await act(async () => {
-      finish.resolve(rpcSuccess('finish', { dictationId, text: 'Keep on talking.' }))
+      finish.resolve(rpcSuccess('finish', { dictationId, text: 'Keep on talking now.' }))
       await stopping
     })
-    expect(transcripts).toEqual(['Keep on talking.'])
+    expect(transcripts).toEqual(['Keep on talking now.'])
     expect(errors).toEqual([])
     expect(current().status).toBe('idle')
     expect(rpc.requests).toHaveLength(requestIndex)

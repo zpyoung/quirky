@@ -401,7 +401,7 @@ export async function executeOpenHostedReview(
   const reviewInput = {
     ...context,
     branch: args.action.branch,
-    githubCurrentHeadOid: args.action.headSha
+    currentHeadOid: args.action.headSha
   }
   let existing: HostedReviewInfo | null
   try {

@@ -21,7 +21,11 @@ const htmlEntitiesForToc = new Map([
   ['gt', '>'],
   ['lt', '<'],
   ['nbsp', ' '],
-  ['quot', '"']
+  ['quot', '"'],
+  ['larr', '←'],
+  ['lArr', '⇐'],
+  ['rarr', '→'],
+  ['rArr', '⇒']
 ])
 
 function isMarkdownTocLevel(value: number): value is MarkdownTocLevel {
@@ -46,7 +50,7 @@ function decodeTocHtmlEntities(text: string): string {
         ? String.fromCodePoint(codePoint)
         : match
     }
-    return htmlEntitiesForToc.get(normalized) ?? match
+    return htmlEntitiesForToc.get(entity) ?? htmlEntitiesForToc.get(normalized) ?? match
   })
 }
 

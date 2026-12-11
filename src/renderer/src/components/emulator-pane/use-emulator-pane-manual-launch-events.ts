@@ -5,6 +5,7 @@ import {
   EMULATOR_MANUAL_LAUNCH_FAILED_EVENT,
   EMULATOR_MANUAL_LAUNCH_STARTED_EVENT
 } from '@/lib/simulator-launch-coordination'
+import { emulatorPaneErrorMessage } from './emulator-pane-error-message'
 
 type UseEmulatorPaneManualLaunchEventsArgs = {
   worktreeId: string
@@ -52,7 +53,7 @@ export function useEmulatorPaneManualLaunchEvents({
         return
       }
       setLoading(false)
-      setError(detail?.message ?? 'Could not start the emulator.')
+      setError(detail?.message ?? emulatorPaneErrorMessage(undefined, 'attach'))
       if (tabId) {
         useAppStore.getState().setTabLabel(tabId, 'Mobile Emulator')
       }

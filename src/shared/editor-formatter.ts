@@ -11,6 +11,8 @@ export type EditorFormatter = z.infer<typeof editorFormatterSchema>
 export type EditorFormatResult = { kind: 'skipped' } | { kind: 'formatted'; text: string }
 
 export const DEFAULT_FORMATTER_INCLUDE = '**/*.{ts,tsx,js,jsx,json,css,scss,html,md,yaml,yml}'
+export const SSH_FORMATTER_UNSUPPORTED_MESSAGE =
+  'Format on Save does not support SSH-hosted files yet.'
 
 export function editorFormatterArgv(
   command: string,

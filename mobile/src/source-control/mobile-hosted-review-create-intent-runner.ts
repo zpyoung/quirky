@@ -11,12 +11,14 @@ import {
   type MobileHostedReviewCreateIntentProgress
 } from './mobile-hosted-review-create-intent'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
+import { appendGitHubDraftImages } from '../../../src/shared/github/draft-images'
 
 type RunInput = {
   branch: string
   title: string
   status: MobileGitStatusResult | null
   commitMessage?: string
+  draftImageUrls?: readonly string[]
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
 }
 
@@ -65,6 +67,14 @@ export async function runMobileHostedReviewCreateIntent(
       status: prepared.status
     }
   }
+  if (input.draftImageUrls?.length && prepared.prefill.provider !== 'github') {
+    return {
+      ok: false,
+      error: 'Clipboard attachments in this form require a GitHub repository.',
+      committed: prepared.committed,
+      status: prepared.status
+    }
+  }
 
   input.onProgress?.('creating_review')
   const created = await createMobilePr(client, worktreeId, {
@@ -72,7 +82,9 @@ export async function runMobileHostedReviewCreateIntent(
     base: prepared.prefill.base,
     head: input.branch,
     title: prepared.prefill.title,
-    body: prepared.prefill.body,
+    body: input.draftImageUrls?.length
+      ? appendGitHubDraftImages(prepared.prefill.body, input.draftImageUrls)
+      : prepared.prefill.body,
     draft: false,
     pushBeforeCreate: shouldPushBeforeMobilePrCreate(prepared.prefill)
   })

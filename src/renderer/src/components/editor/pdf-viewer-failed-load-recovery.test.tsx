@@ -23,6 +23,7 @@ const localizationResources = vi.hoisted(
 
 vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: {},
+  AnnotationMode: { ENABLE: 1, ENABLE_FORMS: 2 },
   getDocument,
   PDFDataRangeTransport: class {}
 }))

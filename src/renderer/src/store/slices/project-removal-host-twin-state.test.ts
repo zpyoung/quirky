@@ -3,7 +3,7 @@
  * publish the same worktree id. Removing the remote copy must leave the local twin's shell,
  * tabs, unsaved document and drafts alone.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createTestStore,
   makeOpenFile,
@@ -96,6 +96,12 @@ beforeEach(() => {
       ui: { set: vi.fn().mockResolvedValue(undefined) }
     }
   })
+})
+
+afterEach(async () => {
+  // Removing a dirty tab schedules its lazy recovery notice after the store update.
+  await vi.dynamicImportSettled()
+  vi.unstubAllGlobals()
 })
 
 function closedSnapshot(filePath: string): ClosedEditorTabSnapshot {
