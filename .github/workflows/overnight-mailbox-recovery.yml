@@ -32,7 +32,7 @@ jobs:
           sw_vers
           uname -sm
           node --version
-      - name: Trace the retained timer in the recovery cases
+      - name: Verify mailbox recovery and the shared fixture callers
         run: |
           export HOME="$(mktemp -d)"
           export XDG_CONFIG_HOME="$HOME/config" XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
@@ -40,4 +40,14 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=1 --reporter=verbose \
             src/main/runtime/structured-chat-coordinator-mail.test.ts \
             src/main/runtime/structured-chat-dispatch-worker-mail.test.ts \
-            -t 'does not restart a provider|leaves a pointer the person stopped|points a held pointer once more|holds mail after a start refused|points mail the earlier context never took|in the same chat after /clear'
+            src/main/runtime/structured-chat-bound-mail.test.ts \
+            src/main/runtime/structured-chat-dispatch-worker-lifecycle.test.ts \
+            src/main/runtime/structured-chat-dispatch-worker.test.ts \
+            src/main/runtime/structured-chat-worker-helpers.test.ts \
+            src/main/runtime/structured-chat-worker-start.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session-mention-item-capability.test.ts
+      - name: Lint and typecheck the fixture
+        run: |
+          file=src/main/runtime/structured-chat-coordinator-mail-rig.test-fixture.ts
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "$file"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only -- "$file"

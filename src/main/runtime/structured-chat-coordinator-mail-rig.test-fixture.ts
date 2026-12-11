@@ -9,7 +9,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/protocol-version'
@@ -36,6 +36,13 @@ import {
 } from './structured-chat-coordinator-fake-codex-fixture'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import { scriptedCodexTransport } from './scripted-codex-transport.test-fixture'
+import { registerKeyedJsonCacheTestWorker } from '../sqlite/keyed-json-cache-test-worker'
+import { attachAgentModelCatalogPersistenceOnce } from './structured-agent-model-catalog-wiring'
+
+const writeCache = registerKeyedJsonCacheTestWorker()
+vi.mock('../sqlite/keyed-json-row-cache-worker', () => ({
+  writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
+}))
 
 export const COORDINATOR = '4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37'
 export const PEER_CHAT = '7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64'
@@ -242,9 +249,21 @@ export async function startClearedContext(sessionId: string): Promise<void> {
   await settleTurn(sessionId, 0)
 }
 
+let profileRoot: string
+
+beforeAll(async () => {
+  profileRoot = await mkdtemp(join(tmpdir(), 'quirky-structured-coordinator-mail-'))
+  // The process-wide catalog outlives individual chat hosts and their journals.
+  await attachAgentModelCatalogPersistenceOnce(profileRoot)
+})
+
+afterAll(async () => {
+  await rm(profileRoot, { recursive: true, force: true })
+})
+
 beforeEach(async () => {
   resetProviderFaults()
-  root = await mkdtemp(join(tmpdir(), 'quirky-structured-coordinator-mail-'))
+  root = await mkdtemp(join(profileRoot, 'journal-'))
   codex = fakeCodex()
   db = new OrchestrationDb(':memory:')
   runtime = startRuntime()
