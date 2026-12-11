@@ -26,6 +26,7 @@ on:
             held-prompt,
             phone-cli-updates,
             default-agent,
+            stats-owner-proof,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -242,6 +243,22 @@ jobs:
         run: pnpm run verify:localization-catalogs
       - name: Verify rendered evidence record
         run: node .github/scripts/check-ui-scoreboard.mjs
+
+  stats-owner-proof:
+    if: inputs.diagnostics == 'stats-owner-proof'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check scoped Stats owner transport and render
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/renderer/src/components/stats/remote-stats-owner.integration.test.tsx
+          src/main/usage/host-stats-token-analytics.test.ts
+          src/main/runtime/mobile-rpc-allowlist.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { subscribeRuntimeHostContactRegained } from '@/runtime/runtime-host-contact-regained'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import {
   STATS_TOKEN_ANALYTICS_RUNTIME_CAPABILITY,
@@ -21,35 +20,25 @@ export function RemoteTokenAnalytics({ environmentId }: { environmentId: string 
     if (capability !== 'supported') {
       return
     }
-    let request: AbortController | undefined
-    const refresh = (): void => {
-      request?.abort()
-      const controller = new AbortController()
-      request = controller
-      void callRuntimeRpc<unknown>(
-        { kind: 'environment', environmentId },
-        'stats.tokenAnalytics',
-        undefined,
-        { signal: controller.signal }
-      ).then(
-        (result) => {
-          if (!controller.signal.aborted) {
-            setAnalytics(StatsTokenAnalyticsSchema.safeParse(result).data ?? null)
-          }
-        },
-        () => {
-          if (!controller.signal.aborted) {
-            setAnalytics(null)
-          }
+    const request = new AbortController()
+    void callRuntimeRpc<unknown>(
+      { kind: 'environment', environmentId },
+      'stats.tokenAnalytics',
+      undefined,
+      { signal: request.signal }
+    ).then(
+      (result) => {
+        if (!request.signal.aborted) {
+          setAnalytics(StatsTokenAnalyticsSchema.safeParse(result).data ?? null)
         }
-      )
-    }
-    refresh()
-    const unsubscribe = subscribeRuntimeHostContactRegained(environmentId, refresh)
-    return () => {
-      unsubscribe()
-      request?.abort()
-    }
+      },
+      () => {
+        if (!request.signal.aborted) {
+          setAnalytics(null)
+        }
+      }
+    )
+    return () => request.abort()
   }, [capability, environmentId])
 
   if (capability !== 'supported' || !analytics) {

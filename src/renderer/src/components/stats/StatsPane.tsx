@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { BarChart3, Bot, Check, ChevronDown, Clock, GitPullRequest } from 'lucide-react'
 import { z } from 'zod'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { subscribeRuntimeHostContactRegained } from '@/runtime/runtime-host-contact-regained'
 import type { StatsSummary } from '../../../../shared/process-stats-types'
 import { useAppStore } from '../../store'
 import { StatCard } from './StatCard'
@@ -235,44 +234,44 @@ const statsSummarySchema = z.object({
   firstEventAt: z.number().nullable()
 })
 
-export function RemoteStatsPane({
-  environmentId,
-  hostName
-}: {
+type RemoteStatsScope = {
   environmentId: string
   hostName: string | undefined
-}): React.JSX.Element {
+}
+
+export function RemoteStatsPane(scope: RemoteStatsScope): React.JSX.Element {
+  const { environmentId } = scope
+  // A saved id can point to a different host after re-pairing.
+  const ownerKey = useAppStore((state) => {
+    const host = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
+    const contact = state.runtimeStatusByEnvironmentId.get(environmentId)
+    return `${environmentId}:${host?.pairingRevision ?? host?.createdAt}:${contact?.connectionGeneration}:${contact?.hostContactEpoch}`
+  })
+  return <RemoteStatsSnapshot key={ownerKey} {...scope} />
+}
+
+function RemoteStatsSnapshot({ environmentId, hostName }: RemoteStatsScope): React.JSX.Element {
   const [summary, setSummary] = useState<StatsSummary | null>()
   useEffect(() => {
-    let request: AbortController | undefined
-    const refresh = (): void => {
-      request?.abort()
-      const controller = new AbortController()
-      request = controller
-      void callRuntimeRpc<unknown>(
-        { kind: 'environment', environmentId },
-        'stats.summary',
-        undefined,
-        { signal: controller.signal }
-      ).then(
-        (reply) => {
-          if (!controller.signal.aborted) {
-            setSummary(statsSummarySchema.safeParse(reply).data ?? null)
-          }
-        },
-        () => {
-          if (!controller.signal.aborted) {
-            setSummary(null)
-          }
+    const request = new AbortController()
+    void callRuntimeRpc<unknown>(
+      { kind: 'environment', environmentId },
+      'stats.summary',
+      undefined,
+      { signal: request.signal }
+    ).then(
+      (reply) => {
+        if (!request.signal.aborted) {
+          setSummary(statsSummarySchema.safeParse(reply).data ?? null)
         }
-      )
-    }
-    refresh()
-    const unsubscribe = subscribeRuntimeHostContactRegained(environmentId, refresh)
-    return () => {
-      unsubscribe()
-      request?.abort()
-    }
+      },
+      () => {
+        if (!request.signal.aborted) {
+          setSummary(null)
+        }
+      }
+    )
+    return () => request.abort()
   }, [environmentId])
 
   return (
@@ -293,7 +292,7 @@ export function RemoteStatsPane({
               )}
         </p>
       )}
-      <RemoteTokenAnalytics key={environmentId} environmentId={environmentId} />
+      <RemoteTokenAnalytics environmentId={environmentId} />
     </div>
   )
 }

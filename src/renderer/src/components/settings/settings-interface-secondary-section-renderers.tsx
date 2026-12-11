@@ -143,7 +143,11 @@ export function renderShortcutsSettingsSection(context: SettingsRenderContext): 
   )
 }
 
-export function renderStatsSettingsSection(context: SettingsRenderContext): React.JSX.Element {
+export function renderStatsSettingsSection(context: {
+  model: Pick<SettingsRenderContext['model'], 'settingsHostScope' | 'runtimeEnvironments'>
+  navigation: Pick<SettingsRenderContext['navigation'], 'getSectionSearchEntries'>
+  view: Pick<SettingsRenderContext['view'], 'isSectionMounted'>
+}): React.JSX.Element {
   const { model, navigation, view } = context
   const { available, target } = model.settingsHostScope
   return (
@@ -162,7 +166,6 @@ export function renderStatsSettingsSection(context: SettingsRenderContext): Reac
         <SettingsGroup bodyClassName="py-4">
           {target.kind === 'environment' ? (
             <RemoteStatsPane
-              key={target.environmentId}
               environmentId={target.environmentId}
               hostName={
                 model.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name
