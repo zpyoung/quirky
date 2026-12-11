@@ -1,5 +1,5 @@
 import { createAcpStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -459,8 +459,8 @@ describe('ACP launch folder of a floating chat', () => {
         grokRecord({ launchDirectory: pinned }),
         workspace
       )
-      await expect(resolve({ identity })).resolves.toMatchObject({ cwd: pinned })
-      expect(resolveWorkspacePath).not.toHaveBeenCalled()
+      await expect(resolve({ identity })).resolves.toMatchObject({ cwd: realpathSync(pinned) })
+      expect(resolveWorkspacePath).toHaveBeenCalledWith(grokRecord().location.workspaceId)
       expect(pinLaunchDirectory).not.toHaveBeenCalled()
     } finally {
       rmSync(workspace, { recursive: true, force: true })

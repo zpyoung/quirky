@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -204,16 +204,45 @@ describe('agent session launch directory', () => {
     ['git worktree', WORKTREE],
     ['folder', FOLDER]
   ])('resumes an adopted %s chat in its pinned folder', async (_kind, location) => {
-    const pinned = await directory('adopted-subfolder')
+    const workspace = await directory('workspace')
+    const pinned = await directory('workspace/adopted-subfolder')
     const record = await reserve(location, pinned)
 
     await expect(
       resolveAgentSessionLaunchDirectory(
-        { store, resolveWorkspacePath: async (id) => `/resolved/${id}` },
+        { store, resolveWorkspacePath: async () => workspace },
         record
       )
-    ).resolves.toBe(pinned)
+    ).resolves.toBe(await realpath(pinned))
     expect(store.getRecord(SESSION)?.launchDirectory).toBe(pinned)
+  })
+
+  it('returns the canonical directory for an in-workspace alias', async () => {
+    const workspace = await directory('workspace')
+    const target = await directory('workspace/source')
+    const alias = join(workspace, 'alias')
+    await symlink(target, alias, 'dir')
+    const record = await reserve(FOLDER, alias)
+
+    await expect(
+      resolveAgentSessionLaunchDirectory(
+        { store, resolveWorkspacePath: async () => workspace },
+        record
+      )
+    ).resolves.toBe(await realpath(target))
+  })
+
+  it('refuses a pin outside the owning workspace instead of falling back to its root', async () => {
+    const workspace = await directory('workspace')
+    const retired = await directory('previous-workspace/subfolder')
+    const record = await reserve(WORKTREE, retired)
+
+    await expect(
+      resolveAgentSessionLaunchDirectory(
+        { store, resolveWorkspacePath: async () => workspace },
+        record
+      )
+    ).rejects.toMatchObject(LAUNCH_FOLDER_MISSING)
   })
 
   it('founds a /clear replacement already pinned to the folder it inherits', async () => {

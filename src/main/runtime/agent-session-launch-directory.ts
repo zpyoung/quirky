@@ -1,6 +1,7 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
+import { isDescendantOrEqual } from '../ipc/filesystem-path-containment'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from './agent-session-record-launch-directory'
@@ -34,6 +35,26 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
+async function resolvePinnedWorkspaceDirectory(workspace: string, pinned: string): Promise<string> {
+  const canonicalRoot = await realpath(workspace)
+  let canonicalPin: string
+  try {
+    canonicalPin = await realpath(pinned)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      throw agentSessionLaunchFolderMissing(pinned)
+    }
+    throw error
+  }
+  if (!isDescendantOrEqual(canonicalPin, canonicalRoot)) {
+    throw new AgentSessionPreSpawnError(
+      new Error(`the folder this chat ran in is no longer inside its workspace: ${pinned}`),
+      { reason: 'launchFolderMissing' }
+    )
+  }
+  return canonicalPin
+}
+
 /** Adopted subfolder and floating chats keep their pin. Unpinned worktrees and folders resolve by
  * id; legacy unpinned floating records are repaired on first launch. */
 export async function resolveAgentSessionLaunchDirectory(
@@ -41,14 +62,21 @@ export async function resolveAgentSessionLaunchDirectory(
   record: AgentSessionRecord
 ): Promise<string> {
   const pinned = agentSessionPinnedLaunchDirectory(record)
+  const floating = isFloatingWorkspaceId(record.location.workspaceId)
   if (pinned !== undefined) {
-    if (!(await isDirectory(pinned))) {
+    const directory = floating
+      ? pinned
+      : await resolvePinnedWorkspaceDirectory(
+          await deps.resolveWorkspacePath(record.location.workspaceId),
+          pinned
+        )
+    if (!(await isDirectory(directory))) {
       throw agentSessionLaunchFolderMissing(pinned)
     }
-    return pinned
+    return directory
   }
   const resolved = await deps.resolveWorkspacePath(record.location.workspaceId)
-  if (isFloatingWorkspaceId(record.location.workspaceId) && record.launchDirectory === undefined) {
+  if (floating) {
     try {
       await deps.store.pinLaunchDirectory(record.sessionId, resolved)
     } catch (error) {

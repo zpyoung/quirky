@@ -9,7 +9,7 @@ import {
   type NativeChatVisualsLaunch
 } from '../native-chat/native-chat-visuals-delivery'
 import type { PrepareSharedSkills } from '../native-chat/shared-skills/shared-skill-launch'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, realpath, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -337,7 +337,7 @@ describe('Pi launch folder of a floating chat', () => {
     const subfolder = join(h.workspace, 'adopted')
     await mkdir(subfolder)
     vi.spyOn(h.store, 'getRecord').mockReturnValue({ ...h.record, launchDirectory: subfolder })
-    await expect(h.resolver(identity)).resolves.toMatchObject({ cwd: subfolder })
+    await expect(h.resolver(identity)).resolves.toMatchObject({ cwd: await realpath(subfolder) })
   })
 })
 
