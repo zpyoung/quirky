@@ -1,17 +1,23 @@
 // @vitest-environment happy-dom
 
+import '@testing-library/jest-dom/vitest'
 import { act } from 'react'
-import { createRoot } from 'react-dom/client'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { SshTargetCard } from './SshTargetCard'
 import { TooltipProvider } from '../ui/tooltip'
 import type { SshConnectionState, SshTarget } from '../../../../shared/ssh-types'
+
+let root: Root | undefined
 
 beforeEach(() => {
   Object.assign(window, { api: { runtimeEnvironments: {} } })
 })
 
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = undefined
   document.body.innerHTML = ''
   Reflect.deleteProperty(window, 'api')
 })
@@ -30,16 +36,20 @@ const HOST_KEY_ERROR =
 
 async function renderCard(
   state: SshConnectionState | undefined,
-  cardTarget: SshTarget = target
+  cardTarget: SshTarget = target,
+  selected = false
 ): Promise<HTMLElement> {
   const container = document.createElement('div')
   document.body.appendChild(container)
+  const cardRoot = createRoot(container)
+  root = cardRoot
   await act(async () => {
-    createRoot(container).render(
+    cardRoot.render(
       <TooltipProvider>
         <SshTargetCard
           target={cardTarget}
           state={state}
+          selected={selected}
           testing={false}
           onConnect={vi.fn()}
           onDisconnect={vi.fn()}
@@ -100,6 +110,39 @@ describe('an SSH host its managed server does not serve', () => {
     })
 
     expect(container.textContent).not.toContain('This SSH host isn’t supported')
+  })
+
+  it('shows a selected host’s bootstrap failure and keeps its diagnostic in Details', async () => {
+    const message = 'Quirky couldn’t start its server on this host. Try connecting again.'
+    const detail = 'Fixture: server exited before opening its listener.'
+    const container = await renderCard(
+      {
+        ...errorState(message),
+        managedServer: { kind: 'relay', reason: 'failed', detail }
+      },
+      target,
+      true
+    )
+    const row = within(container)
+    expect(row.getByText(target.label).closest('[data-ssh-target-card]')).toHaveAttribute(
+      'data-selected',
+      'true'
+    )
+    expect(row.getAllByText(message)).toHaveLength(1)
+    expect(row.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled()
+    expect(row.queryByRole('button', { name: 'Disconnect', exact: true })).toBeNull()
+    expect(container.textContent).not.toMatch(/using the relay|falling back/i)
+    expect(row.queryByText(detail)).toBeNull()
+
+    await act(async () => {
+      fireEvent.keyDown(row.getByRole('button', { name: `More actions for ${target.label}` }), {
+        key: 'Enter'
+      })
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }))
+    })
+    expect(within(screen.getByRole('dialog', { name: 'Details' })).getByText(detail)).toBeTruthy()
   })
 })
 

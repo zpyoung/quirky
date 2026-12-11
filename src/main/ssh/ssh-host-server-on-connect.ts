@@ -1,13 +1,9 @@
 /**
- * Which server an SSH host runs, decided once per connect before any relay is started.
+ * Which server, if any, will serve an SSH host on connect.
  *
- * Every host runs managed quirkyd: an empty host deploys it, a host with Quirky state converts through
- * the journaled migration, and a converted host connects through its tunnel, updating first when
- * it runs an older build and its terminals allow. A host whose relay terminals are live, or can't
- * be proven exited, keeps the relay this session and converts on a later connect. A host quirkyd
- * can't run on keeps the pinned-relay ladder, with the reason recorded so the deploy isn't retried
- * on every connect. A host whose sshd refuses port forwarding reaches its server through the
- * stdio bridge (quirkyd-managed-tunnel-transport.ts) instead.
+ * An empty host deploys managed quirkyd, a host with Quirky state converts, and a converted host
+ * connects through its tunnel or stdio if forwarding is refused. If setup stops short, the host
+ * is unserved. Only the legacy bridge can keep a connection for terminals it already serves.
  */
 import type {
   QuirkydManagedConversionResult,
@@ -97,14 +93,14 @@ export type HostServerOnConnectDeps = {
   ) => Promise<QuirkydManagedConversionResult>
   /** A registered server whose conversion has not committed and been kept yet. */
   hasUnfinishedConversion: (target: SshTarget) => boolean
-  /** Releases a conversion fence once its server provably holds nothing, so the relay serves. */
+  /** Releases a conversion fence once its server provably holds nothing. */
   abandonConversion: (target: SshTarget) => Promise<void>
   /** Releases an empty-host deploy claim whose server was never registered. */
   abandonDeploy: (target: SshTarget) => Promise<void>
   progress: (target: SshTarget, phase: HostServerPhase) => void
   /** A conversion fenced the host and registered its server, but staged nothing there yet. */
   isFencedBeforeStaging: (target: SshTarget) => boolean
-  /** Unregisters that unreachable server and releases its fence, so the relay serves again. */
+  /** Unregisters that unreachable server and releases its fence. */
   releaseUnreachableSetup: (target: SshTarget) => Promise<void>
 } & ManagedServerUpdateDeps
 

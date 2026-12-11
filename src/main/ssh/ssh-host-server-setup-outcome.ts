@@ -57,8 +57,7 @@ export function deferred(
 }
 
 /**
- * A setup that stopped short: its claim or fence goes first, since a fenced host refuses the relay
- * and nothing remote serves it yet. A host quirkyd can't run on also records why.
+ * Release the setup claim or fence when possible before reporting why the host is unserved.
  */
 async function unfinished(
   target: SshTarget,
