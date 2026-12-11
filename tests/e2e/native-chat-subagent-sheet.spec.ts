@@ -98,14 +98,18 @@ test('keeps five subagents on a card and the strip, and a subagent permission in
   await expect(strip).toHaveCount(0)
   await expect(card.locator('li[data-task-state="done"]')).toHaveCount(5)
 
-  // The answered permission becomes a step of the run that asked: T3's own.
-  await card
-    .locator('li[data-agent-state]')
-    .getByRole('button', { name: /Build T3/ })
-    .click()
-  const sheet = chat.locator('[data-chat-subagent-sheet]')
-  const receipt = sheet.locator('[data-approval-decision="allowed"]')
+  // The answered permission becomes a step of the run that asked: T3's own, named for it, in the
+  // card's turn below the card. The Agent calls draw only as the card's rows.
+  const turn = chat.locator('section[data-turn-key]', { has: card })
+  const t3Run = turn.locator('[data-work-run][data-run-producer="Build T3"]')
+  await expect(t3Run).toHaveCount(1)
+  await expect(t3Run.getByRole('button', { name: /^Build T3 · / })).toBeVisible()
+  const receipt = t3Run.locator('[data-approval-decision="allowed"]')
   await expect(receipt).toContainText('Allowed')
   await expect(receipt).toContainText('pnpm vitest run src/main/native-chat/shared-skills')
+  const cardBox = await card.boundingBox()
+  const runBox = await t3Run.boundingBox()
+  expect(runBox!.y).toBeGreaterThan(cardBox!.y)
+  await expect(turn.locator('[data-work-run]', { hasText: 'other tool' })).toHaveCount(0)
   await captureChatScreenshot(page, testInfo, 'tasks-finished-receipt')
 })
