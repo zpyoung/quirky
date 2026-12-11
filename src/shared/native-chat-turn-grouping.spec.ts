@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from './native-chat-types'
-import {
-  nativeChatRowTurnKeys,
-  nativeChatTurnBarRows,
-  nativeChatTurnDrawOrder
-} from './native-chat-turn-grouping'
+import { nativeChatRowTurnKeys, nativeChatTurnDrawOrder } from './native-chat-turn-grouping'
 
 function message(id: string, role: NativeChatMessage['role'] = 'assistant'): NativeChatMessage {
   return { id, role, blocks: [{ type: 'text', text: id }], timestamp: null, source: 'transcript' }
@@ -63,24 +59,6 @@ describe('nativeChatRowTurnKeys', () => {
       ['t2', 'wake-turn']
     ])
     expect(nativeChatRowTurnKeys(messages, owned)).toEqual(['A', 'wake-turn', 'wake-turn'])
-  })
-})
-
-describe('nativeChatTurnBarRows', () => {
-  it('anchors a turn with no user bubble above its first rendered row', () => {
-    const messages = [message('A', 'user'), message('t1'), message('t2'), message('t3')]
-    const turnKeys = ['A', 'A', 'wake-turn', 'wake-turn']
-    expect(nativeChatTurnBarRows(messages, turnKeys)).toEqual(
-      new Map([
-        ['A', { index: 0, above: false }],
-        ['wake-turn', { index: 2, above: true }]
-      ])
-    )
-  })
-
-  it('puts a turn opened by a rendered message under that message', () => {
-    const messages = [message('A', 'user'), message('t1')]
-    expect(nativeChatTurnBarRows(messages, ['A', 'A']).get('A')).toEqual({ index: 0, above: false })
   })
 })
 

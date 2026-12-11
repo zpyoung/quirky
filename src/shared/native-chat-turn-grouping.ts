@@ -1,6 +1,6 @@
-// Which turn each transcript row belongs to, where each turn draws its bar, and the order the rows
-// draw in. Shared because desktop and mobile both group rows and place bars from these keys, and a
-// row grouped differently on each surface is the same bug twice.
+// Which turn each transcript row belongs to, and the order the rows draw in. Shared because desktop
+// and mobile both group rows from these keys, and a row grouped differently on each surface is the
+// same bug twice.
 
 import type { AgentJournalRenderItem } from './agent-session-journal-types'
 import { readAgentJournalTurn } from './agent-session-turn-record'
@@ -83,21 +83,6 @@ export function nativeChatJournalOrderTurnKeys(
     }
   }
   return keys
-}
-
-/** Where each turn draws its bar: its first row, and above that row when the turn has no user
- *  bubble of its own (one the provider opened, or whose opener is outside the loaded window). */
-export function nativeChatTurnBarRows(
-  messages: readonly { id: string }[],
-  turnKeys: readonly (string | undefined)[]
-): ReadonlyMap<string, { index: number; above: boolean }> {
-  const bars = new Map<string, { index: number; above: boolean }>()
-  turnKeys.forEach((turnKey, index) => {
-    if (turnKey !== undefined && !bars.has(turnKey)) {
-      bars.set(turnKey, { index, above: messages[index]?.id !== turnKey })
-    }
-  })
-  return bars
 }
 
 /**
