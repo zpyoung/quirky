@@ -1,13 +1,9 @@
 import { z } from 'zod'
 import { requiredString } from './rpc-param-primitives'
+import { TerminalMobileReopenId, TerminalOutputResumeCursor } from './terminal-reconnect-params'
 import { TerminalViewport } from './terminal-unary-params'
 
 export const TerminalHandle = z.object({ terminal: requiredString('Missing terminal handle') })
-export const TerminalMobileReopenId = z.string().uuid()
-export const TerminalOutputResumeCursor = z.object({
-  token: z.string().uuid(),
-  seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-})
 
 export const TerminalResizeForClient = z.discriminatedUnion('mode', [
   z.object({

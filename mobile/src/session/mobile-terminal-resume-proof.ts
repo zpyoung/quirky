@@ -1,4 +1,4 @@
-import { TerminalOutputResumeCursor } from '../../../src/shared/rpc-contract/terminal-stream-params'
+import { TerminalOutputResumeCursor } from '../../../src/shared/rpc-contract/terminal-reconnect-params'
 import type { TerminalWebViewHandle } from '../terminal/terminal-webview-contract'
 
 export type MobileTerminalResumeOffer = { readonly token: string; readonly seq: number }

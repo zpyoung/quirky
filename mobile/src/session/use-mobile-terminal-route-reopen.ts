@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { TerminalMobileReopenId } from '../../../src/shared/rpc-contract/terminal-stream-params'
+import { TerminalMobileReopenId } from '../../../src/shared/rpc-contract/terminal-reconnect-params'
 import { usePageBridgeClient } from '../transport/client-context.web'
 
 export function useMobileTerminalRouteReopen({
