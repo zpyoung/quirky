@@ -1,124 +1,109 @@
+function validLength(length: number): boolean {
+  return Number.isSafeInteger(length) && length >= 0
+}
+
 export class GrowingByteBuffer {
-  private storage = Buffer.alloc(0)
-  // Live bytes are storage[start, start + length); the head offset keeps prefix discards O(1).
-  private start = 0
-  private length = 0
+  private bytes = Buffer.alloc(0)
+  private head = 0
+  private end = 0
 
   get byteLength(): number {
-    return this.length
+    return this.end - this.head
+  }
+
+  private view() {
+    return this.bytes.subarray(this.head, this.end)
   }
 
   append(bytes: Buffer | Uint8Array): void {
-    if (bytes.byteLength === 0) {
-      return
+    if (!bytes.length) return
+    if (this.end + bytes.length > this.bytes.length) {
+      const live = this.byteLength
+      const needed = live + bytes.length
+      if (needed <= this.bytes.length / 2) {
+        this.bytes.copyWithin(0, this.head, this.end)
+      } else {
+        const storage = Buffer.allocUnsafe(Math.max(256, needed, 2 * this.bytes.length))
+        storage.set(this.view())
+        this.bytes = storage
+      }
+      this.head = 0
+      this.end = live
     }
-    const required = this.length + bytes.byteLength
-    if (this.start + required > this.storage.byteLength) {
-      this.reclaimHeadRoom(required)
-    }
-    const source = Buffer.isBuffer(bytes)
-      ? bytes
-      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    source.copy(this.storage, this.start + this.length)
-    this.length = required
+    this.bytes.set(bytes, this.end)
+    this.end += bytes.length
   }
 
   appendRetainedSuffix(bytes: Buffer | Uint8Array, maxBytes: number): void {
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    if (!validLength(maxBytes)) {
       throw new RangeError('Retained suffix limit must be a non-negative safe integer')
     }
-    if (maxBytes === 0) {
+    if (!maxBytes) {
       this.clear()
-      return
+    } else if (bytes.length >= maxBytes) {
+      this.bytes = Buffer.from(bytes.subarray(bytes.length - maxBytes))
+      this.head = 0
+      this.end = maxBytes
+    } else {
+      this.retainSuffix(maxBytes - bytes.length)
+      this.append(bytes)
     }
-    const source = Buffer.isBuffer(bytes)
-      ? bytes
-      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    if (source.byteLength >= maxBytes) {
-      this.storage = Buffer.from(source.subarray(source.byteLength - maxBytes))
-      this.start = 0
-      this.length = maxBytes
-      return
-    }
-    this.retainSuffix(maxBytes - source.byteLength)
-    this.append(source)
   }
 
   indexOfByte(value: number, byteOffset = 0): number {
-    return this.storage.subarray(this.start, this.start + this.length).indexOf(value, byteOffset)
+    return this.view().indexOf(value, byteOffset)
   }
 
   takePrefixString(byteLength: number, encoding: BufferEncoding = 'utf8'): string {
-    if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > this.length) {
+    this.checkPrefix(byteLength)
+    const text = this.bytes.toString(encoding, this.head, this.head + byteLength)
+    this.discardPrefix(byteLength)
+    return text
+  }
+
+  private checkPrefix(length: number) {
+    if (!validLength(length) || length > this.byteLength) {
       throw new RangeError('Prefix length exceeds retained bytes')
     }
-    const value = this.storage.toString(encoding, this.start, this.start + byteLength)
-    this.discardPrefix(byteLength)
-    return value
   }
 
   discardPrefix(byteLength: number): void {
-    if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > this.length) {
-      throw new RangeError('Prefix length exceeds retained bytes')
-    }
-    this.start += byteLength
-    this.length -= byteLength
-    if (this.length === 0) {
-      this.start = 0
+    this.checkPrefix(byteLength)
+    this.head += byteLength
+    if (this.head === this.end) {
+      this.head = this.end = 0
     }
   }
 
   retainSuffix(maxBytes: number): void {
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+    if (!validLength(maxBytes)) {
       throw new RangeError('Suffix limit must be a non-negative safe integer')
     }
-    if (this.length <= maxBytes) {
-      return
-    }
-    this.start += this.length - maxBytes
-    this.length = maxBytes
-    if (this.length === 0) {
-      this.start = 0
-    }
+    this.discardPrefix(Math.max(0, this.byteLength - maxBytes))
   }
 
   toString(encoding: BufferEncoding = 'utf8'): string {
-    return this.storage.toString(encoding, this.start, this.start + this.length)
+    return this.view().toString(encoding)
   }
 
   toBuffer(): Buffer {
-    return Buffer.from(this.storage.subarray(this.start, this.start + this.length))
+    return Buffer.from(this.view())
   }
 
   takeString(encoding: BufferEncoding = 'utf8'): string {
-    const value = this.toString(encoding)
+    const text = this.toString(encoding)
     this.clear()
-    return value
+    return text
   }
 
-  // Returns a view over the released storage, not a copy; the buffer never writes to it again.
   takeBuffer(): Buffer {
-    const value = this.storage.subarray(this.start, this.start + this.length)
+    const released = this.view()
     this.clear()
-    return value
+    return released
   }
 
   clear(): void {
-    this.storage = Buffer.alloc(0)
-    this.start = 0
-    this.length = 0
-  }
-
-  private reclaimHeadRoom(required: number): void {
-    // Slide the live bytes down while they fit in half the storage; only grow when they do not.
-    if (required * 2 <= this.storage.byteLength) {
-      this.storage.copy(this.storage, 0, this.start, this.start + this.length)
-    } else {
-      const capacity = Math.max(required, Math.max(256, this.storage.byteLength * 2))
-      const next = Buffer.allocUnsafe(capacity)
-      this.storage.copy(next, 0, this.start, this.start + this.length)
-      this.storage = next
-    }
-    this.start = 0
+    this.bytes = Buffer.alloc(0)
+    this.head = this.end = 0
   }
 }
