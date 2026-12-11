@@ -1,3 +1,4 @@
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
 import { selectAgentSessionCurrentRequests } from '../../../src/shared/agent-session-current-requests'
 import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/structured-agent-session-live-turn'
 import type { StructuredAgentSessionState } from '../../../src/shared/structured-agent-session-reducer'
@@ -50,4 +51,18 @@ function preferred<T extends { itemId: string }>(
   preferredId: string | null
 ): T | null {
   return prompts.find((prompt) => prompt.itemId === preferredId) ?? prompts[0] ?? null
+}
+
+/** Pending agent prompts the host still accepts answers for, in journal order. */
+export function actionableTaskPrompts(
+  items: PromptState['items'],
+  actionablePromptIds: PromptState['actionablePromptIds']
+): NativeChatTaskPrompt[] {
+  return items.flatMap((item): NativeChatTaskPrompt[] =>
+    (pendingStructuredApproval(item) || pendingStructuredQuestion(item)) &&
+    item.agentId !== undefined &&
+    isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
+      ? [{ promptId: item.itemId, taskId: item.agentId }]
+      : []
+  )
 }
