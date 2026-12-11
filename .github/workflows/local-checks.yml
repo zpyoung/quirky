@@ -346,6 +346,8 @@ jobs:
           src/main/claude-accounts/claude-profile-provisioning.test.ts
           src/main/claude-accounts/claude-profile-setup.test.ts
           src/main/claude/claude-profile-hooks.test.ts
+          src/main/claude/claude-hook-event-install.test.ts
+          src/main/claude/hook-service.test.ts
           src/main/codex-accounts/runtime-home-managed-auth-recovery.test.ts
           src/main/codex-accounts/runtime-home-service-per-account-migration.test.ts
           src/main/codex-accounts/service-account-selection-and-removal.test.ts
@@ -375,6 +377,7 @@ jobs:
             src/main/claude-accounts/claude-profile-provisioning.test.ts
             src/main/claude-accounts/claude-profile-setup.test.ts
             src/main/claude/claude-profile-hooks.test.ts
+            src/main/claude/hook-settings.ts
             src/main/codex-accounts/runtime-home-service-managed-home.ts
             src/main/codex-accounts/runtime-home-managed-auth-recovery.test.ts
             src/main/codex-accounts/runtime-home-service-per-account-migration.test.ts

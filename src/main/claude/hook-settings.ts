@@ -263,6 +263,16 @@ export function applyManagedHooks(
       ...event.definition,
       hooks: [hook]
     }
+    if (Array.isArray(current) && current.length === cleaned.length + 1) {
+      // The same managed entry need not move past another hook, including the approval hook.
+      const index = current.findIndex((entry, i) => entry !== cleaned[i])
+      if (
+        JSON.stringify(current[index]) === JSON.stringify(definition) &&
+        cleaned.every((entry, i) => entry === current[i < index ? i : i + 1])
+      ) {
+        continue
+      }
+    }
     nextHooks[event.eventName] = [...cleaned, definition]
   }
 
