@@ -89,7 +89,7 @@ export const test = base.extend<{ claudeStub: ClaudeStub }>({
 export async function createChatOnHost(
   page: Page,
   worktreeId: string,
-  agent: 'claude' | 'codex' | 'grok' = 'claude',
+  agent: 'claude' | 'codex' | 'grok' | 'omp' = 'claude',
   options?: Readonly<Record<string, string>>
 ): Promise<string> {
   const sessionId = createStructuredAgentSessionId(agent, randomUUID)

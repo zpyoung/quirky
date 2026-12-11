@@ -1,7 +1,7 @@
 import { GitFork } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 
-/** Opens a forked chat: says which chat it continues. */
+/** Marks where copied history ends and the fork begins. */
 export function ForkRow({ fromTitle }: { fromTitle?: string | undefined }): React.JSX.Element {
   return (
     <div

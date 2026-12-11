@@ -306,7 +306,6 @@ describe('fork', () => {
           created.push(input)
         },
         exists: () => true,
-        rename: async () => undefined,
         newSessionId: () => 'fork-1',
         warn: () => undefined
       },
@@ -321,10 +320,10 @@ describe('fork', () => {
     const seeded = await fork(false)
 
     expect(copied?.openingItems.map((each) => each.body.kind)).toEqual([
-      'fork',
       'peer-card',
       'open-point',
-      'peer-card'
+      'peer-card',
+      'fork'
     ])
     expect(copied?.seed).toBeUndefined()
     expect(seeded?.seed).not.toHaveProperty('debate')

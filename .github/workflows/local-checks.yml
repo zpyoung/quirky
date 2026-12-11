@@ -27,6 +27,7 @@ on:
             native-chat-relay-cursor,
             native-chat-attachments,
             native-chat-history,
+            native-chat-fork-history,
             native-chat-turn-receipt,
             native-chat-rewind-buffer,
             e2e-types,
@@ -401,6 +402,71 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: '["tests/e2e/native-chat-history.spec.ts"]'
+
+  native-chat-fork-history:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-fork-history'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check fork history sources and fixtures
+        shell: bash
+        run: |
+          files=(
+            src/main/native-chat/agent-session-wire/structured-agent-session-create.ts
+            src/main/native-chat/consult/consult-session-lifecycle-hooks.test.ts
+            src/main/runtime/agent-session-reservation-admission.ts
+            src/main/runtime/rpc/methods/structured-agent-session-create.ts
+            src/main/runtime/rpc/methods/structured-agent-session-fork-seed.ts
+            src/main/runtime/rpc/methods/structured-agent-session-fork.test.ts
+            src/main/runtime/rpc/methods/structured-agent-session-fork.ts
+            src/renderer/src/components/chat/ChatView.tsx
+            src/renderer/src/components/chat/chat-turns.test.ts
+            src/renderer/src/components/chat/chat-turns.ts
+            src/renderer/src/components/chat/turn/ChatTurnList.tsx
+            src/renderer/src/components/chat/turn/ForkRow.tsx
+            tests/e2e/helpers/structured-claude-stub.ts
+            tests/e2e/fixtures/structured-claude-stub.cjs
+            tests/e2e/fixtures/structured-omp-fork-stub.cjs
+            tests/e2e/native-chat-fork-history.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Verify exact fork admission and transcript projection
+        shell: bash
+        run: |
+          git log -1 --format='fork history source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/acp/acp-conversation-copy.test.ts \
+            src/main/claude/claude-conversation-copy.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-adopted-import.test.ts \
+            src/main/native-chat/consult/consult-session-lifecycle-hooks.test.ts \
+            src/main/runtime/agent-session-founding-admission.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session-admission.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session-fork-create.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session-fork.test.ts \
+            src/renderer/src/components/chat/chat-turns.test.ts \
+            src/renderer/src/runtime/structured-agent-session-v1-chat-client.test.ts
+
+  native-chat-fork-history-renderer:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-fork-history'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: '["tests/e2e/native-chat-fork-history.spec.ts","tests/e2e/native-chat-fork-side.spec.ts"]'
 
   native-chat-rewind-buffer:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-rewind-buffer'

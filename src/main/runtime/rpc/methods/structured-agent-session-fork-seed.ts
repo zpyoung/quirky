@@ -22,7 +22,6 @@ import {
   normalizeAgentSessionConversationName
 } from '../../../../shared/agent-session-conversation-name'
 import { sliceAtCodeUnitLimit } from '../../../../shared/surrogate-safe-text-slice'
-import { conversationNameSeed } from '../../../../shared/conversation-name-generation'
 import type {
   AgentSessionDormantSegment,
   AgentSessionPendingHandoff
@@ -36,29 +35,17 @@ import { settledForFork } from '../../../native-chat/consult/consult-session-lif
 
 const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
 
-export function defaultForkTitle(
-  record: AgentSessionRecord,
-  items: readonly AgentJournalRenderItem[]
-): string | null {
-  const suffix = ' (fork)'
+export function defaultForkTitle(record: AgentSessionRecord): string | null {
   const source = record.conversationName
-  if (source) {
-    const clipped = sliceAtCodeUnitLimit(
-      source,
-      AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH - suffix.length
-    )
-    return normalizeAgentSessionConversationName(`${clipped.trimEnd()}${suffix}`)
+  if (!source) {
+    return null
   }
-  for (const item of items) {
-    if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
-      const text = item.body.blocks.find((block) => block.type === 'text' && block.text.trim())
-      const seed = text?.type === 'text' ? conversationNameSeed(text.text) : null
-      if (seed) {
-        return `${seed}${suffix}`
-      }
-    }
-  }
-  return null
+  const suffix = ' (fork)'
+  const clipped = sliceAtCodeUnitLimit(
+    source,
+    AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH - suffix.length
+  )
+  return normalizeAgentSessionConversationName(`${clipped.trimEnd()}${suffix}`)
 }
 
 export function forkOpeningItem(
@@ -81,8 +68,8 @@ export function forkOpeningItem(
 }
 
 /** The rows of the history a seeded fork carries: everything up to the end of the turn `fromItemId`
- *  opens, in journal order. The source's own `fork` rows are left out, so the new chat's journal
- *  opens with the one that names its direct source. The switch rows stay, so each turn keeps the harness that made it, with
+ *  opens, in journal order. The source's own `fork` rows are left out. Switch rows stay so each
+ *  turn keeps the harness that made it, with
  *  `segmentOf` mapping their segment ids to the ones the new chat knows. */
 function seededHistory(
   items: readonly AgentJournalRenderItem[],
@@ -216,8 +203,8 @@ function carriedSegments(
     }))
 }
 
-/** The new chat's journal for a fork the harness cannot copy natively: the `fork` row, the history
- *  up to the fork point with its switch rows, and the switch row the first send's handoff is
+/** The new chat's journal for a fork the harness cannot copy natively: the copied history,
+ *  the `fork` boundary, and the switch row the first send's handoff is
  *  recorded on. `segmentId` is the source segment that made the fork point. */
 export function seededFork(
   record: AgentSessionRecord,
@@ -243,7 +230,7 @@ export function seededFork(
   )
   if (providerCopied) {
     return {
-      openingItems: [forkOpeningItem(record, fromItemId), ...history.rows],
+      openingItems: [...history.rows, forkOpeningItem(record, fromItemId)],
       liveSegmentId,
       dormantSegments: carriedSegments(record, history.rows, sourceSegmentId)
     }
@@ -269,8 +256,8 @@ export function seededFork(
   }
   return {
     openingItems: [
-      forkOpeningItem(record, fromItemId),
       ...history.rows,
+      forkOpeningItem(record, fromItemId),
       {
         identity,
         body,

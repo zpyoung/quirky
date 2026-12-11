@@ -130,10 +130,14 @@ function startTurn(frame) {
     isReplay: true
   }
   fs.mkdirSync(transcriptDir, { recursive: true })
-  fs.appendFileSync(
-    join(transcriptDir, `${sessionId}.jsonl`),
-    `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`
-  )
+  const path = join(transcriptDir, `${sessionId}.jsonl`)
+  const prompt = JSON.stringify(frame.message ?? '')
+  if (prompt.includes('Fork fixture')) {
+    write(replay)
+    writeForkTurn(path, replay)
+    return
+  }
+  fs.appendFileSync(path, `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`)
   write(replay)
   if (pausedTurnDir) {
     const reply = 'Claude wrote this while Quirky was closed.'
@@ -143,7 +147,6 @@ function startTurn(frame) {
     })
     return
   }
-  const prompt = JSON.stringify(frame.message ?? '')
   const historySize = prompt.match(/Fixture history rows: (\d+)/u)
   if (historySize) {
     writeHistoryTurn(Number(historySize[1]))
@@ -292,6 +295,60 @@ function startTurn(frame) {
     },
     prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
+}
+
+function writeForkTurn(path, user) {
+  const previous = fs.existsSync(path)
+    ? fs
+        .readFileSync(path, 'utf8')
+        .trim()
+        .split('\n')
+        .map(JSON.parse)
+        .findLast((row) => row.type === 'assistant')
+    : undefined
+  const { content } = user.message
+  const text =
+    typeof content === 'string' ? content : content.find((block) => block.type === 'text').text
+  const answer = `Reply to ${text}`
+  const assistant = {
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [{ type: 'text', text: answer }]
+    }
+  }
+  const title = {
+    type: 'system',
+    subtype: 'session_title_changed',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    title: 'Unadmitted Claude title'
+  }
+  const saved = (row, parentUuid) =>
+    JSON.stringify({
+      ...row,
+      sessionId,
+      parentUuid,
+      cwd: process.cwd(),
+      timestamp: new Date().toISOString(),
+      isSidechain: false
+    })
+  fs.appendFileSync(
+    path,
+    [
+      saved(user, previous?.uuid ?? null),
+      saved(assistant, user.uuid),
+      saved(title, assistant.uuid)
+    ].join('\n') + '\n'
+  )
+  write(assistant)
+  write(title)
+  writeResult(answer)
 }
 
 function writeHistoryTurn(size) {

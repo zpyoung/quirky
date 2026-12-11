@@ -43,8 +43,8 @@ export type PreparedStructuredAgentSessionCreate = {
   catalogModels?: StructuredAgentSessionCreateOptions['catalogModels']
   /** Null when the caller supplied its own location; only a resolved worktree publishes a tab. */
   tab: { workspaceId: string; agent: StructuredAgentId } | null
-  /** Rows the new chat's journal starts with, ahead of any adopted history. */
   openingItems?: StructuredAgentSessionCreateOptions['openingItems']
+  prependAdoptedHistory?: true
   /** Record state the create writes with the record; see `AgentSessionReserveRequest`. */
   foundingSeed?: StructuredAgentSessionCreateOptions['foundingSeed']
   /** Absent for older clients and provider-dependent in-process callers. */
@@ -207,6 +207,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...prepared.atRest,
       ...(prepared.openingItems ? { openingItems: prepared.openingItems } : {}),
+      ...(prepared.prependAdoptedHistory ? { prependAdoptedHistory: true } : {}),
       ...(prepared.foundingSeed ? { foundingSeed: prepared.foundingSeed } : {}),
       ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
       ...(prepared.hostLaunchDirectory

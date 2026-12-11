@@ -67,7 +67,6 @@ function ports(overrides: Partial<StructuredAgentSessionForkPorts> = {}) {
       created.push({ ...input, ...input.seed })
     },
     exists: () => false,
-    rename: vi.fn(async () => undefined),
     newSessionId: () => 'omp_fork',
     warn: vi.fn(),
     ...overrides
@@ -88,7 +87,7 @@ describe('agentSession.fork', () => {
     expect(copy).not.toHaveBeenCalled()
   })
 
-  it('creates the chat from the copy with the fork row first', async () => {
+  it('creates the chat from the copy with a divider naming its source', async () => {
     const { value, created } = ports()
     const result = await forkStructuredAgentSession(value, {
       sessionId: SOURCE.sessionId,
@@ -104,7 +103,7 @@ describe('agentSession.fork', () => {
       fromItemId: 'item-9',
       fromTitle: 'Parser work'
     })
-    expect(value.rename).toHaveBeenCalledWith('omp_fork', 'Fork')
+    expect(created[0]?.seed?.conversationName).toBe('Fork')
   })
 
   it('names a fork after its source without enabling full access on the new chat', async () => {
@@ -118,7 +117,7 @@ describe('agentSession.fork', () => {
       sessionId: 'omp_fork'
     })
     expect(created[0]?.record.permissionMode).toBe('ask')
-    expect(value.rename).toHaveBeenCalledWith('omp_fork', 'Parser work (fork)')
+    expect(created[0]?.seed?.conversationName).toBe('Parser work (fork)')
   })
 
   it('answers failed, with no record, when the copy or the create throws', async () => {
@@ -305,9 +304,9 @@ describe('agentSession.fork', () => {
         pendingHandoff: { untilItemId: key('a1') }
       })
       expect(seen[0]?.openingItems.map(({ identity }) => agentJournalItemKey(identity))).toEqual([
-        key('fork'),
         key('u1'),
         key('a1'),
+        key('fork'),
         key('switch:1')
       ])
       expect(seen[0]).not.toHaveProperty('providerSessionId')
@@ -348,7 +347,7 @@ describe('agentSession.fork', () => {
           completed: {}
         })
       ).resolves.toMatchObject({ ok: true })
-      expect(seen[0]?.openingItems[0]?.body).toMatchObject({ fromItemId: answer.itemId })
+      expect(seen[0]?.openingItems.at(-2)?.body).toMatchObject({ fromItemId: answer.itemId })
       expect(
         seen[0]?.openingItems.map(({ identity }) => agentJournalItemKey(identity))
       ).not.toContain(next.itemId)
@@ -386,7 +385,7 @@ describe('agentSession.fork', () => {
       await expect(forkStructuredAgentSession(again.value, request)).resolves.toMatchObject({
         ok: true
       })
-      expect(again.created[0]?.openingItems[0]?.body).toMatchObject({
+      expect(again.created[0]?.openingItems.at(-2)?.body).toMatchObject({
         fromSessionId: SOURCE.sessionId,
         fromItemId: key('a1')
       })
@@ -400,6 +399,54 @@ describe('agentSession.fork', () => {
         )
       ).resolves.toEqual({ ok: false, reason: 'original-unavailable' })
     })
+
+    it.each([
+      { executionHostId: 'runtime:test-host' as const },
+      { workspaceId: 'repo_1::/tmp/wt-b' }
+    ])(
+      'refuses inherited history that points outside the admitted owner (%j)',
+      async (location) => {
+        const inherited = [
+          said('u1', 'user', 'same item identity'),
+          said('a1', 'assistant', 'local copy'),
+          row('fork', { kind: 'fork', fromSessionId: 'other-owner' }),
+          {
+            ...switched('omp', 'omp'),
+            body: {
+              kind: 'switch' as const,
+              fromAgent: 'omp',
+              toAgent: 'omp',
+              fromSegmentId: 'seg_omp',
+              toSegmentId: 'seg_omp',
+              resumed: false,
+              permission: null,
+              handoff: { state: 'pending' as const },
+              origin: 'fork' as const
+            }
+          }
+        ]
+        const other: AgentSessionRecord = {
+          ...SOURCE,
+          sessionId: 'other-owner',
+          conversationName: 'Not admitted',
+          location: { ...SOURCE.location, ...location }
+        }
+        const snapshot = vi.fn(async () => ({ items: inherited, submissions: [] }))
+        const { value, created: seen } = ports({
+          record: (id) =>
+            id === SOURCE.sessionId ? SOURCE : id === other.sessionId ? other : null,
+          snapshot
+        })
+        await expect(
+          forkStructuredAgentSession(value, {
+            sessionId: SOURCE.sessionId,
+            completed: { throughItemId: key('a1') }
+          })
+        ).resolves.toEqual({ ok: false, reason: 'original-unavailable' })
+        expect(snapshot.mock.calls).toEqual([[SOURCE.sessionId]])
+        expect(seen).toEqual([])
+      }
+    )
 
     it('does not fork across a context clear', async () => {
       const items = [
@@ -450,9 +497,9 @@ describe('agentSession.fork', () => {
         untilItemId: key('a1')
       })
       expect(input?.openingItems.map((entry) => entry.body.kind)).toEqual([
+        'message',
+        'message',
         'fork',
-        'message',
-        'message',
         'switch'
       ])
       const opening = input?.openingItems.at(-1)
@@ -654,7 +701,7 @@ describe('agentSession.fork', () => {
           fromTitle: 'Parser work'
         }
       ])
-      expect(seen[0]!.openingItems[0]?.body.kind).toBe('fork')
+      expect(seen[0]!.openingItems.at(-2)?.body.kind).toBe('fork')
       expect(seen[0]!.pendingHandoff?.untilItemId).toBe(key('a1'))
     })
 
@@ -692,10 +739,18 @@ describe('agentSession.fork', () => {
         )
       })
 
-      it('does not seed a native copy', async () => {
-        const { value, created } = ports()
+      it('does not use prompt text as a missing source title', async () => {
+        const { conversationName: _name, ...unnamed } = SOURCE
+        const { value, created } = ports({
+          record: () => unnamed,
+          history: async () => items
+        })
         await forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
         expect(created[0]?.seed).toBeUndefined()
+        expect(created[0]?.openingItems.at(-1)?.body).toEqual({
+          kind: 'fork',
+          fromSessionId: SOURCE.sessionId
+        })
       })
     })
 

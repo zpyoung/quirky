@@ -11,6 +11,7 @@ import { namedSubagents, subagentItemBlock } from '../../../../shared/native-cha
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
+import { isWordlessProviderFrame } from '../../../../shared/native-chat-provider-frame-summary'
 import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
@@ -92,6 +93,7 @@ export type ChatTurn = {
   recordRunning: boolean
   /** The host's turn id from the turn's record, or null when the turn has no record. */
   turnId: string | null
+  afterFork?: true
 }
 
 function isKind<K extends AgentJournalItemBody['kind']>(
@@ -212,6 +214,7 @@ export function projectChatTurns(
 
   let segmentAgent = firstSwitchSource(items) ?? options.sessionAgent
   let switchCount = 0
+  let afterFork = false
 
   const open = (first: AgentJournalRenderItem, user: AgentJournalRenderItem | null): Draft => {
     const draft: Draft = {
@@ -227,7 +230,8 @@ export function projectChatTurns(
         switched: false,
         laterTurns: 0,
         recordRunning: false,
-        turnId: null
+        turnId: null,
+        ...(afterFork ? { afterFork: true } : {})
       },
       agents: null,
       switchesBefore: switchCount
@@ -275,6 +279,11 @@ export function projectChatTurns(
   for (const item of items) {
     const { body } = item
     const root = isRootAgentJournalItem(item)
+
+    if (body.kind === 'fork') {
+      afterFork ||= root
+      continue
+    }
 
     if (isKind(item, 'message') && item.body.role === 'user') {
       if (root) {
@@ -438,7 +447,9 @@ export function projectChatTurns(
       const identity = `switch:${item.itemId}`
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'switch' as const, item }
-        current(item).turn.blocks.push(block)
+        if (item.body.origin !== 'fork' || drafts.length > 0) {
+          current(item).turn.blocks.push(block)
+        }
         track('switch', identity, item, block)
         segmentAgent = item.body.toAgent
         switchCount += 1
@@ -483,6 +494,9 @@ export function projectChatTurns(
         track('mention', identity, item, block)
       }
     } else if (isKind(item, 'status')) {
+      if (isWordlessProviderFrame(item.body)) {
+        continue
+      }
       if (isChatReviewPresentation(item.body.presentation)) {
         reviewBlocks.push({ draft: current(item), item })
         continue

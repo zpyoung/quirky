@@ -45,13 +45,27 @@ describe('projectChatTurns', () => {
   it('does not count fork provenance as a turn ahead of the copied conversation', () => {
     const turns = projectChatTurns(
       [
-        row('fork', { kind: 'fork', fromSessionId: 'source', fromTitle: 'Parser work' }),
         user('copied-request'),
-        reply('copied-reply', 'Fixed the parser.')
+        reply('copied-reply', 'Fixed the parser.'),
+        row('provider-title', {
+          kind: 'status',
+          text: 'claude · message:system:session_title_changed',
+          providerFrame: {
+            provider: 'claude',
+            kind: 'message:system:session_title_changed',
+            payload: { head: '', byteLength: 0, digest: '' }
+          }
+        }),
+        row('fork', { kind: 'fork', fromSessionId: 'source', fromTitle: 'Parser work' }),
+        user('new-request'),
+        reply('new-reply', 'Checked the result.')
       ],
       options
     )
-    expect(turns.map((turn) => turn.user?.itemId)).toEqual(['copied-request'])
+    expect(turns.map((turn) => [turn.user?.itemId, turn.afterFork])).toEqual([
+      ['copied-request', undefined],
+      ['new-request', true]
+    ])
     expect(turns[0]?.blocks).toEqual([
       { type: 'prose', itemId: 'copied-reply', text: 'Fixed the parser.', streaming: false }
     ])

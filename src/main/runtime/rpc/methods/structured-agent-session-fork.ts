@@ -48,6 +48,7 @@ import {
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { defaultForkTitle, forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
+import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session-conversation-name'
 import { frozenForkSource } from './structured-agent-session-fork-source'
 
 /** The harness stretch a fork continues: what the new chat is created with. */
@@ -97,7 +98,6 @@ export type StructuredAgentSessionForkPorts = {
   create: (input: StructuredAgentSessionForkCreateInput) => Promise<void>
   /** Whether a record for the new chat exists now. */
   exists: (sessionId: string) => boolean
-  rename: (sessionId: string, title: string) => Promise<void>
   /** The id for the new chat, which runs `agent`. */
   newSessionId: (record: AgentSessionRecord, agent: StructuredAgentId) => string
   warn: StructuredAgentSessionLogger['warn']
@@ -126,7 +126,6 @@ export async function forkStructuredAgentSession(
   const { completed } = params
   const sideQuestion = completed?.sideQuestion?.trim()
   let copied: StructuredAgentSessionForkCopy | null = null
-  let title = params.title
   try {
     let items: readonly AgentJournalRenderItem[]
     let fromItemId = params.fromItemId
@@ -160,7 +159,8 @@ export async function forkStructuredAgentSession(
       items = await ports.history(params.sessionId)
       origin = fromItemId ? segmentOfItem(items, record, fromItemId) : null
     }
-    title ??= defaultForkTitle(record, items) ?? undefined
+    const title = normalizeAgentSessionConversationName(params.title) ?? defaultForkTitle(record)
+    const name = title ? { conversationName: title } : {}
     // A provider started from a handoff does not own the journal prefix it inherited.
     const hasSeededHistory = items.some(
       ({ body }) => body.kind === 'switch' && body.origin === 'fork'
@@ -184,18 +184,21 @@ export async function forkStructuredAgentSession(
           record.permissionMode === 'full-access' ? { ...record, permissionMode: 'ask' } : record,
         providerSessionId: copied.providerSessionId,
         openingItems: nativeHistory?.openingItems ?? [
-          forkOpeningItem(record, params.fromItemId),
-          ...forkedConsultItems(items, params.fromItemId, newSessionId)
+          ...forkedConsultItems(items, params.fromItemId, newSessionId),
+          forkOpeningItem(record, params.fromItemId)
         ],
         ...(nativeHistory
           ? {
               seed: {
+                ...name,
                 accountHome: record.accountHome,
                 liveSegmentId: nativeHistory.liveSegmentId,
                 dormantSegments: nativeHistory.dormantSegments
               }
             }
-          : {})
+          : title
+            ? { seed: name }
+            : {})
       })
     } else {
       const source = origin && !origin.live ? origin.dormant : record
@@ -231,6 +234,7 @@ export async function forkStructuredAgentSession(
         },
         openingItems,
         seed: {
+          ...name,
           accountHome,
           liveSegmentId,
           ...(dormantSegments.length ? { dormantSegments } : {}),
@@ -255,9 +259,6 @@ export async function forkStructuredAgentSession(
   }
   if (newSessionId === undefined) {
     return { ok: false, reason: 'failed' }
-  }
-  if (title) {
-    await ports.rename(newSessionId, title).catch(() => undefined)
   }
   let questionAccepted: boolean | undefined
   if (sideQuestion && ports.askSideQuestion) {
@@ -478,6 +479,7 @@ function hostPorts(
               }
             : {}),
           openingItems: input.openingItems,
+          ...(resumeFrom ? { prependAdoptedHistory: true } : {}),
           ...(input.seed ? { foundingSeed: input.seed } : {})
         },
         activate: input.activate !== false
@@ -487,9 +489,6 @@ function hostPorts(
       }
     },
     exists: (sessionId) => store.getRecord(sessionId) !== null,
-    rename: async (sessionId, title) => {
-      await store.setConversationName(sessionId, title)
-    },
     newSessionId: (_record, agent) => createStructuredAgentSessionId(agent, randomUUID),
     warn: (message, fields) => host.deps.logger.warn(message, fields)
   }

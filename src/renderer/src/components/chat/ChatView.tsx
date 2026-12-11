@@ -6,6 +6,8 @@ import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
+import { useStructuredChatTabConversationName } from '@/runtime/structured-conversation-name'
+import { structuredChatDisplayName } from '../../../../shared/structured-chat-row-name'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -40,7 +42,6 @@ import { useChatSubagentSheet } from './panels/use-chat-subagent-sheet'
 import { useChatWorkstreamWorkers } from './panels/use-chat-workstream-workers'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { ChatTurnList } from './turn/ChatTurnList'
-import { ForkRow } from './turn/ForkRow'
 import { ChatMediaGalleryProvider } from './ChatMediaGallery'
 import { attachmentPairingRevision } from './chat-attachment-reader'
 import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
@@ -102,18 +103,22 @@ export type ChatViewProps = {
 
 /** The title the chat's tab shows, or undefined where no tab names it. */
 export function useTabTitle(tabId: string | undefined): string | undefined {
-  return useAppStore((state) => {
+  const tab = useAppStore((state) => {
     if (tabId === undefined) {
       return undefined
     }
     for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
       const tab = tabs.find((entry) => entry.id === tabId && entry.contentType === 'agent-session')
       if (tab) {
-        return tab.customLabel?.trim() || tab.generatedLabel?.trim() || tab.label
+        return tab
       }
     }
     return undefined
   })
+  const name = useStructuredChatTabConversationName(tab)
+  return tab
+    ? structuredChatDisplayName(tab.customLabel, name, tab.generatedLabel?.trim() || tab.label)
+    : undefined
 }
 
 /**
@@ -509,10 +514,11 @@ export function ChatView({
                                 )}
                               </p>
                             )}
-                            {forkMarker?.kind === 'fork' ? (
-                              <ForkRow fromTitle={forkMarker.fromTitle} />
-                            ) : null}
-                            <ChatTurnList turns={turns} isWorking={controller.isWorking} />
+                            <ChatTurnList
+                              turns={turns}
+                              isWorking={controller.isWorking}
+                              fork={forkMarker?.kind === 'fork' ? forkMarker : undefined}
+                            />
                             {turns.length === 0 ? emptyState : null}
                             <BrainstormTranscriptFooter />
                           </div>

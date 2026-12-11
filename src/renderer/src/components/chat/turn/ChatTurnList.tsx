@@ -1,7 +1,9 @@
-import { memo, useCallback, useState } from 'react'
+import { Fragment, memo, useCallback, useState } from 'react'
+import type { AgentJournalForkItem } from '../../../../../shared/agent-session-journal-v1-items'
 import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
 import { Turn } from './Turn'
+import { ForkRow } from './ForkRow'
 
 /**
  * The turns of a chat, oldest first. It holds which settled turns the reader has opened, so a
@@ -9,10 +11,12 @@ import { Turn } from './Turn'
  */
 export const ChatTurnList = memo(function ChatTurnList({
   turns,
-  isWorking
+  isWorking,
+  fork
 }: {
   turns: readonly ChatTurn[]
   isWorking: boolean
+  fork: AgentJournalForkItem | undefined
 }): React.JSX.Element {
   const [openedTurns, setOpenedTurns] = useState<ReadonlySet<string>>(() => new Set())
   const toggleTurn = useCallback((key: string) => {
@@ -24,6 +28,7 @@ export const ChatTurnList = memo(function ChatTurnList({
       return next
     })
   }, [])
+  const forkIndex = fork ? turns.findIndex((turn) => turn.afterFork) : -1
   return (
     <div
       className="flex flex-col gap-4"
@@ -31,16 +36,19 @@ export const ChatTurnList = memo(function ChatTurnList({
       aria-label={translate('components.chat.turn.chatLog', 'Chat')}
     >
       {turns.map((turn, index) => (
-        <Turn
-          key={turn.key}
-          turn={turn}
-          index={index}
-          isLatest={index === turns.length - 1}
-          isWorking={isWorking}
-          expanded={openedTurns.has(turn.key)}
-          onToggle={toggleTurn}
-        />
+        <Fragment key={turn.key}>
+          {fork && index === forkIndex ? <ForkRow fromTitle={fork.fromTitle} /> : null}
+          <Turn
+            turn={turn}
+            index={index}
+            isLatest={index === turns.length - 1}
+            isWorking={isWorking}
+            expanded={openedTurns.has(turn.key)}
+            onToggle={toggleTurn}
+          />
+        </Fragment>
       ))}
+      {fork && forkIndex === -1 ? <ForkRow fromTitle={fork.fromTitle} /> : null}
     </div>
   )
 })
