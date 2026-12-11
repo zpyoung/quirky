@@ -1,4 +1,4 @@
-import { isShellProcess } from '../../shared/agent-detection'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { isExpectedAgentProcess } from '../../shared/agent-process-recognition'
 import {
   createDraftPasteReadyScanner,
@@ -22,14 +22,32 @@ const DECRST_BRACKETED_PASTE = '\x1b[?2004l'
 // Why: the deadline's last settle check is one foreground read, which over SSH could otherwise hold
 // a past-due wait for the channel's 30 s timeout.
 const DEADLINE_SETTLE_CHECK_MS = 2_000
+const FOLLOWUP_FOREGROUND_WAIT_MS = 4500
+const FOLLOWUP_FOREGROUND_POLL_MS = 150
 
 export type WorktreeStartupReadinessHost = {
   getPtyId: (handle: string) => string | null
+  getPtyGeneration: (ptyId: string) => number
   getForegroundProcess: (ptyId: string) => Promise<string | null>
-  hasChildProcesses?: (ptyId: string) => Promise<boolean>
   subscribeToData: (ptyId: string, listener: (data: string) => void) => () => void
   readRecentOutput: (ptyId: string) => string | undefined
-  write: (ptyId: string, data: string, inputKind: TerminalInputKind) => void
+  write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean
+}
+
+function captureStartupTarget(host: WorktreeStartupReadinessHost, handle: string) {
+  const ptyId = host.getPtyId(handle)
+  return ptyId ? { ptyId, generation: host.getPtyGeneration(ptyId) } : null
+}
+
+function stillOwnsStartupTarget(
+  host: WorktreeStartupReadinessHost,
+  handle: string,
+  target: NonNullable<ReturnType<typeof captureStartupTarget>>
+): boolean {
+  return (
+    host.getPtyId(handle) === target.ptyId &&
+    host.getPtyGeneration(target.ptyId) === target.generation
+  )
 }
 
 export function pasteWorktreeStartupDraftWhenReady(
@@ -37,9 +55,13 @@ export function pasteWorktreeStartupDraftWhenReady(
   handle: string,
   draft: WorktreeStartupDraftPaste
 ): void {
+  const target = captureStartupTarget(host, handle)
+  if (!target) {
+    return
+  }
   void waitForWorktreeStartupDraft(host, handle, draft.agent)
     .then((ptyId) => {
-      if (!ptyId) {
+      if (!ptyId || ptyId !== target.ptyId || !stillOwnsStartupTarget(host, handle, target)) {
         console.warn('[worktree-create] agent did not become ready for draft paste')
         return
       }
@@ -63,47 +85,53 @@ export async function deliverWorktreeStartupFollowup(
   followup: WorktreeStartupFollowup
 ): Promise<boolean> {
   try {
-    const ptyId = await waitForWorktreeStartupFollowup(host, handle, followup.expectedProcess)
-    if (!ptyId) {
+    const target = captureStartupTarget(host, handle)
+    if (
+      !target ||
+      !(await waitForWorktreeStartupFollowup(host, handle, target, followup.expectedProcess))
+    ) {
       console.warn('[worktree-create] agent did not become ready for follow-up prompt')
       return false
     }
-    host.write(ptyId, `${followup.prompt}\r`, 'launch')
-    return true
+    const foreground = await withTimeout(
+      host.getForegroundProcess(target.ptyId),
+      DEADLINE_SETTLE_CHECK_MS,
+      null
+    )
+    return (
+      isExpectedAgentProcess(foreground, followup.expectedProcess) &&
+      stillOwnsStartupTarget(host, handle, target) &&
+      host.write(target.ptyId, `${followup.prompt}\r`, 'launch')
+    )
   } catch (error) {
     console.warn('[worktree-create] failed to send startup follow-up prompt:', error)
     return false
   }
 }
 
-export async function waitForWorktreeStartupFollowup(
+async function waitForWorktreeStartupFollowup(
   host: WorktreeStartupReadinessHost,
   handle: string,
+  target: NonNullable<ReturnType<typeof captureStartupTarget>>,
   expectedProcess: string
-): Promise<string | null> {
-  const ptyId = host.getPtyId(handle)
-  if (!ptyId) {
-    return null
-  }
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    if (attempt > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 150))
+): Promise<boolean> {
+  const deadline = Date.now() + FOLLOWUP_FOREGROUND_WAIT_MS
+  while (stillOwnsStartupTarget(host, handle, target)) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      return false
     }
-    try {
-      const foregroundProcess = await host.getForegroundProcess(ptyId)
-      if (isExpectedAgentProcess(foregroundProcess, expectedProcess)) {
-        return ptyId
-      }
-      if (attempt >= 4 && !isShellProcess(foregroundProcess ?? '')) {
-        if ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false) {
-          return ptyId
-        }
-      }
-    } catch {
-      // Ignore transient PTY inspection failures and keep polling.
+    const foreground = await withTimeout(host.getForegroundProcess(target.ptyId), remaining, null)
+    if (isExpectedAgentProcess(foreground, expectedProcess)) {
+      return stillOwnsStartupTarget(host, handle, target)
     }
+    const delay = Math.min(FOLLOWUP_FOREGROUND_POLL_MS, deadline - Date.now())
+    if (delay <= 0) {
+      return false
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay))
   }
-  return null
+  return false
 }
 
 export type StartupDraftReadinessOptions = {

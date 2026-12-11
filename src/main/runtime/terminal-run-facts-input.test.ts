@@ -227,6 +227,7 @@ describe('run facts: a created worktree’s startup writes', () => {
   function readinessHost(run: FreshRun): WorktreeStartupReadinessHost {
     return {
       getPtyId: () => PTY_ID,
+      getPtyGeneration: () => 1,
       getForegroundProcess: async () => 'aider',
       subscribeToData: () => () => {},
       // Why: bracketed paste enabled, then quiet, is the default draft-ready signal.

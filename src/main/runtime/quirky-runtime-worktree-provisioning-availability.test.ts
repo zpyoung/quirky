@@ -152,10 +152,6 @@ describe('startup hosts retain current runtime capabilities', () => {
   it('reads replacement providers and preserves readiness failures after removal', async () => {
     const runtime = new QuirkyRuntimeService(store)
     const host = runtime['getWorktreeStartupReadinessHost']()
-    const hasChildProcesses = host.hasChildProcesses
-    if (!hasChildProcesses) {
-      throw new Error('missing readiness child-process callback')
-    }
     const provisioning = runtime['getWorktreeTerminalProvisioningHost']()
     expect(provisioning.canSpawn()).toBe(false)
     const controller: RuntimePtyController = {
@@ -170,22 +166,18 @@ describe('startup hosts retain current runtime capabilities', () => {
     }
     runtime.setPtyController(controller)
     await expect(host.getForegroundProcess('startup-pty')).resolves.toBe('late provider')
-    await expect(hasChildProcesses('startup-pty')).resolves.toBe(false)
     const replacement: RuntimePtyController = {
       write: () => true,
       kill: () => true,
       spawn: async () => ({ id: 'spawned' }),
-      getForegroundProcess: async () => 'replacement provider',
-      hasChildProcesses: async () => true
+      getForegroundProcess: async () => 'replacement provider'
     }
     runtime.setPtyController(replacement)
     expect(provisioning.canSpawn()).toBe(true)
     await expect(host.getForegroundProcess('startup-pty')).resolves.toBe('replacement provider')
-    await expect(hasChildProcesses('startup-pty')).resolves.toBe(true)
     runtime.setPtyController(null)
     expect(provisioning.canSpawn()).toBe(false)
     expect(() => host.getForegroundProcess('startup-pty')).toThrow(TypeError)
-    expect(() => hasChildProcesses('startup-pty')).toThrow(TypeError)
   })
 
   it('writes the canonical setup-token map when invoked', () => {

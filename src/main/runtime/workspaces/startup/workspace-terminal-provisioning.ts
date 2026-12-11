@@ -152,12 +152,11 @@ export abstract class QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost exten
   protected getWorktreeStartupReadinessHost(): WorktreeStartupReadinessHost {
     return {
       getPtyId: (handle) => this.getLivePtyForHandle(handle)?.pty.ptyId ?? null,
+      getPtyGeneration: (ptyId) => this.getPtyLifecycleGeneration(ptyId),
       getForegroundProcess: (ptyId) => this.ptyController!.getForegroundProcess(ptyId),
-      hasChildProcesses: (ptyId) =>
-        this.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
       subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
       readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
-      write: (ptyId, data, inputKind) => this.ptyController?.write(ptyId, data, inputKind)
+      write: (ptyId, data, inputKind) => this.ptyController?.write(ptyId, data, inputKind) ?? false
     }
   }
 

@@ -12,11 +12,11 @@ describe('startup follow-up delivery', () => {
   afterEach(() => vi.useRealTimers())
 
   function followupHost(foreground: string) {
-    const write = vi.fn()
+    const write = vi.fn(() => true)
     const host: WorktreeStartupReadinessHost = {
       getPtyId: () => 'pty-1',
+      getPtyGeneration: () => 1,
       getForegroundProcess: async () => foreground,
-      hasChildProcesses: async () => false,
       subscribeToData: () => () => {},
       readRecentOutput: () => undefined,
       write
@@ -37,10 +37,42 @@ describe('startup follow-up delivery', () => {
     expect(write).toHaveBeenCalledWith('pty-1', 'fix the flaky test\r', 'launch')
   })
 
+  it('does not submit to a shell that replaced the ready agent between checks', async () => {
+    const { host, write } = followupHost('aider')
+    host.getForegroundProcess = vi.fn().mockResolvedValueOnce('aider').mockResolvedValue('zsh')
+    await expect(
+      deliverWorktreeStartupFollowup(host, 'term-1', {
+        expectedProcess: 'aider',
+        prompt: 'plan it'
+      })
+    ).resolves.toBe(false)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('does not submit after the same PTY id has acquired a different generation', async () => {
+    const { host, write } = followupHost('aider')
+    let generation = 1
+    host.getPtyGeneration = () => generation
+    host.getForegroundProcess = vi
+      .fn()
+      .mockResolvedValueOnce('aider')
+      .mockImplementation(async () => {
+        generation += 1
+        return 'aider'
+      })
+    await expect(
+      deliverWorktreeStartupFollowup(host, 'term-1', {
+        expectedProcess: 'aider',
+        prompt: 'plan it'
+      })
+    ).resolves.toBe(false)
+    expect(write).not.toHaveBeenCalled()
+  })
+
   it('writes nothing and reports false when the agent never comes to the front', async () => {
     vi.useFakeTimers()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { host, write } = followupHost('zsh')
+    const { host, write } = followupHost('unrelated-helper')
 
     const delivered = deliverWorktreeStartupFollowup(host, 'term-1', {
       expectedProcess: 'aider',
@@ -62,13 +94,14 @@ describe('fresh worker composer readiness', () => {
     const unsubscribe = vi.fn()
     const host: WorktreeStartupReadinessHost = {
       getPtyId: () => 'pty-1',
+      getPtyGeneration: () => 1,
       getForegroundProcess: async () => 'zcode',
       subscribeToData: (_ptyId, onData) => {
         listener = onData
         return unsubscribe
       },
       readRecentOutput: () => replay,
-      write: vi.fn()
+      write: vi.fn(() => true)
     }
     return { host, emit: (data: string) => listener(data), unsubscribe }
   }
@@ -129,13 +162,14 @@ describe('OpenCode submit readiness', () => {
     let listener = (_data: string): void => {}
     const host: WorktreeStartupReadinessHost = {
       getPtyId: () => 'pty-1',
+      getPtyGeneration: () => 1,
       getForegroundProcess: async () => 'opencode',
       subscribeToData: (_ptyId, onData) => {
         listener = onData
         return () => {}
       },
       readRecentOutput: () => undefined,
-      write: vi.fn()
+      write: vi.fn(() => true)
     }
     return { host, emit: (data: string) => listener(data) }
   }
