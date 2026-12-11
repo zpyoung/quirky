@@ -257,6 +257,8 @@ export const closePreviewSchema: z.ZodType<ClosePreview, unknown> = z.object({
       version: z.literal(1),
       runtimeId: z.string().min(1),
       token: z.string().uuid(),
+      workstreamId: z.string().min(1),
+      workstreamName: z.string(),
       removableWorkspaceKeys: z.array(
         z.custom<WorkspaceKey>((value) => typeof value === 'string' && isWorkspaceKey(value))
       )

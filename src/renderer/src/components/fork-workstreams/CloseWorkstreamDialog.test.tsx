@@ -72,6 +72,8 @@ function reviewed(members: ClosePreviewMember[]): ClosePreview {
       version: 1,
       runtimeId: 'fixture-runtime',
       token: TOKEN,
+      workstreamId: 'ws-1',
+      workstreamName: 'ACME-412 checkout tax',
       removableWorkspaceKeys: members
         .filter((row) => row.member.ownership === 'owned')
         .map((row) => row.member.workspaceKey)

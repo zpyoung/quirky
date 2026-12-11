@@ -180,7 +180,8 @@ async function gitReviewSnapshot(
     return
   }
   const hash = createHash('sha256')
-  hash.update(JSON.stringify([path, instanceId, repoId, branch, directory, stdout]))
+  hash.update(JSON.stringify([path, instanceId, repoId, branch, directory]))
+  hash.update('\0').update(stdout).update('\0')
   // Porcelain binds the index and path names; stat also catches edits with unchanged status.
   for (const row of status.entries) {
     if (row.submodule) {
@@ -280,7 +281,9 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
         ? {
             reviewSnapshot: await gitReviewSnapshot(worktree, status).catch(() => undefined),
             canRemoveReviewed:
-              !worktree.isMainWorktree && repo !== undefined && unpushedCommitCount !== 'unknown'
+              worktree.isMainWorktree === false &&
+              repo !== undefined &&
+              unpushedCommitCount !== 'unknown'
           }
         : {}),
       exists: true,

@@ -55,7 +55,14 @@ export class WorkstreamCloseReview {
       const token = this.offers.issue(JSON.stringify([runtimeId, callerKey, id]), { record, rows })
       return {
         members: observed.map((row) => row.preview),
-        review: { version: 1, runtimeId, token, removableWorkspaceKeys }
+        review: {
+          version: 1,
+          runtimeId,
+          token,
+          workstreamId: id,
+          workstreamName: record.name,
+          removableWorkspaceKeys
+        }
       }
     })
   }

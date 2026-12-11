@@ -209,7 +209,6 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
     pairingRevision: currentOwner === null ? undefined : getRuntimeEnvironmentRevision(currentOwner)
   }))
   const ownerStillSelected = currentName !== undefined && currentOwner === ownerEnvironmentId
-  const workstreamName = ownerStillSelected ? currentName : nameAtOpen
   const [ownerPreview, setPreview] = useState<PreviewState>({ status: 'loading' })
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
@@ -254,9 +253,12 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
   const preview = ownerStillSelected ? ownerPreview : { status: 'failed' as const }
   const members = preview.status === 'ready' ? preview.result.members : []
   const review =
-    preview.status === 'ready' && preview.result.review?.version === 1
+    preview.status === 'ready' &&
+    preview.result.review?.version === 1 &&
+    preview.result.review.workstreamId === workstreamId
       ? preview.result.review
       : undefined
+  const workstreamName = review?.workstreamName ?? (ownerStillSelected ? currentName : nameAtOpen)
   const allowedRemovals = new Set(review?.removableWorkspaceKeys)
   const removeWorkspaceKeys = closeRemovalKeys(members, checked).filter((key) =>
     allowedRemovals.has(key)
@@ -300,6 +302,7 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
     const assertOwner = (): void => {
       const state = useAppStore.getState()
       if (
+        state.modalData.workstreamId !== workstreamId ||
         state.workstreamsById[workstreamId] === undefined ||
         (state.workstreamOwnerEnvironmentById[workstreamId] ?? null) !== ownerEnvironmentId ||
         (ownerEnvironmentId !== null &&

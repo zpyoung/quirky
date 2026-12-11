@@ -29,6 +29,8 @@ function response(name: string, keys: readonly WorkspaceKey[], runtimeId?: strin
             version: 1 as const,
             runtimeId,
             token: 'cedb85da-6af8-4a5e-9a43-000000000001',
+            workstreamId: runtimeId,
+            workstreamName: `${name} fixture`,
             removableWorkspaceKeys: []
           }
         }
@@ -256,7 +258,7 @@ test('close preview uses only the selected owner’s labels and ignores late rep
     },
     {
       north: record(NORTH, 'North fixture', members),
-      south: record(SOUTH, 'South fixture', members)
+      south: record(SOUTH, 'Stale South catalog title', members)
     }
   )
 
@@ -290,6 +292,7 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   await release(electronApp, page, NORTH)
   await assertLabels('South')
   await expect(dialog.getByText('North checkout', { exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('heading', { name: 'Close South fixture' })).toBeVisible()
   await expect(confirm).toBeEnabled()
   await capture(page, dialog, testInfo, 'selected-owner')
   await cancel.click()

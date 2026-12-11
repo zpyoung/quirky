@@ -204,6 +204,8 @@ export type WorkstreamCloseReview = {
   version: 1
   runtimeId: string
   token: string
+  workstreamId: string
+  workstreamName: string
   removableWorkspaceKeys: WorkspaceKey[]
 }
 
