@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const state = {
+  repos: [{ id: 'repo-1', path: '/repo', kind: 'git' }],
+  getKnownWorktreeById: (id: string) => (id === 'wt-1' ? { id, repoId: 'repo-1' } : undefined),
+  retainIssuesTarget: vi.fn(() => ({ key: 'issues-key', release: vi.fn() })),
+  selectIssue: vi.fn(),
+  openIssuesPage: vi.fn(),
+  openTaskPage: vi.fn(),
+  openCommitAllDiffs: vi.fn()
+}
+let owner: { kind: 'local' } | null = { kind: 'local' }
+
+vi.mock('@/store', () => ({ useAppStore: { getState: () => state } }))
+vi.mock('@/lib/resolve-owner', () => ({ runtimeTargetForWorkspaceOwner: () => owner }))
+vi.mock('@/lib/connection-context', () => ({ getConnectionId: () => null }))
+const issuesGet = vi.fn()
+vi.mock('@/runtime/runtime-issues-client', () => ({
+  issuesGet: (...args: unknown[]) => issuesGet(...args)
+}))
+const lookupWorkItem = vi.fn()
+vi.mock('@/lib/github-work-item-source-lookup', () => ({
+  lookupGitHubWorkItemForSource: (...args: unknown[]) => lookupWorkItem(...args)
+}))
+const commitCompare = vi.fn()
+vi.mock('@/runtime/runtime-git-diff-client', () => ({
+  getRuntimeGitCommitCompare: (...args: unknown[]) => commitCompare(...args)
+}))
+
+import { createNativeChatChipAssets } from './native-chat-chip-targets'
+
+const repoScope = { worktreeId: 'wt-1', worktreePath: '/repo', runtimeEnvironmentId: null }
+const folderScope = {
+  worktreeId: 'folder:notes',
+  worktreePath: '/notes',
+  runtimeEnvironmentId: null
+}
+const ready = {
+  summary: {
+    commitOid: '411a6511d1aa',
+    parentOid: null,
+    compareRef: '411a651',
+    baseRef: 'empty tree',
+    changedFiles: 1,
+    status: 'ready'
+  },
+  entries: [{ path: 'a.ts', status: 'modified' }]
+}
+
+beforeEach(() => {
+  owner = { kind: 'local' }
+  vi.clearAllMocks()
+})
+
+describe('createNativeChatChipAssets', () => {
+  it('resolves an issue in a folder workspace but never its pull request or commit mentions', async () => {
+    issuesGet.mockResolvedValue({ issue: { id: 'QRK-38' }, activity: [] })
+    const assets = createNativeChatChipAssets(folderScope)
+    const found = await assets.resolveChips([
+      { kind: 'issue', key: 'QRK-38' },
+      { kind: 'pr', number: 770 },
+      { kind: 'commit', rev: '411a6511d1' }
+    ])
+    expect(found).toEqual({ 'issue:QRK-38': true, 'pr:770': false, 'commit:411a6511d1': false })
+    expect(issuesGet).toHaveBeenCalledWith(
+      { kind: 'local' },
+      { id: 'QRK-38', target: { workspace: 'folder:notes' } }
+    )
+    expect(lookupWorkItem).not.toHaveBeenCalled()
+    expect(commitCompare).not.toHaveBeenCalled()
+  })
+
+  it('keeps unknown, ambiguous and failed lookups as text', async () => {
+    issuesGet.mockRejectedValue(new Error('not_found'))
+    lookupWorkItem.mockResolvedValue(null)
+    commitCompare.mockResolvedValue({
+      summary: { ...ready.summary, status: 'invalid-commit' },
+      entries: []
+    })
+    const found = await createNativeChatChipAssets(repoScope).resolveChips([
+      { kind: 'issue', key: 'UTF-8' },
+      { kind: 'pr', number: 9 },
+      { kind: 'commit', rev: 'abc1234' }
+    ])
+    expect(found).toEqual({ 'issue:UTF-8': false, 'pr:9': false, 'commit:abc1234': false })
+  })
+
+  it('resolves nothing when the workspace owner cannot be named', async () => {
+    owner = null
+    const found = await createNativeChatChipAssets(repoScope).resolveChips([
+      { kind: 'issue', key: 'QRK-38' }
+    ])
+    expect(found).toEqual({ 'issue:QRK-38': false })
+    expect(issuesGet).not.toHaveBeenCalled()
+  })
+
+  it('opens a resolved commit and pull request with what the lookup returned', async () => {
+    const item = { id: 'u', type: 'pr', number: 770, title: 't', repoId: 'repo-1' }
+    lookupWorkItem.mockResolvedValue(item)
+    commitCompare.mockResolvedValue(ready)
+    const assets = createNativeChatChipAssets(repoScope)
+    await assets.resolveChips([
+      { kind: 'pr', number: 770 },
+      { kind: 'commit', rev: '411a6511d1' }
+    ])
+    assets.openChip({ kind: 'commit', rev: '411a6511d1' })
+    expect(state.openCommitAllDiffs).toHaveBeenCalledWith(
+      'wt-1',
+      '/repo',
+      ready.summary,
+      ready.entries,
+      '411a651'
+    )
+    assets.openChip({ kind: 'pr', number: 770 })
+    expect(state.openTaskPage).toHaveBeenCalledWith({
+      taskSource: 'github',
+      preselectedRepoId: 'repo-1',
+      openGitHubWorkItem: item
+    })
+  })
+
+  it('selects the issue on the Issues page for the chat workspace', () => {
+    createNativeChatChipAssets(repoScope).openChip({ kind: 'issue', key: 'QRK-38' })
+    expect(state.retainIssuesTarget).toHaveBeenCalledWith({ workspace: 'wt-1' }, undefined, 'full')
+    expect(state.selectIssue).toHaveBeenCalledWith('issues-key', 'QRK-38')
+    expect(state.openIssuesPage).toHaveBeenCalledWith({ target: { workspace: 'wt-1' } })
+  })
+})
