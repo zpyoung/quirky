@@ -5,7 +5,7 @@ import { colors } from '../theme/mobile-theme'
 import { MobileMarkdownMath } from './MobileMarkdownMath'
 import { openExternalLink } from '../platform/external-link'
 import {
-  detectFilePathSegments,
+  detectChatFilePathSegments,
   isFilePathCodeSpan,
   normalizeFilePath
 } from './markdown-file-path-detection'
@@ -134,7 +134,7 @@ function renderPathRun(
   if (!onOpenFile) {
     return text
   }
-  const segments = detectFilePathSegments(text)
+  const segments = detectChatFilePathSegments(text)
   if (segments.length === 1 && segments[0]!.type === 'text') {
     return text
   }

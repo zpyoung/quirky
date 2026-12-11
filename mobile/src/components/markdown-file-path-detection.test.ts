@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  detectChatFilePathSegments,
   detectFilePathSegments,
   isFilePathCodeSpan,
   normalizeFilePath,
@@ -308,5 +309,23 @@ describe('normalizeFilePath', () => {
   it('leaves other paths unchanged', () => {
     expect(normalizeFilePath('../a/b.ts')).toBe('../a/b.ts')
     expect(normalizeFilePath('a/b.ts')).toBe('a/b.ts')
+  })
+})
+
+describe('detectChatFilePathSegments', () => {
+  it('links the paths the shared scanner finds, keeping line suffixes and the prose around them', () => {
+    expect(detectChatFilePathSegments('see ./src/a.ts:12 and docs/QRK-38/b.md.')).toEqual([
+      { type: 'text', value: 'see ' },
+      { type: 'file', value: './src/a.ts:12', path: 'src/a.ts:12' },
+      { type: 'text', value: ' and ' },
+      { type: 'file', value: 'docs/QRK-38/b.md', path: 'docs/QRK-38/b.md' },
+      { type: 'text', value: '.' }
+    ])
+  })
+
+  it('still applies the openable-extension rules and skips URLs', () => {
+    expect(
+      detectChatFilePathSegments('example.com/a.xyz https://x.io/src/a.ts version/1.2')
+    ).toEqual([{ type: 'text', value: 'example.com/a.xyz https://x.io/src/a.ts version/1.2' }])
   })
 })

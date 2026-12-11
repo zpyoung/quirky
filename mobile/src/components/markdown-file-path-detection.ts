@@ -4,6 +4,7 @@
 // annoyance, but a false positive on prose or a version number is a broken tap.
 
 import { parseFileLinkLocation } from '../../../src/shared/file-link-location'
+import { scanNativeChatChips } from '../../../src/shared/native-chat-chip-scan'
 
 export type FilePathSegment =
   | { type: 'text'; value: string }
@@ -238,4 +239,28 @@ export function isFilePathCodeSpan(code: string): boolean {
     return false
   }
   return EXTENSION_SET.has(ext)
+}
+
+/**
+ * {@link detectFilePathSegments} for chat prose: the shared chip scanner finds the path spans, so
+ * phone and desktop agree on where a path starts and ends, and this file's extension rules still
+ * decide which of them are openable.
+ */
+export function detectChatFilePathSegments(text: string): FilePathSegment[] {
+  const segments: FilePathSegment[] = []
+  let cursor = 0
+  for (const span of scanNativeChatChips(text, { kinds: ['path'] })) {
+    if (!isOpenablePath(span.text)) {
+      continue
+    }
+    if (span.start > cursor) {
+      segments.push({ type: 'text', value: text.slice(cursor, span.start) })
+    }
+    segments.push({ type: 'file', value: span.text, path: normalizeFilePath(span.text) })
+    cursor = span.end
+  }
+  if (cursor < text.length || segments.length === 0) {
+    segments.push({ type: 'text', value: text.slice(cursor) })
+  }
+  return segments
 }
