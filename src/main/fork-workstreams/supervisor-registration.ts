@@ -30,6 +30,7 @@ import { createMilestoneRecorder } from './workstream-milestone'
 import { createWorkstreamRollupPort } from './workstream-rollup-port'
 import { readAgentRows } from './workstream-agent-rows'
 import type { WorkstreamService, WorkstreamPorts } from './workstream-service'
+import { workstreamWorkerExitReported } from './workstream-worker-exit-report'
 import {
   WorkstreamSupervisor,
   type OrchestratorRuntime,
@@ -195,24 +196,6 @@ function oldestUnreadStageSignalAt(runtime: QuirkyRuntimeService, runId: string)
   }
 }
 
-/** True when the worker's exit already reached the Run: it reported done, or its exit raised an escalation. */
-function workerExitReported(
-  runtime: QuirkyRuntimeService,
-  args: { runId: string; sessionId: string; exitedAt: number }
-): boolean {
-  const handle = structuredAgentSessionTabId(args.sessionId)
-  return runtime
-    .getOrchestrationDb()
-    .getAllMessages(`run:${args.runId}`, 200)
-    .some(
-      (message) =>
-        message.from_handle === handle &&
-        (message.type === 'worker_done' ||
-          (message.type === 'escalation' &&
-            Date.parse(message.created_at) >= args.exitedAt - 1_000))
-    )
-}
-
 function createOrchestratorRuntime(
   runtime: QuirkyRuntimeService,
   ports: SupervisionPorts,
@@ -366,7 +349,8 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
         quietWorkers: ports.quietWorkers,
         memberExists: ports.memberExists,
-        workerExitReported: (args) => workerExitReported(runtime, args),
+        workerExitReported: (args) =>
+          workstreamWorkerExitReported(runtime.getOrchestrationDb(), args),
         sessionRecordExists: (sessionId) => {
           const store = readAgentSessionRecordStore()
           return store ? store.getRecord(sessionId) !== null : null

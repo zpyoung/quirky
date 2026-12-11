@@ -1,4 +1,5 @@
 import { parsePaneKey } from '../../../../../shared/stable-pane-id'
+import type { QuirkySessionId } from '../../../../../shared/quirky-session-address'
 import type { DispatchContextRow } from '../../types'
 import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
@@ -167,6 +168,23 @@ export function getLatestDispatchForTerminal(
     | undefined
 }
 
+export function getLatestDispatchIdForSessionInRun(
+  this: OrchestrationDb,
+  runId: string,
+  sessionId: QuirkySessionId
+): string | undefined {
+  const row = this.db
+    .prepare(
+      `SELECT id FROM dispatch_contexts
+       WHERE assignee_quirky_session_id = ? AND run_id = ?
+       ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(sessionId, runId)
+  return row && typeof row === 'object' && 'id' in row && typeof row.id === 'string'
+    ? row.id
+    : undefined
+}
+
 /** Helpers this Dispatch started that have not settled; their reports wake their creator. */
 export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string): boolean {
   return (
@@ -187,6 +205,7 @@ export type DispatchLookupMethods = {
   isDispatchMessageSender: typeof isDispatchMessageSender
   findActiveDispatchForAssignee: typeof findActiveDispatchForAssignee
   getLatestDispatchForTerminal: typeof getLatestDispatchForTerminal
+  getLatestDispatchIdForSessionInRun: typeof getLatestDispatchIdForSessionInRun
   hasOpenHelperDispatch: typeof hasOpenHelperDispatch
 }
 
@@ -199,6 +218,7 @@ export function attachDispatchLookup(ctor: { prototype: object }): void {
     isDispatchMessageSender,
     findActiveDispatchForAssignee,
     getLatestDispatchForTerminal,
+    getLatestDispatchIdForSessionInRun,
     hasOpenHelperDispatch
   })
 }
