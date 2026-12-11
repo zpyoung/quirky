@@ -1,10 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { z } from 'zod'
+import { CHAT_HANDLERS } from '../../../src/cli/handlers/chat'
 import { RuntimeClient } from '../../../src/cli/runtime-client'
-import type { CommandHandler } from '../../../src/cli/dispatch'
 import { journalDatabasePath } from '../../../src/main/native-chat/agent-session-journal/journal-host-database'
 import {
   createTrackedJournalOpener,
@@ -16,6 +16,7 @@ import type { StructuredAgentSessionHost } from '../../../src/main/native-chat/a
 import { NO_STRUCTURED_AGENTS } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
 import { createStructuredAgentSessionLogger } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-logger'
 import { seedTestAgentSessionRecordStore } from '../../../src/main/runtime/agent-session-record-store-test-harness'
+import Database from '../../../src/main/sqlite/sync-database'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -126,19 +127,7 @@ const PortableHistory = z.object({
   })
 })
 
-async function portableHistory(
-  load: ReleaseSource,
-  host: StructuredAgentSessionHost,
-  root: string
-) {
-  const { CHAT_HANDLERS: handlers } = await load('cli/handlers/chat')
-  if (typeof handlers !== 'object' || handlers === null || !('chat history' in handlers)) {
-    throw new Error('Pinned release is missing chat history')
-  }
-  const history = handlers['chat history']
-  if (typeof history !== 'function') {
-    throw new Error('Pinned release has no callable chat history handler')
-  }
+async function portableHistory(host: StructuredAgentSessionHost, root: string) {
   const client = new RuntimeClient(root, 60_000, null, null, 'unused-fixture-cli')
   const link = vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
     expect(method).toBe('agentSession.history')
@@ -147,13 +136,12 @@ async function portableHistory(
   })
   const output = vi.spyOn(console, 'log').mockImplementation(() => undefined)
   try {
-    const context = {
+    await CHAT_HANDLERS['chat history']({
       flags: new Map([['session', IDENTITY.sessionId]]),
       client,
       cwd: root,
       json: true
-    } satisfies Parameters<CommandHandler>[0]
-    await history(context)
+    })
     const line: unknown = output.mock.lastCall?.[0]
     if (typeof line !== 'string') {
       throw new Error('chat history --json did not print a JSON document')
@@ -162,6 +150,19 @@ async function portableHistory(
   } finally {
     output.mockRestore()
     link.mockRestore()
+  }
+}
+
+function storedJournal(path: string) {
+  const db = new Database(path, { readonly: true, fileMustExist: true })
+  try {
+    return {
+      epochs: db.prepare('SELECT * FROM journal_sessions ORDER BY session_id').all(),
+      rows: db.prepare('SELECT * FROM journal_rows ORDER BY session_id, epoch, seq').all(),
+      owners: db.prepare('SELECT * FROM agent_session_records ORDER BY session_id').all()
+    }
+  } finally {
+    db.close()
   }
 }
 
@@ -208,8 +209,14 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
     await journals.closeAll()
     const path = journalDatabasePath(root)
     const upgradedBytes = readFileSync(path)
+    const upgradedJournal = storedJournal(path)
+    // Only the closed copy is opened by the released hosts; the upgraded source stays offline.
+    const copy = join(root, 'recovery-copy')
+    mkdirSync(copy)
+    const recoveryPath = journalDatabasePath(copy)
+    copyFileSync(path, recoveryPath)
 
-    await withReleasedHost(downgrade, root, async (host) => {
+    await withReleasedHost(downgrade, copy, async (host) => {
       await expect(host.history(HISTORY)).rejects.toMatchObject(SAVED_BY_NEWER_QUIRKY)
       const body = message('user', 'A downgraded host must not record this.')
       await expect(
@@ -231,19 +238,20 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
         )
       ).resolves.toMatchObject({ ok: false, ...SAVED_BY_NEWER_QUIRKY })
     })
-    expect(readFileSync(path).equals(upgradedBytes)).toBe(true)
+    expect(storedJournal(recoveryPath)).toEqual(upgradedJournal)
 
     const recover = await releasedSource(RECOVERY)
-    await withReleasedHost(recover, root, async (host) => {
-      expect(await portableHistory(recover, host, root)).toEqual({
+    await withReleasedHost(recover, copy, async (host) => {
+      expect(await portableHistory(host, copy)).toEqual({
         sessionId: IDENTITY.sessionId,
         hasOlder: false,
         items: ORIGINAL.map(({ role, text }) => ({ kind: 'message', role, text }))
       })
     })
+    expect(storedJournal(recoveryPath)).toEqual(upgradedJournal)
     expect(readFileSync(path).equals(upgradedBytes)).toBe(true)
 
-    const reopened = await journals.open({ identity: IDENTITY, stateDirectory: root })
+    const reopened = await journals.open({ identity: IDENTITY, stateDirectory: copy })
     expect(reopened.cursor()).toEqual(cursor)
     expect(reopened.queuedMessages.list()).toMatchObject([
       {
