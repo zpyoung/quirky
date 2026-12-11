@@ -4,6 +4,10 @@ export function setTrustedBrowserRendererWebContentsId(webContentsId: number | n
   trustedBrowserRendererWebContentsId = webContentsId
 }
 
+export function isRegisteredBrowserRenderer(sender: Electron.WebContents): boolean {
+  return trustedBrowserRendererWebContentsId === sender.id && isTrustedBrowserRenderer(sender)
+}
+
 export function isTrustedBrowserRenderer(sender: Electron.WebContents): boolean {
   if (sender.isDestroyed() || sender.getType() !== 'window') {
     return false

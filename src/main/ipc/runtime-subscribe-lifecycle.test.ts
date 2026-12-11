@@ -8,17 +8,20 @@ type StreamRecord = {
   subscriptionId: string
 }
 
-const { dispatchMode, handlers, listeners, streams, unaryConnections } = vi.hoisted(() => ({
-  // Most real streaming handlers return once set up and keep streaming until their signal aborts.
-  dispatchMode: { settleOnSetup: false },
-  handlers: new Map<string, (_event: unknown, args?: unknown) => unknown>(),
-  listeners: new Map<string, (_event: unknown, args?: unknown) => unknown>(),
-  streams: [] as StreamRecord[],
-  unaryConnections: [] as (string | undefined)[]
-}))
+const { dispatchMode, handlers, listeners, streams, unaryConnections, nativeWindows } = vi.hoisted(
+  () => ({
+    // Most real streaming handlers return once set up and keep streaming until their signal aborts.
+    dispatchMode: { settleOnSetup: false },
+    handlers: new Map<string, (_event: unknown, args?: unknown) => unknown>(),
+    listeners: new Map<string, (_event: unknown, args?: unknown) => unknown>(),
+    streams: [] as StreamRecord[],
+    unaryConnections: [] as (string | undefined)[],
+    nativeWindows: new Map<unknown, { webContents: unknown }>()
+  })
+)
 
 vi.mock('electron', () => ({
-  BrowserWindow: { fromWebContents: vi.fn() },
+  BrowserWindow: { fromWebContents: (sender: unknown) => nativeWindows.get(sender) ?? null },
   ipcMain: {
     handle: vi.fn((channel: string, handler: (_event: unknown, args?: unknown) => unknown) => {
       handlers.set(channel, handler)
@@ -65,26 +68,43 @@ vi.mock('../runtime/rpc/dispatcher', () => ({
   }
 }))
 
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
 import { registerRuntimeHandlers } from './runtime'
+
+type Frame = {
+  frameToken: string
+  processId: number
+  parent: Frame | null
+  detached: boolean
+  isDestroyed: () => boolean
+}
+
+function nativeFrame(frameToken: string, processId: number): Frame {
+  return { frameToken, processId, parent: null, detached: false, isDestroyed: () => false }
+}
 
 type SenderHarness = {
   destroy: () => void
   emitDidNavigate: () => void
   emitRenderProcessGone: () => void
   listenerCount: (eventName: string) => number
+  replaceFrame: (frame: Frame) => void
   sender: {
     id: number
+    getType: () => string
     isDestroyed: () => boolean
-    mainFrame: { frameToken: string }
+    isCrashed: () => boolean
+    mainFrame: Frame
     on: (eventName: string, callback: () => void) => void
     once: (eventName: string, callback: () => void) => void
     send: ReturnType<typeof vi.fn>
   }
 }
 
-function createSender(id: number): SenderHarness {
+function createSender(id: number, { trusted = true, type = 'window' } = {}): SenderHarness {
   const senderListeners = new Map<string, (() => void)[]>()
   let destroyed = false
+  let crashed = false
   const add = (eventName: string, callback: () => void): void => {
     const callbacks = senderListeners.get(eventName) ?? []
     callbacks.push(callback)
@@ -95,17 +115,26 @@ function createSender(id: number): SenderHarness {
       callback()
     }
   }
-  const mainFrame = { frameToken: `frame-${id}` }
-  return {
+  const mainFrame = nativeFrame(`frame-${id}`, id)
+  const harness: SenderHarness = {
     destroy: () => {
       destroyed = true
       fire('destroyed')
     },
     emitDidNavigate: () => fire('did-navigate'),
-    emitRenderProcessGone: () => fire('render-process-gone'),
+    emitRenderProcessGone: () => {
+      crashed = true
+      fire('render-process-gone')
+    },
+    replaceFrame: (frame) => {
+      crashed = false
+      harness.sender.mainFrame = frame
+    },
     listenerCount: (eventName) => (senderListeners.get(eventName) ?? []).length,
     sender: {
       id,
+      getType: () => type,
+      isCrashed: () => crashed,
       isDestroyed: () => destroyed,
       mainFrame,
       on: add,
@@ -123,6 +152,13 @@ function createSender(id: number): SenderHarness {
       send: vi.fn()
     }
   }
+  if (type === 'window') {
+    nativeWindows.set(harness.sender, { webContents: harness.sender })
+  }
+  if (trusted) {
+    setTrustedBrowserRendererWebContentsId(id)
+  }
+  return harness
 }
 
 async function call(sender: SenderHarness['sender']): Promise<void> {
@@ -136,13 +172,25 @@ async function call(sender: SenderHarness['sender']): Promise<void> {
 function subscribe(
   sender: SenderHarness['sender'],
   subscriptionId: string,
-  senderFrame = sender.mainFrame
+  senderFrame: Frame | null = sender.mainFrame
 ): void {
   const handler = handlers.get('runtime:subscribe')
   if (!handler) {
     throw new Error('runtime:subscribe handler not registered')
   }
   handler({ sender, senderFrame }, { subscriptionId, method: 'agentSession.watch' })
+}
+
+function unsubscribe(
+  sender: SenderHarness['sender'],
+  subscriptionId: string,
+  senderFrame = sender.mainFrame
+): void {
+  const listener = listeners.get('runtime:unsubscribe')
+  if (!listener) {
+    throw new Error('runtime:unsubscribe listener not registered')
+  }
+  listener({ sender, senderFrame }, { subscriptionId })
 }
 
 function streamFor(subscriptionId: string): StreamRecord {
@@ -162,6 +210,8 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
     listeners.clear()
     streams.length = 0
     unaryConnections.length = 0
+    nativeWindows.clear()
+    setTrustedBrowserRendererWebContentsId(null)
     registerRuntimeHandlers({ cleanupSubscriptionsForConnection: vi.fn() } as never)
   })
 
@@ -197,22 +247,50 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
     expect(harness.sender.send).not.toHaveBeenCalled()
   })
 
-  it('accepts the reloaded main document and rejects a replaced frame after a renderer crash', () => {
-    const harness = createSender(9)
-    const previousFrame = harness.sender.mainFrame
-    subscribe(harness.sender, 'sub-before-crash')
-    harness.emitRenderProcessGone()
-    harness.sender.mainFrame = { frameToken: 'frame-after-crash' }
+  it('admits the reloaded native main frame and keeps stale frames from publishing or cancelling', () => {
+    const { sender, emitRenderProcessGone, replaceFrame } = createSender(9)
+    const previousFrame = sender.mainFrame
+    subscribe(sender, 'sub-reload')
+    const oldStream = streamFor('sub-reload')
+    emitRenderProcessGone()
+    expect(() => subscribe(sender, 'sub-reload', previousFrame)).toThrow('current main frame')
 
-    expect(() => subscribe(harness.sender, 'sub-stale', previousFrame)).toThrow(
-      'current main frame'
-    )
-    subscribe(harness.sender, 'sub-after-crash', { frameToken: 'frame-after-crash' })
-    streamFor('sub-after-crash').emit(FRAME)
-    expect(harness.sender.send).toHaveBeenCalledWith('runtime:subscription:sub-after-crash', {
+    const newFrame = nativeFrame(previousFrame.frameToken, previousFrame.processId + 1)
+    replaceFrame(newFrame)
+    expect(() => subscribe(sender, 'sub-reload', previousFrame)).toThrow('current main frame')
+    subscribe(sender, 'sub-reload', { ...newFrame })
+    const newStream = streamFor('sub-reload')
+    expect(newStream.connectionId).not.toBe(oldStream.connectionId)
+
+    unsubscribe(sender, 'sub-reload', previousFrame)
+    oldStream.emit(FRAME)
+    newStream.emit(FRAME)
+    expect(sender.send).toHaveBeenCalledExactlyOnceWith('runtime:subscription:sub-reload', {
       ok: true,
       result: { seq: 1 }
     })
+  })
+
+  it('does not dispatch from an embedded, detached, missing, or foreign frame', () => {
+    const { sender } = createSender(16)
+    const frame = sender.mainFrame
+    const foreign = createSender(17, { trusted: false }).sender
+    const guest = createSender(16, { trusted: false, type: 'webview' }).sender
+    const differentContents = createSender(16, { trusted: false }).sender
+    nativeWindows.set(differentContents, { webContents: sender })
+    expect(() => subscribe(sender, 'sub-embedded', { ...frame, parent: frame })).toThrow(
+      'current main frame'
+    )
+    expect(() => subscribe(sender, 'sub-detached', { ...frame, detached: true })).toThrow(
+      'current main frame'
+    )
+    expect(() => subscribe(sender, 'sub-missing', null)).toThrow('current main frame')
+    expect(() => subscribe(foreign, 'sub-foreign')).toThrow('current main frame')
+    expect(() => subscribe(guest, 'sub-guest')).toThrow('current main frame')
+    expect(() => subscribe(differentContents, 'sub-different-contents')).toThrow(
+      'current main frame'
+    )
+    expect(streams).toEqual([])
   })
 
   it('still aborts on sender destruction', () => {
@@ -227,18 +305,15 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
     expect(harness.sender.send).not.toHaveBeenCalled()
   })
 
-  it('scopes navigation cleanup to the navigating sender', () => {
-    const navigating = createSender(4)
-    const surviving = createSender(5)
-    subscribe(navigating.sender, 'sub-navigating')
-    subscribe(surviving.sender, 'sub-surviving')
-
-    navigating.emitDidNavigate()
-
-    expect(streamFor('sub-navigating').signal.aborted).toBe(true)
-    expect(streamFor('sub-surviving').signal.aborted).toBe(false)
-    streamFor('sub-surviving').emit(FRAME)
-    expect(surviving.sender.send).toHaveBeenCalledTimes(1)
+  it('stops delivery when the main frame changes before the navigation cleanup runs', () => {
+    const { sender, replaceFrame, emitDidNavigate } = createSender(4)
+    subscribe(sender, 'sub-navigating')
+    const stream = streamFor('sub-navigating')
+    replaceFrame(nativeFrame('replacement', 4))
+    stream.emit(FRAME)
+    expect(sender.send).not.toHaveBeenCalled()
+    emitDidNavigate()
+    expect(stream.signal.aborted).toBe(true)
   })
 
   it('streams to a fresh post-reload subscription while the orphan stays dead', async () => {
@@ -284,11 +359,7 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
     subscribe(harness.sender, 'sub-explicit')
     const stream = streamFor('sub-explicit')
 
-    const unsubscribe = listeners.get('runtime:unsubscribe')
-    if (!unsubscribe) {
-      throw new Error('runtime:unsubscribe listener not registered')
-    }
-    unsubscribe({ sender: harness.sender }, { subscriptionId: 'sub-explicit' })
+    unsubscribe(harness.sender, 'sub-explicit')
 
     expect(stream.signal.aborted).toBe(true)
   })
@@ -304,11 +375,7 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
     expect(stream.settled).toBe(true)
     expect(stream.signal.aborted).toBe(false)
 
-    const unsubscribe = listeners.get('runtime:unsubscribe')
-    if (!unsubscribe) {
-      throw new Error('runtime:unsubscribe listener not registered')
-    }
-    unsubscribe({ sender: harness.sender }, { subscriptionId: 'sub-returned' })
+    unsubscribe(harness.sender, 'sub-returned')
 
     expect(stream.signal.aborted).toBe(true)
     stream.emit(FRAME)
@@ -328,25 +395,17 @@ describe('runtime:subscribe renderer lifecycle cleanup', () => {
     expect(stream.signal.aborted).toBe(true)
   })
 
-  it('scopes colliding subscription ids and unsubscribe to their sender', () => {
-    const firstHarness = createSender(9)
-    const secondHarness = createSender(10)
-    subscribe(firstHarness.sender, 'sub-collision')
-    const first = streams.at(-1)!
-    subscribe(secondHarness.sender, 'sub-collision')
-    const second = streams.at(-1)!
+  it('does not let a different window cancel the trusted window stream', () => {
+    const { sender } = createSender(9)
+    const foreign = createSender(10, { trusted: false }).sender
+    subscribe(sender, 'sub-collision')
+    unsubscribe(foreign, 'sub-collision')
 
-    expect(first.signal.aborted).toBe(false)
-    expect(second.signal.aborted).toBe(false)
-
-    const unsubscribe = listeners.get('runtime:unsubscribe')
-    if (!unsubscribe) {
-      throw new Error('runtime:unsubscribe listener not registered')
-    }
-    unsubscribe({ sender: firstHarness.sender }, { subscriptionId: 'sub-collision' })
-
-    expect(first.signal.aborted).toBe(true)
-    expect(second.signal.aborted).toBe(false)
+    streamFor('sub-collision').emit(FRAME)
+    expect(sender.send).toHaveBeenCalledExactlyOnceWith('runtime:subscription:sub-collision', {
+      ok: true,
+      result: { seq: 1 }
+    })
   })
 
   it('rotates unary document ownership before sweeping navigation replacements', async () => {

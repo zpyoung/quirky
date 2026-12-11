@@ -15,6 +15,7 @@ import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
 import { ALL_RPC_METHODS } from '../runtime/rpc/methods'
 import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
+import { isRegisteredBrowserRenderer } from './browser-renderer-trust'
 import { publishMobileProjectSections } from '../runtime/mobile-project-sections-snapshot'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
@@ -26,14 +27,49 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   return Promise.race([pending, deadline]).finally(() => clearTimeout(timer))
 }
 
-function liveFrameToken(sender: WebContents, frame?: WebFrameMain | null): string | null {
+type NativeFrameIdentity = Pick<WebFrameMain, 'processId' | 'frameToken'>
+
+function isLiveFrame(frame: WebFrameMain | null): frame is WebFrameMain {
+  return frame !== null && !frame.detached && !frame.isDestroyed()
+}
+
+function isCurrentRuntimeSubscriptionFrame(
+  sender: WebContents,
+  frame: NativeFrameIdentity
+): boolean {
   try {
-    if (sender.isDestroyed()) {
-      return null
+    if (!isRegisteredBrowserRenderer(sender) || sender.isCrashed()) {
+      return false
     }
-    return (frame === undefined ? sender.mainFrame : frame)?.frameToken || null
+    const current = sender.mainFrame
+    return (
+      isLiveFrame(current) &&
+      Boolean(current.frameToken) &&
+      current.processId === frame.processId &&
+      current.frameToken === frame.frameToken
+    )
   } catch {
     // The renderer can go away before Electron exposes its frame identity.
+    return false
+  }
+}
+
+function currentRuntimeSubscriptionFrame(
+  event: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>
+): NativeFrameIdentity | null {
+  try {
+    const frame = event.senderFrame
+    if (
+      !isLiveFrame(frame) ||
+      frame.parent !== null ||
+      BrowserWindow.fromWebContents(event.sender)?.webContents !== event.sender
+    ) {
+      return null
+    }
+    // Distinct Electron wrappers can denote the same native frame after a reload.
+    const identity = { processId: frame.processId, frameToken: frame.frameToken }
+    return isCurrentRuntimeSubscriptionFrame(event.sender, identity) ? identity : null
+  } catch {
     return null
   }
 }
@@ -112,9 +148,9 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
       event,
       args: { subscriptionId: string; method: string; params?: unknown }
     ): { subscribed: boolean } => {
-      const frameToken = liveFrameToken(event.sender, event.senderFrame)
-      if (frameToken === null || frameToken !== liveFrameToken(event.sender)) {
-        throw new Error('Runtime subscription must originate from the current main frame')
+      const frame = currentRuntimeSubscriptionFrame(event)
+      if (!frame) {
+        throw new Error('Runtime subscription must originate from the trusted current main frame')
       }
       const senderSubscriptions = desktopSenders.subscriptionsFor(event.sender)
       const connectionId = desktopSenders.connectionIdFor(event.sender)
@@ -134,7 +170,10 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
           params: args.params
         },
         (response) => {
-          if (!controller.signal.aborted && liveFrameToken(event.sender) === frameToken) {
+          if (
+            !controller.signal.aborted &&
+            isCurrentRuntimeSubscriptionFrame(event.sender, frame)
+          ) {
             event.sender.send(channel, JSON.parse(response) as RuntimeRpcResponse<unknown>)
           }
         },
@@ -152,6 +191,9 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
   )
 
   ipcMain.on('runtime:unsubscribe', (event, args: { subscriptionId: string }) => {
+    if (!currentRuntimeSubscriptionFrame(event)) {
+      return
+    }
     const senderSubscriptions = desktopSenders.existingSubscriptionsFor(event.sender)
     senderSubscriptions?.get(args.subscriptionId)?.abort()
     senderSubscriptions?.delete(args.subscriptionId)

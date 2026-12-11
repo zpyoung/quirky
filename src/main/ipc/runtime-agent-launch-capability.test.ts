@@ -13,6 +13,7 @@ import {
   rpcCallerOperationKey,
   type RpcCallerIdentity
 } from '../runtime/rpc/rpc-caller-identity'
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
 
 type AdvertisedClient = {
   clientKind?: 'mobile' | 'runtime'
@@ -32,7 +33,7 @@ const { handlers, advertised } = vi.hoisted(
 )
 
 vi.mock('electron', () => ({
-  BrowserWindow: { fromWebContents: vi.fn() },
+  BrowserWindow: { fromWebContents: (sender: unknown) => ({ webContents: sender }) },
   ipcMain: {
     handle: vi.fn((channel: string, handler: (event: unknown, args?: unknown) => unknown) => {
       handlers.set(channel, handler)
@@ -67,9 +68,23 @@ const { supportsAgentLaunch } = await import('../runtime/rpc/methods/agent-launc
 const { agentLaunchOperationCallerKey } = await import('../runtime/rpc/methods/agent-launch-replay')
 
 function rendererEvent() {
-  const mainFrame = { frameToken: 'capability-test-frame' }
+  const mainFrame = {
+    frameToken: 'capability-test-frame',
+    processId: 1,
+    parent: null,
+    detached: false,
+    isDestroyed: () => false
+  }
   return {
-    sender: { id: 1, mainFrame, on: vi.fn(), once: vi.fn(), isDestroyed: () => false },
+    sender: {
+      id: 1,
+      mainFrame,
+      on: vi.fn(),
+      once: vi.fn(),
+      getType: () => 'window',
+      isDestroyed: () => false,
+      isCrashed: () => false
+    },
     senderFrame: mainFrame
   }
 }
@@ -106,6 +121,7 @@ describe('desktop renderer reaching agent.launch on its own main process', () =>
     handlers.clear()
     advertised.unary.length = 0
     advertised.streaming.length = 0
+    setTrustedBrowserRendererWebContentsId(1)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registerRuntimeHandlers reaches only the sender-lifecycle cleanup on this path; any other runtime method it called would throw here rather than read a wrong value.
     registerRuntimeHandlers({ cleanupSubscriptionsForConnection: vi.fn() } as never)
   })
