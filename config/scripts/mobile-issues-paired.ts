@@ -35,10 +35,7 @@ import {
   QUIRKYD_SERVER_ENTRY_FILENAME
 } from '../../src/shared/quirkyd-artifacts'
 import type { RuntimeRpcResponse } from '../../src/shared/runtime-rpc-envelope'
-import {
-  HeadlessPairedRuntimeStartupDiagnosticBuffer,
-  isHeadlessPairedRuntimeServeReadyLine
-} from '../../tests/e2e/helpers/headless-paired-runtime-serve-readiness'
+import { isHeadlessPairedRuntimeServeReadyLine } from '../../tests/e2e/helpers/headless-paired-runtime-serve-readiness'
 import { pairMobileClient } from '../../tests/e2e/helpers/paired-mobile-client'
 import { packagedNodeRuntimePath } from './build-quirkyd-node.mjs'
 import {
@@ -59,6 +56,7 @@ const OUTSIDE_TITLE = 'Leave the unrelated fixture alone'
 const readySchema = z.object({
   runtimeId: z.string().min(1),
   boundEndpoint: z.string(),
+  advertisedEndpoint: z.string(),
   pairing: z.object({
     available: z.literal(true),
     scope: z.literal('mobile'),
@@ -70,8 +68,7 @@ const readySchema = z.object({
 })
 
 async function readStartupOffer(child: ChildProcessWithoutNullStreams) {
-  const diagnostics = new HeadlessPairedRuntimeStartupDiagnosticBuffer()
-  child.stderr.on('data', (chunk: Buffer) => diagnostics.append(chunk))
+  child.stderr.resume()
   await once(child, 'spawn')
   const lines = createInterface({ input: child.stdout })
   const timer = setTimeout(() => lines.close(), 45_000)
@@ -87,9 +84,7 @@ async function readStartupOffer(child: ChildProcessWithoutNullStreams) {
         return ready.data
       }
     }
-    throw new Error(
-      `No quirkyd readiness (exit=${child.exitCode}, signal=${child.signalCode}): ${diagnostics.read()}`
-    )
+    throw new Error(`No quirkyd readiness (exit=${child.exitCode}, signal=${child.signalCode})`)
   } finally {
     lines.close()
     clearTimeout(timer)
@@ -97,25 +92,30 @@ async function readStartupOffer(child: ChildProcessWithoutNullStreams) {
   }
 }
 
-function assertListeners(pid: number, port: string) {
-  const rows = execFileSync('/usr/bin/ss', ['-H', '-lntup'], { encoding: 'utf8' })
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-  const listeners = rows.map((row) => ({
-    row,
-    address: row.trim().split(/\s+/)[4]
-  }))
-  expect(
-    listeners.filter(({ address }) => !/^(127\.0\.0\.1|\[::1\]):\d+$/.test(address)),
-    'non-loopback listeners'
-  ).toEqual([])
-  expect(
-    listeners
-      .filter(({ row, address }) => row.startsWith('tcp ') && address === `127.0.0.1:${port}`)
-      .map(({ row }) => row),
-    'advertised RPC port must be owned by the launched quirkyd'
-  ).toEqual([expect.stringContaining(`pid=${pid},`)])
+type Checkpoint = 'preboot' | 'before-pairing' | 'paired' | 'before-render' | 'rendered'
+
+function checkNamespace(
+  phase: Checkpoint,
+  directory: string,
+  runnerNetns: string,
+  pid = 0,
+  port = '0'
+) {
+  execFileSync(
+    '/usr/bin/timeout',
+    [
+      '20s',
+      '/bin/bash',
+      'config/scripts/mobile-issues-contained-netns.sh',
+      'checkpoint',
+      phase,
+      directory,
+      runnerNetns,
+      String(pid),
+      port
+    ],
+    { stdio: ['ignore', 'inherit', 'inherit'] }
+  )
 }
 
 type ChannelWindow = Window & {
@@ -164,7 +164,7 @@ async function seedCatalog(profile: string, scratch: string) {
 
 function requirePairedStatus(reply: RpcResponse | RuntimeRpcResponse<unknown>, runtimeId: string) {
   if (!reply.ok) {
-    throw new Error(`Paired status.get failed: ${reply.error.code}: ${reply.error.message}`)
+    throw new Error('Paired status.get failed')
   }
   expect(reply._meta?.runtimeId).toBe(runtimeId)
   const status = hostStatusSchema.parse(reply.result)
@@ -176,10 +176,12 @@ function requirePairedStatus(reply: RpcResponse | RuntimeRpcResponse<unknown>, r
 it('reads and changes only the selected folder in packaged Tasks over the owned mobile connection', async () => {
   const outerNetns = process.env.QUIRKY_ISSUES_OUTER_NETNS
   const evidenceDir = process.env.QUIRKY_ISSUES_PAIRED_PROOF_DIR
+  const checkpoints = process.env.QUIRKY_ISSUES_CHECKPOINT_DIR
   if (
     process.platform !== 'linux' ||
     !outerNetns ||
     !evidenceDir ||
+    !checkpoints ||
     !process.getuid?.() ||
     (await readlink('/proc/self/ns/net')) === outerNetns
   ) {
@@ -192,12 +194,13 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
     JSON.parse(await readFile(join(slot, QUIRKYD_MOBILE_WEB_MANIFEST), 'utf8'))
   )
   await seedCatalog(profile, scratch)
+  checkNamespace('preboot', checkpoints, outerNetns)
   const child = spawnProcess({
     program: packagedNodeRuntimePath(slot, currentTarget()),
     args: [
       join(slot, QUIRKYD_SERVER_ENTRY_FILENAME),
       '--bind',
-      '127.0.0.1',
+      '0.0.0.0',
       '--port',
       '0',
       '--pairing-address',
@@ -223,20 +226,32 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
   })
   try {
     const ready = await readStartupOffer(child)
-    const endpoint = new URL(ready.boundEndpoint)
-    expect(endpoint.protocol).toBe('ws:')
-    expect(endpoint.hostname).toBe('127.0.0.1')
-    expect(endpoint.port).not.toBe('')
-    expect(ready.pairing.endpoint).toBe(ready.boundEndpoint)
-    if (!child.pid) {
-      throw new Error('Source-built quirkyd has no process id')
+    const bound = /^ws:\/\/0\.0\.0\.0:([1-9]\d{0,4})$/.exec(ready.boundEndpoint)
+    const port = bound?.[1]
+    if (!port || Number(port) > 65535 || !child.pid) {
+      throw new Error('Source-built quirkyd did not publish the expected bound endpoint and PID')
     }
-    assertListeners(child.pid, endpoint.port)
-    const offer = decodePairingOffer(ready.pairing.url)
-    expect(offer.scope).toBe('mobile')
-    expect(offer.endpoint).toBe(ready.boundEndpoint)
-    expect(offer.pairedDeviceId).toBe(ready.pairing.deviceId)
-    expect(offer.relay === undefined, 'a direct offer must not contain a relay').toBe(true)
+    const advertised = `ws://127.0.0.1:${port}`
+    if (ready.advertisedEndpoint !== advertised || ready.pairing.endpoint !== advertised) {
+      throw new Error('Readiness did not advertise only the observed port on loopback')
+    }
+    const pid = child.pid
+    checkNamespace('before-pairing', checkpoints, outerNetns, pid, port)
+    const offer = (() => {
+      try {
+        return decodePairingOffer(ready.pairing.url)
+      } catch {
+        throw new Error('Invalid startup pairing offer')
+      }
+    })()
+    if (
+      offer.scope !== 'mobile' ||
+      offer.endpoint !== advertised ||
+      offer.pairedDeviceId !== ready.pairing.deviceId ||
+      offer.relay !== undefined
+    ) {
+      throw new Error('Startup offer is not a direct loopback mobile offer for this owner')
+    }
     const phone = pairMobileClient({ pairingUrl: ready.pairing.url })
     const client = connect(offer.endpoint, offer.deviceToken, offer.publicKeyB64)
     try {
@@ -246,7 +261,7 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
       ])
       requirePairedStatus(probe, ready.runtimeId)
       const status = requirePairedStatus(shellProbe, ready.runtimeId)
-      assertListeners(child.pid, endpoint.port)
+      checkNamespace('paired', checkpoints, outerNetns, pid, port)
       const lastConnected = client.getLastConnectedAt()
       if (lastConnected === null) {
         throw new Error('No authenticated shell connection timestamp')
@@ -269,8 +284,6 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
           })
         ).issue
       }
-      const initial = await seed(TARGET, SEED_TITLE)
-      const outside = await seed(OUTSIDE_TARGET, OUTSIDE_TITLE)
       const { server, origin } = await createBundleServer({
         outDir: join(slot, QUIRKYD_MOBILE_WEB_DIR),
         cspHeader: await readShellCsp(),
@@ -279,7 +292,17 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
         transformChunk: undefined
       })
       try {
-        const browser = await chromium.launch({ headless: true })
+        const browser = await chromium.launch({
+          headless: true,
+          args: ['--no-proxy-server'],
+          env: {
+            PATH: process.env.PATH,
+            HOME: process.env.HOME,
+            TMPDIR: process.env.TMPDIR,
+            XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+            LANG: process.env.LANG
+          }
+        })
         try {
           const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
           page.setDefaultTimeout(12_000)
@@ -349,6 +372,21 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
             onRouteParamClear: () => {}
           })
           try {
+            checkNamespace('before-render', checkpoints, outerNetns, pid, port)
+            const initial = await seed(TARGET, SEED_TITLE)
+            const outside = await seed(OUTSIDE_TARGET, OUTSIDE_TITLE)
+            const refused = await client.sendRequest(
+              'issues.update',
+              { target: TARGET, id: initial.id, ifRevision: initial.revision, status: 'todo' },
+              { envelope: { executionHost: 'runtime:unreachable-fixture-owner' } }
+            )
+            expect(refused.ok ? 'accepted' : refused.error.code).toBe('remote_runtime_unavailable')
+            expect(refused._meta?.runtimeId).toBe(ready.runtimeId)
+            const { issue: afterRefusal } = await phone.call<IssueDetail>('issues.get', {
+              target: TARGET,
+              id: initial.id
+            })
+            expect(afterRefusal).toEqual(initial)
             await page.goto(origin)
             await page
               .getByRole('button', { name: 'Choose project. Current scope: A Paired Notes' })
@@ -401,10 +439,10 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
               { method: 'issues.create', params: { target: TARGET, title: CREATED_TITLE } }
             ])
             expect(failures).toEqual([])
-            assertListeners(child.pid, endpoint.port)
+            checkNamespace('rendered', checkpoints, outerNetns, pid, port)
             await page.screenshot({ path: join(evidenceDir, 'paired-issues-created.png') })
             console.log(
-              `Paired mobile runtime ${ready.runtimeId}; packaged web build ${manifest.buildId}`
+              `Verified mobile-scope encrypted owner, normal remote refusal and packaged Tasks build ${manifest.buildId}`
             )
           } catch (cause) {
             if (failures.length > 0) {
