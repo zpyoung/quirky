@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
+import type { AgentSessionRewindRedoBoundary } from '../../../shared/agent-session-rewind-redo'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
 import { StructuredAgentSessionHost } from './structured-agent-session-host'
@@ -67,9 +68,19 @@ afterEach(async () => {
   await host.flushAllStreamedEvents()
   await rm(directory, { recursive: true, force: true })
 })
-async function params(itemId: string, epoch?: string, restoreFiles = false) {
+async function params(
+  itemId: string,
+  epoch?: string,
+  restoreFiles = false,
+  redoOf?: AgentSessionRewindRedoBoundary
+) {
   const expectedEpoch = epoch ?? (await host.journalSnapshot(HOST_TEST_SESSION)).cursor.epoch
-  const fields = { itemId, expectedEpoch, ...(restoreFiles ? { restoreFiles } : {}) }
+  const fields = {
+    itemId,
+    expectedEpoch,
+    ...(restoreFiles ? { restoreFiles } : {}),
+    ...(redoOf ? { redoOf } : {})
+  }
   return {
     ...fields,
     envelope: {
@@ -282,42 +293,81 @@ describe('host rewind across harness segments', () => {
     expect(await host.rewind(caller, request)).toMatchObject({ ok: true, replayed: true })
   })
 
-  it('undoes a portable rewind exactly once and rehydrates the full original chat', async () => {
-    await openChat('codex', false)
-    codexTurn('turn-1', 'user')
-    codexTurn('turn-1-reply', 'assistant')
-    codexTurn('turn-2', 'user')
-    codexTurn('turn-2-reply', 'assistant')
-    await host.flushStreamedEvents(HOST_TEST_SESSION)
-    const request = await params(codexKey('turn-2'))
-    expect(await host.rewind(caller, request)).toMatchObject({ ok: true })
-    expect(await texts()).toEqual(['turn-1', 'turn-1-reply'])
+  it.each(['unchanged', 'changed'] as const)(
+    'undoes a portable rewind and redoes it only with an %s journal',
+    async (journalState) => {
+      await openChat('codex', false)
+      codexTurn('turn-1', 'user')
+      codexTurn('turn-1-reply', 'assistant')
+      codexTurn('turn-2', 'user')
+      codexTurn('turn-2-reply', 'assistant')
+      await host.flushStreamedEvents(HOST_TEST_SESSION)
+      const request = await params(codexKey('turn-2'))
+      expect(await host.rewind(caller, request)).toMatchObject({ ok: true })
+      expect(await texts()).toEqual(['turn-1', 'turn-1-reply'])
 
-    const sessionId = HOST_TEST_SESSION
-    const operationId = request.envelope.clientOperationId
-    expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
-      ok: true,
-      operationId
-    })
-    expect(
-      await host.undoRewind({ sessionId, action: 'restore', operationId: 'different-rewind' })
-    ).toEqual({
-      ok: false,
-      reason: 'stale-epoch'
-    })
-    expect(await host.undoRewind({ sessionId, action: 'restore', operationId })).toEqual({
-      ok: true,
-      operationId
-    })
-    expect(await texts()).toEqual(['turn-1', 'turn-1-reply', 'turn-2', 'turn-2-reply'])
-    expect(store.getRecord(sessionId)?.pendingHandoff).toMatchObject({
-      untilItemId: codexKey('turn-2-reply')
-    })
-    expect(await host.undoRewind({ sessionId, action: 'restore', operationId })).toEqual({
-      ok: false,
-      reason: 'undo-unavailable'
-    })
-  })
+      const sessionId = HOST_TEST_SESSION
+      const operationId = request.envelope.clientOperationId
+      expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
+        ok: true,
+        operationId
+      })
+      expect(
+        await host.undoRewind({ sessionId, action: 'restore', operationId: 'different-rewind' })
+      ).toEqual({
+        ok: false,
+        reason: 'stale-epoch'
+      })
+      const undone = await host.undoRewind({ sessionId, action: 'restore', operationId })
+      if (!undone.ok || !undone.redo) {
+        throw new Error('expected the verified redo offer')
+      }
+      expect(await texts()).toEqual(['turn-1', 'turn-1-reply', 'turn-2', 'turn-2-reply'])
+      expect(store.getRecord(sessionId)?.pendingHandoff).toMatchObject({
+        untilItemId: codexKey('turn-2-reply')
+      })
+      expect(await host.undoRewind({ sessionId, action: 'restore', operationId })).toEqual({
+        ok: false,
+        reason: 'undo-unavailable'
+      })
+      const redoRequest = await params(
+        undone.redo.itemId,
+        undone.redo.expectedEpoch,
+        undone.redo.restoreFiles,
+        undone.redo.redoOf
+      )
+      if (journalState === 'changed') {
+        const journal = await host.conversationJournal(sessionId)
+        await journal.appendItem(
+          { provider: 'quirky', clientMessageId: 'new-work' },
+          hostTestMessage('A new message since undo'),
+          {
+            fence: redoRequest.envelope.expectedRuntimeFence,
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE
+          }
+        )
+        expect(await host.rewind(caller, redoRequest)).toMatchObject({
+          ok: false,
+          refusal: { details: { rewindReason: 'stale-epoch' } }
+        })
+        expect(await texts()).toEqual([
+          'turn-1',
+          'turn-1-reply',
+          'turn-2',
+          'turn-2-reply',
+          'A new message since undo'
+        ])
+        return
+      }
+      expect(await host.rewind(caller, redoRequest)).toMatchObject({ ok: true })
+      expect(await texts()).toEqual(['turn-1', 'turn-1-reply'])
+      expect(rewind).not.toHaveBeenCalled()
+      expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
+        ok: true,
+        operationId: redoRequest.envelope.clientOperationId
+      })
+    }
+  )
 
   it.each(['undo', 'expire', 'purge'] as const)('keeps checkpoints until %s', async (mode) => {
     await openChat('codex', false)
@@ -409,10 +459,27 @@ describe('host rewind across harness segments', () => {
     } finally {
       database.db.exec('DROP TRIGGER reject_undo_cut')
     }
-    expect(await host.undoRewind(action)).toMatchObject({ ok: true })
+    const undone = await host.undoRewind(action)
+    if (!undone.ok || !undone.redo) {
+      throw new Error('expected a redo offer for the restored files and transcript')
+    }
     expect(await readFile(file, 'utf8')).toBe('after the turn')
     expect(await texts()).toEqual(['turn-1', 'turn-2', 'turn-2-reply'])
     expect((await storage.read({ kind: 'lookup', sessionId, itemId }))?.status).toBe('ready')
+    expect(undone.redo.restoreFiles).toBe(true)
+    expect(
+      await host.rewind(
+        caller,
+        await params(
+          undone.redo.itemId,
+          undone.redo.expectedEpoch,
+          undone.redo.restoreFiles,
+          undone.redo.redoOf
+        )
+      )
+    ).toMatchObject({ ok: true, value: { filesRestored: true } })
+    expect(await readFile(file, 'utf8')).toBe('before the turn')
+    expect(await texts()).toEqual(['turn-1'])
   })
 
   it('retains the original handle and transcript when the portable cut cannot commit', async () => {

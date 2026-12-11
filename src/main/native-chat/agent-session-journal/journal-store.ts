@@ -435,12 +435,20 @@ export class AgentSessionJournal {
   stageRewindUndo(
     record: AgentSessionRecord,
     operationId: string,
-    checkpointItemIds: readonly string[]
+    checkpointItemIds: readonly string[],
+    targetItemId: string
   ): Promise<void> {
     return this.queue.serialize(() => {
       assertJournalWritable(this.database.readOnly, this.identity.sessionId)
       this.database.transaction((db) =>
-        stageJournalRewindUndo(db, record, this.cursor(), operationId, checkpointItemIds)
+        stageJournalRewindUndo(
+          db,
+          record,
+          this.cursor(),
+          operationId,
+          checkpointItemIds,
+          targetItemId
+        )
       )
     })
   }

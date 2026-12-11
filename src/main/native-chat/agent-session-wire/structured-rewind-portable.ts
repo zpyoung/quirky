@@ -22,6 +22,7 @@ import {
   stageStructuredRewindUndo
 } from './structured-rewind-files'
 import { rewindRefusal } from './structured-rewind-refusal'
+import { commitFreshRewindEpoch, rewindPositionMatches } from './structured-rewind-redo'
 import {
   freshSegmentRewindKept,
   harnessSwitchHost,
@@ -51,6 +52,9 @@ export async function rewindPortableStructuredAgentSession(input: {
   const session = context.sessions.get(sessionId)
   if (!session || (await restChat(host, session, sessionId, false))) {
     return rewindRefusal('busy')
+  }
+  if (params.redoOf && !rewindPositionMatches(journal, params)) {
+    return rewindRefusal('stale-epoch')
   }
   const segmentId = record.liveSegmentId ?? newSegmentId()
   const identity = switchItemIdentity(nextSwitchOrdinal(journal))
@@ -95,8 +99,12 @@ export async function rewindPortableStructuredAgentSession(input: {
     return rewindRefusal(restored.reason)
   }
   const fence = store.getRecord(sessionId)!.lease.runtimeFence
-  const cursor = await journal
-    .replaceEpochItems('handle_forked', fence, retained, (next) =>
+  const cursor = await commitFreshRewindEpoch(
+    journal,
+    params,
+    fence,
+    retained,
+    (next) =>
       journal.confirmRewindUndo(
         clientOperationId,
         next,
@@ -137,12 +145,12 @@ export async function rewindPortableStructuredAgentSession(input: {
             }
           )
         )
-      )
-    )
-    .catch(async (error: unknown) => {
-      await restored.undo()
-      throw error
-    })
+      ),
+    restored.undo
+  )
+  if ('refusal' in cursor) {
+    return cursor
+  }
   context.publish(sessionId, journal)
   return { ok: true, value: { itemId: params.itemId, epoch: cursor.epoch, ...restored.files } }
 }

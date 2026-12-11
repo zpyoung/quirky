@@ -69,4 +69,11 @@ test('restores the transcript and workspace files after a rewind and window relo
   await expect(reply).toBeVisible()
   await expect.poll(() => readFile(file, 'utf8')).toBe('after the turn')
   await expect(undo).toHaveCount(0)
+
+  await chat.getByRole('button', { name: 'Redo chat rewind', exact: true }).click()
+  await page.getByRole('button', { name: 'Redo chat and file rewind', exact: true }).click()
+  await expect(prompt).toHaveCount(0)
+  await expect(reply).toHaveCount(0)
+  await expect.poll(() => readFile(file, 'utf8')).toBe('before the turn')
+  await expect(undo).toBeVisible()
 })

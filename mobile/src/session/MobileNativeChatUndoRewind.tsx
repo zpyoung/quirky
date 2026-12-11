@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, Text } from 'react-native'
-import { Undo2 } from 'lucide-react-native'
+import { Redo2, Undo2 } from 'lucide-react-native'
 import {
+  agentSessionRewindFields,
+  type AgentSessionRewindResult,
   AgentSessionRewindUndoResultSchema,
   type AgentSessionRewindUndoParams
 } from '../../../src/shared/agent-session-rewind'
@@ -11,6 +13,8 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcClient } from '../transport/rpc-client'
+import type { AgentSessionRewindRedoOffer } from '../../../src/shared/agent-session-rewind-redo'
+import { requestStructuredAgentSessionMutation } from './mobile-structured-agent-session-rpc'
 
 export type MobileRewindUndoSource = { client: RpcClient; sessionId: string; epoch: string }
 
@@ -42,6 +46,17 @@ export function MobileNativeChatUndoRewind({
   useMobileColorScheme()
   const [operationId, setOperationId] = useState<string | null>(null)
   const [undoing, setUndoing] = useState(false)
+  const [redoOffer, setRedoOffer] = useState<{
+    client: RpcClient
+    sessionId: string
+    offer: AgentSessionRewindRedoOffer
+  } | null>(null)
+  const redo =
+    redoOffer?.client === source.client &&
+    redoOffer.sessionId === source.sessionId &&
+    redoOffer.offer.expectedEpoch === source.epoch
+      ? redoOffer.offer
+      : null
   useEffect(() => {
     if (busy) {
       return
@@ -62,12 +77,31 @@ export function MobileNativeChatUndoRewind({
       active = false
     }
   }, [busy, source])
-  if (!operationId || busy) {
+  if ((!operationId && !redo) || busy) {
     return null
   }
-  const undo = async () => {
+  const act = async () => {
     setUndoing(true)
     try {
+      if (redo) {
+        const result = await requestStructuredAgentSessionMutation<AgentSessionRewindResult>({
+          client: source.client,
+          method: 'agentSession.rewind',
+          fingerprintMethod: 'agentSession.rewind',
+          sessionId: source.sessionId,
+          expectedRuntimeFence: redo.fence,
+          fields: agentSessionRewindFields(redo)
+        })
+        if (result.status === 'accepted') {
+          setRedoOffer(null)
+        } else {
+          Alert.alert('Could not redo the chat rewind', 'Check the chat before trying again.')
+        }
+        return
+      }
+      if (!operationId) {
+        return
+      }
       const result = await requestUndo(source, {
         sessionId: source.sessionId,
         action: 'restore',
@@ -75,6 +109,11 @@ export function MobileNativeChatUndoRewind({
       })
       if (result?.ok) {
         setOperationId(null)
+        setRedoOffer(
+          result.redo && !result.redo.restoreFiles
+            ? { client: source.client, sessionId: source.sessionId, offer: result.redo }
+            : null
+        )
         return
       }
       Alert.alert(
@@ -84,21 +123,22 @@ export function MobileNativeChatUndoRewind({
           : 'This rewind is no longer available to undo.'
       )
     } catch {
-      Alert.alert('Could not undo the chat rewind')
+      Alert.alert(redo ? 'Could not redo the chat rewind' : 'Could not undo the chat rewind')
     } finally {
       setUndoing(false)
     }
   }
+  const Icon = redo ? Redo2 : Undo2
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: undoing }}
       disabled={undoing}
-      onPress={() => void undo()}
+      onPress={() => void act()}
       style={styles.action}
     >
-      <Undo2 size={14} color={colors.textMuted} />
-      <Text style={styles.label}>Undo chat rewind</Text>
+      <Icon size={14} color={colors.textMuted} />
+      <Text style={styles.label}>{redo ? 'Redo chat rewind' : 'Undo chat rewind'}</Text>
     </Pressable>
   )
 }

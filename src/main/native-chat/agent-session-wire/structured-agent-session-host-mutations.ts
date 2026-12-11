@@ -328,8 +328,8 @@ export function structuredAgentSessionMutationDelegates(
       rewindWithConsults(host.consultLifecycle, params, () =>
         rewindStructuredAgentSession(context(), attachContext(), caller, params)
       ),
-    undoRewind: (params: AgentSessionRewindUndoParams) =>
-      undoStructuredAgentSessionRewind(context(), attachContext(), params),
+    undoRewind: (params: AgentSessionRewindUndoParams, allowFiles?: boolean) =>
+      undoStructuredAgentSessionRewind(context(), attachContext(), params, allowFiles),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input)
   }

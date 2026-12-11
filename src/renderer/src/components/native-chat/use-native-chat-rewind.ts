@@ -525,7 +525,16 @@ export function useNativeChatRewind(input: RewindInput) {
     () => (offered ? { disabledReason, request, eligibleItemIds } : undefined),
     [offered, disabledReason, request, eligibleItemIds]
   )
-  return { request, admitsSend, unlessBlocked, surface, disabledReason, pending, blockedRef }
+  return {
+    request,
+    admitsSend,
+    unlessBlocked,
+    surface,
+    disabledReason,
+    pending,
+    blockedRef,
+    fileRewindBlockedReason: input.fileRewindBlockedReason
+  }
 }
 
 /** What the pane hosting a structured session tells its rewind. */

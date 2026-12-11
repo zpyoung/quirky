@@ -377,6 +377,7 @@ export function ChatView({
                     contextUsage={controller.contextUsage}
                     journalItems={journalItems}
                     journalEpoch={controller.epoch}
+                    fileRewindBlockedReason={controller.rewind.fileRewindBlockedReason}
                     sessionAgent={agent}
                     target={target}
                     sessionId={sessionId}

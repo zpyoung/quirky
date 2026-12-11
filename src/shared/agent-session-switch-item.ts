@@ -12,6 +12,10 @@ import type {
 } from './agent-session-journal-types'
 import type { StructuredAgentId } from './agent-session-provider-handle'
 import { AI_VAULT_AGENT_LABELS } from './ai-vault-types'
+import {
+  AgentSessionRewindRedoTargetSchema,
+  type AgentSessionRewindRedoTarget
+} from './agent-session-rewind-redo'
 
 export type AgentJournalSwitchHandoff =
   | { state: 'pending' }
@@ -38,6 +42,8 @@ export type AgentJournalSwitchItem = {
   permission: { from: AgentChatPermissionMode; to: AgentChatPermissionMode } | null
   handoff: AgentJournalSwitchHandoff
   origin: 'switch' | 'rewind' | 'fork'
+  /** The exact target an Undo restored, not a provider-native rollback. */
+  rewindRedo?: AgentSessionRewindRedoTarget
 }
 
 const BoundedPayload = z.object({
@@ -77,7 +83,8 @@ export const AGENT_JOURNAL_SWITCH_ITEM_ARM = z.object({
   resumed: z.boolean(),
   permission: z.object({ from: PermissionMode, to: PermissionMode }).nullable(),
   handoff: SwitchHandoff,
-  origin: z.enum(['switch', 'rewind', 'fork'])
+  origin: z.enum(['switch', 'rewind', 'fork']),
+  rewindRedo: AgentSessionRewindRedoTargetSchema.optional()
 })
 
 /** One row per switch, numbered from 1 in the order written. */

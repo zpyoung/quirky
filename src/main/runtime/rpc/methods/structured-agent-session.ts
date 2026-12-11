@@ -140,7 +140,10 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
-      return requireSessionHost(ctx, params.sessionId).undoRewind(params)
+      return requireSessionHost(ctx, params.sessionId).undoRewind(
+        params,
+        ctx.clientKind !== 'mobile'
+      )
     }
   }),
   defineMethod({

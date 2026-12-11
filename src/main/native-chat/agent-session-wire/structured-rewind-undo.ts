@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemIdentity
+  type AgentJournalCursor
 } from '../../../shared/agent-session-journal-types'
 import { isAgentSessionContextClear } from '../../../shared/agent-session-context-clear'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
@@ -20,11 +20,13 @@ import { hostStructuredAgentSessionCurrentWork } from './structured-agent-sessio
 import { conversationCommandBlocked } from './structured-conversation-command-admission'
 import { rewindInDoubt } from './structured-agent-session-send-preparation'
 import { harnessSwitchHost } from './structured-rewind-segments'
+import { rewindUndoMarkerIdentity } from './structured-rewind-redo'
 
 export function undoStructuredAgentSessionRewind(
   context: StructuredAgentSessionMutationContext,
   attach: StructuredAgentSessionAttachContext,
-  params: AgentSessionRewindUndoParams
+  params: AgentSessionRewindUndoParams,
+  allowFiles = true
 ): Promise<AgentSessionRewindUndoResult> {
   const { sessionId } = params
   return context.serialize<AgentSessionRewindUndoResult>(sessionId, async () => {
@@ -40,6 +42,11 @@ export function undoStructuredAgentSessionRewind(
     }
     if (rewindInDoubt(live)) {
       return { ok: false, reason: 'outcome-unknown' }
+    }
+    const previous = live.rewind?.operationId === undo.operationId ? live.rewind : undefined
+    const filesRestored = undo.filesRestored ?? previous?.filesRestored === true
+    if (!allowFiles && filesRestored) {
+      return { ok: false, reason: 'unsupported' }
     }
     if (params.action === 'status') {
       return { ok: true, operationId: undo.operationId }
@@ -78,10 +85,11 @@ export function undoStructuredAgentSessionRewind(
     }
     const { record, items } = archived
     const segmentId = record.liveSegmentId ?? newSegmentId()
-    const identity: AgentJournalItemIdentity = {
-      provider: 'quirky',
-      clientMessageId: `rewind-undo:${undo.operationId}`
-    }
+    const identity = rewindUndoMarkerIdentity(undo.operationId)
+    const targetItemId = undo.targetItemId ?? previous?.itemId
+    const redoTarget = targetItemId
+      ? { itemId: targetItemId, restoreFiles: filesRestored }
+      : undefined
     const clear = items.findLastIndex(({ body }) => isAgentSessionContextClear(body))
     const last = items.findLast(
       (item, index) => index > clear && isRootAgentJournalItem(item) && item.body.kind === 'message'
@@ -107,6 +115,7 @@ export function undoStructuredAgentSessionRewind(
         resumed: false,
         permission: null,
         origin: 'rewind',
+        ...(redoTarget ? { rewindRedo: redoTarget } : {}),
         handoff: handoff
           ? { state: 'pending' }
           : { state: 'fresh-fallback', reason: 'not-resumable' }
@@ -114,12 +123,13 @@ export function undoStructuredAgentSessionRewind(
       ownerFence: 0,
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     })
+    let restoredCursor: AgentJournalCursor | undefined
     const commit = async () => {
       if (journal.rewindUndo()?.operationId !== undo.operationId) {
         throw new Error('The chat changed while undoing the rewind.')
       }
       const fence = store.getRecord(sessionId)!.lease.runtimeFence
-      await journal.replaceEpochItems('handle_forked', fence, items, () =>
+      restoredCursor = await journal.replaceEpochItems('handle_forked', fence, items, () =>
         journal.consumeRewindUndo(
           store.conversationReceipts.undoRewind(sessionId, record, {
             outgoingSegmentId: segmentId,
@@ -142,9 +152,6 @@ export function undoStructuredAgentSessionRewind(
         )
       )
     }
-    const filesRestored =
-      undo.filesRestored ??
-      (live.rewind?.operationId === undo.operationId && live.rewind.filesRestored === true)
     if (filesRestored) {
       if (!context.rewindCheckpoints) {
         return { ok: false, reason: 'undo-unavailable' }
@@ -165,7 +172,20 @@ export function undoStructuredAgentSessionRewind(
     drainRewindCheckpointDeletes(context)
     await reopenUnderLiveAgent(host, sessionId)
     host.publishStatus(sessionId)
-    return { ok: true, operationId: undo.operationId }
+    return {
+      ok: true,
+      operationId: undo.operationId,
+      ...(redoTarget && restoredCursor
+        ? {
+            redo: {
+              ...redoTarget,
+              expectedEpoch: restoredCursor.epoch,
+              redoOf: { operationId: undo.operationId, sequence: restoredCursor.sequence },
+              fence: store.getRecord(sessionId)!.lease.runtimeFence
+            }
+          }
+        : {})
+    }
   })
 }
 

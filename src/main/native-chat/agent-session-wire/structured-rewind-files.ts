@@ -22,7 +22,12 @@ export async function stageStructuredRewindUndo(
   const checkpointIds = await context.rewindCheckpoints
     ?.rewoundCheckpointIds(original.sessionId, params.itemId)
     .catch(() => [])
-  await journal.stageRewindUndo(original, params.envelope.clientOperationId, checkpointIds ?? [])
+  await journal.stageRewindUndo(
+    original,
+    params.envelope.clientOperationId,
+    checkpointIds ?? [],
+    params.itemId
+  )
 }
 
 /** Records a rewind the provider refused, so the chat reads as not rewound. */

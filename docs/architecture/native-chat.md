@@ -70,6 +70,8 @@ The session record and journal survive closing a view. The host can restore a re
 
 Rewind changes Quirky's conversation. File rewind is separate and requires a compatible checkpoint; a dirty editor can prevent applying it. Undo restores Quirky's prior view of the conversation and, when offered, the files affected by that rewind. It does not rewind or reconstruct the provider's original native history.
 
+In the same open view, Redo reapplies the same cut after Undo if the restored journal has not changed. A file redo asks before restoring the original checkpoint again and still allows an Undo of the new operation. Mobile offers conversation-only rewind, Undo, and Redo. Codex's native rollback and Claude's provider fork are not reversed by these controls; a restored or redone Quirky chat starts a fresh provider context from the visible transcript. Portable rewind uses that same boundary without asking the provider to rewrite its history.
+
 A fork either adopts a provider copy or starts a new chat seeded from a completed journal prefix. Provenance identifies the source chat. The new chat does not inherit Full access. A harness switch keeps history in the same chat and starts a new provider segment under host control.
 
 ## 7. Terminal dock and provider transcripts

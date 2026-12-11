@@ -28,6 +28,7 @@ export type JournalRewindUndoArchive = {
   archiveEpoch: string
   recordJson: string
   filesRestored: boolean | null
+  targetItemId?: string
 }
 export function createRewindUndoTable(db: Database.Database): void {
   db.exec(`CREATE TABLE IF NOT EXISTS journal_rewind_undo (
@@ -39,6 +40,7 @@ export function createRewindUndoTable(db: Database.Database): void {
     rewind_sequence INTEGER,
     files_restored INTEGER,
     checkpoint_item_ids_json TEXT NOT NULL DEFAULT '[]',
+    target_item_id TEXT,
     PRIMARY KEY (session_id, operation_id)
   )`)
   const columns = db.prepare('PRAGMA table_info(journal_rewind_undo)').all()
@@ -49,6 +51,9 @@ export function createRewindUndoTable(db: Database.Database): void {
     db.exec(
       `ALTER TABLE journal_rewind_undo ADD COLUMN checkpoint_item_ids_json TEXT NOT NULL DEFAULT '[]'`
     )
+  }
+  if (!columns.some(({ name }) => name === 'target_item_id')) {
+    db.exec('ALTER TABLE journal_rewind_undo ADD COLUMN target_item_id TEXT')
   }
 }
 
@@ -122,7 +127,8 @@ export function stageJournalRewindUndo(
   record: AgentSessionRecord,
   source: AgentJournalCursor,
   operationId: string,
-  checkpointItemIds: readonly string[]
+  checkpointItemIds: readonly string[],
+  targetItemId?: string
 ): void {
   const sessionId = record.sessionId
   removeArchives(db, sessionId, 'staged')
@@ -138,13 +144,14 @@ export function stageJournalRewindUndo(
     source.sequence
   )
   db.prepare(`INSERT INTO journal_rewind_undo (
-    session_id, operation_id, archive_epoch, record_json, checkpoint_item_ids_json
-  ) VALUES (?, ?, ?, ?, ?)`).run(
+    session_id, operation_id, archive_epoch, record_json, checkpoint_item_ids_json, target_item_id
+  ) VALUES (?, ?, ?, ?, ?, ?)`).run(
     sessionId,
     operationId,
     archiveEpoch,
     JSON.stringify(encodeAgentSessionRecord(record)),
-    JSON.stringify(checkpointItemIds)
+    JSON.stringify(checkpointItemIds),
+    targetItemId ?? null
   )
 }
 
@@ -182,7 +189,7 @@ export function readJournalRewindUndo(
   current: AgentJournalCursor
 ): JournalRewindUndoArchive | null {
   const row = db
-    .prepare(`SELECT operation_id, archive_epoch, record_json, files_restored FROM journal_rewind_undo
+    .prepare(`SELECT operation_id, archive_epoch, record_json, files_restored, target_item_id FROM journal_rewind_undo
     WHERE session_id = ? AND rewind_epoch = ? AND rewind_sequence = ?`)
     .get(sessionId, current.epoch, current.sequence)
   return typeof row?.operation_id === 'string' &&
@@ -192,7 +199,8 @@ export function readJournalRewindUndo(
         operationId: row.operation_id,
         archiveEpoch: row.archive_epoch,
         recordJson: row.record_json,
-        filesRestored: row.files_restored === null ? null : row.files_restored === 1
+        filesRestored: row.files_restored === null ? null : row.files_restored === 1,
+        ...(typeof row.target_item_id === 'string' ? { targetItemId: row.target_item_id } : {})
       }
     : null
 }

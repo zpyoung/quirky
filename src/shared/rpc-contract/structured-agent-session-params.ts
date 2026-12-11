@@ -35,6 +35,7 @@ import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
 } from '../agent-session-wire'
+import { AgentSessionRewindRedoBoundarySchema } from '../agent-session-rewind-redo'
 
 // Four Claude questions with all four generated choices occupy 610 chars when fully percent-encoded.
 export const MAX_RESPONSE_OPTION_ID_LENGTH = AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH
@@ -488,7 +489,8 @@ export const RewindParams = z
     itemId: Identifier('Invalid item id', 4096),
     expectedEpoch: Identifier('Invalid journal epoch'),
     /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
-    restoreFiles: z.boolean().optional()
+    restoreFiles: z.boolean().optional(),
+    redoOf: AgentSessionRewindRedoBoundarySchema.optional()
   })
   .strict()
 

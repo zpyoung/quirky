@@ -51,6 +51,7 @@ import {
   stageStructuredRewindUndo
 } from './structured-rewind-files'
 import { rewindPortableStructuredAgentSession } from './structured-rewind-portable'
+import { commitFreshRewindEpoch, rewindPositionMatches } from './structured-rewind-redo'
 
 export async function rewindStructuredAgentSession(
   context: StructuredAgentSessionMutationContext,
@@ -65,25 +66,19 @@ export async function rewindStructuredAgentSession(
     return entered.refusal
   }
   // The rewind either commits its journal cut or leaves the chat on the segments it started with.
-  const undoEntry = async (): Promise<void> => {
-    if (entered.restore && !rewindInDoubt(context.deps.store.getRecord(sessionId))) {
-      await entered.restore()
-    }
-  }
-  let result: AgentSessionMutationResult<AgentSessionRewindResult>
+  let succeeded = false
   try {
-    result =
+    const result =
       entered.kind === 'fresh'
         ? await rewindIntoFreshSegment(context, caller, params, entered.switchRow, original)
         : await rewindOnLiveSegment(context, attachContext, caller, params, original)
-  } catch (error) {
-    await undoEntry()
-    throw error
+    succeeded = result.ok
+    return result
+  } finally {
+    if (!succeeded && entered.restore && !rewindInDoubt(context.deps.store.getRecord(sessionId))) {
+      await entered.restore()
+    }
   }
-  if (!result.ok) {
-    await undoEntry()
-  }
-  return result
 }
 
 async function rewindOnLiveSegment(
@@ -101,7 +96,9 @@ async function rewindOnLiveSegment(
   } = context
   const operation = rewindOperation(params)
   const initial = store.getRecord(sessionId)
-  const portable = initial !== null && context.deps.agents.supportsPortableRewind(initial)
+  const portable =
+    initial !== null &&
+    (params.redoOf !== undefined || context.deps.agents.supportsPortableRewind(initial))
   // A rewind by fork or fresh start can be committed without starting the old agent.
   const rewindsWithoutChild =
     portable ||
@@ -150,7 +147,7 @@ async function rewindOnLiveSegment(
           if (conversationCommandBlocked(ctx, record, childWork, 'handover')) {
             return rewindRefusal('busy')
           }
-          if (ctx.journal.cursor().epoch !== params.expectedEpoch) {
+          if (!rewindPositionMatches(ctx.journal, params)) {
             return rewindRefusal('stale-epoch')
           }
           if (!isStructuredRewindTarget(ctx.journal, params.itemId)) {
@@ -372,7 +369,7 @@ async function enterRewindTargetSegment(
     if (rewindInDoubt(record)) {
       return refused('outcome-unknown')
     }
-    if (journal.cursor().epoch !== params.expectedEpoch) {
+    if (!rewindPositionMatches(journal, params)) {
       return refused('stale-epoch')
     }
     if ((!target.live && !segment) || !isStructuredRewindTarget(journal, params.itemId)) {
@@ -409,6 +406,7 @@ async function enterRewindTargetSegment(
       return { kind: 'same', restore: await discardDormantSegments(host, sessionId, droppedLater) }
     }
     const native =
+      !params.redoOf &&
       agents.capabilities(segment.provider)?.rewind === true &&
       segment.providerHandleChain.length > 0
     const settled = await settleOnSegment(host, session, sessionId, {
@@ -469,7 +467,7 @@ async function rewindIntoFreshSegment(
           if (rewindInDoubt(store.getRecord(sessionId))) {
             return rewindRefusal('outcome-unknown')
           }
-          if (ctx.journal.cursor().epoch !== params.expectedEpoch) {
+          if (!rewindPositionMatches(ctx.journal, params)) {
             return rewindRefusal('stale-epoch')
           }
           const kept = isStructuredRewindTarget(ctx.journal, params.itemId)
@@ -489,8 +487,12 @@ async function rewindIntoFreshSegment(
             return rewindRefusal(restored.reason)
           }
           const { files } = restored
-          const cursor = await ctx.journal
-            .replaceEpochItems('handle_forked', ctx.fence, kept, (replaced) => {
+          const cursor = await commitFreshRewindEpoch(
+            ctx.journal,
+            params,
+            ctx.fence,
+            kept,
+            (replaced) => {
               completionReceipt = store.operationOutcomeReceipt({
                 callerKey: caller.callerKey,
                 operationId: clientOperationId,
@@ -506,11 +508,12 @@ async function rewindIntoFreshSegment(
                 files.filesRestored === true,
                 ctx.operationReceipt!
               )
-            })
-            .catch(async (error: unknown) => {
-              await restored.undo()
-              throw error
-            })
+            },
+            restored.undo
+          )
+          if ('refusal' in cursor) {
+            return cursor
+          }
           context.publish(sessionId, ctx.journal)
           return { ok: true, value: { itemId: params.itemId, epoch: cursor.epoch, ...files } }
         }

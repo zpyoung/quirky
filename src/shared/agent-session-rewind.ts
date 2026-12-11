@@ -7,6 +7,10 @@ import {
 import { parseAgentJournalItemKey } from './agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from './agent-session-journal-types'
 import type { AgentSessionMutationEnvelope } from './agent-session-wire'
+import {
+  AgentSessionRewindRedoOfferSchema,
+  type AgentSessionRewindRedoBoundary
+} from './agent-session-rewind-redo'
 
 export const AGENT_SESSION_REWIND_REASONS = [
   'unsupported',
@@ -59,16 +63,18 @@ export type AgentSessionRewindParams = {
   expectedEpoch: string
   /** Only sent to hosts advertising agent-session.rewind-files.v1. */
   restoreFiles?: boolean
+  redoOf?: AgentSessionRewindRedoBoundary
 }
 /** The fields an `agentSession.rewind` names, as both its params and its payload fingerprint. A
  *  rewind that says nothing of files omits `restoreFiles`, so an older host reads it unchanged. */
 export function agentSessionRewindFields(
-  params: Pick<AgentSessionRewindParams, 'itemId' | 'expectedEpoch' | 'restoreFiles'>
+  params: Pick<AgentSessionRewindParams, 'itemId' | 'expectedEpoch' | 'restoreFiles' | 'redoOf'>
 ): Omit<AgentSessionRewindParams, 'envelope'> {
   return {
     itemId: params.itemId,
     expectedEpoch: params.expectedEpoch,
-    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {})
+    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {}),
+    ...(params.redoOf ? { redoOf: params.redoOf } : {})
   }
 }
 export type AgentSessionRewindResult = {
@@ -86,7 +92,11 @@ export type AgentSessionRewindUndoParams = { sessionId: string } & (
 )
 
 export const AgentSessionRewindUndoResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), operationId: z.string().min(1) }),
+  z.object({
+    ok: z.literal(true),
+    operationId: z.string().min(1),
+    redo: AgentSessionRewindRedoOfferSchema.optional()
+  }),
   z.object({ ok: z.literal(false), reason: z.enum(AGENT_SESSION_REWIND_REASONS) })
 ])
 export type AgentSessionRewindUndoResult = z.infer<typeof AgentSessionRewindUndoResultSchema>
