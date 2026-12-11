@@ -555,7 +555,7 @@ describe('relaunchLens', () => {
     )
 
     expect(fresh.launchedWorkers).toHaveLength(1)
-    expect(fresh.launchedWorkers[0]!.brief).toContain('CRITERIA: C')
+    expect(fresh.launchedWorkers[0]!.brief).toContain('Criteria (verbatim):\nC')
     fresh.cleanup()
   })
 })
