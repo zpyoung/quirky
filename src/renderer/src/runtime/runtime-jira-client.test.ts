@@ -17,6 +17,7 @@ import {
   jiraListIssues
 } from './runtime-jira-client'
 import { JIRA_IMAGE_CAPABILITY } from '../../../shared/jira-attachment-image'
+import { JIRA_CREATE_TEXTAREA_RUNTIME_CAPABILITY } from '../../../shared/jira-detail-capabilities'
 import { clearJiraImageCache } from './runtime-jira-image-cache'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 import { createCompatibleRuntimeStatusResponse } from './runtime-compatibility-test-fixture'
@@ -406,6 +407,56 @@ describe('runtime Jira client search bounds', () => {
           userFieldKeys: ['reporter']
         },
         selector: 'env-1'
+      })
+    )
+  })
+
+  it.each([false, true])('publishes Jira textareas with host support = %s', async (supported) => {
+    runtimeCall.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'status.get') {
+        const status = createCompatibleRuntimeStatusResponse()
+        if (!status.ok) {
+          throw new Error('Expected a successful compatibility fixture.')
+        }
+        if (!supported) {
+          status.result.capabilities = status.result.capabilities?.filter(
+            (capability) => capability !== JIRA_CREATE_TEXTAREA_RUNTIME_CAPABILITY
+          )
+        }
+        return status
+      }
+      return {
+        id: 'rpc-1',
+        ok: true,
+        result: { ok: true, id: 'issue-1', key: 'QUIRKY-1', url: 'https://jira.example/QUIRKY-1' },
+        _meta: { runtimeId: 'remote-runtime' }
+      }
+    })
+    const args = {
+      projectId: 'project-1',
+      issueTypeId: 'type-1',
+      title: 'Issue',
+      customFields: { notes: '**Notes**', plain: '**Plain**' },
+      textareaFieldKeys: ['notes']
+    }
+    await jiraCreateIssue({ kind: 'environment', environmentId: 'env-1' }, args)
+    const { textareaFieldKeys: _keys, ...legacy } = args
+    expect(runtimeCall).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        method: 'jira.createIssue',
+        params: supported
+          ? args
+          : {
+              ...legacy,
+              customFields: {
+                plain: '**Plain**',
+                notes: {
+                  type: 'doc',
+                  version: 1,
+                  content: [{ type: 'paragraph', content: [{ type: 'text', text: '**Notes**' }] }]
+                }
+              }
+            }
       })
     )
   })

@@ -7,7 +7,6 @@ import { githubRepoIdentityKey } from '../../../../shared/github/repository-iden
 import { getTaskSourceCacheScope } from '../../../../shared/task-source-context'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
-import { repoMatchesHostIdentity } from '../slices/repo-host-identity'
 import { evictRepoCacheEntries, repoCacheEviction, type RepoCacheEviction } from './cache-identity'
 import { ERROR_TOAST_DURATION } from './cache-policy'
 import { clearInflightWorkItemsForRepo } from './request-coordination'
@@ -75,12 +74,6 @@ export const createWorkItemMutationActions = (
   setIssueSourcePreference: async (repoId, repoPath, preference, hostId) => {
     // Why: map 'auto' to undefined so persistence drops the key entirely (see main/persistence.ts#updateRepo).
     const issueSourcePreference = preference === 'auto' ? undefined : preference
-    // Why: optimistically patch the row so the segmented control updates this frame; a twin's other row keeps its own.
-    set((s) => ({
-      repos: s.repos.map((r) =>
-        repoMatchesHostIdentity(r, repoId, hostId) ? { ...r, issueSourcePreference } : r
-      )
-    }))
     // Why: updateRepo routes by the row's host, so a twin's write lands on the row the user changed.
     const saved = await get().updateRepo(repoId, { issueSourcePreference }, { hostId })
     if (!saved) {

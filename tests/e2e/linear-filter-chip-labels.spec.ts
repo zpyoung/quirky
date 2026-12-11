@@ -103,3 +103,40 @@ test('Linear filter chips keep readable names after the dropdown closes', async 
   await expect(statusChip).toContainText(FIXTURE.state.name)
   await expect(statusChip).not.toContainText(FIXTURE.state.id)
 })
+
+test('Linear refresh renders the new list row even with an older detail cache entry', async ({
+  electronApp,
+  quirkyPage
+}) => {
+  await waitForSessionReady(quirkyPage)
+  await waitForActiveWorktree(quirkyPage)
+  await installLinearFilterBackend(electronApp)
+  await openLinearTasks(quirkyPage)
+  const oldTitle = quirkyPage.getByText(FIXTURE.issue.title, { exact: true })
+  await expect(oldTitle).toBeVisible()
+
+  await quirkyPage.evaluate((issue) => {
+    const store = window.__store
+    if (!store) {
+      throw new Error('window.__store is not available')
+    }
+    store.setState({
+      linearIssueCache: {
+        [issue.id]: { data: { ...issue, labels: [], labelIds: [] }, fetchedAt: Date.now() }
+      }
+    })
+  }, FIXTURE.issue)
+  const refreshed = {
+    ...FIXTURE.issue,
+    title: 'Refresh shows the latest Linear title',
+    updatedAt: '2026-12-10T01:00:00Z'
+  }
+  await electronApp.evaluate(({ ipcMain }, issue) => {
+    ipcMain.removeHandler('linear:listIssues')
+    ipcMain.handle('linear:listIssues', () => ({ items: [issue], hasMore: false }))
+  }, refreshed)
+
+  await quirkyPage.getByRole('button', { name: 'Refresh Linear', exact: true }).click()
+  await expect(quirkyPage.getByText(refreshed.title, { exact: true })).toBeVisible()
+  await expect(oldTitle).toHaveCount(0)
+})
