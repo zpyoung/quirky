@@ -154,6 +154,16 @@ describe('Copilot completion across the hook host and renderer', () => {
     expect(f.read).toHaveBeenCalledTimes(29)
   })
 
+  it('leaves older sessionless Stop hooks on the existing completion path', async () => {
+    f.open()
+    f.post({ hook_event_name: 'stop', transcript_path: f.path, session_id: undefined })
+    appendFileSync(f.path, lateReply)
+    await f.poll(30)
+    expect(f.row()?.lastAssistantMessage).toBeUndefined()
+    expect(f.notify).toHaveBeenCalledTimes(1)
+    expect(f.notify.mock.calls[0]?.[1]?.agentStatus?.lastAssistantMessage).toBeUndefined()
+  })
+
   it.each(['next transcript turn', 'replacement file', 'foreign session', 'reader error'])(
     'does not publish an unowned reply after %s',
     async (change) => {
@@ -185,7 +195,7 @@ describe('Copilot completion across the hook host and renderer', () => {
 
   it.each([
     'same-prompt new turn',
-    'new launch',
+    'new launch restating done',
     'retired pane',
     'disabled hooks',
     'host stop',
@@ -212,8 +222,9 @@ describe('Copilot completion across the hook host and renderer', () => {
 
     if (change === 'same-prompt new turn') {
       f.open()
-    } else if (change === 'new launch') {
-      f.open('replacement-launch')
+    } else if (change === 'new launch restating done') {
+      f.post({ hook_event_name: 'SessionEnd' }, 'replacement-launch')
+      expect(f.row()).toMatchObject({ state: 'done', turnEndedAt: NOW })
     } else if (change === 'retired pane') {
       f.host.retirePaneAuthority(PANE)
       f.coordinator.resetCompletionState({ requireFreshWorking: true })
@@ -230,7 +241,7 @@ describe('Copilot completion across the hook host and renderer', () => {
     release.resolve()
     await vi.advanceTimersByTimeAsync(1_500)
     expect(f.row()?.lastAssistantMessage).toBeUndefined()
-    if (change === 'cutoff') {
+    if (change === 'cutoff' || change === 'new launch restating done') {
       expect(f.notify).toHaveBeenCalledTimes(1)
       expect(f.notify.mock.calls[0]?.[1]?.agentStatus?.lastAssistantMessage).toBeUndefined()
     } else {

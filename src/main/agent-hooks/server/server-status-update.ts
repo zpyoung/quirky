@@ -306,16 +306,22 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
     if (
       previous?.source === 'copilot' &&
       enriched.source === 'copilot' &&
+      enriched.connectionId === null &&
+      !enriched.isReplay &&
+      !enriched.toolAgentId &&
       (enriched.hookEventName === 'SessionEnd' || enriched.hookEventName === 'Stop') &&
       previous.turnEndDisposition === 'identified' &&
+      (previous.launchToken || previous.terminalHandle) &&
+      previous.providerSession &&
       enriched.turnEndedAt === previous.turnEndedAt &&
       enriched.hostTurn === previous.hostTurn &&
       enriched.launchToken === previous.launchToken &&
       enriched.terminalHandle === previous.terminalHandle &&
       enriched.connectionId === previous.connectionId &&
       enriched.worktreeId === previous.worktreeId &&
-      enriched.providerSession?.id === previous.providerSession?.id &&
+      enriched.providerSession?.id === previous.providerSession.id &&
       previous.payload.state === 'done' &&
+      !previous.payload.interrupted &&
       previous.payload.lastAssistantMessage &&
       !previous.payload.lastAssistantMessageIsToolOutput &&
       enriched.payload.state === 'done' &&
