@@ -29,6 +29,8 @@ import {
 } from './agent-mention-service'
 import { agentMentionTerminalSource } from './agent-mention-terminal-source'
 import { AgentMentionQueuedPingWatches } from './agent-mention-queued-ping-watch'
+import { rewriteAgentMentionRecipient } from './agent-mention-recipient'
+import { terminalMentionHandleStore } from './terminal-mention-handle-store'
 import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
 
 /** The host's `<13-digit ms>-<32 hex>` shape, stable per ping so a retried send replays. */
@@ -182,12 +184,28 @@ export function agentMentionService(db: () => OrchestrationDb | null): AgentMent
       store: () => getStructuredAgentSessionHost()?.deps.store ?? null,
       reach: (store, record) => structuredSessionMailReach(store, record, orchestrationDb()),
       terminals: agentMentionTerminalSource,
+      terminalHandleStore: () => {
+        const database = orchestrationDb()
+        return database ? terminalMentionHandleStore(database) : null
+      },
       savedPeerNames
     }),
     host: createAgentMentionHostPort(),
     cliCommand: localOrchestrationCliCommand
   })
   return service
+}
+
+export function resolveAgentMentionMailRecipient(
+  to: string | undefined,
+  runtime: Pick<QuirkyRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  db: OrchestrationDb
+): Promise<string | undefined> {
+  return rewriteAgentMentionRecipient(to, async () => {
+    // Handles live on session records, which the host opens lazily.
+    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    return agentMentionService(() => db).directory
+  })
 }
 
 /** The mention service bound to `runtime`'s orchestration database, null while it cannot open. */

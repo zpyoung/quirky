@@ -19,11 +19,20 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
   // Why: the recipient mailbox is the ownership fact; report payloads and senders are optional.
   const rows = db.db
     .prepare(
-      `SELECT id, type FROM messages
-       WHERE run_id = ? AND to_handle = ? AND (
-         (read = 0 AND delivery_contract = 'current_delivery'
-           AND type IN ('worker_done', 'escalation', 'status'))
-         OR id IN (
+      `SELECT original.id, original.type FROM messages AS original
+       WHERE original.run_id = ? AND original.to_handle = ? AND (
+         (original.read = 0 AND original.delivery_contract = 'current_delivery'
+           AND original.type IN ('worker_done', 'escalation', 'status')
+           AND (original.type <> 'escalation' OR NOT EXISTS (
+             SELECT 1 FROM messages AS copy
+             WHERE copy.run_id = original.run_id AND copy.to_handle = 'run:' || original.run_id
+               AND copy.type = 'status' AND copy.delivery_contract = 'current_delivery'
+               AND copy.from_handle = original.from_handle
+               AND copy.sender_pane_key IS original.sender_pane_key
+               AND copy.thread_id IS original.thread_id AND copy.body IS original.body
+               AND copy.subject = 'Helper escalation sent to ' || original.to_handle || ': ' || original.subject
+               AND copy.payload = json_object('copyOf', original.id))))
+         OR original.id IN (
            SELECT message_id FROM question_threads WHERE run_id = ? AND status = 'pending'))`
     )
     .all(runId, mailbox, runId)

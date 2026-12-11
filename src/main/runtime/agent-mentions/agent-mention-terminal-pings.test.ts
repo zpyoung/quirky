@@ -383,7 +383,7 @@ describe('AgentMentionTerminalPings.deliver', () => {
     )
   })
 
-  it('types a multi-line turn as one driving agent prompt', async () => {
+  it('types a multi-line turn as one orchestration prompt', async () => {
     const { pings, typed } = harness()
     const text = formatAgentMentionTurn({
       sender: { handle: 'alpha', agent: 'codex', name: 'Tests', kind: 'terminal' },
@@ -394,9 +394,9 @@ describe('AgentMentionTerminalPings.deliver', () => {
     })
     await pings.deliver({ terminalHandle: 'term_a', text, pingId: 'ping_abcdefgh' })
     expect(typed).toEqual([{ terminalHandle: 'term_a', text, pingId: 'ping_abcdefgh' }])
-    // driving with no lead line: sendTerminalAgentPrompt pastes it as one bracketed frame, then submits
+    // No lead line: sendTerminalAgentPrompt pastes one bracketed frame, then submits.
     expect(agentMentionPingPromptOptions('ping_abcdefgh')).toMatchObject({
-      inputKind: 'driving',
+      inputKind: 'orchestration',
       requestId: 'ping_abcdefgh'
     })
     expect(agentMentionPingPromptOptions('ping_abcdefgh')).not.toHaveProperty('leadLine')

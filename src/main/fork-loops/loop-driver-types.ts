@@ -45,7 +45,7 @@ export type LoopDriverRuntime = AgentRelaunchRuntime & {
     handle: string,
     prompt: string,
     options: {
-      inputKind: 'driving'
+      inputKind: 'orchestration'
       acceptQueued?: boolean
       requestId?: string
       observationTimeoutMs?: number
@@ -57,7 +57,7 @@ export type LoopDriverRuntime = AgentRelaunchRuntime & {
     handle: string,
     action: { interrupt: true },
     options: {
-      inputKind: 'driving'
+      inputKind: 'orchestration'
       beforeWrite?: (ptyId: string) => void | Promise<void>
       afterWrite?: (ptyId: string) => void | Promise<void>
     }

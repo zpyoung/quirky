@@ -165,7 +165,7 @@ describe('sendWorkerPrompt', () => {
     expect(sendTerminalAgentPrompt).toHaveBeenCalledWith(
       'term_1',
       '[Heimdall owner reply] Keep both.',
-      { inputKind: 'driving' }
+      { inputKind: 'orchestration' }
     )
   })
 

@@ -22,6 +22,11 @@ END;
 
 export function createGraphTablesSql(): string {
   return `
+CREATE TABLE IF NOT EXISTS terminal_mention_handles (
+  pane_key TEXT PRIMARY KEY,
+  handle   TEXT NOT NULL UNIQUE
+);
+
 CREATE TABLE IF NOT EXISTS federated_dispatches (
   dispatch_id             TEXT PRIMARY KEY,
   environment_id          TEXT NOT NULL,

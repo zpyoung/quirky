@@ -2,6 +2,7 @@ import { defineMethod } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { clampOrchestrationAskTimeoutMs } from '../../../../../../shared/orchestration-ask-timeout'
 import { isGroupAddress } from '../../../../orchestration/groups'
+import { resolveAgentMentionMailRecipient } from '../../../../agent-mentions/agent-mention-runtime'
 import { dispatchReportMailbox } from '../../../../orchestration/dispatch-report-mailbox'
 import { AskParams } from '../schemas'
 import { rejectFederatedExplicitTarget } from '../routing'
@@ -24,7 +25,7 @@ export const ORCHESTRATION_ASK_METHODS = [
     permission: 'workspace',
     params: AskParams,
     handler: async (
-      params,
+      askedParams,
       {
         runtime,
         signal,
@@ -33,6 +34,11 @@ export const ORCHESTRATION_ASK_METHODS = [
         orchestrationCompatibilityEvidence
       }
     ) => {
+      const db = runtime.getOrchestrationDb()
+      const params = {
+        ...askedParams,
+        to: await resolveAgentMentionMailRecipient(askedParams.to, runtime, db)
+      }
       // Why: group addresses have no unambiguous first-answer authority.
       if (params.to && isGroupAddress(params.to)) {
         throw new OrchestrationError(
@@ -41,7 +47,6 @@ export const ORCHESTRATION_ASK_METHODS = [
         )
       }
 
-      const db = runtime.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       // Why: echoed on every return so a clamped caller reports the budget actually waited, not the one it asked for.
       const timeoutMs = clampOrchestrationAskTimeoutMs(params.timeoutMs)

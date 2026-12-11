@@ -6,6 +6,8 @@ import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../../../../shared/orchestration-ask-timeout'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { MessageWake } from '../../../../runtime-message-waiters'
+import { AgentMentionDirectory } from '../../../../agent-mentions/agent-mention-directory'
+import { testQuirkySessionId } from '../../../../../../shared/quirky-session-address-test-fixture'
 
 describe('orchestration RPC methods', () => {
   const h = createOrchestrationRpcHarness()
@@ -307,6 +309,38 @@ describe('orchestration RPC methods', () => {
         expect(db.getInbox(10)).toHaveLength(0)
       }
     )
+
+    it('allows the owning chat’s handle without allowing another chat’s handle', async () => {
+      setup(false)
+      const coordinator = testQuirkySessionId('4bd46b4a-035b-41dd-a122-a9c29122ff11')
+      const other = testQuirkySessionId('cbf55665-777d-41c9-8bc5-3c8fa5a9bd64')
+      const run = db.createRun({
+        objective: 'chat coordinator',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorQuirkySessionId: coordinator
+      })
+      const task = db.createTask({ runId: run.id, spec: 'question work' })
+      createRootDispatch(db, task.id, 'term_worker')
+      const owners = vi
+        .spyOn(AgentMentionDirectory.prototype, 'ownerOf')
+        .mockImplementation(async (handle) => ({
+          kind: 'structured',
+          sessionId: handle === 'neon' ? coordinator : other
+        }))
+
+      try {
+        const ask = (to: string) =>
+          call('orchestration.ask', { from: 'term_worker', to, question: 'Proceed?', wait: false })
+        await expect(ask('@other')).rejects.toMatchObject({ code: 'dispatch_run_mismatch' })
+        await expect(ask('@neon')).resolves.toMatchObject({ pending: true })
+        expect(db.getUnreadMessages(`run:${run.id}`, ['question'])).toMatchObject([
+          { body: 'Proceed?' }
+        ])
+      } finally {
+        owners.mockRestore()
+      }
+    })
 
     it('ignores unrelated wakes until the durable question is answered', async () => {
       setup()

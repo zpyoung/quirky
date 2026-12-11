@@ -11,7 +11,7 @@ describe('helper reports', () => {
     db = undefined
   })
 
-  function creatorMailbox(): { runId: string; mailbox: string } {
+  function creatorMailbox(): { runId: string; mailbox: string; creatorId: string } {
     db = new OrchestrationDb(':memory:')
     const run = db.createRun({
       objective: 'helpers',
@@ -19,8 +19,15 @@ describe('helper reports', () => {
       coordinatorPaneKey: 'tab_coord:11111111-1111-4111-8111-111111111111'
     })
     const task = db.createTask({ runId: run.id, spec: 'work' })
-    const creator = createRootDispatch(db, task.id, 'term_creator')
-    return { runId: run.id, mailbox: `dispatch:${creator.id}` }
+    const creator = createRootDispatch(db, task.id, 'term_creator', 'tab_creator:leaf_creator')
+    const helper = db.createTask({ runId: run.id, spec: 'help' })
+    db.createDispatchContext({
+      taskId: helper.id,
+      assigneeHandle: 'term_helper',
+      creator: { kind: 'terminal', handle: 'term_creator', paneKey: 'tab_creator:leaf_creator' },
+      maxDepth: 2
+    })
+    return { runId: run.id, mailbox: `dispatch:${creator.id}`, creatorId: creator.id }
   }
 
   it("files a status copy of a helper's escalation with the Run", () => {
@@ -43,6 +50,22 @@ describe('helper reports', () => {
       payload: JSON.stringify({ copyOf: escalation.id })
     })
     expect(copy?.subject).toContain('blocked on credentials')
+  })
+
+  it('hands back an unread escalation only if the Run did not already get a copy', () => {
+    const { runId, mailbox, creatorId } = creatorMailbox()
+    const report = (subject: string) =>
+      db!.insertMessage({ runId, from: 'term_helper', to: mailbox, subject, type: 'escalation' })
+    const copied = report('available to the coordinator')
+    const uncopied = report('not yet available to the coordinator')
+    const copy = copyHelperEscalationToRun(db!, copied)!
+
+    db!.completeDispatch(creatorId)
+
+    expect(db!.getUnreadRunMailbox(runId, 10).map(({ id }) => id)).toEqual(
+      expect.arrayContaining([copy.id, uncopied.id])
+    )
+    expect(db!.getMessageById(copied.id)?.to_handle).toBe(mailbox)
   })
 
   it('copies nothing else, and keeps heartbeats out of the creator mailbox', () => {

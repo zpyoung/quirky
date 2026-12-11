@@ -362,7 +362,7 @@ export async function sendAgentPrompt(
   }
   try {
     await runtime.sendTerminalAgentPrompt(pane.handle, prompt, {
-      inputKind: 'driving',
+      inputKind: 'orchestration',
       acceptQueued: true,
       requestId: randomUUID(),
       observationTimeoutMs: 0,
@@ -390,7 +390,7 @@ export async function interruptAgentTurn(
   await runtime.sendTerminal(
     handle,
     { interrupt: true },
-    { inputKind: 'driving', beforeWrite: noteWrite, afterWrite: noteWrite }
+    { inputKind: 'orchestration', beforeWrite: noteWrite, afterWrite: noteWrite }
   )
 }
 

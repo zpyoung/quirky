@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../../shared/agent-detection'
 import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
 import { TERMINAL_INPUT_TOO_LARGE_ERROR } from '../../../shared/terminal-input'
+import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { RuntimeAgentPromptWriteOptions } from '../runtime-terminal-contracts'
 import { AgentMentionError } from './agent-mention-error'
 import type {
@@ -68,7 +69,12 @@ const AGENT_NOT_RUNNING = 'agent_not_running'
 
 /** How a ping is typed: the agent-prompt path, so multi-line text arrives as one bracketed paste. */
 export function agentMentionPingPromptOptions(pingId: string): RuntimeAgentPromptWriteOptions {
-  return { inputKind: 'driving', acceptQueued: true, observationTimeoutMs: 0, requestId: pingId }
+  return {
+    inputKind: 'orchestration',
+    acceptQueued: true,
+    observationTimeoutMs: 0,
+    requestId: pingId
+  }
 }
 
 /**
@@ -88,6 +94,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   list(): readonly AgentMentionTerminalAgent[] {
     return this.deps.listPanes().map((pane) => ({
       terminalHandle: pane.terminalHandle,
+      paneKey: makePaneKey(pane.tabId, pane.leafId),
       agent: pane.agent,
       name: pane.name,
       workspaceId: pane.workspaceId

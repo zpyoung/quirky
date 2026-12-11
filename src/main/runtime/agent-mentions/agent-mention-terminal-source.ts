@@ -4,6 +4,7 @@
 
 export type AgentMentionTerminalAgent = {
   terminalHandle: string
+  paneKey?: string
   agent: string | null
   name: string | null
   workspaceId: string | null

@@ -31,6 +31,7 @@ import type {
   AgentMentionTerminalAgent,
   AgentMentionTerminalSource
 } from './agent-mention-terminal-source'
+import type { TerminalMentionHandleStore } from './terminal-mention-handle-store'
 
 export type AgentMentionRecordStore = AgentSessionRecordReader & {
   assignMentionHandle(
@@ -43,6 +44,7 @@ export type AgentMentionDirectoryDeps = {
   store: () => AgentMentionRecordStore | null
   reach: (store: AgentMentionRecordStore, record: AgentSessionRecord) => StructuredSessionMailReach
   terminals: () => AgentMentionTerminalSource | null
+  terminalHandleStore?: () => TerminalMentionHandleStore | null
   /** Saved peer names from the host's settings: `@@name` means the peer, so no handle takes one. */
   savedPeerNames?: () => ReadonlySet<string>
   random?: () => number
@@ -122,7 +124,7 @@ export class AgentMentionDirectory {
       }
     }
     const terminal = this.listTerminals(store).find(
-      (agent) => this.terminalHandles.get(agent.terminalHandle) === handle
+      (agent) => this.terminalMentionHandle(agent) === handle
     )
     return terminal
       ? { ok: true, target: this.terminalTarget(terminal) }
@@ -149,7 +151,7 @@ export class AgentMentionDirectory {
       }
     }
     const terminal = this.listTerminals(store).find(
-      (agent) => this.terminalHandles.get(agent.terminalHandle) === handle
+      (agent) => this.terminalMentionHandle(agent) === handle
     )
     return terminal ? { kind: 'terminal', terminalHandle: terminal.terminalHandle } : null
   }
@@ -205,10 +207,10 @@ export class AgentMentionDirectory {
       if (!terminal) {
         return refused(CODES.handleUnknown, `No terminal agent ${input.terminalHandle} is listed.`)
       }
-      if (this.isTaken(store, handle, { terminalHandle: terminal.terminalHandle })) {
+      if (this.isTaken(store, handle, terminal.paneKey ?? terminal.terminalHandle)) {
         return refused(CODES.handleTaken, `Another agent already has the handle @${handle}.`)
       }
-      this.terminalHandles.set(terminal.terminalHandle, handle)
+      this.saveTerminalHandle(terminal, handle)
       return { ok: true, target: this.terminalTarget(terminal) }
     }
     const root = store ? rootOf(store, input.sessionId) : null
@@ -218,7 +220,7 @@ export class AgentMentionDirectory {
         `No agent session ${input.sessionId} exists on this host.`
       )
     }
-    if ([...this.terminalHandles.values()].includes(handle)) {
+    if (this.isTaken(null, handle)) {
       return refused(CODES.handleTaken, `Another agent already has the handle @${handle}.`)
     }
     let taken = false
@@ -304,7 +306,10 @@ export class AgentMentionDirectory {
     if (usableHandle(store.getRecord(root)?.mentionHandle, peers)) {
       return
     }
-    const unavailable = new Set([...this.terminalHandles.values(), ...peers])
+    const unavailable = new Set(peers)
+    for (const [, handle] of this.terminalHandleReservations()) {
+      unavailable.add(handle)
+    }
     // a store a newer Quirky wrote refuses writes; its chats just go unlisted until they have one
     await store
       .assignMentionHandle(root, (taken, current) =>
@@ -322,43 +327,73 @@ export class AgentMentionDirectory {
   ): readonly AgentMentionTerminalAgent[] {
     const terminals = this.deps.terminals()?.list() ?? []
     const peers = this.savedPeerNames()
+    let taken: Set<string> | undefined
     for (const terminal of terminals) {
-      const held = this.terminalHandles.get(terminal.terminalHandle)
+      const held = this.terminalMentionHandle(terminal)
       if (held === undefined || peers.has(held)) {
-        const taken = new Set([
-          ...(store ? takenAgentMentionHandles(store.listRecords()) : []),
-          ...this.terminalHandles.values(),
-          ...peers
-        ])
-        this.terminalHandles.set(
-          terminal.terminalHandle,
-          selectAgentMentionHandle(taken, this.deps.random)
-        )
+        if (!taken) {
+          taken = new Set(peers)
+          for (const handle of store ? takenAgentMentionHandles(store.listRecords()) : []) {
+            taken.add(handle)
+          }
+          for (const [, handle] of this.terminalHandleReservations()) {
+            taken.add(handle)
+          }
+        }
+        const handle = selectAgentMentionHandle(taken, this.deps.random)
+        this.saveTerminalHandle(terminal, handle)
+        taken.add(handle)
       }
     }
     return terminals
+  }
+
+  private terminalMentionHandle(terminal: AgentMentionTerminalAgent): string | undefined {
+    const { paneKey, terminalHandle } = terminal
+    return paneKey
+      ? (this.deps.terminalHandleStore?.()?.handlesByPane.get(paneKey) ??
+          this.terminalHandles.get(paneKey))
+      : this.terminalHandles.get(terminalHandle)
+  }
+
+  private saveTerminalHandle(terminal: AgentMentionTerminalAgent, handle: string): void {
+    const { paneKey, terminalHandle } = terminal
+    const store = paneKey ? this.deps.terminalHandleStore?.() : null
+    if (paneKey && store) {
+      store.save(paneKey, handle)
+      this.terminalHandles.delete(paneKey)
+    } else {
+      this.terminalHandles.set(paneKey ?? terminalHandle, handle)
+    }
+  }
+
+  private *terminalHandleReservations(): Iterable<[string, string]> {
+    const store = this.deps.terminalHandleStore?.()
+    if (store) {
+      yield* store.handlesByPane
+    }
+    yield* this.terminalHandles
   }
 
   private savedPeerNames(): ReadonlySet<string> {
     return this.deps.savedPeerNames?.() ?? NO_PEERS
   }
 
-  private isTaken(
-    store: AgentMentionRecordStore | null,
-    handle: string,
-    except: { terminalHandle: string }
-  ): boolean {
+  private isTaken(store: AgentMentionRecordStore | null, handle: string, except?: string): boolean {
     if (store && takenAgentMentionHandles(store.listRecords()).has(handle)) {
       return true
     }
-    return [...this.terminalHandles].some(
-      ([terminalHandle, held]) => held === handle && terminalHandle !== except.terminalHandle
-    )
+    for (const [key, held] of this.terminalHandleReservations()) {
+      if (held === handle && key !== except) {
+        return true
+      }
+    }
+    return false
   }
 
   private terminalTarget(terminal: AgentMentionTerminalAgent): AgentMentionTarget {
     return {
-      handle: this.terminalHandles.get(terminal.terminalHandle) ?? '',
+      handle: this.terminalMentionHandle(terminal) ?? '',
       kind: 'terminal',
       sessionId: null,
       liveSessionId: null,

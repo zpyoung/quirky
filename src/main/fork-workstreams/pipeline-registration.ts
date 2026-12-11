@@ -239,7 +239,7 @@ export function registerWorkstreamPipelines(args: {
       runtime.sendTerminal(
         sessionId,
         { text: '', enter: false, interrupt: true },
-        { inputKind: 'driving' }
+        { inputKind: 'orchestration' }
       ),
     oldestUnreadSignalAt: (runId) => startedSupervision.oldestUnreadStageSignalAt(runId),
     isOrchestratorWorking: async (workstream) => {

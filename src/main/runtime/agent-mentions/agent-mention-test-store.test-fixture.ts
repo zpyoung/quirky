@@ -7,6 +7,7 @@ import { applyAgentMentionHandleChoice } from '../agent-session-record-mention-h
 import { structuredSessionMailReach } from '../orchestration/structured-session-mail-address'
 import { AgentMentionDirectory, type AgentMentionRecordStore } from './agent-mention-directory'
 import type { AgentMentionTerminalSource } from './agent-mention-terminal-source'
+import type { TerminalMentionHandleStore } from './terminal-mention-handle-store'
 
 export function chatRecord(
   sessionId: string,
@@ -54,13 +55,15 @@ export function mentionTestStore(
 export function mentionTestDirectory(
   store: AgentMentionRecordStore,
   terminals: AgentMentionTerminalSource | null = null,
-  savedPeerNames: () => ReadonlySet<string> = () => new Set()
+  savedPeerNames: () => ReadonlySet<string> = () => new Set(),
+  terminalHandleStore?: () => TerminalMentionHandleStore | null
 ): AgentMentionDirectory {
   return new AgentMentionDirectory({
     store: () => store,
     reach: (reader, record) => structuredSessionMailReach(reader, record, null),
     terminals: () => terminals,
     savedPeerNames,
+    terminalHandleStore,
     // always the first free name, so a collision would surface
     random: () => 0
   })

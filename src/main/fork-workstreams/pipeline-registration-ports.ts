@@ -375,7 +375,7 @@ export function createPipelineSessionPorts(runtime: QuirkyRuntimeService) {
     await runtime.sendTerminal(
       sessionId,
       { text: answer.text ?? answer.label, enter: true },
-      { inputKind: 'driving' }
+      { inputKind: 'orchestration' }
     )
   }
 

@@ -56,7 +56,7 @@ export async function sendWorkerPrompt(
   }
   try {
     await runtime.sendTerminalAgentPrompt(handle, `${HEIMDALL_OWNER_REPLY_PREFIX} ${text.trim()}`, {
-      inputKind: 'driving'
+      inputKind: 'orchestration'
     })
   } catch (error) {
     throw new WorkerPromptUndeliverableError(

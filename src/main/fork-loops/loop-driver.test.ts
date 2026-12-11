@@ -484,7 +484,7 @@ describe('LoopDriver holds and stops', () => {
     expect(h.runtime.sendTerminal).toHaveBeenCalledWith(
       'term-0',
       { interrupt: true },
-      expect.objectContaining({ inputKind: 'driving' })
+      expect.objectContaining({ inputKind: 'orchestration' })
     )
     expect(stateAtInterrupt).toBe('running')
     expect(h.row().state).toBe('stopped')

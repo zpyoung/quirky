@@ -33,8 +33,7 @@ import { sendGroupMessage } from './send-group'
 import { sendFederatedControlMail } from './send-control-mail'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
-import { rewriteAgentMentionRecipient } from '../../../../agent-mentions/agent-mention-recipient'
-import { agentMentionService } from '../../../../agent-mentions/agent-mention-runtime'
+import { resolveAgentMentionMailRecipient } from '../../../../agent-mentions/agent-mention-runtime'
 import { reopenSettledWorker } from '../worker/worker-follow-up'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 
@@ -61,11 +60,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       const db = runtime.getOrchestrationDb()
       const params = {
         ...sentParams,
-        to: await rewriteAgentMentionRecipient(sentParams.to, async () => {
-          // handles live on session records, which the host opens lazily
-          await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-          return agentMentionService(() => db).directory
-        })
+        to: await resolveAgentMentionMailRecipient(sentParams.to, runtime, db)
       }
       const legacyReplayNudge = readWorkerDoneReplayNudge(
         'orchestration.send',
