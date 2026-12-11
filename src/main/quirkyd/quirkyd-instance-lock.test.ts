@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  unlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -113,6 +114,36 @@ describe('acquireQuirkydInstanceLock', () => {
     expect(() => acquireQuirkydInstanceLock(root, hooks({ processIsAlive: () => true }))).toThrow(
       expect.objectContaining({ code: 'quirkyd_instance_lock_held' })
     )
+  })
+
+  it('refreshes its lock and republishes it if the path goes missing', () => {
+    const root = makeRoot()
+    const lock = acquireQuirkydInstanceLock(root, hooks())
+    const old = new Date(Date.now() - 600_000)
+    utimesSync(lock.path, old, old)
+    expect(lock.heartbeat()).toBe('owned')
+    expect(statSync(lock.path).mtimeMs).toBeGreaterThan(old.getTime())
+
+    unlinkSync(lock.path)
+    expect(lock.heartbeat()).toBe('owned')
+    expect(readQuirkydInstanceLockRecord(lock.path)).toEqual(lock.record)
+    expect(() => acquireQuirkydInstanceLock(root, hooks({ processIsAlive: () => true }))).toThrow(
+      expect.objectContaining({ code: 'quirkyd_instance_lock_held' })
+    )
+    lock.release()
+  })
+
+  it('never repaints an unreadable lock or a record owned by another instance', () => {
+    const lock = acquireQuirkydInstanceLock(makeRoot(), hooks())
+    writeFileSync(lock.path, '{')
+    expect(lock.heartbeat()).toBe('unverifiable')
+    expect(readFileSync(lock.path, 'utf8')).toBe('{')
+
+    const successor = { ...lock.record, nonce: 'successor' }
+    writeFileSync(lock.path, JSON.stringify(successor))
+    expect(lock.heartbeat()).toBe('lost')
+    lock.release()
+    expect(readQuirkydInstanceLockRecord(lock.path)).toEqual(successor)
   })
 
   it('reclaims the record of a holder that is gone', () => {

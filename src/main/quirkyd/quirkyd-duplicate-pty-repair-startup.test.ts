@@ -78,6 +78,7 @@ vi.mock('./quirkyd-instance-lock', () => ({
   acquireQuirkydInstanceLock: () => ({
     path: join(state.root, 'quirkyd.lock'),
     record: { pid: process.pid, startedAtMs: null, nonce: 'repair-instance' },
+    heartbeat: () => 'owned',
     release() {}
   })
 }))

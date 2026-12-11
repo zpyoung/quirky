@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { QUIRKYD_LOCK_FILE_NAME, readQuirkydInstanceLockRecord } from './quirkyd
 import { startQuirkydWithHost } from './quirkyd-lifecycle'
 import { isDesktopBrowserBridgeHostEnabled } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../shared/quirkyd-managed-launch-env'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/single-instance-exit-code'
 
 const roots: string[] = []
 afterEach(() => {
@@ -69,6 +70,29 @@ describe('startQuirkydWithHost', () => {
     )
     await expect(handle.stop()).rejects.toThrow('quirkyd_quit_handlers_failed')
     expect(existsSync(join(root, QUIRKYD_LOCK_FILE_NAME))).toBe(true)
+  })
+
+  it('yields without running quit writers when another instance holds the runtime lock', async () => {
+    vi.useFakeTimers()
+    const exited = new Error('process exited')
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw exited
+    })
+    const quit = vi.fn()
+    const handle = await startQuirkydWithHost(dataRoot(), async () => ({}), quit)
+    try {
+      const record = readQuirkydInstanceLockRecord(handle.instance.lockPath)
+      const successor = { ...record, nonce: 'new-owner' }
+      writeFileSync(handle.instance.lockPath, JSON.stringify(successor))
+      expect(() => vi.advanceTimersByTime(60_000)).toThrow(exited)
+      expect(exit).toHaveBeenCalledWith(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
+      expect(quit).not.toHaveBeenCalled()
+      expect(readQuirkydInstanceLockRecord(handle.instance.lockPath)).toEqual(successor)
+    } finally {
+      await handle.stop()
+      exit.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   // Only a client's managed launch (an SSH host) has a desktop that can opt in to serve its CLI.

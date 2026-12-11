@@ -13,11 +13,23 @@
  * it says nothing about the daemon, which is what makes a non-destructive restart possible.
  */
 import { randomUUID } from 'node:crypto'
-import { linkSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  futimesSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  statSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
+import { readNodeFileSyncWithinLimit } from '../../shared/node-bounded-file-reader'
 import {
   compareQuirkydProcessIdentity,
   readQuirkydProcessIncarnation,
@@ -86,10 +98,13 @@ export function readQuirkydInstanceLockRecord(path: string): QuirkydLockRecord |
   return parseQuirkydInstanceLockRecord(readBoundedLockFile(path) ?? '')
 }
 
+type QuirkydLockOwnership = 'owned' | 'lost' | 'unverifiable'
+
 export type QuirkydInstanceLock = {
   readonly path: string
   readonly record: QuirkydLockRecord
   readonly previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>
+  heartbeat(): QuirkydLockOwnership
   release(): void
 }
 
@@ -216,7 +231,7 @@ export function acquireQuirkydInstanceLock(
   }
 
   if (publish()) {
-    return makeLock(lockPath, record, null)
+    return makeLock(lockPath, record, null, publish)
   }
 
   const dataRootIsLocal = (): boolean =>
@@ -257,7 +272,7 @@ export function acquireQuirkydInstanceLock(
     // past any live writer, no owner can be behind it.
     if (garbledLockIsAbandoned(lockPath)) {
       reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-      return makeLock(lockPath, record, null)
+      return makeLock(lockPath, record, null, publish)
     }
     throw new QuirkydInstanceLockError(
       'quirkyd_instance_lock_held',
@@ -303,7 +318,7 @@ export function acquireQuirkydInstanceLock(
     )
   }
   reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-  return makeLock(lockPath, record, reclaimedUnexpectedExit(existing, record))
+  return makeLock(lockPath, record, reclaimedUnexpectedExit(existing, record), publish)
 }
 
 /** A record without a boot id cannot tell its holder from a reused PID; say so. */
@@ -340,13 +355,15 @@ function describeLockHolder(record: QuirkydLockRecord): string {
 function makeLock(
   lockPath: string,
   record: QuirkydLockRecord,
-  previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>
+  previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>,
+  publish: () => boolean
 ): QuirkydInstanceLock {
   let released = false
   return {
     path: lockPath,
     record,
     previousUnexpectedExit,
+    heartbeat: () => (released ? 'lost' : refreshOwnedLock(lockPath, record.nonce, publish)),
     release: () => {
       if (released) {
         return
@@ -365,5 +382,50 @@ function makeLock(
         // Best-effort: a leftover record with a dead pid is reclaimed on the next start.
       }
     }
+  }
+}
+
+function refreshOwnedLock(
+  path: string,
+  nonce: string,
+  publish: () => boolean
+): QuirkydLockOwnership {
+  try {
+    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_QUIRKYD_LOCK_BYTES, {
+      regularFileOnly: true
+    })
+    const current = parseQuirkydInstanceLockRecord(buffer.toString('utf8'))
+    if (!current) {
+      return 'unverifiable'
+    }
+    if (current.nonce !== nonce) {
+      return 'lost'
+    }
+
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    try {
+      // Refresh the inspected inode, never a record someone installed in its place.
+      const opened = fstatSync(fd)
+      if (opened.dev !== stats.dev || opened.ino !== stats.ino) {
+        return 'unverifiable'
+      }
+      futimesSync(fd, opened.atime, new Date())
+      return 'owned'
+    } finally {
+      closeSync(fd)
+    }
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT')) {
+      return 'unverifiable'
+    }
+    try {
+      if (publish()) {
+        return 'owned'
+      }
+    } catch {
+      return 'unverifiable'
+    }
+    const successor = readQuirkydInstanceLockRecord(path)
+    return successor ? (successor.nonce === nonce ? 'owned' : 'lost') : 'unverifiable'
   }
 }

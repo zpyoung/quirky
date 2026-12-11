@@ -2,6 +2,7 @@ import { setRuntimeBrowserCommandsFactory } from '../runtime/runtime-browser-com
 import { markHostShuttingDown } from '../host-shutdown-state'
 import { setDesktopBrowserBridgeHostEnabled } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../shared/quirkyd-managed-launch-env'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/single-instance-exit-code'
 import { startQuirkydBrowserProvider } from './quirkyd-browser-startup'
 import { QuirkydRuntimeLifetime, type QuirkydRuntimeCleanup } from './quirkyd-runtime-lifetime'
 import type { QuirkydManagedStopInstance } from '../../shared/quirkyd-stop-request'
@@ -22,6 +23,8 @@ import {
 
 const bundledLauncherChannel = process.env[QUIRKYD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[QUIRKYD_BUNDLED_LAUNCHER_ENV]
+
+const INSTANCE_LOCK_HEARTBEAT_MS = 60_000
 
 function createIdempotentQuirkydCleanup(cleanup: () => Promise<void>): () => Promise<void> {
   let completion: Promise<void> | null = null
@@ -148,6 +151,14 @@ export async function startQuirkydWithHost<T extends object>(
   runQuitHandlers: () => void | Promise<void>
 ): Promise<T & { stop(): Promise<void>; instance: QuirkydManagedStopInstance }> {
   const instanceLock = acquireQuirkydInstanceLock(userDataPath)
+  const heartbeat = setInterval(() => {
+    if (instanceLock.heartbeat() === 'lost') {
+      clearInterval(heartbeat)
+      // Do not flush this runtime's profile over the replacement owner's data.
+      console.error('[quirkyd] Another process now owns this profile; yielding the instance lock.')
+      process.exit(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
+    }
+  }, INSTANCE_LOCK_HEARTBEAT_MS).unref()
   const previous = instanceLock.previousUnexpectedExit
   recordQuirkydPreviousUnexpectedExit(previous)
   if (previous) {
@@ -170,6 +181,7 @@ export async function startQuirkydWithHost<T extends object>(
       return { ...(await start(registerCleanup)), instance }
     },
     async (runtimeCleanupSucceeded) => {
+      clearInterval(heartbeat)
       // Failed teardown keeps both fences until the process actually exits.
       const host = new QuirkydRuntimeLifetime(() => {
         if (runtimeCleanupSucceeded && !quirkydRunFailed()) {
