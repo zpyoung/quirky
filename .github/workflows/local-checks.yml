@@ -265,7 +265,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 8
+          fetch-depth: 12
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
@@ -281,6 +281,7 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/pairing-offer-owner-cli.test.ts src/cli/handlers/pair.test.ts
           src/main/runtime/pairing-ticket-exchange.test.ts src/main/runtime/pairing-offer-expiry.test.ts
+          src/main/runtime/rpc/mobile-socket-wiring.test.ts
       - name: Qualify renderer pairing choice
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
@@ -290,8 +291,8 @@ jobs:
         run: |
           git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
           test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          pnpm lint:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
-          pnpm typecheck:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
+          pnpm lint:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/rpc/mobile-socket-wiring.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-lifecycle.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
+          pnpm typecheck:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/rpc/mobile-socket-wiring.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-lifecycle.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
 
   direct-endpoint-mobile-transport:
     if: github.event_name == 'push'

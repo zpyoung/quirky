@@ -9,12 +9,14 @@ import { createMobileE2EEOutboundMemoryBudget } from './mobile-e2ee-outbound-mem
 import type { RuntimeCapability } from '../../../shared/protocol-version'
 import type { RpcBinarySender } from './rpc-binary-sender'
 import type { NetworkSourceClass } from './network-source-class'
+import type { WebSocketTransport } from './ws-transport'
 
 type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
 
 export type MobileSocketTransportMetadata = {
   transport: 'direct'
   sourceClass?: NetworkSourceClass
+  listener?: Pick<WebSocketTransport, 'resolvedHost' | 'resolvedPort'>
 }
 
 export type MobileSocketTransport = {

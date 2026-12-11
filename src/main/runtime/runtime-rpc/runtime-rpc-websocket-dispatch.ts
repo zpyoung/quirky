@@ -184,15 +184,16 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           }
         : undefined
     )
+    const listener = authenticatedSocket?.transport.listener
     const directAddresses =
       request.method === 'status.get' &&
       device.scope === 'mobile' &&
       device.followDirectAddress === true &&
-      wsTransport &&
+      listener &&
       authenticatedSocket?.transport.transport === 'direct' &&
       authenticatedSocket.transcriptHashB64 &&
       authenticatedSocket.clientCapabilities.includes(MOBILE_DIRECT_ADDRESS_CAPABILITY)
-        ? await readMobileDirectAddresses(wsTransport.resolvedHost, wsTransport.resolvedPort).catch(
+        ? await readMobileDirectAddresses(listener.resolvedHost, listener.resolvedPort).catch(
             () => undefined
           )
         : undefined
