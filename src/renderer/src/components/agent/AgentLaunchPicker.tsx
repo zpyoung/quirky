@@ -6,6 +6,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
+import { agentLaunchWaitingText } from '@/lib/agent-launch-refusal'
+import { peekAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
 import { useAppStore } from '@/store'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
@@ -44,8 +46,6 @@ import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPicker
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
 import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
-import { agentLaunchWaitingText } from '@/lib/agent-launch-refusal'
-import { peekAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
 
 export type AgentLaunchPick = {
   agent: TuiAgent | null | 'chat' | 'custom'

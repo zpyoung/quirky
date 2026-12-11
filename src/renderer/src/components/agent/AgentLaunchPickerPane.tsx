@@ -449,6 +449,11 @@ export function AgentLaunchPickerPane({
               onPick={(mode) => selectOption('permissionMode', mode)}
             />
           )}
+          {!chat && agent && terminalWaiting && (
+            <span role="status" className="text-xs text-muted-foreground">
+              {terminalWaiting}
+            </span>
+          )}
           {canSaveDefault && (
             <Button
               type="button"
@@ -467,7 +472,7 @@ export function AgentLaunchPickerPane({
             disabled={!canCommit || (draft.agent === null && !allowBlankTerminal && !fixedAgent)}
             onClick={finish}
           >
-            {!chat && agent && terminalWaiting ? terminalWaiting : 'Done'}
+            Done
           </Button>
         </div>
       </div>
