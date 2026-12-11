@@ -291,6 +291,7 @@ jobs:
             src/main/fork-workstreams/workstream-rollup-port.test.ts \
             src/main/fork-workstreams/workstream-agent-restart.test.ts \
             src/main/native-chat/agent-session-wire/structured-agent-session-current-requests.test.ts \
+            src/main/fork-workstreams/workstream-close.test.ts \
             src/main/runtime/rpc/methods/pipeline-brainstorm-host.test.ts \
             src/main/runtime/claude-structured-session-integration.test.ts \
             src/main/runtime/rpc/methods/structured-chat-tab-table.test.ts \
@@ -302,9 +303,15 @@ jobs:
             src/shared/fork-workstreams/workstream-questions.test.ts \
             src/renderer/src/fork-workstreams/workstream-selectors.test.ts \
             src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts \
+            src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx \
             src/renderer/src/components/chat/brainstorm/BrainstormCards.test.tsx \
             src/renderer/src/components/chat/brainstorm/BrainstormPanel.test.tsx
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Run fixed mobile Ask projection regressions
         working-directory: mobile
         run: pnpm exec vitest run src/ask/ask-registry-state.test.ts
+      - name: Run fixed mobile close preview regression
+        working-directory: mobile
+        run: >-
+          pnpm exec vitest run src/fork-workstreams/WorkstreamDashboardScreen.test.tsx
+          -t 'uses the host preview and removes only a selected owned worktree'

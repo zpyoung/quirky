@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import type { FolderWorkspace } from '../../shared/folder-workspace-types'
+import type { Repo } from '../../shared/repo-types'
+import type { Worktree } from '../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import type {
   ClosePreview,
@@ -60,10 +63,16 @@ export async function buildClosePreview(
   return { members: rows }
 }
 
-type EvidenceRuntime = Pick<
-  QuirkyRuntimeService,
-  'showManagedWorktree' | 'getHostedReviewForBranch' | 'listFolderWorkspaces' | 'listRepos'
->
+type EvidenceRuntime = Pick<QuirkyRuntimeService, 'getHostedReviewForBranch'> & {
+  showManagedWorktree(
+    selector: string
+  ): Promise<Pick<Worktree, 'id' | 'hostId' | 'repoId' | 'path' | 'displayName' | 'branch'>>
+  listFolderWorkspaces(): Pick<
+    FolderWorkspace,
+    'id' | 'connectionId' | 'executionHostId' | 'name'
+  >[]
+  listRepos(): Pick<Repo, 'id' | 'kind' | 'connectionId' | 'executionHostId' | 'displayName'>[]
+}
 
 const LOCAL_BRANCH_PREFIX = 'refs/heads/'
 
@@ -119,7 +128,7 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
     if (scope.type === 'folder') {
       const folder = runtime
         .listFolderWorkspaces()
-        .find((entry) => entry.id === scope.folderWorkspaceId)
+        .find((entry) => entry.id === scope.folderWorkspaceId && isRepoOnCatalogHost(entry))
       return {
         ...(folder ? { displayName: folder.name } : {}),
         exists: folder !== undefined,
@@ -137,14 +146,22 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
       }
       return UNKNOWN_MEMBER_EVIDENCE
     }
-    const repo = runtime.listRepos().find((entry) => entry.id === worktree.repoId)
+    if (worktree.id !== scope.worktreeId || worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return UNKNOWN_MEMBER_EVIDENCE
+    }
+    const repo = runtime
+      .listRepos()
+      .find(
+        (entry) =>
+          entry.id === worktree.repoId && entry.kind !== 'folder' && isRepoOnCatalogHost(entry)
+      )
     const labels = {
       ...(worktree.displayName ? { displayName: worktree.displayName } : {}),
       ...(repo?.displayName ? { repoLabel: repo.displayName } : {})
     }
     const [status, review] = await Promise.all([
       getStatus(worktree.path, { includeLineStats: false }).catch(() => null),
-      readReview(runtime, worktree.repoId, worktree.branch || null)
+      repo ? readReview(runtime, repo.id, worktree.branch || null) : 'unknown'
     ])
     if (!status?.upstreamStatus) {
       return { ...UNKNOWN_MEMBER_EVIDENCE, ...labels, review }

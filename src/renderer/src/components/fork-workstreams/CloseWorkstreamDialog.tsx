@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -25,11 +25,8 @@ import {
   isRemovableCloseMember,
   isUnsafeCloseMember
 } from '../../../../shared/fork-workstreams/close-workstream-selection'
-import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import { dispatchWorkstreamMutation } from '../../fork-workstreams/workstream-mutation-routing'
-import { workstreamRepoLabel } from './WorkstreamBreadcrumb'
-import { workstreamMemberLabel } from './workstream-member-label'
 
 type PreviewState =
   | { status: 'loading' }
@@ -121,17 +118,26 @@ function evidenceText(entry: ClosePreviewMember): string {
 
 function CloseMemberRow({
   entry,
-  repoLabel,
-  name,
   checked,
   onCheckedChange
 }: {
   entry: ClosePreviewMember
-  repoLabel: string | null
-  name: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
+  const name =
+    closePreviewMemberLabel(entry) ??
+    translate(
+      'components.fork-workstreams.dialogs.closeWorkstream.memberNameUnavailable',
+      'Workspace name unavailable'
+    )
+  const badge = entry.member.workspaceKey.startsWith('folder:')
+    ? translate('components.fork-workstreams.dialogs.closeWorkstream.folder', 'Folder')
+    : entry.repoLabel?.trim() ||
+      translate(
+        'components.fork-workstreams.dialogs.closeWorkstream.repoLabelUnavailable',
+        'Repository unavailable'
+      )
   const removable = isRemovableCloseMember(entry)
   const action = !removable
     ? translate('components.fork-workstreams.dialogs.closeWorkstream.detachOnly', 'Detach only')
@@ -153,7 +159,9 @@ function CloseMemberRow({
       />
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex min-w-0 items-center gap-2 text-sm">
-          {repoLabel ? <Badge variant="hostContext">{repoLabel}</Badge> : null}
+          <Badge variant="hostContext" className="max-w-1/2">
+            <span className="truncate">{badge}</span>
+          </Badge>
           <span className="truncate">{name}</span>
         </div>
         <div className="text-xs text-muted-foreground">{evidenceText(entry)}</div>
@@ -179,28 +187,35 @@ function CloseMemberRow({
 
 /** Review each member's state, choose which worktrees to remove, then archive the workstream. */
 export default function CloseWorkstreamDialog(): React.JSX.Element {
-  const modalData = useAppStore((s) => s.modalData)
+  const workstreamId = useAppStore((s) => s.modalData.workstreamId)
+  const id = typeof workstreamId === 'string' ? workstreamId : ''
+  return <CloseWorkstreamPreview key={id} workstreamId={id} />
+}
+
+function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): React.JSX.Element {
   const closeModal = useAppStore((s) => s.closeModal)
   const applyWorkstream = useAppStore((s) => s.applyWorkstream)
   const setActiveView = useAppStore((s) => s.setActiveView)
-  const repos = useAppStore((s) => s.repos)
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
-  const workstreamId = typeof modalData.workstreamId === 'string' ? modalData.workstreamId : ''
-  const workstreamName = useAppStore((s) => s.workstreamsById[workstreamId]?.name ?? workstreamId)
-  const ownerAtOpen = useAppStore((s) => s.workstreamOwnerEnvironmentById[workstreamId] ?? null)
-  // a successful remote close drops the owner entry, which must not re-route the open dialog
-  const [ownerEnvironmentId] = useState(ownerAtOpen)
-  const [preview, setPreview] = useState<PreviewState>({ status: 'loading' })
+  const currentName = useAppStore((s) => s.workstreamsById[workstreamId]?.name)
+  const currentOwner = useAppStore((s) => s.workstreamOwnerEnvironmentById[workstreamId] ?? null)
+  // A dropped or replaced owner must not retarget an already open confirmation.
+  const [{ nameAtOpen, ownerEnvironmentId }] = useState(() => ({
+    nameAtOpen: currentName ?? workstreamId,
+    ownerEnvironmentId: currentOwner
+  }))
+  const ownerStillSelected = currentName !== undefined && currentOwner === ownerEnvironmentId
+  const workstreamName = ownerStillSelected ? currentName : nameAtOpen
+  const [ownerPreview, setPreview] = useState<PreviewState>({ status: 'loading' })
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [submitting, setSubmitting] = useState(false)
   const [commitFailed, setCommitFailed] = useState(false)
 
   useEffect(() => {
-    if (!workstreamId) {
+    if (!ownerStillSelected) {
       setPreview({ status: 'failed' })
       return
     }
+    setPreview({ status: 'loading' })
     let cancelled = false
     dispatchWorkstreamMutation(ownerEnvironmentId, getWorkstreamsBridge(), 'closePreview', {
       id: workstreamId
@@ -220,19 +235,10 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [workstreamId, ownerEnvironmentId])
+  }, [workstreamId, ownerEnvironmentId, ownerStillSelected])
 
-  const worktreeById = useMemo(() => {
-    const byId = new Map<string, Worktree>()
-    for (const worktrees of Object.values(worktreesByRepo)) {
-      for (const worktree of worktrees) {
-        byId.set(worktree.id, worktree)
-      }
-    }
-    return byId
-  }, [worktreesByRepo])
-
-  const members = useMemo(() => (preview.status === 'ready' ? preview.members : []), [preview])
+  const preview = ownerStillSelected ? ownerPreview : { status: 'failed' as const }
+  const members = preview.status === 'ready' ? preview.members : []
   const removeWorkspaceKeys = closeRemovalKeys(members, checked)
 
   const setMemberChecked = (key: string, next: boolean): void => {
@@ -266,7 +272,7 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
   }
 
   const commit = async (): Promise<void> => {
-    if (submitting) {
+    if (submitting || preview.status !== 'ready') {
       return
     }
     setSubmitting(true)
@@ -351,19 +357,6 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
               <CloseMemberRow
                 key={entry.member.workspaceKey}
                 entry={entry}
-                repoLabel={
-                  entry.repoLabel ??
-                  workstreamRepoLabel(entry.member.repoIdentity, ownerEnvironmentId ? [] : repos)
-                }
-                name={
-                  ownerEnvironmentId || entry.displayName
-                    ? closePreviewMemberLabel(entry)
-                    : workstreamMemberLabel({
-                        member: entry.member,
-                        worktreeById,
-                        folderWorkspaces
-                      })
-                }
                 checked={checked.has(entry.member.workspaceKey)}
                 onCheckedChange={(next) => setMemberChecked(entry.member.workspaceKey, next)}
               />

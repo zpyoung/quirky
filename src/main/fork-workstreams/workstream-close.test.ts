@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Member } from '../../shared/fork-workstreams/workstream-types'
-import { buildClosePreview, shouldPreselectRemove, type MemberEvidence } from './workstream-close'
+import {
+  buildClosePreview,
+  createLocalMemberEvidenceReader,
+  shouldPreselectRemove,
+  type MemberEvidence
+} from './workstream-close'
+
+vi.mock('../git/status', () => ({ getStatus: async () => null }))
 
 function member(overrides: Partial<Member> = {}): Member {
   return {
@@ -79,5 +86,62 @@ describe('buildClosePreview', () => {
       review: 'unknown',
       preselectRemove: false
     })
+  })
+})
+
+describe('owner close preview metadata', () => {
+  const worktree = member({ repoIdentity: 'fixture.invalid/unavailable' })
+  const folder = member({ workspaceKey: 'folder:shared', ownership: 'attached' })
+
+  function ownerFixture(name: string, hostId: 'local' | 'ssh:other' = 'local') {
+    return createLocalMemberEvidenceReader({
+      showManagedWorktree: async () => ({
+        id: 'repo::/w/api',
+        repoId: 'repo',
+        hostId,
+        path: '/w/api',
+        branch: '',
+        displayName: `${name} checkout`
+      }),
+      getHostedReviewForBranch: async () => null,
+      listRepos: () => [
+        { id: 'repo', executionHostId: 'ssh:other', displayName: 'Other host repository' },
+        { id: 'repo', executionHostId: 'local', displayName: `${name} repository` }
+      ],
+      listFolderWorkspaces: () => [
+        { id: 'shared', connectionId: 'other', name: 'Other host folder' },
+        { id: 'shared', name: `${name} notes` }
+      ]
+    })
+  }
+
+  it('returns different labels for identical Git and folder keys on different owners', async () => {
+    const [first, second] = await Promise.all(
+      ['North', 'South'].map((name) => buildClosePreview([worktree, folder], ownerFixture(name)))
+    )
+    expect(first.members).toMatchObject([
+      { displayName: 'North checkout', repoLabel: 'North repository' },
+      { displayName: 'North notes' }
+    ])
+    expect(second.members).toMatchObject([
+      { displayName: 'South checkout', repoLabel: 'South repository' },
+      { displayName: 'South notes' }
+    ])
+    expect(second.members[1]).not.toHaveProperty('repoLabel')
+  })
+
+  it('cannot read a foreign member or a foreign checkout that resolves at the same key', async () => {
+    const result = await buildClosePreview(
+      [worktree, { ...folder, hostId: 'ssh:other' }],
+      ownerFixture('North', 'ssh:other')
+    )
+    expect(result.members).toMatchObject([
+      { review: 'unknown', preselectRemove: false },
+      { review: 'unknown', preselectRemove: false }
+    ])
+    for (const row of result.members) {
+      expect(row).not.toHaveProperty('displayName')
+      expect(row).not.toHaveProperty('repoLabel')
+    }
   })
 })

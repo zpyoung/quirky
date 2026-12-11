@@ -34,7 +34,10 @@ function MemberRow({
   onChange: () => void
 }) {
   const removable = isRemovableCloseMember(entry)
-  const name = closePreviewMemberLabel(entry)
+  const name = closePreviewMemberLabel(entry) ?? 'Workspace name unavailable'
+  const badge = entry.member.workspaceKey.startsWith('folder:')
+    ? 'Folder'
+    : entry.repoLabel?.trim() || 'Repository unavailable'
   const dirty =
     entry.dirtyFileCount === 'unknown'
       ? 'changes unknown'
@@ -59,7 +62,7 @@ function MemberRow({
           {!removable ? 'Detach only' : checked ? 'Remove' : 'Keep'}
         </Text>
       </View>
-      {entry.repoLabel ? <Text style={styles.detail}>{entry.repoLabel}</Text> : null}
+      <Text style={[styles.detail, styles.memberBadge]}>{badge}</Text>
       {removable ? <Text style={styles.detail}>{`${review} · ${dirty} · ${unpushed}`}</Text> : null}
       {isUnsafeCloseMember(entry) ? (
         <Text style={styles.warning}>
@@ -279,6 +282,13 @@ const styles = themedStyleSheet(() => ({
   },
   memberHeading: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   memberName: { flex: 1, fontSize: typography.bodySize, color: colors.textPrimary },
+  memberBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.button
+  },
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
   button: { padding: spacing.md, borderRadius: radii.button },
   destructive: { backgroundColor: colors.statusRed },

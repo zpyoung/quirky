@@ -399,6 +399,8 @@ describe('WorkstreamDashboardScreen', () => {
     } as const
     const clean: ClosePreviewMember = {
       member: owned,
+      displayName: 'Owner checkout',
+      repoLabel: 'Owner repository',
       exists: true,
       dirtyFileCount: 0,
       unpushedCommitCount: 0,
@@ -410,6 +412,8 @@ describe('WorkstreamDashboardScreen', () => {
       {
         ...clean,
         member: { ...owned, workspaceKey: 'worktree:repo::/dirty', branch: 'dirty' },
+        displayName: undefined,
+        repoLabel: undefined,
         dirtyFileCount: 2,
         unpushedCommitCount: 'unknown',
         preselectRemove: false
@@ -417,7 +421,8 @@ describe('WorkstreamDashboardScreen', () => {
       {
         ...clean,
         member: { ...owned, workspaceKey: 'folder:docs', branch: null, ownership: 'attached' },
-        displayName: 'Documentation'
+        displayName: 'Documentation',
+        repoLabel: undefined
       }
     ]
     const requests = vi.mocked(client.sendRequest)
@@ -431,6 +436,11 @@ describe('WorkstreamDashboardScreen', () => {
     await act(async () => pressByLabel('Close workstream'))
 
     expect(shows('Documentation')).toBe(true)
+    expect(shows('Owner checkout')).toBe(true)
+    expect(shows('Owner repository')).toBe(true)
+    expect(shows('Workspace name unavailable')).toBe(true)
+    expect(shows('Repository unavailable')).toBe(true)
+    expect(shows('dirty')).toBe(false)
     expect(shows('Detach only')).toBe(true)
     expect(shows('Work may exist only here. Keep this worktree to leave it on disk.')).toBe(true)
     const attached = tree.root.find(

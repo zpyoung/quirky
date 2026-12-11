@@ -177,26 +177,27 @@ describe('CloseWorkstreamDialog', () => {
     expect(buttonByText('Close workstream').textContent).toBe('Close workstream')
   })
 
-  it('labels attached members by their worktree or folder name instead of the workspace key', async () => {
+  it('renders only explicit names and Git badges from the local owner preview', async () => {
     mocks.state = {
       ...mocks.state,
       worktreesByRepo: {
-        'repo-1': [
-          { id: 'wt-docs::/tmp/docs', repoId: 'repo-1', displayName: 'docs worktree', branch: '' }
-        ]
+        repo: [{ id: 'repo::/fixture', repoId: 'repo', displayName: 'Catalog worktree' }]
       },
-      folderWorkspaces: [{ id: 'folder-1', name: 'Scratch folder' }]
+      folderWorkspaces: [{ id: 'docs', name: 'Catalog folder' }]
     }
-    const docs = previewMember('worktree:wt-docs::/tmp/docs', { ownership: 'attached' })
-    docs.member.branch = null
+    const docs = previewMember('worktree:repo::/fixture', {
+      displayName: 'Owner worktree',
+      repoLabel: 'Owner repository',
+      ownership: 'attached'
+    })
     const folder = previewMember('worktree:x', { ownership: 'attached' })
-    folder.member.workspaceKey = 'folder:folder-1'
-    folder.member.branch = null
-    await renderDialog([previewMember('worktree:a'), docs, folder])
+    folder.member.workspaceKey = 'folder:docs'
+    await renderDialog([docs, folder])
 
-    expect(document.body.textContent).toContain('docs worktree')
-    expect(document.body.textContent).toContain('Scratch folder')
-    expect(document.body.textContent).not.toContain('worktree:wt-docs')
+    expect(document.body.textContent).toContain('Owner worktree')
+    expect(document.body.textContent).toContain('Owner repository')
+    expect(document.body.textContent).toContain('Workspace name unavailable')
+    expect(document.body.textContent).not.toMatch(/Catalog|branch-repo|folder:docs/)
   })
 
   it('uses the destructive button only when worktrees will be removed', async () => {
@@ -245,7 +246,10 @@ describe('CloseWorkstreamDialog', () => {
         method === 'workstream.closePreview'
           ? {
               members: [
-                previewMember('worktree:a', { repoLabel: 'Remote checkout repo' }),
+                previewMember('worktree:a', {
+                  displayName: 'Remote checkout',
+                  repoLabel: 'Remote checkout repo'
+                }),
                 remoteFolder
               ]
             }
@@ -265,6 +269,7 @@ describe('CloseWorkstreamDialog', () => {
     })
     await waitFor(() => expect(checkboxes().length).toBeGreaterThan(0))
     expect(document.body.textContent).toContain('Remote docs')
+    expect(checkboxes()[0].getAttribute('aria-label')).toBe('Remove Remote checkout')
     expect(document.body.textContent).toContain('Remote checkout repo')
     expect(document.body.textContent).not.toContain('Local docs')
 

@@ -29,9 +29,8 @@ export function closeRemovalKeys(
     .map((entry) => entry.member.workspaceKey)
 }
 
-export function closePreviewMemberLabel(entry: ClosePreviewMember): string {
-  const { branch, workspaceKey } = entry.member
-  return (branch ? branch.replace(/^refs\/heads\//, '') : entry.displayName) ?? workspaceKey
+export function closePreviewMemberLabel(entry: ClosePreviewMember): string | undefined {
+  return entry.displayName?.trim() || undefined
 }
 
 export const WORKSTREAM_CLOSE_PREVIEW_TIMEOUT_MS = 60_000

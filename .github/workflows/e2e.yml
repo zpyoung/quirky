@@ -441,6 +441,15 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      - name: Upload workstream close preview screenshots
+        if: always() && contains(inputs.test_files, 'tests/e2e/workstream-close-preview.spec.ts')
+        uses: actions/upload-artifact@v7
+        with:
+          name: workstream-close-preview-screenshots${{ inputs.artifact_suffix }}
+          path: test-results/**/workstream-close-preview-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: warn
+
   ssh-browser-network-route:
     name: ssh browser network route
     if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts')
