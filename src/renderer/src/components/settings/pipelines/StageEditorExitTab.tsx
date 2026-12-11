@@ -96,7 +96,7 @@ export function StageEditorExitTab({
           value={config.roundCap}
           defaultValue={5}
           min={1}
-          max={20}
+          max={10}
           integer
           onChange={(roundCap) => update({ roundCap })}
         />

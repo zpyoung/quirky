@@ -523,4 +523,26 @@ describe('PipelinesSettingsSection', () => {
     expect(within(standardPopover).getByRole('tab', { name: 'Rounds' })).toBeInTheDocument()
     expect(within(standardPopover).queryByRole('tab', { name: 'Lenses' })).not.toBeInTheDocument()
   })
+
+  it('keeps a task graph stage valid when CI gates are toggled and restores the command', async () => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+
+    render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+
+    await user.click(screen.getByRole('button', { name: 'Stage' }))
+    await user.click(await screen.findByRole('menuitem', { name: /^Task graph/ }))
+
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    await user.click(within(popover).getByRole('switch', { name: 'Run gates on CI' }))
+    expect(within(popover).queryByLabelText('Full suite (final gate)')).not.toBeInTheDocument()
+    expect(within(popover).getByLabelText('CI workflow')).toBeInTheDocument()
+    await user.type(within(popover).getByLabelText('CI workflow'), 'ci.yml')
+    expect(within(popover).queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.click(within(popover).getByRole('switch', { name: 'Run gates on CI' }))
+    expect(within(popover).getByLabelText('Full suite (final gate)')).toHaveValue('pnpm test')
+    expect(within(popover).queryByRole('alert')).not.toBeInTheDocument()
+  })
 })
