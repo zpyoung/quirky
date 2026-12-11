@@ -329,6 +329,16 @@ export async function evaluateTrackedSessionTick(args: {
           decision.stage.sessionId === binding.sessionId &&
           decision.stage.kind === 'unanswered-question'))
   )
+  // a scoped worker's finished turn is audited even while the stage is interactive or paused
+  if (scoped) {
+    if (obs.status === 'working') {
+      entry.turnEndedIdleNotified = false
+    } else if (obs.status === 'idle' && obs.hasCompletedTurn && !entry.turnEndedIdleNotified) {
+      entry.turnEndedIdleNotified = true
+      entry.idleNotified = true
+      deps.onScopedWorkerReturned?.(workstream.id, stage.id, binding.sessionId)
+    }
+  }
   if (stage.interactive || entry.waitingOnUser || hasOpenSessionDecision) {
     return
   }
@@ -349,19 +359,20 @@ export async function evaluateTrackedSessionTick(args: {
     }
 
     inspectRepeatedFailingCommands(deps.emitSignal, workstream.id, stage, binding, entry, obs)
-  } else if (obs.status === 'idle' && obs.hasCompletedTurn && !entry.turnEndedIdleNotified) {
+  } else if (
+    !scoped &&
+    obs.status === 'idle' &&
+    obs.hasCompletedTurn &&
+    !entry.turnEndedIdleNotified
+  ) {
     entry.turnEndedIdleNotified = true
     entry.idleNotified = true
-    if (scoped) {
-      deps.onScopedWorkerReturned?.(workstream.id, stage.id, binding.sessionId)
-    } else {
-      deps.emitSignal(
-        workstream.id,
-        'stage-session-idle',
-        `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
-        `${binding.sessionId} turn ended while ${stage.name} stays open`
-      )
-    }
+    deps.emitSignal(
+      workstream.id,
+      'stage-session-idle',
+      `${stage.id}:${binding.round ?? 0}:${binding.sessionId}`,
+      `${binding.sessionId} turn ended while ${stage.name} stays open`
+    )
   }
 
   // 4. File-change no-progress (work and fix ONLY, never check)
