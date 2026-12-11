@@ -126,7 +126,7 @@ export async function resolveCodexTerminalAutoRoute(args: {
   getSettings: () => GlobalSettings | undefined
   signal?: AbortSignal
 }): Promise<CodexTerminalAutoRoute | null> {
-  if (!args.command || !args.cwd || args.signal?.aborted || !isTerminalAutoSwitchEnabled()) {
+  if (!args.command || !args.cwd || args.signal?.aborted) {
     return null
   }
   const command = tokenizeStartupCommand(args.command, 'posix')
@@ -141,6 +141,9 @@ export async function resolveCodexTerminalAutoRoute(args: {
     ) ||
     hasProjectCodexConfig(args.cwd)
   ) {
+    return null
+  }
+  if (!(await isTerminalAutoSwitchEnabled()) || args.signal?.aborted) {
     return null
   }
   const settings = args.getSettings()
@@ -181,12 +184,13 @@ export async function resolveCodexTerminalAutoRoute(args: {
     if (capacity?.state !== 'available') {
       continue
     }
+    const autoSwitchEnabled = await isTerminalAutoSwitchEnabled()
     const currentSource = readStoredLogin(active)
     const currentCandidate = readStoredLogin(account)
     if (
       !signal.aborted &&
       args.getSettings() === settings &&
-      isTerminalAutoSwitchEnabled() &&
+      autoSwitchEnabled &&
       reached.validUntil > Date.now() &&
       capacity.validUntil > Date.now() &&
       currentSource?.contents === source.contents &&

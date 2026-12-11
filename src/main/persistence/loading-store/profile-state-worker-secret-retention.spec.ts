@@ -123,7 +123,7 @@ export function registerProfileStateWorkerSecretRetentionTests(): void {
     const write = store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
     await gate.started.promise
     const save = vi.fn()
-    store.migrateLegacyOpenCodeGoApiKey({ has: () => false, read: () => null, save })
+    await store.migrateLegacyOpenCodeGoApiKey({ has: () => false, read: () => null, save })
     encryptionAvailable = false
     gate.finish.resolve()
     await write
@@ -135,5 +135,37 @@ export function registerProfileStateWorkerSecretRetentionTests(): void {
     store.updateSettings({ theme: 'light' })
     await store.flushPendingOrThrowAsync()
     expect(readState().settings).not.toHaveProperty('opencodeGoApiKey')
+  })
+
+  it('does not publish a stale ciphertext when a newer secret arrives during async encryption', async () => {
+    const { store, readState } = await fixture()
+    store.updateSettings({ opencodeSessionCookie: 'confirmed' })
+    await store.flushPendingOrThrowAsync()
+
+    const started = Promise.withResolvers<void>()
+    const encryption = Promise.withResolvers<Buffer>()
+    setSecretStore({
+      isEncryptionAvailable: async () => true,
+      encryptString: async (value) => {
+        if (value === 'stale') {
+          started.resolve()
+          return encryption.promise
+        }
+        return Buffer.from(`sealed:${value}`)
+      },
+      decryptString: async (value) => value.toString().slice('sealed:'.length),
+      describeProtectionGap: async () => null
+    })
+
+    store.updateSettings({ opencodeSessionCookie: 'stale' })
+    const staleWrite = store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await started.promise
+    store.updateSettings({ opencodeSessionCookie: 'newer' })
+    encryption.resolve(Buffer.from('sealed:stale'))
+    await staleWrite
+    expect(readState().settings.opencodeSessionCookie).toBe(ciphertext('confirmed'))
+
+    await store.flushPendingOrThrowAsync()
+    expect(readState().settings.opencodeSessionCookie).toBe(ciphertext('newer'))
   })
 }

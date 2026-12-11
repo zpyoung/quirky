@@ -1,6 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
+import {
+  mapSecretOperation,
+  requireSynchronousSecretOperation,
+  type SecretOperation
+} from '../../../shared/secret-store'
 import { publishProfileStateDatabase } from './profile-state-database-publication'
 import {
   ensureProfileStateAuthorityMarker,
@@ -60,6 +65,12 @@ export type ProfileStateAuthorityBootstrapOptions = {
 export function bootstrapProfileStateAuthority(
   options: ProfileStateAuthorityBootstrapOptions
 ): ProfileStateAuthorityBootstrapResult {
+  return requireSynchronousSecretOperation(prepareProfileStateAuthority(options))
+}
+
+export function prepareProfileStateAuthority(
+  options: ProfileStateAuthorityBootstrapOptions
+): SecretOperation<ProfileStateAuthorityBootstrapResult> {
   const classification = classifyProfileStateStorage(options.dataFile, options.databaseFile)
   if (classification === 'neither' && options.allowEmptyProfileState !== true) {
     return { classification, authority: undefined, migrated: false }
@@ -171,19 +182,23 @@ function createEmptyProfileStateDatabase({
 
 function migrateJsonOnlyProfile(
   options: ProfileStateAuthorityBootstrapOptions
-): ProfileStateAuthorityBootstrapResult {
+): SecretOperation<ProfileStateAuthorityBootstrapResult> {
   const rawJson = readFileSync(options.dataFile, 'utf8')
-  const { prepared, unboundPaneAliases } = prepareLegacyProfileState(options.dataFile, rawJson)
-  const migrated = migrateProfileStateToSqlite({
-    ...options,
-    expectedLegacyJson: rawJson,
-    serializedState: prepared.json
-  })
-  prepared.commit()
-  return {
-    classification: 'json-only',
-    ...migrated,
-    initialState: { ...migrated.initialState, unboundPaneAliases },
-    migrated: true
-  }
+  return mapSecretOperation(
+    prepareLegacyProfileState(options.dataFile, rawJson),
+    ({ prepared, unboundPaneAliases }) => {
+      const migrated = migrateProfileStateToSqlite({
+        ...options,
+        expectedLegacyJson: rawJson,
+        serializedState: prepared.json
+      })
+      prepared.commit()
+      return {
+        classification: 'json-only',
+        ...migrated,
+        initialState: { ...migrated.initialState, unboundPaneAliases },
+        migrated: true
+      }
+    }
+  )
 }

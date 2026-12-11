@@ -1,18 +1,24 @@
 import type { ProtectedSecretPersistence } from '../../protected-secret-persistence'
+import {
+  completeSecretOperations,
+  mapSecretOperation,
+  waitForSecret,
+  type SecretOperation
+} from '../../../shared/secret-store'
 
 // Why a private slot: #22551 sealed the key under this name; only this migration still reads it.
 export const LEGACY_OPENCODE_GO_API_KEY_SLOT = 'settings.opencodeGoApiKey'
 
 type LegacyOpenCodeGoApiKeySecrets = Pick<
   ProtectedSecretPersistence,
-  'decryptWithStatus' | 'removeRetainedBlob' | 'retainSealed' | 'sealedBlob'
+  'readSealed' | 'removeRetainedBlob' | 'retainSealed' | 'sealedBlob'
 >
 
 export type OpenCodeGoApiKeyTarget = {
   has: () => boolean
   /** Throws when the saved key cannot be read or decrypted by this build. */
-  read: () => string | null
-  save: (key: string) => void
+  read: () => SecretOperation<string | null>
+  save: (key: string) => SecretOperation<void>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,7 +37,7 @@ function isLegacyPlaintextOpenCodeGoApiKey(value: string): boolean {
 export function retainLegacyOpenCodeGoApiKey(
   settings: unknown,
   secrets: Pick<ProtectedSecretPersistence, 'encrypt' | 'retainSealed'>
-): void {
+): SecretOperation<void> {
   if (!isRecord(settings) || !('opencodeGoApiKey' in settings)) {
     return
   }
@@ -46,10 +52,11 @@ export function retainLegacyOpenCodeGoApiKey(
     return
   }
   // Why: quirkyd-only profiles never migrate, so seal it now; without encryption #22551 kept it plaintext too.
-  const encrypted = secrets.encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, sealed)
-  secrets.retainSealed(
-    LEGACY_OPENCODE_GO_API_KEY_SLOT,
-    encrypted.degraded ? sealed : encrypted.blob
+  return mapSecretOperation(secrets.encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, sealed), (encrypted) =>
+    secrets.retainSealed(
+      LEGACY_OPENCODE_GO_API_KEY_SLOT,
+      encrypted.degraded ? sealed : encrypted.blob
+    )
   )
 }
 
@@ -60,19 +67,24 @@ export function retainLegacyOpenCodeGoApiKey(
 export function migrateLegacyOpenCodeGoApiKey(
   secrets: LegacyOpenCodeGoApiKeySecrets,
   target: OpenCodeGoApiKeyTarget
-): boolean {
+): SecretOperation<boolean> {
+  return completeSecretOperations(migrateKey(secrets, target))
+}
+
+function* migrateKey(
+  secrets: LegacyOpenCodeGoApiKeySecrets,
+  target: OpenCodeGoApiKeyTarget
+): Generator<Promise<void>, boolean> {
   const sealed = secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
   if (!sealed) {
     return false
   }
   try {
     // Why: a file another app identity sealed is unreadable here; read throws and keeps the legacy key.
-    const existing = target.has() ? target.read() : null
+    const existing = target.has() ? yield* waitForSecret(target.read()) : null
     if (existing === null) {
-      const decrypted = secrets.decryptWithStatus(
-        LEGACY_OPENCODE_GO_API_KEY_SLOT,
-        sealed,
-        isLegacyPlaintextOpenCodeGoApiKey
+      const decrypted = yield* waitForSecret(
+        secrets.readSealed(sealed, isLegacyPlaintextOpenCodeGoApiKey)
       )
       // Why keep a definitive failure too: a restored keychain can still open the inert ciphertext, while dropping it is irreversible.
       if (decrypted.status === 'unavailable' || !decrypted.plaintext) {
@@ -81,7 +93,7 @@ export function migrateLegacyOpenCodeGoApiKey(
       }
       const key = decrypted.plaintext.trim()
       if (key) {
-        target.save(key)
+        yield* waitForSecret(target.save(key))
       }
     } else {
       // Why: the store is machine-wide, so another profile's key can win; leave a trace of the drop.

@@ -74,7 +74,7 @@ describe('scheduleSecretProtectionGapReport', () => {
   })
 
   const schedule = (): void =>
-    scheduleSecretProtectionGapReport({
+    void scheduleSecretProtectionGapReport({
       dataFile,
       log: (m) => void logged.push(m),
       deferUntilFirstWindow: true

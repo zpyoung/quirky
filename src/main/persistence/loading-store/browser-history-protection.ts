@@ -3,6 +3,7 @@ import { browserHistoryEntriesSchema } from '../../../shared/workspace-session-b
 import { normalizeBrowserHistoryEntries } from '../../../shared/workspace-session-browser-history'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { ProtectedSecretPersistence } from '../../protected-secret-persistence'
+import { mapSecretOperation, type SecretOperation } from '../../../shared/secret-store'
 
 const SLOT = 'workspaceSession.importedBrowserHistory'
 
@@ -10,12 +11,17 @@ type StoredWorkspaceSession = WorkspaceSessionState & { importedBrowserHistory?:
 
 export function protectWorkspaceSessionHistory(
   session: WorkspaceSessionState,
-  encrypt: (slot: string, plaintext: string, requireStrongProtection: boolean) => string
-): StoredWorkspaceSession {
+  encrypt: (
+    slot: string,
+    plaintext: string,
+    requireStrongProtection: boolean
+  ) => SecretOperation<string>
+): SecretOperation<StoredWorkspaceSession> {
   const all = session.browserUrlHistory
   if (!all?.some((entry) => entry.imported)) {
-    const sealed = encrypt(SLOT, '', true)
-    return sealed ? { ...session, importedBrowserHistory: sealed } : session
+    return mapSecretOperation(encrypt(SLOT, '', true), (sealed) =>
+      sealed ? { ...session, importedBrowserHistory: sealed } : session
+    )
   }
   const local: BrowserHistoryEntry[] = []
   const imported: BrowserHistoryEntry[] = []
@@ -26,35 +32,39 @@ export function protectWorkspaceSessionHistory(
       local.push(entry)
     }
   }
-  return {
+  return mapSecretOperation(encrypt(SLOT, JSON.stringify(imported), true), (sealed) => ({
     ...session,
     browserUrlHistory: local,
-    importedBrowserHistory: encrypt(SLOT, JSON.stringify(imported), true) || undefined
-  }
+    importedBrowserHistory: sealed || undefined
+  }))
 }
 
 export function restoreWorkspaceSessionHistory(
   session: StoredWorkspaceSession | undefined,
   secrets: ProtectedSecretPersistence
-): void {
+): SecretOperation<void> {
   const sealed = session?.importedBrowserHistory
   if (!session || typeof sealed !== 'string') {
     return
   }
   delete session.importedBrowserHistory
-  const unsealed = secrets.decryptWithStatus(SLOT, sealed, undefined, true)
-  if (unsealed.status !== 'decrypted' || !unsealed.plaintext) {
-    return
-  }
-  try {
-    const rows = browserHistoryEntriesSchema.safeParse(JSON.parse(unsealed.plaintext))
-    if (rows.success) {
-      session.browserUrlHistory = normalizeBrowserHistoryEntries([
-        ...rows.data.map((row): BrowserHistoryEntry => ({ ...row, imported: true })),
-        ...(session.browserUrlHistory ?? [])
-      ])
+  return mapSecretOperation(
+    secrets.decryptWithStatus(SLOT, sealed, undefined, true),
+    (unsealed) => {
+      if (unsealed.status !== 'decrypted' || !unsealed.plaintext) {
+        return
+      }
+      try {
+        const rows = browserHistoryEntriesSchema.safeParse(JSON.parse(unsealed.plaintext))
+        if (rows.success) {
+          session.browserUrlHistory = normalizeBrowserHistoryEntries([
+            ...rows.data.map((row): BrowserHistoryEntry => ({ ...row, imported: true })),
+            ...(session.browserUrlHistory ?? [])
+          ])
+        }
+      } catch {
+        // An invalid encrypted payload must not affect ordinary history.
+      }
     }
-  } catch {
-    // An invalid encrypted payload must not affect ordinary history.
-  }
+  )
 }

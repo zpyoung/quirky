@@ -44,7 +44,7 @@ let runtime: BotRuntime
 let vault: BotChannelVault
 let queue: BotTriggerQueue
 
-beforeEach(() => {
+beforeEach(async () => {
   bots = new BotDatabase(':memory:')
   avatar = new AvatarDatabase(':memory:')
   store = new BotStore(bots)
@@ -86,7 +86,7 @@ beforeEach(() => {
     decryptString: (value) => value.toString('utf8')
   })
   vault = new BotChannelVault(store)
-  vault.save('gmail', owner, credentials)
+  await vault.save('gmail', owner, credentials)
 })
 
 afterEach(() => {
@@ -237,7 +237,7 @@ it('purges only the deleted bot while shared, then revokes the last binding', as
   expect(requests[0].init?.method).toBe('POST')
   expect(String(requests[0].init?.body)).toBe(`token=${credentials.refreshToken}`)
   expect(store.listSettings('gmail-')).toEqual([])
-  expect(vault.read('gmail', owner)).toBeNull()
+  expect(await vault.read('gmail', owner)).toBeNull()
 })
 
 it.each([
@@ -270,7 +270,7 @@ it.each([
   expect(failure).toBeInstanceOf(Error)
   expect(String(failure)).toContain('HTTP 503')
   expect(String(failure)).not.toContain(credentials.refreshToken)
-  expect(vault.read('gmail', owner)).toEqual(credentials)
+  expect(await vault.read('gmail', owner)).toEqual(credentials)
   expect(gmail.settings(bot.id).binding?.id).toBe(binding)
   expect(current.keys.map((key) => store.getSetting(key))).toEqual(current.values)
 
@@ -281,7 +281,7 @@ it.each([
     expect(store.getSetting(key)).toBeUndefined()
   }
   expect(unrelated.keys.map((key) => store.getSetting(key))).toEqual(unrelated.values)
-  expect(vault.read('gmail', owner)).toBeNull()
+  expect(await vault.read('gmail', owner)).toBeNull()
 })
 
 it('does not restore the cursor when an aborted history request resolves after disconnect', async () => {

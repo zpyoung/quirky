@@ -100,11 +100,12 @@ async function writeIfChanged(
   cookies: readonly SavedSessionCookie[]
 ): Promise<void> {
   const key = snapshotKey(cookies)
-  if (key === tracker.savedKey || !isCurrent(tracker) || !canSealSessionCookies()) {
+  if (key === tracker.savedKey || !isCurrent(tracker) || !(await canSealSessionCookies())) {
     return
   }
-  await writeSessionCookieSnapshot(tracker.filePath, cookies)
-  tracker.savedKey = key
+  if (await writeSessionCookieSnapshot(tracker.filePath, cookies, () => isCurrent(tracker))) {
+    tracker.savedKey = key
+  }
 }
 
 function canWrite(tracker: SessionCookieTracker): boolean {
@@ -345,7 +346,7 @@ export async function clearWithSessionCookieSnapshotReset<T>(
     if (tracker.fileUnread) {
       await writeSessionCookieClearMarker(tracker.filePath)
     } else {
-      await writeSessionCookieSnapshot(tracker.filePath, [])
+      await writeSessionCookieSnapshot(tracker.filePath, [], () => isCurrent(tracker))
       tracker.savedKey = snapshotKey([])
     }
     clearTimeout(tracker.timer ?? undefined)
@@ -401,10 +402,14 @@ export async function clearPartialWithSessionCookieSnapshot<T>(
       const remaining = await readLiveSessionCookies(tracker)
       const key = snapshotKey(remaining)
       if (key !== tracker.savedKey) {
-        if (remaining.length > 0 && !canSealSessionCookies()) {
+        if (remaining.length > 0 && !(await canSealSessionCookies())) {
           return { result, persisted: false }
         }
-        await writeSessionCookieSnapshot(tracker.filePath, remaining)
+        if (
+          !(await writeSessionCookieSnapshot(tracker.filePath, remaining, () => isCurrent(tracker)))
+        ) {
+          return { result, persisted: false }
+        }
         tracker.savedKey = key
       }
     } catch {

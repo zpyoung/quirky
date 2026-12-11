@@ -18,20 +18,22 @@ import { hasZcodeCliPlanCredentials } from '../rate-limits/zcode-usage-fetcher'
 import { refreshAfterCredentialChange } from '../ipc/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service'
 import type { ZcodePlanCredentialsStatus } from '../../shared/zcode-plan-sites'
+import type { SavedCredentialUnreadable } from '../credentials/saved-credential-readability'
+import type { SecretOperation } from '../../shared/secret-store'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateZcodeCredentialState'>
 
-export function getZcodePlanCredentialsStatus(): ZcodePlanCredentialsStatus {
+export async function getZcodePlanCredentialsStatus(): Promise<ZcodePlanCredentialsStatus> {
   const apiKeyConfigured = hasZcodePlanApiKey()
   return {
     apiKeyConfigured,
     zcodeCliConfigured: hasZcodeCliPlanCredentials(),
     apiKeyProtection: getZcodePlanApiKeyProtection(),
-    apiKeyUnreadable: apiKeyConfigured ? apiKeyUnreadable() : undefined
+    apiKeyUnreadable: apiKeyConfigured ? await apiKeyUnreadable() : undefined
   }
 }
 
-function apiKeyUnreadable(): ReturnType<typeof savedCredentialUnreadable> {
+function apiKeyUnreadable(): SecretOperation<SavedCredentialUnreadable | undefined> {
   return savedCredentialUnreadable({
     path: getZcodePlanApiKeyPath(),
     envelopePrefix: API_KEY_ENVELOPE_PREFIX
@@ -39,9 +41,13 @@ function apiKeyUnreadable(): ReturnType<typeof savedCredentialUnreadable> {
 }
 
 /** For a paired client's save; forgetting is always allowed, since nobody here can read the file. */
-export function assertZcodePlanApiKeyOpensHere(): void {
-  if (apiKeyUnreadable() === 'sealed-elsewhere') {
+export async function assertZcodePlanApiKeyOpensHere(): Promise<void> {
+  const unreadable = await apiKeyUnreadable()
+  if (unreadable === 'sealed-elsewhere') {
     refuseCredentialSealedElsewhere('GLM Coding Plan API key')
+  }
+  if (unreadable === 'unreadable') {
+    throw new Error('The saved GLM Coding Plan API key could not be opened; it was not replaced.')
   }
 }
 
@@ -53,23 +59,23 @@ function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 
   )
 }
 
-export function saveZcodePlanApiKeyCredential(
+export async function saveZcodePlanApiKeyCredential(
   rateLimits: UsageRefresher | null,
   key: unknown
-): ZcodePlanCredentialsStatus {
+): Promise<ZcodePlanCredentialsStatus> {
   // Why: the value arrives as unknown over IPC/RPC; the declared type is compile-time only.
   if (typeof key !== 'string') {
     throw new Error('GLM Coding Plan API key must be a string')
   }
-  saveZcodePlanApiKey(key)
+  await saveZcodePlanApiKey(key)
   refreshAfterChange(rateLimits, 'save')
   return getZcodePlanCredentialsStatus()
 }
 
-export function clearZcodePlanApiKeyCredential(
+export async function clearZcodePlanApiKeyCredential(
   rateLimits: UsageRefresher | null
-): ZcodePlanCredentialsStatus {
-  clearZcodePlanApiKey()
+): Promise<ZcodePlanCredentialsStatus> {
+  await clearZcodePlanApiKey()
   refreshAfterChange(rateLimits, 'clear')
   return getZcodePlanCredentialsStatus()
 }

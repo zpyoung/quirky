@@ -1,4 +1,10 @@
-import { getSecretStore } from '../shared/secret-store'
+import {
+  getSecretStore,
+  mapSecretOperation,
+  recoverSecretOperation,
+  type AwaitableSecretStore,
+  type SecretOperation
+} from '../shared/secret-store'
 
 export const PROTECTED_SECRET_SLOT = {
   opencodeSessionCookie: 'settings.opencodeSessionCookie',
@@ -24,7 +30,7 @@ export type ProtectedSecretRetentionUpdate = {
 
 export type LegacyPlaintextValidator = (value: string) => boolean
 
-type ProtectedSecretEncryption = {
+export type ProtectedSecretEncryption = {
   blob: string
   degraded: boolean
   hashValue?: string
@@ -91,7 +97,7 @@ export class ProtectedSecretPersistence {
       requireStrongProtection = false,
       reuseCommitted = false
     }: { requireStrongProtection?: boolean; reuseCommitted?: boolean } = {}
-  ): ProtectedSecretEncryption {
+  ): SecretOperation<ProtectedSecretEncryption> {
     this.retentionEpochs.delete(slot)
     const retained = this.retainedBlobs.get(slot) ?? ''
     if (!plaintext && !retained) {
@@ -110,46 +116,70 @@ export class ProtectedSecretPersistence {
         retentionUpdate: this.prepareRetentionUpdate(slot, null, '')
       }
     }
-    if (!this.encryptionAvailable(requireStrongProtection)) {
-      if (!this.isSealed(slot, plaintext) && (plaintext || !this.sealedSlots.has(slot))) {
-        this.pendingEncryption.add(slot)
+    const epoch = Symbol()
+    this.retentionEpochs.set(slot, epoch)
+    const store = getSecretStore()
+    return mapSecretOperation<boolean, ProtectedSecretEncryption>(
+      this.encryptionAvailable(store, requireStrongProtection),
+      (available) => {
+        if (!available) {
+          if (
+            this.retentionEpochs.get(slot) === epoch &&
+            !this.isSealed(slot, plaintext) &&
+            (plaintext || !this.sealedSlots.has(slot))
+          ) {
+            this.pendingEncryption.add(slot)
+          }
+          return {
+            blob: retained,
+            degraded: true,
+            ...(!plaintext && retained ? { hashValue: retained } : {})
+          }
+        }
+        if (this.isSealed(slot, plaintext) || (!plaintext && this.sealedSlots.has(slot))) {
+          return { blob: retained, degraded: false, hashValue: retained }
+        }
+        if (!plaintext) {
+          return {
+            blob: '',
+            degraded: false,
+            retentionUpdate: { slot, blob: null, plaintext: '', epoch }
+          }
+        }
+        if (reuseCommitted && this.retainedPlaintexts.get(slot) === plaintext) {
+          return { blob: retained, degraded: false }
+        }
+        return recoverSecretOperation<Buffer, ProtectedSecretEncryption>(
+          () => store.encryptString(plaintext),
+          (cipher) => {
+            const blob = cipher.toString('base64')
+            return {
+              blob,
+              degraded: false,
+              retentionUpdate: { slot, blob, plaintext, epoch }
+            }
+          },
+          () => {
+            if (this.retentionEpochs.get(slot) === epoch) {
+              this.pendingEncryption.add(slot)
+            }
+            console.error('[persistence] Encryption failed; retaining the prior protected value.')
+            return { blob: retained, degraded: true }
+          }
+        )
       }
-      return {
-        blob: retained,
-        degraded: true,
-        ...(!plaintext && retained ? { hashValue: retained } : {})
-      }
-    }
-    if (this.isSealed(slot, plaintext) || (!plaintext && this.sealedSlots.has(slot))) {
-      return { blob: retained, degraded: false, hashValue: retained }
-    }
-    if (!plaintext) {
-      return {
-        blob: '',
-        degraded: false,
-        retentionUpdate: this.prepareRetentionUpdate(slot, null, '')
-      }
-    }
-    // Selective writes compare stored bytes, not the complete save's plaintext-normalized hash.
-    if (reuseCommitted && this.retainedPlaintexts.get(slot) === plaintext) {
-      return { blob: retained, degraded: false }
-    }
-    try {
-      const blob = getSecretStore().encryptString(plaintext).toString('base64')
-      return {
-        blob,
-        degraded: false,
-        retentionUpdate: this.prepareRetentionUpdate(slot, blob, plaintext)
-      }
-    } catch {
-      this.pendingEncryption.add(slot)
-      console.error('[persistence] Encryption failed; retaining the prior protected value.')
-      return { blob: retained, degraded: true }
-    }
+    )
   }
 
-  decrypt(slot: string, ciphertext: string, isLegacyPlaintext?: LegacyPlaintextValidator): string {
-    return this.decryptWithStatus(slot, ciphertext, isLegacyPlaintext).plaintext
+  decrypt(
+    slot: string,
+    ciphertext: string,
+    isLegacyPlaintext?: LegacyPlaintextValidator
+  ): SecretOperation<string> {
+    return mapSecretOperation(
+      this.decryptWithStatus(slot, ciphertext, isLegacyPlaintext),
+      ({ plaintext }) => plaintext
+    )
   }
 
   decryptWithStatus(
@@ -157,7 +187,7 @@ export class ProtectedSecretPersistence {
     ciphertext: string,
     isLegacyPlaintext?: LegacyPlaintextValidator,
     requireStrongProtection = false
-  ): ProtectedSecretDecryption {
+  ): SecretOperation<ProtectedSecretDecryption> {
     this.retentionEpochs.delete(slot)
     this.retainedPlaintexts.delete(slot)
     if (!ciphertext) {
@@ -165,29 +195,48 @@ export class ProtectedSecretPersistence {
       return { plaintext: '', status: 'decrypted' }
     }
     this.retainedBlobs.set(slot, ciphertext)
-    if (!this.encryptionAvailable(requireStrongProtection)) {
-      this.sealedSlots.add(slot)
-      return { plaintext: '', status: 'unavailable' }
-    }
-    try {
-      const decrypted = {
-        plaintext: getSecretStore().decryptString(Buffer.from(ciphertext, 'base64')),
-        status: 'decrypted' as const
+    return mapSecretOperation(
+      this.readSealed(ciphertext, isLegacyPlaintext, requireStrongProtection),
+      (result) => {
+        if (result.status === 'decrypted' || result.plaintext) {
+          this.sealedSlots.delete(slot)
+        } else {
+          this.sealedSlots.add(slot)
+        }
+        return result
       }
-      this.sealedSlots.delete(slot)
-      return decrypted
-    } catch {
-      if (isLegacyPlaintext?.(ciphertext)) {
-        this.sealedSlots.delete(slot)
-        console.warn('[persistence] secret decryption failed; accepting legacy plaintext.')
-        return { plaintext: ciphertext, status: 'failed' }
+    )
+  }
+
+  /** Looks at existing ciphertext without releasing its retained slot. */
+  readSealed(
+    ciphertext: string,
+    isLegacyPlaintext?: LegacyPlaintextValidator,
+    requireStrongProtection = false
+  ): SecretOperation<ProtectedSecretDecryption> {
+    const store = getSecretStore()
+    return mapSecretOperation<boolean, ProtectedSecretDecryption>(
+      this.encryptionAvailable(store, requireStrongProtection),
+      (available) => {
+        if (!available) {
+          return { plaintext: '', status: 'unavailable' }
+        }
+        return recoverSecretOperation<string, ProtectedSecretDecryption>(
+          () => store.decryptString(Buffer.from(ciphertext, 'base64')),
+          (plaintext) => ({ plaintext, status: 'decrypted' }),
+          () => {
+            if (isLegacyPlaintext?.(ciphertext)) {
+              console.warn('[persistence] secret decryption failed; accepting legacy plaintext.')
+              return { plaintext: ciphertext, status: 'failed' }
+            }
+            console.warn(
+              '[persistence] secret decryption failed; retaining the protected value without exposing it.'
+            )
+            return { plaintext: '', status: 'failed' }
+          }
+        )
       }
-      this.sealedSlots.add(slot)
-      console.warn(
-        '[persistence] secret decryption failed; retaining the protected value without exposing it.'
-      )
-      return { plaintext: '', status: 'failed' }
-    }
+    )
   }
 
   private prepareRetentionUpdate(
@@ -200,20 +249,25 @@ export class ProtectedSecretPersistence {
     return { slot, blob, plaintext, epoch }
   }
 
-  private encryptionAvailable(requireStrongProtection = false): boolean {
-    // Why getSecretStore() sits outside the try: an uninstalled store is a startup bug,
-    // not a keyring failure. Swallowing it would degrade to an empty blob and report
-    // 'unavailable' — the silent-wrong-state outcome the port throws to prevent. Only
-    // the backend probe itself may fail softly.
-    const store = getSecretStore()
-    try {
-      return (
-        store.isEncryptionAvailable() &&
-        (!requireStrongProtection || store.describeProtectionGap() === null)
-      )
-    } catch {
+  private encryptionAvailable(
+    store: AwaitableSecretStore,
+    requireStrongProtection: boolean
+  ): SecretOperation<boolean> {
+    const failed = (): false => {
       console.warn('[persistence] secret store availability check failed.')
       return false
     }
+    return recoverSecretOperation(
+      () => store.isEncryptionAvailable(),
+      (available) =>
+        available &&
+        (!requireStrongProtection ||
+          recoverSecretOperation(
+            () => store.describeProtectionGap(),
+            (gap) => gap === null,
+            failed
+          )),
+      failed
+    )
   }
 }

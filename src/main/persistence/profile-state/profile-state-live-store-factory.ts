@@ -20,7 +20,7 @@ export async function createLiveProfileStateStore(
     onSaveDelayChanged?: (delayed: boolean) => void
   } = {}
 ): Promise<ProfileStateStoreFactoryResult> {
-  const { initialState: initial, ...prepared } = prepareProfileStateStore(options, {
+  const { initialState: initial, ...prepared } = await prepareProfileStateStore(options, {
     deferIntegrityToWriter: true
   })
 
@@ -40,7 +40,7 @@ export async function createLiveProfileStateStore(
       : { authority, serializedState }
     return {
       ...prepared,
-      store: new Store({
+      store: await Store.open({
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
         profileStateAuthority: authority,

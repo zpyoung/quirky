@@ -9,13 +9,30 @@ import {
   unlinkSync,
   writeSync
 } from 'node:fs'
-import { getSecretStore } from '../shared/secret-store'
+import {
+  completeSecretOperations,
+  getSecretStore,
+  waitForSecret,
+  type SecretOperation
+} from '../shared/secret-store'
 import { fsyncFileSync } from '../shared/secure-file'
 import { writeRestrictedWindowsFile } from '../shared/secure-path-windows-acl'
 import {
   credentialDecryptionMessage,
   type IntegrationCredentialService
 } from '../shared/integration-credential-errors'
+import { runCredentialFileOperation } from './credentials/credential-file-operations'
+import { readCredentialFileProtection } from './credential-file-protection'
+
+const pendingCredentialWrites = new Map<string, { count: number; canceled: boolean }>()
+
+export function cancelPendingCredentialWrites(path: string): void {
+  const pending = pendingCredentialWrites.get(path)
+  if (pending) {
+    pending.canceled = true
+    pendingCredentialWrites.delete(path)
+  }
+}
 
 // Why: connection status treats a token file as a saved credential; empty
 // files read as "missing", so counting them would split-brain getStatus.
@@ -33,15 +50,39 @@ export function writeEncryptedCredential(
   service: IntegrationCredentialService,
   path: string,
   value: string
-): void {
-  if (getSecretStore().isEncryptionAvailable()) {
-    writeCredentialFileAtomic(path, getSecretStore().encryptString(value))
-    return
+): SecretOperation<void> {
+  const pending = pendingCredentialWrites.get(path) ?? { count: 0, canceled: false }
+  pendingCredentialWrites.set(path, pending)
+  pending.count++
+  return runCredentialFileOperation(path, () => completeSecretOperations(write()))
+
+  function* write(): Generator<Promise<void>, void> {
+    try {
+      const store = getSecretStore()
+      const canSeal = yield* waitForSecret(store.isEncryptionAvailable())
+      const bytes = canSeal
+        ? yield* waitForSecret(store.encryptString(value))
+        : Buffer.from(value, 'utf8')
+      if (pending.canceled) {
+        throw new Error('The credential was cleared before its replacement could be saved.')
+      }
+      if (!canSeal) {
+        if (credentialFileHasContent(path) && readCredentialFileProtection(path) !== 'plaintext') {
+          throw new Error(
+            `${service} credential could not be stored securely; the prior credential was kept`
+          )
+        }
+        console.warn(
+          `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
+        )
+      }
+      writeCredentialFileAtomic(path, bytes)
+    } finally {
+      if (--pending.count === 0 && pendingCredentialWrites.get(path) === pending) {
+        pendingCredentialWrites.delete(path)
+      }
+    }
   }
-  console.warn(
-    `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
-  )
-  writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
 }
 
 // Why (STA-3941): a direct write can truncate the previous credential if it
@@ -134,14 +175,22 @@ export class CredentialDecryptionError extends Error {
 export function readStoredCredentialToken(
   service: IntegrationCredentialService,
   raw: Buffer
-): string | null {
+): SecretOperation<string | null> {
+  return completeSecretOperations(decryptCredential(service, raw))
+}
+
+function* decryptCredential(
+  service: IntegrationCredentialService,
+  raw: Buffer
+): Generator<Promise<void>, string | null> {
   if (raw.length === 0) {
     return null
   }
 
-  if (getSecretStore().isEncryptionAvailable()) {
+  const store = getSecretStore()
+  if (yield* waitForSecret(store.isEncryptionAvailable())) {
     try {
-      return usableToken(getSecretStore().decryptString(raw))
+      return usableToken(yield* waitForSecret(store.decryptString(raw)))
     } catch {
       return readPlaintextLegacyCredential(service, raw)
     }

@@ -13,12 +13,12 @@ export function getAntigravityAccountVaultPath(): string {
 }
 
 /** The host preference shared by fresh terminal routes. Unavailable storage never opts in. */
-export function isTerminalAutoSwitchEnabled(): boolean {
+export async function isTerminalAutoSwitchEnabled(): Promise<boolean> {
   try {
     const path = getAntigravityAccountVaultPath()
     return (
       existsSync(path) &&
-      createEncryptedAntigravityAccountStore(path).read().terminalAutoSwitch === true
+      (await createEncryptedAntigravityAccountStore(path).read()).terminalAutoSwitch === true
     )
   } catch {
     return false

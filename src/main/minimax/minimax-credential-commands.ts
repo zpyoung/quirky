@@ -26,10 +26,12 @@ import { refreshAfterCredentialChange } from '../ipc/credential-change-rate-limi
 import { getMainHttpClient } from '../network/http-client'
 import type { RateLimitService } from '../rate-limits/service'
 import type { MiniMaxCredentialsStatus } from '../../shared/minimax-credentials-status'
+import type { SavedCredentialUnreadable } from '../credentials/saved-credential-readability'
+import type { SecretOperation } from '../../shared/secret-store'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateMiniMaxCredentialState'>
 
-export function getMiniMaxCredentialsStatus(): MiniMaxCredentialsStatus {
+export async function getMiniMaxCredentialsStatus(): Promise<MiniMaxCredentialsStatus> {
   const cookieConfigured = hasMiniMaxSessionCookie()
   const apiKeyConfigured = hasMiniMaxApiKey()
   return {
@@ -39,14 +41,14 @@ export function getMiniMaxCredentialsStatus(): MiniMaxCredentialsStatus {
     cookieProtection: cookieConfigured ? getMiniMaxSessionCookieProtection() : null,
     apiKeyProtection: apiKeyConfigured ? getMiniMaxApiKeyProtection() : null,
     sessionCookieSupported: getMainHttpClient().partitionSession !== undefined,
-    cookieUnreadable: cookieConfigured ? cookieUnreadable() : undefined,
+    cookieUnreadable: cookieConfigured ? await cookieUnreadable() : undefined,
     apiKeyUnreadable: apiKeyConfigured
-      ? savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
+      ? await savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
       : undefined
   }
 }
 
-function cookieUnreadable(): ReturnType<typeof savedCredentialUnreadable> {
+function cookieUnreadable(): SecretOperation<SavedCredentialUnreadable | undefined> {
   return savedCredentialUnreadable({
     path: getMiniMaxCookiePath(),
     envelopePrefix: COOKIE_ENVELOPE_PREFIX,
@@ -55,15 +57,19 @@ function cookieUnreadable(): ReturnType<typeof savedCredentialUnreadable> {
 }
 
 /** For a paired client's save; forgetting is always allowed, since nobody here can read the file. */
-export function assertMiniMaxCredentialOpensHere(credential: 'apiKey' | 'cookie'): void {
-  const unreadable =
-    credential === 'apiKey'
-      ? savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
-      : cookieUnreadable()
+export async function assertMiniMaxCredentialOpensHere(
+  credential: 'apiKey' | 'cookie'
+): Promise<void> {
+  const unreadable = await (credential === 'apiKey'
+    ? savedCredentialUnreadable(miniMaxApiKeyEnvelopeFile())
+    : cookieUnreadable())
   if (unreadable === 'sealed-elsewhere') {
     refuseCredentialSealedElsewhere(
       credential === 'apiKey' ? 'MiniMax API key' : 'MiniMax session cookie'
     )
+  }
+  if (unreadable === 'unreadable') {
+    throw new Error('The saved MiniMax credential could not be opened; it was not replaced.')
   }
 }
 
@@ -75,10 +81,10 @@ function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 
   )
 }
 
-export function saveMiniMaxSessionCookieCredential(
+export async function saveMiniMaxSessionCookieCredential(
   rateLimits: UsageRefresher | null,
   cookie: unknown
-): MiniMaxCredentialsStatus {
+): Promise<MiniMaxCredentialsStatus> {
   // Why: the value arrives as unknown over IPC/RPC; the declared type is compile-time only.
   if (typeof cookie !== 'string') {
     throw new Error('MiniMax session cookie must be a string')
@@ -89,7 +95,7 @@ export function saveMiniMaxSessionCookieCredential(
       'MiniMax session cookies need the Quirky desktop app on this computer. Save an API key instead.'
     )
   }
-  saveMiniMaxSessionCookie(cookie)
+  await saveMiniMaxSessionCookie(cookie)
   refreshAfterChange(rateLimits, 'save')
   return getMiniMaxCredentialsStatus()
 }
@@ -97,7 +103,7 @@ export function saveMiniMaxSessionCookieCredential(
 export async function clearMiniMaxSessionCookieCredential(
   rateLimits: UsageRefresher | null
 ): Promise<MiniMaxCredentialsStatus> {
-  clearMiniMaxSessionCookie()
+  await clearMiniMaxSessionCookie()
   try {
     await clearMiniMaxSessionCookieJar()
   } catch (error) {
@@ -107,22 +113,22 @@ export async function clearMiniMaxSessionCookieCredential(
   return getMiniMaxCredentialsStatus()
 }
 
-export function saveMiniMaxApiKeyCredential(
+export async function saveMiniMaxApiKeyCredential(
   rateLimits: UsageRefresher | null,
   key: unknown
-): MiniMaxCredentialsStatus {
+): Promise<MiniMaxCredentialsStatus> {
   if (typeof key !== 'string') {
     throw new Error('MiniMax API key must be a string')
   }
-  saveMiniMaxApiKey(key)
+  await saveMiniMaxApiKey(key)
   refreshAfterChange(rateLimits, 'save')
   return getMiniMaxCredentialsStatus()
 }
 
-export function clearMiniMaxApiKeyCredential(
+export async function clearMiniMaxApiKeyCredential(
   rateLimits: UsageRefresher | null
-): MiniMaxCredentialsStatus {
-  clearMiniMaxApiKey()
+): Promise<MiniMaxCredentialsStatus> {
+  await clearMiniMaxApiKey()
   refreshAfterChange(rateLimits, 'clear')
   return getMiniMaxCredentialsStatus()
 }

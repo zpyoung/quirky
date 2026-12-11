@@ -1,12 +1,15 @@
 import { z } from 'zod'
 import type { BotExternalChannel } from '../../shared/bots/bot-types'
 import { getSecretStore } from '../../shared/secret-store'
+import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
 import type { BotSideStore } from './bot-side-store'
 
 const vaultSchema = z.record(z.string(), z.string())
 
 /** The desktop host never falls back to plaintext when Keychain protection is unavailable. */
 export class BotChannelVault {
+  private readonly writes = new Map<string, Promise<void>>()
+
   constructor(private readonly store: Pick<BotSideStore, 'getSetting' | 'setSetting'>) {}
 
   private records(kind: BotExternalChannel): Record<string, string> {
@@ -18,37 +21,54 @@ export class BotChannelVault {
     return Object.keys(this.records(kind))
   }
 
-  save(kind: BotExternalChannel, id: string, credentials: object): void {
-    const secrets = getSecretStore()
-    if (!secrets.isEncryptionAvailable() || secrets.describeProtectionGap() !== null) {
-      throw new Error('Quirky needs Keychain protection before saving this connection.')
-    }
-    const records = this.records(kind)
-    const ciphertext = secrets.encryptString(JSON.stringify(credentials)).toString('base64')
-    this.store.setSetting(`channel-secrets:${kind}`, { ...records, [id]: ciphertext })
+  save(
+    kind: BotExternalChannel,
+    id: string,
+    credentials: object,
+    assertCurrent?: () => void
+  ): Promise<void> {
+    return runKeyedSerializedOperation(this.writes, kind, async () => {
+      const secrets = getSecretStore()
+      if (
+        !(await secrets.isEncryptionAvailable()) ||
+        (await secrets.describeProtectionGap()) !== null
+      ) {
+        throw new Error('Quirky needs Keychain protection before saving this connection.')
+      }
+      const ciphertext = (await secrets.encryptString(JSON.stringify(credentials))).toString(
+        'base64'
+      )
+      assertCurrent?.()
+      this.store.setSetting(`channel-secrets:${kind}`, { ...this.records(kind), [id]: ciphertext })
+    })
   }
 
-  read(kind: BotExternalChannel, id: string): unknown {
+  async read(kind: BotExternalChannel, id: string): Promise<unknown> {
     const records = this.records(kind)
     if (!Object.hasOwn(records, id)) {
       return null
     }
     const secrets = getSecretStore()
-    if (!secrets.isEncryptionAvailable() || secrets.describeProtectionGap() !== null) {
+    if (
+      !(await secrets.isEncryptionAvailable()) ||
+      (await secrets.describeProtectionGap()) !== null
+    ) {
       throw new Error('Quirky could not open the protected channel credentials.')
     }
     try {
-      return JSON.parse(secrets.decryptString(Buffer.from(records[id], 'base64')))
+      return JSON.parse(await secrets.decryptString(Buffer.from(records[id], 'base64')))
     } catch {
       throw new Error('Quirky could not open the protected channel credentials.')
     }
   }
 
-  remove(kind: BotExternalChannel, id: string): void {
-    const records = this.records(kind)
-    if (Object.hasOwn(records, id)) {
-      delete records[id]
-      this.store.setSetting(`channel-secrets:${kind}`, records)
-    }
+  remove(kind: BotExternalChannel, id: string): Promise<void> {
+    return runKeyedSerializedOperation(this.writes, kind, async () => {
+      const records = this.records(kind)
+      if (Object.hasOwn(records, id)) {
+        delete records[id]
+        this.store.setSetting(`channel-secrets:${kind}`, records)
+      }
+    })
   }
 }

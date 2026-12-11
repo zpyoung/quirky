@@ -117,20 +117,21 @@ export function createProviderAccountServices(
       workspaceIdOverride: settings.opencodeWorkspaceId
     }
   }, readOpenCodeGoApiKey)
-  rateLimits.setMiniMaxConfigResolver(() => {
+  rateLimits.setMiniMaxConfigResolver(async () => {
+    const apiKey = (await readMiniMaxApiKey()) ?? ''
+    const sessionCookie = apiKey ? '' : ((await readMiniMaxSessionCookie()) ?? '')
     const settings = store.getSettings()
-    const apiKey = readMiniMaxApiKey() ?? ''
     return {
-      sessionCookie: apiKey ? '' : (readMiniMaxSessionCookie() ?? ''),
+      sessionCookie,
       groupId: settings.minimaxGroupId,
       models: settings.minimaxUsageModels,
       endpoint: settings.minimaxEndpoint,
       apiKey
     }
   })
-  rateLimits.setZcodePlanConfigResolver(() => ({
-    site: store.getSettings().zcodePlanSite ?? 'zai',
-    apiKey: readZcodePlanApiKey() ?? ''
+  rateLimits.setZcodePlanConfigResolver(async () => ({
+    apiKey: (await readZcodePlanApiKey()) ?? '',
+    site: store.getSettings().zcodePlanSite ?? 'zai'
   }))
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   // Reuse the meter switch so hidden Antigravity usage does not spawn agy.

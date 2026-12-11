@@ -85,13 +85,27 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const codexProvenance = codexFetchGated
       ? null
       : this.getCodexProvenance(codexTarget, codexHomePath)
-    const openCodeGoConfig = this.resolveOpenCodeGoConfig()
+    const opencodeCredentialGeneration = this.opencodeFetchGeneration
+    const miniMaxCredentialGeneration = this.minimaxFetchGeneration
+    const zcodeCredentialGeneration = this.zcodeFetchGeneration
+    const [openCodeGoConfig, miniMaxConfigResult, zcodePlanConfigResult] = await Promise.all([
+      this.resolveOpenCodeGoConfig(),
+      this.resolveMiniMaxConfig(),
+      this.resolveZcodePlanConfig()
+    ])
+    if (
+      signal.aborted ||
+      opencodeCredentialGeneration !== this.opencodeFetchGeneration ||
+      miniMaxCredentialGeneration !== this.minimaxFetchGeneration ||
+      zcodeCredentialGeneration !== this.zcodeFetchGeneration
+    ) {
+      return null
+    }
     const cookie = openCodeGoConfig.sessionCookie
     const workspaceIdOverride = openCodeGoConfig.workspaceIdOverride
     const openCodeGoApiKey = openCodeGoConfig.apiKey
     const openCodeGoApiKeyError = openCodeGoConfig.apiKeyError
     const openCodeGoApiKeyReadSkipped = openCodeGoConfig.apiKeyReadSkipped
-    const miniMaxConfigResult = this.resolveMiniMaxConfig()
     const miniMaxCookie = miniMaxConfigResult.config.sessionCookie
     const miniMaxGroupId = miniMaxConfigResult.config.groupId
     const miniMaxModels = miniMaxConfigResult.config.models
@@ -125,7 +139,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
 
     const antigravityUsageEnabled = this.antigravityUsageEnabledResolver?.() ?? true
 
-    const zcodePlanConfigResult = this.resolveZcodePlanConfig()
     const zcodePlanApiKey = zcodePlanConfigResult.config.apiKey
     // Why digest, not the key: this string only has to change when the credential does.
     const currentZcodeConfigHash = zcodePlanApiKey

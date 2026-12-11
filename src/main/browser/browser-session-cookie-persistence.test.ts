@@ -43,17 +43,25 @@ vi.mock('./browser-session-cookie-snapshot-file', async (importOriginal) => {
   return {
     ...original,
     sessionCookieSnapshotPath: (partition: string) => `/snapshots/${partition}.json`,
-    canSealSessionCookies: () => mocks.sealable.value,
+    canSealSessionCookies: async () => mocks.sealable.value,
     readSessionCookieSnapshot: async (filePath: string) => {
       await mocks.waitReadGate()
       return mocks.unreadable.has(filePath) ? null : (mocks.files.get(filePath) ?? [])
     },
-    writeSessionCookieSnapshot: async (filePath: string, cookies: unknown[]) => {
+    writeSessionCookieSnapshot: async (
+      filePath: string,
+      cookies: unknown[],
+      isCurrent: () => boolean
+    ) => {
+      if (!isCurrent()) {
+        return false
+      }
       if (cookies.length === 0) {
         mocks.files.delete(filePath)
       } else {
         mocks.files.set(filePath, cookies)
       }
+      return true
     },
     removeSessionCookieSnapshot: async (filePath: string) => {
       mocks.files.delete(filePath)

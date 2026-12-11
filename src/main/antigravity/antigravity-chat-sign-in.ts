@@ -344,7 +344,8 @@ async function signInNative(
       )
     }
     signal.throwIfAborted()
-    saveAntigravityChatLogin(deps.dataDirectory, contents)
+    await saveAntigravityChatLogin(deps.dataDirectory, contents)
+    signal.throwIfAborted()
     answerAntigravityChatAuth(true)
   } finally {
     if (connection && !connection.exited) {

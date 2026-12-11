@@ -122,7 +122,7 @@ async function openChatHome(input: {
             const refreshed = await readAntigravityProcessLogin(child.appData)
             if (refreshed && refreshed !== login.contents) {
               if (login.chatLogin) {
-                refreshAntigravityChatLogin(input.dataDirectory, login.contents, refreshed)
+                await refreshAntigravityChatLogin(input.dataDirectory, login.contents, refreshed)
               } else if (login.accountId) {
                 await getAntigravityAccountService({ runtime: 'host' }).saveChatLoginRefresh(
                   login.accountId,

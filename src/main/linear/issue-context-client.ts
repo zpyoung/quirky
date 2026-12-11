@@ -43,10 +43,11 @@ export async function searchLinearIssuesForAgents(args: {
 }): Promise<LinearSearchResult> {
   const limit = clampLinearSearchLimit(args.limit)
   const workspaceId = resolveSearchWorkspaceId(args.workspaceId)
-  const { entries, failures: entryFailures } =
-    workspaceId === 'all' ? getFanoutClientEntries() : getExplicitClientEntries(workspaceId)
+  const { entries, failures: entryFailures } = await (workspaceId === 'all'
+    ? getFanoutClientEntries()
+    : getExplicitClientEntries(workspaceId))
   if (entries.length === 0) {
-    throwIfExplicitWorkspaceHasConnectedAlternatives(workspaceId)
+    await throwIfExplicitWorkspaceHasConnectedAlternatives(workspaceId)
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
@@ -92,12 +93,11 @@ export async function resolveIssue(
 ): Promise<ResolvedIssue> {
   const workspace = resolveWorkspaceSelector(selectors, getConnectedWorkspaces())
   const selection = workspace?.id ?? selectors.workspaceId ?? 'all'
-  const { entries, failures: entryFailures } =
-    selection === 'all'
-      ? getFanoutClientEntries(signal)
-      : getExplicitClientEntries(selection, signal)
+  const { entries, failures: entryFailures } = await (selection === 'all'
+    ? getFanoutClientEntries(signal)
+    : getExplicitClientEntries(selection, signal))
   if (entries.length === 0) {
-    throwIfExplicitWorkspaceHasConnectedAlternatives(selection)
+    await throwIfExplicitWorkspaceHasConnectedAlternatives(selection)
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
@@ -120,26 +120,26 @@ export async function resolveIssue(
 
 export const getConnectedWorkspaces = (): LinearWorkspace[] => getStatus().workspaces ?? []
 
-export function getRequiredEntry(
+export async function getRequiredEntry(
   workspaceId: string,
   signal?: AbortSignal
-): LinearClientForWorkspace {
-  const entry = getClients(workspaceId, signal)[0]
+): Promise<LinearClientForWorkspace> {
+  const entry = (await getClients(workspaceId, signal))[0]
   if (!entry) {
     throw linearNotConnectedError()
   }
   return entry
 }
 
-function getExplicitClientEntries(
+async function getExplicitClientEntries(
   workspaceId?: string,
   signal?: AbortSignal
-): {
+): Promise<{
   entries: LinearClientForWorkspace[]
   failures: WorkspaceReadFailure[]
-} {
+}> {
   try {
-    return { entries: getClients(workspaceId, signal), failures: [] }
+    return { entries: await getClients(workspaceId, signal), failures: [] }
   } catch (error) {
     if (error instanceof LinearAgentAccessError) {
       throw error
@@ -157,14 +157,14 @@ function resolveSearchWorkspaceId(
   return resolveWorkspaceSelector({ workspaceId }, getConnectedWorkspaces())?.id ?? workspaceId
 }
 
-function throwIfExplicitWorkspaceHasConnectedAlternatives(
+async function throwIfExplicitWorkspaceHasConnectedAlternatives(
   workspaceId?: (string & {}) | 'all'
-): void {
+): Promise<void> {
   if (!workspaceId || workspaceId === 'all') {
     return
   }
   try {
-    if (getClients('all').length > 0) {
+    if ((await getClients('all')).length > 0) {
       throw unknownWorkspace(workspaceId)
     }
   } catch (error) {

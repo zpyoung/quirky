@@ -52,7 +52,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   // Why before any listing: a delete a quit or crash interrupted must show as Deleting from first paint.
   await loadWorktreeRemovalRecordsForStore(store)
   await initializeMainProcessObservers()
-  initializeMainProcessAccountServices()
+  await initializeMainProcessAccountServices()
   const runtime = initializeMainProcessRuntime()
   initializeMainProcessAutomations()
   if (state.store) {

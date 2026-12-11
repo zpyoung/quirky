@@ -150,7 +150,7 @@ export async function detectBrowserDataSources(
 export async function importBrowserHistory(
   source: BrowserDataImportSource
 ): Promise<BrowserHistoryImportResult> {
-  if (!canProtectBrowserData()) {
+  if (!(await canProtectBrowserData())) {
     return { ok: false, reason: 'encryption' }
   }
   if (!isSafeBrowserProfileDirectory(source.browserProfile)) {
@@ -168,7 +168,7 @@ export async function importBrowserHistory(
   }
   try {
     // Refuse admission if this keychain can report availability but cannot actually seal data.
-    getSecretStore().encryptString(JSON.stringify(read.entries))
+    await getSecretStore().encryptString(JSON.stringify(read.entries))
   } catch {
     return { ok: false, reason: 'encryption' }
   }

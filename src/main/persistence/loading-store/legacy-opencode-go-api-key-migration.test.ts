@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { _resetSecretStoreForTests, setSecretStore } from '../../../shared/secret-store'
 
 const secretStore = vi.hoisted(() => ({
   isEncryptionAvailable: vi.fn(() => true),
   encryptString: vi.fn((value: string) => Buffer.from(`enc:${value}`)),
-  decryptString: vi.fn((value: Buffer) => value.toString().slice(4))
+  decryptString: vi.fn((value: Buffer) => value.toString().slice(4)),
+  describeProtectionGap: () => null
 }))
-
-vi.mock('../../../shared/secret-store', () => ({ getSecretStore: () => secretStore }))
 
 const { ProtectedSecretPersistence } = await import('../../protected-secret-persistence')
 const {
@@ -44,10 +44,12 @@ beforeEach(() => {
   vi.clearAllMocks()
   secretStore.isEncryptionAvailable.mockReturnValue(true)
   secretStore.decryptString.mockImplementation((value: Buffer) => value.toString().slice(4))
+  setSecretStore(secretStore)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
 afterEach(() => {
+  _resetSecretStoreForTests()
   vi.restoreAllMocks()
 })
 

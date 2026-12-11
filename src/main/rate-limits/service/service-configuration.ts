@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { SecretOperation } from '../../../shared/secret-store'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
@@ -66,17 +67,17 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
 
   setOpenCodeGoConfigResolver(
     resolver: () => OpenCodeGoRateLimitConfig,
-    apiKeyResolver?: () => string | null
+    apiKeyResolver?: () => SecretOperation<string | null>
   ): void {
     this.openCodeGoConfigResolver = resolver
     this.openCodeGoApiKeyResolver = apiKeyResolver ?? null
   }
 
-  setMiniMaxConfigResolver(resolver: () => MiniMaxRateLimitConfig): void {
+  setMiniMaxConfigResolver(resolver: () => SecretOperation<MiniMaxRateLimitConfig>): void {
     this.miniMaxConfigResolver = resolver
   }
 
-  setZcodePlanConfigResolver(resolver: () => ZcodePlanRateLimitConfig): void {
+  setZcodePlanConfigResolver(resolver: () => SecretOperation<ZcodePlanRateLimitConfig>): void {
     this.zcodePlanConfigResolver = resolver
   }
 

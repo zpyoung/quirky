@@ -84,7 +84,9 @@ export class BotGmailService {
           'Disconnect the current Gmail account before connecting a different mailbox.'
         )
       }
-      this.vault.save('gmail', profile.email, credentials)
+      await this.vault.save('gmail', profile.email, credentials, () =>
+        controller.signal.throwIfAborted()
+      )
       this.generation++
       this.client = this.createClient(credentials)
       return profile.email
@@ -112,7 +114,7 @@ export class BotGmailService {
     this.boundRequests.clear()
     try {
       // Keep the binding and protected credentials until Google confirms revocation.
-      await this.getClient(accountEmail).revoke()
+      await (await this.getClient(accountEmail)).revoke()
       this.generation++
       this.client = undefined
       const bindings = gmailBindingsForAccount(this.runtime.store, accountEmail)
@@ -123,7 +125,7 @@ export class BotGmailService {
         accountEmail,
         bindingIds: bindings.map(({ bindingId }) => bindingId)
       })
-      this.vault.remove('gmail', accountEmail)
+      await this.vault.remove('gmail', accountEmail)
       await Promise.all(
         bindings.map(({ botId, bindingId }) => this.runtime.purgeChannelBinding(botId, bindingId))
       )
@@ -206,9 +208,10 @@ export class BotGmailService {
     if (this.account() !== input.accountEmail) {
       throw new Error('The connected account changed. Review your Gmail connection before saving.')
     }
-    const client = this.getClient(input.accountEmail)
     const generation = this.generation
     const signal = this.configuring.signal
+    const client = await this.getClient(input.accountEmail)
+    signal.throwIfAborted()
     const cursor = await client.poll({ cursor: null, signal, onMessage: async () => {} })
     if (input.filter.label !== undefined) {
       const label = input.filter.label
@@ -268,14 +271,17 @@ export class BotGmailService {
     if (target === undefined) {
       throw new Error('This Gmail thread has no single reply recipient.')
     }
-    const { draftId, reply } = await this.getClient(binding.accountEmail).createDraft(
+    const signal = this.requestSignal(binding.id)
+    const client = await this.getClient(binding.accountEmail)
+    this.replyTarget(role)
+    const { draftId, reply } = await client.createDraft(
       {
         messageId: target.messageId,
         recipient: target.recipient,
         threadId: thread.threadId,
         text
       },
-      this.requestSignal(binding.id)
+      signal
     )
     this.replyTarget(role)
     const id = randomUUID()
@@ -322,14 +328,17 @@ export class BotGmailService {
         }
         this.sending.add(id)
         try {
-          const sent = await this.getClient(binding.accountEmail).sendApprovedReply(
+          const signal = this.requestSignal(binding.id)
+          const client = await this.getClient(binding.accountEmail)
+          this.replyTarget(role)
+          const sent = await client.sendApprovedReply(
             draftId,
             reply,
             {
               recipient: reply.recipient,
               digest: reply.digest
             },
-            this.requestSignal(binding.id)
+            signal
           )
           this.runtime.store.deleteSetting(key)
           return { sent: true, messageId: sent.id }
@@ -372,7 +381,7 @@ export class BotGmailService {
     const controller = new AbortController()
     this.polling = controller
     try {
-      const client = this.getClient(account)
+      const client = await this.getClient(account)
       for (const bot of this.runtime.store.listBots()) {
         if (controller.signal.aborted) {
           break
@@ -461,18 +470,27 @@ export class BotGmailService {
     const generation = this.generation
     return new GmailClient(credentials, {
       ...(this.fetch === undefined ? {} : { fetch: this.fetch }),
-      onCredentialsChanged: (next) => {
+      onCredentialsChanged: async (next) => {
         if (generation === this.generation) {
-          this.vault.save('gmail', credentials.accountEmail, next)
+          await this.vault.save('gmail', credentials.accountEmail, next, () => {
+            if (generation !== this.generation) {
+              throw new Error('The Gmail account changed while refreshing credentials.')
+            }
+          })
         }
       }
     })
   }
 
-  private getClient(email: string): GmailClient {
-    this.client ??= this.createClient(
-      gmailCredentialsSetting.parse(this.vault.read('gmail', email))
-    )
-    return this.client
+  private async getClient(email: string): Promise<GmailClient> {
+    if (this.client) {
+      return this.client
+    }
+    const generation = this.generation
+    const credentials = gmailCredentialsSetting.parse(await this.vault.read('gmail', email))
+    if (generation !== this.generation || this.account() !== email) {
+      throw new Error('The Gmail account changed while opening credentials.')
+    }
+    return (this.client ??= this.createClient(credentials))
   }
 }

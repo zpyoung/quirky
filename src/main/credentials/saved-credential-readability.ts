@@ -1,5 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { getSecretStore } from '../../shared/secret-store'
+import {
+  completeSecretOperations,
+  getSecretStore,
+  waitForSecret,
+  type AwaitableSecretStore,
+  type SecretOperation
+} from '../../shared/secret-store'
 
 /** Why a credential file this host holds cannot be used; absent when it can be. */
 export type SavedCredentialUnreadable =
@@ -17,13 +23,10 @@ export type SavedCredentialFile = {
 }
 
 /** Why: quirkyd reports encryption available before (or without) loading its key, then throws. */
-function secretStoreWorks(): boolean {
+function* secretStoreWorks(store: AwaitableSecretStore): Generator<Promise<void>, boolean> {
   try {
-    const store = getSecretStore()
-    return (
-      store.decryptString(store.encryptString('quirky-secret-store-probe')) ===
-      'quirky-secret-store-probe'
-    )
+    const sealed = yield* waitForSecret(store.encryptString('quirky-secret-store-probe'))
+    return (yield* waitForSecret(store.decryptString(sealed))) === 'quirky-secret-store-probe'
   } catch {
     return false
   }
@@ -35,7 +38,13 @@ function secretStoreWorks(): boolean {
  */
 export function savedCredentialUnreadable(
   file: SavedCredentialFile
-): SavedCredentialUnreadable | undefined {
+): SecretOperation<SavedCredentialUnreadable | undefined> {
+  return completeSecretOperations(readability(file))
+}
+
+function* readability(
+  file: SavedCredentialFile
+): Generator<Promise<void>, SavedCredentialUnreadable | undefined> {
   if (!existsSync(file.path)) {
     return undefined
   }
@@ -64,11 +73,14 @@ export function savedCredentialUnreadable(
     return 'unreadable'
   }
   const secretStore = getSecretStore()
-  if (!secretStore.isEncryptionAvailable() || !secretStoreWorks()) {
+  if (
+    !(yield* waitForSecret(secretStore.isEncryptionAvailable())) ||
+    !(yield* secretStoreWorks(secretStore))
+  ) {
     return 'unreadable'
   }
   try {
-    secretStore.decryptString(cipher)
+    yield* waitForSecret(secretStore.decryptString(cipher))
     return undefined
   } catch {
     // Why only here: a well-formed sealed file that a working store cannot open came from another.

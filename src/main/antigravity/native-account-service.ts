@@ -19,9 +19,15 @@ import {
   AntigravityAutoSwitchSuperseded
 } from './native-account-auto-switch'
 
+type CredentialWriteAdmission = () => void | Promise<() => void>
+
 export type AntigravityCredentialBackend = {
   read(): Promise<AntigravityNativeCredential | null>
-  write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
+  write(
+    contents: string,
+    expected: string | null,
+    beforeWrite?: CredentialWriteAdmission
+  ): Promise<void>
 }
 
 function matches(account: StoredAntigravityAccount, current: AntigravityNativeCredential): boolean {
@@ -70,7 +76,7 @@ export class AntigravityAccountService {
           updatedAt: timestamp
         }
         vault.accounts.push(account)
-        this.store.write(vault)
+        await this.store.write(vault)
       }
       return this.state({ vault, current })
     })
@@ -96,13 +102,13 @@ export class AntigravityAccountService {
     this.autoSwitchEvidence.clear()
     return this.serialize(async () => {
       this.autoSwitchEvidence.clear()
-      const vault = this.store.read()
+      const vault = await this.store.read()
       if (enabled) {
         vault.terminalAutoSwitch = true
       } else {
         delete vault.terminalAutoSwitch
       }
-      this.store.write(vault)
+      await this.store.write(vault)
       return { enabled }
     })
   }
@@ -110,7 +116,7 @@ export class AntigravityAccountService {
   private async commitSelection(
     selected: StoredAntigravityAccount,
     current: AntigravityNativeCredential | null,
-    automatic?: { sourceId: string; beforeWrite: () => void }
+    automatic?: { sourceId: string; beforeWrite: () => Promise<() => void> }
   ): Promise<{ vault: AntigravityAccountVault; current: AntigravityNativeCredential }> {
     parseAntigravityNativeCredential(selected.credentials)
     if (!current || !matches(selected, current)) {
@@ -131,7 +137,7 @@ export class AntigravityAccountService {
         'Antigravity account switching could not be verified; refresh before retrying.'
       )
     }
-    const latest = this.store.read()
+    const latest = await this.store.read()
     if (
       automatic &&
       (!latest.terminalAutoSwitch || latest.selectedAccountId !== automatic.sourceId)
@@ -147,7 +153,7 @@ export class AntigravityAccountService {
     }
     latest.selectedAccountId = selected.id
     this.updateSnapshot(latest, readback)
-    this.store.write(latest)
+    await this.store.write(latest)
     return { vault: latest, current: readback }
   }
 
@@ -164,7 +170,7 @@ export class AntigravityAccountService {
         throw new Error('Select another Antigravity account before removing this account.')
       }
       const readback = await this.backend.read()
-      const latest = this.store.read()
+      const latest = await this.store.read()
       const latestAccount = latest.accounts.find((entry) => entry.id === id)
       if (!latestAccount) {
         throw new Error('Antigravity account snapshots changed; refresh before retrying.')
@@ -179,7 +185,7 @@ export class AntigravityAccountService {
       if (latest.selectedAccountId === id) {
         latest.selectedAccountId = null
       }
-      this.store.write(latest)
+      await this.store.write(latest)
       return this.state({ vault: latest, current: readback })
     })
   }
@@ -207,7 +213,7 @@ export class AntigravityAccountService {
         vault.accounts[index] = neighbor
         vault.accounts[otherIndex] = account
       }
-      this.store.write(vault)
+      await this.store.write(vault)
       return this.state({ vault, current })
     })
   }
@@ -254,7 +260,7 @@ export class AntigravityAccountService {
         (!account.usage || limits.updatedAt >= account.usage.updatedAt)
       ) {
         account.usage = { buckets: limits.buckets, updatedAt: limits.updatedAt }
-        this.store.write(vault)
+        await this.store.write(vault)
       }
       return { state: this.state({ vault, current }), limits }
     })
@@ -263,7 +269,7 @@ export class AntigravityAccountService {
   /** Reads a snapshot for a private child without changing agy's shared login. */
   readSelectedChatLogin(): Promise<{ contents: string; accountId: string } | null> {
     return this.serialize(async () => {
-      const vault = this.store.read()
+      const vault = await this.store.read()
       const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
       return selected ? { contents: selected.credentials, accountId: selected.id } : null
     })
@@ -274,7 +280,7 @@ export class AntigravityAccountService {
       const native = parseAntigravityNativeCredential(contents)
       // Do not label or save a native login that changed while launch preparation was queued.
       const current = await this.backend.read()
-      const vault = this.store.read()
+      const vault = await this.store.read()
       const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
       const fallback = selected
         ? { contents: selected.credentials, accountId: selected.id }
@@ -292,7 +298,7 @@ export class AntigravityAccountService {
       const holder = holders[0]
       if (holder) {
         if (this.updateSnapshot(vault, native)) {
-          this.store.write(vault)
+          await this.store.write(vault)
         }
         return selected && selected.id !== holder.id ? fallback : { contents, accountId: holder.id }
       }
@@ -313,7 +319,7 @@ export class AntigravityAccountService {
       vault.selectedAccountId = accountId
       this.nativeSelectionRevision++
       this.autoSwitchEvidence.clear()
-      this.store.write(vault)
+      await this.store.write(vault)
       return { contents, accountId }
     })
   }
@@ -321,14 +327,14 @@ export class AntigravityAccountService {
   /** A stale child cannot restore a removed account or overwrite a newer snapshot. */
   saveChatLoginRefresh(accountId: string, expected: string, contents: string): Promise<void> {
     return this.serialize(async () => {
-      const vault = this.store.read()
+      const vault = await this.store.read()
       const account = vault.accounts.find((entry) => entry.id === accountId)
       if (account?.credentials !== expected || contents === expected) {
         return
       }
       const current = parseAntigravityNativeCredential(contents)
       if (matches(account, current) && this.updateSnapshot(vault, current)) {
-        this.store.write(vault)
+        await this.store.write(vault)
       }
     })
   }
@@ -356,8 +362,8 @@ export class AntigravityAccountService {
       try {
         await this.commitSelection(next, current, {
           sourceId: selected.id,
-          beforeWrite: () => {
-            const latest = this.store.read()
+          beforeWrite: async () => {
+            const latest = await this.store.read()
             const latestNext = this.autoSwitchEvidence.nextAccount(
               latest,
               selected,
@@ -374,9 +380,13 @@ export class AntigravityAccountService {
             ) {
               throw new AntigravityAutoSwitchSuperseded()
             }
-            // Invalidate other reads even if the native write does not finish.
-            this.nativeSelectionRevision++
-            this.autoSwitchEvidence.invalidate(selected.id)
+            return () => {
+              if (revision !== this.nativeSelectionRevision) {
+                throw new AntigravityAutoSwitchSuperseded()
+              }
+              this.nativeSelectionRevision++
+              this.autoSwitchEvidence.invalidate(selected.id)
+            }
           }
         })
       } catch (error) {
@@ -390,9 +400,9 @@ export class AntigravityAccountService {
   private async reconcile() {
     const current = await this.backend.read()
     // Re-read after native I/O so a delayed read never restores an older vault.
-    const vault = this.store.read()
+    const vault = await this.store.read()
     if (current && this.updateSnapshot(vault, current)) {
-      this.store.write(vault)
+      await this.store.write(vault)
     }
     return { vault, current }
   }

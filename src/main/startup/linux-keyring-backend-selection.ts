@@ -3,18 +3,14 @@
  *
  * Why this exists: Chromium picks its os_crypt backend from the desktop-environment
  * env vars, and recognises none of the tiling compositors (Hyprland, sway, river,
- * niri). On those it selects `basic_text`, whose key Electron never exposes, so
- * `safeStorage.isEncryptionAvailable()` is false and every credential store takes its
- * plaintext fallback — while gnome-keyring sits on the session bus, unasked (#21827).
+ * niri). On those it can select `basic_text`, which cannot protect credentials,
+ * while an unlocked gnome-keyring sits unasked on the session bus (#21827).
  *
  * Why this is conservative in both directions:
  *  - It never names a backend for a desktop Chromium *does* resolve. Overriding a
  *    working selection is the one change that could strand already-sealed credentials.
  *  - It only names one when the secret service is present AND its default collection is
- *    already unlocked. A locked collection with no unlock prompter is what made
- *    `isEncryptionAvailable()` block for 76s to first window (STA-5765); refusing to
- *    select libsecret there keeps today's behaviour instead of trading silent plaintext
- *    for a frozen app.
+ *    already unlocked. A locked collection requires a prompt; a headless host cannot answer it.
  */
 
 /** What the secret service can tell us about sealing, from outside Chromium. */

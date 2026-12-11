@@ -23,7 +23,7 @@ export async function readCollection<T>(
   force = false,
   signal?: AbortSignal
 ): Promise<LinearCollectionResult<T>> {
-  const entries = getClients(workspaceId, signal)
+  const entries = await getClients(workspaceId, signal)
   if (entries.length === 0) {
     return { items: [] }
   }

@@ -1,9 +1,15 @@
-import { getSecretStore } from '../../shared/secret-store'
+import {
+  completeSecretOperations,
+  getSecretStore,
+  waitForSecret,
+  type SecretOperation
+} from '../../shared/secret-store'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveRuntimeHome } from '../../shared/runtime-home'
 import { hardenExistingSecureFile, writeSecureFile } from '../../shared/secure-file'
 import type { SecretAtRestProtection } from '../../shared/secret-at-rest-protection'
+import { runCredentialFileOperation } from '../credentials/credential-file-operations'
 
 const MINIMAX_COOKIE_FILE = 'minimax-session-cookie.enc'
 export const COOKIE_ENVELOPE_PREFIX = 'quirky-minimax-cookie:v1:'
@@ -68,20 +74,22 @@ function looksLikeCookieHeader(value: string): boolean {
   )
 }
 
-function readEnvelope(envelope: MiniMaxCookieEnvelope): string {
+function* readEnvelope(envelope: MiniMaxCookieEnvelope): Generator<Promise<void>, string> {
   if (envelope.kind === 'plaintext') {
     return envelope.payload.toString('utf8')
   }
-  if (!getSecretStore().isEncryptionAvailable()) {
+  const store = getSecretStore()
+  if (!(yield* waitForSecret(store.isEncryptionAvailable()))) {
     throw new Error('MiniMax session cookie could not be decrypted')
   }
-  return getSecretStore().decryptString(envelope.payload)
+  return yield* waitForSecret(store.decryptString(envelope.payload))
 }
 
-function readLegacyCookie(raw: Buffer): string {
-  if (getSecretStore().isEncryptionAvailable()) {
+function* readLegacyCookie(raw: Buffer): Generator<Promise<void>, string> {
+  const store = getSecretStore()
+  if (yield* waitForSecret(store.isEncryptionAvailable())) {
     try {
-      return getSecretStore().decryptString(raw)
+      return yield* waitForSecret(store.decryptString(raw))
     } catch {
       const plaintext = raw.toString('utf8')
       if (looksLikeCookieHeader(plaintext)) {
@@ -137,32 +145,42 @@ export function hasMiniMaxSessionCookie(): boolean {
   return true
 }
 
-export function saveMiniMaxSessionCookie(cookie: string): void {
+export function saveMiniMaxSessionCookie(cookie: string): SecretOperation<void> {
+  const path = getMiniMaxCookiePath()
+  return runCredentialFileOperation(path, () => completeSecretOperations(saveCookie(path, cookie)))
+}
+
+function* saveCookie(path: string, cookie: string): Generator<Promise<void>, void> {
   const trimmed = cookie.trim()
   if (!trimmed) {
     throw new Error('MiniMax session cookie is required')
   }
-  if (getSecretStore().isEncryptionAvailable()) {
-    writeSecureFile(
-      getMiniMaxCookiePath(),
-      encodeCookieEnvelope('encrypted', getSecretStore().encryptString(trimmed))
-    )
+  const store = getSecretStore()
+  if (yield* waitForSecret(store.isEncryptionAvailable())) {
+    const sealed = yield* waitForSecret(store.encryptString(trimmed))
+    writeSecureFile(path, encodeCookieEnvelope('encrypted', sealed))
     cachedMiniMaxCookie = trimmed
     return
   }
+  if (existsSync(path) && getMiniMaxSessionCookieProtection() !== 'plaintext') {
+    throw new Error(
+      'MiniMax session cookie could not be stored securely; the previous cookie was kept'
+    )
+  }
   console.warn('[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext')
-  writeSecureFile(
-    getMiniMaxCookiePath(),
-    encodeCookieEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
-  )
+  writeSecureFile(path, encodeCookieEnvelope('plaintext', Buffer.from(trimmed, 'utf8')))
   cachedMiniMaxCookie = trimmed
 }
 
-export function readMiniMaxSessionCookie(): string | null {
+export function readMiniMaxSessionCookie(): SecretOperation<string | null> {
+  const path = getMiniMaxCookiePath()
+  return runCredentialFileOperation(path, () => completeSecretOperations(readCookie(path)))
+}
+
+function* readCookie(keyPath: string): Generator<Promise<void>, string | null> {
   if (cachedMiniMaxCookie !== null) {
     return cachedMiniMaxCookie
   }
-  const keyPath = getMiniMaxCookiePath()
   if (!existsSync(keyPath)) {
     return null
   }
@@ -176,7 +194,7 @@ export function readMiniMaxSessionCookie(): string | null {
   try {
     const raw = readFileSync(keyPath)
     const envelope = decodeCookieEnvelope(raw)
-    cachedMiniMaxCookie = envelope ? readEnvelope(envelope) : readLegacyCookie(raw)
+    cachedMiniMaxCookie = envelope ? yield* readEnvelope(envelope) : yield* readLegacyCookie(raw)
     return cachedMiniMaxCookie
   } catch (error) {
     console.error('[minimax] failed to decode/decrypt session cookie', error)
@@ -184,7 +202,10 @@ export function readMiniMaxSessionCookie(): string | null {
   }
 }
 
-export function clearMiniMaxSessionCookie(): void {
-  cachedMiniMaxCookie = null
-  rmSync(getMiniMaxCookiePath(), { force: true })
+export function clearMiniMaxSessionCookie(): SecretOperation<void> {
+  const path = getMiniMaxCookiePath()
+  return runCredentialFileOperation(path, () => {
+    rmSync(path, { force: true })
+    cachedMiniMaxCookie = null
+  })
 }

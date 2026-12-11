@@ -39,7 +39,7 @@ export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
-  if (!canProtectBrowserData()) {
+  if (!(await canProtectBrowserData())) {
     return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
   }
   return importFile(filePath, targetPartition)
@@ -50,7 +50,7 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
-  if (!canProtectBrowserData()) {
+  if (!(await canProtectBrowserData())) {
     return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
   }
   if (browser.family === 'firefox') {

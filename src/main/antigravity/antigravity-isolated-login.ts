@@ -56,7 +56,7 @@ export async function readSelectedAntigravityChatAccountKey(
   if (!hasAppEnvironment() || !existsSync(getAntigravityAccountVaultPath())) {
     return null
   }
-  const dedicated = createEncryptedAntigravityAccountStore(
+  const dedicated = await createEncryptedAntigravityAccountStore(
     join(dataDirectory, 'antigravity-chat-login')
   ).read()
   if (dedicated.selectedAccountId) {
@@ -73,9 +73,11 @@ export async function resolveAntigravityIsolatedLogin(input: {
   home: string
 }): Promise<AntigravityLoginSnapshot | null> {
   const { dataDirectory, native, preferLegacy, home } = input
-  const chatLogin = createEncryptedAntigravityAccountStore(
-    join(dataDirectory, 'antigravity-chat-login')
-  ).read().accounts[0]
+  const chatLogin = (
+    await createEncryptedAntigravityAccountStore(
+      join(dataDirectory, 'antigravity-chat-login')
+    ).read()
+  ).accounts[0]
   if (native && chatLogin) {
     return { contents: chatLogin.credentials, chatLogin: true }
   }
@@ -114,13 +116,16 @@ export async function resolveAntigravityIsolatedLogin(input: {
   return null
 }
 
-export function saveAntigravityChatLogin(dataDirectory: string, contents: string): void {
+export async function saveAntigravityChatLogin(
+  dataDirectory: string,
+  contents: string
+): Promise<void> {
   const login = parseAntigravityNativeCredential(contents)
   const store = createEncryptedAntigravityAccountStore(
     join(dataDirectory, 'antigravity-chat-login')
   )
   const timestamp = Date.now()
-  store.write({
+  await store.write({
     accounts: [
       {
         id: 'chat-login',
@@ -136,15 +141,15 @@ export function saveAntigravityChatLogin(dataDirectory: string, contents: string
   })
 }
 
-export function refreshAntigravityChatLogin(
+export async function refreshAntigravityChatLogin(
   dataDirectory: string,
   expected: string,
   contents: string
-): void {
+): Promise<void> {
   const store = createEncryptedAntigravityAccountStore(
     join(dataDirectory, 'antigravity-chat-login')
   )
-  const vault = store.read()
+  const vault = await store.read()
   const account = vault.accounts[0]
   if (
     account?.credentials !== expected ||
@@ -155,7 +160,7 @@ export function refreshAntigravityChatLogin(
   }
   account.credentials = contents
   account.updatedAt = Date.now()
-  store.write(vault)
+  await store.write(vault)
 }
 
 export function antigravityExecutionHome(fallback: string): string {

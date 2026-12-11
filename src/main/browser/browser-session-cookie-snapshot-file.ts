@@ -68,7 +68,7 @@ export function isSavedSessionCookie(value: unknown): value is SavedSessionCooki
   )
 }
 
-export function canSealSessionCookies(): boolean {
+export function canSealSessionCookies(): Promise<boolean> {
   return canProtectBrowserData()
 }
 
@@ -97,12 +97,12 @@ export async function readSessionCookieSnapshot(
       !isRecord(persisted) ||
       (persisted.format !== SNAPSHOT_FORMAT && persisted.format !== PARTITIONED_SNAPSHOT_FORMAT) ||
       typeof persisted.cookies !== 'string' ||
-      !canSealSessionCookies()
+      !(await canSealSessionCookies())
     ) {
       return null
     }
     const cookies: unknown = JSON.parse(
-      getSecretStore().decryptString(Buffer.from(persisted.cookies, 'base64'))
+      await getSecretStore().decryptString(Buffer.from(persisted.cookies, 'base64'))
     )
     return Array.isArray(cookies) && cookies.every(isSavedSessionCookie) ? cookies : null
   } catch {
@@ -113,14 +113,22 @@ export async function readSessionCookieSnapshot(
 /** An empty set removes the file; cookies are never written unsealed, and a refusal leaves the old file. */
 export async function writeSessionCookieSnapshot(
   filePath: string,
-  cookies: readonly SavedSessionCookie[]
-): Promise<void> {
+  cookies: readonly SavedSessionCookie[],
+  isCurrent: () => boolean
+): Promise<boolean> {
+  if (!isCurrent()) {
+    return false
+  }
   if (cookies.length === 0) {
     await removeSessionCookieSnapshot(filePath)
-    return
+    return true
   }
-  if (!canSealSessionCookies()) {
+  if (!(await canSealSessionCookies())) {
     throw new Error('browser_session_cookies_unsealable')
+  }
+  const sealed = await getSecretStore().encryptString(JSON.stringify(cookies))
+  if (!isCurrent()) {
+    return false
   }
   writeSecureFile(
     filePath,
@@ -128,9 +136,10 @@ export async function writeSessionCookieSnapshot(
       format: cookies.some((cookie) => cookie.partitionKey)
         ? PARTITIONED_SNAPSHOT_FORMAT
         : SNAPSHOT_FORMAT,
-      cookies: getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64')
+      cookies: sealed.toString('base64')
     })
   )
+  return true
 }
 
 export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {

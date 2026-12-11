@@ -115,7 +115,7 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
-      if (!canProtectBrowserData()) {
+      if (!(await canProtectBrowserData())) {
         return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
       }
       phase = await writeImportedCookies(cookieClearStore, plan.writes)

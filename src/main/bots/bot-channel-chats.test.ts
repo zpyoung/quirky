@@ -321,7 +321,7 @@ it('rejects a forged owner address and keeps Gmail drafts and sends bound to one
   const providerActions: { resource: string; body: unknown }[] = []
   const messages = ['owned', 'spoofed', 'second']
   const vault = new BotChannelVault(store)
-  vault.save('gmail', owner, {
+  await vault.save('gmail', owner, {
     accountEmail: owner,
     clientId: 'bot.apps.googleusercontent.com',
     clientSecret: 'fixture',

@@ -1,7 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveRuntimeHome } from '../../shared/runtime-home'
-import { writeEncryptedCredential } from '../integration-credential-file'
+import {
+  cancelPendingCredentialWrites,
+  writeEncryptedCredential
+} from '../integration-credential-file'
+import { mapSecretOperation, type SecretOperation } from '../../shared/secret-store'
 import { readCredentialFileProtection } from '../credential-file-protection'
 import type { SecretAtRestProtection } from '../../shared/secret-at-rest-protection'
 import type { JiraSite, JiraSiteSelection } from '../../shared/jira-types'
@@ -173,7 +177,7 @@ export function writeSiteFile(file: JiraSiteFile): void {
   siteFileCache.invalidate()
 }
 
-export function readToken(siteId: string): string | null {
+export function readToken(siteId: string): SecretOperation<string | null> {
   return tokenFileCache.read(siteId)
 }
 
@@ -182,18 +186,24 @@ export function getSiteTokenProtection(siteId: string): SecretAtRestProtection |
   return readCredentialFileProtection(getTokenPath(siteId))
 }
 
-export function saveToken(siteId: string, apiToken: string): void {
+export function saveToken(siteId: string, apiToken: string): SecretOperation<void> {
   ensureQuirkyDir()
   ensureTokenDir()
-  writeEncryptedCredential('Jira', getTokenPath(siteId), apiToken)
-  // The next action reads the actual file, including any overlapping writer's replacement.
-  tokenFileCache.forget(siteId)
+  return mapSecretOperation(
+    writeEncryptedCredential('Jira', getTokenPath(siteId), apiToken),
+    () => {
+      // The next action reads the actual file, including any overlapping writer's replacement.
+      tokenFileCache.forget(siteId)
+    }
+  )
 }
 
 export function deleteToken(siteId: string): void {
+  const path = getTokenPath(siteId)
+  cancelPendingCredentialWrites(path)
   tokenFileCache.forget(siteId)
   try {
-    unlinkSync(getTokenPath(siteId))
+    unlinkSync(path)
   } catch {
     // Token may not exist — safe to ignore.
   }

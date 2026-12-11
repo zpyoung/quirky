@@ -251,7 +251,7 @@ export async function listIssues(
       'Linear attribute filters require a concrete workspace; "all" workspaces is not supported.'
     )
   }
-  const entries = getClients(workspaceId, options?.signal)
+  const entries = await getClients(workspaceId, options?.signal)
   if (entries.length === 0) {
     return { items: [] }
   }

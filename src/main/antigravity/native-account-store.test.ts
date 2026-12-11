@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   _resetSecretStoreForTests,
   getSecretStore,
+  requireSynchronousSecretOperation,
   setSecretStore
 } from '../../shared/secret-store'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
@@ -50,7 +51,9 @@ describe('protected Antigravity account snapshots', () => {
       }))
     }
     const cap = 4 * 1024 * 1024
-    const encryptedSize = () => getSecretStore().encryptString(JSON.stringify(vault)).length
+    const encryptedSize = () =>
+      requireSynchronousSecretOperation(getSecretStore().encryptString(JSON.stringify(vault)))
+        .length
     for (const account of vault.accounts.slice(0, -1)) {
       const growth = Math.min(5000, Math.floor(((cap - encryptedSize() - 1024) * 3) / 4))
       if (growth <= 0) {
@@ -62,17 +65,17 @@ describe('protected Antigravity account snapshots', () => {
     expect(cap - encryptedSize()).toBeLessThan(2000)
     const path = join(dir, 'vault')
     const store = createEncryptedAntigravityAccountStore(path)
-    store.write(vault)
+    await store.write(vault)
     const before = readFileSync(path)
     const service = new AntigravityAccountService(store, h.backend)
     h.setNative(paddedCredential('new-account', 60000))
     await expect(service.addCurrentAccount()).rejects.toThrow('could not be saved')
     expect(readFileSync(path).equals(before)).toBe(true)
-    expect(store.read().accounts).toHaveLength(52)
+    expect((await store.read()).accounts).toHaveLength(52)
     h.setNative(paddedCredential('large-51', 65000))
     await expect(service.listAccounts()).rejects.toThrow('could not be saved')
     expect(readFileSync(path).equals(before)).toBe(true)
-    expect(store.read().accounts).toHaveLength(52)
+    expect((await store.read()).accounts).toHaveLength(52)
   })
 
   it('persists a selected account with exact provider fields and private permissions across restart', async () => {
@@ -94,15 +97,14 @@ describe('protected Antigravity account snapshots', () => {
       ]
     }
     const path = join(dir, 'accounts', 'vault')
-    createEncryptedAntigravityAccountStore(path).write(vault)
+    await createEncryptedAntigravityAccountStore(path).write(vault)
     expect(readFileSync(path, 'utf8')).not.toContain('synthetic-1')
     if (process.platform !== 'win32') {
       expect(statSync(path).mode & 0o077).toBe(0)
     }
-    expect(createEncryptedAntigravityAccountStore(path).read()).toEqual(vault)
-    expect(createEncryptedAntigravityAccountStore(path).read().accounts[0].credentials).toBe(
-      credential('a')
-    )
+    const reopened = await createEncryptedAntigravityAccountStore(path).read()
+    expect(reopened).toEqual(vault)
+    expect(reopened.accounts[0].credentials).toBe(credential('a'))
   })
 
   it.each([false, true])(

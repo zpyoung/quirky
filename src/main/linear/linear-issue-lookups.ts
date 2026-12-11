@@ -59,7 +59,7 @@ async function readIssueWithSignal(
   workspaceId: LinearWorkspaceSelection | null | undefined,
   signal: AbortSignal
 ): Promise<LinearIssue | null> {
-  const entries = getClients(workspaceId, signal)
+  const entries = await getClients(workspaceId, signal)
   if (entries.length === 0) {
     return null
   }
@@ -101,7 +101,7 @@ export async function getIssueByUuidForAgent(
   workspaceId?: string | null,
   signal?: AbortSignal
 ): Promise<LinearIssueWriteRecord | null> {
-  const entry = getClients(workspaceId, signal)[0]
+  const entry = (await getClients(workspaceId, signal))[0]
   if (!entry) {
     return null
   }
@@ -126,7 +126,9 @@ export async function getCommentByUuidForAgent(
   signal?: AbortSignal
 ): Promise<LinearCommentWriteRecord | null> {
   const entry =
-    signal && workspaceId ? getRequiredEntry(workspaceId, signal) : getClients(workspaceId)[0]
+    signal && workspaceId
+      ? await getRequiredEntry(workspaceId, signal)
+      : (await getClients(workspaceId))[0]
   if (!entry) {
     return null
   }
@@ -150,7 +152,7 @@ export async function getAttachmentByUuidForAgent(
   workspaceId?: string | null,
   signal?: AbortSignal
 ): Promise<LinearAttachmentWriteRecord | null> {
-  const entry = getClients(workspaceId, signal)[0]
+  const entry = (await getClients(workspaceId, signal))[0]
   if (!entry) {
     return null
   }
@@ -187,7 +189,7 @@ export async function searchIssues(
   limit = 20,
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<LinearIssue[]> {
-  const entries = getClients(workspaceId)
+  const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return []
   }

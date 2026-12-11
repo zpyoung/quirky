@@ -155,9 +155,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   installElectronProxyRequestGuard(session.defaultSession)
   // Why armed here and not at install time: the report remembers what it last said, and
   // that state lives beside the profile data file, which does not exist until now.
-  // Why scheduled and not called: the report probes the OS keyring, which blocks on Linux
-  // and must not gate the first window (STA-5765).
-  scheduleSecretProtectionGapReport({
+  // Desktop defers this diagnostic until after the first window; serve has no window.
+  await scheduleSecretProtectionGapReport({
     dataFile: profile.dataFile,
     force: process.env.QUIRKY_ALWAYS_REPORT_SECRET_PROTECTION === '1',
     deferUntilFirstWindow: !state.isServeMode,

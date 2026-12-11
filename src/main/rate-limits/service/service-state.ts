@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import type { SecretOperation } from '../../../shared/secret-store'
 import type {
   InactiveAccountUsage,
   ProviderRateLimits,
@@ -105,9 +106,9 @@ export abstract class RateLimitServiceState {
     wslDistro: null
   }
   protected openCodeGoConfigResolver: (() => OpenCodeGoRateLimitConfig) | null = null
-  protected openCodeGoApiKeyResolver: (() => string | null) | null = null
-  protected miniMaxConfigResolver: (() => MiniMaxRateLimitConfig) | null = null
-  protected zcodePlanConfigResolver: (() => ZcodePlanRateLimitConfig) | null = null
+  protected openCodeGoApiKeyResolver: (() => SecretOperation<string | null>) | null = null
+  protected miniMaxConfigResolver: (() => SecretOperation<MiniMaxRateLimitConfig>) | null = null
+  protected zcodePlanConfigResolver: (() => SecretOperation<ZcodePlanRateLimitConfig>) | null = null
   protected geminiCliOAuthEnabledResolver: GeminiCliOAuthEnabledResolver | null = null
   protected antigravityUsageEnabledResolver: AntigravityUsageEnabledResolver | null = null
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccountInfo[]) | null = null

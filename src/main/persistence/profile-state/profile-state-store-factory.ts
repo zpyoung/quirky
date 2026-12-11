@@ -2,7 +2,12 @@ import type { AutomationStorageAuthority } from '../scheduling-automations/autom
 import type { ProfileStateAuthorityInitialState } from '../loading-store/profile-state-authority'
 import type { ProfileStateSqliteAuthority } from './profile-state-sqlite-authority'
 import { Store } from '../loading-store/store'
-import { bootstrapProfileStateAuthority } from './profile-state-authority-bootstrap'
+import {
+  mapSecretOperation,
+  requireSynchronousSecretOperation,
+  type SecretOperation
+} from '../../../shared/secret-store'
+import { prepareProfileStateAuthority } from './profile-state-authority-bootstrap'
 import type { ProfileStateStorageClassification } from './profile-state-storage-classification'
 
 export type ProfileStateStoreFactoryOptions = {
@@ -33,7 +38,9 @@ export type ProfileStateStoreFactoryResult = {
 export function createProfileStateStore(
   options: ProfileStateStoreFactoryOptions
 ): ProfileStateStoreFactoryResult {
-  const { initialState, ...prepared } = prepareProfileStateStore(options)
+  const { initialState, ...prepared } = requireSynchronousSecretOperation(
+    prepareProfileStateStore(options)
+  )
   try {
     return {
       ...prepared,
@@ -59,23 +66,26 @@ type PreparedProfileStateStore = Omit<ProfileStateStoreFactoryResult, 'store'> &
 export function prepareProfileStateStore(
   options: ProfileStateStoreFactoryOptions,
   { deferIntegrityToWriter = false }: { deferIntegrityToWriter?: boolean } = {}
-): PreparedProfileStateStore {
-  const bootstrap = bootstrapProfileStateAuthority({
-    ...options,
-    allowEmptyProfileState: true,
-    deferIntegrityToWriter
-  })
-  const authority = bootstrap.authority
-  if (authority === undefined) {
-    throw new ProfileStateStoreFactoryError(
-      'Writable profiles require SQLite database and backup support. Use Quirky or its pinned Node runtime.'
-    )
-  }
+): SecretOperation<PreparedProfileStateStore> {
+  return mapSecretOperation(
+    prepareProfileStateAuthority({
+      ...options,
+      allowEmptyProfileState: true,
+      deferIntegrityToWriter
+    }),
+    (bootstrap) => {
+      if (bootstrap.authority === undefined) {
+        throw new ProfileStateStoreFactoryError(
+          'Writable profiles require SQLite database and backup support. Use Quirky or its pinned Node runtime.'
+        )
+      }
 
-  return {
-    initialState: bootstrap.initialState,
-    backend: 'sqlite',
-    classification: bootstrap.classification,
-    migrated: bootstrap.migrated
-  }
+      return {
+        backend: 'sqlite',
+        classification: bootstrap.classification,
+        migrated: bootstrap.migrated,
+        initialState: bootstrap.initialState
+      }
+    }
+  )
 }

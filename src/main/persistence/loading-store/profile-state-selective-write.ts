@@ -1,4 +1,9 @@
 import type { ProtectedSecretRetentionUpdate } from '../../protected-secret-persistence'
+import {
+  mapSecretOperation,
+  requireSynchronousSecretOperation,
+  type SecretOperation
+} from '../../../shared/secret-store'
 import type {
   ProfileStateAuthority,
   ProfileStateDomainReplacement,
@@ -28,11 +33,13 @@ export function writeSelectiveProfileState(
   pendingAutomationRunsAfter: readonly AutomationRun[] | undefined,
   isCurrent?: () => boolean
 ): SelectiveProfileStateWriteResult {
-  const prepared = prepareSelectiveProfileStateWrite(
-    authority,
-    serialization,
-    dirtyDomains,
-    pendingAutomationRunsAfter
+  const prepared = requireSynchronousSecretOperation(
+    prepareSelectiveProfileStateWrite(
+      authority,
+      serialization,
+      dirtyDomains,
+      pendingAutomationRunsAfter
+    )
   )
   if (!prepared) {
     return {
@@ -69,7 +76,7 @@ export function prepareSelectiveProfileStateWrite(
   serialization: StateSerializationSecretHandlingOperations,
   dirtyDomains: ReadonlySet<string> | null,
   pendingAutomationRunsAfter: readonly AutomationRun[] | undefined
-): PreparedSelectiveProfileStateWrite | undefined {
+): SecretOperation<PreparedSelectiveProfileStateWrite | undefined> {
   if (
     !authority ||
     dirtyDomains === null ||
@@ -84,15 +91,16 @@ export function prepareSelectiveProfileStateWrite(
   const serializableDomains = useAutomationDelta
     ? new Set([...dirtyDomains].filter((domain) => domain !== 'automationRuns'))
     : dirtyDomains
-  const built = serialization.buildStateDomainsToSave(serializableDomains)
-  if (built === undefined) {
-    return undefined
-  }
-  const { replacements, protectedSecretUpdates } = built
-  return {
-    replacements,
-    automationRuns: useAutomationDelta ? pendingAutomationRunsAfter : undefined,
-    consumedAutomationRuns: pendingAutomationRunsAfter !== undefined,
-    protectedSecretUpdates
-  }
+  return mapSecretOperation(serialization.buildStateDomainsToSave(serializableDomains), (built) => {
+    if (built === undefined) {
+      return undefined
+    }
+    const { replacements, protectedSecretUpdates } = built
+    return {
+      replacements,
+      automationRuns: useAutomationDelta ? pendingAutomationRunsAfter : undefined,
+      consumedAutomationRuns: pendingAutomationRunsAfter !== undefined,
+      protectedSecretUpdates
+    }
+  })
 }

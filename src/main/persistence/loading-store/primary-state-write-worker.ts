@@ -1,7 +1,18 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { markPrimaryStateWriteDurable } from './primary-state-write-runtime'
-import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
+import {
+  prepareSelectiveProfileStateWrite,
+  type PreparedSelectiveProfileStateWrite
+} from './profile-state-selective-write'
+import { mapSecretOperation, type SecretOperation } from '../../../shared/secret-store'
+import type { ProtectedSecretRetentionUpdate } from '../../protected-secret-persistence'
+
+type PreparedPrimaryWrite = {
+  completion: Promise<unknown>
+  stateHash: string | null
+  protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
+}
 
 /** The queued operation owns its captured intent; later edits belong to the next write. */
 export async function writeProfileStateInWorker(
@@ -30,7 +41,7 @@ export async function writeProfileStateInWorker(
   }
 
   try {
-    const prepared = beginWrite(
+    const candidate = beginWrite(
       authority,
       serialization,
       dirtyDomains,
@@ -38,6 +49,7 @@ export async function writeProfileStateInWorker(
       runtime.lastWrittenStateHash,
       () => runtime.writeGeneration === generation
     )
+    const prepared = candidate instanceof Promise ? await candidate : candidate
     if (!prepared) {
       restoreIntent()
       return false
@@ -74,36 +86,49 @@ function beginWrite(
   automationRuns: PrimaryStateWriteOperationsContext['runtime']['pendingAutomationRunsAfter'],
   lastWrittenStateHash: string | null,
   isCurrent: () => boolean
-) {
+): SecretOperation<PreparedPrimaryWrite | undefined> {
   const selective = prepareSelectiveProfileStateWrite(
     authority,
     serialization,
     dirtyDomains,
     automationRuns
   )
-  if (selective) {
+  return mapSecretOperation<
+    PreparedSelectiveProfileStateWrite | undefined,
+    PreparedPrimaryWrite | undefined
+  >(selective, (selection) => {
     if (!isCurrent()) {
       return undefined
     }
-    const completion =
-      selective.automationRuns !== undefined
-        ? authority.writeSerializedAutomationRuns(selective.replacements, selective.automationRuns)
-        : authority.writeSerializedDomains(selective.replacements)
-    return { completion, stateHash: null, protectedSecretUpdates: selective.protectedSecretUpdates }
-  }
-  const complete = serialization.buildStateToSave(true)
-  if (!isCurrent()) {
-    return undefined
-  }
-  const unchanged = complete.stateHash === lastWrittenStateHash
-  const completion = unchanged
-    ? authority.assertCurrentRevision()
-    : complete.domains
-      ? authority.writeCompleteSerializedDomains(complete.domains)
-      : authority.writeSerializedState(complete.payload)
-  return {
-    completion,
-    stateHash: complete.stateHash,
-    protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
-  }
+    if (selection) {
+      const completion =
+        selection.automationRuns !== undefined
+          ? authority.writeSerializedAutomationRuns(
+              selection.replacements,
+              selection.automationRuns
+            )
+          : authority.writeSerializedDomains(selection.replacements)
+      return {
+        completion,
+        stateHash: null,
+        protectedSecretUpdates: selection.protectedSecretUpdates
+      }
+    }
+    return mapSecretOperation(serialization.buildStateToSave(true), (complete) => {
+      if (!isCurrent()) {
+        return undefined
+      }
+      const unchanged = complete.stateHash === lastWrittenStateHash
+      const completion = unchanged
+        ? authority.assertCurrentRevision()
+        : complete.domains
+          ? authority.writeCompleteSerializedDomains(complete.domains)
+          : authority.writeSerializedState(complete.payload)
+      return {
+        completion,
+        stateHash: complete.stateHash,
+        protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
+      }
+    })
+  })
 }

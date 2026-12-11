@@ -31,7 +31,7 @@ const MODEL_CATALOG_ACCOUNT_SETTINGS = [
   'agentCmdOverrides'
 ] as const
 
-export function initializeMainProcessAccountServices(): void {
+export async function initializeMainProcessAccountServices(): Promise<void> {
   const store = state.store
   if (!store) {
     throw new Error('Store must be initialized before account services')
@@ -72,7 +72,7 @@ export function initializeMainProcessAccountServices(): void {
       prewarmStructuredAgentModelCatalogs()
     }
   })
-  store.migrateLegacyOpenCodeGoApiKey({
+  await store.migrateLegacyOpenCodeGoApiKey({
     has: hasOpenCodeGoApiKey,
     read: readOpenCodeGoApiKey,
     save: saveOpenCodeGoApiKey

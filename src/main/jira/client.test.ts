@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { requireSynchronousSecretOperation } from '../../shared/secret-store'
 import { loadJiraClientModule, type SafeStorageMockOptions } from './__mocks__/jira-client-module'
 
 const OLD_FETCH = globalThis.fetch
@@ -175,7 +176,7 @@ describe('Jira client credential storage', () => {
       })
     )
     const jira = await loadClientModule({ encryptionAvailable: true })
-    const client = jira.getClients(siteId)[0]
+    const client = requireSynchronousSecretOperation(jira.getClients(siteId))[0]
 
     if (!client) {
       throw new Error('Expected stored Jira client')
@@ -358,7 +359,7 @@ describe('Jira client credential storage', () => {
     await rejected
 
     expect(jira.getStatus().connected).toBe(true)
-    expect(jira.getClients()[0]?.authorization).toBe(
+    expect(requireSynchronousSecretOperation(jira.getClients())[0]?.authorization).toBe(
       'Basic YWRhQGV4YW1wbGUuY29tOnJlcGxhY2VtZW50LXRva2Vu'
     )
   })
@@ -430,7 +431,7 @@ describe('Jira client credential storage', () => {
       }
     })
 
-    const clients = jira.getClients('all')
+    const clients = requireSynchronousSecretOperation(jira.getClients('all'))
     expect(clients.map((client) => client.site.id)).toEqual(['good'])
     // The bad site's decrypt error is still recorded for the status banner.
     expect(jira.getStatus().credentialError).toContain('Could not decrypt')
@@ -451,7 +452,9 @@ describe('Jira client credential storage', () => {
       }
     })
 
-    expect(() => jira.getClients('bad')).toThrow('Could not decrypt')
+    expect(() => requireSynchronousSecretOperation(jira.getClients('bad'))).toThrow(
+      'Could not decrypt'
+    )
   })
 
   it('does not clear credentials when Electron transport fails after a network change', async () => {
@@ -745,9 +748,9 @@ describe('Jira site file cross-process visibility', () => {
     const jira = await loadClientModule({ encryptionAvailable: true, decryptString: decrypt })
     expect(jira.getStatus().connected).toBe(true)
     expect(decrypt).not.toHaveBeenCalled()
-    const captured = jira.getClients('site-alpha')[0]
+    const captured = requireSynchronousSecretOperation(jira.getClients('site-alpha'))[0]
     expect(decrypt).toHaveBeenCalledOnce()
-    jira.getClients('site-alpha')
+    requireSynchronousSecretOperation(jira.getClients('site-alpha'))
     expect(decrypt).toHaveBeenCalledOnce()
 
     writeFileSync(`${path}.replacement`, 'token-bravo')
@@ -755,7 +758,7 @@ describe('Jira site file cross-process visibility', () => {
     renameSync(`${path}.replacement`, path)
     expect(jira.getStatus().connected).toBe(true)
     expect(decrypt).toHaveBeenCalledOnce()
-    expect(jira.getClients('site-alpha')[0]?.authorization).toBe(
+    expect(requireSynchronousSecretOperation(jira.getClients('site-alpha'))[0]?.authorization).toBe(
       `Basic ${Buffer.from('ada@example.com:token-bravo').toString('base64')}`
     )
     expect(captured?.authorization).toBe(
@@ -769,7 +772,7 @@ describe('Jira site file cross-process visibility', () => {
     async (mode) => {
       writeJiraFiles('site-alpha', 'token-alpha')
       const jira = await loadClientModule()
-      expect(jira.getClients('site-alpha')).toHaveLength(1)
+      expect(requireSynchronousSecretOperation(jira.getClients('site-alpha'))).toHaveLength(1)
       const path = tokenPathForSite('site-alpha')
       if (mode === 'remove') {
         rmSync(path)
@@ -777,12 +780,12 @@ describe('Jira site file cross-process visibility', () => {
         writeFileSync(path, '')
       }
       expect(jira.getStatus().connected).toBe(false)
-      expect(jira.getClients('site-alpha')).toEqual([])
+      expect(requireSynchronousSecretOperation(jira.getClients('site-alpha'))).toEqual([])
       writeFileSync(path, 'token-bravo')
       expect(jira.getStatus().connected).toBe(true)
-      expect(jira.getClients('site-alpha')[0]?.authorization).toBe(
-        `Basic ${Buffer.from('ada@example.com:token-bravo').toString('base64')}`
-      )
+      expect(
+        requireSynchronousSecretOperation(jira.getClients('site-alpha'))[0]?.authorization
+      ).toBe(`Basic ${Buffer.from('ada@example.com:token-bravo').toString('base64')}`)
     }
   )
 
@@ -794,7 +797,7 @@ describe('Jira site file cross-process visibility', () => {
     expect(jira.getStatus().connected).toBe(false)
     writeFileSync(path, 'token-alpha')
     expect(jira.getStatus().connected).toBe(true)
-    expect(jira.getClients('site-alpha')).toHaveLength(1)
+    expect(requireSynchronousSecretOperation(jira.getClients('site-alpha'))).toHaveLength(1)
   })
 
   it('keeps a captured request on its site after an external selection change', async () => {
@@ -804,13 +807,13 @@ describe('Jira site file cross-process visibility', () => {
     ]
     writeMultiSiteFiles(sites, 'site-alpha')
     const jira = await loadClientModule()
-    const captured = jira.getClients()[0]
+    const captured = requireSynchronousSecretOperation(jira.getClients())[0]
     if (!captured) {
       throw new Error('Expected stored Jira client')
     }
 
     writeMultiSiteFiles(sites, 'site-beta')
-    expect(jira.getClients()[0]?.site.id).toBe('site-beta')
+    expect(requireSynchronousSecretOperation(jira.getClients())[0]?.site.id).toBe('site-beta')
     netFetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ issues: [] }), {
         status: 200,

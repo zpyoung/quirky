@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../shared/secret-store'
+import {
+  _resetSecretStoreForTests,
+  requireSynchronousSecretOperation,
+  setSecretStore
+} from '../shared/secret-store'
 
 const cipherState = { available: true }
 
@@ -23,7 +27,9 @@ describe('ProtectedSecretPersistence', () => {
     const secrets = new ProtectedSecretPersistence()
     _resetSecretStoreForTests()
 
-    expect(() => secrets.encrypt('slot', 'token')).toThrow(/SecretStore not initialized/)
+    expect(() => requireSynchronousSecretOperation(secrets.encrypt('slot', 'token'))).toThrow(
+      /SecretStore not initialized/
+    )
   })
 
   it('evicts dynamic slots across repeated SSH recovery lifecycles', async () => {
@@ -35,13 +41,17 @@ describe('ProtectedSecretPersistence', () => {
     )
 
     for (const slot of slots) {
-      expect(secrets.encrypt(slot, 'owner-lease').blob).not.toBe('owner-lease')
+      expect(requireSynchronousSecretOperation(secrets.encrypt(slot, 'owner-lease')).blob).not.toBe(
+        'owner-lease'
+      )
       secrets.removeRetainedBlob(slot)
     }
 
     cipherState.available = false
     for (const slot of slots) {
-      expect(secrets.encrypt(slot, 'replacement-lease')).toEqual({ blob: '', degraded: true })
+      expect(requireSynchronousSecretOperation(secrets.encrypt(slot, 'replacement-lease'))).toEqual(
+        { blob: '', degraded: true }
+      )
     }
   })
 
@@ -57,7 +67,7 @@ describe('ProtectedSecretPersistence', () => {
       status: 'unavailable'
     })
     expect(secrets.isSealed(slot, ciphertext)).toBe(true)
-    expect(secrets.encrypt(slot, '')).toEqual({
+    expect(requireSynchronousSecretOperation(secrets.encrypt(slot, ''))).toEqual({
       blob: ciphertext,
       degraded: true,
       hashValue: ciphertext
@@ -65,25 +75,30 @@ describe('ProtectedSecretPersistence', () => {
     expect(secrets.hasPendingEncryption()).toBe(false)
 
     cipherState.available = true
-    expect(secrets.encrypt(slot, '')).toEqual({
+    expect(requireSynchronousSecretOperation(secrets.encrypt(slot, ''))).toEqual({
       blob: ciphertext,
       degraded: false,
       hashValue: ciphertext
     })
-    expect(secrets.encrypt(slot, 'replacement').blob).not.toBe(ciphertext)
+    expect(requireSynchronousSecretOperation(secrets.encrypt(slot, 'replacement')).blob).not.toBe(
+      ciphertext
+    )
 
     secrets.removeRetainedBlob(slot)
-    expect(secrets.encrypt(slot, '')).toEqual({ blob: '', degraded: false })
+    expect(requireSynchronousSecretOperation(secrets.encrypt(slot, ''))).toEqual({
+      blob: '',
+      degraded: false
+    })
   })
 
   it('keeps deferred encryption pending until its retention update commits', async () => {
     const { ProtectedSecretPersistence } = await import('./protected-secret-persistence')
     const secrets = new ProtectedSecretPersistence()
     cipherState.available = false
-    secrets.encrypt('slot', 'pending')
+    requireSynchronousSecretOperation(secrets.encrypt('slot', 'pending'))
     expect(secrets.hasPendingEncryption()).toBe(true)
     cipherState.available = true
-    const encrypted = secrets.encrypt('slot', 'pending')
+    const encrypted = requireSynchronousSecretOperation(secrets.encrypt('slot', 'pending'))
     expect(secrets.hasPendingEncryption()).toBe(true)
     if (!encrypted.retentionUpdate) {
       throw new Error('Expected a retention update')
@@ -96,8 +111,8 @@ describe('ProtectedSecretPersistence', () => {
     const { ProtectedSecretPersistence } = await import('./protected-secret-persistence')
     const secrets = new ProtectedSecretPersistence()
     cipherState.available = false
-    secrets.encrypt('slot', 'pending')
-    const cleared = secrets.encrypt('slot', '')
+    requireSynchronousSecretOperation(secrets.encrypt('slot', 'pending'))
+    const cleared = requireSynchronousSecretOperation(secrets.encrypt('slot', ''))
     expect(secrets.hasPendingEncryption()).toBe(true)
     if (!cleared.retentionUpdate) {
       throw new Error('Expected a retention update')

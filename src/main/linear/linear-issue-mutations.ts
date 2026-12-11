@@ -36,7 +36,7 @@ export async function createIssue(
   | { ok: true; id: string; identifier: string; title: string; url: string }
   | { ok: false; error: string }
 > {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return { ok: false, error: 'Not connected to Linear' }
   }
@@ -102,7 +102,7 @@ export async function createIssueForAgent(
     beforeInvoke?: () => void
   }
 ): Promise<LinearIssueWriteRecord> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
@@ -166,7 +166,7 @@ export async function updateIssue(
   updates: LinearIssueUpdate,
   workspaceId?: string | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return { ok: false, error: 'Not connected to Linear' }
   }
@@ -234,7 +234,7 @@ export async function updateIssueForAgent(
   workspaceId: string,
   options: { signal?: AbortSignal; beforeInvoke?: () => void } = {}
 ): Promise<LinearIssueWriteRecord> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }

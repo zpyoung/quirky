@@ -31,7 +31,7 @@ export async function addIssueComment(
   | { ok: true; id: string; url?: string | null; parentId?: string | null }
   | { ok: false; error: string }
 > {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return { ok: false, error: 'Not connected to Linear' }
   }
@@ -72,7 +72,7 @@ export async function addIssueCommentForAgent(
   workspaceId: string,
   options: { id: string; parentId?: string | null; signal?: AbortSignal; beforeInvoke?: () => void }
 ): Promise<LinearCommentWriteRecord> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
@@ -123,7 +123,7 @@ export async function updateIssueCommentForAgent(
   workspaceId: string,
   options: { signal?: AbortSignal; beforeInvoke?: () => void } = {}
 ): Promise<LinearCommentWriteRecord> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
@@ -153,7 +153,7 @@ export async function deleteIssueCommentForAgent(
   workspaceId: string,
   options: { signal?: AbortSignal; beforeInvoke?: () => void } = {}
 ): Promise<void> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
@@ -177,7 +177,7 @@ export async function createIssueAttachment(
   workspaceId: string,
   options: { signal?: AbortSignal; beforeInvoke?: () => void } = {}
 ): Promise<LinearAttachmentWriteRecord> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     throw new LinearWriteFailure('failed', 'Not connected to Linear')
   }
@@ -254,7 +254,7 @@ export async function getIssueComments(
   issueId: string,
   workspaceId?: string | null
 ): Promise<LinearComment[]> {
-  const entry = getClients(workspaceId)[0]
+  const entry = (await getClients(workspaceId))[0]
   if (!entry) {
     return []
   }

@@ -23,7 +23,7 @@ export async function listProjectTeams(
   return coalesce(
     key,
     async () => {
-      const entry = getClients(concreteWorkspaceId, signal)[0]
+      const entry = (await getClients(concreteWorkspaceId, signal))[0]
       if (!entry) {
         return []
       }

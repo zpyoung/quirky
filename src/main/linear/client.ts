@@ -1,5 +1,10 @@
 import type { LinearClient } from '@linear/sdk'
 import { createLinearClient, loadLinearSdk } from './linear-sdk'
+import {
+  completeSecretOperations,
+  waitForSecret,
+  type SecretOperation
+} from '../../shared/secret-store'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
 import {
   clearLegacyViewerOnDisk,
@@ -43,21 +48,31 @@ export const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
 // ── Client factory ───────────────────────────────────────────────────
 // Why: issues/teams modules call this for real Linear actions — at that point
 // decrypting the token and surfacing a keychain prompt is expected.
-export function getClient(workspaceId?: string | null): LinearClient | null {
-  const token = loadToken({
-    force: true,
-    workspaceId: resolveWorkspaceId(workspaceId) ?? undefined
-  })
-  if (!token) {
-    return null
-  }
-  return createLinearClient({ apiKey: token })
+export function getClient(workspaceId?: string | null): SecretOperation<LinearClient | null> {
+  return completeSecretOperations(
+    (function* () {
+      const token = yield* waitForSecret(
+        loadToken({
+          force: true,
+          workspaceId: resolveWorkspaceId(workspaceId) ?? undefined
+        })
+      )
+      return token ? createLinearClient({ apiKey: token }) : null
+    })()
+  )
 }
 
 export function getClients(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
-): LinearClientForWorkspace[] {
+): SecretOperation<LinearClientForWorkspace[]> {
+  return completeSecretOperations(readClients(workspaceId, signal))
+}
+
+function* readClients(
+  workspaceId?: LinearWorkspaceSelection | null,
+  signal?: AbortSignal
+): Generator<Promise<void>, LinearClientForWorkspace[]> {
   const state = getWorkspaceState()
   const isAllSelection = workspaceId === 'all'
   const selectedWorkspaces = isAllSelection
@@ -68,7 +83,7 @@ export function getClients(
   for (const workspace of selectedWorkspaces) {
     let token: string | null
     try {
-      token = loadToken({ force: true, workspaceId: workspace.id })
+      token = yield* waitForSecret(loadToken({ force: true, workspaceId: workspace.id }))
     } catch (error) {
       // Why: under an 'all' selection one un-decryptable workspace must not
       // collapse reads for the healthy ones. loadToken already recorded the
@@ -125,7 +140,7 @@ export async function connect(
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
 
-    saveWorkspaceToken(workspace.id, apiKey)
+    await saveWorkspaceToken(workspace.id, apiKey)
     const legacyWorkspace = getLegacyWorkspace()
     if (
       legacyWorkspace &&
@@ -212,7 +227,7 @@ export async function testConnection(
   }
   let token: string | null
   try {
-    token = loadToken({ force: true, workspaceId: resolvedWorkspaceId })
+    token = await loadToken({ force: true, workspaceId: resolvedWorkspaceId })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Test failed'
     return { ok: false, error: message }
@@ -227,9 +242,9 @@ export async function testConnection(
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
     if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
-      replaceLegacyWorkspace(workspace, token)
+      await replaceLegacyWorkspace(workspace, token)
     } else {
-      saveWorkspaceToken(workspace.id, token)
+      await saveWorkspaceToken(workspace.id, token)
       upsertWorkspace(workspace, { select: true })
     }
     return { ok: true, viewer: workspace, workspace }

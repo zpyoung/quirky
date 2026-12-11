@@ -164,7 +164,8 @@ describe('Antigravity terminal automatic selection', () => {
     vi.mocked(h.backend.write).mockImplementationOnce(async (contents, _expected, beforeWrite) => {
       pendingWrite.resolve()
       await release.promise
-      beforeWrite?.()
+      const validate = await beforeWrite?.()
+      validate?.()
       h.setNative(contents)
     })
     const launch = h.service.prepareForLaunch(true)

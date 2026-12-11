@@ -27,6 +27,71 @@ export type SecretStore = {
   describeProtectionGap(): string | null
 }
 
+export type AwaitableSecretStore = {
+  [Method in keyof SecretStore]: (
+    ...args: Parameters<SecretStore[Method]>
+  ) => ReturnType<SecretStore[Method]> | Promise<ReturnType<SecretStore[Method]>>
+}
+
+export type SecretOperation<T> = T | Promise<T>
+
+export function mapSecretOperation<T, R>(
+  operation: SecretOperation<T>,
+  ready: (value: T) => SecretOperation<R>
+): SecretOperation<R> {
+  return operation instanceof Promise ? operation.then(ready) : ready(operation)
+}
+
+export function recoverSecretOperation<T, R>(
+  operation: () => SecretOperation<T>,
+  ready: (value: T) => SecretOperation<R>,
+  unavailable: () => R
+): SecretOperation<R> {
+  let result: SecretOperation<T>
+  try {
+    result = operation()
+  } catch {
+    return unavailable()
+  }
+  return result instanceof Promise ? result.then(ready, unavailable) : ready(result)
+}
+
+export function completeSecretOperations<T>(
+  sequence: Generator<SecretOperation<void>, T>
+): SecretOperation<T> {
+  function advance(step: IteratorResult<SecretOperation<void>, T>): SecretOperation<T> {
+    while (!step.done) {
+      if (step.value instanceof Promise) {
+        return step.value.then(
+          () => advance(sequence.next()),
+          (error: unknown) => advance(sequence.throw(error))
+        )
+      }
+      step = sequence.next()
+    }
+    return step.value
+  }
+  return advance(sequence.next())
+}
+
+export function* waitForSecret<T>(operation: SecretOperation<T>): Generator<Promise<void>, T> {
+  if (!(operation instanceof Promise)) {
+    return operation
+  }
+  let resolved!: T
+  yield operation.then((value) => {
+    resolved = value
+  })
+  return resolved
+}
+
+export function requireSynchronousSecretOperation<T>(operation: SecretOperation<T>): T {
+  if (operation instanceof Promise) {
+    throw new Error('The desktop Keychain requires an awaited secret operation')
+  }
+  return operation
+}
+
 /**
  * Why a global symbol and not a module-level `let`: `vi.resetModules()` gives the
  * re-imported graph a fresh copy of this module, so a store installed before the reset
@@ -36,21 +101,21 @@ export type SecretStore = {
  */
 const SLOT = Symbol.for('quirky.host.secretStore')
 
-type Slot = { [SLOT]?: SecretStore | null }
+type Slot = { [SLOT]?: AwaitableSecretStore | null }
 
 function slot(): Slot {
   return globalThis as unknown as Slot
 }
 
-function read(): SecretStore | null {
+function read(): AwaitableSecretStore | null {
   return slot()[SLOT] ?? null
 }
 
-export function setSecretStore(store: SecretStore): void {
+export function setSecretStore(store: AwaitableSecretStore): void {
   slot()[SLOT] = store
 }
 
-export function getSecretStore(): SecretStore {
+export function getSecretStore(): AwaitableSecretStore {
   const current = read()
   if (!current) {
     throw new Error(

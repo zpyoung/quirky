@@ -86,15 +86,15 @@ export async function startQuirkyd(options: QuirkydOptions = {}): Promise<Quirky
 }
 
 async function prepareQuirkydSecretStoreAndMigrate(userDataPath: string): Promise<void> {
-  const { getSecretStore } = await import('../../shared/secret-store')
   const { reportSecretProtectionGap } = await import('../host/secret-protection-report')
   const { migratePlaintextCredentials, quirkydCredentialRoot } =
     await import('./quirkyd-plaintext-credential-migration')
   // Why the credential root, not userData: a disposable QUIRKY_USER_DATA would take the key with it.
-  if (await prepareQuirkydSecretStore(quirkydCredentialRoot(), userDataPath)) {
-    migratePlaintextCredentials(getSecretStore())
+  const store = await prepareQuirkydSecretStore(quirkydCredentialRoot(), userDataPath)
+  if (store) {
+    migratePlaintextCredentials(store)
   }
-  reportSecretProtectionGap({ dataFile: join(userDataPath, 'quirky-data.json') })
+  await reportSecretProtectionGap({ dataFile: join(userDataPath, 'quirky-data.json') })
 }
 
 async function startQuirkydRuntime(

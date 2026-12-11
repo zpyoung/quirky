@@ -1,4 +1,5 @@
 import { writeSelectiveProfileState } from './profile-state-selective-write'
+import { requireSynchronousSecretOperation } from '../../../shared/secret-store'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import {
   canReuseDurableProfileState,
@@ -47,8 +48,8 @@ export function writeToDiskSync(
     authority.scheduleBackup?.()
     return true
   }
-  const built = serialization.buildStateToSave(
-    authority.writeCompleteSerializedDomains !== undefined
+  const built = requireSynchronousSecretOperation(
+    serialization.buildStateToSave(authority.writeCompleteSerializedDomains !== undefined)
   )
   const { stateHash, protectedSecretUpdates } = built
   if (isCurrent && !isCurrent()) {

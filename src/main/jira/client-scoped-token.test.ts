@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { requireSynchronousSecretOperation } from '../../shared/secret-store'
 import { loadJiraClientModule } from './__mocks__/jira-client-module'
 import { jiraFixtureJson, startJiraAuthFixture } from './auth-http-fixture'
 
@@ -87,7 +88,7 @@ describe('scoped Jira Cloud tokens over HTTP', () => {
     })
     const jira = await loadClient()
     await jira.connect(CREDENTIAL)
-    const client = jira.getClients()[0]
+    const client = requireSynchronousSecretOperation(jira.getClients())[0]
     if (!client) {
       throw new Error('Expected connected Jira client')
     }
@@ -111,7 +112,7 @@ describe('scoped Jira Cloud tokens over HTTP', () => {
     ).resolves.toMatchObject({ ok: true })
     expect(cache.getCachedAttachmentDataUrl(client.site.id, 'image')).toBeNull()
     expect(cache.attachmentImagesEpoch(client.site.id)).toBeGreaterThan(epoch)
-    expect(jira.getClients()[0]?.authorization).toBe(
+    expect(requireSynchronousSecretOperation(jira.getClients())[0]?.authorization).toBe(
       `Basic ${Buffer.from('ada@example.com:replacement-token').toString('base64')}`
     )
     cache._resetAttachmentImageCache()
@@ -206,7 +207,7 @@ describe('scoped Jira Cloud tokens over HTTP', () => {
     })
     const jira = await loadClient()
     await jira.connect({ ...CREDENTIAL, email: '' })
-    const client = jira.getClients()[0]
+    const client = requireSynchronousSecretOperation(jira.getClients())[0]
     if (!client) {
       throw new Error('Expected connected scoped Jira client')
     }
@@ -246,7 +247,7 @@ describe('scoped Jira Cloud tokens over HTTP', () => {
     const { listIssues } = await import('./jira-issue-search')
     await expect(listIssues()).rejects.toThrow('scope')
     expect(jira.getStatus().connected).toBe(true)
-    expect(jira.getClients()).toHaveLength(1)
+    expect(requireSynchronousSecretOperation(jira.getClients())).toHaveLength(1)
   })
 
   it('recognizes scope failures in authentication headers without clearing the token', async () => {
@@ -367,6 +368,6 @@ describe('scoped Jira Cloud tokens over HTTP', () => {
     }
     const jira = await loadClient()
     expect(jira.getStatus().sites?.map((site) => site.id)).toEqual(['legacy', 'scoped'])
-    expect(jira.getClients()[0]?.site.authType).toBe('cloud')
+    expect(requireSynchronousSecretOperation(jira.getClients())[0]?.site.authType).toBe('cloud')
   })
 })

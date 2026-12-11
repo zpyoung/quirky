@@ -153,18 +153,20 @@ let queue: Promise<unknown> = Promise.resolve()
  * Applies `change` to the list under a cross-process lock and writes the result. A change that
  * returns the same arrays writes nothing. Changes within this process run one at a time.
  */
+type McpHostListChange<T> = { servers: StoredMcpServer[]; agentsOff?: string[]; result: T }
+
 export function changeMcpHostList<T = void>(
   change: (
     servers: StoredMcpServer[],
     file: McpHostListFile
-  ) => { servers: StoredMcpServer[]; agentsOff?: string[]; result: T },
+  ) => McpHostListChange<T> | Promise<McpHostListChange<T>>,
   folder = mcpHostListFolder()
 ): Promise<T> {
   const path = join(folder, FILE_NAME)
   const run = queue.then(() =>
     withFileTransactionLock(path, async () => {
       const before = await readMcpHostListFile(folder)
-      const { servers, agentsOff = before.agentsOff, result } = change(before.servers, before)
+      const { servers, agentsOff = before.agentsOff, result } = await change(before.servers, before)
       if (servers !== before.servers || agentsOff !== before.agentsOff || before.idsAssigned) {
         const tmp = durableWriteTempPath(path)
         await writeFile(tmp, JSON.stringify({ version: 1, servers, agentsOff }, null, 2), {

@@ -59,15 +59,15 @@ function createNodeAppEnvironment(): AppEnvironment {
 
 let quirkydSecretStore: QuirkydSecretStore | null = null
 
-/** Loads the sealing key kept in `keyDir`; resolves whether sealing works. */
+/** Loads the sealing key kept in `keyDir`; returns the ready store for credential migration. */
 export async function prepareQuirkydSecretStore(
   keyDir: string,
   userDataPath: string
-): Promise<boolean> {
+): Promise<QuirkydSecretStore | null> {
   if (!quirkydSecretStore) {
     throw new Error('quirkyd_secret_store_not_installed — call installQuirkydHostAdapters() first')
   }
-  return quirkydSecretStore.prepare({ keyDir, userDataPath })
+  return (await quirkydSecretStore.prepare({ keyDir, userDataPath })) ? quirkydSecretStore : null
 }
 
 /**

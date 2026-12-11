@@ -3,13 +3,13 @@ import { getSecretStore, hasSecretStore } from '../../shared/secret-store'
 export const BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE =
   'Browser data could not be imported because secure storage is unavailable. Unlock your keychain and try again.'
 
-export function canProtectBrowserData(): boolean {
+export async function canProtectBrowserData(): Promise<boolean> {
   try {
     if (!hasSecretStore()) {
       return false
     }
     const store = getSecretStore()
-    return store.isEncryptionAvailable() && store.describeProtectionGap() === null
+    return (await store.isEncryptionAvailable()) && (await store.describeProtectionGap()) === null
   } catch {
     return false
   }

@@ -108,6 +108,39 @@ it.each([false, true])(
   }
 )
 
+it('retains a sync-era ciphertext when the async provider rejects unseal at startup', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'quirky-async-startup-secrets-'))
+  directories.push(directory)
+  const dataFile = join(directory, 'quirky-data.json')
+  const databaseFile = join(directory, 'profile-state.db')
+  const authority = new ProfileStateSqliteAuthority(databaseFile, 'async-startup')
+  const encrypted = sealed(secrets.cookie)
+  authority.writeSerializedState(
+    Buffer.from(JSON.stringify({ settings: { opencodeSessionCookie: encrypted } }))
+  )
+  const initial = authority.readInitialState()
+  setSecretStore({
+    isEncryptionAvailable: async () => true,
+    encryptString: async (value) => Buffer.from(`encrypted:${value}`),
+    decryptString: async () => {
+      throw new Error('key provider unavailable')
+    },
+    describeProtectionGap: async () => null
+  })
+  const opened = await Store.open({
+    dataFile,
+    profileStateAuthority: authority,
+    initialAuthorityState: initial
+  })
+  opened.freezeWrites()
+  expect(opened.getSettings().opencodeSessionCookie).toBe('')
+  const exported = await opened.prepareLegacyExport()
+  const onDisk = JSON.parse(exported.json)
+  expect(onDisk.settings.opencodeSessionCookie).toBe(encrypted)
+  expect(exported.json).not.toContain(secrets.cookie)
+  authority.close()
+})
+
 describe.each(['serialized', 'parsed'] as const)(
   '%s startup secret retention',
   (representation) => {

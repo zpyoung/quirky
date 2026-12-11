@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setSecretStore } from '../shared/secret-store'
+import { requireSynchronousSecretOperation, setSecretStore } from '../shared/secret-store'
 import {
   ProtectedSecretPersistence,
   type ProtectedSecretRetentionUpdate
@@ -14,7 +14,7 @@ function prepare(
   slot: string,
   plaintext: string
 ): ProtectedSecretRetentionUpdate {
-  const { retentionUpdate } = secrets.encrypt(slot, plaintext)
+  const { retentionUpdate } = requireSynchronousSecretOperation(secrets.encrypt(slot, plaintext))
   if (!retentionUpdate) {
     throw new Error('Expected a prepared retention update')
   }
@@ -48,7 +48,7 @@ describe('protected secret acknowledgements', () => {
       if (clear === 'remove') {
         secrets.removeRetainedBlob('slot')
       } else if (clear === 'empty encryption') {
-        secrets.encrypt('slot', '')
+        requireSynchronousSecretOperation(secrets.encrypt('slot', ''))
       } else {
         secrets.decrypt('slot', '')
       }
@@ -56,7 +56,9 @@ describe('protected secret acknowledgements', () => {
       secrets.commitRetentionUpdates([update])
 
       cipherState.available = false
-      expect(secrets.encrypt('slot', 'replacement').blob).toBe('')
+      expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'replacement')).blob).toBe(
+        ''
+      )
     }
   )
 
@@ -71,7 +73,7 @@ describe('protected secret acknowledgements', () => {
     secrets.commitRetentionUpdates([update])
 
     expect(secrets.isSealed('slot', reloaded)).toBe(true)
-    expect(secrets.encrypt('slot', '').blob).toBe(reloaded)
+    expect(requireSynchronousSecretOperation(secrets.encrypt('slot', '')).blob).toBe(reloaded)
     expect(secrets.hasPendingEncryption()).toBe(false)
   })
 
@@ -84,7 +86,9 @@ describe('protected secret acknowledgements', () => {
     secrets.commitRetentionUpdates([update])
 
     cipherState.available = false
-    expect(secrets.encrypt('slot', 'reloaded').blob).toBe(reloaded)
+    expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'reloaded')).blob).toBe(
+      reloaded
+    )
   })
 
   it.each(['unavailable', 'throws'])(
@@ -97,20 +101,27 @@ describe('protected secret acknowledgements', () => {
       const update = prepare(secrets, 'slot', 'first')
       cipherState.available = failure !== 'unavailable'
       cipherState.fails = failure === 'throws'
-      expect(secrets.encrypt('slot', 'newer')).toEqual({ blob: original, degraded: true })
+      expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'newer'))).toEqual({
+        blob: original,
+        degraded: true
+      })
 
       secrets.commitRetentionUpdates([update])
 
       expect(secrets.hasPendingEncryption()).toBe(true)
       cipherState.available = false
-      expect(secrets.encrypt('slot', 'newer').blob).toBe(original)
+      expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'newer')).blob).toBe(
+        original
+      )
       cipherState.available = true
       cipherState.fails = false
       const retry = prepare(secrets, 'slot', 'newer')
       secrets.commitRetentionUpdates([retry])
       expect(secrets.hasPendingEncryption()).toBe(false)
       cipherState.available = false
-      expect(secrets.encrypt('slot', 'newer').blob).toBe(ciphertext('newer'))
+      expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'newer')).blob).toBe(
+        ciphertext('newer')
+      )
     }
   )
 
@@ -125,7 +136,9 @@ describe('protected secret acknowledgements', () => {
       }
 
       cipherState.available = false
-      expect(secrets.encrypt('slot', 'replacement').blob).toBe(ciphertext('newer'))
+      expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'replacement')).blob).toBe(
+        ciphertext('newer')
+      )
     }
   )
 
@@ -136,7 +149,9 @@ describe('protected secret acknowledgements', () => {
     secrets.commitRetentionUpdates(updates)
 
     cipherState.available = false
-    expect(secrets.encrypt('slot', 'replacement').blob).toBe(ciphertext('newer'))
+    expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'replacement')).blob).toBe(
+      ciphertext('newer')
+    )
   })
 
   it('does not reuse an old acknowledgement when a removed dynamic slot is recreated', () => {
@@ -148,7 +163,9 @@ describe('protected secret acknowledgements', () => {
     secrets.commitRetentionUpdates([removed, recreated, removed])
 
     cipherState.available = false
-    expect(secrets.encrypt('dynamic-slot', 'replacement').blob).toBe(ciphertext('recreated'))
+    expect(
+      requireSynchronousSecretOperation(secrets.encrypt('dynamic-slot', 'replacement')).blob
+    ).toBe(ciphertext('recreated'))
   })
 
   it('invalidates only the changed slot in an acknowledged batch', () => {
@@ -159,8 +176,12 @@ describe('protected secret acknowledgements', () => {
     secrets.commitRetentionUpdates(updates)
 
     cipherState.available = false
-    expect(secrets.encrypt('keep', 'replacement').blob).toBe(ciphertext('keep'))
-    expect(secrets.encrypt('remove', 'replacement').blob).toBe('')
+    expect(requireSynchronousSecretOperation(secrets.encrypt('keep', 'replacement')).blob).toBe(
+      ciphertext('keep')
+    )
+    expect(requireSynchronousSecretOperation(secrets.encrypt('remove', 'replacement')).blob).toBe(
+      ''
+    )
   })
 
   it('does not accept a prepared update from a replaced persistence instance', () => {
@@ -172,7 +193,9 @@ describe('protected secret acknowledgements', () => {
     current.commitRetentionUpdates([older, newer])
 
     cipherState.available = false
-    expect(current.encrypt('slot', 'replacement').blob).toBe(ciphertext('newer'))
+    expect(requireSynchronousSecretOperation(current.encrypt('slot', 'replacement')).blob).toBe(
+      ciphertext('newer')
+    )
   })
 
   it('keeps the previous ciphertext and pending retry when a prepared save has no confirmed ack', () => {
@@ -180,13 +203,15 @@ describe('protected secret acknowledgements', () => {
     const original = ciphertext('original')
     secrets.decrypt('slot', original)
     cipherState.available = false
-    secrets.encrypt('slot', 'replacement')
+    requireSynchronousSecretOperation(secrets.encrypt('slot', 'replacement'))
     cipherState.available = true
 
     prepare(secrets, 'slot', 'replacement')
 
     expect(secrets.hasPendingEncryption()).toBe(true)
     cipherState.available = false
-    expect(secrets.encrypt('slot', 'replacement').blob).toBe(original)
+    expect(requireSynchronousSecretOperation(secrets.encrypt('slot', 'replacement')).blob).toBe(
+      original
+    )
   })
 })

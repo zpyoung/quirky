@@ -1,5 +1,9 @@
 import { unlinkSync } from 'node:fs'
-import { writeEncryptedCredential } from '../integration-credential-file'
+import {
+  cancelPendingCredentialWrites,
+  writeEncryptedCredential
+} from '../integration-credential-file'
+import { mapSecretOperation, type SecretOperation } from '../../shared/secret-store'
 import {
   LEGACY_WORKSPACE_ID,
   ensureQuirkyDir,
@@ -26,23 +30,26 @@ import type { LinearWorkspace } from '../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../credential-file-protection'
 import type { SecretAtRestProtection } from '../../shared/secret-at-rest-protection'
 
-export function saveWorkspaceToken(workspaceId: string, apiKey: string): void {
+export function saveWorkspaceToken(workspaceId: string, apiKey: string): SecretOperation<void> {
   ensureQuirkyDir()
   if (workspaceId !== LEGACY_WORKSPACE_ID) {
     ensureWorkspaceTokenDir()
   }
   const tokenPath = getWorkspaceTokenPath(workspaceId)
   // Why the shared writer: it re-applies 0600 to an existing file and never truncates it mid-write.
-  writeEncryptedCredential('Linear', tokenPath, apiKey)
-  workspaceTokenFileCache.forget(workspaceId)
+  return mapSecretOperation(writeEncryptedCredential('Linear', tokenPath, apiKey), () => {
+    workspaceTokenFileCache.forget(workspaceId)
+  })
 }
 
 // Backward-compatible export for the legacy single-workspace storage path.
-export function saveToken(apiKey: string): void {
-  saveWorkspaceToken(LEGACY_WORKSPACE_ID, apiKey)
+export function saveToken(apiKey: string): SecretOperation<void> {
+  return saveWorkspaceToken(LEGACY_WORKSPACE_ID, apiKey)
 }
 
-export function loadToken(options: { force?: boolean; workspaceId?: string } = {}): string | null {
+export function loadToken(
+  options: { force?: boolean; workspaceId?: string } = {}
+): SecretOperation<string | null> {
   const workspaceId = options.workspaceId ?? resolveWorkspaceId()
   if (!workspaceId) {
     return null
@@ -56,9 +63,11 @@ export function getWorkspaceTokenProtection(workspaceId: string): SecretAtRestPr
 }
 
 export function clearTokenFile(workspaceId: string): void {
+  const path = getWorkspaceTokenPath(workspaceId)
+  cancelPendingCredentialWrites(path)
   workspaceTokenFileCache.forget(workspaceId)
   try {
-    unlinkSync(getWorkspaceTokenPath(workspaceId))
+    unlinkSync(path)
   } catch {
     // File may not exist — safe to ignore.
   }
@@ -99,10 +108,14 @@ export function clearToken(workspaceId?: string): void {
   })
 }
 
-export function replaceLegacyWorkspace(workspace: LinearWorkspace, token: string): void {
-  saveWorkspaceToken(workspace.id, token)
-  clearTokenFile(LEGACY_WORKSPACE_ID)
-  clearLegacyViewerOnDisk()
-  forgetLegacyViewer()
-  upsertWorkspace(workspace, { select: true })
+export function replaceLegacyWorkspace(
+  workspace: LinearWorkspace,
+  token: string
+): SecretOperation<void> {
+  return mapSecretOperation(saveWorkspaceToken(workspace.id, token), () => {
+    clearTokenFile(LEGACY_WORKSPACE_ID)
+    clearLegacyViewerOnDisk()
+    forgetLegacyViewer()
+    upsertWorkspace(workspace, { select: true })
+  })
 }

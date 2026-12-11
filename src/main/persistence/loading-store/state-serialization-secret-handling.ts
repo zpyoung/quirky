@@ -5,6 +5,12 @@ import {
 import type { ProfileStateDomainReplacement } from './profile-state-authority'
 import { randomUUID } from 'node:crypto'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import {
+  completeSecretOperations,
+  mapSecretOperation,
+  waitForSecret,
+  type SecretOperation
+} from '../../../shared/secret-store'
 import { collectFolderWorkspaceDiffComments } from '../../folder-workspace-diff-comments'
 import {
   PROTECTED_SECRET_SLOT,
@@ -29,6 +35,18 @@ type StateSerializationSecretHandlingOperationsRuntime = Pick<
   'protectedSecrets' | 'state'
 >
 
+type SelectedStateSnapshot = {
+  replacements: ProfileStateDomainReplacement[]
+  protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
+}
+
+type CompleteStateSnapshot = {
+  domains?: readonly ProfileStateDomainReplacement[]
+  payload: Buffer
+  stateHash: string
+  protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
+}
+
 export class StateSerializationSecretHandlingOperations {
   constructor(private readonly runtime: StateSerializationSecretHandlingOperationsRuntime) {}
 
@@ -38,37 +56,46 @@ export class StateSerializationSecretHandlingOperations {
   }
 
   /** Serialize domains with complete secret handling; unknown domains fall back to a full write. */
-  buildStateDomainsToSave(domains: ReadonlySet<string>):
-    | {
-        replacements: ProfileStateDomainReplacement[]
-        protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
-      }
-    | undefined {
+  buildStateDomainsToSave(
+    domains: ReadonlySet<string>
+  ): SecretOperation<SelectedStateSnapshot | undefined> {
+    return completeSecretOperations(this.buildSelectedSnapshot(domains))
+  }
+
+  private *buildSelectedSnapshot(
+    domains: ReadonlySet<string>
+  ): Generator<Promise<void>, SelectedStateSnapshot | undefined> {
     // A later save must retry secrets deferred by any domain, until a durable commit succeeds.
     if (this.runtime.protectedSecrets.hasPendingEncryption()) {
       return undefined
     }
     const stateToSave: Record<string, unknown> = {}
     const protectedSecretUpdates: ProtectedSecretRetentionUpdate[] = []
-    const encrypt = (slot: string, plaintext: string, requireStrongProtection = false): string => {
-      const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext, {
-        requireStrongProtection,
-        reuseCommitted: true
-      })
-      if (encrypted.retentionUpdate) {
-        protectedSecretUpdates.push(encrypted.retentionUpdate)
-      }
-      return encrypted.blob
-    }
+    const encrypt = (
+      slot: string,
+      plaintext: string,
+      requireStrongProtection = false
+    ): SecretOperation<string> =>
+      mapSecretOperation(
+        this.runtime.protectedSecrets.encrypt(slot, plaintext, {
+          requireStrongProtection,
+          reuseCommitted: true
+        }),
+        (encrypted) => {
+          if (encrypted.retentionUpdate) {
+            protectedSecretUpdates.push(encrypted.retentionUpdate)
+          }
+          return encrypted.blob
+        }
+      )
     for (const domain of domains) {
       switch (domain) {
         case 'settings':
-          stateToSave[domain] = this.buildSettingsToSave(encrypt)
+          stateToSave[domain] = yield* waitForSecret(this.buildSettingsToSave(encrypt))
           break
         case 'workspaceSession':
-          stateToSave[domain] = protectWorkspaceSessionHistory(
-            this.runtime.state.workspaceSession,
-            encrypt
+          stateToSave[domain] = yield* waitForSecret(
+            protectWorkspaceSessionHistory(this.runtime.state.workspaceSession, encrypt)
           )
           break
         case 'automations':
@@ -82,10 +109,12 @@ export class StateSerializationSecretHandlingOperations {
           stateToSave[domain] = {
             ...this.runtime.state.ui,
             browserKagiSessionLink:
-              encrypt(
-                PROTECTED_SECRET_SLOT.browserKagiSessionLink,
-                this.runtime.state.ui.browserKagiSessionLink ?? ''
-              ) || null
+              (yield* waitForSecret(
+                encrypt(
+                  PROTECTED_SECRET_SLOT.browserKagiSessionLink,
+                  this.runtime.state.ui.browserKagiSessionLink ?? ''
+                )
+              )) || null
           }
           break
         case 'worktreeMeta':
@@ -131,12 +160,13 @@ export class StateSerializationSecretHandlingOperations {
     }
   }
 
-  buildStateToSave(serializeDomains = false): {
-    domains?: readonly ProfileStateDomainReplacement[]
-    payload: Buffer
-    stateHash: string
-    protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
-  } {
+  buildStateToSave(serializeDomains = false): SecretOperation<CompleteStateSnapshot> {
+    return completeSecretOperations(this.buildCompleteSnapshot(serializeDomains))
+  }
+
+  private *buildCompleteSnapshot(
+    serializeDomains: boolean
+  ): Generator<Promise<void>, CompleteStateSnapshot> {
     // Why sentinels (not a blob/key string match): the substitution must be
     // position-exact. A plain search for the ciphertext — or even for a
     // `"key":"blob"` token — can be mimicked by user-controlled state (e.g. an
@@ -153,30 +183,26 @@ export class StateSerializationSecretHandlingOperations {
       slot: string,
       plaintext: string,
       requireStrongProtection = false
-    ): string => {
-      const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext, {
-        requireStrongProtection
-      })
-      if (encrypted.retentionUpdate) {
-        protectedSecretUpdates.push(encrypted.retentionUpdate)
-      }
-      protectedStorageDegraded ||= encrypted.degraded
-      const { blob, hashValue = plaintext } = encrypted
-      // Values already identical in payload and hash need no sentinel substitution.
-      if (blob === plaintext && hashValue === plaintext) {
-        return blob
-      }
-      const sentinel = `quirky-secret-slot-${randomUUID()}`
-      secretSubs.push({ sentinel, blob, hashValue })
-      return sentinel
-    }
-    const encryptOptionalToSentinel = (
-      slot: string,
-      plaintext: string | null | undefined
-    ): string | null => {
-      const encrypted = encryptToSentinel(slot, plaintext ?? '')
-      return encrypted || null
-    }
+    ): SecretOperation<string> =>
+      mapSecretOperation(
+        this.runtime.protectedSecrets.encrypt(slot, plaintext, {
+          requireStrongProtection
+        }),
+        (encrypted) => {
+          if (encrypted.retentionUpdate) {
+            protectedSecretUpdates.push(encrypted.retentionUpdate)
+          }
+          protectedStorageDegraded ||= encrypted.degraded
+          const { blob, hashValue = plaintext } = encrypted
+          // Values already identical in payload and hash need no sentinel substitution.
+          if (blob === plaintext && hashValue === plaintext) {
+            return blob
+          }
+          const sentinel = `quirky-secret-slot-${randomUUID()}`
+          secretSubs.push({ sentinel, blob, hashValue })
+          return sentinel
+        }
+      )
     // Ordered before the default omission on purpose: the two maps hold the SAME row object, so
     // the projection settles almost every row on a reference check. Omitting first rebuilds each
     // row twice into two distinct objects and forces a deep compare per row instead. Omission is
@@ -190,11 +216,19 @@ export class StateSerializationSecretHandlingOperations {
             this.runtime.state
           )
     // Why: clone before encrypting secrets so in-memory this.state stays plaintext.
+    const sshPtyConsumerRecoveries: PersistedState['sshPtyConsumerRecoveries'] = []
+    for (const record of this.runtime.state.sshPtyConsumerRecoveries ?? []) {
+      sshPtyConsumerRecoveries.push({
+        ...record,
+        ownerLease: yield* waitForSecret(
+          encryptToSentinel(sshPtyOwnerLeaseSecretSlot(record.targetId), record.ownerLease)
+        )
+      })
+    }
     const stateToSave = {
       ...this.getDurableState(),
-      workspaceSession: protectWorkspaceSessionHistory(
-        this.runtime.state.workspaceSession,
-        encryptToSentinel
+      workspaceSession: yield* waitForSecret(
+        protectWorkspaceSessionHistory(this.runtime.state.workspaceSession, encryptToSentinel)
       ),
       // Default-valued metadata slots are re-filled at load (normalizeWorktreeLinkedItemMetadata),
       // so omitting them here is lossless and drops ~12% of the file on a heavy install.
@@ -225,22 +259,17 @@ export class StateSerializationSecretHandlingOperations {
       folderWorkspaceDiffComments: collectFolderWorkspaceDiffComments(
         this.runtime.state.folderWorkspaces
       ),
-      sshPtyConsumerRecoveries: (this.runtime.state.sshPtyConsumerRecoveries ?? []).map(
-        (record) => ({
-          ...record,
-          ownerLease: encryptToSentinel(
-            sshPtyOwnerLeaseSecretSlot(record.targetId),
-            record.ownerLease
-          )
-        })
-      ),
-      settings: this.buildSettingsToSave(encryptToSentinel),
+      sshPtyConsumerRecoveries,
+      settings: yield* waitForSecret(this.buildSettingsToSave(encryptToSentinel)),
       ui: {
         ...this.runtime.state.ui,
-        browserKagiSessionLink: encryptOptionalToSentinel(
-          PROTECTED_SECRET_SLOT.browserKagiSessionLink,
-          this.runtime.state.ui.browserKagiSessionLink
-        )
+        browserKagiSessionLink:
+          (yield* waitForSecret(
+            encryptToSentinel(
+              PROTECTED_SECRET_SLOT.browserKagiSessionLink,
+              this.runtime.state.ui.browserKagiSessionLink ?? ''
+            )
+          )) || null
       }
     }
     if (
@@ -275,20 +304,30 @@ export class StateSerializationSecretHandlingOperations {
     return { payload, stateHash, protectedSecretUpdates }
   }
 
-  private buildSettingsToSave(encrypt: (slot: string, plaintext: string) => string) {
-    return {
-      ...stripRetiredGlobalSettings(this.runtime.state.settings),
-      opencodeSessionCookie: encrypt(
-        PROTECTED_SECRET_SLOT.opencodeSessionCookie,
-        this.runtime.state.settings.opencodeSessionCookie
-      ),
-      ...(this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
-        ? { opencodeGoApiKey: encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, '') }
-        : {}),
-      httpProxyUrl: encrypt(
-        PROTECTED_SECRET_SLOT.httpProxyUrl,
-        this.runtime.state.settings.httpProxyUrl ?? ''
-      )
-    }
+  private buildSettingsToSave(
+    encrypt: (slot: string, plaintext: string) => SecretOperation<string>
+  ) {
+    const settings = stripRetiredGlobalSettings(this.runtime.state.settings)
+    const { opencodeSessionCookie, httpProxyUrl } = this.runtime.state.settings
+    const includeLegacy =
+      this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT) !== null
+    return completeSecretOperations(
+      (function* () {
+        return {
+          ...settings,
+          opencodeSessionCookie: yield* waitForSecret(
+            encrypt(PROTECTED_SECRET_SLOT.opencodeSessionCookie, opencodeSessionCookie)
+          ),
+          ...(includeLegacy
+            ? {
+                opencodeGoApiKey: yield* waitForSecret(encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, ''))
+              }
+            : {}),
+          httpProxyUrl: yield* waitForSecret(
+            encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, httpProxyUrl ?? '')
+          )
+        }
+      })()
+    )
   }
 }

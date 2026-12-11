@@ -46,7 +46,8 @@ export function harness(initial: string | null = credential('a'), now = Date.now
       if (native !== expected) {
         throw new Error('native conflict')
       }
-      beforeWrite?.()
+      const validate = await beforeWrite?.()
+      validate?.()
       native = contents
     })
   }

@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { requireSynchronousSecretOperation } from '../../shared/secret-store'
 
 type ViewerFixture = {
   displayName: string
@@ -161,7 +162,7 @@ describe('Linear client workspace storage', () => {
     const linear = await loadClientModule()
     await linear.connect('token-alpha')
     const signal = new AbortController().signal
-    const entry = linear.getClients('org-alpha', signal)[0]
+    const entry = requireSynchronousSecretOperation(linear.getClients('org-alpha', signal))[0]
     expect(linearClientMock).toHaveBeenLastCalledWith({ apiKey: 'token-alpha', signal })
     linear.getPublicFileUrlClient(entry, signal)
     expect(linearClientMock).toHaveBeenLastCalledWith({
@@ -176,7 +177,7 @@ describe('Linear client workspace storage', () => {
     const linear = await loadClientModule()
     await linear.connect('token-alpha')
     await linear.connect('token-beta')
-    const entry = linear.getClients('org-alpha')[0]
+    const entry = requireSynchronousSecretOperation(linear.getClients('org-alpha'))[0]
     linear.getPublicFileUrlClient(entry)
     expect(linearClientMock).toHaveBeenLastCalledWith({
       apiKey: 'token-alpha',
@@ -406,7 +407,7 @@ describe('Linear client workspace storage', () => {
       }
     })
 
-    const clients = linear.getClients('all')
+    const clients = requireSynchronousSecretOperation(linear.getClients('all'))
     expect(clients.map((client) => client.workspace.id)).toEqual(['good'])
     expect(linear.getStatus().credentialError).toContain('Could not decrypt')
   })
@@ -426,7 +427,9 @@ describe('Linear client workspace storage', () => {
       }
     })
 
-    expect(() => linear.getClients('bad')).toThrow('Could not decrypt')
+    expect(() => requireSynchronousSecretOperation(linear.getClients('bad'))).toThrow(
+      'Could not decrypt'
+    )
   })
 })
 
@@ -444,8 +447,8 @@ describe('Linear workspace file cross-process visibility', () => {
     const linear = await loadClientModule({ encryptionAvailable: true, decryptString: decrypt })
     expect(linear.getStatus().connected).toBe(true)
     expect(decrypt).not.toHaveBeenCalled()
-    const captured = linear.getClients('ws-alpha')[0]
-    linear.getClients('ws-alpha')
+    const captured = requireSynchronousSecretOperation(linear.getClients('ws-alpha'))[0]
+    requireSynchronousSecretOperation(linear.getClients('ws-alpha'))
     expect(decrypt).toHaveBeenCalledOnce()
 
     writeFileSync(`${path}.replacement`, 'token-bravo')
@@ -453,7 +456,9 @@ describe('Linear workspace file cross-process visibility', () => {
     renameSync(`${path}.replacement`, path)
     expect(linear.getStatus().connected).toBe(true)
     expect(decrypt).toHaveBeenCalledOnce()
-    expect(linear.getClients('ws-alpha')[0]?.apiKey).toBe('token-bravo')
+    expect(requireSynchronousSecretOperation(linear.getClients('ws-alpha'))[0]?.apiKey).toBe(
+      'token-bravo'
+    )
     expect(captured?.apiKey).toBe('token-alpha')
     expect(decrypt).toHaveBeenCalledTimes(2)
   })
@@ -463,7 +468,7 @@ describe('Linear workspace file cross-process visibility', () => {
     async (mode) => {
       writeMultiWorkspaceFiles([{ id: 'ws-alpha', token: 'token-alpha' }], 'ws-alpha')
       const linear = await loadClientModule()
-      expect(linear.getClients('ws-alpha')).toHaveLength(1)
+      expect(requireSynchronousSecretOperation(linear.getClients('ws-alpha'))).toHaveLength(1)
       const path = workspaceTokenPath('ws-alpha')
       if (mode === 'remove') {
         rmSync(path)
@@ -471,10 +476,10 @@ describe('Linear workspace file cross-process visibility', () => {
         writeFileSync(path, '')
       }
       expect(linear.getStatus().connected).toBe(false)
-      expect(linear.getClients('ws-alpha')).toEqual([])
+      expect(requireSynchronousSecretOperation(linear.getClients('ws-alpha'))).toEqual([])
       writeFileSync(path, 'token-alpha')
       expect(linear.getStatus().connected).toBe(true)
-      expect(linear.getClients('ws-alpha')).toHaveLength(1)
+      expect(requireSynchronousSecretOperation(linear.getClients('ws-alpha'))).toHaveLength(1)
     }
   )
 
@@ -486,7 +491,7 @@ describe('Linear workspace file cross-process visibility', () => {
     expect(linear.getStatus().connected).toBe(false)
     writeFileSync(path, 'token-alpha')
     expect(linear.getStatus().connected).toBe(true)
-    expect(linear.getClients('ws-alpha')).toHaveLength(1)
+    expect(requireSynchronousSecretOperation(linear.getClients('ws-alpha'))).toHaveLength(1)
   })
 
   it('refreshes legacy Linear credentials when another process replaces or removes the token', async () => {
@@ -496,13 +501,17 @@ describe('Linear workspace file cross-process visibility', () => {
       organizationName: 'Alpha'
     })
     const linear = await loadClientModule()
-    expect(linear.getClients('legacy')[0]?.apiKey).toBe('token-alpha')
+    expect(requireSynchronousSecretOperation(linear.getClients('legacy'))[0]?.apiKey).toBe(
+      'token-alpha'
+    )
     const path = join(tempHome, '.quirky', 'linear-token.enc')
     writeFileSync(path, 'token-beta')
-    expect(linear.getClients('legacy')[0]?.apiKey).toBe('token-beta')
+    expect(requireSynchronousSecretOperation(linear.getClients('legacy'))[0]?.apiKey).toBe(
+      'token-beta'
+    )
     rmSync(path)
     expect(linear.getStatus().connected).toBe(false)
-    expect(linear.getClients('legacy')).toEqual([])
+    expect(requireSynchronousSecretOperation(linear.getClients('legacy'))).toEqual([])
   })
 
   it('preserves external credential revisions and captured request deadlines', async () => {
@@ -514,7 +523,7 @@ describe('Linear workspace file cross-process visibility', () => {
     utimesSync(join(tempHome, '.quirky', 'linear-workspaces.json'), 1, 1)
     const linear = await loadClientModule()
     const signal = new AbortController().signal
-    const captured = linear.getClients('ws-alpha', signal)[0]
+    const captured = requireSynchronousSecretOperation(linear.getClients('ws-alpha', signal))[0]
     expect(captured?.workspace.credentialRevision).toBe(3)
 
     writeMultiWorkspaceFiles(
@@ -523,7 +532,7 @@ describe('Linear workspace file cross-process visibility', () => {
     )
 
     expect(linear.getStatus().workspaces?.[0]?.credentialRevision).toBe(4)
-    const current = linear.getClients('ws-alpha', signal)[0]
+    const current = requireSynchronousSecretOperation(linear.getClients('ws-alpha', signal))[0]
     expect(current?.workspace.credentialRevision).toBe(4)
     expect(linearClientMock).toHaveBeenLastCalledWith({ apiKey: 'token-alpha', signal })
     expect(captured?.workspace.credentialRevision).toBe(3)

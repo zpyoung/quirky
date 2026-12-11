@@ -1,5 +1,10 @@
 import { resolveRuntimeHome } from '../../../shared/runtime-home'
 import { normalizeProxyUrl } from '../../../shared/network-proxy'
+import {
+  completeSecretOperations,
+  waitForSecret,
+  type SecretOperation
+} from '../../../shared/secret-store'
 import { normalizeKagiSessionLink } from '../../../shared/browser-url'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { NativeChatUpgradeTipAudience } from '../../../shared/native-chat-upgrade-tip-audience'
@@ -67,20 +72,25 @@ export class LoadedStateParsingOperations {
    * sidecar handling as a file load. An invalid imported document must fail
    * closed instead of falling back to an unrelated on-disk backup.
    */
-  loadSerialized(raw: string): PersistedState {
-    return this.loadInternal(raw)
+  loadSerialized(raw: string): SecretOperation<PersistedState> {
+    return completeSecretOperations(this.loadInternal(raw))
   }
 
   /** Load only from an injected authority; never consult the legacy JSON path. */
-  loadFromAuthority(raw: string | undefined): PersistedState {
-    return this.loadInternal(raw)
+  loadFromAuthority(raw: string | undefined): SecretOperation<PersistedState> {
+    return completeSecretOperations(this.loadInternal(raw))
   }
 
-  loadParsedFromAuthority(parsed: Record<string, unknown> | undefined): PersistedState {
-    return this.loadInternal(undefined, parsed)
+  loadParsedFromAuthority(
+    parsed: Record<string, unknown> | undefined
+  ): SecretOperation<PersistedState> {
+    return completeSecretOperations(this.loadInternal(undefined, parsed))
   }
 
-  private loadInternal(serialized?: string, parsedInput?: Record<string, unknown>): PersistedState {
+  private *loadInternal(
+    serialized?: string,
+    parsedInput?: Record<string, unknown>
+  ): Generator<Promise<void>, PersistedState> {
     // Capture "has run Quirky before?" for cohort migrations that cannot infer it from saved fields.
     const fileExistedOnLoad = serialized !== undefined || parsedInput !== undefined
     logStartupMilestone('persistence-load-start', {
@@ -112,20 +122,28 @@ export class LoadedStateParsingOperations {
         // Why: decide from the profile as saved, before defaults or migrations can touch Chat UI.
         nativeChatUpgradeTipAudience = this.cohorts.captureNativeChatUpgradeTipAudience(parsed)
         // Why: secrets are stored encrypted via safeStorage; decrypt at the load boundary so the app sees plaintext.
-        restoreWorkspaceSessionHistory(parsed.workspaceSession, this.runtime.protectedSecrets)
+        yield* waitForSecret(
+          restoreWorkspaceSessionHistory(parsed.workspaceSession, this.runtime.protectedSecrets)
+        )
         if (parsed.settings?.opencodeSessionCookie) {
-          parsed.settings.opencodeSessionCookie = this.runtime.protectedSecrets.decrypt(
-            PROTECTED_SECRET_SLOT.opencodeSessionCookie,
-            parsed.settings.opencodeSessionCookie,
-            isLegacyOpenCodeSessionCookie
+          parsed.settings.opencodeSessionCookie = yield* waitForSecret(
+            this.runtime.protectedSecrets.decrypt(
+              PROTECTED_SECRET_SLOT.opencodeSessionCookie,
+              parsed.settings.opencodeSessionCookie,
+              isLegacyOpenCodeSessionCookie
+            )
           )
         }
-        retainLegacyOpenCodeGoApiKey(parsed.settings, this.runtime.protectedSecrets)
+        yield* waitForSecret(
+          retainLegacyOpenCodeGoApiKey(parsed.settings, this.runtime.protectedSecrets)
+        )
         if (parsed.settings?.httpProxyUrl) {
-          const decryptedProxy = this.runtime.protectedSecrets.decryptWithStatus(
-            PROTECTED_SECRET_SLOT.httpProxyUrl,
-            parsed.settings.httpProxyUrl,
-            (value) => normalizeProxyUrl(value).ok
+          const decryptedProxy = yield* waitForSecret(
+            this.runtime.protectedSecrets.decryptWithStatus(
+              PROTECTED_SECRET_SLOT.httpProxyUrl,
+              parsed.settings.httpProxyUrl,
+              (value) => normalizeProxyUrl(value).ok
+            )
           )
           // Why (STA-3442): after a keychain reset decrypt returns raw ciphertext; a non-URL
           // value must not masquerade as a configured proxy (silent DIRECT fallback) or
@@ -147,37 +165,46 @@ export class LoadedStateParsingOperations {
           }
         }
         if (parsed.ui?.browserKagiSessionLink) {
-          parsed.ui.browserKagiSessionLink = this.runtime.protectedSecrets.decrypt(
-            PROTECTED_SECRET_SLOT.browserKagiSessionLink,
-            parsed.ui.browserKagiSessionLink,
-            (value) => normalizeKagiSessionLink(value) !== null
+          parsed.ui.browserKagiSessionLink = yield* waitForSecret(
+            this.runtime.protectedSecrets.decrypt(
+              PROTECTED_SECRET_SLOT.browserKagiSessionLink,
+              parsed.ui.browserKagiSessionLink,
+              (value) => normalizeKagiSessionLink(value) !== null
+            )
           )
         }
-        parsed.sshPtyConsumerRecoveries = (
-          Array.isArray(parsed.sshPtyConsumerRecoveries) ? parsed.sshPtyConsumerRecoveries : []
-        )
-          .map((record) =>
-            normalizeSshPtyConsumerRecovery(record, ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH)
+        const recoveries: SshPtyConsumerRecovery[] = []
+        const savedRecoveries = Array.isArray(parsed.sshPtyConsumerRecoveries)
+          ? parsed.sshPtyConsumerRecoveries
+          : []
+        for (const raw of savedRecoveries) {
+          const record = normalizeSshPtyConsumerRecovery(
+            raw,
+            ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH
           )
-          .filter((record): record is SshPtyConsumerRecovery => record !== null)
-          .map((record) => {
-            const slot = sshPtyOwnerLeaseSecretSlot(record.targetId)
-            const decrypted = this.runtime.protectedSecrets.decryptWithStatus(
+          if (record === null) {
+            continue
+          }
+          const slot = sshPtyOwnerLeaseSecretSlot(record.targetId)
+          const decrypted = yield* waitForSecret(
+            this.runtime.protectedSecrets.decryptWithStatus(
               slot,
               record.ownerLease,
               isLegacySshPtyOwnerLease
             )
-            const normalized =
-              decrypted.status === 'unavailable' ||
-              (decrypted.status === 'failed' && !decrypted.plaintext)
-                ? record
-                : normalizeSshPtyConsumerRecovery({ ...record, ownerLease: decrypted.plaintext })
-            if (!normalized) {
-              this.runtime.protectedSecrets.removeRetainedBlob(slot)
-            }
-            return normalized
-          })
-          .filter((record): record is SshPtyConsumerRecovery => record !== null)
+          )
+          const normalized =
+            decrypted.status === 'unavailable' ||
+            (decrypted.status === 'failed' && !decrypted.plaintext)
+              ? record
+              : normalizeSshPtyConsumerRecovery({ ...record, ownerLease: decrypted.plaintext })
+          if (normalized === null) {
+            this.runtime.protectedSecrets.removeRetainedBlob(slot)
+          } else {
+            recoveries.push(normalized)
+          }
+        }
+        parsed.sshPtyConsumerRecoveries = recoveries
 
         const terminalSettings = prepareLoadedTerminalSettings(parsed, () => {
           this.runtime.loadNeedsSave = true

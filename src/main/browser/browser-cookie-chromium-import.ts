@@ -29,7 +29,7 @@ export async function importChromiumCookies(
   const result = await withCookieMutationLock(
     targetSession,
     async (): Promise<BrowserCookieImportResult> => {
-      if (!canProtectBrowserData()) {
+      if (!(await canProtectBrowserData())) {
         return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
       }
       try {

@@ -4,9 +4,11 @@ import {
   classifyUnenvelopedCredential,
   type SecretAtRestProtection
 } from '../../shared/secret-at-rest-protection'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveRuntimeHome } from '../../shared/runtime-home'
+import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
+import { writeCredentialFileAtomic } from '../integration-credential-file'
 
 type StoredOpenAiKey = {
   encryptedKeyBase64: string
@@ -14,6 +16,8 @@ type StoredOpenAiKey = {
 
 const OPENAI_SPEECH_TOKEN_FILE = 'openai-speech-token.enc'
 let cachedOpenAiSpeechApiKey: string | null = null
+let credentialRevision = 0
+const pendingWrites = new Map<string, Promise<void>>()
 
 function getQuirkyDir(): string {
   return join(resolveRuntimeHome(), '.quirky')
@@ -82,16 +86,26 @@ export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
   if (!trimmed) {
     throw new Error('OpenAI API key is required')
   }
-  ensureQuirkyDir()
-  if (getSecretStore().isEncryptionAvailable()) {
-    writeFileSync(getOpenAiKeyPath(), getSecretStore().encryptString(trimmed), { mode: 0o600 })
+  const path = getOpenAiKeyPath()
+  await runKeyedSerializedOperation(pendingWrites, path, async () => {
+    const store = getSecretStore()
+    let contents: Buffer
+    if (await store.isEncryptionAvailable()) {
+      contents = await store.encryptString(trimmed)
+    } else {
+      if (existsSync(path) && (await getOpenAiSpeechApiKeyProtection()) !== 'plaintext') {
+        throw new Error('OpenAI API key could not be stored securely; the previous key was kept')
+      }
+      console.warn(
+        '[speech] secret encryption unavailable — storing OpenAI speech key in plaintext'
+      )
+      contents = Buffer.from(trimmed, 'utf8')
+    }
+    ensureQuirkyDir()
+    writeCredentialFileAtomic(path, contents)
+    credentialRevision++
     cachedOpenAiSpeechApiKey = trimmed
-    return
-  }
-
-  console.warn('[speech] secret encryption unavailable — storing OpenAI speech key in plaintext')
-  writeFileSync(getOpenAiKeyPath(), trimmed, { encoding: 'utf8', mode: 0o600 })
-  cachedOpenAiSpeechApiKey = trimmed
+  })
 }
 
 export async function readOpenAiSpeechApiKey(): Promise<string> {
@@ -103,19 +117,20 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
   if (!existsSync(keyPath)) {
     throw new Error('OpenAI API key is not configured')
   }
+  const revision = credentialRevision
   try {
     const raw = readFileSync(keyPath)
     const legacyJson = readLegacyJsonStoredOpenAiKey()
-    if (legacyJson) {
-      cachedOpenAiSpeechApiKey = getSecretStore().decryptString(
-        Buffer.from(legacyJson.encryptedKeyBase64, 'base64')
-      )
-      return cachedOpenAiSpeechApiKey
+    const decoded = legacyJson
+      ? await getSecretStore().decryptString(Buffer.from(legacyJson.encryptedKeyBase64, 'base64'))
+      : (await getSecretStore().isEncryptionAvailable())
+        ? await decryptOrLegacyPlaintext(raw)
+        : plaintextOnly(raw)
+    if (revision !== credentialRevision) {
+      return readOpenAiSpeechApiKey()
     }
-    cachedOpenAiSpeechApiKey = getSecretStore().isEncryptionAvailable()
-      ? decryptOrLegacyPlaintext(raw)
-      : plaintextOnly(raw)
-    return cachedOpenAiSpeechApiKey
+    cachedOpenAiSpeechApiKey = decoded
+    return decoded
   } catch {
     throw new Error('OpenAI API key could not be decrypted')
   }
@@ -130,9 +145,9 @@ function plaintextOnly(raw: Buffer): string {
 }
 
 // Why: a key saved before sealing became available stays plaintext until it is migrated or re-saved.
-function decryptOrLegacyPlaintext(raw: Buffer): string {
+async function decryptOrLegacyPlaintext(raw: Buffer): Promise<string> {
   try {
-    return getSecretStore().decryptString(raw)
+    return await getSecretStore().decryptString(raw)
   } catch (error) {
     if (classifyUnenvelopedCredential(raw) === 'plaintext') {
       return raw.toString('utf8')
@@ -142,6 +157,10 @@ function decryptOrLegacyPlaintext(raw: Buffer): string {
 }
 
 export async function clearOpenAiSpeechApiKey(): Promise<void> {
-  cachedOpenAiSpeechApiKey = null
-  rmSync(getOpenAiKeyPath(), { force: true })
+  const path = getOpenAiKeyPath()
+  await runKeyedSerializedOperation(pendingWrites, path, async () => {
+    rmSync(path, { force: true })
+    credentialRevision++
+    cachedOpenAiSpeechApiKey = null
+  })
 }

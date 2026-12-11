@@ -1,4 +1,9 @@
 import { CredentialDecryptionError } from '../integration-credential-file'
+import {
+  completeSecretOperations,
+  waitForSecret,
+  type SecretOperation
+} from '../../shared/secret-store'
 import type {
   JiraConnectArgs,
   JiraConnectionStatus,
@@ -34,7 +39,15 @@ import {
 } from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
 
-export function getClients(selection?: JiraSiteSelection | null): JiraClientForSite[] {
+export function getClients(
+  selection?: JiraSiteSelection | null
+): SecretOperation<JiraClientForSite[]> {
+  return completeSecretOperations(readClients(selection))
+}
+
+function* readClients(
+  selection?: JiraSiteSelection | null
+): Generator<Promise<void>, JiraClientForSite[]> {
   const file = getSiteFile()
   const selected = selection ?? file.selectedSiteId ?? file.activeSiteId
   const isAllSelection = selected === 'all'
@@ -42,10 +55,11 @@ export function getClients(selection?: JiraSiteSelection | null): JiraClientForS
     ? file.sites
     : file.sites.filter((site) => site.id === (selected ?? file.activeSiteId))
 
-  return sites.flatMap((site) => {
+  const clients: JiraClientForSite[] = []
+  for (const site of sites) {
     let token: string | null
     try {
-      token = readToken(site.id)
+      token = yield* waitForSecret(readToken(site.id))
     } catch (error) {
       // Why: under an 'all' selection one un-decryptable site must not collapse
       // reads for the healthy ones. readToken already recorded the per-site
@@ -53,12 +67,15 @@ export function getClients(selection?: JiraSiteSelection | null): JiraClientForS
       // missing token. A specific-site selection still rethrows so the renderer
       // can surface the decrypt banner promptly.
       if (isAllSelection && error instanceof CredentialDecryptionError) {
-        return []
+        continue
       }
       throw error
     }
-    return token ? [{ site, authorization: authHeader(site.email, token, site.authType) }] : []
-  })
+    if (token) {
+      clients.push({ site, authorization: authHeader(site.email, token, site.authType) })
+    }
+  }
+  return clients
 }
 
 export function getStatus(): JiraConnectionStatus {
@@ -129,7 +146,7 @@ export async function connect(
       ...(apiBaseUrl ? { apiBaseUrl } : {})
     }
     clearAttachmentImagesForSite(id)
-    saveToken(id, apiToken)
+    await saveToken(id, apiToken)
     const file = getSiteFile()
     writeSiteFile({
       version: 1,
@@ -180,7 +197,7 @@ export async function testConnection(
 ): Promise<{ ok: true; viewer: JiraViewer } | { ok: false; error: string }> {
   let client: JiraClientForSite | undefined
   try {
-    client = getClients(siteId)[0]
+    client = (await getClients(siteId))[0]
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Connection failed.' }
   }
@@ -202,11 +219,15 @@ export async function testConnection(
 }
 
 // Why: a stale 401 from an in-flight request must not delete credentials the user has since replaced.
-export function clearToken(failedClient: JiraClientForSite): void {
+export function clearToken(failedClient: JiraClientForSite): SecretOperation<void> {
+  return completeSecretOperations(clearFailedClient(failedClient))
+}
+
+function* clearFailedClient(failedClient: JiraClientForSite): Generator<Promise<void>, void> {
   const siteId = failedClient.site.id
   let currentClient: JiraClientForSite | undefined
   try {
-    currentClient = getClients(siteId)[0]
+    currentClient = (yield* waitForSecret(getClients(siteId)))[0]
   } catch (error) {
     if (error instanceof CredentialDecryptionError) {
       return

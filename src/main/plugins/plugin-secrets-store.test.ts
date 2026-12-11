@@ -35,7 +35,6 @@ async function tempRoot(): Promise<string> {
 
 beforeEach(() => {
   storageMocks.available = true
-  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
   storageMocks.encryptStringAsync.mockReset()
   storageMocks.encryptStringAsync.mockImplementation(async (value) =>
     Buffer.from(`encrypted:${value}`, 'utf8')
@@ -51,7 +50,6 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  vi.unstubAllGlobals()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -137,7 +135,7 @@ describe('PluginSecretsStore', () => {
     const writer = new PluginSecretsStore(root, 'acme.demo')
     const reader = new PluginSecretsStore(root, 'acme.demo')
     await writer.set('token', 'original')
-    const pending = Promise.withResolvers<Buffer>()
+    const pending = Promise.withResolvers<Buffer<ArrayBuffer>>()
     storageMocks.encryptStringAsync.mockReturnValueOnce(pending.promise)
 
     const write = writer.set('token', 'replacement')

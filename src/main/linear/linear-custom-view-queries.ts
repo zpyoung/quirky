@@ -76,7 +76,7 @@ export async function getCustomView(
   return coalesce(
     key,
     async () => {
-      const entries = getClients(concreteWorkspaceId)
+      const entries = await getClients(concreteWorkspaceId)
       const entry = entries[0]
       if (!entry) {
         return null

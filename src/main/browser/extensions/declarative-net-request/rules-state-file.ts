@@ -62,17 +62,18 @@ export class DnrRulesStateFile {
         this.path,
         constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
       )
+      let sealed: Buffer
       try {
         const info = await file.stat()
         if (!info.isFile() || info.size > MAX_FILE_BYTES) {
           throw new Error('Invalid saved extension rules')
         }
-        const sealed = Buffer.from(await file.readFile('ascii'), 'base64')
-        const saved = state.parse(JSON.parse(getSecretStore().decryptString(sealed)))
-        return saved.version === extensionVersion ? saved : { ...empty, dynamic: saved.dynamic }
+        sealed = Buffer.from(await file.readFile('ascii'), 'base64')
       } finally {
         await file.close()
       }
+      const saved = state.parse(JSON.parse(await getSecretStore().decryptString(sealed)))
+      return saved.version === extensionVersion ? saved : { ...empty, dynamic: saved.dynamic }
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
         return empty
@@ -85,14 +86,17 @@ export class DnrRulesStateFile {
   async write(next: DnrRulesState): Promise<void> {
     const path = this.path
     const store = hasSecretStore() ? getSecretStore() : null
-    if (!path || !store?.isEncryptionAvailable() || store.describeProtectionGap() !== null) {
+    if (!path || !store) {
       throw new Error('Persistent extension rules require encrypted profile storage')
     }
-    const sealed = store.encryptString(JSON.stringify(next)).toString('base64')
+    this.writer ??= new AtomicSnapshotWriter(() => path, { fileMode: 0o600, directoryMode: 0o700 })
+    if (!(await store.isEncryptionAvailable()) || (await store.describeProtectionGap()) !== null) {
+      throw new Error('Persistent extension rules require encrypted profile storage')
+    }
+    const sealed = (await store.encryptString(JSON.stringify(next))).toString('base64')
     if (sealed.length > MAX_FILE_BYTES) {
       throw new Error('Persistent extension rules exceed the storage limit')
     }
-    this.writer ??= new AtomicSnapshotWriter(() => path, { fileMode: 0o600, directoryMode: 0o700 })
     await this.writer.write(() => sealed)
   }
 

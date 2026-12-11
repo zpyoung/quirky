@@ -1,4 +1,9 @@
-import { getSecretStore } from '../../shared/secret-store'
+import {
+  completeSecretOperations,
+  getSecretStore,
+  waitForSecret,
+  type SecretOperation
+} from '../../shared/secret-store'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveRuntimeHome } from '../../shared/runtime-home'
@@ -9,15 +14,16 @@ import {
 } from '../../shared/secure-file'
 import type { SecretAtRestProtection } from '../../shared/secret-at-rest-protection'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
+import { runCredentialFileOperation } from './credential-file-operations'
 
 type EncryptedApiKeyFileStore = {
   /** Where the envelope lives and how it starts, for quirkyd's plaintext migration. */
   envelopeFile: () => { path: string; envelopePrefix: string }
   protection: () => SecretAtRestProtection | null
   has: () => boolean
-  save: (key: string) => void
-  read: () => string | null
-  clear: () => void
+  save: (key: string) => SecretOperation<void>
+  read: () => SecretOperation<string | null>
+  clear: () => SecretOperation<void>
 }
 
 export function createEncryptedApiKeyFileStore({
@@ -71,14 +77,15 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  function readEnvelope(envelope: ApiKeyEnvelope): string {
+  function* readEnvelope(envelope: ApiKeyEnvelope): Generator<Promise<void>, string> {
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    if (!getSecretStore().isEncryptionAvailable()) {
+    const store = getSecretStore()
+    if (!(yield* waitForSecret(store.isEncryptionAvailable()))) {
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
-    return getSecretStore().decryptString(envelope.payload)
+    return yield* waitForSecret(store.decryptString(envelope.payload))
   }
 
   function has(): boolean {
@@ -112,36 +119,46 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  function save(key: string): void {
+  function save(key: string): SecretOperation<void> {
+    const path = getApiKeyPath()
+    return runCredentialFileOperation(path, () => completeSecretOperations(saveKey(path, key)))
+  }
+
+  function* saveKey(path: string, key: string): Generator<Promise<void>, void> {
     const trimmed = key.trim()
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
-    if (getSecretStore().isEncryptionAvailable()) {
-      writeSecureFile(
-        getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
-        { durable: true }
-      )
+    const store = getSecretStore()
+    if (yield* waitForSecret(store.isEncryptionAvailable())) {
+      const sealed = yield* waitForSecret(store.encryptString(trimmed))
+      writeSecureFile(path, encodeApiKeyEnvelope('encrypted', sealed), { durable: true })
       cachedApiKey = trimmed
       return
+    }
+    if (existsSync(path) && protection() !== 'plaintext') {
+      throw new Error(
+        `${providerLabel} API key could not be stored securely; the previous key was kept`
+      )
     }
     console.warn(
       `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
     )
-    writeSecureFile(
-      getApiKeyPath(),
-      encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
-      { durable: true }
-    )
+    writeSecureFile(path, encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')), {
+      durable: true
+    })
     cachedApiKey = trimmed
   }
 
-  function read(): string | null {
+  function read(): SecretOperation<string | null> {
+    const path = getApiKeyPath()
+    return runCredentialFileOperation(path, () => completeSecretOperations(readKey(path)))
+  }
+
+  function* readKey(keyPath: string): Generator<Promise<void>, string | null> {
     if (cachedApiKey !== null) {
       return cachedApiKey
     }
-    const keyPath = getApiKeyPath()
     if (!existsSync(keyPath)) {
       return null
     }
@@ -158,7 +175,7 @@ export function createEncryptedApiKeyFileStore({
     try {
       raw = readFileSync(keyPath)
       const envelope = decodeApiKeyEnvelope(raw)
-      cachedApiKey = readEnvelope(envelope)
+      cachedApiKey = yield* readEnvelope(envelope)
       return cachedApiKey
     } catch (error) {
       if (raw === null && isUnreadableError(error)) {
@@ -170,9 +187,12 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  function clear(): void {
-    cachedApiKey = null
-    rmSync(getApiKeyPath(), { force: true })
+  function clear(): SecretOperation<void> {
+    const path = getApiKeyPath()
+    return runCredentialFileOperation(path, () => {
+      rmSync(path, { force: true })
+      cachedApiKey = null
+    })
   }
 
   return {

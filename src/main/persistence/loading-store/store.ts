@@ -17,6 +17,11 @@ import {
   type StoreDomainOperations
 } from './store-domain-composition'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import {
+  mapSecretOperation,
+  requireSynchronousSecretOperation,
+  type SecretOperation
+} from '../../../shared/secret-store'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import {
@@ -65,6 +70,45 @@ export type PtyBindingSourceExpectation = {
   incarnationId?: string
 }
 
+type PreparedStoreStartup = {
+  runtime: StoreRuntimeState
+  domains: StoreDomains
+  loaded: PersistedState
+}
+
+function prepareStoreStartup(options: StoreOptions): SecretOperation<PreparedStoreStartup> {
+  if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
+    throw new Error('Store cannot use both a profile-state authority and serialized state')
+  }
+  const initial = options.initialAuthorityState
+  if (
+    initial !== undefined &&
+    (options.profileStateAuthority === undefined ||
+      initial.authority !== options.profileStateAuthority)
+  ) {
+    throw new Error('Store initial authority state must belong to its profile-state authority')
+  }
+  if (options.profileStateAuthority === undefined && options.serializedState === undefined) {
+    throw new Error('Writable Store construction requires a SQLite profile-state authority')
+  }
+  const parsedState = initial?.takeParsedState?.()
+  const runtime = new StoreRuntimeState(options)
+  runtime.writesFrozen = options.serializedState !== undefined
+  const domains = createStoreDomains(runtime)
+  const { loader } = domains
+  const loaded =
+    options.serializedState !== undefined
+      ? loader.loadSerialized(options.serializedState)
+      : initial?.takeParsedState !== undefined
+        ? loader.loadParsedFromAuthority(parsedState)
+        : loader.loadFromAuthority(
+            initial === undefined
+              ? options.profileStateAuthority?.readSerializedState()
+              : initial.serializedState
+          )
+  return mapSecretOperation(loaded, (state) => ({ runtime, domains, loaded: state }))
+}
+
 /** Concrete composition root for profile persistence. */
 // oxlint-disable-next-line typescript-eslint/no-unsafe-declaration-merging -- Store installs the exact concrete domain class descriptors and contexts below
 export class Store {
@@ -72,46 +116,23 @@ export class Store {
   private readonly domains: StoreDomains
   private readonly state: PersistedState
 
-  constructor(options: StoreOptions = {}) {
-    if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
-      throw new Error('Store cannot use both a profile-state authority and serialized state')
-    }
-    if (
-      options.initialAuthorityState !== undefined &&
-      (options.profileStateAuthority === undefined ||
-        options.initialAuthorityState.authority !== options.profileStateAuthority)
-    ) {
-      throw new Error('Store initial authority state must belong to its profile-state authority')
-    }
-    if (options.profileStateAuthority === undefined && options.serializedState === undefined) {
-      throw new Error('Writable Store construction requires a SQLite profile-state authority')
-    }
-    const initial = options.initialAuthorityState
-    const parsedState = initial?.takeParsedState?.()
+  static open(options: StoreOptions): SecretOperation<Store> {
+    return mapSecretOperation(
+      prepareStoreStartup(options),
+      (startup) => new Store(options, startup)
+    )
+  }
+
+  constructor(options: StoreOptions = {}, startup?: PreparedStoreStartup) {
+    const { runtime, domains, loaded } =
+      startup ?? requireSynchronousSecretOperation(prepareStoreStartup(options))
     const imported = options.serializedState !== undefined
-    this.runtime = new StoreRuntimeState(options)
-    this.runtime.writesFrozen = imported
-    this.domains = createStoreDomains(this.runtime)
-    installStoreDomainContexts(this, this.domains)
+    const initial = options.initialAuthorityState
+    this.runtime = runtime
+    this.domains = domains
+    installStoreDomainContexts(this, domains)
     this.runtime.flushOrThrow = () => this.flushOrThrow()
     this.runtime.runDurableMutation = (mutate) => this.runDurableMutation(mutate)
-    let loaded: PersistedState
-    if (options.profileStateAuthority !== undefined) {
-      if (initial !== undefined) {
-        loaded =
-          initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(parsedState)
-            : this.domains.loader.loadFromAuthority(initial.serializedState)
-      } else {
-        loaded = this.domains.loader.loadFromAuthority(
-          options.profileStateAuthority.readSerializedState()
-        )
-      }
-    } else if (options.serializedState !== undefined) {
-      loaded = this.domains.loader.loadSerialized(options.serializedState)
-    } else {
-      throw new Error('Store requires an authority or a frozen serialized import')
-    }
     const normalized = normalizePersistedPaneIdentityState(
       nameEmptyPersistedTerminalLayoutRoots(loaded),
       {
@@ -174,10 +195,15 @@ export class Store {
   }
 
   /** Moves the #22551 settings-slot OpenCode Go key into `target`; it stays on disk until that succeeds. */
-  migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): void {
-    if (migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
-      scheduleSave(this.domains.scheduling)
-    }
+  migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): SecretOperation<void> {
+    return mapSecretOperation(
+      migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target),
+      (migrated) => {
+        if (migrated) {
+          scheduleSave(this.domains.scheduling)
+        }
+      }
+    )
   }
 
   getProfileStorageDirectory(): string {
@@ -192,18 +218,23 @@ export class Store {
    * value from the in-memory fallback store.
    */
   prepareProfileStateExport(): PreparedProfileStateExport {
-    const built = this.domains.serialization.buildStateToSave()
-    let committed = false
-    return {
-      json: built.payload.toString('utf8'),
-      commit: () => {
-        if (committed) {
-          return
+    return requireSynchronousSecretOperation(this.prepareLegacyExport())
+  }
+
+  prepareLegacyExport(): SecretOperation<PreparedProfileStateExport> {
+    return mapSecretOperation(this.domains.serialization.buildStateToSave(), (built) => {
+      let committed = false
+      return {
+        json: built.payload.toString('utf8'),
+        commit: () => {
+          if (committed) {
+            return
+          }
+          this.runtime.protectedSecrets.commitRetentionUpdates(built.protectedSecretUpdates)
+          committed = true
         }
-        this.runtime.protectedSecrets.commitRetentionUpdates(built.protectedSecretUpdates)
-        committed = true
       }
-    }
+    })
   }
 
   /** Publish an explicit rollback/compatibility export after flushing current state. */

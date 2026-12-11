@@ -60,14 +60,25 @@ export class BotSlackService {
     ) {
       throw new Error('Disconnect this Slack workspace before changing its owner or app.')
     }
-    this.vault.save('slack', identity.workspaceId, credentials)
+    await this.vault.save('slack', identity.workspaceId, credentials, () => {
+      const saved = identitySchema.safeParse(
+        this.runtime.store.getSetting(`slack-identity:${identity.workspaceId}`)
+      )
+      if (
+        saved.success &&
+        (saved.data.ownerUserId !== identity.ownerUserId ||
+          saved.data.botUserId !== identity.botUserId)
+      ) {
+        throw new Error('Disconnect this Slack workspace before changing its owner or app.')
+      }
+    })
     this.runtime.store.setSetting(`slack-identity:${identity.workspaceId}`, identity)
     this.clients.set(identity.workspaceId, Promise.resolve(client))
     return identity
   }
 
   async disconnect(workspaceId: string): Promise<void> {
-    this.vault.remove('slack', workspaceId)
+    await this.vault.remove('slack', workspaceId)
     this.clients.delete(workspaceId)
     const store = this.runtime.store
     store.deleteSetting(`slack-identity:${workspaceId}`)
@@ -273,20 +284,22 @@ export class BotSlackService {
     if (current !== undefined) {
       return current
     }
-    const credentials = this.vault.read('slack', workspaceId)
-    const pending = this.connectClient(credentials).then((client) => {
-      const saved = identitySchema.parse(
-        this.runtime.store.getSetting(`slack-identity:${workspaceId}`)
-      )
-      if (
-        client.identity.workspaceId !== workspaceId ||
-        client.identity.ownerUserId !== saved.ownerUserId ||
-        client.identity.botUserId !== saved.botUserId
-      ) {
-        throw new Error('Slack identity changed. Connect the workspace again.')
-      }
-      return client
-    })
+    const pending = this.vault
+      .read('slack', workspaceId)
+      .then((credentials) => this.connectClient(credentials))
+      .then((client) => {
+        const saved = identitySchema.parse(
+          this.runtime.store.getSetting(`slack-identity:${workspaceId}`)
+        )
+        if (
+          client.identity.workspaceId !== workspaceId ||
+          client.identity.ownerUserId !== saved.ownerUserId ||
+          client.identity.botUserId !== saved.botUserId
+        ) {
+          throw new Error('Slack identity changed. Connect the workspace again.')
+        }
+        return client
+      })
     this.clients.set(workspaceId, pending)
     void pending.catch(() => {
       if (this.clients.get(workspaceId) === pending) {
