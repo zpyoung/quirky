@@ -29,6 +29,7 @@ on:
             renderer-compiler,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
+            terminal-partial-paste,
             terminal-quick-command-policy,
             terminal-rpc-record,
             terminal-rpc-replay,
@@ -362,6 +363,43 @@ jobs:
         run: >-
           cargo test --locked --manifest-path quirky-terminal-host/Cargo.toml --bin quirky-terminal-host
           write_receipt_tests::framed_stdio_write_receipt_reports_whole_admission_in_fifo_order -- --exact
+
+  terminal-partial-paste:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-partial-paste'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - run: pnpm --dir mobile install --frozen-lockfile --ignore-scripts
+      - name: Verify inert phone paste and ordered input regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            mobile/src/session/use-mobile-terminal-paste.ts
+            mobile/src/session/use-mobile-terminal-paste-dropped.test.ts
+            mobile/src/terminal/mobile-terminal-input-sender.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-partial-paste.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/runtime/rpc/methods/terminal/terminal-input-sequence-ledger.test.ts
+          pnpm --dir mobile exec vitest run --reporter=verbose \
+            src/session/use-mobile-terminal-paste-dropped.test.ts \
+            src/session/use-mobile-terminal-paste.test.ts \
+            src/session/mobile-worker-takeover-send-sites.test.ts \
+            src/terminal/mobile-terminal-input-sender.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

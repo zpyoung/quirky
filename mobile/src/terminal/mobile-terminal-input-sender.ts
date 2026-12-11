@@ -20,6 +20,7 @@ export type TerminalInputAdmissionOptions = {
   expiresAt?: number
   isCurrent?: () => boolean
   onAdmission?: (admitted: boolean) => void
+  stream?: { key: object; requireOrdered?: boolean }
 }
 
 export type SendMobileTerminalInput = (
@@ -35,7 +36,11 @@ export const sendLegacyMobileTerminalInput: SendMobileTerminalInput = async (
   options,
   admission
 ) => {
-  if (admission?.signal?.aborted || admission?.isCurrent?.() === false) {
+  if (
+    admission?.signal?.aborted ||
+    admission?.isCurrent?.() === false ||
+    admission?.stream?.requireOrdered
+  ) {
     admission?.onAdmission?.(false)
     return 'refused'
   }
@@ -98,6 +103,7 @@ function pendingWork(owner: Owner): boolean {
 
 export class MobileTerminalInputSender {
   private readonly owners = new Map<string, Owner>()
+  private readonly streams = new WeakMap<object, Owner>()
   private waiters = 0
   private bytes = 0
   private active = 0
@@ -124,6 +130,20 @@ export class MobileTerminalInputSender {
     const mobileId = params.client?.type === 'mobile' ? params.client.id : null
     const strict = capable && mobileId !== null
     let owner = this.owners.get(handle)
+    const stream = admission?.stream
+    const original = stream && this.streams.get(stream.key)
+    if (
+      (stream?.requireOrdered && (!strict || !original?.token)) ||
+      (original &&
+        (owner !== original ||
+          original.retired ||
+          original.client !== client ||
+          !connectionCurrent(original) ||
+          original.mobileId !== mobileId ||
+          original.strict !== strict))
+    ) {
+      return refuse()
+    }
     if (
       owner &&
       (owner.client !== client ||
@@ -167,6 +187,9 @@ export class MobileTerminalInputSender {
         active: new Set()
       }
       this.owners.set(handle, owner)
+    }
+    if (stream && !original) {
+      this.streams.set(stream.key, owner)
     }
     const bytes = terminalOrderedInputByteLength(params)
     if (

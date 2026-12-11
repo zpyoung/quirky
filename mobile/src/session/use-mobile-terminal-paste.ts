@@ -41,7 +41,7 @@ function* mobilePasteChunks(payload: string, bracketed: boolean): Generator<stri
     yield* iterateTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)
     return
   }
-  // Keep the end marker in one request so a lost receipt never leaves half a marker.
+  // Only the final request carries the end marker.
   const chunks = iterateTerminalInputChunks(
     payload.slice(0, -BRACKETED_PASTE_END.length),
     PASTE_SEND_CHUNK_BYTES - BRACKETED_PASTE_END.length
@@ -111,15 +111,18 @@ export function useMobileTerminalPaste({
       }
       pasteRunning.current = true
       const targetHandle = activeHandle
+      const deviceToken = deviceTokenRef.current
       const generation = client.getGeneration?.()
       const lastConnectedAt = client.getLastConnectedAt()
       const sameConnection = () =>
         clientRef.current === client &&
         connStateRef.current === 'connected' &&
+        client.getState() === 'connected' &&
         client.getGeneration?.() === generation &&
         client.getLastConnectedAt() === lastConnectedAt
       const sameTerminal = () =>
         activeHandleRef.current === targetHandle && activeSessionTabTypeRef.current === 'terminal'
+      const sameOwner = () => sameConnection() && deviceTokenRef.current === deviceToken
       try {
         const text = historyText ?? (await clipboard.readText())
         let payload: string
@@ -159,10 +162,10 @@ export function useMobileTerminalPaste({
           return
         }
         const flushedPendingInput =
-          sameConnection() &&
+          sameOwner() &&
           sameTerminal() &&
           (await flushPendingLiveInputBeforeExternalSend(targetHandle))
-        if (!sameConnection()) {
+        if (!sameOwner()) {
           onError()
           showToast('Paste failed (disconnected)', 1500)
           return
@@ -177,7 +180,7 @@ export function useMobileTerminalPaste({
           showToast('Paste failed', 1500)
           return
         }
-        const deviceToken = deviceTokenRef.current
+        const streamKey = bracketed ? {} : undefined
         const sendChunk = (chunk: string, cleanup = false) =>
           sendTerminalUserInput(
             client,
@@ -189,27 +192,20 @@ export function useMobileTerminalPaste({
             },
             TERMINAL_INPUT_SEND_OPTIONS,
             {
-              isCurrent: () =>
-                sameConnection() &&
-                deviceTokenRef.current === deviceToken &&
-                (cleanup || sameTerminal())
+              isCurrent: () => sameOwner() && (cleanup || sameTerminal()),
+              ...(streamKey && { stream: { key: streamKey, requireOrdered: cleanup } })
             }
           )
         let sent = false
         for (const chunk of mobilePasteChunks(payload, bracketed)) {
-          const connected = sameConnection() && deviceTokenRef.current === deviceToken
-          const result = connected && sameTerminal() ? await sendChunk(chunk) : 'refused'
+          const sentOnCurrentOwner = sameOwner() && sameTerminal()
+          const delivery = sentOnCurrentOwner ? await sendChunk(chunk) : 'refused'
+          const result = delivery === 'accepted' && !sameOwner() ? 'unconfirmed' : delivery
           if (result !== 'accepted') {
             const mayHaveSent = sent || result === 'unconfirmed'
             const mayHaveClosedPaste =
               result === 'unconfirmed' && chunk.endsWith(BRACKETED_PASTE_END)
-            if (
-              bracketed &&
-              mayHaveSent &&
-              !mayHaveClosedPaste &&
-              sameConnection() &&
-              deviceTokenRef.current === deviceToken
-            ) {
+            if (bracketed && sent && !mayHaveClosedPaste && sameOwner()) {
               await sendChunk(BRACKETED_PASTE_END, true)
             }
             onError()

@@ -1,12 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
-import { sendLegacyMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
+import {
+  MobileTerminalInputSender,
+  sendLegacyMobileTerminalInput
+} from '../terminal/mobile-terminal-input-sender'
 import type * as MobileClipboardImage from './mobile-clipboard-image'
 import {
   BRACKETED_PASTE_START,
   BRACKETED_PASTE_END
 } from '../../../src/shared/terminal-bracketed-paste-text'
+import {
+  TerminalOpenInputSession,
+  TerminalSendOrderedInput
+} from '../../../src/shared/rpc-contract/terminal-unary-params'
+import { TerminalInputSequenceLedger } from '../../../src/main/runtime/rpc/methods/terminal/terminal-input-sequence-ledger'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
 
 const pasteboard = vi.hoisted(() => {
@@ -83,6 +91,7 @@ function setup(bracketedPasteMode = false) {
   })
   return {
     options,
+    client,
     sendRequest,
     onError,
     showToast,
@@ -180,20 +189,19 @@ describe('mobile terminal text paste', () => {
     expect(options.onSuccess).not.toHaveBeenCalled()
   })
 
-  it('closes the original paste after a refused chunk while the connection still owns it', async () => {
+  it('does not use a legacy handle as proof that the original paste is still live', async () => {
     const { options, sendRequest, showToast } = setup(true)
     sendRequest
       .mockResolvedValueOnce(accepted)
       .mockResolvedValueOnce({ ok: true, result: { send: { accepted: false } } })
-      .mockResolvedValueOnce(accepted)
 
     await useMobileTerminalPaste(options)('x'.repeat(64 * 1024 + 100))
 
-    expect(sendRequest).toHaveBeenCalledTimes(3)
-    expect(sendRequest).toHaveBeenLastCalledWith(
+    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(sendRequest).not.toHaveBeenCalledWith(
       'terminal.send',
-      { terminal: 'term-1', text: BRACKETED_PASTE_END, enter: false },
-      { failWhenDisconnected: true }
+      expect.objectContaining({ text: BRACKETED_PASTE_END }),
+      expect.anything()
     )
     expect(showToast).toHaveBeenCalledWith(
       'Paste interrupted. Some text may have reached the terminal.',
@@ -221,3 +229,199 @@ describe('mobile terminal text paste', () => {
     )
   })
 })
+
+function inertTerminal(ptyId: string, generation = 1) {
+  const writes: string[] = []
+  const ordinaryInput: string[] = []
+  return {
+    binding: { ptyId, generation, processIncarnation: `fixture-${generation}` },
+    writes,
+    ordinaryInput,
+    bracketOpen: false,
+    accept(text: string) {
+      writes.push(text)
+      if (text.startsWith(BRACKETED_PASTE_START)) {
+        if (this.bracketOpen) {
+          throw new Error('nested paste on fixture terminal')
+        }
+        this.bracketOpen = true
+      }
+      if (text.endsWith(BRACKETED_PASTE_END)) {
+        if (!this.bracketOpen) {
+          throw new Error('unmatched end marker on fixture terminal')
+        }
+        this.bracketOpen = false
+      } else if (!this.bracketOpen) {
+        ordinaryInput.push(text)
+      }
+    }
+  }
+}
+
+it.each([
+  'disconnect',
+  'pane switch',
+  'replaced incarnation',
+  'retired sender',
+  'changed owner'
+] as const)(
+  'settles a partial ordered phone paste after %s without replaying it',
+  async (interruption) => {
+    const { client, options, sendRequest, connStateRef, activeHandleRef, showToast } = setup(true)
+    const phone = 'fixture-phone'
+    const nextPhone = 'another-fixture-phone'
+    const originalHandle = 'term-1'
+    const otherHandle = 'term-2'
+    options.deviceTokenRef.current = phone
+    const original = inertTerminal('original')
+    const otherPane = inertTerminal('other')
+    const successor = inertTerminal(original.binding.ptyId, 2)
+    const terminals = new Map([
+      [originalHandle, original],
+      [otherHandle, otherPane]
+    ])
+    const terminalAt = (handle: string) => {
+      const terminal = terminals.get(handle)
+      if (!terminal) {
+        throw new Error(`unknown fixture terminal ${handle}`)
+      }
+      return terminal
+    }
+    const sender = new MobileTerminalInputSender()
+    const ledger = new TerminalInputSequenceLedger()
+    let generation = 1
+    const rpc = {
+      ...client,
+      getGeneration: () => generation,
+      getState: () => connStateRef.current
+    }
+    options.clientRef.current = rpc
+    const send: typeof options.sendTerminalUserInput = (client, params, request, admission) =>
+      sender.request(client, params, true, request, admission)
+    const paste = useMobileTerminalPaste({ ...options, client: rpc, sendTerminalUserInput: send })
+    const chunkBytes = 64 * 1024 - BRACKETED_PASTE_END.length
+    const first = 'a'.repeat(chunkBytes - BRACKETED_PASTE_START.length)
+    const second = 'b'.repeat(chunkBytes)
+    const third = 'c'.repeat(chunkBytes)
+    const frames: { terminal: string; owner: string; token: string; seq: number; text: string }[] =
+      []
+    sendRequest.mockImplementation(async (method: string, params: unknown) => {
+      if (method === 'terminal.openInputSession') {
+        const { terminal, client } = TerminalOpenInputSession.parse(params)
+        const inputSessionId = ledger.openStrictSession(client.id, terminalAt(terminal).binding)
+        return { ok: true, result: { inputSessionId } }
+      }
+      expect(method).toBe('terminal.sendOrderedInput')
+      const { terminal, client, inputSequence, text } = TerminalSendOrderedInput.parse(params)
+      if (!client || text === undefined) {
+        throw new Error('fixture input missing owner or text')
+      }
+      const { sessionId: token, seq } = inputSequence
+      frames.push({ terminal, owner: client.id, token, seq, text })
+      const admission = await ledger.admitStrict({
+        owner: client.id,
+        ptyId: terminalAt(terminal).binding.ptyId,
+        token,
+        seq,
+        bytes: Buffer.byteLength(text),
+        fingerprint: JSON.stringify(params),
+        assertBinding(binding) {
+          if (binding !== terminalAt(terminal).binding) {
+            throw new Error('fixture stream replaced')
+          }
+        },
+        async send() {
+          terminalAt(terminal).accept(text)
+          return 'applied'
+        }
+      })
+      if (text === second) {
+        switch (interruption) {
+          case 'pane switch':
+            activeHandleRef.current = otherHandle
+            break
+          case 'replaced incarnation':
+            terminals.set(originalHandle, successor)
+            activeHandleRef.current = otherHandle
+            break
+          case 'retired sender':
+            activeHandleRef.current = otherHandle
+            sender.cancel(originalHandle)
+            break
+          case 'changed owner':
+            options.deviceTokenRef.current = nextPhone
+            break
+        }
+      } else if (text === third && interruption === 'disconnect') {
+        connStateRef.current = 'reconnecting'
+        generation += 1
+        sender.cancelAll()
+        throw new Error('fixture dropped the receipt after admission')
+      }
+      return {
+        ok: true,
+        result: {
+          inputSettlement:
+            admission.kind === 'applied'
+              ? 'accepted'
+              : admission.kind === 'delivery-unknown'
+                ? 'unconfirmed'
+                : 'refused'
+        }
+      }
+    })
+
+    await paste(`${first}${second}${third}unsent-suffix`)
+    expect(options.onSuccess).not.toHaveBeenCalled()
+    expect(showToast).toHaveBeenCalledExactlyOnceWith(
+      'Paste interrupted. Some text may have reached the terminal.',
+      1500
+    )
+
+    const originalPrefix = [BRACKETED_PASTE_START + first, second]
+    const closeOnOriginal = interruption === 'pane switch'
+    const attemptedClose = closeOnOriginal || interruption === 'replaced incarnation'
+    const frameTexts = [...originalPrefix]
+    const admitted = [...originalPrefix]
+    if (interruption === 'disconnect') {
+      frameTexts.push(third)
+      admitted.push(third)
+    } else if (attemptedClose) {
+      frameTexts.push(BRACKETED_PASTE_END)
+      if (closeOnOriginal) {
+        admitted.push(BRACKETED_PASTE_END)
+      }
+    }
+    const originalToken = frames[0]?.token
+    expect(frames).toEqual(
+      frameTexts.map((text, index) => ({
+        terminal: originalHandle,
+        owner: phone,
+        token: originalToken,
+        seq: index + 1,
+        text
+      }))
+    )
+    expect(original.bracketOpen).toBe(!closeOnOriginal)
+    expect(otherPane.writes).toEqual([])
+    expect(successor.writes).toEqual([])
+
+    connStateRef.current = 'connected'
+    if (!closeOnOriginal) {
+      terminals.set(originalHandle, successor)
+    }
+    const fresh = closeOnOriginal ? original : successor
+    await expect(
+      send(rpc, {
+        terminal: originalHandle,
+        client: { id: interruption === 'changed owner' ? nextPhone : phone, type: 'mobile' },
+        text: 'fresh-input'
+      })
+    ).resolves.toBe('accepted')
+    expect(fresh.ordinaryInput).toEqual(['fresh-input'])
+    expect(fresh.bracketOpen).toBe(false)
+    expect(original.writes).toEqual(closeOnOriginal ? [...admitted, 'fresh-input'] : admitted)
+    expect(otherPane.writes).toEqual([])
+    expect(successor.writes).toEqual(closeOnOriginal ? [] : ['fresh-input'])
+  }
+)
