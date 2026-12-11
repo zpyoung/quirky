@@ -1,17 +1,8 @@
-// The rail's tick set: one entry per user message in the conversation.
-//
-// Loaded messages come from slots rather than messages because the rail's whole
-// job is to point at a row, and a message that takes no slot has no row to point
-// at. Slot indexes are also what the virtualizer counts, so an entry can be
-// compared against a virtual item without a second lookup table. Messages older
-// than the loaded window come from the host's outline and have no slot yet.
+// The rail's tick set: one entry per user message in the conversation. Messages older than the
+// loaded window come from the host's outline and have no row yet.
 
-import {
-  nativeChatTurnReplyPreviews,
-  nativeChatUserMessagePreview
-} from '../../../../shared/agent-session-conversation-outline'
+import { nativeChatTurnReplyPreviews } from '../../../../shared/agent-session-conversation-outline'
 import type { NativeChatMessage } from '../../../../shared/native-chat-types'
-import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 
 /** Ticks up to this count sit at the roomy pitch; past it they pack tight. */
 export const NATIVE_CHAT_RAIL_ROOMY_TICKS = 20
@@ -78,40 +69,6 @@ export function nativeChatRailReplyPreview(
       ? undefined
       : nativeChatTurnReplyPreviews(messages, turnKeys, turnKey).get(turnKey)
   return loaded ?? item?.reply ?? ''
-}
-
-export function buildNativeChatRailItems(
-  slots: readonly NativeChatTranscriptSlot[],
-  previous: readonly NativeChatRailItem[] = []
-): readonly NativeChatRailItem[] {
-  const items: NativeChatRailItem[] = []
-  for (const [slotIndex, slot] of slots.entries()) {
-    // A send a Stop took back is no tick, as the host's outline of older history leaves it
-    // out. Nor is a subagent's prompt, drawn while its section is open: the rail maps
-    // the conversation, and must not change with what the reader has expanded.
-    if (
-      slot.kind !== 'message' ||
-      slot.depth !== 0 ||
-      slot.message.role !== 'user' ||
-      slot.message.stoppedBeforeStart === true
-    ) {
-      continue
-    }
-    const preview = nativeChatUserMessagePreview(slot.message.blocks)
-    const hasImages = preview.imageCount > 0
-    const prior = previous[items.length]
-    items.push(
-      prior?.id === slot.message.id &&
-        prior.slotIndex === slotIndex &&
-        prior.text === preview.text &&
-        prior.hasImages === hasImages
-        ? prior
-        : { id: slot.message.id, slotIndex, text: preview.text, hasImages }
-    )
-  }
-  return items.length === previous.length && items.every((item, index) => item === previous[index])
-    ? previous
-    : items
 }
 
 /** Outline entries first, then the loaded items, so the rail maps the whole thread.

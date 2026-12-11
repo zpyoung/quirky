@@ -13,11 +13,9 @@ import {
   type StructuredAgentSessionState
 } from '../../../../shared/structured-agent-session-reducer'
 import { compareMessages } from './native-chat-session-assembler'
-import { nativeChatSubagentSections } from './native-chat-subagent-sections'
-import { nativeChatSubagentLiveSections } from './native-chat-subagent-live-frontier'
 
-// The live window the renderer draws sections from, through the real reducer: a
-// section keeps its name and state whatever the window trims or never loaded.
+// The live window through the real reducer: the session's subagent roster keeps each subagent's
+// name and state whatever the window trims or never loaded.
 
 const child: AgentJournalProducerLinkage = { agentId: 'task-1', producerKind: 'agent' }
 
@@ -102,14 +100,15 @@ function stream(
   return current
 }
 
-function sectionsOf(state: StructuredAgentSessionState) {
-  const messages = projectStructuredItemsToNativeChat(state.items)
-  const { conversation, subagentRows } = projectNativeChatTranscript(messages, compareMessages)
-  return {
-    conversation,
-    sections: nativeChatSubagentSections(conversation, subagentRows, state.subagentRoster)
-  }
+function conversationOf(state: StructuredAgentSessionState) {
+  return projectNativeChatTranscript(
+    projectStructuredItemsToNativeChat(state.items),
+    compareMessages
+  ).conversation
 }
+
+const named = (state: StructuredAgentSessionState, id = 'task-1') =>
+  state.subagentRoster?.get(id)?.entry
 
 const opening = () =>
   snapshot([item('prompt', 1, said('user', 'review the PR')), item('roster', 2, rosterBody)])
@@ -119,8 +118,8 @@ const longBurst = Array.from({ length: 4_200 }, (_, index) =>
   item(`child-${index}`, index + 3, said('assistant', `step ${index}`), child)
 )
 
-describe('subagent sections over the live retained window', () => {
-  it("keeps a working subagent's section named, under its roster, through a long burst", () => {
+describe('the subagent roster over the live retained window', () => {
+  it('keeps a working subagent named through a long burst', () => {
     const opened = snapshot([
       item('prompt', 1, said('user', 'review the PR')),
       item('roster', 2, rosterBody)
@@ -129,15 +128,13 @@ describe('subagent sections over the live retained window', () => {
       item(`child-${index}`, index + 3, said('assistant', `step ${index}`), child)
     )
 
-    const { conversation, sections } = sectionsOf(stream(opened, burst))
+    const state = stream(opened, burst)
 
-    expect(sections.entries.get('task-1')?.label).toBe('review the PR')
-    expect(sections.anchoredAt.get('roster')).toEqual(['task-1'])
-    expect(sections.openAt.get(null)).toBeUndefined()
-    expect(conversation.map((message) => message.id)).toEqual(['prompt', 'roster'])
+    expect(named(state)?.label).toBe('review the PR')
+    expect(conversationOf(state).map((message) => message.id)).toEqual(['prompt', 'roster'])
   })
 
-  it("keeps a trimmed roster's subagent named at the head when the parent's rows trim the roster", () => {
+  it("keeps a subagent named when the parent's rows trim its roster row", () => {
     const opened = snapshot([
       item('prompt', 1, said('user', 'review the PR')),
       item('roster', 2, rosterBody),
@@ -150,24 +147,17 @@ describe('subagent sections over the live retained window', () => {
       item(`own-${index}`, index + 8, said('assistant', `note ${index}`))
     )
 
-    const { conversation, sections } = sectionsOf(stream(opened, parent))
+    const state = stream(opened, parent)
 
-    expect(conversation[0]?.id).toBe('own-0')
-    expect(sections.openAt.get(null)).toEqual(['task-1'])
-    expect(sections.entries.get('task-1')?.label).toBe('review the PR')
+    expect(conversationOf(state)[0]?.id).toBe('own-0')
+    expect(named(state)?.label).toBe('review the PR')
   })
 
-  it('keeps a section named and live after a burst trims the roster row naming it', () => {
-    const { conversation, sections } = sectionsOf(stream(opening(), longBurst, 100))
+  it('keeps a subagent named and working after a burst trims the roster row naming it', () => {
+    const state = stream(opening(), longBurst, 100)
 
-    expect(conversation).toEqual([])
-    expect(sections.anchoredAt.size).toBe(0)
-    expect(sections.openAt.get(null)).toEqual(['task-1'])
-    expect(sections.entries.get('task-1')?.label).toBe('review the PR')
-    // The parent has produced nothing since, so the section is still its live frontier.
-    expect(nativeChatSubagentLiveSections(conversation, sections, true)).toEqual(
-      new Set(['task-1'])
-    )
+    expect(conversationOf(state)).toEqual([])
+    expect(named(state)).toMatchObject({ label: 'review the PR', state: 'working' })
   })
 
   it("takes a trimmed roster row's revision, though the row is outside the window", () => {
@@ -190,7 +180,7 @@ describe('subagent sections over the live retained window', () => {
     const after = stream(trimmed, [settled], 1, 4_203)
 
     expect(after.items.some((next) => next.itemId === 'roster')).toBe(false)
-    expect(sectionsOf(after).sections.entries.get('task-1')?.state).toBe('completed')
+    expect(named(after)?.state).toBe('completed')
   })
 
   it('stops naming a subagent once a revision of its roster row drops it, as a fresh read would', () => {
@@ -215,13 +205,12 @@ describe('subagent sections over the live retained window', () => {
       revision: 2
     }
 
-    const live = sectionsOf(stream(snapshot(rows), [dropped], 1, 3))
-    const fresh = sectionsOf(snapshot([rows[0]!, dropped, rows[2]!]))
+    const live = stream(snapshot(rows), [dropped], 1, 3)
+    const fresh = snapshot([rows[0]!, dropped, rows[2]!])
 
-    expect(live.sections.entries.get('task-1')).toBeUndefined()
-    expect(live.sections.entries).toEqual(fresh.sections.entries)
-    expect(nativeChatSubagentLiveSections(live.conversation, live.sections, true)).toEqual(
-      new Set()
+    expect(named(live)).toBeUndefined()
+    expect([...(live.subagentRoster?.values() ?? [])].map(({ entry }) => entry)).toEqual(
+      [...(fresh.subagentRoster?.values() ?? [])].map(({ entry }) => entry)
     )
   })
 
@@ -248,35 +237,26 @@ describe('subagent sections over the live retained window', () => {
     ])
 
     expect(plain.subagentRoster?.size).toBe(0)
-    expect(sectionsOf(plain).sections).toEqual(
-      nativeChatSubagentSections(sectionsOf(plain).conversation, new Map())
-    )
   })
 
-  it('names a section from the entries a page carries beside its items, and falls back without them', () => {
+  it('names a subagent from the entries a page carries beside its items, and none without them', () => {
     const page = snapshotPage([
       item('own-2', 10, said('assistant', 'meanwhile')),
       item('child-2', 11, said('assistant', 'step 2'), child)
     ])
     const open = (from: AgentSessionHistoryPage) =>
-      sectionsOf(
-        reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
-          type: 'history-page',
-          page: from
-        })
-      ).sections
+      reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
+        type: 'history-page',
+        page: from
+      })
     const entry = { id: 'task-1', label: 'review the PR', state: 'working' as const }
 
-    const named = open({
-      ...page,
-      subagentRoster: [{ itemId: 'roster', sequence: 2, revision: 1, entry }]
-    })
-    expect(named.entries.get('task-1')).toEqual(entry)
-    expect(named.openAt.get(null)).toEqual(['task-1'])
-
-    // An older host sends no entries: the section still holds the rows, unnamed.
-    const unnamed = open(page)
-    expect(unnamed.entries.get('task-1')).toBeUndefined()
-    expect(unnamed.openAt.get(null)).toEqual(['task-1'])
+    expect(
+      named(
+        open({ ...page, subagentRoster: [{ itemId: 'roster', sequence: 2, revision: 1, entry }] })
+      )
+    ).toEqual(entry)
+    // An older host sends no entries, so nothing names the subagent.
+    expect(named(open(page))).toBeUndefined()
   })
 })

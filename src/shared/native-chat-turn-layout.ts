@@ -3,7 +3,6 @@
 // differently on the two surfaces. Pure: nothing here reads a clock or a platform API.
 
 import type { AgentTurnOutcome } from './agent-turn-outcome'
-import { NATIVE_CHAT_TURN_STATUS_COPY } from './native-chat-turn-status'
 
 export type NativeChatTurnRowKind = 'prose' | 'reasoning' | 'work' | 'card' | 'pending-ask'
 export type NativeChatTurnPlace = 'rail' | 'card' | 'answer'
@@ -20,8 +19,6 @@ export type NativeChatTurnLayout = {
   /** Same length and order as the input rows. */
   places: readonly NativeChatTurnPlace[]
   ending: NativeChatTurnEnding
-  foldable: boolean
-  stub: { notes: number; reasoningMs: number; toolRuns: number }
 }
 
 export type NativeChatTurnFooterKey =
@@ -51,7 +48,7 @@ export function nativeChatTurnLayout({
   rows,
   lifecycle
 }: {
-  rows: readonly { kind: NativeChatTurnRowKind; durationMs?: number }[]
+  rows: readonly { kind: NativeChatTurnRowKind }[]
   lifecycle: NativeChatTurnLifecycle
 }): NativeChatTurnLayout {
   const lastWorkIndex = rows.findLastIndex((row) => row.kind === 'reasoning' || row.kind === 'work')
@@ -74,25 +71,7 @@ export function nativeChatTurnLayout({
     places.includes('answer')
   )
 
-  let notes = 0
-  let toolRuns = 0
-  let reasoningMs = 0
-  for (const [index, row] of rows.entries()) {
-    if (row.kind === 'prose' && places[index] === 'rail') {
-      notes += 1
-    } else if (row.kind === 'work') {
-      toolRuns += 1
-    } else if (row.kind === 'reasoning') {
-      reasoningMs += row.durationMs ?? 0
-    }
-  }
-
-  return {
-    places,
-    ending,
-    foldable: ending === 'answer' && places.includes('rail'),
-    stub: { notes, reasoningMs, toolRuns }
-  }
+  return { places, ending }
 }
 
 function turnEnding(
@@ -110,44 +89,6 @@ function turnEnding(
     case 'interrupted':
       return lifecycle
   }
-}
-
-/** Whether a turn draws its stub in place of its rail: only a foldable turn that is neither the
- *  latest nor opened by the reader. */
-export function nativeChatTurnFolded({
-  layout,
-  isLatest,
-  expanded
-}: {
-  layout: NativeChatTurnLayout
-  isLatest: boolean
-  expanded: boolean
-}): boolean {
-  return layout.foldable && !isLatest && !expanded
-}
-
-/** The folded stub's summary, for example `3 notes · thought 8s · 3 tool runs`. Parts with a
- *  zero count are left out; an all-zero stub reads as an empty string. */
-export function nativeChatTurnStubLabel(stub: NativeChatTurnLayout['stub']): string {
-  const copy = NATIVE_CHAT_TURN_STATUS_COPY
-  const parts: string[] = []
-  if (stub.notes > 0) {
-    parts.push(
-      stub.notes === 1 ? copy.stubNote : copy.stubNotes.replace('{{count}}', String(stub.notes))
-    )
-  }
-  if (stub.reasoningMs > 0) {
-    const seconds = Math.max(1, Math.round(stub.reasoningMs / 1000))
-    parts.push(copy.stubThought.replace('{{value0}}', formatNativeChatTurnClock(seconds)))
-  }
-  if (stub.toolRuns > 0) {
-    parts.push(
-      stub.toolRuns === 1
-        ? copy.stubToolRun
-        : copy.stubToolRuns.replace('{{count}}', String(stub.toolRuns))
-    )
-  }
-  return parts.join(' · ')
 }
 
 /**

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../shared/native-chat-types'
-import type { NativeChatResolvedPrompt } from '../../../../shared/native-chat-resolution-receipt'
-import type { NativeChatTurnDiff } from './native-chat-turn-diffs'
-import { buildNativeChatTranscriptSlots } from './native-chat-transcript-slots'
 import {
-  buildNativeChatRailItems,
   mergeNativeChatRailOutline,
   nativeChatRailReplyPreview,
   nativeChatRailTickCapacity,
@@ -23,37 +19,6 @@ function text(id: string, body: string, role: NativeChatMessage['role'] = 'assis
   }
 }
 
-function image(id: string): NativeChatMessage {
-  return {
-    id,
-    role: 'user',
-    blocks: [{ type: 'image-ref' as const, path: '/tmp/shot.png' }],
-    timestamp: 1,
-    source: 'transcript' as const
-  }
-}
-
-function slotsOf(messages: NativeChatMessage[]) {
-  let turn: string | undefined
-  const turnKeys = messages.map((message) => {
-    if (message.role === 'user') {
-      turn = message.id
-    }
-    return turn
-  })
-  return buildNativeChatTranscriptSlots({
-    messages,
-    turnKeys,
-    liveTurnKey: undefined,
-    receipts: new Map<string, NativeChatResolvedPrompt>(),
-    turnStatuses: { active: null, completedByTurn: {} },
-    turnDiffs: new Map<string, NativeChatTurnDiff>(),
-    expandedTurnKeys: new Set<string>(),
-    isWorking: false,
-    lifecycleWorking: false
-  })
-}
-
 function railItems(count: number): NativeChatRailItem[] {
   return Array.from({ length: count }, (_unused, index) => ({
     id: `m${index}`,
@@ -62,55 +27,6 @@ function railItems(count: number): NativeChatRailItem[] {
     hasImages: false
   }))
 }
-
-describe('rail items', () => {
-  it('invalidates cached previews and positions after edits, prepends and removals', () => {
-    const prompt = text('u1', 'original prompt', 'user')
-    const first = buildNativeChatRailItems(slotsOf([prompt]))
-    const prepended = buildNativeChatRailItems(
-      slotsOf([text('a0', 'earlier reply'), prompt]),
-      first
-    )
-    expect(prepended[0]).toEqual({ ...first[0], slotIndex: 1 })
-    const edited = buildNativeChatRailItems(
-      slotsOf([text('u1', 'edited prompt', 'user')]),
-      prepended
-    )
-    expect(edited[0]).toEqual({ ...first[0], text: 'edited prompt' })
-    expect(buildNativeChatRailItems([], edited)).toEqual([])
-  })
-
-  it('ticks only the user messages', () => {
-    const items = buildNativeChatRailItems(
-      slotsOf([
-        text('u1', 'first ask', 'user'),
-        text('a1', 'agent reply'),
-        text('u2', 'second ask', 'user')
-      ])
-    )
-    expect(items.map((item) => item.id)).toEqual(['u1', 'u2'])
-  })
-
-  // The rail points at a row, and the virtualizer counts slots — so an entry has
-  // to carry the slot index. A message that draws nothing takes no slot, which
-  // is exactly where a message index would start lying.
-  it('indexes by slot, not by message position', () => {
-    const items = buildNativeChatRailItems(slotsOf([text('blank', ''), text('u1', 'ask', 'user')]))
-    expect(items).toHaveLength(1)
-    expect(items[0]?.slotIndex).toBe(0)
-  })
-
-  it('collapses whitespace in the preview', () => {
-    const items = buildNativeChatRailItems(slotsOf([text('u1', '  a\n\n  b  ', 'user')]))
-    expect(items[0]?.text).toBe('a b')
-  })
-
-  it('reports an image-only message as having no prose', () => {
-    const items = buildNativeChatRailItems(slotsOf([image('u1')]))
-    expect(items[0]?.text).toBe('')
-    expect(items[0]?.hasImages).toBe(true)
-  })
-})
 
 describe('rail reply preview', () => {
   const outline = [
