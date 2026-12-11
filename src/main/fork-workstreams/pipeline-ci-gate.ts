@@ -24,7 +24,7 @@ export type CiGateOutcome = {
 
 type CliExec = (
   args: string[],
-  options: { cwd: string }
+  options: { cwd: string; timeout?: number }
 ) => Promise<{ stdout: string; stderr: string }>
 
 export type CiGateDeps = {
@@ -43,14 +43,55 @@ export type DispatchCiRunInput = {
   pollIntervalMs?: number
   now?: () => number
   sleep?: (ms: number) => Promise<void>
+  /** Schedules `onFire` after `ms` and returns a canceller; bounds every external call. */
+  startTimer?: (ms: number, onFire: () => void) => () => void
 }
 
 type RunObservation = { done: false; url: string | null } | { done: true; outcome: CiGateOutcome }
+
+type GateClock = {
+  now: () => number
+  startTimer: (ms: number, onFire: () => void) => () => void
+  deadlineMs: number
+  timeoutSeconds: number
+}
+
+type RunIdentity = { clock: GateClock; baseline: ReadonlySet<number>; notBeforeMs: number }
+
+class DeadlineExceededError extends Error {}
 
 const defaultDeps: CiGateDeps = {
   pushBranch,
   ghExec: ghExecFileAsync,
   glabExec: glabExecFileAsync
+}
+
+function defaultStartTimer(ms: number, onFire: () => void): () => void {
+  const handle = setTimeout(onFire, ms)
+  return () => clearTimeout(handle)
+}
+
+/** Runs `run` with the time left to the gate deadline, rejecting if it does not settle in time. */
+async function withinDeadline<T>(
+  clock: GateClock,
+  what: string,
+  run: (remainingMs: number) => Promise<T>
+): Promise<T> {
+  const remainingMs = clock.deadlineMs - clock.now()
+  const exceeded = () =>
+    new DeadlineExceededError(`${what} did not finish before the ${clock.timeoutSeconds}s deadline`)
+  if (remainingMs <= 0) {
+    throw exceeded()
+  }
+  let cancel = () => {}
+  const expired = new Promise<never>((_, reject) => {
+    cancel = clock.startTimer(remainingMs, () => reject(exceeded()))
+  })
+  try {
+    return await Promise.race([run(remainingMs), expired])
+  } finally {
+    cancel()
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -86,39 +127,100 @@ function githubConclusion(conclusion: string | null, url: string | null): CiGate
   return checkError(url, `CI workflow run concluded: ${conclusion ?? 'unknown'}.`)
 }
 
-async function observeGithubRun(
+async function listGithubRuns(
   input: DispatchCiRunInput,
   deps: CiGateDeps,
-  dispatchedAtMs: number
-): Promise<RunObservation | null> {
-  const { stdout } = await deps.ghExec(
-    [
-      'run',
-      'list',
-      '--workflow',
-      input.ci.workflow,
-      '--branch',
-      input.branch,
-      '--event',
-      'workflow_dispatch',
-      '--json',
-      'databaseId,headSha,createdAt,status,conclusion,url',
-      '--limit',
-      '20'
-    ],
-    { cwd: input.repoPath }
+  clock: GateClock
+): Promise<Record<string, unknown>[]> {
+  const { stdout } = await withinDeadline(clock, 'Listing CI runs', (timeout) =>
+    deps.ghExec(
+      [
+        'run',
+        'list',
+        '--workflow',
+        input.ci.workflow,
+        '--branch',
+        input.branch,
+        '--event',
+        'workflow_dispatch',
+        '--json',
+        'databaseId,headSha,createdAt,status,conclusion,url,event',
+        '--limit',
+        '20'
+      ],
+      { cwd: input.repoPath, timeout }
+    )
   )
   const parsed: unknown = JSON.parse(stdout)
   if (!Array.isArray(parsed)) {
     throw new Error('gh run list did not return a JSON array')
   }
-  const earliestMs = dispatchedAtMs - DISPATCH_CLOCK_SKEW_MS
+  return parsed.filter(isRecord)
+}
+
+async function getGitlabPipeline(
+  input: DispatchCiRunInput,
+  deps: CiGateDeps,
+  clock: GateClock
+): Promise<Record<string, unknown>> {
+  const { stdout } = await withinDeadline(clock, 'Fetching the CI pipeline', (timeout) =>
+    deps.glabExec(['ci', 'get', '--branch', input.branch, '-F', 'json'], {
+      cwd: input.repoPath,
+      timeout
+    })
+  )
+  const pipeline: unknown = JSON.parse(stdout)
+  if (!isRecord(pipeline)) {
+    throw new Error('glab ci get did not return a JSON object')
+  }
+  return pipeline
+}
+
+/** Ids of the runs that already exist for this workflow and branch, so none can be mistaken for ours. */
+async function snapshotExistingRunIds(
+  input: DispatchCiRunInput,
+  deps: CiGateDeps,
+  clock: GateClock
+): Promise<Set<number>> {
+  if (input.ci.provider === 'github') {
+    const runs = await listGithubRuns(input, deps, clock)
+    return new Set(
+      runs.flatMap((run) => (typeof run.databaseId === 'number' ? [run.databaseId] : []))
+    )
+  }
+  const pipeline = await getGitlabPipeline(input, deps, clock)
+  if (typeof pipeline.id !== 'number') {
+    throw new Error('glab ci get returned a pipeline without a numeric id')
+  }
+  return new Set([pipeline.id])
+}
+
+function isNewRun(
+  run: Record<string, unknown>,
+  idKey: string,
+  createdKey: string,
+  identity: RunIdentity
+): boolean {
+  const id = run[idKey]
+  return (
+    typeof id === 'number' &&
+    !identity.baseline.has(id) &&
+    createdAtMs(run, createdKey) >= identity.notBeforeMs
+  )
+}
+
+async function observeGithubRun(
+  input: DispatchCiRunInput,
+  deps: CiGateDeps,
+  identity: RunIdentity
+): Promise<RunObservation | null> {
+  const runs = await listGithubRuns(input, deps, identity.clock)
   let newest: Record<string, unknown> | null = null
-  for (const run of parsed) {
+  for (const run of runs) {
     if (
-      !isRecord(run) ||
       run.headSha !== input.head ||
-      !(createdAtMs(run, 'createdAt') >= earliestMs)
+      run.event !== 'workflow_dispatch' ||
+      !isNewRun(run, 'databaseId', 'createdAt', identity)
     ) {
       continue
     }
@@ -139,17 +241,10 @@ async function observeGithubRun(
 async function observeGitlabPipeline(
   input: DispatchCiRunInput,
   deps: CiGateDeps,
-  dispatchedAtMs: number
+  identity: RunIdentity
 ): Promise<RunObservation | null> {
-  const { stdout } = await deps.glabExec(['ci', 'get', '--branch', input.branch, '-F', 'json'], {
-    cwd: input.repoPath
-  })
-  const pipeline: unknown = JSON.parse(stdout)
-  if (!isRecord(pipeline) || pipeline.sha !== input.head) {
-    return null
-  }
-  // a pipeline older than this dispatch is a stale result for the same sha
-  if (createdAtMs(pipeline, 'created_at') < dispatchedAtMs - DISPATCH_CLOCK_SKEW_MS) {
+  const pipeline = await getGitlabPipeline(input, deps, identity.clock)
+  if (pipeline.sha !== input.head || !isNewRun(pipeline, 'id', 'created_at', identity)) {
     return null
   }
   const url = stringField(pipeline, 'web_url')
@@ -170,12 +265,17 @@ async function observeGitlabPipeline(
   }
 }
 
-async function startRun(input: DispatchCiRunInput, deps: CiGateDeps): Promise<void> {
+async function startRun(
+  input: DispatchCiRunInput,
+  deps: CiGateDeps,
+  timeout: number
+): Promise<void> {
   const { ci, branch, repoPath } = input
   if (ci.provider === 'github') {
     const fields = Object.entries(ci.inputs).flatMap(([key, value]) => ['-f', `${key}=${value}`])
     await deps.ghExec(['workflow', 'run', ci.workflow, '--ref', branch, ...fields], {
-      cwd: repoPath
+      cwd: repoPath,
+      timeout
     })
     return
   }
@@ -183,12 +283,14 @@ async function startRun(input: DispatchCiRunInput, deps: CiGateDeps): Promise<vo
     '--variables',
     `${key}:${value}`
   ])
-  await deps.glabExec(['ci', 'run', '--branch', branch, ...variables], { cwd: repoPath })
+  await deps.glabExec(['ci', 'run', '--branch', branch, ...variables], { cwd: repoPath, timeout })
 }
 
 /**
- * Pushes the branch, triggers the CI workflow and waits for a run on exactly `head`. A run for any
- * other commit is never accepted; every non-conclusive end state is `check-error`, not `failed`.
+ * Pushes the branch, triggers the CI workflow and waits for the run this dispatch created on exactly
+ * `head`. A run is ours only if it did not exist before the dispatch; runs for any other commit are
+ * never accepted. Every external call is bounded by the deadline, and every non-conclusive end state
+ * is `check-error`, not `failed`.
  */
 export async function dispatchCiRun(
   input: DispatchCiRunInput,
@@ -198,41 +300,65 @@ export async function dispatchCiRun(
   const sleep =
     input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   const pollIntervalMs = input.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
-  const deadlineMs = now() + input.timeoutSeconds * 1000
+  const clock: GateClock = {
+    now,
+    startTimer: input.startTimer ?? defaultStartTimer,
+    deadlineMs: now() + input.timeoutSeconds * 1000,
+    timeoutSeconds: input.timeoutSeconds
+  }
 
   try {
-    await deps.pushBranch(input.repoPath, input.remote, input.branch)
+    await withinDeadline(clock, 'The push', () =>
+      deps.pushBranch(input.repoPath, input.remote, input.branch)
+    )
   } catch (error) {
     return checkError(
       null,
       `Pushing ${input.branch} to ${input.remote} failed: ${errorTail(error)}`
     )
   }
-  const dispatchedAtMs = now()
+  const listedAtMs = now()
+  let baseline: Set<number>
   try {
-    await startRun(input, deps)
+    baseline = await snapshotExistingRunIds(input, deps, clock)
+  } catch (error) {
+    return checkError(null, `Listing existing CI runs before dispatch failed: ${errorTail(error)}`)
+  }
+  try {
+    await withinDeadline(clock, 'The dispatch', (timeout) => startRun(input, deps, timeout))
   } catch (error) {
     return checkError(null, `Dispatching the CI run failed: ${errorTail(error)}`)
   }
 
+  const identity: RunIdentity = {
+    clock,
+    baseline,
+    notBeforeMs: listedAtMs - DISPATCH_CLOCK_SKEW_MS
+  }
   const observe = input.ci.provider === 'github' ? observeGithubRun : observeGitlabPipeline
   let lastUrl: string | null = null
   let lastError: string | null = null
   for (;;) {
     try {
-      const observation = await observe(input, deps, dispatchedAtMs)
+      const observation = await observe(input, deps, identity)
       if (observation?.done) {
         return observation.outcome
       }
       lastUrl = observation?.url ?? lastUrl
     } catch (error) {
       lastError = errorTail(error)
+      if (error instanceof DeadlineExceededError) {
+        break
+      }
     }
-    const remainingMs = deadlineMs - now()
+    const remainingMs = clock.deadlineMs - now()
     if (remainingMs <= 0) {
       break
     }
     await sleep(Math.min(pollIntervalMs, remainingMs))
+    if (clock.deadlineMs - now() <= 0) {
+      break
+    }
   }
   const suffix = lastError ? ` Last polling error: ${lastError}` : ''
   return checkError(
