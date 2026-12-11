@@ -87,7 +87,8 @@ function laterOf(
 }
 
 /** Index of the first loaded reply after `position`, when the window proves nothing unloaded sits
- *  between them; -1 when every loaded reply is at or before it; null without that proof. */
+ *  between them; -1 when the window proves no reply follows it; null without that proof. An empty
+ *  window proves nothing until it is complete. */
 function firstLoadedAfter(
   window: NativeChatReadWindow,
   position: AgentJournalPosition,
@@ -98,7 +99,7 @@ function firstLoadedAfter(
     (reply) => compareAgentJournalPositions(reply.position, position) > 0
   )
   if (index === -1) {
-    return -1
+    return replies.length > 0 || window.complete ? -1 : null
   }
   return index > 0 || window.complete || replies[index]!.itemId === knownNext ? index : null
 }

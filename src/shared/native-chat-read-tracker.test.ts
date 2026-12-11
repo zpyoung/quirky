@@ -130,6 +130,16 @@ describe('resolveNativeChatUnreadAnchor', () => {
       resolveNativeChatUnreadAnchor(opened, EPOCH, { replies: R.slice(1), complete: false })
     ).toEqual({ kind: 'placed', itemId: 'r2' })
   })
+
+  it('waits on an empty window that has more to load instead of drawing nothing', () => {
+    const opened = { position: at(R[1]!) }
+    expect(resolveNativeChatUnreadAnchor(opened, EPOCH, { replies: [], complete: false })).toEqual({
+      kind: 'pending'
+    })
+    expect(resolveNativeChatUnreadAnchor(opened, EPOCH, { replies: [], complete: true })).toEqual({
+      kind: 'none'
+    })
+  })
 })
 
 describe('NativeChatReadTracker', () => {
