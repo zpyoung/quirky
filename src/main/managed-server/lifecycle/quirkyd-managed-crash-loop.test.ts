@@ -4,7 +4,7 @@ import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 vi.mock('../install/quirkyd-remote-context', () => ({
   resolveQuirkydRemoteContext: vi.fn(async () => ({
     connection: {},
-    host: getRemoteHostPlatform('linux-x64'),
+    host: executionHost,
     remoteHome: '/home/u',
     userDataDir: '/home/u/.quirky'
   }))
@@ -45,6 +45,7 @@ import { forgetManagedQuirkydAutomaticFailures } from './quirkyd-managed-tunnel'
 
 const listener = { starting: vi.fn(), settled: vi.fn() }
 let generation = 1
+let executionHost = getRemoteHostPlatform('linux-x64')
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the transport generation is read; the remote context is mocked.
 const connection = { getConnectGeneration: () => generation } as never
 
@@ -98,6 +99,7 @@ afterEach(() => {
 beforeEach(() => {
   vi.clearAllMocks()
   launches = 0
+  executionHost = getRemoteHostPlatform('linux-x64')
   // Drop one-shot answers a test left unread.
   vi.mocked(execQuirkydRemote)
     .mockReset()
@@ -246,6 +248,30 @@ describe('a managed quirkyd that keeps exiting unexpectedly', () => {
       expect(await findStopped()).toMatchObject({ state: 'started' })
     }
   )
+
+  it('wakes a macOS host only after fresh boot evidence from the same machine', async () => {
+    executionHost = getRemoteHostPlatform('darwin-arm64')
+    const machine = '"IOPlatformUUID" = "A1234567-1234-1234-1234-123456789ABC"'
+    const otherMachine = '"IOPlatformUUID" = "B1234567-1234-1234-1234-123456789ABC"'
+    let output = `boot-a\nnode-1\n${machine}\n1000\n2000\n`
+    vi.mocked(execQuirkydRemote).mockImplementation(async (_slot, command) =>
+      command.includes('/proc/') ? '' : output
+    )
+    stoppedSlotLaunches(async () => {
+      throw new QuirkydLaunchReadinessError('rejected', 'quirkyd did not become ready')
+    })
+    for (let i = 0; i < 3; i++) {
+      await findStopped()
+    }
+    startsReporting(null)
+
+    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
+    output = `boot-b\nnode-1\n${otherMachine}\n3000\n3100\n`
+    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
+    output = `boot-b\nnode-1\n${machine}\n3000\n3100\n`
+    expect(await findStopped()).toMatchObject({ state: 'started' })
+    expect(launches).toBe(4)
+  })
 
   // A lock from before the loop (or from another machine) says nothing about this machine's boot.
   it('stays braked when only the leftover lock comes from another boot', async () => {

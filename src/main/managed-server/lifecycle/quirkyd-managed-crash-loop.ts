@@ -13,6 +13,7 @@ import { readQuirkydActivationRecord } from '../activation/quirkyd-activation-re
 import { QUIRKYD_LOG_FILENAME } from '../install/quirkyd-remote-host-support'
 import { withQuirkydLogTail } from '../install/quirkyd-remote-log-tail'
 import { readBoundedQuirkydRemoteRecord } from '../install/quirkyd-remote-record-file'
+import { parseDarwinPlatformUuid } from '../../persistence/profile-state/profile-state-access-identity'
 import { QUIRKYD_LOCK_FILE_NAME } from '../../quirkyd/quirkyd-instance-lock'
 import { MAX_QUIRKYD_LOCK_BYTES } from '../../quirkyd/quirkyd-instance-lock-reclaim'
 import { ManagedQuirkydEventWindow } from './quirkyd-managed-event-window'
@@ -238,16 +239,25 @@ async function recordLatchedBoot(environmentId: string, slot: ManagedQuirkydSlot
   }
 }
 
-/** Linux only; null elsewhere or when any part is missing. */
 async function readMachineBoot(slot: ManagedQuirkydSlot): Promise<MachineBoot | null> {
+  const darwin = slot.host.os === 'darwin'
   try {
-    const lines = (await execQuirkydRemote(slot, MACHINE_BOOT_COMMAND)).trim().split('\n')
-    const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
-    const seconds = (value: string | undefined): number | null =>
-      value && /^\d+$/.test(value) ? Number(value) : null
-    const booted = seconds(bootedAt)
-    const read = seconds(readAt)
-    return lines.length === 5 && bootId && hostname && machineId && booted !== null && read !== null
+    const output = await execQuirkydRemote(
+      slot,
+      darwin ? DARWIN_MACHINE_BOOT_COMMAND : MACHINE_BOOT_COMMAND
+    )
+    const lines = output.trim().split('\n')
+    const [bootId, hostname, machineRaw, bootedAt, readAt] = lines.map((line) => line.trim())
+    const machineId = darwin ? parseDarwinPlatformUuid(machineRaw ?? '') : machineRaw
+    const booted = bootedAt && /^\d+$/u.test(bootedAt) ? Number(bootedAt) : Number.NaN
+    const read = readAt && /^\d+$/u.test(readAt) ? Number(readAt) : Number.NaN
+    return lines.length === 5 &&
+      bootId &&
+      hostname &&
+      machineId &&
+      Number.isSafeInteger(booted) &&
+      Number.isSafeInteger(read) &&
+      booted <= read
       ? { bootId, machine: `${hostname}\n${machineId}`, bootedAt: booted, readAt: read }
       : null
   } catch {
@@ -258,6 +268,11 @@ async function readMachineBoot(slot: ManagedQuirkydSlot): Promise<MachineBoot | 
 const MACHINE_BOOT_COMMAND =
   '{ cat /proc/sys/kernel/random/boot_id && uname -n && cat /etc/machine-id && ' +
   "awk '/^btime /{print $2}' /proc/stat && date +%s; } 2>/dev/null || :"
+
+const DARWIN_MACHINE_BOOT_COMMAND =
+  '{ /usr/sbin/sysctl -n kern.bootsessionuuid && uname -n && ' +
+  '/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice | grep IOPlatformUUID && ' +
+  "/usr/sbin/sysctl -n kern.boottime | sed -n 's/^.*{ sec = \\([0-9][0-9]*\\),.*$/\\1/p' && date +%s; } 2>/dev/null || :"
 
 /**
  * A served run releases quirkyd.lock on a clean exit. A reboot ends every run, but only a new boot of
