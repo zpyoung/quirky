@@ -13,6 +13,12 @@ import type {
   RuntimeTerminalRead,
   RuntimeTerminalSummary
 } from '../../src/shared/runtime-terminal-contracts'
+import { createStructuredAgentSessionOperationId } from '../../src/shared/structured-agent-session-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  structuredAgentSessionSendBody
+} from '../../src/shared/structured-agent-session-send-mutation'
+import { z } from 'zod'
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatView } from './helpers/native-chat-view'
@@ -44,11 +50,29 @@ const readJson = (file: string): unknown =>
 
 test.skip(process.platform !== 'darwin', 'local Claude approval holds require Darwin provenance')
 
+test.use({
+  quirkyAppExtraArgs: ['--proxy-server=http://127.0.0.1:9'],
+  quirkyAppExtraEnv: {
+    HTTPS_PROXY: 'http://127.0.0.1:9',
+    HTTP_PROXY: 'http://127.0.0.1:9',
+    NO_PROXY: 'localhost,127.0.0.1',
+    NODE_USE_ENV_PROXY: '1'
+  }
+})
+
 test('Darwin coordinator answers only the live installed Claude hook on its real worker PTY', async ({
   quirkyPage: page,
   electronApp,
   claudeStub
 }, testInfo) => {
+  const [outside, inside] = await electronApp.evaluate(({ session }) =>
+    Promise.all([
+      session.defaultSession.resolveProxy('https://downloads.claude.ai/'),
+      session.defaultSession.resolveProxy('http://127.0.0.1/')
+    ])
+  )
+  expect(outside).toBe('PROXY 127.0.0.1:9')
+  expect(inside).toBe('DIRECT')
   test.setTimeout(150_000)
   const dir = dirname(claudeStub.launchLog)
   const executable = join(dir, 'pty', 'claude')
@@ -89,9 +113,37 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   await coordinatorTab.click()
   const chat = chatView(page)
   const composer = chatComposer(chat)
-  await composer.press('End')
-  await page.keyboard.insertText('Start the inert coordinator')
-  await composer.press('Enter')
+  const initial = z
+    .object({
+      ok: z.literal(true),
+      result: z.object({ ok: z.literal(true), page: z.object({ fence: z.number() }) })
+    })
+    .parse(
+      await page.evaluate(
+        (id) =>
+          window.api.runtime.call({
+            method: 'agentSession.history',
+            params: { sessionId: id, direction: 'tail' }
+          }),
+        coordinator
+      )
+    )
+  const seed = structuredAgentSessionMessageSendMutation({
+    sessionId: coordinator,
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+    expectedRuntimeFence: initial.result.page.fence,
+    body: structuredAgentSessionSendBody('Start the inert coordinator', [])
+  })
+  expect(
+    await page.evaluate(
+      (params) =>
+        window.api.runtime.call({
+          method: 'agentSession.send',
+          params
+        }),
+      seed
+    )
+  ).toMatchObject({ ok: true })
   await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
   await override(executable)
 
