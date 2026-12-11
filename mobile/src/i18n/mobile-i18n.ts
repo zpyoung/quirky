@@ -1,5 +1,7 @@
 import type { SupportedUiLocale } from '../../../src/shared/ui-locale'
 import { mobileLanguageCatalog } from './mobile-language-catalog'
+import { mobileDictationCatalog } from './mobile-dictation-catalog'
+import { mobileDictationSetupCatalog } from './mobile-dictation-setup-catalog'
 
 export type Translate = (key: string, fallback: string, options?: Record<string, unknown>) => string
 
@@ -14,7 +16,12 @@ export function translateForMobileLocale(
   fallback: string,
   options?: Record<string, unknown>
 ): string {
-  const text = resources[locale]?.[key] ?? fallback
+  const text =
+    resources[locale]?.[key] ??
+    (locale === 'en'
+      ? undefined
+      : (mobileDictationCatalog[key]?.[locale] ?? mobileDictationSetupCatalog[key]?.[locale])) ??
+    fallback
   if (!options) {
     return text
   }
