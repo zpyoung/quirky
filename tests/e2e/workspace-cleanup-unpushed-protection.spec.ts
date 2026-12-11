@@ -73,11 +73,12 @@ test('bulk cleanup locks local-only commits and keeps a pushed checkout that cha
   await page.evaluate(() => window.__store!.getState().openModal('workspace-cleanup'))
 
   const capture = async (name: string) => {
-    await page.evaluate(() => {
-      const { promise, resolve } = Promise.withResolvers<void>()
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      return promise
-    })
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    )
     const cdp = await page.context().newCDPSession(page)
     try {
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
@@ -96,7 +97,9 @@ test('bulk cleanup locks local-only commits and keeps a pushed checkout that cha
   const protectionNotice = browser.getByText(protectedCopy, { exact: true })
   await expect(protectionNotice).toHaveCount(1)
   await expect(protectionNotice).toBeVisible()
-  await expect(browser.getByText('workspace-1', { exact: true })).toBeVisible()
+  await expect(
+    browser.locator('[data-workspace-cleanup-row-name]').filter({ hasText: /^workspace-1$/ })
+  ).toBeVisible()
   await expect(browser.getByRole('checkbox', { name: /Select workspace-1/ })).toHaveCount(0)
   await capture('protected')
 
