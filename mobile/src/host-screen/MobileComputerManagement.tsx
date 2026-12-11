@@ -5,6 +5,7 @@ import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../../src/shared/host-runt
 import {
   MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY,
   MOBILE_HOST_UPDATES_RUNTIME_CAPABILITY,
+  MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY,
   MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/mobile-runtime-capabilities'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../src/shared/remote-server-update'
@@ -14,6 +15,7 @@ import { MobileComputerAppUpdate } from './MobileComputerAppUpdate'
 import { MobileComputerAgentUpdates } from './MobileComputerAgentUpdates'
 import { MobileManagedServerUpdates } from './MobileManagedServerUpdates'
 import { MobileProjectAdmission } from './MobileProjectAdmission'
+import { MobileMcpServers } from './MobileMcpServers'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
 
 export function MobileComputerManagement({
@@ -27,7 +29,7 @@ export function MobileComputerManagement({
   version: string | null
   capabilities: readonly string[]
 }) {
-  const { client, state } = useHostClient(hostId)
+  const { client, clientId, state } = useHostClient(hostId)
   const [addProject, setAddProject] = useState(false)
   const [projectBusy, setProjectBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -79,6 +81,9 @@ export function MobileComputerManagement({
       ) : null}
       {updatesAllowed && capabilities.includes(MANAGED_SERVER_RUNTIME_CAPABILITY) ? (
         <MobileManagedServerUpdates client={client} />
+      ) : null}
+      {capabilities.includes(MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY) ? (
+        <MobileMcpServers key={clientId ?? hostId} client={client} />
       ) : null}
       {addProject && canAddProject ? (
         <BottomDrawer
