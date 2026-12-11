@@ -125,19 +125,26 @@ async function readTurnAnswer(
   if (page?.epoch !== epoch) {
     return null
   }
-  const reply = page.items.findLast(
-    (item) =>
+  for (let i = page.items.length - 1; i >= 0; i -= 1) {
+    const item = page.items[i]
+    if (
+      item &&
       item.agentId === undefined &&
       item.turnScope?.kind === 'turn' &&
       item.turnScope.turnItemId === turnItemId &&
       item.body.kind === 'message' &&
       item.body.role === 'assistant'
-  )
-  return (
-    reply?.body.blocks
-      ?.flatMap((block) => (block.type === 'text' && block.text !== undefined ? [block.text] : []))
-      .join('\n') || null
-  )
+    ) {
+      return (
+        item.body.blocks
+          ?.flatMap((block) =>
+            block.type === 'text' && block.text !== undefined ? [block.text] : []
+          )
+          .join('\n') || null
+      )
+    }
+  }
+  return null
 }
 
 function turnRecord(item: ChatHistoryItem) {

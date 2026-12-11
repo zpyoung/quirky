@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import type {
+  AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
@@ -44,7 +45,7 @@ it('matches the opener through its provider alias and a steer through its explic
       ...(agentId ? { agentId } : {})
     })
   }
-  const message = { kind: 'message', role: 'user', blocks: [] } as const
+  const message: AgentJournalMessageItem = { kind: 'message', role: 'user', blocks: [] }
   write('unrelated', {
     kind: 'turn',
     state: 'running',
