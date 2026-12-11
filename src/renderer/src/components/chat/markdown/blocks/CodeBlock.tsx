@@ -5,6 +5,7 @@ import { createCodePlugin } from '@streamdown/code'
 import type { HighlightResult } from '@streamdown/code'
 import { createCssVariablesTheme } from 'shiki'
 import { Button } from '@/components/ui/button'
+import { ChatFullSizeButton, useInChatFullSize } from '../../full-size/ChatFullSize'
 
 export const LINE_NUMBER_THRESHOLD = 8
 export const COLLAPSE_THRESHOLD = 20
@@ -153,17 +154,21 @@ export function CopyButton({ code }: { code: string }) {
   )
 }
 
-/** The shared card around code, diagrams and data fences: a slim header with a label and actions. */
+/** The shared card around code, diagrams and data fences: a slim header with a label and actions,
+ *  and, given `expand`, a button that opens the block full size. */
 export function BlockFrame({
   label,
   language,
   actions,
+  expand,
   children,
   state
 }: {
   label: string
   language: string
   actions: ReactNode
+  /** The block again, for the full-size view. */
+  expand?: () => ReactNode
   children: ReactNode
   state?: Record<`data-${string}`, string | undefined>
 }) {
@@ -171,7 +176,10 @@ export function BlockFrame({
     <div className="qmd-code" data-streamdown="code-block" data-language={language} {...state}>
       <div className="qmd-code-header" data-streamdown="code-block-header">
         <span className="qmd-code-title">{label}</span>
-        <span className="qmd-code-actions">{actions}</span>
+        <span className="qmd-code-actions">
+          {expand ? <ChatFullSizeButton title={label}>{expand}</ChatFullSizeButton> : null}
+          {actions}
+        </span>
       </div>
       {children}
     </div>
@@ -202,7 +210,8 @@ export function CodeBlock({ code, language, meta, isIncomplete, lineNodes }: Cod
     codePlugin.supportsLanguage(highlighterLanguage(language))
   const highlighted = useHighlighted(code, language, highlightable)
   const [expanded, setExpanded] = useState(false)
-  const collapsible = !isIncomplete && lines.length > COLLAPSE_THRESHOLD
+  const fullSize = useInChatFullSize()
+  const collapsible = !isIncomplete && !fullSize && lines.length > COLLAPSE_THRESHOLD
   const collapsed = collapsible && !expanded
   const title = fenceTitle(meta) ?? (language || 'text')
 
@@ -211,6 +220,19 @@ export function CodeBlock({ code, language, meta, isIncomplete, lineNodes }: Cod
       label={title}
       language={language || 'text'}
       actions={<CopyButton code={code} />}
+      {...(isIncomplete
+        ? {}
+        : {
+            expand: () => (
+              <CodeBlock
+                code={code}
+                language={language}
+                meta={meta}
+                isIncomplete={false}
+                lineNodes={lineNodes}
+              />
+            )
+          })}
       state={{
         'data-incomplete': isIncomplete ? 'true' : undefined,
         'data-numbered': lines.length > LINE_NUMBER_THRESHOLD ? 'true' : undefined,

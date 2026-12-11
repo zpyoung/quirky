@@ -6,7 +6,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { translate } from '@/i18n/i18n'
 import { openFileInBrowserTab } from '@/lib/file-preview'
 import type { DirectiveVisualOwner } from './directive-visual-extension'
-import { peekCachedDirectiveVisual } from './directive-visual-read-client'
+import {
+  peekCachedDirectiveVisual,
+  type DirectiveVisualDocument
+} from './directive-visual-read-client'
+import { ChatFullSizeButton } from '../full-size/ChatFullSize'
 import { DIRECTIVE_VISUAL_RESERVED_HEIGHT, DirectiveVisualFrame } from './DirectiveVisualFrame'
 import { useDirectiveVisualDocument } from './use-directive-visual-document'
 
@@ -54,6 +58,32 @@ function useNearViewport(ref: React.RefObject<Element | null>, initial: boolean)
   return near
 }
 
+/** The same visual document in its own sandboxed frame, for the full-size view. */
+function DirectiveVisualFullSize({
+  document,
+  title
+}: {
+  document: DirectiveVisualDocument
+  title: string
+}): React.JSX.Element {
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const [retired, setRetired] = useState(false)
+  return (
+    <div ref={boxRef} className="p-3">
+      {retired ? (
+        <DirectiveVisualUnavailable />
+      ) : (
+        <DirectiveVisualFrame
+          document={document}
+          title={title}
+          themeScope={boxRef}
+          onRetired={() => setRetired(true)}
+        />
+      )}
+    </div>
+  )
+}
+
 /**
  * A visual inside an assistant reply. Its frame mounts once the reply scrolls near it and stays
  * mounted, so what the reader did in it survives scrolling away and back.
@@ -84,9 +114,12 @@ export function DirectiveVisual({
     <div ref={boxRef} className="group/visual my-3">
       {state.status === 'ready' && near ? (
         <>
-          {worktreeId !== null && (
-            // above the frame, not over it: the page owns every pixel of its box
-            <div className="flex items-center justify-end gap-1 pb-1 transition-opacity can-hover:opacity-0 group-hover/visual:opacity-100 focus-within:opacity-100">
+          {/* above the frame, not over it: the page owns every pixel of its box */}
+          <div className="flex items-center justify-end gap-1 pb-1 transition-opacity can-hover:opacity-0 group-hover/visual:opacity-100 focus-within:opacity-100">
+            <ChatFullSizeButton title={label}>
+              {() => <DirectiveVisualFullSize document={state.document} title={label} />}
+            </ChatFullSizeButton>
+            {worktreeId !== null && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -102,8 +135,8 @@ export function DirectiveVisual({
                   {openLabel}
                 </TooltipContent>
               </Tooltip>
-            </div>
-          )}
+            )}
+          </div>
           <DirectiveVisualFrame
             document={state.document}
             title={label}

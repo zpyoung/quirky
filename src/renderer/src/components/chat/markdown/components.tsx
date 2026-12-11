@@ -11,6 +11,7 @@ import { MermaidFence } from './blocks/MermaidBlock'
 import { TargetChip } from './blocks/TargetChip'
 import { RemoteImageChip } from './blocks/RemoteImageChip'
 import { RenderError } from './blocks/RenderError'
+import { TableFrame } from './blocks/TableFrame'
 import type { OpenFenceAtEnd } from './fences'
 import { explainMath, readMathFailure } from './math-errors'
 import {
@@ -410,6 +411,11 @@ function Code(props: ComponentProps<'code'> & ExtraProps) {
   return 'data-block' in Object(props) ? <FenceCode {...props} /> : <InlineCode {...props} />
 }
 
+/** A GFM table in the frame `csv` fences use, so it scrolls on its own and opens full size. */
+function Table({ children }: ComponentProps<'table'> & ExtraProps) {
+  return <TableFrame>{children}</TableFrame>
+}
+
 /** The Streamdown component overrides that carry the chat's rules. Module-level so the map keeps one identity. */
 export const CHAT_COMPONENTS = {
   a: Link,
@@ -417,5 +423,6 @@ export const CHAT_COMPONENTS = {
   p: Paragraph,
   blockquote: Blockquote,
   span: Span,
-  code: Code
+  code: Code,
+  table: Table
 } satisfies Partial<Components>

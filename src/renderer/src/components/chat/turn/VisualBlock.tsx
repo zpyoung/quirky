@@ -5,6 +5,7 @@ import type { RenderItemOf } from '../chat-turns'
 import { VisualItemCard } from '../panels/VisualItemCard'
 import { useChatTurnEnv } from './chat-turn-env'
 import { VisualChip } from './VisualChip'
+import { ChatFullSizeButton } from '../full-size/ChatFullSize'
 
 /** A visual in the turn: drawn in place when the agent asked for `inline`, a chip into the panel for `pane`. */
 export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.JSX.Element {
@@ -20,29 +21,38 @@ export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.J
   if (item.body.placement !== 'inline') {
     return <VisualChip item={item} />
   }
+  const card = (): React.JSX.Element => (
+    <VisualItemCard
+      item={item}
+      sessionId={sessionId}
+      target={target}
+      workspaceRoot={workspaceRoot ?? null}
+      worktreeId={worktreeId ?? null}
+      onOpenLink={markdown.onOpenLink}
+      {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
+    />
+  )
   return (
     <div data-chat-row="visual" className="flex min-w-0 flex-col gap-1">
-      <VisualItemCard
-        item={item}
-        sessionId={sessionId}
-        target={target}
-        workspaceRoot={workspaceRoot ?? null}
-        worktreeId={worktreeId ?? null}
-        onOpenLink={markdown.onOpenLink}
-        {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
-      />
-      {onOpenVisual && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="self-start"
-          onClick={() => onOpenVisual(item.body.viewId)}
+      {card()}
+      <div className="flex items-center gap-1">
+        <ChatFullSizeButton
+          title={item.body.title ?? translate('components.chat.fullSize.visualTitle', 'Visual')}
         >
-          <PanelRight aria-hidden="true" />
-          {translate('components.chat.turn.openInPanel', 'Open in panel')}
-        </Button>
-      )}
+          {card}
+        </ChatFullSizeButton>
+        {onOpenVisual && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => onOpenVisual(item.body.viewId)}
+          >
+            <PanelRight aria-hidden="true" />
+            {translate('components.chat.turn.openInPanel', 'Open in panel')}
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

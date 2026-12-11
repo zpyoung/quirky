@@ -21300,6 +21300,12 @@
       "unread": {
         "label": "New"
       },
+      "fullSize": {
+        "open": "Open full size",
+        "description": "Shown at full size",
+        "tableTitle": "Table",
+        "visualTitle": "Visual"
+      },
       "view": {
         "loadingOlderMessages": "Loading older messages",
         "loadOlderMessages": "Load older messages",
