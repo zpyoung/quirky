@@ -27,7 +27,8 @@ import {
   buildReviewCriteria,
   persistReviewRound,
   resolveReviewTarget,
-  reviewRangeBase
+  reviewedHeads,
+  reviewRoundRanges
 } from './review-stage-round-inputs'
 import { REVIEW_STAGE_DEPS, type ReviewStageDeps } from './review-stage-ops'
 import {
@@ -193,9 +194,15 @@ async function openNextRound(
 ): Promise<void> {
   const { stage, review } = view
   const config = stage.review
-  const memberKey = Object.keys(review.stageStartByMember).at(0)
-  const target = memberKey ? await resolveReviewTarget(ctx, workstream, memberKey) : null
-  if (!config || !memberKey || !target) {
+  const memberKeys = Object.keys(review.stageStartByMember)
+  const primaryKey = previous.launch?.memberKey ?? memberKeys.at(0)
+  const keys = primaryKey ? [primaryKey, ...memberKeys.filter((key) => key !== primaryKey)] : []
+  const resolved = await Promise.all(
+    keys.map((memberKey) => resolveReviewTarget(ctx, workstream, memberKey))
+  )
+  const targets = resolved.flatMap((target) => (target ? [target] : []))
+  const [primary, ...others] = targets
+  if (!config || !primary || targets.length < keys.length) {
     throw lensRoundError(
       'review_member_unavailable',
       `${stage.name} cannot read the member it is reviewing.`
@@ -205,28 +212,24 @@ async function openNextRound(
     !config.closureRounds ||
     previous.fixPackets.some((packet) => BROKEN_PACKET_STATUSES.has(packet.record.status))
   const criteria = await buildReviewCriteria(ctx, workstream, run, stage)
+  const ranges = await reviewRoundRanges({
+    read: deps.readMergeBase,
+    branchBase: workstream.branchBase,
+    primary,
+    others,
+    stageStartByMember: review.stageStartByMember,
+    previousHeads: full ? null : reviewedHeads(previous, primary.member.workspaceKey)
+  })
   await deps.startLensRound(ctx, {
     wsId: workstream.id,
     stageId: stage.id,
     lenses: config.lenses,
     round: previous.round + 1,
     mode: full ? 'full' : 'closure',
-    rangeBase: full
-      ? await reviewRangeBase({
-          read: deps.readMergeBase,
-          branchBase: workstream.branchBase,
-          path: target.path,
-          stageStartByMember: review.stageStartByMember,
-          memberKey,
-          fallback: target.head
-        })
-      : previous.rangeHead,
-    rangeHead: target.head,
+    ...ranges,
     depth: 'deep',
     criteria,
     owner: 'review',
-    member: target.member,
-    memberPath: target.path,
     persist: persistReviewRound
   })
 }

@@ -1,12 +1,20 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { GateRecord } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import type { Member } from '../../shared/fork-workstreams/workstream-types'
 import { NOW, runtimeCtx, seedRun, signalKinds, type Harness } from './lens-round-test-fixtures'
 import { gateCacheKey } from './pipeline-gate-cache'
 import type { RunGateCommandsInput, RunGateCommandsResult } from './pipeline-gate-commands'
 import { createEmptyStageState } from './pipeline-stage-helpers'
-import { createHarness, makeStage, MEMBER_API, MEMBER_FOLDER } from './pipeline-test-harness'
+import {
+  createHarness,
+  makeStage,
+  MEMBER_API,
+  MEMBER_FOLDER,
+  MEMBER_WEB
+} from './pipeline-test-harness'
 import { openReviewStage, REVIEW_STAGE_DEPS, type ReviewStageDeps } from './review-stage-ops'
 
 const COMMAND = 'pnpm test'
@@ -159,13 +167,30 @@ describe('openReviewStage entry gate', () => {
     expect(gateCalls).toHaveLength(1)
   })
 
-  it('runs the gate when the working tree is not clean', async () => {
+  it('holds with a commit-first signal and runs nothing while a changed member is dirty', async () => {
     await seedCachedPass('tree_1')
     treeHash = null
 
     await open()
 
+    expect(gateCalls).toHaveLength(0)
+    expect(h.launchedWorkers).toHaveLength(0)
+    expect(reviewState()?.rounds).toEqual([])
+    expect(reviewState()?.entryGate).toBeNull()
+    const signal = h.signals.find((s) => s.signal.kind === 'stage-gate-failed')
+    expect(signal?.signal.summary).toContain('Commit first')
+    expect(signal?.signal.summary).toContain(MEMBER_API)
+  })
+
+  it('proceeds on a second open once the member is committed', async () => {
+    treeHash = null
+    await open()
+    treeHash = 'tree_1'
+
+    await open()
+
     expect(gateCalls).toHaveLength(1)
+    expect(reviewState()?.rounds).toHaveLength(1)
   })
 
   it.each(['failed', 'check-error'] as const)(
@@ -212,6 +237,67 @@ describe('openReviewStage entry gate', () => {
     expect(gateCalls).toHaveLength(0)
     expect(reviewState()?.entryGate).toMatchObject({ result: 'check-error' })
     expect(h.launchedWorkers).toHaveLength(0)
+  })
+})
+
+describe('openReviewStage with several changed members', () => {
+  beforeEach(async () => {
+    h.cleanup()
+    h = createHarness({
+      members: [member(MEMBER_API, 'repo-api'), member(MEMBER_WEB, 'repo-web')]
+    })
+    await seedRun(h)
+    await setEntryCommand(COMMAND)
+  })
+
+  function member(workspaceKey: WorkspaceKey, repoIdentity: string): Member {
+    return {
+      hostId: 'local',
+      workspaceKey,
+      ownership: 'owned',
+      repoIdentity,
+      branch: 'you/qrk-91',
+      addedAt: NOW,
+      addedBy: 'orchestrator'
+    }
+  }
+
+  it('gates every member and starts one round whose brief names each member range', async () => {
+    await open()
+
+    expect(gateCalls.map((call) => call.memberKey).toSorted()).toEqual([MEMBER_API, MEMBER_WEB])
+    expect(reviewState()?.rounds).toHaveLength(1)
+    expect(h.launchedWorkers).toHaveLength(2)
+    for (const worker of h.launchedWorkers) {
+      expect(worker.brief).toContain(`git diff ${MERGE_BASE}..${HEAD}`)
+      expect(worker.brief).toContain(
+        `${MEMBER_WEB} at ${h.webDir}: git diff ${MERGE_BASE}..head_web_1`
+      )
+      expect(worker.additionalDirectories).toEqual([h.webDir])
+    }
+    expect(reviewState()?.rounds.at(0)?.launch?.extraMembers).toEqual([
+      {
+        memberKey: MEMBER_WEB,
+        memberPath: h.webDir,
+        rangeBase: MERGE_BASE,
+        rangeHead: 'head_web_1'
+      }
+    ])
+  })
+
+  it('holds without any gate when only one of the changed members is dirty', async () => {
+    const dirtyOnly = {
+      ...deps(),
+      cleanTreeHash: async (path: string) => (path === h.webDir ? null : 'tree_1')
+    }
+
+    await openReviewStage(runtimeCtx(h), 'ws_1', 'review', dirtyOnly)
+
+    expect(gateCalls).toHaveLength(0)
+    expect(h.launchedWorkers).toHaveLength(0)
+    expect(h.signals.find((s) => s.signal.kind === 'stage-gate-failed')?.signal.summary).toContain(
+      MEMBER_WEB
+    )
   })
 })
 

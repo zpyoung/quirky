@@ -1,5 +1,6 @@
 import type {
   LensReport,
+  LensRoundExtraMember,
   LensRoundLensState,
   LensRoundMode,
   LensRoundRecord,
@@ -59,6 +60,8 @@ export type StartLensRoundInput = {
   checkpointId?: string
   member: Member
   memberPath: string
+  /** Further members the round reviews beside `member`, each with its own range. */
+  extraMembers?: LensRoundExtraMember[]
   /** Runs inside the same mutate that binds the sessions, so the round is stored before any lens can report. */
   persist?: (state: StageRunState, record: LensRoundRecord) => void
 }
@@ -94,7 +97,8 @@ function sourceFromRound(
     depth: launch.depth,
     criteria: launch.criteria,
     member,
-    memberPath: launch.memberPath
+    memberPath: launch.memberPath,
+    ...(launch.extraMembers?.length ? { extraMembers: launch.extraMembers } : {})
   }
 }
 
@@ -136,7 +140,8 @@ export async function startLensRound(
     depth: input.depth,
     criteria: input.criteria,
     member: input.member,
-    memberPath: input.memberPath
+    memberPath: input.memberPath,
+    ...(input.extraMembers?.length ? { extraMembers: input.extraMembers } : {})
   }
   const prepared: PreparedLens[] = []
   for (const lens of input.lenses) {
@@ -179,7 +184,8 @@ export async function startLensRound(
       criteria: input.criteria,
       depth: input.depth,
       memberKey: input.member.workspaceKey,
-      memberPath: input.memberPath
+      memberPath: input.memberPath,
+      ...(source.extraMembers ? { extraMembers: structuredClone(source.extraMembers) } : {})
     }
   }
   try {

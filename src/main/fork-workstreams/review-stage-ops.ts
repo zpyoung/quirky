@@ -17,7 +17,7 @@ import {
   persistReviewRound,
   resolveReviewTargets,
   readMergeBase,
-  reviewRangeBase,
+  reviewRoundRanges,
   type ReviewTarget
 } from './review-stage-round-inputs'
 import { workstreamError } from './workstream-escalation-port'
@@ -59,18 +59,14 @@ function entryRecord(
 }
 
 /** A passed result from the cache when every command already passed on this exact clean tree. */
-async function cachedEntryGate(
+function cachedEntryGate(
   ctx: PipelineRuntimeContext,
-  deps: ReviewStageDeps,
   run: PipelineRun,
   target: ReviewTarget,
   base: string,
-  commands: string[]
-): Promise<GateRecord | null> {
-  const treeHash = await deps.cleanTreeHash(target.path)
-  if (treeHash === null) {
-    return null
-  }
+  commands: string[],
+  treeHash: string
+): GateRecord | null {
   const entries = commands.map((command) => lookupCache(run, treeHash, command))
   if (entries.some((entry) => entry === null)) {
     return null
@@ -91,12 +87,13 @@ async function runEntryGate(
   run: PipelineRun,
   config: ReviewStageConfig,
   target: ReviewTarget,
-  base: string
+  base: string,
+  treeHash: string
 ): Promise<EntryGateOutcome> {
   const { entryGate } = config
   const commands = entryGate.command ? [entryGate.command] : []
   if (entryGate.ci === null) {
-    const cached = await cachedEntryGate(ctx, deps, run, target, base, commands)
+    const cached = cachedEntryGate(ctx, run, target, base, commands, treeHash)
     if (cached) {
       return { record: cached, cacheUpdates: {} }
     }
@@ -144,10 +141,11 @@ function describeFailure(records: GateRecord[]): string {
 }
 
 /**
- * Opens a Review stage: records where it started on each member, runs the entry gate on the
- * member's clean HEAD (reusing a cached pass for the same tree), and only on green starts lens
- * round 1. A red or check-error gate holds the stage and wakes the orchestrator; calling this
- * again re-runs the gate while no round exists. Owns the stage's open transition itself.
+ * Opens a Review stage: records where it started on each member, runs the entry gate on each
+ * changed member's clean HEAD (reusing a cached pass for the same tree), and only on green starts
+ * lens round 1 over every changed member. A dirty member, or a red or check-error gate, holds the
+ * stage and wakes the orchestrator; calling this again re-checks while no round exists. Owns the
+ * stage's open transition itself.
  */
 export async function openReviewStage(
   ctx: PipelineRuntimeContext,
@@ -228,10 +226,32 @@ export async function openReviewStage(
     return
   }
 
-  const outcomes: EntryGateOutcome[] = []
+  const clean: { target: ReviewTarget; treeHash: string }[] = []
+  const dirty: ReviewTarget[] = []
   for (const target of targets) {
+    const treeHash = await deps.cleanTreeHash(target.path)
+    if (treeHash === null) {
+      dirty.push(target)
+    } else {
+      clean.push({ target, treeHash })
+    }
+  }
+  if (dirty.length > 0) {
+    emitSignal(
+      ctx,
+      wsId,
+      'stage-gate-failed',
+      `${stage.id}:entry:${openedAt}`,
+      `${stage.name} cannot start: ${dirty.map((target) => target.member.workspaceKey).join(', ')} has uncommitted changes, so the entry gate would not match the reviewed HEAD. Commit first, then open the stage again; no gate ran and no lens round started`,
+      false
+    )
+    return
+  }
+
+  const outcomes: EntryGateOutcome[] = []
+  for (const { target, treeHash } of clean) {
     const base = stageStart[target.member.workspaceKey] ?? target.head
-    outcomes.push(await runEntryGate(ctx, deps, openedRun, config, target, base))
+    outcomes.push(await runEntryGate(ctx, deps, openedRun, config, target, base, treeHash))
   }
   const records = outcomes.map((outcome) => outcome.record)
   const representative = records.find((record) => record.result !== 'passed') ?? records.at(0)
@@ -273,26 +293,24 @@ export async function openReviewStage(
 
   const { workstream: current } = ctx.deps.workstreams.get(wsId)
   const criteria = await buildReviewCriteria(ctx, current, current.pipelineRun ?? run, stage)
+  const ranges = await reviewRoundRanges({
+    read: deps.readMergeBase,
+    branchBase: current.branchBase,
+    primary,
+    others: targets.filter((target) => target !== primary),
+    stageStartByMember: stageStart,
+    previousHeads: null
+  })
   await deps.startLensRound(ctx, {
     wsId,
     stageId: stage.id,
     lenses: config.lenses,
     round: 1,
     mode: 'full',
-    rangeBase: await reviewRangeBase({
-      read: deps.readMergeBase,
-      branchBase: current.branchBase,
-      path: primary.path,
-      stageStartByMember: stageStart,
-      memberKey: primary.member.workspaceKey,
-      fallback: primary.head
-    }),
-    rangeHead: primary.head,
+    ...ranges,
     depth: 'deep',
     criteria,
     owner: 'review',
-    member: primary.member,
-    memberPath: primary.path,
     persist: persistReviewRound
   })
 }

@@ -261,7 +261,17 @@ export const lensRoundRecordSchema: z.ZodType<LensRoundRecord, unknown> = z.loos
       criteria: z.string(),
       depth: openEnum(['standard', 'deep'] as const, 'standard'),
       memberKey: z.string(),
-      memberPath: z.string()
+      memberPath: z.string(),
+      extraMembers: z
+        .array(
+          z.looseObject({
+            memberKey: z.string(),
+            memberPath: z.string(),
+            rangeBase: z.string(),
+            rangeHead: z.string()
+          })
+        )
+        .optional()
     })
     .nullish()
 })

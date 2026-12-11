@@ -1,5 +1,6 @@
 import type {
   LedgerEntry,
+  LensRoundExtraMember,
   LensRoundMode,
   LensSpec
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
@@ -13,6 +14,9 @@ export type LensBriefInput = {
   mode: LensRoundMode
   rangeBase: string
   rangeHead: string
+  memberKey?: string
+  memberPath?: string
+  extraMembers?: readonly LensRoundExtraMember[]
   criteria: string
   dismissed: readonly LedgerEntry[]
   closureOpen: readonly LedgerEntry[]
@@ -34,11 +38,24 @@ function describeFinding(entry: LedgerEntry): string {
  */
 export function buildLensBrief(input: LensBriefInput): string {
   const { lens } = input
+  const extras = input.extraMembers ?? []
+  const primary =
+    extras.length > 0 && input.memberKey && input.memberPath
+      ? ` (${input.memberKey} at ${input.memberPath})`
+      : ''
   const lines: string[] = [
     `You are the "${lens.name}" review lens (lens id ${lens.id}). You are a read-only reviewer: do not edit files, commit, or change repository state.`,
     `Round ${input.round} (${input.mode}), depth: ${input.depth}.`,
-    `Review range: git diff ${input.rangeBase}..${input.rangeHead}`
+    `Review range${primary}: git diff ${input.rangeBase}..${input.rangeHead}`
   ]
+  if (extras.length > 0) {
+    lines.push('Also review every one of these members, running each diff in its own checkout:')
+    for (const extra of extras) {
+      lines.push(
+        `- ${extra.memberKey} at ${extra.memberPath}: git diff ${extra.rangeBase}..${extra.rangeHead}`
+      )
+    }
+  }
   if (input.skillPointer) {
     lines.push(`Skill to load: ${input.skillPointer}`)
   }

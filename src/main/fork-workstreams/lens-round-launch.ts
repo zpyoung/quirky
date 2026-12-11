@@ -1,4 +1,5 @@
 import type {
+  LensRoundExtraMember,
   LensRoundMode,
   LensSpec
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
@@ -30,6 +31,7 @@ export type LensRoundSource = {
   criteria: string
   member: Member
   memberPath: string
+  extraMembers?: LensRoundExtraMember[]
 }
 
 export type PreparedLens = {
@@ -60,6 +62,7 @@ export async function prepareLensLaunch(
   const { workstream, run, stage, state, source, lens } = args
   const isRemote = !isLocalHostId(source.member.hostId, workstream.ownerHostId)
   const memberKey = source.member.workspaceKey
+  const extraKeys = (source.extraMembers ?? []).map((extra) => extra.memberKey)
   const cast = await resolveStageCast(ctx, {
     workstream,
     cast: lens.cast ?? DEFAULT_LENS_CAST,
@@ -69,7 +72,7 @@ export async function prepareLensLaunch(
     allowPromptOnly: state.allowPromptOnly,
     isRemoteMember: isRemote,
     memberPath: isRemote ? null : source.memberPath,
-    authorFamilies: authorFamilies(workstream, [memberKey])
+    authorFamilies: authorFamilies(workstream, [memberKey, ...extraKeys])
   })
   if (!cast.ok) {
     await fileCastOrSkillFailureDecision(ctx, {
@@ -80,7 +83,7 @@ export async function prepareLensLaunch(
       role: 'check',
       round: source.round,
       stageSkill: lens.skill,
-      memberKeys: [memberKey],
+      memberKeys: [memberKey, ...extraKeys],
       castFailure: cast,
       signalSummary: `Could not launch lens ${lens.id} for ${stage.name}`
     })
@@ -102,6 +105,9 @@ export async function prepareLensLaunch(
     mode: source.mode,
     rangeBase: source.rangeBase,
     rangeHead: source.rangeHead,
+    memberKey,
+    memberPath: source.memberPath,
+    ...(source.extraMembers ? { extraMembers: source.extraMembers } : {}),
     criteria: source.criteria,
     dismissed: dismissedFor(workstream),
     closureOpen
@@ -128,7 +134,7 @@ export async function launchLensSession(
     brief,
     readOnly: true,
     interactive: false,
-    additionalDirectories: []
+    additionalDirectories: (source.extraMembers ?? []).map((extra) => extra.memberPath)
   })
   return sessionId
 }
