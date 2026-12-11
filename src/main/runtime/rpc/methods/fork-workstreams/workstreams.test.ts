@@ -588,227 +588,242 @@ describe('workstream RPC calls', () => {
       expect(listed.rules.map((rule) => rule.id)).toEqual(['rule_1'])
     })
 
-    it('projects a liaison pass to a real Ask and a stable human waiting item even when the Ask ends', async () => {
-      const askHarness = createAskRpcHarness()
-      const ask = askHarness.setup()
-      runtime = ask.runtime
-      bindWorkstreamService(runtime, service)
-      const avatar = setupAvatar({ settings: { enabled: false }, now: Date.now })
-      const persistence = createInboxStoreHoldPersistence(avatar.stores.inbox)
-      const deliver = vi.fn(async () => false)
-      const hold = new AvatarHold({
-        hostId: 'local',
-        persistence,
-        deliver,
-        hasReceipt: () => false
-      })
-      const ledger = new NeedsYouLedger({ hold, persistence, hostId: 'local' })
-      setAvatarHold(hold)
-      setNeedsYouLedger(ledger)
-      bindAvatarRuntime(runtime, avatar.runtime)
-      bindAvatarStores(runtime, avatar.stores)
-      const stopOffering = offerAsksToAvatar(
-        ask.registry,
-        (askId) => ask.askDb.getAsk(askId)?.request_id ?? null
-      )
-      const notices: DecisionNotice[] = []
-      const decisions = new WorkstreamDecisions({
-        workstreams: {
-          get: (id) => service.get(id),
-          resolveId: (id, caller) => service.resolveId(id, caller),
-          mutate: (id, change) => service.mutate(id, change),
-          activeIds: async () => (await service.list({})).map((summary) => summary.id)
-        },
-        registry: escalationAskRegistry(() => ask.registry),
-        roleOf: (id, caller) => service.roleFor(id, caller),
-        paneKeyFor: (record, target) => {
-          const id = (target === 'liaison' ? record.liaison : record.orchestrator)?.agentSessionId
-          return id ? paneKey(id) : null
-        },
-        avatar: { isPresent: isAvatarPresent, offer: offerToAvatar, resolve: resolveAvatarItem },
-        canMove: () => true,
-        now: Date.now,
-        setTimer: () => () => {},
-        signal: () => {},
-        notify: (notice) => notices.push(notice),
-        dismissNotice: () => {}
-      })
-      setWorkstreamDecisions(decisions)
-      const dispatcher = new RpcDispatcher({
-        runtime,
-        methods: [...AVATAR_METHODS, ...NEEDS_YOU_METHODS]
-      })
-      const read = (method: string) =>
-        dispatcher.dispatch(
-          { id: method, authToken: 'fixture', method, params: {} },
-          { caller: { kind: 'desktop' }, clientKind: 'runtime' }
+    it.each(['direct', 'held'] as const)(
+      'keeps a %s workstream decision visible after its real Ask ends',
+      async (state) => {
+        const askHarness = createAskRpcHarness()
+        const ask = askHarness.setup()
+        runtime = ask.runtime
+        bindWorkstreamService(runtime, service)
+        const avatar = setupAvatar({ settings: { enabled: false }, now: Date.now })
+        const persistence = createInboxStoreHoldPersistence(avatar.stores.inbox)
+        const deliver = vi.fn(async () => false)
+        const hold = new AvatarHold({
+          hostId: 'local',
+          persistence,
+          deliver,
+          hasReceipt: () => false
+        })
+        const ledger = new NeedsYouLedger({ hold, persistence, hostId: 'local' })
+        setAvatarHold(hold)
+        setNeedsYouLedger(ledger)
+        bindAvatarRuntime(runtime, avatar.runtime)
+        bindAvatarStores(runtime, avatar.stores)
+        const stopOffering = offerAsksToAvatar(
+          ask.registry,
+          (askId) => ask.askDb.getAsk(askId)?.request_id ?? null
         )
-
-      try {
-        const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
-        const other = await createWithLiaison()
-        await decisions.start()
-        const id = created.id
-        const list = async () =>
-          workstreamDecisionListResult.parse(
-            await call('workstream.decisionList', { id, state: 'waiting-on-you' }, user)
-          ).decisions
-        const options = [{ id: 'leave', label: 'Leave unchanged' }]
-        const request = async () =>
-          workstreamDecisionRequestResult.parse(
-            await call(
-              'workstream.decisionRequest',
-              { question: 'Change the label?', options },
-              orchestrator
-            )
-          ).decision
-
-        const filed = await request()
-        expect(filed).toMatchObject({ state: 'awaiting-liaison', askId: null })
-        const pass = { id, decisionId: filed.id, question: 'Keep the fixture label?' }
-        for (const caller of [terminalAgent, orchestrator]) {
-          await expect(call('workstream.decisionPass', pass, caller)).rejects.toMatchObject({
-            reason: 'caller_not_allowed'
-          })
-        }
-        await expect(call('workstream.decisionPass', pass, other.liaison)).rejects.toMatchObject({
-          reason: 'other_workstream'
+        const notices: DecisionNotice[] = []
+        const decisions = new WorkstreamDecisions({
+          workstreams: {
+            get: (id) => service.get(id),
+            resolveId: (id, caller) => service.resolveId(id, caller),
+            mutate: (id, change) => service.mutate(id, change),
+            activeIds: async () => (await service.list({})).map((summary) => summary.id)
+          },
+          registry: escalationAskRegistry(() => ask.registry),
+          roleOf: (id, caller) => service.roleFor(id, caller),
+          paneKeyFor: (record, target) => {
+            const id = (target === 'liaison' ? record.liaison : record.orchestrator)?.agentSessionId
+            return id ? paneKey(id) : null
+          },
+          avatar: { isPresent: isAvatarPresent, offer: offerToAvatar, resolve: resolveAvatarItem },
+          canMove: () => true,
+          now: Date.now,
+          setTimer: () => () => {},
+          signal: () => {},
+          notify: (notice) => notices.push(notice),
+          dismissNotice: () => {}
         })
-        expect(await list()).toEqual([])
-        expect(await ask.call('ask.snapshot', {})).toHaveProperty('asks', [])
-        expect(await read('avatar.state')).toMatchObject({ ok: true, result: { items: [] } })
-
-        const passed = workstreamDecisionPassResult.parse(
-          await call('workstream.decisionPass', pass, liaison)
-        ).decision
-        const { askId } = passed
-        expect(askId).toMatch(/^ask_/)
-        if (askId === null) {
-          throw new Error('The passed decision has no Ask')
-        }
-        expect(await list()).toEqual([passed])
-        const liaisonPane = paneKey(created.liaison?.agentSessionId ?? '')
-        expect(ask.registry.listOpen()).toEqual([
-          { askId, paneKey: liaisonPane, requestId: expect.any(String) }
-        ])
-        expect(parseDecisionRequestId(ask.askDb.getAsk(askId)?.request_id ?? '')).toEqual({
-          workstreamId: id,
-          decisionId: filed.id
+        setWorkstreamDecisions(decisions)
+        const dispatcher = new RpcDispatcher({
+          runtime,
+          methods: [...AVATAR_METHODS, ...NEEDS_YOU_METHODS]
         })
-        const snapshot = () =>
-          ask.call(
-            'ask.snapshot',
-            { paneKey: liaisonPane },
-            {
-              caller: { kind: 'paired-device', deviceId: 'fixture-phone' },
-              clientKind: 'mobile'
-            }
+        const read = (method: string) =>
+          dispatcher.dispatch(
+            { id: method, authToken: 'fixture', method, params: {} },
+            { caller: { kind: 'desktop' }, clientKind: 'runtime' }
           )
-        const pending = await snapshot()
-        expect(pending).toHaveProperty('asks', [
-          expect.objectContaining({
-            askId,
-            origin: 'cli',
-            spec: expect.objectContaining({
-              questions: [expect.objectContaining({ question: pass.question })]
+
+        try {
+          const { created, orchestrator, liaison, user, terminalAgent } = await createWithLiaison()
+          const other = await createWithLiaison()
+          await decisions.start()
+          if (state === 'held') {
+            hold.setPresence({ avatarHostId: 'fixture-avatar', expiresAt: Date.now() + 60_000 })
+          }
+          const id = created.id
+          const list = async () =>
+            workstreamDecisionListResult.parse(
+              await call('workstream.decisionList', { id, state: 'waiting-on-you' }, user)
+            ).decisions
+          const options = [{ id: 'leave', label: 'Leave unchanged' }]
+          const request = async () =>
+            workstreamDecisionRequestResult.parse(
+              await call(
+                'workstream.decisionRequest',
+                { question: 'Change the label?', options },
+                orchestrator
+              )
+            ).decision
+
+          const filed = await request()
+          expect(filed).toMatchObject({ state: 'awaiting-liaison', askId: null })
+          const pass = { id, decisionId: filed.id, question: 'Keep the fixture label?' }
+          for (const caller of [terminalAgent, orchestrator]) {
+            await expect(call('workstream.decisionPass', pass, caller)).rejects.toMatchObject({
+              reason: 'caller_not_allowed'
             })
+          }
+          await expect(call('workstream.decisionPass', pass, other.liaison)).rejects.toMatchObject({
+            reason: 'other_workstream'
           })
-        ])
-        const projected = {
-          kind: 'workstream-decision',
-          holdKey: `wsdec:${id}:${filed.id}`,
-          state: 'direct',
-          source: { kind: 'workstream-decision', id: filed.id, workstreamId: id },
-          title: pass.question
-        }
-        const item = ledger.openItemForHoldKey(projected.holdKey)
-        if (!item) {
-          throw new Error('The passed decision has no waiting item')
-        }
-        const assertWaiting = async () => {
-          const expected = [expect.objectContaining({ ...projected, id: item.id })]
+          expect(await list()).toEqual([])
+          expect(await ask.call('ask.snapshot', {})).toHaveProperty('asks', [])
+          expect(await read('avatar.state')).toMatchObject({ ok: true, result: { items: [] } })
+
+          const passed = workstreamDecisionPassResult.parse(
+            await call('workstream.decisionPass', pass, liaison)
+          ).decision
+          const { askId } = passed
+          expect(askId).toMatch(/^ask_/)
+          if (askId === null) {
+            throw new Error('The passed decision has no Ask')
+          }
+          expect(await list()).toEqual([passed])
+          const liaisonPane = paneKey(created.liaison?.agentSessionId ?? '')
+          expect(ask.registry.listOpen()).toEqual([
+            { askId, paneKey: liaisonPane, requestId: expect.any(String) }
+          ])
+          expect(parseDecisionRequestId(ask.askDb.getAsk(askId)?.request_id ?? '')).toEqual({
+            workstreamId: id,
+            decisionId: filed.id
+          })
+          const snapshot = () =>
+            ask.call(
+              'ask.snapshot',
+              { paneKey: liaisonPane },
+              {
+                caller: { kind: 'paired-device', deviceId: 'fixture-phone' },
+                clientKind: 'mobile'
+              }
+            )
+          const pending = await snapshot()
+          expect(pending).toHaveProperty('asks', [
+            expect.objectContaining({
+              askId,
+              origin: 'cli',
+              spec: expect.objectContaining({
+                questions: [expect.objectContaining({ question: pass.question })]
+              })
+            })
+          ])
+          const projected = {
+            kind: 'workstream-decision',
+            holdKey: `wsdec:${id}:${filed.id}`,
+            state,
+            source: {
+              kind: 'workstream-decision',
+              id: filed.id,
+              workstreamId: id,
+              worktreeId: created.home.workspaceKey
+            },
+            title: pass.question
+          }
+          const item = ledger.openItemForHoldKey(projected.holdKey)
+          if (!item) {
+            throw new Error('The passed decision has no waiting item')
+          }
+          const assertWaiting = async () => {
+            const expected = [expect.objectContaining({ ...projected, id: item.id })]
+            expect(await read('avatar.state')).toMatchObject({
+              ok: true,
+              result: { needsYou: state === 'held' ? 0 : 1, items: expected }
+            })
+            expect(await read('needsYou.snapshot')).toMatchObject({
+              ok: true,
+              result: { items: expected }
+            })
+          }
+          await assertWaiting()
+          await expect(call('workstream.decisionPass', pass, liaison)).rejects.toMatchObject({
+            reason: 'decision_state'
+          })
+          expect(await snapshot()).toEqual(pending)
+          await expect(
+            ask.call(
+              'ask.answer',
+              { askId, answers: { answer: { value: 'leave', source: 'option' } } },
+              terminalAgent
+            )
+          ).rejects.toMatchObject({ reason: 'decision_requires_user' })
+          await expect(ask.call('ask.cancel', { askId }, liaison)).rejects.toMatchObject({
+            reason: 'decision_requires_user'
+          })
+          expect(await snapshot()).toEqual(pending)
+
+          await ask.call('ask.cancel', { askId }, user)
+          await decisions.asks.reconcileEnded()
+          expect(await list()).toMatchObject([
+            { id: filed.id, state: 'waiting-on-you', askId: null }
+          ])
+          expect(await ask.call('ask.snapshot', {})).toHaveProperty('asks', [])
+          expect(ask.registry.listOpen()).toEqual([])
+          await assertWaiting()
+
+          const answer = { id, decisionId: filed.id, optionId: 'leave' }
+          await expect(call('workstream.decisionAnswer', answer, liaison)).rejects.toMatchObject({
+            reason: 'agent_cannot_answer_decision'
+          })
+          expect(
+            workstreamDecisionAnswerResult.parse(
+              await call('workstream.decisionAnswer', answer, user)
+            ).decision
+          ).toMatchObject({
+            state: 'settled',
+            askId: null,
+            settlement: { by: 'user', optionId: 'leave' }
+          })
+          expect(await list()).toEqual([])
           expect(await read('avatar.state')).toMatchObject({
             ok: true,
-            result: { needsYou: 1, items: expected }
+            result: { needsYou: 0, items: [] }
           })
-          expect(await read('needsYou.snapshot')).toMatchObject({
-            ok: true,
-            result: { items: expected }
+          expect(await read('needsYou.snapshot')).toMatchObject({ ok: true, result: { items: [] } })
+          expect(notices).toEqual([])
+          expect(deliver).not.toHaveBeenCalled()
+          hold.setPresence(null)
+
+          const next = await request()
+          await call('workstream.setLiaisonEnabled', { id, enabled: false }, user)
+          await expect(
+            call('workstream.decisionPass', { id, decisionId: next.id }, liaison)
+          ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+          expect(ask.registry.listOpen()).toEqual([])
+          await decisions.onLiaisonStopped(id)
+          const [fallback] = await list()
+          expect(fallback).toMatchObject({
+            id: next.id,
+            state: 'waiting-on-you',
+            askId: expect.stringMatching(/^ask_/)
           })
+          expect(ask.registry.listOpen()).toMatchObject([
+            { askId: fallback?.askId, paneKey: paneKey(created.orchestrator.agentSessionId ?? '') }
+          ])
+          expect(notices).toMatchObject([{ notificationId: `ask-pending-${fallback?.askId}` }])
+        } finally {
+          decisions.stop()
+          stopOffering()
+          setNeedsYouLedger(null)
+          setAvatarHold(null)
+          ledger.dispose()
+          hold.dispose()
+          avatar.stores.database.close()
+          askHarness.cleanup()
         }
-        await assertWaiting()
-        await expect(call('workstream.decisionPass', pass, liaison)).rejects.toMatchObject({
-          reason: 'decision_state'
-        })
-        expect(await snapshot()).toEqual(pending)
-        await expect(
-          ask.call(
-            'ask.answer',
-            { askId, answers: { answer: { value: 'leave', source: 'option' } } },
-            terminalAgent
-          )
-        ).rejects.toMatchObject({ reason: 'decision_requires_user' })
-        await expect(ask.call('ask.cancel', { askId }, liaison)).rejects.toMatchObject({
-          reason: 'decision_requires_user'
-        })
-
-        await ask.call('ask.cancel', { askId }, user)
-        await decisions.asks.reconcileEnded()
-        expect(await list()).toMatchObject([{ id: filed.id, state: 'waiting-on-you', askId: null }])
-        expect(await ask.call('ask.snapshot', {})).toHaveProperty('asks', [])
-        expect(ask.registry.listOpen()).toEqual([])
-        await assertWaiting()
-
-        const answer = { id, decisionId: filed.id, optionId: 'leave' }
-        await expect(call('workstream.decisionAnswer', answer, liaison)).rejects.toMatchObject({
-          reason: 'agent_cannot_answer_decision'
-        })
-        expect(
-          workstreamDecisionAnswerResult.parse(
-            await call('workstream.decisionAnswer', answer, user)
-          ).decision
-        ).toMatchObject({
-          state: 'settled',
-          askId: null,
-          settlement: { by: 'user', optionId: 'leave' }
-        })
-        expect(await list()).toEqual([])
-        expect(await read('avatar.state')).toMatchObject({
-          ok: true,
-          result: { needsYou: 0, items: [] }
-        })
-        expect(await read('needsYou.snapshot')).toMatchObject({ ok: true, result: { items: [] } })
-        expect(notices).toEqual([])
-        expect(deliver).not.toHaveBeenCalled()
-
-        const next = await request()
-        await call('workstream.setLiaisonEnabled', { id, enabled: false }, user)
-        await expect(
-          call('workstream.decisionPass', { id, decisionId: next.id }, liaison)
-        ).rejects.toMatchObject({ reason: 'caller_not_allowed' })
-        expect(ask.registry.listOpen()).toEqual([])
-        await decisions.onLiaisonStopped(id)
-        const [fallback] = await list()
-        expect(fallback).toMatchObject({
-          id: next.id,
-          state: 'waiting-on-you',
-          askId: expect.stringMatching(/^ask_/)
-        })
-        expect(ask.registry.listOpen()).toMatchObject([
-          { askId: fallback?.askId, paneKey: paneKey(created.orchestrator.agentSessionId ?? '') }
-        ])
-        expect(notices).toMatchObject([{ notificationId: `ask-pending-${fallback?.askId}` }])
-      } finally {
-        decisions.stop()
-        stopOffering()
-        setNeedsYouLedger(null)
-        setAvatarHold(null)
-        ledger.dispose()
-        hold.dispose()
-        avatar.stores.database.close()
-        askHarness.cleanup()
       }
-    })
+    )
 
     it('refuses a decision answer or reopen from the orchestrator and from the liaison, and takes it from the user', async () => {
       const { calls, ledger } = recordingLedger()
