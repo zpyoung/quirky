@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { rmSync } from 'node:fs'
+import { getStatusLineScriptPath } from '../claude/hook-settings'
+import { getManagedStatusLineCommand } from '../claude/statusline-script'
 import { writeFileAtomically } from '../codex-accounts/fs-utils'
 import { readClaudeProfileObject } from './claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -10,6 +12,26 @@ import {
 
 // Personal settings can contain executable hooks and arbitrary provider configuration.
 const SHARED_STRING_SETTINGS = { model: true, effortLevel: true, theme: true, outputStyle: true }
+
+function shareableSetting(key: string, value: unknown): unknown {
+  if (Object.hasOwn(SHARED_STRING_SETTINGS, key) && typeof value === 'string') {
+    return value
+  }
+  if (
+    key === 'statusLine' &&
+    value &&
+    typeof value === 'object' &&
+    'type' in value &&
+    value.type === 'command' &&
+    'command' in value
+  ) {
+    const command = getManagedStatusLineCommand(getStatusLineScriptPath())
+    if (value.command === command) {
+      return { type: 'command', command }
+    }
+  }
+  return undefined
+}
 
 export function syncClaudeProfileSettings(
   source: string,
@@ -39,11 +61,20 @@ export function syncClaudeProfileSettings(
   const next = new Map(Object.entries(currentValues))
   const digests = new Map<string, string>()
   for (const [key, value] of Object.entries(defaults)) {
-    if (!Object.hasOwn(SHARED_STRING_SETTINGS, key) || typeof value !== 'string') {
+    const shared = shareableSetting(key, value)
+    if (shared === undefined) {
       continue
     }
-    const digest = createHash('sha256').update(JSON.stringify(value)).digest('hex')
+    const digest = createHash('sha256').update(JSON.stringify(shared)).digest('hex')
     digests.set(key, digest)
+    if (
+      key === 'statusLine' &&
+      next.has(key) &&
+      createHash('sha256').update(JSON.stringify(currentValues[key])).digest('hex') !==
+        previous[key]
+    ) {
+      continue
+    }
     if (
       current.kind === 'absent' ||
       (digest !== previous[key] &&
@@ -51,7 +82,7 @@ export function syncClaudeProfileSettings(
           !next.has(key) ||
           (key !== 'model' && key !== 'effortLevel')))
     ) {
-      next.set(key, value)
+      next.set(key, shared)
     }
   }
   for (const key of Object.keys(previous)) {

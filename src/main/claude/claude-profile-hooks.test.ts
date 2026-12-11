@@ -99,25 +99,25 @@ describe('Claude hooks at an explicit profile', () => {
     expect(readFileSync(join(f.defaultDir, 'settings.json'), 'utf8')).toBe(before)
     expect(f.settings(f.profile)).toEqual({ model: 'profile', hooks: JSON.parse(before).hooks })
   })
-  it("shares the user's hooks, Quirky's hooks and statusline as plain keys that installs leave in sync", async () => {
+  it("installs Quirky's hooks and statusline without inheriting personal commands", async () => {
     const f = fixture()
     const { hook, setStop, stop, quirkyCount } = stopHooks(f)
     f.service.install(CURRENT)
     setStop(f.defaultDir, ['notify-me'])
     await sync(f)
-    expect(f.settings(f.profile).hooks).toEqual(f.settings(f.defaultDir).hooks)
+    expect(stop(f.profile)).not.toContainEqual(hook('notify-me'))
     expect(f.settings(f.profile).statusLine).toEqual(f.settings(f.defaultDir).statusLine)
     expect((await sync(f)).surfaces['settings.json']).toBe('unchanged')
-    setStop(f.defaultDir, ['notify-v2'])
-    await sync(f)
-    expect(stop(f.profile)[0]).toEqual(hook('notify-v2'))
-    expect(quirkyCount(f.profile)).toBe(1)
-    // The default home is the master copy: an edit made in the profile lasts until the next refresh.
     setStop(f.profile, ['profile-only'])
-    setStop(f.defaultDir, ['notify-v3'])
+    setStop(f.defaultDir, ['personal-only'])
+    f.edit(f.profile, (value) => {
+      value.statusLine = { type: 'command', command: 'profile-status' }
+    })
     await sync(f)
-    expect(stop(f.profile)[0]).toEqual(hook('notify-v3'))
+    expect(stop(f.profile)).toContainEqual(hook('profile-only'))
+    expect(stop(f.profile)).not.toContainEqual(hook('personal-only'))
     expect(quirkyCount(f.profile)).toBe(1)
+    expect(f.settings(f.profile).statusLine).toEqual({ type: 'command', command: 'profile-status' })
   })
   it.each(['with', 'without'])(
     'leaves the profile settings untouched by a refresh that changes nothing, %s Quirky hooks in the default home',

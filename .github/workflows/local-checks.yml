@@ -345,11 +345,13 @@ jobs:
           src/main/runtime/host-account-sign-in.test.ts
           src/main/claude-accounts/claude-profile-provisioning.test.ts
           src/main/claude-accounts/claude-profile-setup.test.ts
+          src/main/claude/claude-profile-hooks.test.ts
           src/main/codex-accounts/runtime-home-managed-auth-recovery.test.ts
           src/main/codex-accounts/runtime-home-service-per-account-migration.test.ts
           src/main/codex-accounts/service-account-selection-and-removal.test.ts
           src/main/codex/codex-ai-vault-session-resume.test.ts
       - name: Verify owning-host routing, unavailable credentials and live agy isolation
+        if: ${{ !cancelled() }}
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/codex-accounts/codex-terminal-auto-route.test.ts
@@ -363,6 +365,7 @@ jobs:
           src/main/rate-limits/antigravity-usage-fetcher.test.ts
           src/main/rate-limits/antigravity-usage-response.test.ts
       - name: Lint and typecheck changed TypeScript
+        if: ${{ !cancelled() }}
         run: |
           files=(
             src/main/runtime/host-account-sign-in.ts
@@ -371,6 +374,7 @@ jobs:
             src/main/claude-accounts/claude-profile-provisioning.ts
             src/main/claude-accounts/claude-profile-provisioning.test.ts
             src/main/claude-accounts/claude-profile-setup.test.ts
+            src/main/claude/claude-profile-hooks.test.ts
             src/main/codex-accounts/runtime-home-service-managed-home.ts
             src/main/codex-accounts/runtime-home-managed-auth-recovery.test.ts
             src/main/codex-accounts/runtime-home-service-per-account-migration.test.ts

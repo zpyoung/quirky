@@ -341,7 +341,7 @@ describe('Claude profile refresh from the default home', () => {
       expect(fs.readFileSync(join(f.profileHome, 'server-sessions.json'), 'utf8')).toBe('mine')
     }
   )
-  it('merges trusted folders and MCP servers per entry, never untrusting an account folder', async () => {
+  it('merges trusted folders without overwriting a profile-local MCP server', async () => {
     const f = fixture()
     f.json(join(f.userHome, '.claude.json'), {
       projects: {
@@ -366,7 +366,7 @@ describe('Claude profile refresh from the default home', () => {
         '/account-only': { hasTrustDialogAccepted: true, allowedTools: ['Bash'] },
         '/default-only': { hasTrustDialogAccepted: true }
       },
-      mcpServers: { shared: { command: 'default' }, mine: { command: 'mine' } }
+      mcpServers: { shared: { command: 'account' }, mine: { command: 'mine' } }
     })
   })
   it('skips the state write while Claude holds its lock and records nothing for it', async () => {
