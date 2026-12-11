@@ -18,6 +18,9 @@ function isBlank(value: string): boolean {
 
 function missingFields(task: TaskSpec): string[] {
   const missing: string[] = []
+  if (isBlank(task.id)) {
+    missing.push('id')
+  }
   if (isBlank(task.title)) {
     missing.push('title')
   }
@@ -93,8 +96,9 @@ export function validateTaskGraph(
   const ids = new Set(tasks.map((task) => task.id))
   const seen = new Set<string>()
 
-  for (const task of tasks) {
-    if (seen.has(task.id)) {
+  for (const [index, task] of tasks.entries()) {
+    const idBlank = isBlank(task.id)
+    if (!idBlank && seen.has(task.id)) {
       issues.push({
         taskId: task.id,
         code: 'duplicate_task_id',
@@ -106,9 +110,9 @@ export function validateTaskGraph(
     const missing = missingFields(task)
     if (missing.length > 0) {
       issues.push({
-        taskId: task.id,
+        ...(idBlank ? {} : { taskId: task.id }),
         code: 'missing_field',
-        message: `Task "${task.id}" is missing: ${missing.join(', ')}.`
+        message: `Task ${idBlank ? `at index ${index}` : `"${task.id}"`} is missing: ${missing.join(', ')}.`
       })
     }
 
