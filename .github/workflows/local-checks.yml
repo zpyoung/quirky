@@ -1,5 +1,15 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-agent-runtime]
+    paths:
+      - .github/workflows/local-checks.yml
+      - src/main/agent-hooks/local-claude-hook-process.ts
+      - src/main/agent-hooks/server-claude-first-hook-identity.test.ts
+      - src/main/agent-hooks/server/server-*.ts
+      - src/main/quirkyd/quirkyd-entry.ts
+      - src/main/startup/main-process-pty-startup.ts
+      - src/shared/agent-hook-presence-transition*.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -267,7 +277,9 @@ jobs:
           src/main/agent-hooks/server-copilot-normalization.test.ts
           -t 'Stop reads the final assistant message|captures the Copilot provider session from SessionStart and Stop|does not take a Copilot helper'
   claude-first-hook-identity:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'claude-first-hook-identity'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'claude-first-hook-identity') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-agent-runtime')
     runs-on: macos-15
     timeout-minutes: 10
     steps:
