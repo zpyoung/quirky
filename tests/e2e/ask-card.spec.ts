@@ -3,23 +3,40 @@ import { execFile } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import type { Page, TestInfo } from '@stablyai/playwright-test'
-import type { AskQuestion } from '../../src/shared/fork-ask-question-tool/ask-question-schema'
-import { test, expect } from './helpers/quirky-app'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
+import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
+import { RuntimeClient } from '../../src/cli/runtime-client'
+import type { AskEnvelope } from '../../src/shared/fork-ask-question-tool/ask-answer-envelope'
+import type {
+  AskQuestion,
+  AskRegistryEvent
+} from '../../src/shared/fork-ask-question-tool/ask-question-schema'
+import type { RuntimeTerminalResolvePane } from '../../src/shared/runtime-terminal-contracts'
+import { makePaneKey } from '../../src/shared/stable-pane-id'
+import { test as base, expect } from './helpers/quirky-app'
+import { getActiveTabId, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { waitForActivePaneHookDescriptor, waitForPaneIdentitySnapshot } from './helpers/terminal'
 
 const execFileAsync = promisify(execFile)
 
-type RuntimeRpcReply<T> = { ok: true; result: T } | { ok: false; error?: { message?: string } }
+type AskOrigin = { paneKey: string; worktreeId: string }
 
-async function setupAskPane(page: Page): Promise<{ paneKey: string; worktreeId: string }> {
+const test = base.extend<{ owner: RuntimeClient }>({
+  owner: async ({ electronApp }, use) => {
+    const profile = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+    await use(new RuntimeClient(profile, 20_000, null, null))
+  }
+})
+
+async function setupAskPane(page: Page): Promise<AskOrigin> {
   await waitForSessionReady(page)
   await waitForActiveWorktree(page)
-  await ensureTerminalVisible(page)
-  await waitForActiveTerminalManager(page, 30_000)
-  return waitForActivePaneHookDescriptor(page)
+  return waitForActivePaneHookDescriptor(page, 30_000)
 }
+
+test.afterEach(async ({ electronApp, quirkyPage }) => {
+  const window = await electronApp.browserWindow(quirkyPage)
+  expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([false, false])
+})
 
 async function openNeedsYou(page: Page): Promise<void> {
   const panel = page.locator('[data-needs-you-list]')
@@ -40,246 +57,242 @@ async function expandAsk(page: Page, question: string): Promise<void> {
   await expect(askRow(page, question).getByRole('textbox', { name: question })).toBeVisible()
 }
 
-type RegisterAskOutcome = { askId: string } | { error: string; retryable: boolean }
+async function snapshot(owner: RuntimeClient): Promise<AskRegistryEvent[]> {
+  return (await owner.call<{ asks: AskRegistryEvent[] }>('ask.snapshot', {})).result.asks
+}
 
-/** Registers a real ask on the pane over the same RPC the CLI uses. The contextBridge API is
- * deep-frozen, so nothing here can be intercepted from the page; the card, the answer, and the
- * draft all have to travel the production path and be observed where the registry reports them.
- * Attribution needs main to have bound the pane to its live PTY, which can trail the renderer's
- * own layout on a slow host, so an `unavailable` answer is retried until the deadline. */
 async function registerAsk(
-  page: Page,
-  args: { paneKey: string; worktreeId: string } & (
-    | { questionId: string; question: string }
-    | { questions: AskQuestion[] }
-  )
+  owner: RuntimeClient,
+  origin: AskOrigin,
+  questions: AskQuestion[]
 ): Promise<string> {
-  const requestId = `e2e-ask-${randomUUID()}`
-  const deadline = Date.now() + 15_000
-  let outcome: RegisterAskOutcome
-  const { paneKey, worktreeId } = args
-  const questions: AskQuestion[] =
-    'questions' in args
-      ? args.questions
-      : [{ id: args.questionId, type: 'text', question: args.question }]
-  do {
-    outcome = await page.evaluate(
-      async ({ paneKey, worktreeId, questions, requestId }): Promise<RegisterAskOutcome> => {
-        const call = (method: string, params: unknown) =>
-          window.api.runtime.call({ method, params })
-        const active = (await call('terminal.resolveActive', {})) as RuntimeRpcReply<{
-          handle: string | null
-        }>
-        const terminalHandle = active.ok ? (active.result.handle ?? undefined) : undefined
-        const response = (await call('ask.register', {
-          spec: { questions },
+  // Resolve this pane, never whichever terminal happens to be active when the owner handles the RPC.
+  let terminalHandle: string | undefined
+  await expect(async () => {
+    const {
+      result: { terminal }
+    } = await owner.call<{ terminal: RuntimeTerminalResolvePane }>('terminal.resolvePane', origin)
+    expect(terminal).toMatchObject({ connected: true, worktreeId: origin.worktreeId })
+    terminalHandle = terminal.handle
+  }).toPass({ timeout: 15_000 })
+  if (terminalHandle === undefined) {
+    throw new Error(`Owner did not resolve ${origin.paneKey}`)
+  }
+
+  const requestId = randomUUID()
+  let askId: string | undefined
+  await expect
+    .poll(
+      async () => {
+        const { result } = await owner.call<{ askId?: string; status: string }>('ask.register', {
+          ...origin,
+          terminalHandle,
           requestId,
-          paneKey,
-          ...(terminalHandle ? { terminalHandle } : {}),
-          worktreeId,
+          spec: { questions },
           cwd: '/'
-        })) as RuntimeRpcReply<{ askId?: string; status?: string; reason?: string }>
-        if (!response.ok) {
-          return {
-            error: `ask.register failed: ${response.error?.message ?? 'unknown error'}`,
-            retryable: false
-          }
-        }
-        if (response.result.askId) {
-          return { askId: response.result.askId }
-        }
-        const terminals = await call('terminal.list', {})
-        return {
-          error:
-            `ask.register registered nothing: ${JSON.stringify(response.result)}; ` +
-            `paneKey=${paneKey}; resolveActive=${JSON.stringify(active)}; ` +
-            `terminal.list=${JSON.stringify(terminals).slice(0, 2000)}`,
-          retryable: true
-        }
+        })
+        askId = result.askId
+        return result
       },
-      { paneKey, worktreeId, questions, requestId }
+      { timeout: 15_000 }
     )
-    if ('askId' in outcome) {
-      return outcome.askId
-    }
-    if (!outcome.retryable) {
-      break
-    }
-    await page.waitForTimeout(250)
-  } while (Date.now() < deadline)
-  throw new Error(outcome.error)
-}
-
-async function cancelAsk(page: Page, askId: string): Promise<void> {
-  await page.evaluate(
-    (id) => window.api.runtime.call({ method: 'ask.cancel', params: { askId: id } }),
-    askId
+    .toMatchObject({ askId: expect.stringMatching(/^ask_/) })
+  if (!askId) {
+    throw new Error('Owner did not register the ask')
+  }
+  expect(await snapshot(owner)).toContainEqual(
+    expect.objectContaining({ askId, ...origin, origin: 'cli' })
   )
+  return askId
 }
 
-/** The card the asks slice currently holds for `askId`, as the registry's events shaped it. */
-async function readAskCard(
-  page: Page,
-  args: { paneKey: string; askId: string }
-): Promise<{ status: string; result?: unknown } | null> {
-  return page.evaluate(({ paneKey, askId }) => {
-    const cards = window.__store?.getState().pendingAsksByPaneKey[paneKey] ?? []
-    const card = cards.find((candidate) => candidate.askId === askId)
-    return card ? { status: card.status, result: card.result } : null
-  }, args)
+function registerTextAsk(
+  owner: RuntimeClient,
+  origin: AskOrigin,
+  id: string,
+  question: string
+): Promise<string> {
+  return registerAsk(owner, origin, [{ id, type: 'text', question }])
 }
 
-/** The draft the registry has durably recorded for one question, read back over `ask.snapshot`. */
+async function waitForAsk(
+  owner: RuntimeClient,
+  askId: string,
+  chunkMs: number
+): Promise<AskEnvelope> {
+  return (await owner.call<AskEnvelope>('ask.wait', { askId, chunkMs })).result
+}
+
 async function readPersistedDraft(
-  page: Page,
-  args: { askId: string; questionId: string }
+  owner: RuntimeClient,
+  askId: string,
+  questionId: string
 ): Promise<string | undefined> {
-  return page.evaluate(async ({ askId, questionId }) => {
-    const response = (await window.api.runtime.call({
-      method: 'ask.snapshot',
-      params: {}
-    })) as RuntimeRpcReply<{
-      asks: { askId: string; partial?: Record<string, { draft?: string }> }[]
-    }>
-    if (!response.ok) {
-      return undefined
-    }
-    return response.result.asks.find((ask) => ask.askId === askId)?.partial?.[questionId]?.draft
-  }, args)
-}
-
-/** Renderer-remount seam: clears the slice back to its pre-hydration shape, then replays the real
- * `hydrateAsks()` against the registry's live `ask.snapshot`. */
-async function replayAskHydration(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    window.__store?.setState({ pendingAsksByPaneKey: {}, askWatermark: null, _askEventBuffer: [] })
-  })
-  await page.evaluate(() => window.__store?.getState().hydrateAsks())
+  return (await snapshot(owner)).find((ask) => ask.askId === askId)?.partial?.[questionId]?.draft
 }
 
 test.describe('Ask card', () => {
-  test('answering resolves the blocked wait and collapses the card', async ({ quirkyPage }) => {
-    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
+  test('answering resolves the owner wait and removes the card', async ({ quirkyPage, owner }) => {
+    const origin = await setupAskPane(quirkyPage)
     const questionId = 'q1'
-    const question = 'What should the release notes say?'
-    const answerText = 'Fixed the release build pipeline.'
+    const question = 'What should the synthetic release notes say?'
+    const answerText = 'Keep the synthetic release small.'
 
-    const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId, question })
+    const askId = await registerTextAsk(owner, origin, questionId, question)
+    expect(await waitForAsk(owner, askId, 1)).toMatchObject({ askId, status: 'pending' })
     await openNeedsYou(quirkyPage)
     await expandAsk(quirkyPage, question)
     const row = askRow(quirkyPage, question)
     await row.getByRole('textbox', { name: question }).fill(answerText)
-    await row.getByRole('button', { name: 'Submit' }).click()
+    await row.getByRole('button', { name: 'Submit', exact: true }).click()
 
-    // The registry commits the answer and pushes the terminal event back over ask:set, so the
-    // card's own result is the proof that Submit reached ask.answer with exactly what was typed.
-    await expect
-      .poll(async () => (await readAskCard(quirkyPage, { paneKey, askId }))?.result ?? null, {
-        timeout: 10_000,
-        message: 'submit did not resolve the ask through ask.answer'
-      })
-      .toMatchObject({
-        answers: { [questionId]: { value: answerText, source: 'input' } },
-        skipped: []
-      })
-
+    expect(await waitForAsk(owner, askId, 5000)).toMatchObject({
+      askId,
+      status: 'answered',
+      answers: { [questionId]: { value: answerText, source: 'input' } },
+      skipped: []
+    })
     await expect(row).toHaveCount(0, { timeout: 10_000 })
   })
 
-  test('restores a pending ask with its partial draft intact after a renderer remount', async ({
-    quirkyPage
-  }) => {
-    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
+  test('restores the owner draft after a real renderer reload', async ({ quirkyPage, owner }) => {
+    const origin = await setupAskPane(quirkyPage)
     const questionId = 'q1'
-    const question = 'Which branch should this ship from?'
-    const draftText = 'release/1.4 pending one more fix'
+    const question = 'Which branch should this fixture use?'
+    const draftText = 'synthetic/pending'
 
-    const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId, question })
+    const askId = await registerTextAsk(owner, origin, questionId, question)
     await openNeedsYou(quirkyPage)
     await expandAsk(quirkyPage, question)
     const row = askRow(quirkyPage, question)
     const field = row.getByRole('textbox', { name: question })
     await field.fill(draftText)
-    // The draft must be on disk before simulating the renderer remount.
-    await expect
-      .poll(() => readPersistedDraft(quirkyPage, { askId, questionId }), {
-        timeout: 10_000,
-        message: 'the draft never reached ask.updatePartial'
-      })
-      .toBe(draftText)
+    await expect.poll(() => readPersistedDraft(owner, askId, questionId)).toBe(draftText)
 
-    await row.getByRole('button', { name: 'Collapse', exact: true }).click()
-    await replayAskHydration(quirkyPage)
+    await quirkyPage.reload()
+    await waitForSessionReady(quirkyPage)
+    await openNeedsYou(quirkyPage)
     await expandAsk(quirkyPage, question)
-
-    // The regression this guards: a card that merely exists post-restart is not enough — the
-    // hydrated draft must reach the field, or the user's in-progress answer is silently lost.
-    await expect(field).toBeVisible({ timeout: 10_000 })
     await expect(field).toHaveValue(draftText)
-
-    await cancelAsk(quirkyPage, askId)
+    await row.getByRole('button', { name: 'Submit', exact: true }).click()
+    expect(await waitForAsk(owner, askId, 5000)).toMatchObject({
+      askId,
+      status: 'answered',
+      answers: { [questionId]: { value: draftText, source: 'input' } }
+    })
   })
 
-  test('clears a resolved card and surfaces the next queued ask on its own', async ({
-    quirkyPage
+  test('settling the visible ask promotes the next one on that pane', async ({
+    quirkyPage,
+    owner
   }) => {
-    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
-    const first = 'Should the old stack be retired?'
-    const second = 'Which region goes first?'
-
-    const firstAskId = await registerAsk(quirkyPage, {
-      paneKey,
-      worktreeId,
-      questionId: 'q1',
-      question: first
-    })
-    const secondAskId = await registerAsk(quirkyPage, {
-      paneKey,
-      worktreeId,
-      questionId: 'q2',
-      question: second
-    })
+    const origin = await setupAskPane(quirkyPage)
+    const first = 'Should the fixture retire the old stack?'
+    const second = 'Which synthetic region goes first?'
+    const firstAskId = await registerTextAsk(owner, origin, 'q1', first)
+    const secondAskId = await registerTextAsk(owner, origin, 'q2', second)
 
     await openNeedsYou(quirkyPage)
-    await expect(askRow(quirkyPage, first)).toBeVisible({ timeout: 10_000 })
+    await expandAsk(quirkyPage, first)
     await expect(askRow(quirkyPage, second)).toHaveCount(0)
+    await askRow(quirkyPage, first).getByRole('textbox', { name: first }).fill('Yes')
+    await askRow(quirkyPage, first).getByRole('button', { name: 'Submit', exact: true }).click()
 
-    await cancelAsk(quirkyPage, firstAskId)
-
-    // The regression this guards: the promoted ask used to carry its old register seq, which the
-    // renderer's watermark dropped, so the second card never appeared.
+    expect(await waitForAsk(owner, firstAskId, 5000)).toMatchObject({
+      askId: firstAskId,
+      status: 'answered',
+      answers: { q1: { value: 'Yes', source: 'input' } }
+    })
     await expect(askRow(quirkyPage, second)).toBeVisible({ timeout: 15_000 })
     await expect(askRow(quirkyPage, first)).toHaveCount(0)
-
-    await cancelAsk(quirkyPage, secondAskId)
+    expect(await waitForAsk(owner, secondAskId, 1)).toMatchObject({
+      askId: secondAskId,
+      status: 'pending'
+    })
+    await owner.call('ask.cancel', { askId: secondAskId })
   })
 
-  test('shows an ask on a background terminal tab without changing tabs', async ({
-    quirkyPage
-  }) => {
-    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
-    const question = 'Which tab owns this question?'
-    const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId: 'q1', question })
-    const originalTab = await quirkyPage.evaluate(() => window.__store!.getState().activeTabId)
-
-    const backgroundTab = await quirkyPage.evaluate((id) => {
-      const state = window.__store!.getState()
-      const tab = state.createTab(id, undefined, undefined, { activate: true })
-      state.setActiveTab(tab.id)
-      state.setActiveTabType('terminal', id)
-      return tab.id
-    }, worktreeId)
-    await openNeedsYou(quirkyPage)
-    await expandAsk(quirkyPage, question)
-    expect(backgroundTab).not.toBe(originalTab)
-    expect(await quirkyPage.evaluate(() => window.__store!.getState().activeTabId)).toBe(
-      backgroundTab
+  test('expanding an ask leaves the current tab alone; Go to source selects the exact leaf', async ({
+    quirkyPage: page,
+    owner,
+    electronApp
+  }, testInfo) => {
+    const { worktreeId } = await setupAskPane(page)
+    await page.getByRole('button', { name: 'Split Terminal Right', exact: true }).click()
+    const {
+      tabId,
+      panes: [left, right]
+    } = await waitForPaneIdentitySnapshot(page, 2)
+    if (!left || !right) {
+      throw new Error('Expected two live leaves in the ask terminal')
+    }
+    const leftQuestion = 'What should the left fixture terminal use?'
+    const rightQuestion = 'What should the right fixture terminal use?'
+    const leftId = await registerTextAsk(
+      owner,
+      { worktreeId, paneKey: makePaneKey(tabId, left.leafId) },
+      'choice',
+      leftQuestion
     )
-    await cancelAsk(quirkyPage, askId)
+    const rightId = await registerTextAsk(
+      owner,
+      { worktreeId, paneKey: makePaneKey(tabId, right.leafId) },
+      'choice',
+      rightQuestion
+    )
+
+    await page.getByRole('button', { name: 'New tab', exact: true }).click()
+    await page.getByRole('menuitem', { name: /^New Terminal\b/ }).click()
+    await expect.poll(() => getActiveTabId(page)).not.toBe(tabId)
+    const { tabId: otherTabId } = await waitForPaneIdentitySnapshot(page, 1)
+    expect(otherTabId).not.toBe(tabId)
+    const tab = (id: string) =>
+      page.getByTestId('sortable-tab').and(page.locator(`[data-tab-id="${id}"]`))
+    await expect(tab(otherTabId)).toHaveAttribute('data-active', 'true')
+    await openNeedsYou(page)
+    await expandAsk(page, leftQuestion)
+    await expect(tab(otherTabId)).toHaveAttribute('data-active', 'true')
+    await expect(askRow(page, rightQuestion)).toBeVisible()
+    await captureAskEvidence(electronApp, page, testInfo, 'needs-you-isolated-terminal-asks')
+
+    const goToSource = async (question: string, leafId: string) => {
+      await askRow(page, question)
+        .getByRole('button', { name: 'Go to source', exact: true })
+        .click()
+      await expect(tab(tabId)).toHaveAttribute('data-active', 'true')
+      await expect
+        .poll(() => waitForActivePaneHookDescriptor(page))
+        .toEqual({
+          worktreeId,
+          paneKey: makePaneKey(tabId, leafId)
+        })
+      await expect(page.locator(`.pane[data-leaf-id="${leafId}"]`)).toBeVisible()
+    }
+    await goToSource(leftQuestion, left.leafId)
+    await expandAsk(page, rightQuestion)
+    await goToSource(rightQuestion, right.leafId)
+    const row = askRow(page, rightQuestion)
+    await row.getByRole('textbox', { name: rightQuestion }).fill('right only')
+    await row.getByRole('button', { name: 'Submit', exact: true }).click()
+    expect(await waitForAsk(owner, rightId, 5000)).toMatchObject({
+      askId: rightId,
+      status: 'answered',
+      answers: { choice: { value: 'right only', source: 'input' } }
+    })
+    expect(await waitForAsk(owner, leftId, 1)).toMatchObject({ askId: leftId, status: 'pending' })
+    await expect(askRow(page, leftQuestion)).toBeVisible()
+    await owner.call('ask.cancel', { askId: leftId })
   })
 })
 
-async function captureAskEvidence(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+async function captureAskEvidence(
+  app: ElectronApplication,
+  page: Page,
+  testInfo: TestInfo,
+  name: string
+): Promise<void> {
+  const window = await app.browserWindow(page)
+  expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([false, false])
   const cdp = await page.context().newCDPSession(page)
   try {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
@@ -307,10 +320,10 @@ for (const deliberateSkip of [false, true]) {
     deliberateSkip
       ? 'Needs You sends only the explicitly confirmed skip to the owner CLI'
       : 'Needs You keeps a four-question ask open until all four answers are entered',
-    async ({ electronApp, quirkyPage: page }, testInfo) => {
+    async ({ electronApp, quirkyPage: page, owner }, testInfo) => {
       await page.setViewportSize({ width: 1280, height: 1200 })
       const origin = await setupAskPane(page)
-      const askId = await registerAsk(page, { ...origin, questions: MULTIPLE_QUESTIONS })
+      const askId = await registerAsk(owner, origin, MULTIPLE_QUESTIONS)
       const { home, profile } = await electronApp.evaluate(({ app }) => ({
         home: app.getPath('home'),
         profile: app.getPath('userData')
@@ -342,9 +355,9 @@ for (const deliberateSkip of [false, true]) {
         await count.fill('3')
       }
 
-      await expect.poll(() => readPersistedDraft(page, { askId, questionId: 'notes' })).toBe(value)
+      await expect.poll(() => readPersistedDraft(owner, askId, 'notes')).toBe(value)
       if (!deliberateSkip) {
-        await expect.poll(() => readPersistedDraft(page, { askId, questionId: 'jobs' })).toBe('3')
+        await expect.poll(() => readPersistedDraft(owner, askId, 'jobs')).toBe('3')
       }
       await row.getByRole('button', { name: 'Collapse', exact: true }).click()
       await expand.click()
@@ -361,7 +374,7 @@ for (const deliberateSkip of [false, true]) {
         await submit.click()
         await expect(review.getByRole('listitem')).toHaveText([COUNT])
         await expect(review).toHaveCSS('opacity', '1')
-        await captureAskEvidence(page, testInfo, 'ask-four-questions-skip-review')
+        await captureAskEvidence(electronApp, page, testInfo, 'ask-four-questions-skip-review')
         await review.getByRole('button', { name: 'Submit and skip' }).click()
       } else {
         await expect(notes).toBeInViewport()
@@ -373,7 +386,7 @@ for (const deliberateSkip of [false, true]) {
             )
           )
           .toBe(false)
-        await captureAskEvidence(page, testInfo, 'ask-four-questions-filled')
+        await captureAskEvidence(electronApp, page, testInfo, 'ask-four-questions-filled')
         await submit.click()
       }
       const { stdout } = await execFileAsync(

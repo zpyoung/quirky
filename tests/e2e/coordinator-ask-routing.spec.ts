@@ -227,12 +227,42 @@ test('a coordinator handoff stays out of the desktop stack live and after render
       expect.objectContaining({ origin: 'cli', paneKey: null, worktreeId })
     ])
   )
+  const approval = beforeReload.asks.find((ask) => ask.origin === 'cli')
+  if (!approval) {
+    throw new Error('Missing the owner’s direct approval')
+  }
+  await expect(
+    client.call('ask.answer', {
+      askId: approval.askId,
+      answers: { approve: { value: true, source: 'input' } },
+      skipped: []
+    })
+  ).rejects.toMatchObject({ code: 'unauthorized', data: { reason: 'approval_requires_user' } })
+  await expect
+    .poll(async () => (await snapshot()).asks)
+    .toContainEqual(expect.objectContaining({ askId: approval.askId, status: 'registered' }))
+
+  const needsYou = page.locator('[data-needs-you-list]')
+  const assertNeedsYouIsolation = async () => {
+    if (!(await needsYou.isVisible())) {
+      await page.locator('[data-rail-tool="needs-you"]').click()
+    }
+    await expect(
+      needsYou.locator('[data-needs-you-row]').filter({ hasText: relativePath })
+    ).toBeVisible()
+    await expect(page.locator('[data-needs-you-row]').filter({ hasText: question })).toHaveCount(0)
+    await expect(handoffField()).toHaveCount(0)
+  }
+  await assertNeedsYouIsolation()
+
   await page.reload()
   await waitForSessionReady(page)
   await expect.poll(cursor).toEqual({ seq: beforeReload.seq, epoch: beforeReload.epoch })
   await expect(stack).toHaveCount(1)
   await expect(stack.getByText('Approval needed', { exact: true })).toBeVisible()
-  await expect(handoffField()).toHaveCount(0)
+  await assertNeedsYouIsolation()
+  const window = await electronApp.browserWindow(page)
+  expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([false, false])
   await stack.screenshot({
     path: testInfo.outputPath('appearance-screenshots', 'coordinator-handoff-direct-control.png')
   })
@@ -261,4 +291,5 @@ test('a coordinator handoff stays out of the desktop stack live and after render
     data: { reason: 'declined' }
   })
   expect(await readFile(controlPath, 'utf8')).toBe('original fixture content')
+  expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([false, false])
 })

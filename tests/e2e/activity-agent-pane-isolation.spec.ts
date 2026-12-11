@@ -1,408 +1,169 @@
+import { randomUUID } from 'node:crypto'
 import type { Page } from '@stablyai/playwright-test'
+import { makePaneKey } from '../../src/shared/stable-pane-id'
+import { emitCodexHookStatus, readHookEndpoint } from './helpers/agent-hook-endpoint'
 import { test, expect } from './helpers/quirky-app'
-import {
-  splitActiveTerminalPane,
-  waitForActiveTerminalManager,
-  waitForPaneCount,
-  waitForPaneIdentitySnapshot,
-  type PaneIdentitySnapshot
-} from './helpers/terminal'
-import { clickFileInExplorer } from './helpers/file-explorer'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { getActiveTabId, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { waitForPaneIdentitySnapshot } from './helpers/terminal'
+import { worktreeRow } from './worktree-row-locators'
 
-type SeededActivityThread = {
-  paneKey: string
-  leafId: string
-  prompt: string
+function terminalPane(page: Page, leafId: string) {
+  return page.locator(`.pane[data-leaf-id="${leafId}"]`)
 }
 
-type ActivePaneSelection = {
-  activeWorktreeId: string | null
-  activeGroupId: string | null
-  activeTabId: string | null
-  activeTabType: string | null
-  activeLeafId: string | null
-  activePaneId: number | null
+function terminalTab(page: Page, tabId: string) {
+  return page.getByTestId('sortable-tab').and(page.locator(`[data-tab-id="${tabId}"]`))
 }
 
-type SplitGroupTerminal = {
-  sourceGroupId: string
-  groupId: string
-  tabId: string
-}
-
-function agentsSidebarButton(page: Page) {
-  return page.getByRole('button', { name: 'View activity', exact: true })
-}
-
-async function seedActivityThread(
-  page: Page,
-  thread: SeededActivityThread,
-  title: string,
-  state: 'blocked' | 'done',
-  message: string,
-  startedAt: number
-): Promise<void> {
-  await page.evaluate(
-    ({ thread, title, state, message, startedAt }) => {
-      const store = window.__store
-      if (!store) {
-        throw new Error('window.__store is not available')
-      }
-
-      store.getState().setAgentStatus(
-        thread.paneKey,
-        {
-          state,
-          prompt: thread.prompt,
-          agentType: 'codex',
-          lastAssistantMessage: message
-        },
-        title,
-        { updatedAt: startedAt, stateStartedAt: startedAt }
-      )
-    },
-    { thread, title, state, message, startedAt }
-  )
-}
-
-async function seedActivityThreadsForSplitPanes(
-  page: Page,
-  snapshot: PaneIdentitySnapshot
-): Promise<[SeededActivityThread, SeededActivityThread]> {
-  const [firstPane, secondPane] = snapshot.panes
-  if (!firstPane || !secondPane) {
-    throw new Error('Activity pane isolation test needs two split panes')
-  }
-
-  const now = Date.now()
-  const first: SeededActivityThread = {
-    paneKey: `${snapshot.tabId}:${firstPane.leafId}`,
-    leafId: firstPane.leafId,
-    prompt: `ACTIVITY_UUID_LEFT_${now}`
-  }
-  const second: SeededActivityThread = {
-    paneKey: `${snapshot.tabId}:${secondPane.leafId}`,
-    leafId: secondPane.leafId,
-    prompt: `ACTIVITY_UUID_RIGHT_${now}`
-  }
-
-  await seedActivityThread(
-    page,
-    first,
-    'Codex left pane',
-    'blocked',
-    'Left pane is waiting for user input.',
-    now - 2_000
-  )
-  await seedActivityThread(
-    page,
-    second,
-    'Codex right pane',
-    'done',
-    'Right pane finished its turn.',
-    now - 1_000
-  )
-
-  return [first, second]
-}
-
-async function enableInlineAgentCards(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const store = window.__store
-    if (!store) {
-      throw new Error('window.__store is not available')
-    }
-
-    const state = store.getState()
-    if (!state.worktreeCardProperties.includes('inline-agents')) {
-      state.setWorktreeCardProperties([...state.worktreeCardProperties, 'inline-agents'])
-    }
-    state.setSidebarBody('workspaces')
-  })
-}
-
-async function enableActivityAgentsView(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    // Keep the migration intro from covering the activity toggle.
-    const settings = await window.api.settings.set({
-      agentsSidebarIntroShown: true
-    })
-    window.__store?.setState({ settings })
-  })
-}
-
-async function clickWorkspaceCardAgentRow(page: Page, prompt: string): Promise<void> {
-  const agentsGroup = page.getByRole('group', { name: 'Agents' }).first()
-  const collapsedSummary = agentsGroup.getByRole('button', { name: /^Expand \d+ agents?:/ })
-  if (await collapsedSummary.isVisible()) {
-    await collapsedSummary.click()
-  }
-  const agentRow = agentsGroup.getByRole('treeitem').filter({ hasText: prompt }).first()
-  await expect(agentRow).toBeVisible({ timeout: 10_000 })
-  await agentRow.click()
-}
-
-async function readActivePaneSelection(page: Page): Promise<ActivePaneSelection> {
+function activePane(page: Page) {
   return page.evaluate(() => {
-    const store = window.__store
-    if (!store) {
-      return {
-        activeWorktreeId: null,
-        activeGroupId: null,
-        activeTabId: null,
-        activeTabType: null,
-        activeLeafId: null,
-        activePaneId: null
-      }
-    }
-
-    const state = store.getState()
-    const activeWorktreeId = state.activeWorktreeId ?? null
-    const activeGroupId = activeWorktreeId
-      ? (state.activeGroupIdByWorktree[activeWorktreeId] ?? null)
-      : null
-    const activeTabId = state.activeTabId ?? null
-    const activePane = activeTabId
-      ? (window.__paneManagers?.get(activeTabId)?.getActivePane?.() ?? null)
-      : null
-
+    const state = window.__store?.getState()
+    const worktreeId = state?.activeWorktreeId
+    const tabId = state?.activeTabId
     return {
-      activeWorktreeId,
-      activeGroupId,
-      activeTabId,
-      activeTabType: state.activeTabType ?? null,
-      activeLeafId: activePane?.leafId ?? null,
-      activePaneId: activePane?.id ?? null
+      worktreeId,
+      groupId: worktreeId ? state?.activeGroupIdByWorktree[worktreeId] : undefined,
+      tabId,
+      type: state?.activeTabType,
+      leafId: tabId ? window.__paneManagers?.get(tabId)?.getActivePane()?.leafId : undefined
     }
   })
 }
 
-function terminalPaneForLeaf(page: Page, leafId: string) {
-  return page.locator(`.pane[data-leaf-id="${leafId}"]`).first()
+async function showInlineAgents(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Display', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^Show properties/ }).press('ArrowRight')
+  const activity = page.getByRole('menuitemcheckbox', { name: 'Agent activity', exact: true })
+  await expect(activity).toBeVisible()
+  if ((await activity.getAttribute('aria-checked')) !== 'true') {
+    await activity.click()
+  }
+  const full = page.getByRole('menuitemradio', { name: 'Full list', exact: true })
+  await full.click()
+  await expect(full).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
 }
 
-async function createTerminalInNewSplitGroup(page: Page): Promise<SplitGroupTerminal> {
-  return page.evaluate(() => {
-    const store = window.__store
-    if (!store) {
-      throw new Error('window.__store is not available')
-    }
-    const state = store.getState()
-    const worktreeId = state.activeWorktreeId
-    if (!worktreeId) {
-      throw new Error('No active worktree for split-group terminal setup')
-    }
-    const sourceGroupId =
-      state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id
-    if (!sourceGroupId) {
-      throw new Error('No source group for split-group terminal setup')
-    }
+const LEFT = 'Synthetic task in the left pane'
+const RIGHT = 'Synthetic task in the right pane'
+const SPLIT_GROUP = 'Synthetic task in the other tab group'
 
-    const groupId = state.createEmptySplitGroup(worktreeId, sourceGroupId, 'right')
-    if (!groupId) {
-      throw new Error('Failed to create split group')
-    }
-
-    const tab = state.createTab(worktreeId, groupId, undefined, { activate: true })
-    state.focusGroup(worktreeId, groupId)
-    state.setActiveTab(tab.id)
-    state.setActiveTabType('terminal', window.__store?.getState().activeWorktreeId ?? null)
-    return { sourceGroupId, groupId, tabId: tab.id }
-  })
-}
-
-test.describe('Activity Agent Pane Isolation', () => {
-  test.beforeEach(async ({ quirkyPage }) => {
-    await waitForSessionReady(quirkyPage)
-    await enableActivityAgentsView(quirkyPage)
-    await waitForActiveWorktree(quirkyPage)
-    await ensureTerminalVisible(quirkyPage)
-    const hasPaneManager = await waitForActiveTerminalManager(quirkyPage, 30_000)
-      .then(() => true)
-      .catch(() => false)
-    test.skip(
-      !hasPaneManager,
-      'Electron automation in this environment never mounts the live TerminalPane manager, so Activity pane isolation would only fail on harness setup.'
-    )
-    await waitForPaneCount(quirkyPage, 1, 30_000)
+test.describe('Sidebar agent pane isolation', () => {
+  test.afterEach(async ({ quirkyPage, electronApp }) => {
+    const window = await electronApp.browserWindow(quirkyPage)
+    expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+      false,
+      false
+    ])
   })
 
-  test('selecting agent rows focuses the matching split pane by stable leaf id', async ({
-    quirkyPage
-  }) => {
-    await splitActiveTerminalPane(quirkyPage, 'vertical')
-    await waitForPaneCount(quirkyPage, 2)
-    const snapshot = await waitForPaneIdentitySnapshot(quirkyPage, 2)
-    const [first, second] = await seedActivityThreadsForSplitPanes(quirkyPage, snapshot)
+  for (const surface of ['Activity sidebar', 'workspace card'] as const) {
+    test(`${surface} reveals the exact terminal pane behind each row`, async ({
+      quirkyPage: page,
+      electronApp
+    }) => {
+      await waitForSessionReady(page)
+      const worktreeId = await waitForActiveWorktree(page)
+      await page.getByRole('button', { name: 'Split Terminal Right', exact: true }).click()
+      const {
+        tabId,
+        panes: [left, right]
+      } = await waitForPaneIdentitySnapshot(page, 2)
+      if (!left || !right) {
+        throw new Error('Expected two live terminal leaves')
+      }
+      const endpoint = await readHookEndpoint(electronApp)
+      const publish = async (tabId: string, leafId: string, prompt: string, done = false) => {
+        const origin = { paneKey: makePaneKey(tabId, leafId), worktreeId, sessionId: randomUUID() }
+        await emitCodexHookStatus(endpoint, { ...origin, state: 'working', prompt })
+        if (done) {
+          await emitCodexHookStatus(endpoint, {
+            ...origin,
+            state: 'done',
+            lastAssistantMessage: 'Finished the synthetic task.'
+          })
+        }
+      }
+      await publish(tabId, left.leafId, LEFT)
+      await publish(tabId, right.leafId, RIGHT, true)
+      const expectPane = async (targetTabId: string, leafId: string, groupId?: string) => {
+        await expect
+          .poll(() => activePane(page))
+          .toMatchObject({
+            worktreeId,
+            tabId: targetTabId,
+            leafId,
+            type: 'terminal',
+            ...(groupId === undefined ? {} : { groupId })
+          })
+        await expect(terminalPane(page, leafId)).toBeVisible()
+      }
 
-    await agentsSidebarButton(quirkyPage).click()
-    await expect(quirkyPage.getByText(first.prompt)).toBeVisible()
-    await expect(quirkyPage.getByText(second.prompt)).toBeVisible()
+      if (surface === 'Activity sidebar') {
+        await page.getByRole('button', { name: 'View activity', exact: true }).click()
+        const row = (prompt: string) =>
+          page.getByRole('button').filter({
+            has: page.getByText(prompt, { exact: true })
+          })
+        await row(LEFT).click()
+        await expectPane(tabId, left.leafId)
+        await expect(
+          page.getByRole('button', { name: 'Turn off activity view', exact: true })
+        ).toHaveAttribute('aria-pressed', 'true')
+        await row(RIGHT).click()
+        await expectPane(tabId, right.leafId)
+        return
+      }
 
-    await quirkyPage.getByRole('button').filter({ hasText: first.prompt }).first().click()
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Agents sidebar row did not focus the first selected split pane'
+      await showInlineAgents(page)
+      const agents = worktreeRow(page, worktreeId).getByRole('group', {
+        name: 'Agents',
+        exact: true
       })
-      .toMatchObject({
-        activeTabId: snapshot.tabId,
-        activeLeafId: first.leafId
-      })
+      const row = (prompt: string) => agents.getByRole('treeitem').filter({ hasText: prompt })
+      await page.locator('[data-rail-tool="files"]').click()
+      await page
+        .locator('[data-file-explorer-row]')
+        .filter({
+          has: page.getByText('README.md', { exact: true })
+        })
+        .click()
+      await expect(page.locator('.rich-markdown-editor')).toBeVisible()
+      await expect(terminalPane(page, left.leafId)).toBeHidden()
+      await row(LEFT).click()
+      await expectPane(tabId, left.leafId)
+      const { groupId } = await activePane(page)
+      expect(groupId).toBeTruthy()
+      await row(RIGHT).click()
+      await expectPane(tabId, right.leafId, groupId)
 
-    await expect(
-      quirkyPage.getByRole('button', { name: 'Turn off activity view', exact: true })
-    ).toHaveAttribute('aria-pressed', 'true')
-    await quirkyPage.getByRole('button').filter({ hasText: second.prompt }).first().click()
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Agents sidebar row did not focus the second selected split pane'
-      })
-      .toMatchObject({
-        activeTabId: snapshot.tabId,
-        activeLeafId: second.leafId
-      })
-  })
+      await page.getByRole('button', { name: 'New tab', exact: true }).click()
+      await page.getByRole('menuitem', { name: /^New Terminal\b/ }).click()
+      await expect.poll(() => getActiveTabId(page)).not.toBe(tabId)
+      const {
+        tabId: secondTabId,
+        panes: [other]
+      } = await waitForPaneIdentitySnapshot(page, 1)
+      if (!other) {
+        throw new Error('Expected a live terminal in the second tab')
+      }
+      await terminalTab(page, secondTabId).click({ button: 'right' })
+      await page
+        .getByRole('menuitem', { name: 'Move Tab to Split', exact: true })
+        .press('ArrowRight')
+      await page.getByRole('menuitem', { name: 'Right', exact: true }).click()
+      await expect.poll(async () => (await activePane(page)).groupId).not.toBe(groupId)
+      const { groupId: secondGroupId } = await activePane(page)
+      expect(secondGroupId).toBeTruthy()
+      await publish(secondTabId, other.leafId, SPLIT_GROUP)
 
-  test('workspace card agent rows focus the matching terminal split pane', async ({
-    quirkyPage
-  }) => {
-    await splitActiveTerminalPane(quirkyPage, 'vertical')
-    await waitForPaneCount(quirkyPage, 2)
-    const snapshot = await waitForPaneIdentitySnapshot(quirkyPage, 2)
-    const [first, second] = await seedActivityThreadsForSplitPanes(quirkyPage, snapshot)
-
-    await quirkyPage.evaluate(() => window.__store?.getState().setWorktreeCardProperties([]))
-    await enableInlineAgentCards(quirkyPage)
-
-    await clickWorkspaceCardAgentRow(quirkyPage, first.prompt)
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Workspace-card row did not focus the first split pane'
-      })
-      .toMatchObject({
-        activeTabId: snapshot.tabId,
-        activeLeafId: first.leafId
-      })
-
-    await clickWorkspaceCardAgentRow(quirkyPage, second.prompt)
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Workspace-card row did not focus the second split pane'
-      })
-      .toMatchObject({
-        activeTabId: snapshot.tabId,
-        activeLeafId: second.leafId
-      })
-  })
-
-  test('workspace card agent rows reveal terminal logs from a non-terminal surface', async ({
-    quirkyPage
-  }) => {
-    await splitActiveTerminalPane(quirkyPage, 'vertical')
-    await waitForPaneCount(quirkyPage, 2)
-    const snapshot = await waitForPaneIdentitySnapshot(quirkyPage, 2)
-    const [first] = await seedActivityThreadsForSplitPanes(quirkyPage, snapshot)
-
-    await enableInlineAgentCards(quirkyPage)
-    await expect(terminalPaneForLeaf(quirkyPage, first.leafId)).toBeVisible()
-    // Why: this reproduces the user-visible failure mode: the agent row is
-    // visible in the sidebar while the main workspace surface is not Terminal.
-    await expect(await clickFileInExplorer(quirkyPage, ['README.md'])).toBe('README.md')
-    await expect
-      .poll(() => readActivePaneSelection(quirkyPage))
-      .toMatchObject({
-        activeTabType: 'editor',
-        activeTabId: snapshot.tabId
-      })
-    await expect(terminalPaneForLeaf(quirkyPage, first.leafId)).toBeHidden()
-
-    await clickWorkspaceCardAgentRow(quirkyPage, first.prompt)
-
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Workspace-card row did not reveal the terminal log surface'
-      })
-      .toMatchObject({
-        activeTabType: 'terminal',
-        activeTabId: snapshot.tabId,
-        activeLeafId: first.leafId
-      })
-    await expect(terminalPaneForLeaf(quirkyPage, first.leafId)).toBeVisible()
-  })
-
-  test('workspace card agent rows focus the matching split-group terminal pane', async ({
-    quirkyPage
-  }) => {
-    await splitActiveTerminalPane(quirkyPage, 'vertical')
-    await waitForPaneCount(quirkyPage, 2)
-    const firstGroupSnapshot = await waitForPaneIdentitySnapshot(quirkyPage, 2)
-    const [first, second] = await seedActivityThreadsForSplitPanes(quirkyPage, firstGroupSnapshot)
-
-    const splitGroup = await createTerminalInNewSplitGroup(quirkyPage)
-    await waitForActiveTerminalManager(quirkyPage, 30_000)
-    await waitForPaneCount(quirkyPage, 1, 30_000)
-    const secondGroupSnapshot = await waitForPaneIdentitySnapshot(quirkyPage, 1)
-    const secondGroupPane = secondGroupSnapshot.panes[0]
-    if (!secondGroupPane) {
-      throw new Error('Split-group terminal did not mount a pane')
-    }
-    const now = Date.now()
-    const splitGroupThread: SeededActivityThread = {
-      paneKey: `${secondGroupSnapshot.tabId}:${secondGroupPane.leafId}`,
-      leafId: secondGroupPane.leafId,
-      prompt: `ACTIVITY_UUID_SPLIT_GROUP_${now}`
-    }
-    await seedActivityThread(
-      quirkyPage,
-      splitGroupThread,
-      'Codex split group pane',
-      'blocked',
-      'Split group pane is waiting for user input.',
-      now
-    )
-
-    await enableInlineAgentCards(quirkyPage)
-
-    await clickWorkspaceCardAgentRow(quirkyPage, splitGroupThread.prompt)
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Workspace-card row did not focus the split-group terminal pane'
-      })
-      .toMatchObject({
-        activeGroupId: splitGroup.groupId,
-        activeTabId: secondGroupSnapshot.tabId,
-        activeLeafId: splitGroupThread.leafId
-      })
-
-    await clickWorkspaceCardAgentRow(quirkyPage, first.prompt)
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Workspace-card row did not return to the first split group'
-      })
-      .toMatchObject({
-        activeGroupId: splitGroup.sourceGroupId,
-        activeTabId: firstGroupSnapshot.tabId,
-        activeLeafId: first.leafId
-      })
-
-    await clickWorkspaceCardAgentRow(quirkyPage, second.prompt)
-    await expect
-      .poll(async () => readActivePaneSelection(quirkyPage), {
-        timeout: 10_000,
-        message: 'Workspace-card row did not focus the sibling pane after group switch'
-      })
-      .toMatchObject({
-        activeGroupId: splitGroup.sourceGroupId,
-        activeTabId: firstGroupSnapshot.tabId,
-        activeLeafId: second.leafId
-      })
-  })
+      await row(LEFT).click()
+      await expectPane(tabId, left.leafId, groupId)
+      await row(SPLIT_GROUP).click()
+      await expectPane(secondTabId, other.leafId, secondGroupId)
+      await row(RIGHT).click()
+      await expectPane(tabId, right.leafId, groupId)
+    })
+  }
 })
