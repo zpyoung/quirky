@@ -591,9 +591,41 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
   }
 }
 
+function reportMobileWebScriptInputs(metafile) {
+  const contributions = new Map()
+  for (const [path, output] of Object.entries(metafile.outputs)) {
+    if (!isScriptOutput(path)) {
+      continue
+    }
+    for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
+      contributions.set(input, (contributions.get(input) ?? 0) + bytesInOutput)
+    }
+  }
+  const packages = new Map()
+  for (const [input, bytes] of contributions) {
+    const dependency = input.split('/node_modules/').at(-1)
+    if (dependency === input) {
+      continue
+    }
+    const name = dependency
+      .split('/')
+      .slice(0, dependency.startsWith('@') ? 2 : 1)
+      .join('/')
+    packages.set(name, (packages.get(name) ?? 0) + bytes)
+  }
+  const descending = (left, right) => right[1] - left[1]
+  for (const [name, bytes] of [...packages].sort(descending).slice(0, 20)) {
+    console.log(`[mobile-web package bytes] ${bytes} ${name}`)
+  }
+  for (const [input, bytes] of [...contributions].sort(descending).slice(0, 30)) {
+    console.log(`[mobile-web source bytes] ${bytes} ${input}`)
+  }
+}
+
 export async function bundleMobileWebApp({
   appDir = defaultAppDir,
-  externalBootstrap = false
+  externalBootstrap = false,
+  reportScriptInputs = false
 } = {}) {
   const routes = await collectMobileWebAppRoutes(appDir)
   await assertRoutesCarryNoSynchronousExports(routes)
@@ -612,6 +644,9 @@ export async function bundleMobileWebApp({
       ...options,
       plugins: [routeFoundationPlugin(routes), ...options.plugins]
     })
+  }
+  if (reportScriptInputs) {
+    reportMobileWebScriptInputs(result.metafile)
   }
   const entryOutputPath = Object.keys(result.metafile.outputs).find(
     (path) => basename(path) === `${ENTRY_CHUNK_NAME}.js`
@@ -694,7 +729,8 @@ export function resolveMobileWebPageRoutes(routeKeys, declared = MOBILE_WEB_PAGE
 export async function buildMobileWebAppBundle({
   appDir,
   outDir = defaultOutDir,
-  pageRoutes = MOBILE_WEB_PAGE_ROUTES
+  pageRoutes = MOBILE_WEB_PAGE_ROUTES,
+  reportScriptInputs = false
 } = {}) {
   const [
     desktopVersion,
@@ -704,7 +740,7 @@ export async function buildMobileWebAppBundle({
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
-    bundleMobileWebApp({ appDir, externalBootstrap: true }),
+    bundleMobileWebApp({ appDir, externalBootstrap: true, reportScriptInputs }),
     readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8').then((style) =>
       // The shared desktop stylesheet can be checked out as CRLF on Windows.
       style.replace(/\r\n/g, '\n')
@@ -771,7 +807,7 @@ export async function buildMobileWebAppBundle({
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     const { manifest, outDir, routeKeys, entryStaticBytes, chunkCount, ungroupedChunkCount } =
-      await buildMobileWebAppBundle()
+      await buildMobileWebAppBundle({ reportScriptInputs: process.env.CI === 'true' })
     console.log(
       `[build-mobile-web-app-bundle] OK — ${String(routeKeys.length)} route(s), ` +
         `${String(chunkCount)} chunk(s), ${String(ungroupedChunkCount)} ungrouped, ` +
