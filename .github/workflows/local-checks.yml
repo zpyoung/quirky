@@ -25,6 +25,7 @@ on:
             macos-contracts,
             last-good-shell-snapshot,
             droid-hook-ownership,
+            droid-pane-lineage,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -221,6 +222,23 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node \
             src/main/cursor/hook-service.test.ts \
             -t 'installs Cursor Agent hooks|preserves user-authored Cursor hook entries'
+
+  droid-pane-lineage:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'droid-pane-lineage'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Compare actual Droid parser, host turn state and renderer lifecycle
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/renderer/src/components/terminal-pane/droid-pane-lineage-diagnostic.test.ts
+          src/shared/agent-hook-listener-hermes-codex-droid.test.ts
+          src/main/agent-hooks/server-codex-normalization.test.ts
+          -t 'QRK-259|Droid'
 
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'
