@@ -30,6 +30,7 @@ import {
   isLocalEnvironmentSelector,
   refuseLocalManagementSelector
 } from './local-environment-selector'
+import { reenterMacElectronServe } from './runtime/mac-packaged-cli'
 
 export { COMMAND_SPECS } from './specs'
 export { buildCurrentWorktreeSelector, normalizeWorktreeSelector } from './selectors'
@@ -124,6 +125,9 @@ export async function main(
     // lookup so users do not get misleading "Quirky is not running" failures for
     // simple command typos or unsupported flags.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    if (parsed.commandPath.length === 1 && parsed.commandPath[0] === 'serve') {
+      reenterMacElectronServe(commandArgv)
+    }
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
