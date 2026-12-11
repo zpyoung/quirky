@@ -34,8 +34,7 @@
 2 tests/e2e/github-cli-stall-repro.spec.ts
 1 tests/e2e/github-created-issue-start-prefill.spec.ts
 1 tests/e2e/headless-paired-remote-terminal-reveal-grid.spec.ts
-1 tests/e2e/headless-serve-desktop-activation.spec.ts
-5 tests/e2e/helpers/headless-paired-runtime-host.ts
+4 tests/e2e/helpers/headless-paired-runtime-host.ts
 2 tests/e2e/helpers/nested-runtime-ssh-client-route.ts
 2 tests/e2e/helpers/paired-terminal-cold-activation-oracle.ts
 1 tests/e2e/helpers/quirkyd-managed-workspace.ts
