@@ -17,7 +17,15 @@ on:
         description: Run contract tests, scoped regressions, or one diagnostic check.
         type: choice
         options:
-          [contracts, regressions, e2e-types, lint-ratchets, oxlint-upgrade, renderer-compiler]
+          [
+            contracts,
+            regressions,
+            macos-contracts,
+            e2e-types,
+            lint-ratchets,
+            oxlint-upgrade,
+            renderer-compiler
+          ]
         default: contracts
 permissions:
   contents: read
@@ -96,6 +104,44 @@ jobs:
           src/renderer/src/hooks/editor-external-watch-selected-host.test.ts
           src/renderer/src/components/task-page/jira/IssueAssigneeField.test.tsx
           src/renderer/src/components/dashboard-popout/DashboardHostBadge.test.tsx
+          src/renderer/src/lib/runtime-session-mirror-targets.test.ts
+          src/renderer/src/lib/runtime-session-mirror-unverifiable-host.test.ts
+          src/renderer/src/runtime/use-runtime-session-mirror-environment-key.test.ts
+          src/renderer/src/runtime/web-session-tabs-sync-reconnect-resubscribe.test.tsx
+          src/renderer/src/store/slices/runtime-status-reconnect-connection-generation.test.ts
+          src/renderer/src/runtime/web-runtime-session-tab-move.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-client-placement.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-failure.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-focus.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-staged-focus.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-staged-hosting-intent.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
+
+  macos-contracts:
+    if: inputs.diagnostics == 'macos-contracts'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check workstation test refusal
+        run: |
+          status=0
+          output=$(env -u CI -u QUIRKY_ALLOW_LOCAL_TESTS node config/scripts/reject-local-vitest-run.mjs 2>&1) || status=$?
+          test "$status" -eq 1
+          grep -F 'Run tests in GitHub Actions with the PR marked ready.' <<<"$output"
+      - name: Check isolated macOS fixtures
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/main-entry-facade.test.ts
+          src/main/macos-press-and-hold-default.defaults-domain.test.ts
+          src/main/startup/run-electron-vite-dev-web.test.ts
+          src/main/window/clipboard-macos-image-paste.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

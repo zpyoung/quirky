@@ -12,6 +12,10 @@ on:
         description: Verify compiler diagnostics and file discovery without running performance comparisons.
         type: boolean
         default: false
+      compiler_timing_smoke:
+        description: Compare one cold process-host sample per compiler and check only its parity.
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -36,15 +40,18 @@ jobs:
         with:
           bun-version-file: config/.bun-version
       - name: Check compiler parity and optionally compare timings
-        run: node config/scripts/benchmark-preflight-compilers.mjs ${{ inputs.compiler_parity_only && '--parity-only' || '' }}
+        run: >-
+          node config/scripts/benchmark-preflight-compilers.mjs
+          ${{ inputs.compiler_parity_only && '--parity-only' || '' }}
+          ${{ inputs.compiler_timing_smoke && '--timing-smoke' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ inputs.compiler_parity_only && 'preflight-compiler-parity' || 'preflight-compilers' }}
+          name: ${{ inputs.compiler_timing_smoke && 'preflight-compiler-timing-smoke' || inputs.compiler_parity_only && 'preflight-compiler-parity' || 'preflight-compilers' }}
           path: .build/preflight-benchmark/
           retention-days: 30
   static-analysis:
-    if: "!inputs.compiler_parity_only && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    if: "!inputs.compiler_parity_only && !inputs.compiler_timing_smoke && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
@@ -67,7 +74,7 @@ jobs:
           path: .build/preflight-benchmark/
           retention-days: 30
   compatibility-imports:
-    if: "!inputs.compiler_parity_only && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    if: "!inputs.compiler_parity_only && !inputs.compiler_timing_smoke && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -91,7 +98,7 @@ jobs:
           path: .build/preflight-benchmark/
           retention-days: 30
   localization-extraction:
-    if: "!inputs.compiler_parity_only && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    if: "!inputs.compiler_parity_only && !inputs.compiler_timing_smoke && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     steps:
