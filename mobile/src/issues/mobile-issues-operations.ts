@@ -10,10 +10,11 @@ import { defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcMethodName } from '../transport/rpc-params-contract'
 
+const issueStatus = z.enum(ISSUE_STATUSES)
 const issueSummary = z.object({
   id: z.string(),
   title: z.string(),
-  status: z.enum(ISSUE_STATUSES),
+  status: issueStatus,
   kind: z.enum(ISSUE_KINDS),
   priority: z.enum(ISSUE_PRIORITIES),
   revision: z.number()
@@ -28,6 +29,8 @@ const issueAttachment = z.object({
   name: z.string(),
   byteLength: z.number().int().min(0).max(ISSUE_ATTACHMENT_MAX_BYTES)
 })
+const issueResult = z.object({ issue: issueSummary })
+const acknowledged = z.object({ ok: z.literal(true) })
 
 function operation<Method extends RpcMethodName, Schema extends z.ZodType>(
   method: Method,
@@ -91,34 +94,22 @@ export const mobileIssueTriage = operation(
       z.object({
         issue: issueSummary,
         activity: activity.extend({
-          to: z.object({ status: z.enum(ISSUE_STATUSES) }).optional(),
+          to: z.object({ status: issueStatus }).optional(),
           actor: z.object({ tool: z.string().optional() })
         })
       })
     )
   })
 )
-export const mobileIssueUpdate = operation('issues.update', z.object({ issue: issueSummary }))
-export const mobileIssueRelate = operation('issues.relate', z.object({ issue: issueSummary }))
-export const mobileIssueUndo = operation('issues.undo', z.object({ issue: issueSummary }))
-export const mobileIssueTriageSeen = operation(
-  'issues.triageSeen',
-  z.object({ ok: z.literal(true) })
-)
+export const mobileIssueUpdate = operation('issues.update', issueResult)
+export const mobileIssueRelate = operation('issues.relate', issueResult)
+export const mobileIssueUndo = operation('issues.undo', issueResult)
+export const mobileIssueTriageSeen = operation('issues.triageSeen', acknowledged)
 
 export const mobileIssueAttachmentStart = operation('issues.attachments.start', issueAttachment)
-export const mobileIssueAttachmentAppend = operation(
-  'issues.attachments.append',
-  z.object({ ok: z.literal(true) })
-)
-export const mobileIssueAttachmentAbort = operation(
-  'issues.attachments.abort',
-  z.object({ ok: z.literal(true) })
-)
-export const mobileIssueAttachmentCommit = operation(
-  'issues.attachments.commit',
-  z.object({ issue: issueSummary })
-)
+export const mobileIssueAttachmentAppend = operation('issues.attachments.append', acknowledged)
+export const mobileIssueAttachmentAbort = operation('issues.attachments.abort', acknowledged)
+export const mobileIssueAttachmentCommit = operation('issues.attachments.commit', issueResult)
 export const mobileIssueAttachmentRead = operation(
   'issues.attachments.read',
   z.object({

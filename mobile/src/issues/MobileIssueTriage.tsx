@@ -149,21 +149,12 @@ export function MobileIssueTriage({
             </Text>
           ))}
           <View style={styles.actions}>
-            {stale ? (
-              <MobileIssueButton
-                label="Keep in Backlog"
-                primary
-                disabled={disabled}
-                onPress={() => update(issue, { keep: true })}
-              />
-            ) : (
-              <MobileIssueButton
-                label="Accept to Backlog"
-                primary
-                disabled={disabled}
-                onPress={() => update(issue, { status: 'backlog' })}
-              />
-            )}
+            <MobileIssueButton
+              label={stale ? 'Keep in Backlog' : 'Accept to Backlog'}
+              primary
+              disabled={disabled}
+              onPress={() => update(issue, stale ? { keep: true } : { status: 'backlog' })}
+            />
             <MobileIssueButton
               label="Move to Todo"
               disabled={disabled}
