@@ -38,6 +38,13 @@
       "runId": 48862708136,
       "specs": ["tests/e2e/native-chat-pairing-toast.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workspace-notification-mute-locales",
+      "sourceSha": "92241bb0e568a514b5634bd1d1638108aa2fb5e0",
+      "runId": 48866990633,
+      "specs": ["tests/e2e/notification-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
