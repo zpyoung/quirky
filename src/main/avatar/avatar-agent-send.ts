@@ -34,8 +34,8 @@ export function avatarAgentMessageText(text: string): string {
 /**
  * Sends the avatar's text into a structured chat as a host turn attributed to the avatar, queued
  * behind the chat's current turn. Pass the caller's `operationId` so a retried request replays the
- * host's recorded answer instead of sending twice. Throws `avatar_verb_refused` when the chat
- * isn't running or refuses the send.
+ * host's recorded answer instead of sending twice. An absent chat is a state change, not a
+ * refusal by a chat that still exists.
  */
 export async function sendAvatarAgentMessage(
   deps: AvatarAgentSendDeps,
@@ -45,7 +45,7 @@ export async function sendAvatarAgentMessage(
 ): Promise<void> {
   const host = await deps.host()
   if (!host.deps.store.getRecord(sessionId)) {
-    throw new AvatarGateError('avatar_verb_refused', "That chat isn't running.", { sessionId })
+    throw new AvatarGateError('avatar_state_changed', "That chat isn't running.", { sessionId })
   }
   const outcome = await sendAgentTurn({
     kind: 'structured-session',

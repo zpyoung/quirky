@@ -84,6 +84,23 @@ export async function planAgentMessage(
 
 const STALE_TERMINAL = 'terminal_handle_stale'
 
+function isRemoteChatGoneError(error: unknown): boolean {
+  if (!(error instanceof AvatarRpcCallError)) {
+    return false
+  }
+  const reason =
+    error.code === 'conflict' &&
+    typeof error.data === 'object' &&
+    error.data !== null &&
+    'reason' in error.data
+      ? error.data.reason
+      : error.code
+  return (
+    reason === 'avatar_state_changed' ||
+    (reason === 'avatar_verb_refused' && error.message === "That chat isn't running.")
+  )
+}
+
 function isAgentGoneError(error: unknown): boolean {
   return (
     isAvatarNotFoundError(error) ||
@@ -103,7 +120,7 @@ export async function runAgentMessage(
     if (error instanceof AvatarGateError) {
       throw svc.refuse(frame, error.code, error.message, error.detail)
     }
-    if (isAgentGoneError(error)) {
+    if (isAgentGoneError(error) || (plan.target.kind === 'chat' && isRemoteChatGoneError(error))) {
       throw svc.refuse(
         frame,
         'avatar_state_changed',

@@ -171,6 +171,34 @@ describe('agent.message', () => {
     const methods = harness.rpc.mutations().map((call) => call.method)
     expect(methods).toEqual(['avatarAgent.message'])
   })
+
+  it.each(['avatar_state_changed', 'avatar_verb_refused'])(
+    'reports a paired chat gone after approval with host reason %s',
+    async (reason) => {
+      const harness = createGateHarness(userTurn('nudge the agent'))
+      harness.rpc.on(REMOTE_HOST, 'status.get', () => ({ capabilities: ['avatar-agent.v1'] }))
+      harness.rpc.on(REMOTE_HOST, 'avatarAgent.presence', () => ({
+        lastPersonInputAt: null,
+        focused: true
+      }))
+      let running = true
+      harness.floor.whileHeld = () => {
+        running = false
+      }
+      harness.rpc.on(REMOTE_HOST, 'avatarAgent.message', () => {
+        if (!running) {
+          throw new AvatarRpcCallError('conflict', "That chat isn't running.", { data: { reason } })
+        }
+        return { queued: true }
+      })
+
+      await expect(
+        harness.gate.invoke(SESSION_ID, { verb: 'agent.message', args: message, host: REMOTE_HOST })
+      ).rejects.toMatchObject({ code: 'avatar_state_changed' })
+      expect(harness.floor.holds[0]?.reasons).toEqual(['user-talking'])
+      expect(harness.stores.log.list().map((entry) => entry.kind)).not.toContain('action')
+    }
+  )
 })
 
 describe('question.answer', () => {
