@@ -41,8 +41,10 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  *
  * The workspace lifecycle port measures 9,678,456 budgeted bytes. Round up to the next 32 KiB
  * boundary (20,872 bytes of headroom); the first-route, chunk-count and asset-count limits stay put.
+ * The pipeline task-graph and review stage schemas measure 9,705,363 budgeted bytes; the ceiling
+ * rounds up to the next 32 KiB boundary (26,733 bytes of headroom).
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 256 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 288 * 1024
 
 // Only these licensed terminal fonts have their own allowance; other fonts and code count.
 export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024

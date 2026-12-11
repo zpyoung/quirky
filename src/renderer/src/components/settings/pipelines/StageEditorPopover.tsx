@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import type {
   PipelineStage,
-  PipelineValidationIssue
+  PipelineValidationIssue,
+  PipelineValidationTab
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
 import { SettingsSwitchRow } from '../SettingsFormControls'
 import { PipelineCastField } from './PipelineCastField'
@@ -18,14 +19,7 @@ import { StageEditorRoundsTab } from './StageEditorRoundsTab'
 import { SkillCombobox } from './StageEditorSkillCombobox'
 import { StageEditorLimitsTab, StageEditorSkipTab } from './StageEditorSkipLimitsTabs'
 
-export type StagePopoverTab =
-  | 'instructions'
-  | 'gate'
-  | 'rounds'
-  | 'io'
-  | 'handoff'
-  | 'skip'
-  | 'limits'
+export type StagePopoverTab = Exclude<PipelineValidationTab, 'meta'>
 
 const POPOVER_TABS: readonly { id: StagePopoverTab; label: string }[] = [
   { id: 'instructions', label: 'Instructions' },
