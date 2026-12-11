@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-header-rewind",
+      "sourceSha": "cf2c24677167384236a6031a5af114a57a6fc82b",
+      "runId": 48861782299,
+      "specs": ["tests/e2e/native-chat-undo-rewind.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
