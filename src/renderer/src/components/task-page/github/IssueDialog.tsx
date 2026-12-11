@@ -33,10 +33,11 @@ export function TaskPageGitHubIssueDialog({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const {
-    setIssueSourcePreference,
+    saveGitHubIssueSourcePreference,
+    githubSourcePreferenceSaving,
     submitShortcutLabel,
     selectedRepos,
-    perRepoSourceState,
+    displayedGitHubSourceState,
     newIssueOpen,
     setNewIssueOpen,
     newIssueTitle,
@@ -80,7 +81,7 @@ export function TaskPageGitHubIssueDialog({
           {(() => {
             // Why: inline the resolved {owner}/{repo} slug as the source indicator; fall back to displayName when unresolved.
             const entry = newIssueTargetRepo
-              ? perRepoSourceState.find((s) =>
+              ? displayedGitHubSourceState.find((s) =>
                   repoMatchesHostIdentity(newIssueTargetRepo, s.repoId, s.hostId)
                 )
               : undefined
@@ -101,7 +102,9 @@ export function TaskPageGitHubIssueDialog({
             if (!newIssueTargetRepo) {
               return null
             }
-            const entry = perRepoSourceState.find((s) => s.repoId === newIssueTargetRepo.id)
+            const entry = displayedGitHubSourceState.find((source) =>
+              repoMatchesHostIdentity(newIssueTargetRepo, source.repoId, source.hostId)
+            )
             if (!entry || !entry.sources?.upstreamCandidate || !entry.sources?.originCandidate) {
               return null
             }
@@ -116,11 +119,11 @@ export function TaskPageGitHubIssueDialog({
                   preference={newIssueTargetRepo.issueSourcePreference}
                   origin={entry.sources.originCandidate}
                   upstream={entry.sources.upstreamCandidate}
-                  disabled={newIssueSubmitting}
+                  disabled={newIssueSubmitting || githubSourcePreferenceSaving}
                   // Why: composer only files issues, so the source tooltip is redundant here (kept on the Tasks header, which also lists PRs).
                   suppressTooltip
                   onChange={(next) => {
-                    void setIssueSourcePreference(
+                    void saveGitHubIssueSourcePreference(
                       newIssueTargetRepo.id,
                       newIssueTargetRepo.path,
                       next,
@@ -225,7 +228,12 @@ export function TaskPageGitHubIssueDialog({
           </Button>
           <Button
             onClick={() => void handleCreateNewIssue()}
-            disabled={!newIssueTargetRepo || !newIssueTitle.trim() || newIssueSubmitting}
+            disabled={
+              !newIssueTargetRepo ||
+              !newIssueTitle.trim() ||
+              newIssueSubmitting ||
+              githubSourcePreferenceSaving
+            }
           >
             {newIssueSubmitting ? (
               <>

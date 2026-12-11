@@ -64,6 +64,7 @@ export function TaskPageGitLabFilters({
     gitlabMRInvolvement,
     setGitlabMRInvolvement
   } = model
+  const refreshing = gitlabView === 'todos' ? gitlabTodosLoading : gitlabLoading
   return (
     <>
       <Toolbar className={railPage ? undefined : 'flex min-w-0 flex-wrap items-center gap-2'}>
@@ -181,7 +182,7 @@ export function TaskPageGitLabFilters({
                   variant="outline"
                   size="icon"
                   onClick={() => setGitlabRefreshNonce((n) => n + 1)}
-                  disabled={gitlabLoading || gitlabTodosLoading}
+                  disabled={refreshing}
                   aria-label={
                     gitlabView === 'todos'
                       ? translate('auto.components.TaskPage.c679af7ad9', 'Refresh My Todos')
@@ -192,7 +193,7 @@ export function TaskPageGitLabFilters({
                   }
                   className="border-border/50 bg-transparent hover:bg-muted/50 backdrop-blur-md supports-[backdrop-filter]:bg-transparent"
                 >
-                  {gitlabLoading || gitlabTodosLoading ? (
+                  {refreshing ? (
                     <LoaderCircle className="size-4 animate-spin" />
                   ) : (
                     <RefreshCw className="size-4" />

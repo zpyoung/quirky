@@ -185,12 +185,10 @@ export function collectionWithWorkspaceError<T>(
 
 export function largestCachedCollectionBelowLimit<T>(
   cache: Record<string, CacheEntry<LinearCollectionResult<T>>>,
-  workspaceId: LinearWorkspaceSelection | null | undefined,
-  mode: string,
-  scopeId: string,
+  collectionKey: string,
   limit: number
 ): LinearCollectionResult<T> | null {
-  const keyPrefix = `${linearCollectionCacheKey(workspaceId, mode, scopeId)}::`
+  const keyPrefix = `${collectionKey}::`
   let best: { limit: number; data: LinearCollectionResult<T> } | null = null
   for (const [key, entry] of Object.entries(cache)) {
     if (!entry?.data || !key.startsWith(keyPrefix)) {
