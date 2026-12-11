@@ -10,6 +10,7 @@ import {
   type RuntimeDesktopPairingOffer
 } from './helpers/paired-electron-client'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 
 type BrowserFixture = {
   close(): Promise<void>
@@ -294,6 +295,7 @@ async function runClientHostedBrowserJourney(args: {
       args.testInfo,
       `STA-4150 ${args.topology} client-hosted browser`
     )
+    forwardRendererConsole(client.page, args.testInfo)
     const worktreeId = await findPairedWorktreeId(client.page, args.repoPath)
     await selectPairedWorktree(client.page, client.environmentId, worktreeId)
 
