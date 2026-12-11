@@ -16,8 +16,11 @@ const BROWSER_PAGE_ZOOM_PERCENTS = [
   25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500
 ] as const
 
+const ZOOM_BASE = 1.2
+const LOG_ZOOM_BASE = Math.log(ZOOM_BASE)
+
 export const BROWSER_PAGE_ZOOM_LEVELS: readonly number[] = BROWSER_PAGE_ZOOM_PERCENTS.map(
-  (percent) => Math.log(percent / 100) / Math.log(1.2)
+  (percent) => Math.log(percent / 100) / LOG_ZOOM_BASE
 )
 
 /** The nearest preset; anything that is not a finite level counts as 100%. */
@@ -26,12 +29,12 @@ function nearestZoomLevelIndex(level: unknown): number {
     return BROWSER_PAGE_ZOOM_PERCENTS.indexOf(100)
   }
   let nearest = 0
+  let bestDistance = Math.abs(BROWSER_PAGE_ZOOM_LEVELS[nearest] - level)
   for (let index = 1; index < BROWSER_PAGE_ZOOM_LEVELS.length; index++) {
-    if (
-      Math.abs(BROWSER_PAGE_ZOOM_LEVELS[index] - level) <
-      Math.abs(BROWSER_PAGE_ZOOM_LEVELS[nearest] - level)
-    ) {
+    const distance = Math.abs(BROWSER_PAGE_ZOOM_LEVELS[index] - level)
+    if (distance < bestDistance) {
       nearest = index
+      bestDistance = distance
     }
   }
   return nearest
@@ -44,7 +47,7 @@ export function normalizeBrowserPageZoomLevel(value: unknown): number {
 
 /** Scale Chromium applies to the guest's CSS px at this zoom level, unsnapped: UI zoom can set any level. */
 export function browserPageZoomLevelToFactor(level: number): number {
-  return Number.isFinite(level) ? 1.2 ** level : 1
+  return Number.isFinite(level) ? ZOOM_BASE ** level : 1
 }
 
 export function browserPageZoomLevelToPercent(level: number): number {
