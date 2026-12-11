@@ -1,9 +1,10 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
 import { createAvatarStores } from '../../src/main/avatar/avatar-stores'
 import { HeimdallDatabase } from '../../src/main/fork-heimdall/database'
 import { HeimdallEnrollmentStore } from '../../src/main/fork-heimdall/enrollment-store'
 import { WorkstreamStore } from '../../src/main/fork-workstreams/workstream-store'
+import { getActiveProfileStateLocation } from '../../src/main/persistence/profile-state/profile-state-active-location'
 import type { InboxItem } from '../../src/shared/avatar/avatar-types'
 import type { Decision } from '../../src/shared/fork-workstreams/workstream-decision-types'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
@@ -20,6 +21,14 @@ const WATCHER_TITLE = 'Review the paired watcher'
 const DECISION_ID = 'dec_AvatarNavigation'
 const QUESTION = 'Which release window should the paired team use?'
 const BATCH = 'batch_avatar_paired_navigation'
+
+function activeProfileDirectory(userData: string): string {
+  const profile = getActiveProfileStateLocation(userData)
+  if (!profile) {
+    throw new Error('The fixture host has no active profile')
+  }
+  return dirname(profile.dataFile)
+}
 
 async function prepareOwnerProfile(
   profile: string,
@@ -173,14 +182,18 @@ test('opens a passed decision and watcher on their real paired owner', async ({
     })
     await remote.restartServeProcess({
       betweenProcesses: () =>
-        prepareOwnerProfile(remote.userDataDir, seededRepoPath, registered.result.repo.id)
+        prepareOwnerProfile(
+          activeProfileDirectory(remote.userDataDir),
+          seededRepoPath,
+          registered.result.repo.id
+        )
     })
     const ownerWorkstream = await remote.client.call<{ workstream: { id: string } }>(
       'workstream.get',
       { id: WORKSTREAM_ID }
     )
     expect(ownerWorkstream.result.workstream.id).toBe(WORKSTREAM_ID)
-    const environmentId = await page.evaluate(
+    const { id: environmentId, pairingRevision } = await page.evaluate(
       async ({ pairingCode, name }) => {
         const store = window.__store
         if (!store) {
@@ -191,12 +204,15 @@ test('opens a passed decision and watcher on their real paired owner', async ({
           name
         })
         store.getState().setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
-        return environment.id
+        return {
+          id: environment.id,
+          pairingRevision: environment.pairingRevision ?? environment.createdAt
+        }
       },
       { pairingCode: remote.offer.pairingUrl, name: HOST }
     )
     prepareAvatarBatch(
-      await electronApp.evaluate(({ app }) => app.getPath('userData')),
+      activeProfileDirectory(await electronApp.evaluate(({ app }) => app.getPath('userData'))),
       environmentId
     )
     await page.evaluate(
@@ -245,7 +261,7 @@ test('opens a passed decision and watcher on their real paired owner', async ({
         target: {
           watcherId: WATCHER_ID,
           connectionId: environmentId,
-          pairingRevision: expect.any(Number)
+          pairingRevision
         }
       })
     await expect(
