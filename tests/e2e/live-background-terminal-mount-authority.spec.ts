@@ -23,6 +23,7 @@ import type {
   RuntimeWorktreeCreateResult
 } from '../../src/shared/runtime-types'
 import { PROTOCOL_VERSION } from '../../src/main/daemon/types'
+import { hashQuirkyHookTrustContent } from '../../src/main/created-worktree-setup-trust'
 import { makePaneKey } from '../../src/shared/stable-pane-id'
 import {
   buildFakeAgentCommandOverride,
@@ -37,6 +38,7 @@ type TerminalIdentity = Pick<
 >
 
 const PROVIDER_SESSION_ID = '019fc155-00e1-7102-99a9-e7c72e532a8e'
+const SETUP_COMMAND = 'node setup-live.js'
 
 const fakeCliDir = mkdtempSync(path.join(os.tmpdir(), 'quirky-live-mount-cli-'))
 const spawnLedgerPath = path.join(fakeCliDir, 'codex-spawn.jsonl')
@@ -120,7 +122,7 @@ function createSourceRepo(): string {
     path.join(repoPath, 'canary-live.js'),
     `const { appendFileSync } = require('node:fs')\nappendFileSync(process.env.QUIRKY_E2E_CANARY_LEDGER, JSON.stringify({ pid: process.pid }) + '\\n')\nconsole.log('CANARY_READY:' + process.pid)\nlet inputBuffer = ''\nprocess.stdin.on('data', chunk => {\n  inputBuffer += chunk.toString()\n  const lines = inputBuffer.split(/[\\r\\n]+/)\n  inputBuffer = lines.pop() || ''\n  for (const line of lines) if (line) console.log('CANARY_INPUT:' + process.pid + ':' + line)\n})\nfor (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM']) process.on(signal, () => appendFileSync(process.env.QUIRKY_E2E_SIGNAL_LEDGER, JSON.stringify({ kind: 'canary', pid: process.pid, signal }) + '\\n'))\nprocess.stdin.resume()\nsetInterval(() => {}, 60000)\n`
   )
-  writeFileSync(path.join(repoPath, 'quirky.yaml'), 'scripts:\n  setup: node setup-live.js\n')
+  writeFileSync(path.join(repoPath, 'quirky.yaml'), `scripts:\n  setup: ${SETUP_COMMAND}\n`)
   execFileSync('git', ['init'], { cwd: repoPath })
   execFileSync('git', ['checkout', '-b', 'main'], { cwd: repoPath })
   execFileSync('git', ['add', '.'], { cwd: repoPath })
@@ -580,6 +582,7 @@ test('adopts runtime-owned agent and Setup PTYs on first mount', async ({
     noParent: true,
     activate: false,
     setupDecision: 'run',
+    approvedSetupHash: hashQuirkyHookTrustContent(SETUP_COMMAND),
     startupAgent: 'codex',
     startupPrompt: 'keep running'
   })

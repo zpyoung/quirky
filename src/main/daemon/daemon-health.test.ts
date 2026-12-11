@@ -260,7 +260,6 @@ describe('daemon health', () => {
     })
 
     afterEach(() => {
-      vi.useRealTimers()
       readResolverHealthMock.mockReset()
       vi.restoreAllMocks()
     })
@@ -297,12 +296,15 @@ describe('daemon health', () => {
     })
 
     it('settles as unknown when the daemon closes the probe socket', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       writeFileSync(tokenPath, 'token', { mode: 0o600 })
+      let probeRequest: Buffer | undefined
       const server = createServer((socket) => {
         socket.once('data', () => {
           socket.write(`${JSON.stringify({ type: 'hello', ok: true })}\n`)
-          socket.once('data', () => socket.end())
+          socket.once('data', (chunk: Buffer) => {
+            probeRequest = chunk
+            socket.end()
+          })
         })
       })
       await new Promise<void>((resolve, reject) => {
@@ -314,6 +316,7 @@ describe('daemon health', () => {
         await expect(getMacDaemonSystemResolverHealth(socketPath, tokenPath)).resolves.toBe(
           'unknown'
         )
+        expect(probeRequest?.toString()).toContain('"type":"systemResolverHealth"')
       } finally {
         await closeServer(server)
       }

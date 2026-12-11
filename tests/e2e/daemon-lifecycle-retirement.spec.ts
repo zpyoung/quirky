@@ -155,7 +155,7 @@ async function stopFixture(fixture: FixtureDaemon): Promise<void> {
   await stopChild(fixture.child, `fixture v${fixture.protocolVersion}`)
 }
 
-test('v22 stays reattachable while v24 retires after its last empty client disconnects', async () => {
+test('v22 stays reattachable while the current daemon retires after its last empty client disconnects', async () => {
   const rootDir = mkdtempSync(path.join(tmpdir(), 'quirky-daemon-lifecycle-'))
   const daemonDir = path.join(rootDir, 'daemon')
   mkdirSync(daemonDir, { recursive: true })
@@ -219,12 +219,14 @@ test('v22 stays reattachable while v24 retires after its last empty client disco
     // only daemon-owned idle retirement can safely decide whether to exit.
     await currentAdapter.disconnectOnly()
     expect(current.child.exitCode).toBeNull()
-    await expect(secondCurrentClient.request('listSessions', undefined)).resolves.toEqual({
-      sessions: []
+    await expect(secondCurrentClient.request('listSessions', undefined)).resolves.toMatchObject({
+      sessions: [],
+      liveRelays: 0,
+      runningRelays: 0
     })
     secondCurrentClient.disconnect()
 
-    await waitFor('v24 process exit', () => current.child.exitCode !== null)
+    await waitFor('current daemon process exit', () => current.child.exitCode !== null)
     expect(existsSync(current.tokenPath)).toBe(false)
     expect(existsSync(current.pidPath)).toBe(false)
     if (process.platform !== 'win32') {
