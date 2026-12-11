@@ -47,6 +47,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "notification-setup-progress",
+      "sourceSha": "c00057b786453b9c945a125bbfd4a58cef1315b7",
+      "runId": 48895284829,
+      "specs": ["tests/e2e/notification-setup-progress.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-recent-rule-label",
       "sourceSha": "d2350ec2d4facefbd5207e1ee500c7e28b282fd8",
       "runId": 48870545164,
