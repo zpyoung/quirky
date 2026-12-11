@@ -28,6 +28,7 @@ import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-
 import { MOBILE_GRAPH_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
 import { MobileGitGraph } from './MobileGitGraph'
 import { MobileResolveGitConflictButton } from './MobileResolveGitConflictButton'
+import { MobileGitLabReviewFiles } from './MobileGitLabReviewFiles'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -171,6 +172,7 @@ function MobileWorktreeSourceControlPanel({
   const prSidebarKind = prController.prSidebarState.kind
   const refetchPr = prController.refetchPRSidebar
   const ensurePrDetails = prController.ensurePrSidebarDetails
+  const [gitLabRefresh, setGitLabRefresh] = useState(0)
   // Refs so tab effects do not re-fire when headSha recreates load() (soft refresh).
   const refetchPrRef = useRef(refetchPr)
   refetchPrRef.current = refetchPr
@@ -228,6 +230,9 @@ function MobileWorktreeSourceControlPanel({
       return
     }
     if (!isHostedRepo) {
+      if (activeTab === 'pr') {
+        setGitLabRefresh((value) => value + 1)
+      }
       return
     }
     if (activeTab === 'pr') {
@@ -374,20 +379,31 @@ function MobileWorktreeSourceControlPanel({
 
       {showPrBody ? (
         <View style={hubStyles.tabBody}>
-          <MobilePrViewPanelBody
-            client={client}
-            connState={connState}
-            worktreeId={worktreeId}
-            hostId={hostId}
-            branch={prBranch}
-            headSha={prHeadSha}
-            gitStatus={status}
-            isGithubRepo={isHostedRepo}
-            // Gate on the probe too: isGithubRepo=false mid-probe must render loading, not flash "unavailable".
-            branchContextLoaded={ready && prController.prSidebarRepoProbeLoaded}
-            controller={prController}
-            workspaceLabel={worktreeLabel}
-          />
+          {!isHostedRepo && prController.prSidebarRepoProbeLoaded && prBranch ? (
+            <MobileGitLabReviewFiles
+              key={`${hostId}:${worktreeId}:${prBranch}`}
+              client={connState === 'connected' ? client : null}
+              worktreeId={worktreeId}
+              branch={prBranch}
+              head={prHeadSha}
+              refresh={gitLabRefresh}
+            />
+          ) : (
+            <MobilePrViewPanelBody
+              client={client}
+              connState={connState}
+              worktreeId={worktreeId}
+              hostId={hostId}
+              branch={prBranch}
+              headSha={prHeadSha}
+              gitStatus={status}
+              isGithubRepo={isHostedRepo}
+              // Gate on the probe too: isGithubRepo=false mid-probe must render loading, not flash "unavailable".
+              branchContextLoaded={ready && prController.prSidebarRepoProbeLoaded}
+              controller={prController}
+              workspaceLabel={worktreeLabel}
+            />
+          )}
         </View>
       ) : activeTab === 'pr' ? (
         statusGate

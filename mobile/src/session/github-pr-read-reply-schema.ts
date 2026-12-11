@@ -77,7 +77,11 @@ export const hostedReviewForBranchSchema = z
     autoMergeEnabled: prFlag('autoMergeEnabled'),
     autoMergeAllowed: prNullableFlag('autoMergeAllowed'),
     mergeStateStatus: prNullableText('mergeStateStatus'),
-    headSha: prText('headSha')
+    headSha: prText('headSha'),
+    gitlabProject: salvagedOptional(
+      'gitlabProject',
+      z.object({ host: z.string(), path: z.string() })
+    )
   })
   .transform((review): HostedReviewInfo | null =>
     review.provider === undefined || review.number === undefined
@@ -96,6 +100,7 @@ export const hostedReviewForBranchSchema = z
           autoMergeEnabled: review.autoMergeEnabled,
           autoMergeAllowed: review.autoMergeAllowed,
           mergeStateStatus: review.mergeStateStatus,
+          ...(review.gitlabProject ? { gitlabProject: review.gitlabProject } : {}),
           headSha: review.headSha
         }
   )
@@ -277,6 +282,7 @@ export const githubWorkItemDetailsSchema = z
       salvagingArray(
         z.object({
           path: z.string(),
+          oldPath: prText('oldPath'),
           status: z.enum([
             'added',
             'modified',
@@ -300,6 +306,7 @@ export const githubWorkItemDetailsSchema = z
         })
       )
     ),
+    filesUnavailable: prFlag('filesUnavailable'),
     participants: prUserList('participants'),
     // `assignees` stays absent rather than empty when the host sends no array, because the detail
     // pane distinguishes "no assignees" from "this host does not report them".
@@ -316,6 +323,7 @@ export const githubWorkItemDetailsSchema = z
           baseSha: details.baseSha,
           pullRequestId: details.pullRequestId,
           checks: details.checks ?? [],
+          ...(details.filesUnavailable ? { filesUnavailable: true } : {}),
           ...(details.files ? { files: details.files } : {}),
           participants: details.participants ?? [],
           assignees: details.assignees

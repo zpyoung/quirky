@@ -1,4 +1,5 @@
-import { SectionList, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, SectionList, Text, View } from 'react-native'
 import {
   BranchCompareHeader,
   BranchFileRow,
@@ -43,13 +44,23 @@ export type FileListState = Pick<
     >
   >
 
+const CHANGE_SCOPES = [
+  { value: 'all', label: 'All changes' },
+  { value: 'working', label: 'Working tree' },
+  { value: 'committed', label: 'Committed' }
+] as const
+
 export function MobileSourceControlFileList({ state }: { state: FileListState }) {
   const paletteKey = useMobilePaletteKey()
-  const sections: FileSection[] = state.sections.map((section) => ({
-    ...section,
-    key: section.area
-  }))
-  if (state.shouldShowBranchCompareSection) {
+  const [scope, setScope] = useState<(typeof CHANGE_SCOPES)[number]['value']>('all')
+  const sections: FileSection[] =
+    scope === 'committed'
+      ? []
+      : state.sections.map((section) => ({
+          ...section,
+          key: section.area
+        }))
+  if (scope !== 'working' && state.shouldShowBranchCompareSection) {
     sections.push({
       key: 'committed',
       title: 'Committed on Branch',
@@ -65,6 +76,24 @@ export function MobileSourceControlFileList({ state }: { state: FileListState })
     <SectionList<FileEntry, FileSection>
       style={hubStyles.tabBody}
       sections={sections}
+      ListHeaderComponent={
+        state.shouldShowBranchCompareSection ? (
+          <View style={styles.bulkRow} accessibilityLabel="Changes scope">
+            {CHANGE_SCOPES.map(({ value, label }) => (
+              <Pressable
+                key={value}
+                style={styles.bulkButton}
+                accessibilityRole="button"
+                accessibilityState={{ selected: scope === value }}
+                onPress={() => setScope(value)}
+              >
+                <Text style={styles.bulkButtonText}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null
+      }
+      ListEmptyComponent={<Text style={styles.stateText}>No files in this scope.</Text>}
       extraData={paletteKey}
       renderItem={({ item }) =>
         isWorkingTreeEntry(item) ? (

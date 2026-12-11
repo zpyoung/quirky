@@ -4,6 +4,7 @@ import {
   CHECK_STATUS,
   MERGEABLE_STATE,
   prCount,
+  prFlag,
   prNullableText,
   prStringList,
   prText
@@ -76,11 +77,26 @@ export const gitlabWorkItemDetailSchema = z
       'item',
       z.looseObject({
         labels: prStringList('labels'),
+        url: prText('url'),
         mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE))
       })
     ),
     assignees: prStringList('assignees'),
     headSha: prText('headSha'),
+    filesUnavailable: prFlag('filesUnavailable'),
+    files: salvagedOptional(
+      'files',
+      salvagingArray(
+        z.object({
+          path: z.string(),
+          status: z.string(),
+          additions: z.number(),
+          deletions: z.number(),
+          isBinary: z.boolean(),
+          diff: prText('diff')
+        })
+      )
+    ),
     pipeline: salvagedOptional(
       'pipeline',
       z.looseObject({
@@ -113,6 +129,8 @@ export const gitlabWorkItemDetailSchema = z
     )
   })
   .nullable()
+
+export type MobileGitLabWorkItemDetails = NonNullable<z.output<typeof gitlabWorkItemDetailSchema>>
 
 /**
  * One Linear issue, or `null` for an issue this workspace cannot see — which is what
