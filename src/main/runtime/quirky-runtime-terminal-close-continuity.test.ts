@@ -284,6 +284,34 @@ describe('terminal close and handle incarnation continuity', () => {
     expect(canary.ptyId).toBe(survivor.ptyId)
   })
 
+  it('closes the exact PTY if its tab disappears before the renderer can acknowledge the close', async () => {
+    const harness = createHarness({
+      includeCanary: true,
+      publishMobileSurface: true,
+      registerPtyBacked: true
+    })
+    harness.syncFixtureTabWithoutLeaf()
+    harness.setVerifiedStopResult(true)
+    harness.setCloseTerminalTabAction(() => {
+      harness.retirePersistedTab()
+      harness.syncCanaryGraph()
+      throw new Error('tab_not_found')
+    })
+    const { terminals } = await harness.runtime.listTerminals(`id:${WORKTREE_ID}`)
+    const victim = terminals.find((terminal) => terminal.ptyId === PTY_ID)!
+    const canary = terminals.find((terminal) => terminal.ptyId === CANARY_PTY_ID)!
+
+    await expect(harness.runtime.closeTerminal(victim.handle)).resolves.toMatchObject({
+      handle: victim.handle,
+      tabId: TAB_ID,
+      ptyKilled: true
+    })
+    expect(harness.stopAndWait.mock.calls.map(([ptyId]) => ptyId)).toEqual([PTY_ID])
+    await expect(harness.runtime.readTerminal(canary.handle)).resolves.toMatchObject({
+      status: 'running'
+    })
+  })
+
   it('does not kill the final PTY when durable tab retirement is rejected', async () => {
     const harness = createHarness()
     const [{ handle }] = (await harness.runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals

@@ -55,6 +55,27 @@ export abstract class QuirkyRuntimeWithStopExplicitlyClosedTabPtys extends Quirk
     })
   }
 
+  private terminalTabAlreadyAbsent(error: unknown, worktreeId: string, tabId: string): boolean {
+    if (
+      !(error instanceof Error) ||
+      error.message !== 'tab_not_found' ||
+      this.tabs.has(tabId) ||
+      this.findMobileTerminalSurface(worktreeId, tabId)
+    ) {
+      return false
+    }
+    const hostIds = this.getWorkspaceSessionHostIdsForTab(worktreeId, tabId)
+    return (
+      hostIds.length > 0 &&
+      hostIds.every((hostId) => {
+        const session = this.store?.getWorkspaceSession?.(hostId)
+        return Boolean(
+          session && !session.tabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId)
+        )
+      })
+    )
+  }
+
   async closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
     // Switch point: a pane main owns closes in main's layout, whatever the window lists.
     if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
@@ -109,6 +130,15 @@ export abstract class QuirkyRuntimeWithStopExplicitlyClosedTabPtys extends Quirk
             localPtyTeardownOwnedExternally: true
           })
         } catch (error) {
+          if (this.terminalTabAlreadyAbsent(error, pty.pty.worktreeId, tabId)) {
+            // The layout close raced a removal. Only the handle's own PTY is still owed.
+            const stop = await this.stopExplicitlyClosedTabPtys(
+              [pty.pty.ptyId],
+              pty.pty.ptyId,
+              owed
+            )
+            return this.describeTerminalClose(handle, tabId, pty.pty.ptyId, stop)
+          }
           if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
             return this.stopOwedPtysThenRethrow(
               error,
@@ -191,6 +221,9 @@ export abstract class QuirkyRuntimeWithStopExplicitlyClosedTabPtys extends Quirk
             localPtyTeardownOwnedExternally: true
           })
         } catch (error) {
+          if (stop.stopped && this.terminalTabAlreadyAbsent(error, pty.pty.worktreeId, tabId)) {
+            return this.describeTerminalClose(handle, tabId, pty.pty.ptyId, stop)
+          }
           if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
             throw error
           }
