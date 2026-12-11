@@ -225,4 +225,102 @@ describe('automation RPC methods', () => {
       { expectedOwner: owner }
     )
   })
+
+  it.each(['saved chat mode', 'inherited chat mode', 'terminal defaults'] as const)(
+    'does not run or enable a restricted automation from a phone: %s',
+    async (source) => {
+      const runtime = {
+        getRuntimeId: () => 'test-runtime',
+        showAutomation: () => ({
+          id: 'auto-1',
+          agentId: 'claude',
+          launchSurface: source === 'terminal defaults' ? 'terminal' : 'chat',
+          launchOverrides:
+            source === 'saved chat mode'
+              ? { optionValues: { permissionMode: 'full-access' } }
+              : undefined
+        }),
+        requireStore: () => ({
+          getSettings: () =>
+            source === 'inherited chat mode'
+              ? {
+                  agentLaunchDefaults: {
+                    claude: { optionValues: { permissionMode: 'full-access' } }
+                  }
+                }
+              : {}
+        }),
+        updateAutomation: vi.fn().mockResolvedValue({ id: 'auto-1', enabled: true }),
+        runAutomationNow: vi.fn().mockResolvedValue({ id: 'run-1' })
+        // SAFETY: only these members are reachable in these dispatches.
+      } as unknown as QuirkyRuntimeService
+      const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+      const phone = { clientKind: 'mobile', pairedDeviceId: 'phone-1' } as const
+      const target = { id: 'auto-1', expectedOwner: { selector: { kind: 'self' } } }
+
+      await expect(
+        dispatcher.dispatch(makeRequest('automation.runNow', target), phone)
+      ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      await expect(
+        dispatcher.dispatch(
+          makeRequest('automation.update', { ...target, updates: { enabled: true } }),
+          phone
+        )
+      ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      expect(runtime.runAutomationNow).not.toHaveBeenCalled()
+      expect(runtime.updateAutomation).not.toHaveBeenCalled()
+    }
+  )
+
+  it('allows phones to run or enable a manual terminal automation', async () => {
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      showAutomation: () => ({ id: 'auto-1', agentId: 'claude', launchSurface: 'terminal' }),
+      requireStore: () => ({ getSettings: () => ({ agentDefaultArgs: { claude: '' } }) }),
+      updateAutomation: vi.fn().mockResolvedValue({ id: 'auto-1', enabled: true }),
+      runAutomationNow: vi.fn().mockResolvedValue({ id: 'run-1' })
+      // SAFETY: only these members are reachable in these dispatches.
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+    const phone = { clientKind: 'mobile', pairedDeviceId: 'phone-1' } as const
+    const target = { id: 'auto-1', expectedOwner: { selector: { kind: 'self' } } }
+
+    await expect(
+      dispatcher.dispatch(makeRequest('automation.runNow', target), phone)
+    ).resolves.toMatchObject({ ok: true, result: { run: { id: 'run-1' } } })
+    await expect(
+      dispatcher.dispatch(
+        makeRequest('automation.update', { ...target, updates: { enabled: true } }),
+        phone
+      )
+    ).resolves.toMatchObject({ ok: true, result: { automation: { enabled: true } } })
+  })
+
+  it('reserves automation creation and deletion for non-phone clients', async () => {
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      createAutomation: vi.fn().mockResolvedValue({ id: 'auto-1' }),
+      deleteAutomation: vi.fn().mockResolvedValue({ id: 'auto-1', removed: true })
+      // SAFETY: only these members are reachable in these dispatches.
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+    const phone = { clientKind: 'mobile', pairedDeviceId: 'phone-1' } as const
+    const create = makeRequest('automation.create', {
+      name: 'Review',
+      prompt: 'Review',
+      agentId: 'claude',
+      repo: 'repo-1',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: 1
+    })
+    const remove = makeRequest('automation.delete', { id: 'auto-1' })
+    for (const request of [create, remove]) {
+      await expect(dispatcher.dispatch(request, phone)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
+    }
+    expect(runtime.createAutomation).not.toHaveBeenCalled()
+    expect(runtime.deleteAutomation).not.toHaveBeenCalled()
+  })
 })
