@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { makeFinding } from './lens-round-test-fixtures'
 import { submitFixPackets, submitRulings } from './lens-round'
-import { createHarness, MEMBER_API, MEMBER_FOLDER, ORCH_CALLER } from './pipeline-test-harness'
+import {
+  createHarness,
+  MEMBER_API,
+  MEMBER_FOLDER,
+  MEMBER_WEB,
+  ORCH_CALLER
+} from './pipeline-test-harness'
 import type { ScopedWorker } from './scoped-worker'
-import { applyStalledSettlement } from './task-graph-ops'
+import { applyStalledSettlement, taskAction } from './task-graph-ops'
 import { runPass } from './task-graph-scheduler'
 import {
   acceptanceFailure,
@@ -496,5 +502,86 @@ describe('folder members', () => {
 
     expect(rig.engine.gates.every((gate) => gate.memberKey === MEMBER_API)).toBe(true)
     expect(graphStageState().status).toBe('passed')
+  })
+})
+
+describe('remote members without peer tasks', () => {
+  async function remoteRig() {
+    h.cleanup()
+    h = createHarness({ members: [memberOf(MEMBER_API), memberOf(MEMBER_WEB, 'remote-1')] })
+    return createRig(h)
+  }
+  const complete = (rig: Awaited<ReturnType<typeof createRig>>, taskId: string) =>
+    taskAction(
+      rig.ctx,
+      undefined,
+      { taskId, action: 'complete', reason: 'done on the host' },
+      ORCH_CALLER
+    )
+
+  it('runs one remote-serial task per member at a time, beside local work', async () => {
+    const rig = await remoteRig()
+    await rig.submit([
+      task('R1', { memberKey: MEMBER_WEB }),
+      task('R2', { memberKey: MEMBER_WEB }),
+      task('G1')
+    ])
+
+    await rig.pass()
+
+    expect(statusOf(h, 'R1')).toBe('running')
+    expect(statusOf(h, 'R2')).toBe('pending')
+    expect(rig.worker.dispatchedIds()).toEqual(['G1#1'])
+    await complete(rig, 'R1')
+
+    await rig.pass()
+
+    expect(recordOf(h, 'R2')).toMatchObject({ status: 'running', degraded: 'remote-serial' })
+  })
+
+  it('leaves a task pending when the host can run peer tasks itself', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
+
+    await rig.pass({ engine: { ...rig.engine.engine, hostSupportsPeerTasks: () => true } })
+
+    expect(statusOf(h, 'R1')).toBe('pending')
+    expect(recordOf(h, 'R1').degraded).toBeNull()
+  })
+
+  it('passes a stage whose members are all remote-serial without a final gate, and says so', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
+    await rig.pass()
+    await complete(rig, 'R1')
+
+    await rig.pass()
+
+    expect(rig.engine.gates).toEqual([])
+    expect(graphStageState().status).toBe('passed')
+    expect(graphStageState().outputs.unauditedRemoteTasks).toContain('R1')
+  })
+
+  it('does not file a stall while a remote-serial task is running', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
+
+    await rig.pass()
+    await rig.pass()
+
+    expect(stalledDecisions()).toEqual([])
+  })
+})
+
+describe('queued passes', () => {
+  it('gives the queued rerun the session that returned while the first pass ran', async () => {
+    const rig = await createRig(h)
+    await rig.submit([task('T1')])
+
+    const first = rig.pass()
+    const second = rig.pass({ returnedSessionIds: new Set(['sess_T1-a1']) })
+    await Promise.all([first, second])
+
+    expect(statusOf(h, 'T1')).toBe('merged')
   })
 })

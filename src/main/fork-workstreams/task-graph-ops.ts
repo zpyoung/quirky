@@ -9,6 +9,7 @@ import { emitSignal, type PipelineRuntimeContext } from './pipeline-context'
 import { buildStageDecisionQuestion, type PipelineCaller } from './pipeline-stage-helpers'
 import {
   nowIso,
+  pushActivity,
   resolveEngine,
   resolveMemberTargets,
   type TaskGraphEngine
@@ -30,9 +31,10 @@ import { dropWithDependents, stopSessions } from './task-graph-rework'
 export type TaskActionParams = {
   stageId?: string
   taskId: string
-  action: 'widen' | 'redispatch' | 'drop' | 'stop'
+  action: 'widen' | 'redispatch' | 'drop' | 'stop' | 'complete'
   addScope?: string[]
   contract?: string
+  head?: string
   reason: string
 }
 
@@ -320,7 +322,46 @@ async function checkWiden(
   }
 }
 
-/** Widens, redispatches, drops or stops one task. The floor rules apply to widening, whoever asks. */
+function requireRemoteSerialRunning(
+  record: TaskRunRecord | undefined,
+  taskId: string
+): TaskRunRecord {
+  if (record?.degraded !== 'remote-serial' || record.status !== 'running') {
+    throw taskGraphError(
+      'task_not_remote_serial',
+      `Task "${taskId}" is not a running remote-serial task.`
+    )
+  }
+  return record
+}
+
+/** Marks a remote-serial task merged on the orchestrator's word; nothing is audited, merged or gated. */
+async function completeRemoteTask(
+  ctx: PipelineRuntimeContext,
+  wsId: string,
+  target: { runId: string; stageId: string; taskId: string },
+  params: TaskActionParams,
+  caller: PipelineCaller
+): Promise<Workstream> {
+  const at = nowIso(ctx)
+  const by = caller.agentSessionId ?? 'orchestrator'
+  return ctx.deps.workstreams.mutate(wsId, (draft) => {
+    const draftGraph = requireDraftGraph(draft, target.runId, target.stageId)
+    const current = requireRemoteSerialRunning(draftGraph.records[target.taskId], target.taskId)
+    draftGraph.records[target.taskId] = {
+      ...current,
+      status: 'merged',
+      mergeCommit: params.head ?? null,
+      waitingForSlotSince: null
+    }
+    const summary = `completed ${target.taskId} serially on its remote member: ${params.reason}`
+    draftGraph.amendments.push({ at, by, summary })
+    pushActivity(draft, 'stage-task-merged', summary, target.taskId, at)
+    touchRun(draft, at)
+  })
+}
+
+/** Widens, redispatches, drops, stops or completes one task. The floor rules apply to widening, whoever asks. */
 export async function taskAction(
   ctx: PipelineRuntimeContext,
   id: string | undefined,
@@ -334,6 +375,16 @@ export async function taskAction(
   const record = graph.records[params.taskId]
   if (!spec || !record) {
     throw taskGraphError('task_not_found', `No task "${params.taskId}".`, 'not_found')
+  }
+  if (params.action === 'complete') {
+    requireRemoteSerialRunning(record, spec.id)
+    return completeRemoteTask(
+      ctx,
+      wsId,
+      { runId: run.id, stageId: stage.id, taskId: spec.id },
+      params,
+      caller
+    )
   }
   const { action, reason } = params
   const addScope = [...new Set(params.addScope ?? [])]

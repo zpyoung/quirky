@@ -1,7 +1,10 @@
-import type { TaskRunRecord } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import type {
+  TaskRunRecord,
+  TaskSpec
+} from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import { fileCastOrSkillFailureDecision, resolveStageCast } from './pipeline-member-selection'
 import { emitSignal } from './pipeline-context'
-import { findUnsettledStageDecision } from './pipeline-stage-helpers'
+import { findUnsettledStageDecision, isLocalHostId } from './pipeline-stage-helpers'
 import { ScopeLockedError } from './scoped-worker'
 import {
   commitRecord,
@@ -10,7 +13,8 @@ import {
   stopItem,
   workerBinding,
   type MemberTarget,
-  type PassEnv
+  type PassEnv,
+  type PassView
 } from './task-graph-engine'
 import {
   findWorkItem,
@@ -213,6 +217,43 @@ export async function retryItem(
   })
 }
 
+function remoteMemberHost(view: PassView, memberKey: string): string | null {
+  const member = view.workstream.members.find((entry) => entry.workspaceKey === memberKey)
+  return member && !isLocalHostId(member.hostId, view.workstream.ownerHostId) ? member.hostId : null
+}
+
+/**
+ * Starts a task on a remote host that cannot run peer tasks: it runs with no worker, labelled
+ * remote-serial, and the orchestrator is woken to do the work itself and then call `complete`.
+ */
+async function startRemoteSerial(env: PassEnv, task: TaskSpec): Promise<boolean> {
+  let started = false
+  await commitRecord(env, task.id, (current) => {
+    if (current.status !== 'pending') {
+      return current
+    }
+    started = true
+    return {
+      ...current,
+      status: 'running',
+      attempt: 1,
+      degraded: 'remote-serial',
+      waitingForSlotSince: null
+    }
+  })
+  if (started) {
+    emitSignal(
+      env.ctx,
+      env.wsId,
+      'stage-task-returned',
+      `${env.stageId}:${task.id}:remote-serial`,
+      `${task.id} runs serially under you on ${task.memberKey}: do it there, then complete it`,
+      false
+    )
+  }
+  return started
+}
+
 /** Dispatches pending fix packets, then ready tasks, up to the stage width. */
 export async function dispatchStep(env: PassEnv): Promise<void> {
   const view = readPassView(env)
@@ -224,7 +265,11 @@ export async function dispatchStep(env: PassEnv): Promise<void> {
   const busyMembers = new Set(
     items.filter((item) => item.record.status === 'running').map((item) => item.memberKey)
   )
-  let free = config.width - items.filter((item) => item.record.status === 'running').length
+  let free =
+    config.width -
+    items.filter(
+      (item) => item.record.status === 'running' && item.record.degraded !== 'remote-serial'
+    ).length
   const locks = lockedPaths(graph)
 
   for (const item of items) {
@@ -253,10 +298,30 @@ export async function dispatchStep(env: PassEnv): Promise<void> {
     }
   }
 
+  const remoteBusy = new Set(
+    items
+      .filter(
+        (item) => item.record.status === 'running' && item.record.degraded === 'remote-serial'
+      )
+      .map((item) => item.memberKey)
+  )
   const waiting: string[] = []
   for (const task of readyTasks(graph)) {
     const target = env.targets.get(task.memberKey)
     const item = findWorkItem(graph, task.id)
+    const remoteHost = target ? null : remoteMemberHost(view, task.memberKey)
+    if (remoteHost !== null) {
+      const blocked = remoteBusy.has(task.memberKey) || task.scopeFiles.some((p) => locks.has(p))
+      if (!blocked && !(await env.engine.hostSupportsPeerTasks(remoteHost))) {
+        if (await startRemoteSerial(env, task)) {
+          remoteBusy.add(task.memberKey)
+          for (const path of task.scopeFiles) {
+            locks.add(path)
+          }
+        }
+      }
+      continue
+    }
     const base = target?.kind === 'git' ? graph.greenByMember[task.memberKey] : ''
     if (!target || !item || base === undefined) {
       continue

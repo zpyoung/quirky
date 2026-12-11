@@ -33,6 +33,8 @@ export type TaskGraphEngine = {
   commitsBetween: (repoPath: string, from: string, to: string) => Promise<string[]>
   listTestFiles: (repoPath: string) => Promise<string[]>
   grepFiles: (repoPath: string, token: string) => Promise<string[]>
+  /** Whether a remote host can fork, audit and merge tasks itself; a host not known to is treated as unable. */
+  hostSupportsPeerTasks: (hostId: string) => Promise<boolean> | boolean
 }
 
 export type TaskGraphPassOptions = {
@@ -59,7 +61,8 @@ const DEFAULT_ENGINE: TaskGraphEngine = {
   commitsBetween: (repoPath, from, to) =>
     gitLines(repoPath, ['log', '-z', '--format=%H', `${from}..${to}`]),
   listTestFiles: (repoPath) => gitLines(repoPath, ['ls-files', '-z']),
-  grepFiles: (repoPath, token) => gitLines(repoPath, ['grep', '-l', '-z', '-F', '-e', token])
+  grepFiles: (repoPath, token) => gitLines(repoPath, ['grep', '-l', '-z', '-F', '-e', token]),
+  hostSupportsPeerTasks: () => false
 }
 
 export function resolveEngine(partial?: Partial<TaskGraphEngine>): TaskGraphEngine {

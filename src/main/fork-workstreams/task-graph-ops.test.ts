@@ -535,3 +535,84 @@ describe('applyStalledSettlement', () => {
     expect(['X', 'Y', 'Z'].map((id) => statusOf(h, id))).toEqual(['dropped', 'dropped', 'pending'])
   })
 })
+
+describe('taskAction complete', () => {
+  async function remoteRig() {
+    h.cleanup()
+    h = createHarness({ members: [memberOf(MEMBER_API), memberOf(MEMBER_WEB, 'remote-1')] })
+    return createRig(h)
+  }
+  const complete = (rig: Awaited<ReturnType<typeof createRig>>, taskId: string, head?: string) =>
+    taskAction(
+      rig.ctx,
+      undefined,
+      { taskId, action: 'complete', reason: 'done on the host', ...(head ? { head } : {}) },
+      ORCH_CALLER
+    )
+
+  it('runs a task on a host without peer tasks as remote-serial and wakes the orchestrator', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
+
+    await rig.pass()
+
+    expect(recordOf(h, 'R1')).toMatchObject({
+      status: 'running',
+      degraded: 'remote-serial',
+      sessionId: null
+    })
+    expect(rig.worker.dispatched).toEqual([])
+    expect(
+      h.signals.some(
+        (entry) =>
+          entry.signal.kind === 'stage-task-returned' &&
+          entry.signal.subject.endsWith('R1:remote-serial')
+      )
+    ).toBe(true)
+  })
+
+  it('merges the task with the reported head and unblocks a dependent', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB }), task('L1', { dependsOn: ['R1'] })])
+    await rig.pass()
+    expect(statusOf(h, 'L1')).toBe('pending')
+
+    await complete(rig, 'R1', 'abc123')
+
+    expect(recordOf(h, 'R1')).toMatchObject({ status: 'merged', mergeCommit: 'abc123' })
+    await rig.pass()
+    expect(rig.worker.dispatchedIds()).toEqual(['L1#1'])
+    expect(rig.engine.gates).toEqual([])
+  })
+
+  it('accepts a completion without a head', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
+    await rig.pass()
+
+    await complete(rig, 'R1')
+
+    expect(recordOf(h, 'R1')).toMatchObject({ status: 'merged', mergeCommit: null })
+  })
+
+  it('refuses a local task and a remote task that is not running', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('L1'), task('R1', { memberKey: MEMBER_WEB, dependsOn: ['L1'] })])
+    await rig.pass()
+
+    await expect(complete(rig, 'L1')).rejects.toMatchObject({ reason: 'task_not_remote_serial' })
+    await expect(complete(rig, 'R1')).rejects.toMatchObject({ reason: 'task_not_remote_serial' })
+    expect(statusOf(h, 'L1')).toBe('running')
+  })
+
+  it('is orchestrator-only', async () => {
+    const rig = await remoteRig()
+    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
+    await rig.pass()
+
+    await expect(
+      taskAction(rig.ctx, WS_ID, { taskId: 'R1', action: 'complete', reason: 'x' }, USER_CALLER)
+    ).rejects.toBeDefined()
+    expect(statusOf(h, 'R1')).toBe('running')
+  })
+})

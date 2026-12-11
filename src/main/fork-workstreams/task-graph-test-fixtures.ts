@@ -77,9 +77,9 @@ export function graphConfig(overrides: Partial<TaskGraphStageConfig> = {}): Task
   }
 }
 
-export function memberOf(workspaceKey: WorkspaceKey): Member {
+export function memberOf(workspaceKey: WorkspaceKey, hostId = 'local'): Member {
   return {
-    hostId: 'local',
+    hostId,
     workspaceKey,
     ownership: 'owned',
     repoIdentity: null,

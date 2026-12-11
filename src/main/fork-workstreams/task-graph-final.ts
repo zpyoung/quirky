@@ -97,10 +97,13 @@ export async function finalGateStep(env: PassEnv): Promise<void> {
   ) {
     return
   }
+  const unaudited = liveTasks.filter((task) => graph.records[task.id]?.degraded === 'remote-serial')
   await env.ctx.deps.workstreams.mutate(env.wsId, (draft) => {
-    requireDraftStageState(draft, env.runId, env.stageId).outputs.taskContracts = JSON.stringify(
-      graph.tasks
-    )
+    const { outputs } = requireDraftStageState(draft, env.runId, env.stageId)
+    outputs.taskContracts = JSON.stringify(graph.tasks)
+    if (unaudited.length > 0) {
+      outputs.unauditedRemoteTasks = `Unaudited, not merged or gated by Quirky: ${unaudited.map((task) => task.id).join(', ')} ran serially under the orchestrator on remote members${unaudited.length === liveTasks.length ? '; no final gate ran' : ''}.`
+    }
   })
   await finishStageGatePassed(env.ctx, env.wsId, stage)
 }

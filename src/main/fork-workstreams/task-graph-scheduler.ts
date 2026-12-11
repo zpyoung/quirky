@@ -18,10 +18,29 @@ import { gateStep, mergeStep, refreshMainTreePause } from './task-graph-merge'
 import { listWorkItems, lockedPaths, openCheckpoints } from './task-graph-model'
 import { isMergeable, memberSettled, readyTasks, remainingTasks } from './task-graph-readiness'
 
-type PassSlot = { rerun: boolean; done: Promise<void> }
+type PassSlot = { pending: TaskGraphPassOptions | null; done: Promise<void> }
 
 const NO_RETURNED_SESSIONS: ReadonlySet<string> = new Set()
 const slotsByContext = new WeakMap<PipelineRuntimeContext, Map<string, PassSlot>>()
+
+/** Union of returned sessions; the later engine override wins. */
+function mergePassOptions(
+  earlier: TaskGraphPassOptions,
+  later: TaskGraphPassOptions
+): TaskGraphPassOptions {
+  const returned = new Set(earlier.returnedSessionIds)
+  for (const sessionId of later.returnedSessionIds ?? []) {
+    returned.add(sessionId)
+  }
+  const engine = later.engine ?? earlier.engine
+  return { returnedSessionIds: returned, ...(engine ? { engine } : {}) }
+}
+
+function takePending(slot: PassSlot): TaskGraphPassOptions | null {
+  const { pending } = slot
+  slot.pending = null
+  return pending
+}
 
 /** Files `stage-stalled` once nothing is running, ready, mergeable, gating or under review. */
 async function stallStep(env: PassEnv): Promise<void> {
@@ -146,7 +165,8 @@ async function passOnce(
 /**
  * One scheduling pass for a task-graph stage: audit returned work, merge, gate, run checkpoints,
  * dispatch, then the final gate or the stall rule. Passes for one stage never overlap; a call that
- * arrives mid-pass queues exactly one more pass and resolves when that pass finishes.
+ * arrives mid-pass queues exactly one more pass, with its options merged into any already queued,
+ * and resolves when that pass finishes.
  */
 export async function runPass(
   ctx: PipelineRuntimeContext,
@@ -160,18 +180,19 @@ export async function runPass(
   const key = `${wsId}:${stageId}`
   const queued = slots.get(key)
   if (queued) {
-    queued.rerun = true
+    queued.pending = queued.pending ? mergePassOptions(queued.pending, options) : options
     await queued.done
     return
   }
-  const slot: PassSlot = { rerun: false, done: Promise.resolve() }
+  const slot: PassSlot = { pending: null, done: Promise.resolve() }
   slots.set(key, slot)
   slot.done = (async () => {
     try {
-      do {
-        slot.rerun = false
-        await passOnce(ctx, wsId, stageId, worker, options)
-      } while (slot.rerun)
+      let next: TaskGraphPassOptions | null = options
+      while (next) {
+        await passOnce(ctx, wsId, stageId, worker, next)
+        next = takePending(slot)
+      }
     } finally {
       slots.delete(key)
     }
