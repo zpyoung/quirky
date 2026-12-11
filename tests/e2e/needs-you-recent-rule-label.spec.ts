@@ -1,7 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
 import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
 import { AvatarInboxStore } from '../../src/main/avatar/avatar-inbox-store'
+import { getActiveProfileStateLocation } from '../../src/main/persistence/profile-state/profile-state-active-location'
 import type { AvatarRule, InboxItem } from '../../src/shared/avatar/avatar-types'
 import type { NeedsYouResolution } from '../../src/shared/needs-you/needs-you-types'
 import {
@@ -10,6 +12,9 @@ import {
 } from './helpers/paired-electron-client'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
+
+const isolatedEnv = { QUIRKY_TELEMETRY_DISABLED: '1', QUIRKY_DIAGNOSTICS_DISABLED: '1' }
+test.use({ quirkyAppExtraEnv: isolatedEnv })
 
 const RULE_ID = 'arule_recent_collision'
 const HOST_TITLE = 'Owner A finished its review'
@@ -22,8 +27,12 @@ const USER_TITLE = 'Which draft should we keep?'
 const AVATAR_TITLE = 'Avatar answered without a rule'
 const SOURCE_TITLE = 'Source withdrew the request'
 
-function seedRecent(profile: string, title: string, label: string, controls = false): void {
-  const db = new AvatarDatabase(profile)
+function seedRecent(userDataDir: string, title: string, label: string, controls = false): void {
+  const profile = getActiveProfileStateLocation(userDataDir)
+  if (!profile) {
+    throw new Error('Recent fixture has no active profile')
+  }
+  const db = new AvatarDatabase(dirname(profile.dataFile))
   const inbox = new AvatarInboxStore(db)
   const now = Date.now()
   const rule = (id: string, text: string): AvatarRule => ({
@@ -143,6 +152,31 @@ test('Recent names only rules in the row owner’s permitted Avatar catalog', as
   await waitForSessionReady(owner)
   const profile = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   seedRecent(profile, HOST_TITLE, HOST_RULE, true)
+  const snapshots = await owner.evaluate(() =>
+    Promise.all([
+      window.api.runtime.call({ method: 'needsYou.recent', params: {} }),
+      window.api.runtime.call({ method: 'avatar.rules', params: {} })
+    ])
+  )
+  expect(snapshots).toMatchObject([
+    {
+      ok: true,
+      result: {
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            title: HOST_TITLE,
+            resolution: expect.objectContaining({ by: 'rule', ruleId: RULE_ID })
+          })
+        ])
+      }
+    },
+    {
+      ok: true,
+      result: {
+        rules: expect.arrayContaining([expect.objectContaining({ id: RULE_ID, text: HOST_RULE })])
+      }
+    }
+  ])
   await openRecent(owner)
   await expect(chip(owner, HOST_TITLE)).toHaveText(`Avatar · ${HOST_RULE}`)
   await expect(chip(owner, BLANK_TITLE)).toHaveText('Avatar · rule')
@@ -156,7 +190,8 @@ test('Recent names only rules in the row owner’s permitted Avatar catalog', as
   const paired = await launchPairedElectronClient(
     await createRuntimeDesktopPairingOffer(owner),
     testInfo,
-    'Recent owner A'
+    'Recent owner A',
+    { extraEnv: isolatedEnv }
   )
   try {
     seedRecent(paired.userDataDir, VIEWER_TITLE, VIEWER_RULE)
