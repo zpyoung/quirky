@@ -128,12 +128,32 @@ render('packaged phone Accounts usage', () => {
       storage: {},
       faultGrant,
       grants: [faultGrant, ...declared.grants],
-      pageRoutes: [route],
-      replies: { 'status.get': { capabilities: [] } },
+      pageRoutes: ['/h/[hostId]', route],
+      replies: {
+        'status.get': {
+          protocolVersion: 5,
+          minCompatibleMobileVersion: 1,
+          appVersion: '2026.1210.5',
+          capabilities: []
+        }
+      },
       streams: ['accounts.subscribe']
     })
     await page.goto(origin)
-    await page.getByText(name, { exact: true }).waitFor({ timeout: 10_000 })
+    try {
+      await page.getByText(name, { exact: true }).waitFor({ timeout: 10_000 })
+    } catch (cause) {
+      const observed = await page.evaluate(() => ({
+        text: document.body.innerText,
+        faults: globalThis.__quirkyRenderCheckFaults
+      }))
+      throw new Error(
+        `Accounts did not open for ${name}: ${JSON.stringify({ observed, errors, blocked })}`,
+        {
+          cause
+        }
+      )
+    }
     return {
       page,
       blocked,
