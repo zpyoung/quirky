@@ -1,14 +1,20 @@
 import { expect, it, vi } from 'vitest'
 import {
   decideBrowserExtensionResponses,
-  observeBrowserExtensionRequests,
-  reportExtensionWebRequest
+  observeBrowserExtensionRequests
 } from './web-request-observer'
 
-it('keeps the network rule callback installed after the API observer leaves', () => {
+it('settles response decisions once across observer and rule-owner handoffs', () => {
   const session = {}
-  const observe = vi.fn()
-  const decide = vi.fn(() => ({ cancel: true }))
+  const order: string[] = []
+  const observe = vi.fn(() => {
+    order.push('observe')
+    throw new Error('Synthetic observer failure')
+  })
+  const decide = vi.fn(() => {
+    order.push('decide')
+    return { cancel: true }
+  })
   const finish = vi.fn()
   const requests = {
     onHeadersReceived: vi.fn(),
@@ -19,7 +25,9 @@ it('keeps the network rule callback installed after the API observer leaves', ()
   }
   const stopObserving = observeBrowserExtensionRequests(session, requests, observe)
   const stopDeciding = decideBrowserExtensionResponses(session, requests, decide, finish)
-  const callback = vi.fn()
+  const callback = vi.fn(() => {
+    order.push('callback')
+  })
   const details: Electron.OnHeadersReceivedListenerDetails = {
     id: 1,
     url: 'https://site.test',
@@ -33,19 +41,33 @@ it('keeps the network rule callback installed after the API observer leaves', ()
   const registered = requests.onHeadersReceived.mock.calls[0][1]
   registered(details, callback)
   expect(observe).toHaveBeenCalledWith('webRequest.onHeadersReceived', details)
-  expect(callback).toHaveBeenLastCalledWith({ cancel: true })
+  expect(order).toEqual(['observe', 'decide', 'callback'])
+  expect(callback.mock.calls).toEqual([[{ cancel: true }]])
   stopObserving()
-  reportExtensionWebRequest({}, 'webRequest.onBeforeRequest', details)
+  callback.mockClear()
   registered(details, callback)
   expect(observe).toHaveBeenCalledTimes(1)
-  expect(callback).toHaveBeenLastCalledWith({ cancel: true })
+  expect(callback.mock.calls).toEqual([[{ cancel: true }]])
   expect(requests.onHeadersReceived).not.toHaveBeenCalledWith(null)
-  decide.mockImplementationOnce(() => {
-    throw new Error('Response rule could not be decided')
-  })
+
+  const responseHeaders = { 'x-fixture': ['admitted'] }
+  const replacement = vi
+    .fn(() => ({ responseHeaders }))
+    .mockImplementationOnce(() => {
+      throw new Error('Synthetic response decision failure')
+    })
+  const stopReplacement = decideBrowserExtensionResponses(session, requests, replacement, finish)
+  stopDeciding()
+
   callback.mockClear()
   registered(details, callback)
   expect(callback.mock.calls).toEqual([[{ cancel: true }]])
-  stopDeciding()
+
+  callback.mockClear()
+  registered(details, callback)
+  expect(callback.mock.calls).toEqual([[{ responseHeaders }]])
+  expect(requests.onHeadersReceived).toHaveBeenCalledTimes(1)
+
+  stopReplacement()
   expect(requests.onHeadersReceived).toHaveBeenLastCalledWith(null)
 })

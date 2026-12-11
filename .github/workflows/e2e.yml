@@ -65,7 +65,7 @@ on:
         type: boolean
         default: false
       browser_read_only:
-        description: Run only the fixed read-only job for one exact allowlisted Browser spec
+        description: Run only the fixed read-only job for one exact allowlisted Browser test
         type: boolean
         default: false
 
@@ -506,10 +506,63 @@ jobs:
               --config tests/playwright.chromium-snapshot-diff.config.ts
           ' bash "$PATH" "$chrome"
 
+  browser-extension-request-completion:
+    name: Browser extension request completion (synthetic callbacks)
+    if: inputs.browser_read_only && inputs.test_files == '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Require the pinned source
+        env:
+          EXPECTED_SOURCE: ${{ inputs.ref }}
+        run: |
+          [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+
+      - name: Check request decision and ownership boundaries
+        run: |
+          pnpm run build:packages
+          tests=(
+            src/main/browser/browser-certificate-trust-controller.test.ts
+            src/main/browser/browser-manager-tab-identity.test.ts
+            src/main/browser/browser-session-registry.test.ts
+            src/main/browser/doc-preview-protocol.test.ts
+            src/main/browser/extensions/api-runtime/web-request-observer.test.ts
+            src/main/browser/extensions/declarative-net-request/network-session.test.ts
+            src/main/network/electron-proxy-request-guard.test.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- \
+            src/main/browser/browser-certificate-trust-controller.test.ts \
+            src/main/browser/browser-session-registry.test.ts \
+            src/main/browser/extensions/api-runtime/web-request-observer.test.ts
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${tests[@]}" \
+            src/main/browser/browser-certificate-request-guard.ts \
+            src/main/browser/browser-session-ua.ts \
+            src/main/browser/extensions/api-runtime/web-request-observer.ts \
+            src/main/browser/extensions/declarative-net-request/network-session.ts \
+            src/main/network/electron-proxy-request-guard.ts
+          pnpm exec vitest run --config config/vitest.config.ts "${tests[@]}" \
+            config/scripts/release-cut-token-permissions.test.mjs
+
   paired-browser-macos:
     name: paired browser E2E (macOS)
     if: >-
-      (inputs.browser_read_only && inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]') ||
+      (inputs.browser_read_only &&
+        inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
+        inputs.test_files != '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]') ||
       inputs.test_files == '' ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-client-hosted-browser.spec.ts') ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-browser-tab-menu.spec.ts') ||

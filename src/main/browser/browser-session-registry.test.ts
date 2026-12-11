@@ -61,8 +61,7 @@ import {
   ensureManagedBrowserProfile
 } from './browser-managed-session-profiles'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
-import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
-import { ExtensionNetworkSession } from './extensions/declarative-net-request/network-session'
+import { openExtensionNetworkSession } from './extensions/declarative-net-request/network-hooks'
 import {
   clearBrowserGuestUserAgentDemand,
   setBrowserGuestUserAgentDemand
@@ -609,13 +608,11 @@ describe('BrowserSessionRegistry', () => {
 
   describe('installBrowserSessionUserAgentPolicy', () => {
     function install(
-      needsRewrite = false,
-      onSession?: (session: Electron.Session) => void
-    ): (details: unknown, callback: ReturnType<typeof vi.fn>) => void {
+      needsRewrite = false
+    ): (details: unknown, callback: (response: Electron.BeforeSendResponse) => void) => void {
       const onBeforeSendHeaders = vi.fn()
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on this stub.
       const session = { webRequest: { onBeforeSendHeaders } } as unknown as Electron.Session
-      onSession?.(session)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: demand tracking reads only this stub's session.
       const guest = { session } as Electron.WebContents
       if (needsRewrite) {
@@ -657,21 +654,41 @@ describe('BrowserSessionRegistry', () => {
       })
     })
 
-    it('cancels exactly once when a request-header decision throws', () => {
-      const listener = install(false, (session) => {
-        const network = new ExtensionNetworkSession(
-          session,
-          () => true,
-          () => true
-        )
-        vi.spyOn(network, 'requestHeaders').mockImplementation(() => {
-          throw new Error('Header rule could not be decided')
-        })
-        extensionNetworkSessions.set(session, network)
-      })
-      const callback = vi.fn()
-      listener({ url: 'https://example.test/', requestHeaders: {} }, callback)
-      expect(callback.mock.calls).toEqual([[{ cancel: true }]])
+    it('settles request headers once while admitted rules own the Native-mode hook', async () => {
+      processUserAgentMode.value = 'native'
+      const onBeforeSendHeaders = vi.fn()
+      const nativeSession = { webRequest: { onBeforeSendHeaders }, getStoragePath: () => null }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: policy and network registration use only the two stubbed session members.
+      const session = nativeSession as unknown as Electron.Session
+      const dispose = installBrowserSessionUserAgentPolicy(session)
+      try {
+        expect(onBeforeSendHeaders).not.toHaveBeenCalled()
+        const network = await openExtensionNetworkSession(session, () => true)
+        if (!network) {
+          throw new Error('Expected the synthetic network session to be admitted')
+        }
+        try {
+          const decide = vi.spyOn(network, 'requestHeaders').mockImplementationOnce(() => {
+            throw new Error('Synthetic request header decision failure')
+          })
+          const listener = onBeforeSendHeaders.mock.calls[0][1]
+          const headers = { Accept: '*/*' }
+          const details = { url: 'https://site.invalid/', requestHeaders: headers }
+          const failed = vi.fn()
+          listener(details, failed)
+          expect(failed.mock.calls).toEqual([[{ cancel: true }]])
+
+          const allowed = vi.fn()
+          listener(details, allowed)
+          expect(allowed.mock.calls).toEqual([[{ requestHeaders: headers }]])
+          expect(decide).toHaveBeenCalledTimes(2)
+        } finally {
+          network.close()
+        }
+        expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+      } finally {
+        dispose()
+      }
     })
 
     it("presents Electron's own UA on Google auth hosts and keeps its client hints", () => {

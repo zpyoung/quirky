@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { BrowserCertificateTrustController } from './browser-certificate-trust-controller'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
+import { ExtensionNetworkSession } from './extensions/declarative-net-request/network-session'
 import {
   applyProxySettingsToSession,
   resetSessionProxyApplicationForTests
@@ -165,6 +167,49 @@ describe('BrowserCertificateTrustController', () => {
     await applying
 
     await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
+  })
+
+  it('hands a request to extension rules only after proxy readiness and certificate admission', async () => {
+    certificateEvent({ controller, guest })
+    expect(controller.proceed('page-1', 'challenge-1')).toEqual({ ok: true })
+    const network = new ExtensionNetworkSession(
+      browserSession,
+      () => true,
+      (id) => id === guest.id || id === otherGuest.id
+    )
+    const decide = vi.spyOn(network, 'beforeRequest').mockImplementationOnce(() => {
+      throw new Error('Synthetic extension decision failure')
+    })
+    extensionNetworkSessions.set(browserSession, network)
+
+    const proxyWrite = Promise.withResolvers<void>()
+    vi.mocked(browserSession.setProxy).mockReturnValueOnce(proxyWrite.promise)
+    const applying = applyProxySettingsToSession(
+      browserSession,
+      { httpProxyUrl: 'http://proxy.invalid:8080' },
+      { env: {} }
+    )
+    const denied = beforeRequest({ webContentsId: otherGuest.id })
+    const failed = beforeRequest({ webContentsId: guest.id })
+    try {
+      expect(decide).not.toHaveBeenCalled()
+      expect(denied).not.toHaveBeenCalled()
+      expect(failed).not.toHaveBeenCalled()
+
+      proxyWrite.resolve()
+      await applying
+      await vi.waitFor(() => {
+        expect(denied.mock.calls).toEqual([[{ cancel: true }]])
+        expect(failed.mock.calls).toEqual([[{ cancel: true }]])
+      })
+      expect(decide.mock.calls.map(([details]) => details.webContentsId)).toEqual([guest.id])
+
+      expect(beforeRequest({ webContentsId: guest.id }).mock.calls).toEqual([[{}]])
+    } finally {
+      extensionNetworkSessions.delete(browserSession)
+      proxyWrite.resolve()
+      await applying
+    }
   })
 
   it('cancels requests after proxy readiness fails', async () => {
