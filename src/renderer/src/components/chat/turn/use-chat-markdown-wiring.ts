@@ -10,6 +10,7 @@ import { createTerminalPathExistenceBatch } from '@/components/terminal-pane/ter
 import type { TerminalPathExistsCache } from '@/components/terminal-pane/terminal-path-exists-cache'
 import { useAppStore } from '@/store'
 import { routeNativeChatHref } from '../../../../../shared/native-chat-href-routing'
+import { createNativeChatChipAssets } from '../../native-chat/native-chat-chip-targets'
 import { resolveNativeChatFileLink } from '../../native-chat/native-chat-file-link'
 import { showFileLinkUnresolvedToast } from '../../native-chat/native-chat-file-link-toasts'
 import {
@@ -89,7 +90,8 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
         return found
       },
       resolveImages: async (srcs) => Object.fromEntries(srcs.map((src) => [src, null])),
-      openFile: (path, line) => openFile(line === undefined ? path : `${path}:${line}`)
+      openFile: (path, line) => openFile(line === undefined ? path : `${path}:${line}`),
+      ...createNativeChatChipAssets(context)
     }
     const onOpenLink = (href: string): void => {
       const route = routeNativeChatHref(href)
