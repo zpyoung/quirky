@@ -131,6 +131,23 @@ const lintArgs = (arm) => [
   '--deny-warnings',
   '--format=json'
 ]
+
+async function measureLint(program, args, label, allowLegacyFindings = false) {
+  const result = await command(program, args, label)
+  if (
+    result.signal ||
+    result.timedOut ||
+    (result.code !== 0 && !(allowLegacyFindings && result.code === 1))
+  ) {
+    throw new Error(`${label}: ${JSON.stringify(result)}`)
+  }
+  const { diagnostics } = JSON.parse(result.stdout)
+  if (!Array.isArray(diagnostics) || (result.code === 1 && diagnostics.length === 0)) {
+    throw new Error(`${label}: no structured lint findings in the result`)
+  }
+  return { result, diagnostics }
+}
+
 for (const [comparison, first, second] of [
   ['anti-slop-patch', 'baseline', 'patched'],
   ['anti-slop-runtime', 'node', 'bun'],

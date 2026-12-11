@@ -95,7 +95,19 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     await withLocalCheckLock(
       () => {
-        process.exitCode = main(process.cwd(), process.argv[2])
+        const [mode, fileList, ...extra] = process.argv.slice(2)
+        if (mode === '--changed-files' && fileList && !extra.length) {
+          const changed = readChangedPaths(fileList)
+          if (!changed || changed.size > 0) {
+            process.exitCode = main(process.cwd(), undefined, undefined, changed)
+          }
+        } else if ((!mode || mode === '--prune') && !fileList) {
+          process.exitCode = main(process.cwd(), mode)
+        } else {
+          throw new Error(
+            'Use --changed-files <NUL-delimited file list>, --prune, or no arguments.'
+          )
+        }
       },
       { entrypoint: true }
     )
