@@ -14,7 +14,7 @@ import { RUNTIME_PROTOCOL_VERSION } from '../../src/shared/protocol-version'
 const runtimeId = 'scratch-web-e2ee-host'
 const host = '127.0.0.1'
 
-test('explains a sealed v2 requirement and retries only the original pairing', async ({}, testInfo) => {
+test('explains a sealed v2 requirement and retries only the original pairing', async () => {
   test.skip(
     process.env.QUIRKY_E2E_WEB_E2EE_UPGRADE !== '1',
     'Requires a built hosted web shell and headless Chromium'
@@ -153,7 +153,7 @@ test('explains a sealed v2 requirement and retries only the original pairing', a
     })
     expect(refusals).toContain('E2EE v2 required')
     expect(requests).toEqual([])
-    await page.screenshot({ path: testInfo.outputPath('paired-web-e2ee-upgrade.png') })
+    await page.screenshot({ path: test.info().outputPath('paired-web-e2ee-upgrade.png') })
 
     phase = 'compatible'
     await retry.click()
