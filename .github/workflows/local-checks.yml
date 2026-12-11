@@ -34,7 +34,8 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
-            workstreams-desktop-close
+            workstreams-desktop-close,
+            workstreams-current-main
           ]
         default: contracts
 permissions:
@@ -263,7 +264,9 @@ jobs:
         run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer
 
   workstreams-desktop-close:
-    if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' && inputs.diagnostics == 'workstreams-desktop-close'
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' &&
+      (inputs.diagnostics == 'workstreams-desktop-close' || inputs.diagnostics == 'workstreams-current-main')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -301,8 +304,48 @@ jobs:
             src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.tsx \
             src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx \
             tests/e2e/workstream-close-preview.spec.ts
+      - name: Check acquired process contracts
+        if: inputs.diagnostics == 'workstreams-current-main'
+        run: |
+          pnpm --filter @quirky/process-host run build
+          pnpm --filter @quirky/process-host test \
+            src/run-process.test.ts \
+            src/spawn-process-stdio.test.ts \
+            src/nanolize_contracts/lifecycle/acquisition_cancellation.test.ts \
+            src/nanolize_contracts/lifecycle/exit_proof.test.ts \
+            src/nanolize_contracts/lifecycle/registry_closing.test.ts \
+            src/nanolize_contracts/run/launch_failures.test.ts \
+            src/nanolize_contracts/run/spawn_resolution.test.ts
+      - name: Check dependency callers on the composed child
+        if: inputs.diagnostics == 'workstreams-current-main'
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          XDG_CONFIG_HOME: ${{ runner.temp }}/workstreams-config
+          XDG_DATA_HOME: ${{ runner.temp }}/workstreams-data
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter verbose
+          src/main/fork-workstreams/workstream-pipelines-review-preflight.test.ts
+          src/main/runtime/rpc/workstream-retained-worker-reuse.node-pty.test.ts
+          src/main/runtime/files/editor-open-through-layout-owner.test.ts
+          src/shared/editor-language/editor-language-detect.test.ts
+          src/shared/editor-language/monaco-filename-language.test.ts
+          src/shared/network/manual-address.test.ts
+          src/shared/network/server-share-address.test.ts
+          src/shared/mobile-pairing-custom-address.test.ts
+          src/main/runtime/pairing-endpoint.test.ts
+          src/renderer/src/components/mobile/NetworkInterfacePicker.test.tsx
+          src/renderer/src/components/settings/RuntimePairingGeneratorForm.test.tsx
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: inputs.diagnostics == 'workstreams-current-main'
+      - name: Check the mobile editor caller and unchanged bundle cap
+        if: inputs.diagnostics == 'workstreams-current-main'
+        run: |
+          pnpm --dir mobile exec vitest run src/session/mobile-file-syntax.test.ts
+          pnpm run build:mobile-web
   workstreams:
-    if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' && inputs.diagnostics != 'workstreams-desktop-close'
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' &&
+      inputs.diagnostics != 'workstreams-desktop-close' && inputs.diagnostics != 'workstreams-current-main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
