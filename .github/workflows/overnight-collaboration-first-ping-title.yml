@@ -41,7 +41,7 @@ jobs:
             src/main/native-chat/agent-session-wire/structured-agent-session-status-feed-conversation-name.test.ts \
             src/main/runtime/agent-mentions/agent-mention-service.test.ts \
             src/main/runtime/rpc/methods/structured-agent-session-mention-item-capability.test.ts \
-            src/shared/structured-agent-session-first-prompt.spec.ts \
+            src/shared/structured-agent-session-first-prompt.test.ts \
             src/shared/structured-agent-session-projection.test.ts \
             src/shared/structured-chat-naming-eligibility.test.ts
       - name: Verify changed-file formatting, lint and types

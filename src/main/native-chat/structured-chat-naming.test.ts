@@ -15,6 +15,7 @@ import {
 } from './structured-chat-naming'
 import { firstStructuredChatNamingPrompt } from '../../shared/structured-chat-naming-eligibility'
 import { formatAgentMentionTurn } from '../../shared/agent-mention-turn-text'
+import { agentSessionSendFields } from '../../shared/structured-agent-session-send-mutation'
 import {
   attach,
   CALLER,
@@ -22,7 +23,6 @@ import {
   hostTestState
 } from './agent-session-wire/structured-agent-session-host-test-harness'
 import {
-  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestMessage
 } from './agent-session-wire/structured-agent-session-host-test-data'
@@ -448,7 +448,6 @@ it.each([false, true])(
     host.deps.onSessionStatusChanged = createStructuredChatNamingHandler({
       getStore: () => store,
       getSettings: () => ({}),
-      now: () => HOST_TEST_NOW,
       workerTaskTitle: () => null,
       readFirstPrompt: async (id, startedAt) =>
         firstStructuredChatNamingPrompt(await host.journalSnapshot(id), startedAt),
@@ -483,19 +482,24 @@ it.each([false, true])(
           }
         }
       } satisfies Parameters<typeof host.send>[1]['body']
-      expect(
-        await host.send(
-          { callerKey: 'trusted-local:agent-mention:session:peer' },
-          { envelope: envelope('agentSession.send', { body }), body }
-        )
-      ).toMatchObject({ ok: true })
-      await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
+      const ping = await host.send(
+        { callerKey: 'trusted-local:agent-mention:session:peer' },
+        { envelope: envelope('agentSession.send', agentSessionSendFields({ body })), body }
+      )
+      expect(ping, JSON.stringify(ping)).toMatchObject({ ok: true })
+      await vi.waitFor(() => {
+        expect(dispatch.mock.calls.map(([input]) => input.body.blocks)).toEqual([body.blocks])
+      })
       expect(store.getRecord(HOST_TEST_SESSION)?.conversationName).toBeUndefined()
     }
 
     const body = hostTestMessage('Please repair the login flow')
     expect(
-      await host.send(CALLER, { envelope: envelope('agentSession.send', { body }), body })
+      await host.send(CALLER, {
+        envelope: envelope('agentSession.send', { body }),
+        body,
+        userSend: true
+      })
     ).toMatchObject({ ok: true })
 
     await vi.waitFor(() =>
