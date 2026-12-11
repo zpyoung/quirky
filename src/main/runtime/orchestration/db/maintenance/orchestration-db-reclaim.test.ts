@@ -213,6 +213,18 @@ function openOwnerCopy(mode: 'incremental' | 'legacy') {
   }
 }
 
+function readPersistedMaintenanceState(filename: string) {
+  const reader = new Database(filename, { readonly: true, fileMustExist: true, timeout: 0 })
+  try {
+    return {
+      mode: reader.pragma('auto_vacuum', { simple: true }),
+      free: Number(reader.pragma('freelist_count', { simple: true }))
+    }
+  } finally {
+    reader.close()
+  }
+}
+
 async function verifyArchives(owner: OrchestrationDb, facts: OwnerCopyFacts) {
   expect(owner.getWorkerTerminalArchive(facts.inline.dispatchId)?.content).toBe(facts.content)
   expect(owner.getWorkerTerminalArchive(facts.old.dispatchId)?.content).toBe(facts.oldContent)
@@ -249,6 +261,7 @@ async function verifyArchives(owner: OrchestrationDb, facts: OwnerCopyFacts) {
 async function verifyReopenedOwner(filename: string, facts: OwnerCopyFacts, appendedId: string) {
   const reopened = new OrchestrationDb(filename)
   try {
+    expect(reopened.db.pragma('auto_vacuum', { simple: true })).toBe(2)
     const wake = await readRunMailboxWakeSnapshot(reopened, facts.runId, Date.now())
     expect(wake?.rows.map(({ dispatchId }) => dispatchId).sort()).toEqual(
       [facts.inline.dispatchId, facts.old.dispatchId, facts.pending.dispatchId, appendedId].sort()
@@ -298,8 +311,9 @@ describe('shutdown maintenance on exact disposable owner copies', () => {
         expect((await pendingRead)?.attentionFacts.get(facts.pending.dispatchId)).toMatchObject({
           dispatchStatus: 'dispatched'
         })
-        expect(owner.db.pragma('auto_vacuum', { simple: true })).toBe(2)
-        expect(Number(owner.db.pragma('freelist_count', { simple: true }))).toBeLessThan(free)
+        const persisted = readPersistedMaintenanceState(filename)
+        expect(persisted.mode).toBe(2)
+        expect(persisted.free).toBeLessThan(free)
         expect(pinned.all()).toEqual(before)
         reader.exec('ROLLBACK')
         appendedId = appendDispatch(owner, facts.runId, 'appended').dispatchId
@@ -360,19 +374,19 @@ describe('shutdown maintenance on exact disposable owner copies', () => {
         expect((await pendingRead)?.attentionFacts.get(facts.pending.dispatchId)).toMatchObject({
           dispatchStatus: 'dispatched'
         })
-        expect(owner.db.pragma('auto_vacuum', { simple: true })).toBe(0)
+        const stalled = readPersistedMaintenanceState(filename)
+        expect(stalled.mode).toBe(0)
         // The committed attempt marker can consume one free page even though VACUUM did no work.
-        expect(Number(owner.db.pragma('freelist_count', { simple: true }))).toBeGreaterThanOrEqual(
-          free - (fault === 'interrupt' ? 1 : 0)
-        )
+        expect(stalled.free).toBeGreaterThanOrEqual(free - (fault === 'interrupt' ? 1 : 0))
         await verifyArchives(owner, facts)
 
         appendedId = appendDispatch(owner, facts.runId, 'appended-after-no-progress').dispatchId
         const retry = await maintain(owner, true)
         expect(retry.elapsed).toBeLessThan(CONVERSION_DEADLINE_MS + TIMING_TOLERANCE_MS)
         expect(retry.exits).toEqual([{ code: 0, signal: null }])
-        expect(owner.db.pragma('auto_vacuum', { simple: true })).toBe(2)
-        expect(Number(owner.db.pragma('freelist_count', { simple: true }))).toBeLessThan(free)
+        const recovered = readPersistedMaintenanceState(filename)
+        expect(recovered.mode).toBe(2)
+        expect(recovered.free).toBeLessThan(free)
         expect(statSync(filename).ino).toBe(inode)
       } finally {
         owner.close()
