@@ -1,3 +1,8 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import {
+  agentProviderSessionsEqual,
+  type AgentProviderSessionMetadata
+} from '../../../shared/agent-session-resume'
 import { chatAssigneeSessionId, observeChatAssignee } from './chat-assignee'
 import { isStructuredWorkerHandle } from '../../../shared/structured-worker-handle'
 import { holdStructuredWorker, observeStructuredSession } from '../structured-worker-authority'
@@ -58,22 +63,29 @@ export async function reconcileRestartedChatWorkers(runtime: QuirkyRuntimeServic
 export async function resumeProvenLostWorker(
   runtime: QuirkyRuntimeService,
   candidate: LegacyWorkerRecoveryCandidate,
+  original: { agent: string; session: AgentProviderSessionMetadata; connectionId: string | null },
   launch: () => Promise<{ handle: string }>
 ): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
   const { dispatchId, processIncarnation } = candidate
   const runtimeEpoch = runtime.getRuntimeId()
   const worker = db.getWorkerDispatch(dispatchId)
-  if (!worker || !claimWorkerRestartResume(db, dispatchId, processIncarnation, runtimeEpoch)) {
+  const agent = worker && recordedWorkerLaunch(worker)?.agent
+  if (
+    !agent ||
+    agent !== original.agent ||
+    !claimWorkerRestartResume(db, dispatchId, processIncarnation, runtimeEpoch)
+  ) {
     return false
   }
   let handle: string | undefined
   let bound = false
   try {
-    handle = (await launch()).handle
-    const authority = requireWorkerAuthority(runtime, handle)
-    const agent = recordedWorkerLaunch(worker)?.agent ?? undefined
-    if (!agent) {
+    const launchedAt = Date.now()
+    const resumedHandle = (await launch()).handle
+    handle = resumedHandle
+    const authority = requireWorkerAuthority(runtime, resumedHandle)
+    if (!authority.launchTokenHash) {
       return false
     }
     const readiness = await waitForWorkerAgentReady(runtime, handle, {
@@ -82,6 +94,25 @@ export async function resumeProvenLostWorker(
       timeoutMs: 60_000
     })
     if (!readiness.satisfied || authority.processIncarnation === processIncarnation) {
+      return false
+    }
+    const readIdentity = () => runtime.getExactWorkerProviderSession(resumedHandle, launchedAt)
+    const sameConversation = (identity: ReturnType<typeof readIdentity>) =>
+      identity !== null &&
+      identity.agent === original.agent &&
+      identity.connectionId === original.connectionId &&
+      identity.processIncarnation === authority.processIncarnation &&
+      (!original.session.transcriptPath ||
+        identity.providerSession.transcriptPath === original.session.transcriptPath) &&
+      agentProviderSessionsEqual(original.agent, original.session, identity.providerSession)
+    // A ready agent can still be a fresh conversation after the provider refused the resume.
+    let identity = readIdentity()
+    const deadline = Date.now() + 1_000
+    while (!identity && Date.now() < deadline) {
+      await delay(50)
+      identity = readIdentity()
+    }
+    if (!sameConversation(identity)) {
       return false
     }
     bound = rebindRestartedWorker(db, {
@@ -100,7 +131,12 @@ export async function resumeProvenLostWorker(
         kind: 'terminal',
         runtime,
         handle,
-        ...(guard ? { beforeWrite: guard.beforeWrite } : {}),
+        beforeWrite: async (ptyId) => {
+          await guard?.beforeWrite(ptyId)
+          if (!sameConversation(readIdentity())) {
+            throw new Error('worker_resume_identity_changed')
+          }
+        },
         turn: {
           purpose: 'dispatch-preamble',
           operationId: `worker-restart-${dispatchId}-${runtimeEpoch}`,

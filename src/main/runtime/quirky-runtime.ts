@@ -120,8 +120,15 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
     if (!launch) {
       return false
     }
-    return resumeProvenLostWorker(this, candidate, () =>
-      this.createTerminal(`id:${scope.id}`, { ...launch, surfaceOwner: false })
+    return resumeProvenLostWorker(
+      this,
+      candidate,
+      {
+        agent: record.agent,
+        session: launch.resumeProviderSession,
+        connectionId: scope.connectionId ?? null
+      },
+      () => this.createTerminal(`id:${scope.id}`, { ...launch, surfaceOwner: false })
     )
   }
 
