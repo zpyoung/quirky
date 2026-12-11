@@ -929,6 +929,7 @@ import { WorktreeCreate, WorktreePrefetchCreateBase } from './worktree-create-pa
 import {
   WorktreeActivate,
   WorktreeDetectedListParams,
+  WorktreeFirstWorkBranchName,
   WorktreeForceDeleteBranch,
   WorktreeListParams,
   WorktreePsParams,
@@ -1969,6 +1970,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.adoptProvisionedRoot': WorktreeAdoptProvisionedRoot,
   'worktree.create': WorktreeCreate,
   'worktree.detectedList': WorktreeDetectedListParams,
+  'worktree.firstWorkBranchName': WorktreeFirstWorkBranchName,
   'worktree.forceDeleteBranch': WorktreeForceDeleteBranch,
   'worktree.lineageList': null,
   'worktree.list': WorktreeListParams,

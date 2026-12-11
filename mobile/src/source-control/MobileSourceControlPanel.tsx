@@ -476,7 +476,11 @@ function MobileWorktreeSourceControlPanel({
       ) : null}
       {!showHistory && activeTab === 'history' ? statusGate : null}
 
-      <MobileSourceControlModals state={state} actionSheetActions={actionSheetActions} />
+      <MobileSourceControlModals
+        state={state}
+        actionSheetActions={actionSheetActions}
+        worktreeId={worktreeId}
+      />
     </View>
   )
 }

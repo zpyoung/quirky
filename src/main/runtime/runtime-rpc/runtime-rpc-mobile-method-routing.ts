@@ -253,6 +253,7 @@ export const EXECUTION_HOST_METHODS = [
   'workstream.summaryMarkSeen',
   'worktree.activate',
   'worktree.create',
+  'worktree.firstWorkBranchName',
   'worktree.forceDeleteBranch',
   'worktree.listRetiredNames',
   'worktree.prefetchCreateBase',
