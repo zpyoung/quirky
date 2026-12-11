@@ -16,8 +16,7 @@ import {
 export {
   findTaskPageLinearDrawerIssue,
   findTaskPageLinearIssue,
-  reconcileTaskPageLinearIssuesAfterLandingRefresh,
-  shouldReplaceTaskPageLinearIssuesAfterRefresh
+  reconcileTaskPageLinearIssuesAfterLandingRefresh
 } from './task-page-linear-cache-selectors'
 
 export type TaskPageRepoCacheInput = {

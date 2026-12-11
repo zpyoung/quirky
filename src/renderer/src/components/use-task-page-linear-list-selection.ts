@@ -1,7 +1,7 @@
 import type { TaskPageGitLabLoadingModel } from './use-task-page-gitlab-loading'
 import { useState, useMemo } from 'react'
 import { LINEAR_ISSUE_LIST_MAX } from '../../../shared/linear/issue-read-limits'
-import { findTaskPageLinearIssue } from '@/components/task-page-cache-selectors'
+import { useTaskPageLinearReadRows } from './use-task-page-linear-read-rows'
 import type { LinearTeam } from '../../../shared/linear/workspace-types'
 import {
   buildLinearTeamUrl,
@@ -19,7 +19,6 @@ export function useTaskPageLinearListSelectionPrelude(model: TaskPageGitLabLoadi
   const {
     settings,
     linearStatus,
-    linearCacheSnapshot,
     linearIssues,
     linearIssueLimit,
     linearIssuePage,
@@ -129,24 +128,7 @@ export function useTaskPageLinearListSelectionPrelude(model: TaskPageGitLabLoadi
       : selectedLinearCustomView?.model === 'issue'
         ? linearCustomViewIssueLimit
         : linearIssueLimit
-  const displayedLinearIssues = useMemo(
-    () =>
-      activeLinearIssues.map(
-        (issue) =>
-          findTaskPageLinearIssue(
-            linearCacheSnapshot.issueCache,
-            linearCacheSnapshot.searchCache,
-            linearCacheSnapshot.listCache,
-            issue.id
-          ) ?? issue
-      ),
-    [
-      activeLinearIssues,
-      linearCacheSnapshot.issueCache,
-      linearCacheSnapshot.listCache,
-      linearCacheSnapshot.searchCache
-    ]
-  )
+  const displayedLinearIssues = useTaskPageLinearReadRows(model, activeLinearIssues)
   const linearIssueTeams = useMemo(() => {
     const seen = new Set<string>()
     const teams: LinearTeam[] = []
