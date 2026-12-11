@@ -87,15 +87,16 @@ test('saving a paused automation pins the reviewed setup and terminal tab comman
   const review = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('button', { name: 'Approve', exact: true }) })
-  await expect(review.getByText(SETUP, { exact: false })).toBeVisible()
-  await expect(review.getByText(TAB, { exact: false })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('appearance-screenshots/setup-approval.png') })
+  const reviewedContent = `${SETUP}\n\n# defaultTabs[1] Review\n${TAB}`
+  await expect(review.locator('pre')).toHaveText(reviewedContent)
+  await review.screenshot({
+    path: testInfo.outputPath('appearance-screenshots/setup-approval.png'),
+    animations: 'disabled'
+  })
   await review.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(editor).toBeHidden()
 
-  const expectedHash = createHash('sha256')
-    .update(`${SETUP}\n\n# defaultTabs[0] Review\n${TAB}`)
-    .digest('hex')
+  const expectedHash = createHash('sha256').update(reviewedContent).digest('hex')
   const saved = await page.evaluate(async () => {
     const response = await window.api.runtime.call({ method: 'automation.list' })
     if (!response.ok) {
