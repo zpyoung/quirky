@@ -125,7 +125,7 @@ export type WorkstreamSettings = {
   liaisonEnabled?: boolean
   /** The user lets the orchestrator start workers in worktrees of the workstream's own repos without asking. Absent reads as false. */
   autoApproveWorkerStarts?: boolean
-  /** The user lets the orchestrator mark its draft PR ready for review once its QA passes; merging stays the user's. Absent reads as false. */
+  /** Legacy record field. It does not authorize changing review state. */
   markReadyAfterQa?: boolean
 }
 
@@ -271,6 +271,7 @@ export type WorkstreamUpdateSettingsParams = {
   workerCap?: number
   defaultWorkerAgent?: string
   autoApproveWorkerStarts?: boolean
+  /** New hosts refuse enabling automatic review readiness. */
   markReadyAfterQa?: boolean
 }
 

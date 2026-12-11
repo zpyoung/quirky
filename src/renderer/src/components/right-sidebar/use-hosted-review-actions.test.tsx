@@ -233,6 +233,23 @@ describe('useHostedReviewActions', () => {
     expect(onRefreshReview).toHaveBeenCalledTimes(1)
   })
 
+  it('refuses to mark ready when the selected review host cannot be verified', async () => {
+    runtimeRpcMocks.assertRuntimeEnvironmentCapability.mockRejectedValue(
+      new Error('Runtime environment not found')
+    )
+    const { onRefreshReview } = await renderHook(
+      makeRepo({ executionHostId: 'runtime:unavailable' })
+    )
+    await act(async () => {
+      await latest?.handleMarkReadyForReview()
+    })
+
+    expect(latest?.actionError).toBe('Runtime environment not found')
+    expect(runtimeRpcMocks.callRuntimeRpc).not.toHaveBeenCalled()
+    expect(window.api.gh.markPRReadyForReview).not.toHaveBeenCalled()
+    expect(onRefreshReview).not.toHaveBeenCalled()
+  })
+
   it('keeps local GitHub ready mutations on desktop IPC', async () => {
     const githubRefresh = vi.fn().mockResolvedValue(undefined)
     await renderHook(makeRepo(), githubRefresh)

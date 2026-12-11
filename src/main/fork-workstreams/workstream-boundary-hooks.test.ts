@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
 
-function testPorts(root: string): WorkstreamPorts {
+function testPorts(root: string, prompts: string[]): WorkstreamPorts {
   return {
     workspaceDir: () => join(root, 'quirky', 'workspaces'),
     branchPrefix: () => Promise.resolve('you'),
@@ -15,7 +15,11 @@ function testPorts(root: string): WorkstreamPorts {
     removeFolderWorkspace: () => Promise.resolve(),
     mintOrchestratorSessionId: (agent) => `${agent}_session_1`,
     createRun: () => 'run_1',
-    launchOrchestrator: () => Promise.resolve(),
+    launchOrchestrator: async ({ prompt, role }) => {
+      if (role !== 'liaison') {
+        prompts.push(prompt)
+      }
+    },
     stopOrchestrator: () => Promise.resolve(),
     removeMember: () => Promise.resolve(),
     memberExists: () => Promise.resolve(true),
@@ -30,12 +34,14 @@ function testPorts(root: string): WorkstreamPorts {
 describe('workstream boundary hooks', () => {
   let root: string
   let service: WorkstreamService
+  let prompts: string[]
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'workstream-boundary-hooks-'))
+    prompts = []
     service = new WorkstreamService({
       store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
-      ports: testPorts(root)
+      ports: testPorts(root, prompts)
     })
   })
 
@@ -81,20 +87,25 @@ describe('workstream boundary hooks', () => {
     ).toBe(false)
   })
 
-  // the preamble is fixed at launch, so a running orchestrator learns of the change only by signal
-  it('tells the orchestrator when the user changes whether it may mark PRs ready', async () => {
+  it('rejects legacy opt-in and gives fresh and reopened orchestrators the manual path', async () => {
     const created = await service.create({ name: 'One', orchestratorAgent: 'claude' })
-    const sent: { kind: string; summary: string; target: string }[] = []
-    service.setSignalHandler((_id, signal, target) =>
-      sent.push({ kind: signal.kind, summary: signal.summary, target })
-    )
+    await expect(
+      service.updateSettings(created.id, { markReadyAfterQa: true })
+    ).rejects.toMatchObject({
+      reason: 'manual_review_required',
+      message: expect.stringContaining('mark the draft ready on its review page')
+    })
+    expect(service.get(created.id).workstream.settings.markReadyAfterQa).not.toBe(true)
 
-    await service.updateSettings(created.id, { markReadyAfterQa: true })
-    await service.updateSettings(created.id, { markReadyAfterQa: true })
-    await service.updateSettings(created.id, { markReadyAfterQa: false })
-
-    expect(sent.map((entry) => entry.kind)).toEqual(['settings-changed', 'settings-changed'])
-    expect(sent[0]).toMatchObject({ target: 'orchestrator' })
-    expect(sent[0].summary).toContain('Never merge')
+    await service.mutate(created.id, (draft) => {
+      draft.settings.markReadyAfterQa = true
+      draft.archivedAt = '2026-12-01T00:00:00.000Z'
+    })
+    await service.reopen(created.id)
+    expect(prompts).toHaveLength(2)
+    for (const prompt of prompts) {
+      expect(prompt).toContain('Ask the owner to use “Mark ready for review”')
+      expect(prompt).not.toContain('gh pr ready')
+    }
   })
 })

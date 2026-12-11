@@ -304,3 +304,36 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   await expect(dialog).toBeHidden()
   expect(await requests()).toEqual([NORTH, NORTH, SOUTH, SOUTH, SOUTH])
 })
+
+test('standing rules explain the owner’s manual review path even with legacy readiness enabled', async ({
+  quirkyPage: page
+}, testInfo) => {
+  await waitForSessionReady(page)
+  const saved = record('ws_manual_review', 'Manual review fixture', [])
+  saved.settings.markReadyAfterQa = true
+  await page.evaluate((workstream) => {
+    const store = window.__store
+    if (!store) {
+      throw new Error('Workstream store is unavailable')
+    }
+    store.setState({ workstreamsById: { [workstream.id]: workstream } })
+    store.getState().openWorkstreamDashboard(workstream.id)
+  }, saved)
+
+  await page.getByRole('button', { name: 'Standing rules (0)' }).click()
+  const sheet = page.getByTestId('standing-rules-sheet')
+  await expect(sheet.getByRole('switch', { name: 'Start workers without asking' })).toBeVisible()
+  await expect(
+    sheet.getByRole('switch', { name: 'Mark PRs ready for review after QA' })
+  ).toHaveCount(0)
+  await expect(
+    sheet.getByText(
+      'After QA, mark the draft ready from its review page. Workstreams do not do this automatically.',
+      { exact: true }
+    )
+  ).toBeVisible()
+  await sheet.evaluate(async (node) => {
+    await Promise.all(node.getAnimations().map((animation) => animation.finished))
+  })
+  await capture(page, sheet, testInfo, 'manual-review-guidance')
+})

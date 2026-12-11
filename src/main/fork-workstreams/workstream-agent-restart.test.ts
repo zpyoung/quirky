@@ -45,10 +45,11 @@ function liaisonWorkstream(): Workstream {
   }
 }
 
-describe('AgentRestart replacement of a liaison', () => {
+describe('AgentRestart replacement', () => {
   let record: Workstream
   let stopped: string[]
   let launched: string[]
+  let prompts: string[]
   let commitOutcome: 'applies' | 'rejects' | 'lost-seat'
   let providerConversation: string | null
 
@@ -56,6 +57,7 @@ describe('AgentRestart replacement of a liaison', () => {
     record = liaisonWorkstream()
     stopped = []
     launched = []
+    prompts = []
     commitOutcome = 'applies'
     providerConversation = null
     setReplacementSessionStopper((sessionId) => {
@@ -108,8 +110,9 @@ describe('AgentRestart replacement of a liaison', () => {
           launched.push(sessionId)
           return Promise.resolve()
         },
-        launchFresh: ({ sessionId }) => {
+        launchFresh: ({ sessionId, prompt }) => {
           launched.push(sessionId)
+          prompts.push(prompt)
           return Promise.resolve()
         }
       },
@@ -117,6 +120,15 @@ describe('AgentRestart replacement of a liaison', () => {
     }
     return new AgentRestart(deps)
   }
+
+  it('does not carry legacy automation into a fresh orchestrator replacement', async () => {
+    record.settings.markReadyAfterQa = true
+    await build().run(record, 'orchestrator')
+
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('Ask the owner to use “Mark ready for review”')
+    expect(prompts[0]).not.toContain('gh pr ready')
+  })
 
   it('keeps a fresh replacement once its commit is confirmed', async () => {
     await build().run(record, 'liaison')

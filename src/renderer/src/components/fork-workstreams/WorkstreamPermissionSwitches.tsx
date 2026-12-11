@@ -3,8 +3,6 @@ import { translate } from '@/i18n/i18n'
 import type { WorkstreamSettings } from '../../../../shared/fork-workstreams/workstream-types'
 import { DecisionActionError, useWorkstreamMutationAction } from './WorkstreamDecisionBatchRow'
 
-type PermissionKey = 'autoApproveWorkerStarts' | 'markReadyAfterQa'
-
 function PermissionRow({
   label,
   description,
@@ -44,9 +42,6 @@ export function WorkstreamPermissionSwitches({
   settings: WorkstreamSettings
 }): React.JSX.Element {
   const action = useWorkstreamMutationAction(workstreamId)
-  const set = (key: PermissionKey, value: boolean): void => {
-    void action.run('updateSettings', { id: workstreamId, [key]: value })
-  }
   return (
     <section data-testid="workstream-permissions" className="flex flex-col gap-2">
       <PermissionRow
@@ -60,21 +55,16 @@ export function WorkstreamPermissionSwitches({
         )}
         checked={settings.autoApproveWorkerStarts === true}
         disabled={action.pending}
-        onChange={(checked) => set('autoApproveWorkerStarts', checked)}
+        onChange={(checked) =>
+          void action.run('updateSettings', { id: workstreamId, autoApproveWorkerStarts: checked })
+        }
       />
-      <PermissionRow
-        label={translate(
-          'components.fork-workstreams.panel.markReadyAfterQa',
-          'Mark PRs ready for review after QA'
+      <p className="text-xs text-muted-foreground">
+        {translate(
+          'components.fork-workstreams.panel.manualReviewReadiness',
+          'After QA, mark the draft ready from its review page. Workstreams do not do this automatically.'
         )}
-        description={translate(
-          'components.fork-workstreams.panel.markReadyAfterQaHint',
-          'Once its QA passes; merging stays with you'
-        )}
-        checked={settings.markReadyAfterQa === true}
-        disabled={action.pending}
-        onChange={(checked) => set('markReadyAfterQa', checked)}
-      />
+      </p>
       <DecisionActionError error={action.error} />
     </section>
   )

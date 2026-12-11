@@ -282,6 +282,7 @@ jobs:
           git rev-parse HEAD
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter verbose \
             src/main/fork-workstreams/pipeline-store.test.ts \
+            src/main/fork-workstreams/workstream-boundary-hooks.test.ts \
             src/main/fork-workstreams/workstream-pipelines-implement-review.test.ts \
             src/main/fork-workstreams/workstream-pipelines-reviewer-revision.test.ts \
             src/main/fork-workstreams/workstream-pipelines-review-preflight.test.ts \
@@ -301,19 +302,22 @@ jobs:
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts \
             src/main/runtime/rpc/methods/workstream-ask-attribution.test.ts \
             src/main/runtime/rpc/methods/fork-workstreams/pipelines.test.ts \
+            src/main/runtime/rpc/methods/fork-workstreams/workstreams.test.ts \
+            src/cli/fork-workstreams/handlers.test.ts \
             src/shared/fork-workstreams/orchestrator-preamble.test.ts \
             src/shared/fork-workstreams/workstream-questions.test.ts \
             src/renderer/src/fork-workstreams/workstream-selectors.test.ts \
             src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts \
             src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx \
+            src/renderer/src/components/right-sidebar/use-hosted-review-actions.test.tsx \
             src/renderer/src/components/chat/brainstorm/BrainstormCards.test.tsx \
             src/renderer/src/components/chat/brainstorm/BrainstormPanel.test.tsx
       - uses: ./.github/actions/install-mobile-dependencies
       - name: Run fixed mobile Ask projection regressions
         working-directory: mobile
         run: pnpm exec vitest run src/ask/ask-registry-state.test.ts
-      - name: Run fixed mobile close preview regression
+      - name: Run fixed mobile Workstreams management regressions
         working-directory: mobile
         run: >-
           pnpm exec vitest run src/fork-workstreams/WorkstreamDashboardScreen.test.tsx
-          -t 'uses the host preview and removes only a selected owned worktree'
+          -t 'uses the host preview and removes only a selected owned worktree|guides the owner to manual review and saves worker permission and standing rules'

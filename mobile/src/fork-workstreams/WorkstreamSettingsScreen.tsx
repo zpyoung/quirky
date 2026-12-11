@@ -107,12 +107,12 @@ export function WorkstreamSettingsScreen({
       setBusy(false)
     }
   }
-  const setPermission = (key: 'autoApproveWorkerStarts' | 'markReadyAfterQa', value: boolean) => {
+  const setWorkerStartPermission = (value: boolean) => {
     void save(async () => {
       const { workstream } = await runRpcOperation(
         client,
         updateWorkstreamSettings,
-        { id, [key]: value },
+        { id, autoApproveWorkerStarts: value },
         CONNECTED_WRITE
       )
       setRecord(workstream)
@@ -168,15 +168,13 @@ export function WorkstreamSettingsScreen({
             detail="In worktrees of repos this workstream already works in."
             checked={record.settings.autoApproveWorkerStarts === true}
             disabled={disabled}
-            onChange={(value) => setPermission('autoApproveWorkerStarts', value)}
+            onChange={setWorkerStartPermission}
           />
-          <SettingSwitch
-            label="Mark PRs ready for review after QA"
-            detail="After QA passes. Merging stays with you."
-            checked={record.settings.markReadyAfterQa === true}
-            disabled={disabled}
-            onChange={(value) => setPermission('markReadyAfterQa', value)}
-          />
+          <Text style={styles.detail}>
+            {
+              'After QA, mark the draft ready from its review page. Workstreams do not do this automatically.'
+            }
+          </Text>
           <Text accessibilityRole="header" style={styles.heading}>
             Standing rules
           </Text>

@@ -77,25 +77,29 @@ describe('buildOrchestratorPreamble', () => {
     expect(text).toContain('"/tmp/x y"')
   })
 
-  describe('marking a PR ready for review', () => {
-    const base = {
-      workstreamName: 'Checkout tax',
-      folderPath: '/tmp/workstreams/checkout-tax',
-      mode: 'fresh',
-      workerCap: 4
-    } as const
-
-    it('forbids it unless the user opted in, and never allows a merge', () => {
-      expect(buildOrchestratorPreamble(base)).toContain(
-        'You must never merge a PR or mark one ready for review.'
-      )
-      const allowed = buildOrchestratorPreamble({ ...base, markReadyAfterQa: true })
-      expect(allowed).toContain('may mark that PR ready for review')
-      expect(allowed).toContain('QA worker has passed')
-      expect(allowed).toContain('You must never merge a PR.')
-      expect(allowed).not.toContain('mark one ready for review')
-    })
-  })
+  it.each(['fresh', 'restart', 'reopen'] as const)(
+    'keeps readiness manual in %s mode even with liaison and pipeline gates',
+    (mode) => {
+      const text = buildOrchestratorPreamble({
+        workstreamName: 'Checkout tax',
+        folderPath: '/tmp/workstreams/checkout-tax',
+        mode,
+        workerCap: 4,
+        liaison: true,
+        pipeline: { name: 'Feature', currentStage: 'Draft PR' }
+      })
+      expect(text).toContain('After QA passes on the exact current head')
+      expect(text).toContain('use the workstream decision path in Needs You')
+      expect(text).toContain('Ask the owner to use “Mark ready for review”')
+      expect(text).toContain('let it verify the draft before the owner changes its state')
+      expect(text).toContain('A stage approval or an Ask answer is not permission')
+      expect(text).toContain('owner approval is missing, stale or from someone else')
+      expect(text).toContain('cannot verify the review host')
+      expect(text).toContain('say what is blocked and leave the draft unchanged')
+      expect(text).toContain('Do not use a shell command or another host as a fallback')
+      expect(text).not.toMatch(/markReadyAfterQa|gh pr ready|glab mr update|can enable/i)
+    }
+  )
 
   describe('liaison instructions', () => {
     const base = {

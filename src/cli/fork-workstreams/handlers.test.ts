@@ -994,7 +994,9 @@ describe('quirky workstream server errors', () => {
 describe('quirky workstream output', () => {
   it('show text includes the worker count, members, todos, and the last 10 activity entries', async () => {
     primeCapabilities()
-    callMock.mockResolvedValueOnce(response({ workstream: workstream(), liveWorkerCount: 3 }))
+    const saved = workstream()
+    saved.settings.markReadyAfterQa = true
+    callMock.mockResolvedValueOnce(response({ workstream: saved, liveWorkerCount: 3 }))
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
 
     await WORKSTREAM_HANDLERS['workstream show'](context([]))
@@ -1004,7 +1006,10 @@ describe('quirky workstream output', () => {
     expect(output).toContain('PRO-123')
     expect(output).toContain('zpyoung/pro-123')
     expect(output).toContain('Workers 3 of 4')
-    expect(output).toContain('Mark PRs ready for review after QA: off')
+    expect(output).toContain(
+      'Review readiness: after QA, the owner marks the draft ready on its review page.'
+    )
+    expect(output).not.toContain('Mark PRs ready for review after QA:')
     expect(output).toContain('running')
     expect(output).toContain('quirky  owned  zpyoung/pro-123/api')
     expect(output).toContain('[~] Write the API')

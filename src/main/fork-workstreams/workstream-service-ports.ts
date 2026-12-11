@@ -117,7 +117,6 @@ export type WorkstreamSignalKind =
   | 'escalation-settled'
   | 'member-changed'
   | 'approval-answered'
-  | 'settings-changed'
   | 'worker-quiet'
   | LiaisonSignalKind
   | PipelineSignalKind

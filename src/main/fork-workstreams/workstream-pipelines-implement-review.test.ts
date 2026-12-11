@@ -101,6 +101,11 @@ describe('Feature Implement gate', () => {
         { agentSessionId: 'liaison_1' }
       )
     ).rejects.toMatchObject({ reason: 'decision_on_floor' })
+    for (const caller of [ORCH_CALLER, { agentSessionId: 'claude_foreign_1' }]) {
+      await expect(h.decisions.answer(approval, caller)).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+    }
     await h.decisions.answer({ ...approval, optionId: 'send-back' }, { agentSessionId: null })
     expect(h.getWorkstream().pipelineRun?.stages.implement).toMatchObject({
       status: 'open',
@@ -111,6 +116,10 @@ describe('Feature Implement gate', () => {
     if (next.outcome !== 'needs-decision') {
       throw new Error(`Expected pending approval; got ${next.outcome}`)
     }
+    await expect(h.decisions.answer(approval, USER_CALLER)).rejects.toMatchObject({
+      reason: 'decision_state'
+    })
+    expect(h.getWorkstream().pipelineRun?.stages.implement?.status).toBe('waiting-on-you')
     await h.decisions.answer(
       { ...approval, decisionId: next.decision.id },
       { agentSessionId: null }

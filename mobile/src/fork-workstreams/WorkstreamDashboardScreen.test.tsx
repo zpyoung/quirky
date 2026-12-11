@@ -338,9 +338,10 @@ describe('WorkstreamDashboardScreen', () => {
   const managementCapabilities = [...CAPABLE, WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY]
   const rpcSuccess = (result: unknown) => ({ ok: true as const, id: 'rpc-1', result })
 
-  it('saves workstream permissions and adds and removes a standing rule from the phone', async () => {
+  it('guides the owner to manual review and saves worker permission and standing rules', async () => {
     mocks.entries = [entry()]
-    const workstream = workstreamRecord()
+    const record = workstreamRecord()
+    const workstream = { ...record, settings: { ...record.settings, markReadyAfterQa: true } }
     const rule: StandingRule = {
       id: 'rule-1',
       text: 'Keep patches small',
@@ -364,6 +365,18 @@ describe('WorkstreamDashboardScreen', () => {
       .mockResolvedValueOnce(rpcSuccess(null))
     renderScreen(managementCapabilities)
     await act(async () => pressByLabel('Workstream settings'))
+    expect(
+      shows(
+        'After QA, mark the draft ready from its review page. Workstreams do not do this automatically.'
+      )
+    ).toBe(true)
+    expect(
+      tree.root.findAll(
+        (node) =>
+          isHost(node, 'Switch') &&
+          node.props.accessibilityLabel === 'Mark PRs ready for review after QA'
+      )
+    ).toHaveLength(0)
 
     const workerApproval = () =>
       tree.root.find(

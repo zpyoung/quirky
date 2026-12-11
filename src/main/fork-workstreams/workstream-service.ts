@@ -213,8 +213,16 @@ export class WorkstreamService {
       markReadyAfterQa?: boolean
     }
   ): Promise<Workstream> {
-    const before = this.book.require(id).settings.markReadyAfterQa === true
-    const updated = await this.book.mutate(id, (draft) => {
+    if (patch.markReadyAfterQa === true) {
+      throw new PublicRpcError(
+        'conflict',
+        'manual_review_required',
+        [],
+        undefined,
+        'Workstreams cannot mark reviews ready automatically. After QA, mark the draft ready on its review page.'
+      )
+    }
+    return this.book.mutate(id, (draft) => {
       if (patch.workerCap !== undefined) {
         const cap = patch.workerCap
         if (!Number.isInteger(cap) || cap < MIN_WORKER_CAP || cap > MAX_WORKER_CAP) {
@@ -231,14 +239,10 @@ export class WorkstreamService {
       if (patch.autoApproveWorkerStarts !== undefined) {
         draft.settings.autoApproveWorkerStarts = patch.autoApproveWorkerStarts
       }
-      if (patch.markReadyAfterQa !== undefined) {
-        draft.settings.markReadyAfterQa = patch.markReadyAfterQa
+      if (patch.markReadyAfterQa === false) {
+        draft.settings.markReadyAfterQa = false
       }
     })
-    if (patch.markReadyAfterQa !== undefined && patch.markReadyAfterQa !== before) {
-      this.signals.markReadyChanged(id, patch.markReadyAfterQa)
-    }
-    return updated
   }
 
   /** Records where the orchestrator runs now, for the supervisor's resume and restart. */

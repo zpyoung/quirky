@@ -34,8 +34,7 @@
         "turnOnLiaisonFailed": "No se pudo activar el enlace",
         "autoApproveWorkerStarts": "Iniciar workers sin preguntar",
         "autoApproveWorkerStartsHint": "En worktrees de repos en los que este workstream ya trabaja",
-        "markReadyAfterQa": "Marcar PR listos para revisión tras QA",
-        "markReadyAfterQaHint": "Cuando pase su QA; fusionar sigue siendo cosa tuya"
+        "manualReviewReadiness": "Tras las pruebas de QA, marca el borrador como listo en su página de revisión. El workstream no lo hace automáticamente."
       }
     }
   }
