@@ -1,4 +1,4 @@
-import { link, lstat, mkdtemp, rename, rm, rmdir } from 'node:fs/promises'
+import { link, lstat, mkdtemp, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { syncDirectoryDurablySync, writeTempFileDurable } from '../../durable-file-write'
 import { runSerializedLocalFileWrite } from './local-disk-write-precondition'
@@ -54,6 +54,18 @@ export async function replaceRegularFilePreservingEdits(input: {
     input.path,
     async () => {
       const parent = dirname(input.path)
+      const parentIdentity = await stat(parent, { bigint: true })
+      if (!parentIdentity.isDirectory() || parentIdentity.ino === 0n) {
+        return { published: false }
+      }
+      const parentMatches = async () => {
+        const current = await stat(parent, { bigint: true })
+        return (
+          current.isDirectory() &&
+          current.dev === parentIdentity.dev &&
+          current.ino === parentIdentity.ino
+        )
+      }
       const recovery = await mkdtemp(join(input.recoveryParent ?? parent, input.recoveryPrefix))
       const original = join(recovery, 'original')
       const replacement = join(recovery, 'replacement')
@@ -63,6 +75,9 @@ export async function replaceRegularFilePreservingEdits(input: {
       let occupied = false
       try {
         await writeTempFileDurable(replacement, input.contents, input.expected.mode)
+        if (!(await parentMatches())) {
+          return { published: false }
+        }
         // Verify exclusive publication on the target filesystem before detaching the original.
         await link(replacement, probe)
         await rm(probe)
@@ -71,7 +86,8 @@ export async function replaceRegularFilePreservingEdits(input: {
           !lexical.isFile() ||
           lexical.nlink !== 1 ||
           lexical.dev !== input.expected.dev ||
-          lexical.ino !== input.expected.ino
+          lexical.ino !== input.expected.ino ||
+          !(await parentMatches())
         ) {
           return { published: false }
         }
@@ -85,7 +101,8 @@ export async function replaceRegularFilePreservingEdits(input: {
             current.dev === input.expected.dev &&
             current.ino === input.expected.ino &&
             current.mode === input.expected.mode &&
-            current.bytes.equals(input.expected.bytes)
+            current.bytes.equals(input.expected.bytes) &&
+            (await parentMatches())
           ) {
             try {
               await link(replacement, input.path)
@@ -101,10 +118,12 @@ export async function replaceRegularFilePreservingEdits(input: {
       } finally {
         if (displaced && !published && !occupied) {
           try {
-            await link(original, input.path)
-            syncDirectoryDurablySync(parent)
-            await rm(original)
-            displaced = false
+            if (await parentMatches()) {
+              await link(original, input.path)
+              syncDirectoryDurablySync(parent)
+              await rm(original)
+              displaced = false
+            }
           } catch {
             // Keep both versions if another writer already published or the restore could not settle.
           }

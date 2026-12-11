@@ -1,6 +1,6 @@
-import { mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import {
   replaceRegularFilePreservingEdits,
@@ -27,23 +27,26 @@ async function fixture() {
   }
 }
 
-it('restores a same-inode edit made after the original was staged', async () => {
-  const input = await fixture()
-  const editor = await open(input.path, 'r+')
-  try {
-    const applied = await replaceRegularFilePreservingEdits({
-      ...input,
-      beforePublish: async () => {
-        await editor.write('user edit\n', 0)
-        return true
-      }
-    })
-    expect(applied).toEqual({ published: false })
-    expect(await readFile(input.path, 'utf8')).toBe('user edit\n')
-  } finally {
-    await editor.close()
+it.each([false, true])(
+  'restores a same-inode edit after staging (publish guard: %s)',
+  async (allowPublish) => {
+    const input = await fixture()
+    const editor = await open(input.path, 'r+')
+    try {
+      const applied = await replaceRegularFilePreservingEdits({
+        ...input,
+        beforePublish: async () => {
+          await editor.write('user edit\n', 0)
+          return allowPublish
+        }
+      })
+      expect(applied).toEqual({ published: false })
+      expect(await readFile(input.path, 'utf8')).toBe('user edit\n')
+    } finally {
+      await editor.close()
+    }
   }
-})
+)
 
 it('leaves a concurrently published replacement at the destination and keeps the earlier inode', async () => {
   const input = await fixture()
@@ -61,6 +64,32 @@ it('leaves a concurrently published replacement at the destination and keeps the
   expect(await readFile(input.path, 'utf8')).toBe('alternate\n')
   expect(await readFile(join(result.recoveryDirectory, 'original'), 'utf8')).toBe('old skill\n')
 })
+
+it.each([false, true])(
+  'keeps the original private when its parent was replaced (publish guard: %s)',
+  async (allowPublish) => {
+    const input = await fixture()
+    const root = await mkdtemp(join(tmpdir(), 'quirky-guarded-parent-'))
+    roots.push(root)
+    const parent = dirname(input.path)
+    const moved = join(root, 'moved')
+    const result = await replaceRegularFilePreservingEdits({
+      ...input,
+      recoveryParent: root,
+      beforePublish: async () => {
+        await rename(parent, moved)
+        await mkdir(parent)
+        return allowPublish
+      }
+    })
+    expect(result.published).toBe(false)
+    if (!result.recoveryDirectory) {
+      throw new Error('Expected the displaced original to be recoverable')
+    }
+    await expect(readFile(input.path)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(join(result.recoveryDirectory, 'original'), 'utf8')).toBe('old skill\n')
+  }
+)
 
 it('retains an editor’s original inode after a successful publication', async () => {
   const input = await fixture()
