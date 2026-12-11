@@ -11,6 +11,7 @@ import { normalizeSourceControlAiSettings } from '../../shared/source-control-ai
 import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '../../shared/source-control-ai-actions'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import { projectHostOwnedSettings } from '../../shared/host-owned-settings'
+import { resolveHostNotificationSettings } from '../../shared/host-notification-settings'
 import {
   resolveConsultBudgetPerMessage,
   resolveDebateDefaultRounds
@@ -102,6 +103,7 @@ export class RuntimeClientSettingsController {
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
       deleteAgentTranscriptsWithWorkspace: settings.deleteAgentTranscriptsWithWorkspace === true,
+      hostNotifications: resolveHostNotificationSettings(settings.hostNotifications),
       machineName: settings.machineName ?? '',
       // Why projected: a web client's Settings → Chat edits this host's new-chat default.
       ...(settings.nativeChatPermissionMode
@@ -137,11 +139,19 @@ export class RuntimeClientSettingsController {
     }
     const beforeSettings = this.store.getSettings()
     const before = beforeSettings.agentStatusHooksEnabled !== false
-    const { newChatEngine, ...otherUpdates } = updates
+    const { newChatEngine, hostNotifications, ...otherUpdates } = updates
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       {
         ...otherUpdates,
+        ...(hostNotifications
+          ? {
+              hostNotifications: resolveHostNotificationSettings({
+                ...beforeSettings.hostNotifications,
+                ...hostNotifications
+              })
+            }
+          : {}),
         ...(newChatEngine !== undefined ? { newChatEngine: newChatEngine ?? undefined } : {}),
         ...(updates.nativeChatPermissionMode !== undefined
           ? { agentNativeChatPermissionModes: {} }

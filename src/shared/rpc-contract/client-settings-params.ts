@@ -16,6 +16,7 @@ import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { tierCandidateInputSchema } from '../fork-workstreams/workstream-pipeline-schema'
 import { HostOwnedSettingsUpdateFields } from '../host-owned-settings'
 import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
+import { HostNotificationSettingsSchema } from '../host-notification-settings'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
   message: 'Unknown task provider'
@@ -92,6 +93,7 @@ export const GitHubProjectSettings = z
 export const SettingsUpdate = z
   .object({
     ...HostOwnedSettingsUpdateFields,
+    hostNotifications: HostNotificationSettingsSchema.partial().strict().optional(),
     machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
     worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
     defaultTuiAgent: z

@@ -14,57 +14,64 @@ const HOST_SETTINGS_TIMEOUT_MS = 15_000
 const HOST_SETTINGS_REFRESH_MS = 15_000
 
 /** `unsupported`: an older host that neither reports nor accepts these settings. */
-export type HostOwnedSettingsState =
+export type RemoteSettingsProjectionState<Value> =
   | { state: 'loading' }
   | { state: 'unsupported' }
   | { state: 'error' }
-  | { state: 'ready'; values: HostOwnedSettings }
+  | { state: 'ready'; values: Value }
+
+export type HostOwnedSettingsState = RemoteSettingsProjectionState<HostOwnedSettings>
 
 export type HostOwnedSettingsModel = {
   settings: HostOwnedSettingsState
   update: (updates: Partial<HostOwnedSettings>) => Promise<void>
 }
 
-type HostSettingsReply = { settings: Partial<GlobalSettings> }
+type HostSettingsReply = { settings: Record<string, unknown> }
 
-function readReply(reply: Partial<GlobalSettings>): HostOwnedSettingsState {
+type RequestScope = {
+  environmentId: string
+  lifetime: AbortController
+  revision: number
+  writesInFlight: number
+}
+
+function readReply(reply: HostSettingsReply['settings']): HostOwnedSettingsState {
   return hostReportsAllOwnedSettings(reply)
     ? { state: 'ready', values: projectHostOwnedSettings(reply) }
     : { state: 'unsupported' }
 }
 
-/**
- * Reads and writes host-owned settings on the host Settings is scoped to: this app's own settings
- * for this computer, or a paired server's through settings.get and settings.update.
- */
-export function useHostOwnedSettings(args: {
-  target: RuntimeClientTarget
-  localSettings: GlobalSettings
-  updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+export function useRemoteSettingsProjection<Value, Update extends Record<string, unknown>>(args: {
+  environmentId: string | null
   hostName: string | null
-}): HostOwnedSettingsModel {
-  const { target, localSettings, updateLocalSettings, hostName } = args
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  project: (settings: HostSettingsReply['settings']) => RemoteSettingsProjectionState<Value>
+}): {
+  settings: RemoteSettingsProjectionState<Value>
+  update: (updates: Update) => Promise<void>
+} {
+  const { environmentId, hostName, project } = args
   const [remote, setRemote] = useState<{
     environmentId: string
-    settings: HostOwnedSettingsState
+    settings: RemoteSettingsProjectionState<Value>
   } | null>(null)
-  const revision = useRef(0)
-  const writesInFlight = useRef(0)
+  const scope = useRef<RequestScope | null>(null)
 
   useEffect(() => {
     if (!environmentId) {
       return
     }
     const lifetime = new AbortController()
+    const current: RequestScope = { environmentId, lifetime, revision: 0, writesInFlight: 0 }
+    scope.current = current
     let reading = false
     let loaded = false
     const load = async (): Promise<void> => {
-      if (reading || writesInFlight.current > 0) {
+      if (reading || current.writesInFlight > 0) {
         return
       }
       reading = true
-      const readRevision = revision.current
+      const readRevision = current.revision
       try {
         const result = await callRuntimeRpc<HostSettingsReply>(
           { kind: 'environment', environmentId },
@@ -72,12 +79,12 @@ export function useHostOwnedSettings(args: {
           undefined,
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS, signal: lifetime.signal }
         )
-        if (!lifetime.signal.aborted && readRevision === revision.current) {
+        if (!lifetime.signal.aborted && readRevision === current.revision) {
           loaded = true
-          setRemote({ environmentId, settings: readReply(result.settings) })
+          setRemote({ environmentId, settings: project(result.settings) })
         }
       } catch (error) {
-        if (!lifetime.signal.aborted && !loaded && readRevision === revision.current) {
+        if (!lifetime.signal.aborted && !loaded && readRevision === current.revision) {
           console.error('Failed to load host settings:', error)
           setRemote((previous) =>
             previous?.environmentId === environmentId && previous.settings.state === 'ready'
@@ -100,19 +107,23 @@ export function useHostOwnedSettings(args: {
     document.addEventListener('visibilitychange', refreshVisible)
     return () => {
       lifetime.abort()
+      if (scope.current === current) {
+        scope.current = null
+      }
       window.clearInterval(timer)
       window.removeEventListener('focus', refreshVisible)
       document.removeEventListener('visibilitychange', refreshVisible)
     }
-  }, [environmentId])
+  }, [environmentId, project])
 
   const updateRemote = useCallback(
-    async (updates: Partial<HostOwnedSettings>): Promise<void> => {
-      if (!environmentId) {
+    async (updates: Update): Promise<void> => {
+      const current = scope.current
+      if (!environmentId || current?.environmentId !== environmentId) {
         return
       }
-      const writeRevision = ++revision.current
-      writesInFlight.current++
+      const writeRevision = ++current.revision
+      current.writesInFlight++
       try {
         const result = await callRuntimeRpc<HostSettingsReply>(
           { kind: 'environment', environmentId },
@@ -120,15 +131,13 @@ export function useHostOwnedSettings(args: {
           updates,
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
         )
-        // a write that resolves after another host loaded must not replace that host's values
-        if (writeRevision === revision.current) {
-          setRemote((current) =>
-            current && current.environmentId !== environmentId
-              ? current
-              : { environmentId, settings: readReply(result.settings) }
-          )
+        if (!current.lifetime.signal.aborted && current.revision === writeRevision) {
+          setRemote({ environmentId, settings: project(result.settings) })
         }
       } catch (error) {
+        if (current.lifetime.signal.aborted) {
+          return
+        }
         toast.error(
           translate(
             'components.settings.hostOwned.updateFailed',
@@ -138,11 +147,31 @@ export function useHostOwnedSettings(args: {
           { description: error instanceof Error ? error.message : String(error) }
         )
       } finally {
-        writesInFlight.current--
+        current.writesInFlight--
       }
     },
-    [environmentId, hostName]
+    [environmentId, hostName, project]
   )
+  return {
+    settings: remote?.environmentId === environmentId ? remote.settings : { state: 'loading' },
+    update: updateRemote
+  }
+}
+
+/** This Mac's settings use local persistence; the selected paired host uses runtime RPC. */
+export function useHostOwnedSettings(args: {
+  target: RuntimeClientTarget
+  localSettings: GlobalSettings
+  updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+  hostName: string | null
+}): HostOwnedSettingsModel {
+  const { target, localSettings, updateLocalSettings, hostName } = args
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  const remote = useRemoteSettingsProjection<HostOwnedSettings, Partial<HostOwnedSettings>>({
+    environmentId,
+    hostName,
+    project: readReply
+  })
 
   if (!environmentId) {
     return {
@@ -152,8 +181,5 @@ export function useHostOwnedSettings(args: {
       }
     }
   }
-  return {
-    settings: remote?.environmentId === environmentId ? remote.settings : { state: 'loading' },
-    update: updateRemote
-  }
+  return remote
 }

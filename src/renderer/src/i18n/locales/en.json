@@ -20940,7 +20940,12 @@
       },
       "notifications": {
         "server": {
-          "fallbackHost": "this server"
+          "fallbackHost": "this server",
+          "description": "Alerts {{host}} sends for its agents and terminals.",
+          "enable": "Phone alerts",
+          "enableDescription": "Allow {{host}} to send alerts to its paired phones. This does not change alerts on this Mac.",
+          "agentNeedsInput": "Agent needs input",
+          "agentNeedsInputDescription": "Send a phone alert when an agent is waiting for a reply or permission."
         }
       },
       "voice": {

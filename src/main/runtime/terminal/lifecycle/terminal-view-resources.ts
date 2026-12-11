@@ -35,7 +35,9 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
 
   protected readonly subscriptions = new RuntimeSubscriptionRegistry()
 
-  protected readonly mobileNotifications = new RuntimeMobileNotificationController()
+  protected readonly mobileNotifications = new RuntimeMobileNotificationController(
+    () => this.store?.getSettings?.().hostNotifications
+  )
 
   protected ptysById = new Map<string, RuntimePtyWorktreeRecord>()
 

@@ -3,12 +3,13 @@ import { AppearancePane } from './AppearancePane'
 import { ChatSettingsSection } from './ChatSettingsSection'
 import { InputPane } from './InputPane'
 import { NotificationsPane } from './NotificationsPane'
+import { HostNotificationsPane } from './HostNotificationsPane'
 import { ShortcutsPane } from './ShortcutsPane'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
 import { translate } from '@/i18n/i18n'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 export function renderAppearanceSettingsSection(context: SettingsRenderContext): React.JSX.Element {
   const { model, interactions, navigation, view } = context
@@ -96,21 +97,44 @@ export function renderNotificationsSettingsSection(
   context: SettingsRenderContext
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
+  const { available, target } = model.settingsHostScope
+  const hostName = getSettingsHostServerName(model)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="notifications"
       title={translate('auto.components.settings.Settings.9907545fa3', 'Notifications')}
-      description={translate(
-        'auto.components.settings.Settings.7210ac09c4',
-        'Native desktop notifications for agent activity and terminal events.'
-      )}
+      description={
+        hostName
+          ? translate(
+              'components.settings.notifications.server.description',
+              'Alerts {{host}} sends for its agents and terminals.',
+              { host: hostName }
+            )
+          : translate(
+              'auto.components.settings.Settings.7210ac09c4',
+              'Native desktop notifications for agent activity and terminal events.'
+            )
+      }
       searchEntries={navigation.getSectionSearchEntries('notifications')}
     >
-      {view.isSectionMounted('notifications') ? (
+      {!view.isSectionMounted('notifications') ? null : !available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
         <SettingsGroup bodyClassName="py-4">
-          <NotificationsPane settings={model.settings} updateSettings={model.updateSettings} />
+          {target.kind === 'environment' ? (
+            <HostNotificationsPane
+              key={target.environmentId}
+              environmentId={target.environmentId}
+              hostName={
+                hostName ||
+                translate('components.settings.notifications.server.fallbackHost', 'this server')
+              }
+            />
+          ) : (
+            <NotificationsPane settings={model.settings} updateSettings={model.updateSettings} />
+          )}
         </SettingsGroup>
-      ) : null}
+      )}
     </SettingsSection>
   ) : null
 }

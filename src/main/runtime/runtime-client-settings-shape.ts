@@ -5,6 +5,7 @@ import type { HostOwnedSettings } from '../../shared/host-owned-settings'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { WorkspaceCleanupRules } from '../../shared/workspace-cleanup-policy'
 import type { SourceControlAiActionDefaults } from '../../shared/source-control-ai-actions'
+import type { HostNotificationSettings } from '../../shared/host-notification-settings'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -50,6 +51,7 @@ export type RuntimeClientSettings = Pick<
     workspaceCleanupPolicy: WorkspaceCleanupRules
     /** Always set by hosts that sweep chat history; older hosts omit it. */
     deleteAgentTranscriptsWithWorkspace?: boolean
+    hostNotifications?: HostNotificationSettings
     /** Older clients still read these; none is persisted or accepted as an update. */
     experimentalNativeChat?: boolean
     openAgentTabsInChatByDefault?: boolean
@@ -99,4 +101,5 @@ export type RuntimeClientSettingsUpdate = Pick<
   Partial<HostOwnedSettings> & {
     /** `null` clears it, so the host picks the first runnable engine. */
     newChatEngine?: GlobalSettings['newChatEngine'] | null
+    hostNotifications?: Partial<HostNotificationSettings>
   }

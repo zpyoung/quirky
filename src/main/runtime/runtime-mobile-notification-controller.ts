@@ -17,6 +17,7 @@ import { notifyRuntimeListeners } from './runtime-async-boundaries'
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { DeliveredNotificationIdentity } from '../../shared/mobile-notification-identity'
+import type { HostNotificationSettings } from '../../shared/host-notification-settings'
 
 export type MobileNotificationDispatchEvent = {
   type: 'notification'
@@ -67,12 +68,29 @@ export type MobilePushRegistrar = {
   unregister(deviceId: string): Promise<{ unregistered: boolean }>
 }
 
+function allowsPairedNotification(
+  event: MobileNotificationEvent,
+  settings: HostNotificationSettings | undefined
+): boolean {
+  return (
+    event.type === 'dismiss' ||
+    (settings?.enabled !== false &&
+      (settings?.agentNeedsInput !== false ||
+        (event.agentState !== 'waiting' && event.agentState !== 'blocked')))
+  )
+}
+
 export class RuntimeMobileNotificationController {
   private readonly listeners = new Set<(event: MobileNotificationEvent) => void>()
   private readonly legacyCooldown = new Map<string, number>()
   private readonly replay = new MobileNotificationReplayBuffer()
   private pushRegistrar: MobilePushRegistrar | null = null
   private dismissalStore: MobileNotificationDismissalStore | null = null
+
+  constructor(
+    private readonly readHostNotifications: () => HostNotificationSettings | undefined = () =>
+      undefined
+  ) {}
 
   configureDismissalStore(userDataPath: string): void {
     this.dismissalStore = new MobileNotificationDismissalStore(userDataPath)
@@ -124,6 +142,9 @@ export class RuntimeMobileNotificationController {
   }
 
   dispatch(event: MobileNotificationEvent): void {
+    if (!allowsPairedNotification(event, this.readHostNotifications())) {
+      return
+    }
     if (event.type === 'notification') {
       // Decide once before recording so reconnect and buffer eviction cannot reset cooldown.
       const legacySocketAllowed =
@@ -163,7 +184,11 @@ export class RuntimeMobileNotificationController {
   }
 
   getMissedSince(lastSeenSeq: number, epoch?: string) {
-    return this.replay.getMissedSince(lastSeenSeq, epoch)
+    const events = this.replay.getMissedSince(lastSeenSeq, epoch)
+    const settings = this.readHostNotifications()
+    return settings?.enabled === false || settings?.agentNeedsInput === false
+      ? events.filter((event) => allowsPairedNotification(event, settings))
+      : events
   }
 
   getEpoch(): string {
