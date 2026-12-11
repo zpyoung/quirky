@@ -106,42 +106,40 @@ export function attachPdfFormEditing(
     fields: initial?.fields ?? null,
     writer
   })
-  let detached = false
   const storage = doc.annotationStorage
+  let lastHash = storage.serializable.hash
   const trackInput = (event: Event): void => {
     if (!(event.target instanceof Element) || !event.target.closest('.annotationLayer')) {
       return
     }
-    const before = storage.serializable.hash
-    queueMicrotask(() => {
-      const draft = currentPdfFormDraft(fileId)
-      if (detached || draft?.writer !== writer) {
-        return
+    const draft = currentPdfFormDraft(fileId)
+    if (draft?.writer !== writer) {
+      return
+    }
+    // The input's own PDF.js listener writes storage before this event bubbles.
+    const { hash, map } = storage.serializable
+    if (!map || hash === lastHash) {
+      return
+    }
+    lastHash = hash
+    const fields = new Map<string, object>()
+    for (const [id, value] of map) {
+      if (typeof id === 'string' && value && typeof value === 'object') {
+        fields.set(id, structuredClone(value))
       }
-      const { hash, map } = storage.serializable
-      if (hash === before) {
-        return
-      }
-      const fields = new Map<string, object>()
-      for (const [id, value] of map ?? []) {
-        if (typeof id === 'string' && value && typeof value === 'object') {
-          fields.set(id, structuredClone(value))
-        }
-      }
-      const state = useAppStore.getState()
-      state.setPdfFormDraft(fileId, { ...draft, fields })
-      state.markFileDirty(fileId, true)
-    })
+    }
+    const state = useAppStore.getState()
+    state.setPdfFormDraft(fileId, { ...draft, fields })
+    state.markFileDirty(fileId, true)
   }
   const formEvents = ['input', 'change', 'click'] as const
   for (const type of formEvents) {
-    root.addEventListener(type, trackInput, true)
+    root.addEventListener(type, trackInput)
   }
   return () => {
-    detached = true
     activeWriters.delete(writer)
     for (const type of formEvents) {
-      root.removeEventListener(type, trackInput, true)
+      root.removeEventListener(type, trackInput)
     }
     const current = currentPdfFormDraft(fileId)
     if (current?.writer === writer) {
