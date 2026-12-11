@@ -114,6 +114,8 @@ export type WorkspaceCleanupCandidate = {
     dirtyFileCount?: number | null
     /** Host witness for the paths and file/index state reviewed for manual deletion. */
     dirtyFingerprint?: string
+    /** Owner-issued proof of the reviewed checkout and its Git state. */
+    removalReceipt?: string
     /** Internal runner evidence; permits only dropping a matching, still-missing registration. */
     prunableRegistrationHead?: string
     /** Absent when Git was not read or the base ref could not be resolved. */

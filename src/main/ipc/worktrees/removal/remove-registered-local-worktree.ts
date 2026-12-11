@@ -72,6 +72,7 @@ export async function removeRegisteredLocalWorktree(
   hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean,
   checkoutIdentity: WorktreeCheckoutIdentity | undefined,
+  assertReviewCurrent?: () => Promise<void>,
   archiveHookOutcome: ArchiveHookRemovalFields = {}
 ): Promise<RemoveWorktreeResult> {
   const { runtime } = context
@@ -86,6 +87,9 @@ export async function removeRegisteredLocalWorktree(
     CLIENT_REMOVAL_HOME
   )
   if (!refreshedRegisteredWorktree) {
+    if (assertReviewCurrent) {
+      throw new WorktreeCheckoutChangedError(canonicalWorktreePath)
+    }
     if (!(await isWorktreeRemovedByArchiveHook(registeredWorktree, refreshedWorktrees))) {
       throw new Error(
         `Worktree registration changed during deletion: ${canonicalWorktreePath}. Retry deletion.`
@@ -142,6 +146,9 @@ export async function removeRegisteredLocalWorktree(
   if (background) {
     await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
   }
+  if (assertReviewCurrent) {
+    await assertReviewCurrent()
+  }
   // Why: `quirky.yaml` shared directories are symlinked in too, and a
   // directory-only ignore rule leaves those links untracked, so removal must
   // tolerate and unlink them exactly like the per-user shared paths.
@@ -166,7 +173,7 @@ export async function removeRegisteredLocalWorktree(
             })
           : assertWorktreeCleanForRemoval(canonicalWorktreePath, args.force ?? false))
   } catch (error) {
-    if (!isOrphanCompatiblePreflightError(error)) {
+    if (assertReviewCurrent || !isOrphanCompatiblePreflightError(error)) {
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
     }
     // Why: Git can still classify this as an orphan after preflight; keep strict PTY teardown before any recursive fallback deletion.
@@ -191,6 +198,10 @@ export async function removeRegisteredLocalWorktree(
 
     // Why: preflight only ignored these paths, not mutated them; keep watcher installs fenced through Git removal.
     if (linkedPaths.length > 0) {
+      if (assertReviewCurrent) {
+        await assertReviewCurrent()
+        assertWorkspaceNotHeldForRemoval(args.worktreeId)
+      }
       await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
     }
     accepted = true
@@ -223,10 +234,12 @@ export async function removeRegisteredLocalWorktree(
       refreshedRegisteredWorktree,
       removalGate,
       checkoutIdentity,
+      assertReviewCurrent,
       checkoutDeleteSignal,
       cleanupPushTarget
     })
-  if (!background) {
+  // A bulk review cannot be replayed unattended after a restart or partial delete.
+  if (assertReviewCurrent || !background) {
     const result = await finish()
     runtime.publishWorktreeRemovalChange(repoId)
     return { ...result, ...archiveHookOutcome }
@@ -273,6 +286,7 @@ async function finishLocalWorktreeRemoval({
   refreshedRegisteredWorktree,
   removalGate,
   checkoutIdentity,
+  assertReviewCurrent,
   checkoutDeleteSignal,
   cleanupPushTarget
 }: {
@@ -289,6 +303,7 @@ async function finishLocalWorktreeRemoval({
   refreshedRegisteredWorktree: GitWorktreeInfo
   removalGate: { finish: (removed: boolean) => Promise<void> }
   checkoutIdentity: WorktreeCheckoutIdentity | undefined
+  assertReviewCurrent?: () => Promise<void>
   checkoutDeleteSignal?: AbortSignal
   cleanupPushTarget: () => Promise<void>
 }): Promise<RemoveWorktreeResult> {
@@ -302,15 +317,23 @@ async function finishLocalWorktreeRemoval({
         // Why: reuse the authoritative worktree list already computed here instead of rescanning siblings on the hot delete path.
         knownRemovedWorktree: refreshedRegisteredWorktree,
         ...(hasLocalWorktreeGitOptions ? localWorktreeGitOptions : {}),
-        ...(removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)
+        ...(assertReviewCurrent
           ? {
-              checkoutIdentity,
+              skipMissingGitLinkRecovery: true,
               assertCheckoutCurrent: async () => {
-                await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+                await assertReviewCurrent()
                 assertWorkspaceNotHeldForRemoval(args.worktreeId)
               }
             }
-          : {}),
+          : removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)
+            ? {
+                checkoutIdentity,
+                assertCheckoutCurrent: async () => {
+                  await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+                  assertWorkspaceNotHeldForRemoval(args.worktreeId)
+                }
+              }
+            : {}),
         checkoutDeleteSignal
       }
       removalResult = preserveBranchHeadFallback(
@@ -320,7 +343,7 @@ async function finishLocalWorktreeRemoval({
         refreshedRegisteredWorktree.head
       )
     } catch (error) {
-      if (error instanceof WorktreeCheckoutChangedError) {
+      if (assertReviewCurrent || error instanceof WorktreeCheckoutChangedError) {
         throw error
       }
       // Why: Git deregisters the worktree before its recursive delete, so a failed delete can leave the folder behind.

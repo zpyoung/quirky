@@ -921,6 +921,7 @@ import {
 } from './usage-credentials-params'
 import {
   WorkspaceCleanupPreviewParams,
+  WorkspaceCleanupRemoveReviewedParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
   WorkspaceCleanupRunNowParams
 } from './workspace-cleanup-runner-params'
@@ -1952,6 +1953,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'updater.install': null,
   'workspaceCleanup.getCachedScan': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
+  'workspaceCleanup.removeReviewed': WorkspaceCleanupRemoveReviewedParams,
   'workspaceCleanup.report': null,
   'workspaceCleanup.reportUnsavedEditors': WorkspaceCleanupReportUnsavedEditorsParams,
   'workspaceCleanup.runNow': WorkspaceCleanupRunNowParams,

@@ -18,6 +18,7 @@ export function getWorktreeRemovalOptionsKey(
     | 'allowFailedArchiveHook'
     | 'approvedNestedWorktrees'
     | 'expectedCheckout'
+    | 'workspaceCleanupReceipt'
   >
 ): string {
   const forceKey = args.force === true ? 'force' : 'normal'
@@ -33,7 +34,7 @@ export function getWorktreeRemovalOptionsKey(
     args.approvedNestedWorktrees || args.expectedCheckout
       ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout])}`
       : ''
-  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}:${args.approvedArchiveHash ?? 'legacy'}:${args.approvedFolderArchiveHash ?? ''}${checkoutKey}`
+  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}:${args.approvedArchiveHash ?? 'legacy'}:${args.approvedFolderArchiveHash ?? ''}:${args.workspaceCleanupReceipt ?? ''}${checkoutKey}`
 }
 
 export function getWorktreeRemovalInFlightKey(

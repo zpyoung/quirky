@@ -112,6 +112,7 @@ function makeHostCandidate(
       upstreamAhead: 0,
       upstreamBehind: 0,
       checkedAt: NOW,
+      removalReceipt: `receipt-${executionHostId}-${worktreeId}`,
       ...(force ? { dirtyFingerprint: `dirty-${executionHostId}-${worktreeId}` } : {})
     },
     fingerprint: `fingerprint-${executionHostId ?? 'unqualified'}${force ? '-force' : ''}`

@@ -49,6 +49,7 @@ import {
   assertWslMoveWorkspaceWritable,
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+import { workspaceCleanupReviewCurrent } from '../../workspace-cleanup-removal-review'
 
 export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRuntimeWithCreateManagedRemoteWorktree {
   abstract removeWorktreeMetadataAndHistory(
@@ -95,6 +96,21 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const store = this.store
     const cleanupHostId = parseExecutionHostId(hostId)?.id
     const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
+    const assertReviewCurrent =
+      options.workspaceCleanupReceipt !== undefined
+        ? workspaceCleanupReviewCurrent(
+            () => {
+              const owner = resolveWorktreeRemovalRepoOwner(
+                store,
+                removalTarget.repoId,
+                cleanupHostId
+              )
+              return owner.kind === 'resolved' ? owner.repo : undefined
+            },
+            removalTarget.path,
+            options.workspaceCleanupReceipt
+          )
+        : undefined
     const approvedCheckout = options.mobileRemovalReview?.approvedCheckout
     // The repo row names the host; a caller may omit hostId for a worktree on another host.
     const fenceOwner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, cleanupHostId)
@@ -118,6 +134,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     // Why: a retry or a second client asking while Git still deletes joins that removal.
     const pending = this.joinPendingWorktreeRemoval(removalTarget.id, options)
     if (pending) {
+      if (assertReviewCurrent) {
+        throw new Error(`Worktree deletion already in progress: ${removalTarget.id}`)
+      }
       return options.waitForBackgroundRemoval ? await pending : { removing: true }
     }
     const emitRemoved = (): void =>
@@ -133,6 +152,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const optionsKey = getRuntimeWorktreeRemovalOptionsKey({
       force,
       mobileRemovalReview: options.mobileRemovalReview,
+      workspaceCleanupReceipt: options.workspaceCleanupReceipt,
       runHooks,
       approvedArchiveHash: options.approvedArchiveHash,
       requireArchiveApproval: options.requireArchiveApproval,
@@ -172,6 +192,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           (!repo || isFolderRepo(repo) || removalHostId !== LOCAL_EXECUTION_HOST_ID)
         ) {
           throw new Error('Could not verify the missing workspace registration on its owner.')
+        }
+        if (assertReviewCurrent) {
+          await assertReviewCurrent()
         }
         const purgeRemovedWorktree = (): void =>
           this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
@@ -217,7 +240,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
-        if (approvedCheckout && !registeredWorktree) {
+        if ((approvedCheckout || assertReviewCurrent) && !registeredWorktree) {
           throw new WorktreeCheckoutChangedError(removalTarget.path)
         }
         if (
@@ -230,6 +253,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         }
         if (
           !expectedRegistrationHead &&
+          !assertReviewCurrent &&
           (await this.retryFailedRemoval(route, removalTarget, registeredWorktrees, options))
         ) {
           return { removing: true }
@@ -279,6 +303,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
               localWorktreeGitOptions
             )))
         ) {
+          if (assertReviewCurrent) {
+            throw new WorktreeCheckoutChangedError(canonicalWorktreePath)
+          }
           const removalResult = await removeStaleLocalWorktreeRegistration({
             canonicalWorktreePath,
             repoPath: repo!.path,
@@ -316,6 +343,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           force,
           mobileRemovalReview: options.mobileRemovalReview,
+          assertReviewCurrent,
           runHooks,
           approvedArchiveHash: options.approvedArchiveHash,
           requireArchiveApproval: options.requireArchiveApproval,

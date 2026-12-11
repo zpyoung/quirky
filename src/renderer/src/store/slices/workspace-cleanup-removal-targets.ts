@@ -259,6 +259,8 @@ export function evaluateWorkspaceCleanupPreflight(
       failure: ambiguousHostFailure(target.worktreeId, target.displayName).failure
     }
   }
+  const approvedCandidate = target.approvedCandidate
+  const needsReceipt = approvedCandidate !== undefined && approvedCandidate.git.clean !== null
   const repoScanFailure = getWorkspaceCleanupRepoScanFailure(target, scanErrors)
   const consentReference = resolved.candidate ?? target.approvedCandidate
   const hasUnverifiedRemovalConsent = hasValidWorkspaceCleanupUnverifiedConsent(
@@ -266,6 +268,9 @@ export function evaluateWorkspaceCleanupPreflight(
     options.unverifiedRemovalConsent,
     options.getConsentAttemptId
   )
+  if (repoScanFailure && needsReceipt) {
+    return { ok: false, failure: { ...repoScanFailure, canDeleteAnyway: false } }
+  }
   if (repoScanFailure && !hasUnverifiedRemovalConsent) {
     return { ok: false, failure: repoScanFailure }
   }
@@ -298,6 +303,20 @@ export function evaluateWorkspaceCleanupPreflight(
   ) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
+  if (
+    approvedCandidate &&
+    (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate) ||
+      ((needsReceipt || candidate.git.clean !== null) &&
+        (!approvedCandidate.git.removalReceipt ||
+          approvedCandidate.git.removalReceipt !== candidate.git.removalReceipt)))
+  ) {
+    return failure(
+      translate(
+        'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
+        'Workspace changed after confirmation. Refresh to review it before removing.'
+      )
+    )
+  }
   if (candidate.blockers.includes('git-status-error') && !hasUnverifiedRemovalConsent) {
     return {
       ok: false,
@@ -311,17 +330,6 @@ export function evaluateWorkspaceCleanupPreflight(
         'Review and confirm this workspace before force deleting it.'
       )
     )
-  }
-  const approvedCandidate = target.approvedCandidate
-  if (approvedCandidate) {
-    if (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
-      return failure(
-        translate(
-          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
-          'Workspace changed after confirmation. Refresh to review it before removing.'
-        )
-      )
-    }
   }
   const sameIdSurvivingHostId = [...(identitiesByWorktreeId.get(target.worktreeId) ?? [])]
     .filter((identity) => identity !== candidateIdentity)

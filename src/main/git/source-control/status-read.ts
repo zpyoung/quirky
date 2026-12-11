@@ -44,6 +44,9 @@ export async function getStatus(
   worktreePath: string,
   options: GetStatusOptions = {}
 ): Promise<GitStatusResult> {
+  if (options.fresh) {
+    return runGetStatus(worktreePath, options)
+  }
   // Why nothing is cleared here: a status poll is a read. Dropping the in-flight diff entry
   // mid-read only made a concurrent identical request start duplicate git work, and the
   // settled diff cache is keyed on stamped git state, which a read cannot change anyway.

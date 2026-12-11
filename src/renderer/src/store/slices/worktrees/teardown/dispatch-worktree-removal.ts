@@ -76,6 +76,9 @@ async function requestWorktreeRemoval(
       ...(options?.approvedNestedWorktrees
         ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
         : {}),
+      ...(options?.workspaceCleanupReceipt
+        ? { workspaceCleanupReceipt: options.workspaceCleanupReceipt }
+        : {}),
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
       skipArchive,
@@ -97,11 +100,12 @@ async function requestWorktreeRemoval(
     options?.sameIdSurvivingHostId != null ? hostId : qualifyRuntimeCallHost(target, hostId)
   return callRuntimeRpc<RemoveWorktreeResult>(
     target,
-    'worktree.rm',
+    options?.workspaceCleanupReceipt ? 'workspaceCleanup.removeReviewed' : 'worktree.rm',
     {
       worktree: toRuntimeWorktreeSelector(worktreeId),
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
+      ...(options?.workspaceCleanupReceipt ? { receipt: options.workspaceCleanupReceipt } : {}),
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       // Why only when set, unlike the IPC branch: this crosses a version boundary, and a host
       // that predates the gate drops unknown params silently. Send it when it means something.

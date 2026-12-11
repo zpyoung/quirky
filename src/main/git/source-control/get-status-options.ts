@@ -1,6 +1,8 @@
 import type { GitRuntimeOptions } from '../git-runtime-options'
 
 export type GetStatusOptions = GitRuntimeOptions & {
+  /** Do not join a status read that may have started before a removal review. */
+  fresh?: boolean
   includeIgnored?: boolean
   includeLineStats?: boolean
   reuseLineStats?: boolean

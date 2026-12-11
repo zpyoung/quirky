@@ -50,14 +50,16 @@ import { runSerializedWorktreeRemovalAcceptance } from '../worktree-removal-acce
 export function removeRuntimeRegisteredLocalWorktree(
   args: Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0]
 ): Promise<RemoveWorktreeResult & { warning?: string }> {
-  return runSerializedWorktreeRemovalAcceptance(
-    args.repo.path,
-    async (): Promise<RemoveWorktreeResult & { warning?: string }> =>
-      // Why: another client's removal of this worktree may have been accepted during the wait.
-      waitForPendingWorktreeRemoval(args.target.id)
-        ? { removing: true }
-        : acceptRuntimeRegisteredLocalWorktreeRemoval(args)
-  )
+  return runSerializedWorktreeRemovalAcceptance(args.repo.path, async () => {
+    // Another client's removal may have been accepted during the wait.
+    if (waitForPendingWorktreeRemoval(args.target.id)) {
+      if (args.assertReviewCurrent) {
+        throw new Error(`Worktree deletion already in progress: ${args.target.id}`)
+      }
+      return { removing: true }
+    }
+    return acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+  })
 }
 
 async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
@@ -70,6 +72,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   force: boolean
   mobileRemovalReview?: MobileWorktreeRemovalReview
+  assertReviewCurrent?: () => Promise<void>
   runHooks: boolean
   approvedArchiveHash?: string
   requireArchiveApproval?: boolean
@@ -97,6 +100,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
   assertWorkspaceNotHeldForRemoval(args.target.id)
+  if (args.assertReviewCurrent) {
+    await args.assertReviewCurrent()
+  }
   const background = removesInBackground(canonicalPath, localOptions)
   const checkoutIdentity = background
     ? await readWorktreeCheckoutIdentity(canonicalPath)
@@ -187,6 +193,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     CLIENT_REMOVAL_HOME
   )
   if (!refreshed) {
+    if (args.assertReviewCurrent) {
+      throw new WorktreeCheckoutChangedError(canonicalPath)
+    }
     if (!(await isWorktreeRemovedByArchiveHook(registeredWorktree, refreshedWorktrees))) {
       throw new Error(
         `Worktree registration changed during deletion: ${canonicalPath}. Retry deletion.`
@@ -217,6 +226,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   if (background) {
     await assertWorktreeCheckoutIdentity(canonicalPath, checkoutIdentity)
   }
+  if (args.assertReviewCurrent) {
+    await args.assertReviewCurrent()
+  }
 
   let force = await preflightRegisteredWorktreeRemoval(preflight, refreshed, archiveHookRan)
 
@@ -232,6 +244,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     }
     assertWorkspaceNotHeldForRemoval(args.target.id)
     if (linkedPaths.length > 0) {
+      if (args.assertReviewCurrent) {
+        await args.assertReviewCurrent()
+        assertWorkspaceNotHeldForRemoval(args.target.id)
+      }
       await removeWorktreeLinkedPaths(canonicalPath, linkedPaths)
     }
     accepted = true
@@ -241,8 +257,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     }
   }
   const finishArgs = { ...args, force, checkoutIdentity }
-  // A phone's one-shot approval must not be persisted as an unattended force retry.
-  if ((args.mobileRemovalReview && force) || !background) {
+  // A phone or bulk review must not be persisted as unattended deletion authority.
+  if (args.assertReviewCurrent || (args.mobileRemovalReview && force) || !background) {
     const result = await finishRuntimeLocalWorktreeRemoval(finishArgs, refreshed, gate)
     args.publish()
     return { ...result, ...archiveFields }
@@ -287,6 +303,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
+  | 'assertReviewCurrent'
 > & {
   target: { id: string }
   checkoutIdentity?: WorktreeCheckoutIdentity
@@ -311,22 +328,30 @@ export async function finishRuntimeLocalWorktreeRemoval(
           ...(!args.deleteBranch ? { deleteBranch: args.deleteBranch } : {}),
           knownRemovedWorktree: refreshed,
           ...localOptions,
-          ...(removesInBackground(canonicalPath, localOptions)
+          ...(args.assertReviewCurrent
             ? {
-                checkoutIdentity: args.checkoutIdentity,
+                skipMissingGitLinkRecovery: true,
                 assertCheckoutCurrent: async () => {
-                  await assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
+                  await args.assertReviewCurrent?.()
                   assertWorkspaceNotHeldForRemoval(args.target.id)
-                  args.assertRemovalCurrent?.()
                 }
               }
-            : {}),
+            : removesInBackground(canonicalPath, localOptions)
+              ? {
+                  checkoutIdentity: args.checkoutIdentity,
+                  assertCheckoutCurrent: async () => {
+                    await assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
+                    assertWorkspaceNotHeldForRemoval(args.target.id)
+                    args.assertRemovalCurrent?.()
+                  }
+                }
+              : {}),
           ...(checkoutDeleteSignal ? { checkoutDeleteSignal } : {})
         }),
         refreshed.head
       )
     } catch (error) {
-      if (error instanceof WorktreeCheckoutChangedError) {
+      if (args.assertReviewCurrent || error instanceof WorktreeCheckoutChangedError) {
         throw error
       }
       const recovered = await recoverPartialLocalWorktreeRemoval({

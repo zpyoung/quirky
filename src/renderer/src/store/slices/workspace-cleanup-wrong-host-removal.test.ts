@@ -10,7 +10,7 @@
  *
  * Rig: two REAL temp directories stand in for the two hosts. The removal
  * boundary (`window.api.worktrees.remove` for the local/SSH transport,
- * `callRuntimeRpc('worktree.rm')` for a paired runtime) is the only fake, and
+ * `callRuntimeRpc('workspaceCleanup.removeReviewed')` for a paired runtime) is the only fake, and
  * it ACTUALLY deletes the directory on the host it is routed to. The gate is
  * filesystem state, not arguments: after confirming host B's row, host A's
  * marker must still exist and host B's must be gone.
@@ -117,7 +117,8 @@ function makeHostCandidate(
       clean: true,
       upstreamAhead: 0,
       upstreamBehind: 0,
-      checkedAt: NOW
+      checkedAt: NOW,
+      removalReceipt: `receipt-${executionHostId}-${worktreeId}`
     },
     fingerprint: `fingerprint-${executionHostId ?? 'unqualified'}`
   }
@@ -173,7 +174,7 @@ function parseRuntimeSelector(selector: string): string {
 function installRemovalTransports(
   hostRootsByHostId: Record<string, string>,
   routedHostIds: string[],
-  options: { preservedBranch?: { branchName: string; head: string } } = {}
+  options: { preservedBranch?: { branchName: string; head: string }; olderPeer?: boolean } = {}
 ): void {
   const deleteOnHost = (hostId: string | undefined, worktreeId: string): void => {
     routedHostIds.push(hostId ?? '<missing>')
@@ -193,7 +194,10 @@ function installRemovalTransports(
   )
   runtimeRpc.callRuntimeRpc.mockImplementation(
     async (_target: unknown, method: string, params: { hostId?: string; worktree?: string }) => {
-      if (method !== 'worktree.rm') {
+      if (method === 'workspaceCleanup.removeReviewed' && options.olderPeer) {
+        throw new Error('method_not_found: workspaceCleanup.removeReviewed')
+      }
+      if (method !== 'workspaceCleanup.removeReviewed' && method !== 'worktree.rm') {
         return { hasHooks: false, hooks: null, mayNeedUpdate: false }
       }
       deleteOnHost(params.hostId, parseRuntimeSelector(params.worktree ?? ''))
@@ -673,51 +677,76 @@ describe('STA-4343 wrong-host cleanup removal (folder workspace identity)', () =
 })
 
 describe('STA-4343 wrong-host cleanup removal (paired runtime host)', () => {
-  it('confirming a paired runtime row deletes over the runtime RPC, not the local host', async () => {
-    const worktreeId = 'repo1::/shared/workspace/path'
-    const worktreePath = '/shared/workspace/path'
-    const hosts = createHostDirectories(worktreeId)
-    const routedHostIds: string[] = []
-    installRemovalTransports(
-      { [HOST_A_HOST_ID]: hosts.hostARoot, [HOST_B_RUNTIME_HOST_ID]: hosts.hostBRoot },
-      routedHostIds
-    )
-    const hostBCandidate = makeHostCandidate(worktreeId, HOST_B_RUNTIME_HOST_ID, worktreePath, null)
-    seedCollidingScan([makeHostCandidate(worktreeId, HOST_A_HOST_ID, worktreePath), hostBCandidate])
+  it.each([false, true])(
+    'never falls back from reviewed paired removal (older peer: %s)',
+    async (olderPeer) => {
+      const worktreeId = 'repo1::/shared/workspace/path'
+      const worktreePath = '/shared/workspace/path'
+      const hosts = createHostDirectories(worktreeId)
+      const routedHostIds: string[] = []
+      installRemovalTransports(
+        { [HOST_A_HOST_ID]: hosts.hostARoot, [HOST_B_RUNTIME_HOST_ID]: hosts.hostBRoot },
+        routedHostIds,
+        { olderPeer }
+      )
+      const hostBCandidate = makeHostCandidate(
+        worktreeId,
+        HOST_B_RUNTIME_HOST_ID,
+        worktreePath,
+        null
+      )
+      seedCollidingScan([
+        makeHostCandidate(worktreeId, HOST_A_HOST_ID, worktreePath),
+        hostBCandidate
+      ])
 
-    const store = createTestStore()
-    seedStore(store, {
-      activeWorktreeId: worktreeId,
-      activeWorkspaceExecutionHostId: HOST_A_HOST_ID,
-      worktreesByRepo: {
-        repo1: [
-          makeWorktree({
-            id: worktreeId,
-            repoId: 'repo1',
-            path: worktreePath,
-            hostId: HOST_A_HOST_ID
-          })
-        ]
+      const store = createTestStore()
+      seedStore(store, {
+        activeWorktreeId: worktreeId,
+        activeWorkspaceExecutionHostId: HOST_A_HOST_ID,
+        worktreesByRepo: {
+          repo1: [
+            makeWorktree({
+              id: worktreeId,
+              repoId: 'repo1',
+              path: worktreePath,
+              hostId: HOST_A_HOST_ID
+            })
+          ]
+        }
+      } as Partial<AppState>)
+
+      const removal = await store
+        .getState()
+        .removeWorkspaceCleanupCandidates([worktreeId], { approvedCandidates: [hostBCandidate] })
+
+      if (olderPeer) {
+        expect(removal.removedIds).toEqual([])
+        expect(removal.failures[0]?.message).toContain('method_not_found')
+        expect(fs.existsSync(hosts.hostAMarkerPath)).toBe(true)
+        expect(fs.existsSync(hosts.hostBMarkerPath)).toBe(true)
+        expect(routedHostIds).toEqual([])
+        expect(mockApi.worktrees.forgetLocal).not.toHaveBeenCalled()
+        return
       }
-    } as Partial<AppState>)
 
-    const removal = await store
-      .getState()
-      .removeWorkspaceCleanupCandidates([worktreeId], { approvedCandidates: [hostBCandidate] })
-
-    expect(removal.failures).toEqual([])
-    expect(fs.existsSync(hosts.hostAMarkerPath), 'local host A must survive').toBe(true)
-    expect(fs.existsSync(hosts.hostBMarkerPath)).toBe(false)
-    expect(routedHostIds).toEqual([HOST_B_RUNTIME_HOST_ID])
-    // The destructive call left over the paired transport, not the local IPC.
-    expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
-    expect(runtimeRpc.callRuntimeRpc).toHaveBeenCalledWith(
-      { kind: 'environment', environmentId: 'hub-1' },
-      'worktree.rm',
-      expect.objectContaining({ hostId: HOST_B_RUNTIME_HOST_ID }),
-      expect.anything()
-    )
-  })
+      expect(removal.failures).toEqual([])
+      expect(fs.existsSync(hosts.hostAMarkerPath), 'local host A must survive').toBe(true)
+      expect(fs.existsSync(hosts.hostBMarkerPath)).toBe(false)
+      expect(routedHostIds).toEqual([HOST_B_RUNTIME_HOST_ID])
+      // The destructive call left over the paired transport, not the local IPC.
+      expect(mockApi.worktrees.remove).not.toHaveBeenCalled()
+      expect(runtimeRpc.callRuntimeRpc).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'hub-1' },
+        'workspaceCleanup.removeReviewed',
+        expect.objectContaining({
+          hostId: HOST_B_RUNTIME_HOST_ID,
+          receipt: hostBCandidate.git.removalReceipt
+        }),
+        expect.anything()
+      )
+    }
+  )
 
   // Why: routing depends on the HOST honouring `hostId`. Local main always does —
   // it ships with this renderer. A paired remote server may be an older build that

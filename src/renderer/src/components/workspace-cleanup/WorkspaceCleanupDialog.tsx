@@ -54,7 +54,11 @@ import { useWorkspaceCleanupBulkSelection } from './use-workspace-cleanup-bulk-s
 import { useWorkspaceCleanupSpaceScan } from './use-workspace-cleanup-space-scan'
 import { useWorkspaceCleanupIgnore } from './use-workspace-cleanup-ignore'
 import { openWorkspaceCleanupForgetLocally } from './workspace-cleanup-forget-locally-button'
-import { getLiveDeletableCandidates, toggleSetMember } from './workspace-cleanup-selection-model'
+import {
+  getLiveDeletableCandidates,
+  getReviewedDeletableCandidates,
+  toggleSetMember
+} from './workspace-cleanup-selection-model'
 import { useWorkspaceCleanupFilterSelectionPrune } from './use-workspace-cleanup-filter-selection-prune'
 
 export default function WorkspaceCleanupDialog(): React.JSX.Element | null {
@@ -250,7 +254,7 @@ function WorkspaceCleanupDialogContent({
   const confirmOpenerRef = useRef<WorkspaceCleanupConfirmOpener | null>(null)
   const liveConfirmCandidates = useMemo(
     () =>
-      getLiveDeletableCandidates(
+      getReviewedDeletableCandidates(
         facetRows.allRows,
         removal.confirming ? removal.confirmCandidates : [],
         deletingIdentities

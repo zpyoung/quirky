@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { WorkspaceCleanupRulesParam } from './workspace-cleanup-policy-params'
+import { WorktreeRemove } from './worktree-params'
 
 /** Previews the host's rules, or `rules` in place of its global rules; project overrides still apply. */
 export const WorkspaceCleanupPreviewParams = z
@@ -12,6 +13,14 @@ export const WorkspaceCleanupRunNowParams = z
   .object({ trigger: z.enum(['run-now', 'cli']).optional() })
   .strict()
   .default({})
+
+export const WorkspaceCleanupRemoveReviewedParams = WorktreeRemove.pick({
+  worktree: true,
+  hostId: true,
+  force: true,
+  runHooks: true,
+  approvedArchiveHash: true
+}).extend({ receipt: z.string().regex(/^[a-f0-9]{64}$/) })
 
 /** The workspaces this client holds unsaved editor buffers in on this host; replaces its last report. */
 export const WorkspaceCleanupReportUnsavedEditorsParams = z

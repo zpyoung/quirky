@@ -442,6 +442,7 @@ describe('workspace cleanup removal and protection', () => {
         upstreamAhead: 0,
         upstreamBehind: 0,
         checkedAt: NOW,
+        removalReceipt: 'reviewed-checkout',
         dirtyFingerprint: 'reviewed-file-state'
       }
     })
@@ -468,7 +469,8 @@ describe('workspace cleanup removal and protection', () => {
       true,
       {
         assertBeforeDispatch: expect.any(Function),
-        suppressPreservedBranchToast: true
+        suppressPreservedBranchToast: true,
+        workspaceCleanupReceipt: 'reviewed-checkout'
       }
     )
   })
@@ -509,6 +511,30 @@ describe('workspace cleanup removal and protection', () => {
           { message: 'Workspace changed after confirmation. Refresh to review it before removing.' }
         ]
       })
+      expect(removeWorktree).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['replacement-checkout', undefined])(
+    'rejects the same visible Git state if owner checkout proof differs or is missing (%s)',
+    async (removalReceipt) => {
+      const approved = makeCandidate()
+      const scanned = { ...approved, git: { ...approved.git, removalReceipt } }
+      installWorkspaceCleanupApi(
+        vi.fn().mockResolvedValue({ scannedAt: NOW, candidates: [scanned], errors: [] })
+      )
+      const removeWorktree = vi.fn()
+      const store = createCleanupTestStore(removeWorktree)
+      const result = await store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID], {
+        approvedCandidates: [approved]
+      })
+
+      expect(result.removedIds).toEqual([])
+      expect(result.failures).toEqual([
+        expect.objectContaining({
+          message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+        })
+      ])
       expect(removeWorktree).not.toHaveBeenCalled()
     }
   )

@@ -173,6 +173,7 @@ export function createRemoveWorktree(
       } catch (error) {
         if (
           !policy.forgetLocalOnly &&
+          !options?.workspaceCleanupReceipt &&
           target.kind !== 'local' &&
           (isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error))
         ) {

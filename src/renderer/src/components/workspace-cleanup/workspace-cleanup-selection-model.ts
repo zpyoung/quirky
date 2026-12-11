@@ -61,3 +61,22 @@ export function getLiveDeletableCandidates(
   const selectedIds = new Set(candidates.map(getWorkspaceCleanupCandidateIdentity))
   return getSelectedDeletableCandidates(rows, selectedIds, deletingIdentities)
 }
+
+/** Live rows can withdraw a review, but cannot swap the evidence it displayed. */
+export function getReviewedDeletableCandidates(
+  rows: readonly { identity: string; candidate: WorkspaceCleanupCandidate }[],
+  reviewed: readonly WorkspaceCleanupCandidate[],
+  deletingIdentities: ReadonlySet<string>
+): WorkspaceCleanupCandidate[] {
+  if (reviewed.length === 0) {
+    return []
+  }
+  const byIdentity = new Map(rows.map((row) => [row.identity, row.candidate]))
+  return reviewed.filter((candidate) => {
+    const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+    const current = byIdentity.get(identity)
+    return (
+      current && canQueueWorkspaceCleanupCandidate(current) && !deletingIdentities.has(identity)
+    )
+  })
+}

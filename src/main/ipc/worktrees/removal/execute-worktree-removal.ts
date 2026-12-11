@@ -42,8 +42,13 @@ import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../worktree-removal-leftover'
-import { readWorktreeCheckoutIdentity } from '../../../worktree-checkout-identity'
+import {
+  readWorktreeCheckoutIdentity,
+  WorktreeCheckoutChangedError
+} from '../../../worktree-checkout-identity'
 import { removesInBackground } from '../../../worktree-background-removal'
+import { workspaceCleanupReviewCurrent } from '../../../workspace-cleanup-removal-review'
+import { resolveRepoForExecutionHost } from '../repo-host-ownership'
 
 export async function executeWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -54,7 +59,18 @@ export async function executeWorktreeRemoval(
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
+  const assertReviewCurrent =
+    args.workspaceCleanupReceipt !== undefined
+      ? workspaceCleanupReviewCurrent(
+          () => resolveRepoForExecutionHost(store, repoId, removalHostId),
+          worktreePath,
+          args.workspaceCleanupReceipt
+        )
+      : undefined
   if (isFolderRepo(repo)) {
+    if (assertReviewCurrent) {
+      throw new WorktreeCheckoutChangedError(worktreePath)
+    }
     return removeFolderWorkspace(context, args, repo, repoId, removalHostId)
   }
   assertRemovalHostMatchesRepoRow(repo, repoId, removalHostId)
@@ -80,13 +96,20 @@ export async function executeWorktreeRemoval(
       args.expectedCheckout
     ])
   }
+  if (assertReviewCurrent) {
+    if (!registeredWorktree) {
+      throw new WorktreeCheckoutChangedError(worktreePath)
+    }
+    await assertReviewCurrent()
+  }
   if (
-    await retryFailedRemovalUnlessRegistered(
+    !assertReviewCurrent &&
+    (await retryFailedRemovalUnlessRegistered(
       args.worktreeId,
       worktreePath,
       registeredWorktrees,
       () => retryFailedLocalWorktreeRemoval(context, args, removalHostId)
-    )
+    ))
   ) {
     return { removing: true }
   }
@@ -124,6 +147,9 @@ export async function executeWorktreeRemoval(
         removedMeta)) &&
       (await isAlreadyRemovedWorktreePath(canonicalWorktreePath, localWorktreeGitOptions)))
   ) {
+    if (assertReviewCurrent) {
+      throw new WorktreeCheckoutChangedError(canonicalWorktreePath)
+    }
     const removalResult = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath,
       repoPath: repo.path,
@@ -212,6 +238,7 @@ export async function executeWorktreeRemoval(
     hasLocalWorktreeGitOptions,
     deleteBranch,
     checkoutIdentity,
+    assertReviewCurrent,
     {
       ...(archiveHookOverride ? { archiveHookOverride } : {}),
       ...(archiveHookRan ? { archiveHookRan: true as const } : {}),

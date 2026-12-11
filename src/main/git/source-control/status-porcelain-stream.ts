@@ -38,6 +38,7 @@ export async function readStatusPorcelain(
   const worktreeKey = JSON.stringify([worktreePath, options.wslDistro ?? ''])
   const fallbackAtMs = expansionFallbackAtMs.get(worktreeKey)
   if (
+    options.fresh ||
     !isUntrackedExpansionEnabled() ||
     (fallbackAtMs !== undefined && performance.now() - fallbackAtMs < EXPANSION_FALLBACK_RETRY_MS)
   ) {

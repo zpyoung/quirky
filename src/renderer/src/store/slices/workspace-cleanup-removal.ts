@@ -134,6 +134,9 @@ export async function removeWorkspaceCleanupCandidates(
       // Why: cleanup reports outcomes in its own summary toasts; per-row
       // preserved-branch warnings would stack one toast per removed row.
       {
+        ...(target.approvedCandidate?.git.removalReceipt
+          ? { workspaceCleanupReceipt: target.approvedCandidate.git.removalReceipt }
+          : {}),
         suppressPreservedBranchToast: true,
         assertBeforeDispatch: () =>
           assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),

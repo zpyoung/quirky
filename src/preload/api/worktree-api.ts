@@ -103,6 +103,7 @@ export type WorktreeApi = {
     hostId?: ExecutionHostId
     force?: boolean
     approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
+    workspaceCleanupReceipt?: string
     // Why (#11960): distinct from `force`, which the plain Delete confirmation
     // already sets to skip the dirty-file prompt. Only an explicit Force Delete
     // may waive the proof that every PTY stopped.

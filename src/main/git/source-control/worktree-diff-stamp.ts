@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { resolveWorktreeHostPath } from '../../../shared/git-metadata-path'
 import type { GitRuntimeOptions } from '../git-runtime-options'
@@ -86,6 +86,13 @@ export async function readWorktreePathsDiffStamp(
   return readStamp(worktreePath, [filePaths, hostFilePaths], filePaths, options, hostFilePaths)
 }
 
+export function readWorktreeRemovalDiffStamp(
+  worktreePath: string,
+  paths: readonly string[]
+): Promise<WorktreeDiffStamp | null> {
+  return readStamp(worktreePath, paths, paths, {}, [], readRemovalComponent)
+}
+
 /** Stamp files by absolute host path (for example Git config); null when any cannot be stamped. */
 export async function readHostFilesStamp(
   filePaths: readonly string[]
@@ -111,7 +118,8 @@ async function readStamp(
   readIdentity: unknown,
   workingTreePaths: readonly string[],
   options: Pick<GitRuntimeOptions, 'wslDistro'>,
-  hostFilePaths: readonly string[] = []
+  hostFilePaths: readonly string[] = [],
+  readEntry?: (filePath: string) => Promise<StampComponent>
 ): Promise<WorktreeDiffStamp | null> {
   const capturedAtMs = Date.now()
   try {
@@ -131,11 +139,11 @@ async function readStamp(
       // which costs one re-read. That is the safe direction — do not "fix" it by dropping the
       // index from the stamp, because `git add` then becomes invisible and the cache serves a
       // pre-staging diff.
-      readFileStampComponent(path.join(gitDir, 'index')),
-      readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
+      (readEntry ?? readFileStampComponent)(path.join(gitDir, 'index')),
+      (readEntry ?? readFileStampComponent)(path.join(hostWorktreePath, '.gitmodules')),
       ...(workingTreePaths.length > 0
         ? workingTreePaths.map((filePath) =>
-            readWorkingTreeComponent(path.join(hostWorktreePath, filePath))
+            (readEntry ?? readWorkingTreeComponent)(path.join(hostWorktreePath, filePath))
           )
         : [Promise.resolve(ABSENT)]),
       ...hostFilePaths.map(readWorkingTreeComponent)
@@ -234,6 +242,25 @@ export async function readFileStampComponent(filePath: string): Promise<StampCom
     return {
       text: `${requireTimestampMs(stats.mtimeMs)}:${stats.size}`,
       timestampMs: stats.mtimeMs
+    }
+  } catch (error) {
+    if (isMissingEntryError(error)) {
+      return ABSENT
+    }
+    throw error
+  }
+}
+
+async function readRemovalComponent(filePath: string): Promise<StampComponent> {
+  try {
+    const stats = await lstat(filePath, { bigint: true })
+    // Untracked embedded repositories and special files cannot be reviewed as individual files.
+    if (!stats.isFile() && !stats.isSymbolicLink()) {
+      throw new Error('Unsupported entry in workspace removal review')
+    }
+    return {
+      text: `${stats.dev}:${stats.ino}:${stats.mode}:${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`,
+      timestampMs: Number(stats.mtimeMs > stats.ctimeMs ? stats.mtimeMs : stats.ctimeMs)
     }
   } catch (error) {
     if (isMissingEntryError(error)) {

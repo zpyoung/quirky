@@ -520,4 +520,39 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     expect(rowCheckbox('active')?.getAttribute('aria-checked')).toBe('false')
     expect(rowCheckbox('agent')?.getAttribute('aria-checked')).toBe('false')
   })
+
+  it('does not silently approve a new checkout streamed into an open delete review', async () => {
+    const fleet = cachedFleet()
+    const rig = installApi(fleet)
+    const removeWorktree = vi.fn()
+    holders.store.setState({ removeWorktree })
+    await renderDialog()
+    await openDialog()
+    await act(async () => rowCheckbox('alpha')?.click())
+    const deleteButton = [...(container?.querySelectorAll('button') ?? [])].find(
+      ({ textContent }) => textContent === 'Delete 1 workspace'
+    )
+    expect(deleteButton?.disabled).toBe(false)
+    await act(async () => deleteButton?.click())
+    expect(container?.textContent).toContain('Delete 1 workspace?')
+
+    const [reviewed] = fleet.candidates
+    const replacement = {
+      ...reviewed,
+      git: { ...reviewed.git, removalReceipt: 'replacement-checkout' }
+    }
+    await act(async () => {
+      rig.resolvers.at(-1)?.({ scannedAt: NOW + 1, candidates: [replacement], errors: [] })
+    })
+    rig.scan.mockResolvedValueOnce({ scannedAt: NOW + 2, candidates: [replacement], errors: [] })
+    const confirm = [...(container?.querySelectorAll('button') ?? [])].find(
+      ({ textContent }) => textContent === 'Delete permanently'
+    )
+    expect(confirm?.disabled).toBe(false)
+    await act(async () => confirm?.click())
+    await flush()
+
+    expect(container?.textContent).toContain('Workspace changed after confirmation.')
+    expect(removeWorktree).not.toHaveBeenCalled()
+  })
 })

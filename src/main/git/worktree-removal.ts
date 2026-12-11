@@ -98,11 +98,12 @@ async function performRemoveWorktree(
     } catch (error) {
       // Git cannot validate a checkout whose .git it lost; unregister just that dead worktree
       if (
-        await tryRecoverMissingGitLinkRemovalError({
+        !options.skipMissingGitLinkRecovery &&
+        (await tryRecoverMissingGitLinkRemovalError({
           repoPath,
           targetPath: worktreePath,
           options: { ...options, force }
-        })
+        }))
       ) {
         return
       }

@@ -198,11 +198,15 @@ jobs:
           src/main/runtime/runtime-worktree-selection.test.ts
           src/main/runtime/runtime-failed-local-worktree-removal.test.ts
           src/main/runtime/runtime-interrupted-local-worktree-removal.test.ts
+          src/main/runtime/runtime-workspace-cleanup-review.test.ts
           src/main/worktree-background-removal-records.test.ts
           src/main/worktree-failed-removal.test.ts
           src/renderer/src/store/slices/workspace-cleanup-removal-preflight.test.ts
           src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal-guard.test.ts
+          src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal.test.ts
+          src/main/runtime/rpc/public-method-coverage.test.ts
           src/renderer/src/store/slices/workspace-cleanup-unverified-removal-consent.test.ts
+          src/renderer/src/components/workspace-cleanup/WorkspaceCleanupDialog.stale-while-revalidate.test.tsx
           src/main/workspace-cleanup-folder-group.test.ts
       - name: Verify phone confirmation and older-client clean-only removal
         run: >-

@@ -52,6 +52,7 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */
   checkoutDeleteSignal?: AbortSignal
   assertCheckoutCurrent?: () => Promise<void>
+  skipMissingGitLinkRecovery?: boolean
   checkoutIdentity?: WorktreeCheckoutIdentity
 }
 
