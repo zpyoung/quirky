@@ -46,6 +46,41 @@ describe('all workspace review checks', () => {
       )
     ).toMatchObject({ state: 'failure', total: 2, known: 2, passed: 1, failed: 1 })
   })
+  it('shows a cancelled-only rollup separately from failed reviews', () => {
+    const first = attachment(1)
+    const second = attachment(2)
+    const cancelled: WorkspaceReviewCheckDetails = {
+      review: {
+        provider: 'github',
+        number: first.number,
+        url: first.url,
+        status: 'failure',
+        checksSummary: {
+          state: 'failure',
+          total: 2,
+          failed: 1,
+          cancelled: 1,
+          pending: 0,
+          passed: 1,
+          neutral: 0
+        }
+      }
+    }
+    expect(summarizeWorkspaceReviewChecks([first], map([[first, cancelled]]))).toMatchObject({
+      state: 'cancelled',
+      failed: 0,
+      cancelled: 1
+    })
+    expect(
+      summarizeWorkspaceReviewChecks(
+        [first, second],
+        map([
+          [first, cancelled],
+          [second, details(second, 'failure')]
+        ])
+      )
+    ).toMatchObject({ state: 'failure', failed: 1, cancelled: 1 })
+  })
   it('keeps all unknown or partially known collections from looking green', () => {
     const first = attachment(1)
     const second = attachment(2)

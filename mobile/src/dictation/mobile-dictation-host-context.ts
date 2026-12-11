@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import type { RpcClient } from '../transport/rpc-client'
-import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
 import type { MobileDictationLiveText } from './use-mobile-dictation-announcements'
 import type { DictationTerm } from '../../../src/shared/speech/dictation/dictation-dictionary'
 import type { StopAfterSilenceSeconds } from '../../../src/shared/speech/dictation/dictation-silence-stop'
@@ -18,7 +17,8 @@ export type MobileDictationOwner = {
   readonly sessionKey: string
   readonly client: RpcClient | null
   readonly hostId: string
-  readonly target: MobileDictationAwayTarget
+  readonly insertAway: (text: string) => Promise<boolean>
+  readonly typesIntoTerminal: boolean
   // The target tab's title, for the pill and its toasts.
   readonly title: string
   // The session route that opens the target tab again when its screen is gone.

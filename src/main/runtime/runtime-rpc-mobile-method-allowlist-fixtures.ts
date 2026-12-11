@@ -1,6 +1,8 @@
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
+import { ActivityTrailStore } from './activity-trail/activity-trail-store'
 import type { QuirkyRuntimeService } from './quirky-runtime'
+import { PublicEventBus } from './public-events/public-event-bus'
 
 // Loose on purpose: the allowlist suite asserts call arguments, never RPC signatures.
 export type MobileRpcMock = Mock<(...args: unknown[]) => unknown>
@@ -120,6 +122,7 @@ export function createMobileRpcSurfaceRuntime() {
     .fn()
     .mockResolvedValue({ ok: true, id: 'comment-1' })
   const runtime = {
+    activityTrail: new ActivityTrailStore({ bus: new PublicEventBus(), getWindow: () => null }),
     configureNotificationDismissalStore: () => {},
     getRuntimeId: () => 'test-runtime',
     getStartedAt: () => 1,

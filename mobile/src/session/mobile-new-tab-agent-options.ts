@@ -58,8 +58,8 @@ function readNewChatEngineSetting(value: unknown): { agent: string; model?: stri
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const agent: unknown = Reflect.get(value, 'agent')
-  const model: unknown = Reflect.get(value, 'model')
+  const agent = 'agent' in value ? value.agent : undefined
+  const model = 'model' in value ? value.model : undefined
   if (typeof agent !== 'string' || agent === '') {
     return undefined
   }

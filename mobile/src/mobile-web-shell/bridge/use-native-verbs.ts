@@ -32,6 +32,8 @@ import {
   clipboardReadResultSchema,
   clipboardWriteResultSchema,
   pdfViewResultSchema,
+  hostToolOpenResultSchema,
+  type MobileHostTool,
   type BridgeFileHandoffParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
@@ -84,7 +86,11 @@ export type NativeVerbs = {
   readClipboardText: () => Promise<string>
   /** Opens the shell's picker and answers a handle per item; an empty list is a cancelled picker,
    *  which is not a fault and never a rejection. */
-  pickMedia: (source: BridgeMediaSource, multiple: boolean) => Promise<readonly BridgeMediaItem[]>
+  pickMedia: (
+    source: BridgeMediaSource,
+    multiple: boolean,
+    includeNames?: boolean
+  ) => Promise<readonly BridgeMediaItem[]>
   /** One byte range of a staged item. `length` above the cap is refused by the shell's schema, so
    *  a caller bounds its own ask rather than discovering the bound as a rejection. */
   readMedia: (handle: string, offset: number, length: number) => Promise<BridgeMediaChunk>
@@ -115,6 +121,8 @@ export type NativeVerbs = {
   canHandOffFile: boolean
   handOffFile: (params: BridgeFileHandoffParams) => Promise<void>
   cancelFileHandoff: () => Promise<void>
+  canOpenHostTool: boolean
+  openHostTool: (tool: MobileHostTool) => Promise<void>
 }
 
 /**
@@ -248,8 +256,26 @@ export function useNativeVerbs(): NativeVerbs {
         (await call('native.clipboard.write', { mime, value }, clipboardWriteResultSchema)).written,
       readClipboardText: async () =>
         (await call('native.clipboard.read', { mime }, clipboardReadResultSchema)).value,
-      pickMedia: async (source, multiple) =>
-        (await call('native.media.pick', { source, multiple }, mediaPickResultSchema)).items,
+      pickMedia: async (source, multiple, includeNames) => {
+        const params = { source, multiple }
+        if (includeNames) {
+          try {
+            return (
+              await call(
+                'native.media.pick',
+                { ...params, includeNames: true },
+                mediaPickResultSchema
+              )
+            ).items
+          } catch (error) {
+            // Older shells reject the opt-in before opening the picker.
+            if (!(error instanceof NativeVerbError) || error.reason !== 'native_verb_params') {
+              throw error
+            }
+          }
+        }
+        return (await call('native.media.pick', params, mediaPickResultSchema)).items
+      },
       readMedia: (handle, offset, length) =>
         call('native.media.read', { handle, offset, length }, mediaReadResultSchema),
       releaseMedia: async (handle) =>
@@ -269,6 +295,10 @@ export function useNativeVerbs(): NativeVerbs {
       speechFinish: () => call(BRIDGE_SPEECH_VERB, { action: 'finish' }, speechFinishResultSchema),
       speechCancel: async () => {
         await call(BRIDGE_SPEECH_VERB, { action: 'cancel' }, speechCancelResultSchema)
+      },
+      canOpenHostTool: has('native.host.tool'),
+      openHostTool: async (tool) => {
+        await call('native.host.tool', { tool }, hostToolOpenResultSchema)
       },
       canOpenPdf: has('native.pdf.view'),
       openPdf: async (params) => {

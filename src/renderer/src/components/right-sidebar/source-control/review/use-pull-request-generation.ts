@@ -78,7 +78,8 @@ export function useSourceControlPullRequestGeneration({
       : null
   const activePullRequestGenerationSeedRestoreKey = getPullRequestGenerationSeedRestoreKey({
     recordKey: activePullRequestGenerationKey,
-    record: activePullRequestGenerationRecord
+    record: activePullRequestGenerationRecord,
+    restoreCompletedDraft: true
   })
 
   const handleGeneratePullRequestFieldsForActive = useCallback(

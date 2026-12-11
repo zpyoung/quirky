@@ -8,9 +8,8 @@ import {
   SshChannelMultiplexer,
   type MultiplexerTransport
 } from '../../../src/main/ssh/ssh-channel-multiplexer'
-import { LEGACY_RELAY_SENTINEL } from '../../../src/main/ssh/legacy-relay/ssh-relay-sentinel'
 
-const SENTINEL = Buffer.from(LEGACY_RELAY_SENTINEL, 'utf-8')
+const SENTINEL = Buffer.from('ORCA-RELAY v0.1.0 READY\n', 'utf-8')
 const OWNER_HELD_DISCONNECTED = -32045
 
 /**

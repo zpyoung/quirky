@@ -235,7 +235,7 @@ export function SkillFreshnessUpdateDialog(): React.JSX.Element {
     if (run.state === 'success') {
       return (
         <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-          <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 className="size-4 text-status-success-foreground" />
           {run.names.length === 1
             ? translate(
                 'auto.components.skills.SkillFreshnessUpdateDialog.updatedOne',

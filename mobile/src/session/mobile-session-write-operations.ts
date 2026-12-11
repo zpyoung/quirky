@@ -1,3 +1,12 @@
+import { z } from 'zod'
+import {
+  applyDiffCommentChanges,
+  type DiffCommentChanges
+} from '../../../src/shared/diff-comment-changes'
+import { DiffCommentSchema } from '../../../src/shared/diff-comment-schema'
+import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
+import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
+import type { RpcClient } from '../transport/rpc-client'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import { markdownTabDocumentSchema } from './session-read-reply-schema'
@@ -148,17 +157,7 @@ export const sessionTabActivate = bindDeferredRpcOperation(
   })
 )
 
-/**
- * Writing the review notes and the per-file review state onto the worktree record. Both call sites
- * raise the host's message on a refusal and roll their optimistic list back, so the message has to
- * survive; the reply body is never read.
- *
- * Kept separate from source-control's `worktree.set-review-link` even though the two configs match
- * today: `worktree.set` is a partial update, and these two sites write disjoint members. Sharing one
- * operation would let a change to the link save's acceptance or params reach the review screen's
- * rollback path, and the host list's pin write already proves this method carries no single policy.
- */
-export const sessionWorktreeNotesWrite = bindDeferredRpcOperation(
+const sessionWorktreeNotesWrite = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'worktree.set-review-notes',
     method: 'worktree.set',
@@ -167,6 +166,65 @@ export const sessionWorktreeNotesWrite = bindDeferredRpcOperation(
     read: rpcResultVariant('worktree-notes-written', sessionWriteUnreadReplySchema)
   })
 )
+
+const worktreeNotesDeltaAck = z.object({ diffCommentChangesApplied: z.literal(true) })
+const worktreeNotesDeliveryAck = z.object({ diffCommentDeliveryApplied: z.literal(true) })
+const legacyWorktreeNotesReply = z.object({
+  worktree: z.object({
+    id: z.string(),
+    diffComments: z.array(DiffCommentSchema.loose()).optional()
+  })
+})
+
+export async function saveMobileWorktreeNotes(
+  client: Pick<RpcClient, 'sendRequest'>,
+  worktreeId: string,
+  changes: DiffCommentChanges,
+  refusalMessage: string,
+  reviewState?: MobileDiffReviewState
+): Promise<DiffComment[] | undefined> {
+  const worktree = `id:${worktreeId}`
+  const hasDelivery = Boolean(changes.removeDelivered?.length)
+  const hasChanges = changes.upsert.length > 0 || changes.remove.length > 0 || hasDelivery
+  if (!hasChanges && !reviewState) {
+    return
+  }
+  const send = async (params: Parameters<typeof sessionWorktreeNotesWrite.request>[1]) => {
+    const response = await sessionWorktreeNotesWrite.request(client, params)
+    return interpretOrThrowRefusalMessage(
+      () => sessionWorktreeNotesWrite.interpret(response),
+      refusalMessage
+    )
+  }
+  const result = await send({
+    worktree,
+    ...(hasChanges ? { diffCommentChanges: changes } : {}),
+    ...(reviewState ? { mobileDiffReview: reviewState } : {})
+  })
+  if (hasDelivery) {
+    const saved = legacyWorktreeNotesReply.safeParse(result)
+    if (
+      worktreeNotesDeliveryAck.safeParse(result).success &&
+      saved.success &&
+      saved.data.worktree.id === worktreeId
+    ) {
+      return saved.data.worktree.diffComments
+    }
+    throw new Error('The host could not safely clear delivered notes.')
+  }
+  if (!hasChanges || worktreeNotesDeltaAck.safeParse(result).success) {
+    return
+  }
+  const reply = legacyWorktreeNotesReply.safeParse(result)
+  if (!reply.success || reply.data.worktree.id !== worktreeId) {
+    throw new Error('The workspace host did not return its review notes.')
+  }
+  // Older hosts ignore deltas. Base the fallback on that host's current notes.
+  await send({
+    worktree,
+    diffComments: applyDiffCommentChanges(reply.data.worktree.diffComments, changes)
+  })
+}
 
 /** The save leg. Its reply is the canonical document, and a refusal is shown on the tab. */
 export const markdownTabSave = bindDeferredRpcOperation(

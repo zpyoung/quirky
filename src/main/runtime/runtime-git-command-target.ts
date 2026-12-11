@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../shared/source-control-ai'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
 import type { Repo } from '../../shared/repo-types'
@@ -38,7 +39,8 @@ export type RuntimeGitTarget = {
 
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
-  getRuntimeSettings(): SourceControlAiSettingsInput
+  assertCheckoutIdle?(workspaceId: string): Promise<void>
+  getRuntimeSettings(): SourceControlAiSettingsInput & Pick<GlobalSettings, 'gitDiffLegacyEncoding'>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
   getWorktreeLinkedIssue?(worktreeId: string): number | null | undefined
@@ -91,9 +93,13 @@ export function requireLocalRuntimeGitRoute(
 }
 
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
-export function requireRuntimeGitProvider(target: RuntimeGitTarget): LocalGitProvider {
+export function requireRuntimeGitProvider(
+  target: RuntimeGitTarget,
+  options?: Pick<GitRuntimeOptions, 'legacyDiffEncoding'>
+): LocalGitProvider {
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...localGitOptionsForTarget(target),
+    ...options,
     getSharedLinkPaths: () => (target.repo ? getWorktreeSharedLinkPaths(target.repo) : [])
   })
 }

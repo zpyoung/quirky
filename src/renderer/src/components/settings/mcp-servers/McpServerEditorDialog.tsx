@@ -2,9 +2,15 @@ import { useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
   mcpServerInputError,
-  type McpServerDetails,
-  type McpServerInput
+  type McpServerDetails
 } from '../../../../../shared/mcp-servers/mcp-servers'
+import {
+  EMPTY_MCP_SERVER_DRAFT,
+  mcpServerDraftOf,
+  mcpServerInputFromDraft,
+  newMcpServerSecretRow,
+  type McpServerDraft
+} from '../../../../../shared/mcp-servers/mcp-server-editor-draft'
 import { MCP_REDACTED_VALUE } from '../../../../../shared/mcp-servers/mcp-server-redaction'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -29,67 +35,6 @@ import { Label } from '../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs'
 import { Textarea } from '../../ui/textarea'
 
-type SecretRow = { id: number; key: string; value: string; saved: boolean }
-
-let nextRowId = 0
-const rowId = (): number => ++nextRowId
-
-type Draft = {
-  name: string
-  transport: 'http' | 'command'
-  url: string
-  command: string
-  args: string
-  rows: SecretRow[]
-}
-
-const EMPTY_DRAFT: Draft = {
-  name: '',
-  transport: 'http',
-  url: '',
-  command: '',
-  args: '',
-  rows: []
-}
-
-function draftOf(details: McpServerDetails): Draft {
-  const { server } = details
-  const rows = ('url' in server ? server.headers : server.env).map((row) => ({
-    id: rowId(),
-    key: row.key,
-    value: '',
-    saved: row.configured
-  }))
-  return 'url' in server
-    ? { ...EMPTY_DRAFT, name: server.name, transport: 'http', url: server.url, rows }
-    : {
-        ...EMPTY_DRAFT,
-        name: server.name,
-        transport: 'command',
-        command: server.command,
-        args: server.args.join('\n'),
-        rows
-      }
-}
-
-function inputOf(draft: Draft): McpServerInput {
-  const rows = draft.rows
-    .filter((row) => row.key.trim() !== '' || row.value !== '')
-    .map((row) =>
-      row.saved && row.value === ''
-        ? { key: row.key.trim(), keep: true as const }
-        : { key: row.key.trim(), value: row.value }
-    )
-  return draft.transport === 'http'
-    ? { name: draft.name.trim(), url: draft.url.trim(), transport: 'http', headers: rows }
-    : {
-        name: draft.name.trim(),
-        command: draft.command.trim(),
-        args: draft.args.split('\n').filter((arg) => arg !== ''),
-        env: rows
-      }
-}
-
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -99,13 +44,13 @@ function DetailsForm({
   onChange,
   canSaveSecrets
 }: {
-  draft: Draft
-  onChange: (draft: Draft) => void
+  draft: McpServerDraft
+  onChange: (draft: McpServerDraft) => void
   canSaveSecrets: boolean
 }): React.JSX.Element {
   const http = draft.transport === 'http'
   const sealedShown = (http ? draft.url : draft.args).includes(MCP_REDACTED_VALUE)
-  const setRow = (index: number, row: Partial<SecretRow>) =>
+  const setRow = (index: number, row: Partial<McpServerDraft['rows'][number]>) =>
     onChange({
       ...draft,
       rows: draft.rows.map((current, i) => (i === index ? { ...current, ...row } : current))
@@ -120,7 +65,10 @@ function DetailsForm({
           id="mcp-server-name"
           value={draft.name}
           onChange={(event) => onChange({ ...draft, name: event.target.value })}
-          placeholder="github"
+          placeholder={translate(
+            'auto.components.settings.mcp.servers.McpServerEditorDialog.8184bac265',
+            'github'
+          )}
         />
       </div>
       <Tabs
@@ -147,7 +95,10 @@ function DetailsForm({
             id="mcp-server-url"
             value={draft.url}
             onChange={(event) => onChange({ ...draft, url: event.target.value })}
-            placeholder="https://mcp.example.com/mcp"
+            placeholder={translate(
+              'auto.components.settings.mcp.servers.McpServerEditorDialog.c4f2008bcb',
+              'https://mcp.example.com/mcp'
+            )}
           />
         </div>
       ) : (
@@ -160,7 +111,10 @@ function DetailsForm({
               id="mcp-server-command"
               value={draft.command}
               onChange={(event) => onChange({ ...draft, command: event.target.value })}
-              placeholder="npx"
+              placeholder={translate(
+                'auto.components.settings.mcp.servers.McpServerEditorDialog.45d4371248',
+                'npx'
+              )}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -172,7 +126,10 @@ function DetailsForm({
               rows={3}
               value={draft.args}
               onChange={(event) => onChange({ ...draft, args: event.target.value })}
-              placeholder={'-y\n@modelcontextprotocol/server-filesystem'}
+              placeholder={translate(
+                'auto.components.settings.mcp.servers.McpServerEditorDialog.f8c05af90a',
+                '-y\n@modelcontextprotocol/server-filesystem'
+              )}
             />
           </div>
         </>
@@ -200,7 +157,7 @@ function DetailsForm({
             onClick={() =>
               onChange({
                 ...draft,
-                rows: [...draft.rows, { id: rowId(), key: '', value: '', saved: false }]
+                rows: [...draft.rows, newMcpServerSecretRow()]
               })
             }
           >
@@ -229,7 +186,17 @@ function DetailsForm({
               className="flex-1"
               value={row.key}
               aria-label={translate('components.settings.mcpServers.rowName', 'Name')}
-              placeholder={http ? 'Authorization' : 'API_KEY'}
+              placeholder={
+                http
+                  ? translate(
+                      'auto.components.settings.mcp.servers.McpServerEditorDialog.98cd770103',
+                      'Authorization'
+                    )
+                  : translate(
+                      'auto.components.settings.mcp.servers.McpServerEditorDialog.ae7decaa37',
+                      'API_KEY'
+                    )
+              }
               onChange={(event) => setRow(index, { key: event.target.value })}
             />
             <Input
@@ -277,7 +244,7 @@ export function McpServerEditorDialog({
   const [mode, setMode] = useState<'paste' | 'details'>('paste')
   const [paste, setPaste] = useState('')
   const [preview, setPreview] = useState<McpPastePreview[] | null>(null)
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
+  const [draft, setDraft] = useState(EMPTY_MCP_SERVER_DRAFT)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -285,7 +252,7 @@ export function McpServerEditorDialog({
     setMode(editing ? 'details' : 'paste')
     setPaste('')
     setPreview(null)
-    setDraft(editing ? draftOf(editing) : EMPTY_DRAFT)
+    setDraft(editing ? mcpServerDraftOf(editing) : EMPTY_MCP_SERVER_DRAFT)
     setError(null)
     setBusy(false)
   }, [target, editing])
@@ -314,7 +281,7 @@ export function McpServerEditorDialog({
         onClose()
         return
       }
-      const input = inputOf(draft)
+      const input = mcpServerInputFromDraft(draft)
       const problem = mcpServerInputError(input)
       if (problem) {
         setError(problem)

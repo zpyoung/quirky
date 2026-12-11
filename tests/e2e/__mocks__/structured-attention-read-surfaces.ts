@@ -1,4 +1,8 @@
 import { vi } from 'vitest'
+import type {
+  NotificationDispatchRequest,
+  NotificationDispatchResult
+} from '../../../src/shared/notification-settings-types'
 import { RUNTIME_CAPABILITIES } from '../../../src/shared/protocol-version'
 
 const transport = vi.hoisted(() => ({
@@ -7,7 +11,7 @@ const transport = vi.hoisted(() => ({
   supports: vi.fn(),
   dismiss: vi.fn(),
   settle: vi.fn(),
-  dispatch: vi.fn()
+  dispatch: vi.fn<(request: NotificationDispatchRequest) => Promise<NotificationDispatchResult>>()
 }))
 vi.mock('@/runtime/runtime-rpc-client', async (original) => ({
   ...(await original()),

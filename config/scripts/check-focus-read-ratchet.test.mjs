@@ -227,21 +227,28 @@ describe('countFocusSettingReads', () => {
     expect(countFocusSettingReads('linearConnect(defaultScopeSource(get().settings), key)')).toBe(1)
   })
 
-  it('counts the legacy-fallback owner adapter and a wrapper that returns its result', () => {
+  it('discovers returned focus wrappers without depending on a historical helper name', () => {
     const readers = discoverFocusReaders(
       new Map([
         [
           'src/renderer/src/owner.ts',
           [
-            'export function envUnlessTwin(state, id) {',
-            '  const match = resolveOwnerWithLegacyFallback(state, { workspaceId: id })',
-            "  return match.kind === 'resolved' ? match.owner : null",
+            'export const workspaceOwner = (state) => state.workspace.owner',
+            'export const focusOwner = (state) => state.settings.activeRuntimeEnvironmentId',
+            'export function scopedOwner(state) {',
+            '  const owner = workspaceOwner(state)',
+            '  return owner',
+            '}',
+            'export function legacyOwner(state) {',
+            '  const owner = focusOwner(state)',
+            '  return owner',
             '}'
           ].join('\n')
         ]
       ])
     )
-    expect(readers.has('envUnlessTwin')).toBe(true)
+    expect(readers.has('scopedOwner')).toBe(false)
+    expect(readers.has('legacyOwner')).toBe(true)
   })
 
   it('counts destructuring reads', () => {

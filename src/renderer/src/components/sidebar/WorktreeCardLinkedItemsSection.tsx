@@ -25,7 +25,7 @@ import type {
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from './worktree-card-meta-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
 
 export function WorktreeCardLinkedItemsSection({
   workspace,
@@ -137,7 +137,9 @@ export function WorktreeCardLinkedItemsSection({
                           {live?.state ? (
                             <ReviewStateBadge state={live.state} label={getReviewLabel(live)} />
                           ) : null}
-                          {live?.status ? <ReviewChecksBadge status={live.status} /> : null}
+                          {live?.status ? (
+                            <ReviewChecksBadge status={getCardReviewChecksStatus(live)} />
+                          ) : null}
                           {detail?.stale ? (
                             <span className="text-[11px] text-muted-foreground">
                               {translate('workspace.links.lastKnownStatus', 'Last known status')}

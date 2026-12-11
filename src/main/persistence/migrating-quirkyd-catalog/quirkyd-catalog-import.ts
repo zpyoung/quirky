@@ -8,6 +8,7 @@ import type {
   QuirkydMigrationImportReceipt,
   QuirkydMigrationManifest
 } from '../../../shared/quirkyd-migration/quirkyd-migration-manifest'
+import { migrationCarriesEnabledSchedules } from '../../../shared/quirkyd-migration/quirkyd-migration-manifest'
 import type {
   QuirkydMigrationSnapshotChunkRequest,
   QuirkydMigrationSnapshotChunkResult
@@ -59,11 +60,19 @@ import {
   committedMigrations,
   stagedManifests
 } from './quirkyd-catalog-reference-abort'
+import { quirkydMigrationStagingKey } from './quirkyd-migration-staged-file'
+import {
+  assertQuirkydScheduleNotAborted,
+  sealQuirkydScheduleAbort
+} from './quirkyd-schedule-abort-seal'
 
 type QuirkydCatalogImportRuntime = QuirkydMigrationCommitGenerationRuntime &
   Pick<
     StoreRuntimeState,
-    'state' | 'terminalScrollbackSnapshotStorage' | 'quirkydMigrationBlobRoot'
+    | 'state'
+    | 'terminalScrollbackSnapshotStorage'
+    | 'quirkydMigrationBlobRoot'
+    | 'pendingQuirkydScheduleImports'
   >
 
 const quirkydCatalogImportContext = Symbol('QuirkydCatalogImportPersistence')
@@ -106,6 +115,9 @@ export class QuirkydCatalogImportPersistence {
     const current = migrationCatalogState(context.runtime, manifest)
     if (current.state === 'committed') {
       return current
+    }
+    if (migrationCarriesEnabledSchedules(manifest)) {
+      assertQuirkydScheduleNotAborted(context.runtime.quirkydMigrationBlobRoot, manifest)
     }
     prepareQuirkydMigrationCatalog(manifest, context.runtime.state)
     if (current.state === 'staged') {
@@ -171,6 +183,10 @@ export class QuirkydCatalogImportPersistence {
     }
     const prepared = prepareQuirkydMigrationCatalog(manifest, context.runtime.state)
     const blobRoot = context.runtime.quirkydMigrationBlobRoot
+    const enabled = migrationCarriesEnabledSchedules(manifest)
+    if (enabled) {
+      assertQuirkydScheduleNotAborted(blobRoot, manifest)
+    }
     assertQuirkydMigrationSnapshotsReady(
       manifest,
       context.runtime.terminalScrollbackSnapshotStorage
@@ -182,6 +198,20 @@ export class QuirkydCatalogImportPersistence {
     assertQuirkydMigrationBlobContentsValid(manifest, blobRoot)
     commitQuirkydMigrationSnapshots(manifest, context.runtime.terminalScrollbackSnapshotStorage)
     commitQuirkydMigrationBlobs(manifest, blobRoot)
+    if (enabled) {
+      const { migrationId, manifestSha256 } = manifest
+      const identity = { migrationId, manifestSha256 }
+      // Gate before applying rows: state-write listeners run synchronously during commit.
+      context.runtime.quirkydMigrationCommitWriteGenerations.set(
+        quirkydMigrationStagingKey(identity),
+        Number.POSITIVE_INFINITY
+      )
+      for (const row of prepared.dormantState.automationState.newAutomations) {
+        if (row.enabled) {
+          context.runtime.pendingQuirkydScheduleImports.set(row.id, identity)
+        }
+      }
+    }
     const receipt = commitPreparedCatalog(context, manifest, prepared, options.now)
     const generationBefore = context.runtime.writeGeneration
     scheduleSave(context.scheduling)
@@ -194,7 +224,14 @@ export class QuirkydCatalogImportPersistence {
   ): QuirkydMigrationCatalogAbortResult {
     const context = this[quirkydCatalogImportContext]
     const current = migrationCatalogState(context.runtime, manifest)
-    if (current.state === 'committed' || current.state === 'absent') {
+    if (current.state === 'committed') {
+      return { ...current, aborted: false }
+    }
+    if (migrationCarriesEnabledSchedules(manifest)) {
+      // A delayed stage/commit must never revive this source's forfeited activation.
+      sealQuirkydScheduleAbort(context.runtime.quirkydMigrationBlobRoot, manifest)
+    }
+    if (current.state === 'absent') {
       return { ...current, aborted: false }
     }
     // Dormant import only: nothing but this stage references the staged rows before commit.

@@ -51,12 +51,12 @@ function runtimeStatusLabel(state: RuntimeHostConnectionState): string {
 function runtimeDotColor(state: RuntimeHostConnectionState): string {
   switch (state) {
     case 'connected':
-      return 'bg-emerald-500'
+      return 'bg-status-success'
     case 'workspace-window-closed':
     case 'checking':
     case 'reconnecting':
     case 'runtime-unavailable':
-      return 'bg-yellow-500'
+      return 'bg-status-warning'
     case 'disconnected':
       return 'bg-muted-foreground/40'
   }
@@ -69,7 +69,7 @@ function runtimeStatusTone(state: RuntimeHostConnectionState): string {
     state === 'workspace-window-closed' ||
     state === 'runtime-unavailable'
   ) {
-    return 'text-yellow-500'
+    return 'text-status-warning-foreground'
   }
   return 'text-muted-foreground'
 }

@@ -52,6 +52,26 @@ describe('baseRefExistsOnRemote suffix fallback', () => {
     await expect(baseRefExistsOnRemote('main', '/repo', 'local')).resolves.toBe(true)
   })
 
+  it('does not mistake the origin tracking ref for a branch named origin/main', async () => {
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'remote') {
+        return { stdout: 'origin\n', stderr: '' }
+      }
+      if (
+        args[0] === 'show-ref' &&
+        args.includes('--verify') &&
+        !args.includes('refs/remotes/origin/main')
+      ) {
+        throw Object.assign(new Error('missing ref'), { code: 1, stderr: '' })
+      }
+      return { stdout: 'abc123 refs/remotes/origin/main\n', stderr: '' }
+    })
+    await expect(baseRefExistsOnRemote('refs/heads/origin/main', '/repo', 'local')).resolves.toBe(
+      false
+    )
+    await expect(baseRefExistsOnRemote('origin/main', '/repo', 'local')).resolves.toBe(true)
+  })
+
   it('treats a suffix lookup that never ran as inconclusive', async () => {
     // A transport failure or output overflow must fail open, not assert absence.
     gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {

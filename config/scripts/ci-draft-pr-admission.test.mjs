@@ -11,7 +11,7 @@ const workflows = readdirSync('.github/workflows').flatMap((file) => {
     : []
 })
 
-function admitted(condition, draft, needs = {}, eventName = 'pull_request') {
+function admitted(condition, draft, needs = {}, eventName = 'pull_request', inputs = {}) {
   return (
     compileAggregateExpression(condition ?? 'true', ['github', 'needs', 'inputs'])({
       github: {
@@ -20,7 +20,7 @@ function admitted(condition, draft, needs = {}, eventName = 'pull_request') {
         event: { pull_request: { draft } }
       },
       needs,
-      inputs: {}
+      inputs
     }).coerceString() === 'true'
   )
 }
@@ -91,4 +91,31 @@ it('keeps the root and README guards on ready docs-only PRs without another runn
     expect(step.if).toBeUndefined()
   }
   expect(prWorkflow.jobs.root_directory_guard).toBeUndefined()
+})
+
+it('keeps PR compiler checks out of the full benchmark and isolates a manual timing smoke', () => {
+  const { workflow } = workflows.find(({ file }) => file === 'preflight-benchmark.yml')
+  const command = workflow.jobs.compilers.steps.find((step) =>
+    step.run?.includes('benchmark-preflight-compilers.mjs')
+  ).run
+  const flags = (event_name, inputs) =>
+    [...command.matchAll(/\$\{\{(.*?)\}\}/g)]
+      .map(([, expression]) =>
+        compileAggregateExpression(expression, ['github', 'inputs'])({
+          github: { event_name },
+          inputs
+        }).coerceString()
+      )
+      .filter(Boolean)
+  expect(flags('pull_request', {})).toEqual(['--parity-only'])
+  expect(flags('workflow_dispatch', { compiler_timing_smoke: true })).toEqual(['--timing-smoke'])
+  expect(flags('workflow_dispatch', {})).toEqual([])
+  for (const name of ['static-analysis', 'compatibility-imports', 'localization-extraction']) {
+    const gate = workflow.jobs[name].if
+    expect(admitted(gate, false)).toBe(false)
+    expect(admitted(gate, false, {}, 'workflow_dispatch', { compiler_timing_smoke: true })).toBe(
+      false
+    )
+    expect(admitted(gate, false, {}, 'workflow_dispatch')).toBe(true)
+  }
 })

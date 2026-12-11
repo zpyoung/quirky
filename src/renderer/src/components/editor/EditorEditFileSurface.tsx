@@ -22,6 +22,8 @@ import { ExternalFileChangeBanner } from './ExternalFileChangeBanner'
 import type { useMarkdownDocuments } from './useMarkdownDocuments'
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
 import type { MarkdownRenderState } from './markdown-render-mode'
+import { useAppStore } from '@/store'
+import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
 
 const noopEditorContentChange = (_content: string): void => {}
 const noopEditorSave = async (_content: string): Promise<boolean> => false
@@ -99,8 +101,28 @@ export function EditorEditFileSurface({
   handleSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
 }): React.JSX.Element {
+  const canHavePdfDraft =
+    activeFile.isDirty &&
+    (fileContent?.mimeType === 'application/pdf' || /\.pdf$/i.test(activeFile.filePath))
+  const hasRetainedPdf = useAppStore(
+    (state) => canHavePdfDraft && editorBufferOf(state, activeFile).pdfForm?.fields != null
+  )
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />
+  }
+  if (hasRetainedPdf || (fileContent?.isBinary && fileContent.mimeType === 'application/pdf')) {
+    return (
+      <ImageViewer
+        content={fileContent?.content}
+        src={fileContent?.mediaUrl}
+        byteSize={fileContent?.size}
+        filePath={activeFile.filePath}
+        mimeType="application/pdf"
+        preferenceKey={pdfPreferenceKey}
+        scrollCacheKey={pdfViewStateKey}
+        focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
+      />
+    )
   }
   if (!fileContent) {
     return (

@@ -80,11 +80,19 @@ export function BotSlackSettings({
 
   return (
     <section className="flex flex-col gap-2" data-testid="bot-slack-settings">
-      <h3 className="text-xs font-medium text-muted-foreground">Slack</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">
+        {translate('auto.components.bots.BotSlackSettings.b41652cccf', 'Slack')}
+      </h3>
       <p className="text-muted-foreground">
         {translate(
           'components.avatar.bots.slack.setup',
           'Install one Quirky app per workspace. Import a JSON file with botToken (chat:write, im:write) and your userToken (channels:history and/or groups:history). Invite the app to the channel.'
+        )}
+      </p>
+      <p className="text-muted-foreground">
+        {translate(
+          'components.avatar.bots.slack.historyAccess',
+          'Depending on its scopes, your Slack user token can read history in any public channel and in private channels you belong to. Quirky only reads channels you bind to bots.'
         )}
       </p>
       <div>

@@ -145,6 +145,7 @@ export function useEditorPanelDiffContentLoader({
                       filePath: file.relativePath,
                       staged: effectiveDiffSource === 'staged',
                       compareAgainstHead,
+                      legacyTextPreview: true,
                       ...(effectiveDiffSource === 'staged' && file.branchOldPath
                         ? { oldPath: file.branchOldPath }
                         : {})
@@ -168,6 +169,7 @@ export function useEditorPanelDiffContentLoader({
         if (
           file.diffSource === 'unstaged' &&
           result.kind === 'text' &&
+          result.legacyEncoding === undefined &&
           result.largeDiffRenderLimit === undefined
         ) {
           stampCleanTabDiskBaseline(file.id, { content: result.modifiedContent, isBinary: false })

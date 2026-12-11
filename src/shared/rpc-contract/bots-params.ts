@@ -5,6 +5,7 @@ import {
   type BotGmailSettings
 } from '../bots/bot-gmail-config'
 import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../bots/bot-limits'
+import { botReviewSelectionSchema, type BotReviewRepository } from '../bots/bot-review'
 import { SlackBindingInput, type BotSlackSettings } from '../bots/bot-slack-config'
 import {
   BOT_CHANNEL_VALUES,
@@ -18,6 +19,7 @@ import {
   type BotUsage,
   type BotWait
 } from '../bots/bot-types'
+import type { BotWorker } from '../bots/bot-worker'
 
 const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
@@ -57,10 +59,32 @@ export type BotsGetResult = {
   memoryProposals?: BotMemoryProposal[]
   slack?: BotSlackSettings
   gmail?: BotGmailSettings
+  reviewRepositories?: BotReviewRepository[]
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
 }
+
+export const BotsChatsParams = BotId.extend({
+  before: z.object({ id: NonEmpty, lastActiveAt: z.number() }).optional()
+})
+export type BotsChatsResult = {
+  home: BotChat | null
+  chats: BotChat[]
+  workers: BotWorker[]
+  older: number
+}
+
+export const BotsLegacyPurgeParams = z
+  .object({
+    kind: z.enum(['session', 'ask']),
+    id: NonEmpty
+  })
+  .strict()
+export type BotLegacyRecord =
+  | { kind: 'session'; id: string; title: string; worktreeId: string }
+  | { kind: 'ask'; id: string; title: string }
+export type BotsLegacyRecordsResult = { records: BotLegacyRecord[] }
 
 export const BotsItemParams = z.object({ itemId: NonEmpty }).strict()
 export type BotsItemResult = {
@@ -90,6 +114,7 @@ export const BotsUpdateParams = z
     name: z.string().trim().min(1).max(BOT_NAME_MAX).optional(),
     instructions: z.string().trim().min(1).max(BOT_INSTRUCTIONS_MAX).optional(),
     channels: z.array(z.enum(BOT_CHANNEL_VALUES)).max(BOT_CHANNEL_VALUES.length).optional(),
+    reviewSource: botReviewSelectionSchema.nullable().optional(),
     model: z.string().trim().min(1).nullable().optional()
   })
   .strict()

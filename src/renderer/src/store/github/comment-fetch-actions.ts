@@ -7,6 +7,7 @@ import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from './cache-identit
 import { isFresh, withBoundedCacheEntry } from './cache-policy'
 import { inflightCommentsRequests } from './request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
+import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -18,8 +19,12 @@ export const createCommentFetchActions = (
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<GitHubSlice, 'fetchPRComments'> => ({
   fetchPRComments: async (repoPath, prNumber, options): Promise<PRComment[]> => {
-    const repo = get().repos?.find((candidate) =>
-      options?.repoId ? candidate.id === options.repoId : candidate.path === repoPath
+    const repo = findRepoForGitHubRead(
+      get(),
+      options?.repoId,
+      repoPath,
+      options?.repoOwnerExecutionHostId,
+      options?.sourceContext
     )
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
@@ -51,7 +56,8 @@ export const createCommentFetchActions = (
           getGitHubSourceTarget(get(), repo, options?.sourceContext),
           repoId ?? repoPath,
           repoPath,
-          options?.sourceContext
+          options?.sourceContext,
+          repo
         )
         let comments: PRComment[] =
           requestContext.target.kind === 'environment'
@@ -68,6 +74,7 @@ export const createCommentFetchActions = (
               )
             : await window.api.gh.prComments({
                 repoPath,
+                ...requestContext.owner,
                 repoId,
                 prNumber,
                 prRepo: options?.prRepo ?? null,

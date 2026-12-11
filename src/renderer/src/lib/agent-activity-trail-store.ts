@@ -1,5 +1,6 @@
 import type { AgentActivityEntry } from '../../../preload/api/agent-activity-bridge'
 import type { AttributedCaller } from '../../../shared/public-rpc/caller-hint'
+import type { PublicSettingKey } from '../../../shared/rpc-contract/client-settings-params'
 
 export const AGENT_ACTIVITY_MAX_ENTRIES = 500
 export const AGENT_TOUCH_WINDOW_MS = 4000
@@ -18,6 +19,7 @@ type Listener = () => void
 // oldest first; replaced rather than mutated so useSyncExternalStore sees a new snapshot
 let entries: readonly AgentActivityEntry[] = []
 const listeners = new Set<Listener>()
+const unreadSettings = new Map<PublicSettingKey, AgentActivityEntry>()
 
 function notify(): void {
   for (const listener of listeners) {
@@ -29,14 +31,18 @@ export function recordAgentActivity(entry: AgentActivityEntry): void {
   const next = [...entries, entry]
   entries =
     next.length > AGENT_ACTIVITY_MAX_ENTRIES ? next.slice(-AGENT_ACTIVITY_MAX_ENTRIES) : next
+  for (const key of entry.changedSettings ?? []) {
+    unreadSettings.set(key, entry)
+  }
   notify()
 }
 
 export function clearAgentActivity(): void {
-  if (entries.length === 0) {
+  if (entries.length === 0 && unreadSettings.size === 0) {
     return
   }
   entries = []
+  unreadSettings.clear()
   notify()
 }
 
@@ -49,6 +55,17 @@ export function subscribeAgentActivity(listener: Listener): () => void {
 
 export function getAgentActivitySnapshot(): readonly AgentActivityEntry[] {
   return entries
+}
+
+export function getUnreadAgentSettingChange(key: PublicSettingKey): AgentActivityEntry | null {
+  return unreadSettings.get(key) ?? null
+}
+
+export function readAgentSettingChange(key: PublicSettingKey, entry: AgentActivityEntry): void {
+  if (unreadSettings.get(key) === entry) {
+    unreadSettings.delete(key)
+    notify()
+  }
 }
 
 /** Newest first, for one workspace when `workspaceId` is given. */

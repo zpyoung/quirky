@@ -57,6 +57,7 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
 
   const isOpen = activeModal === 'confirm-quirky-yaml-hooks'
   const localFolderArchive = modalData.localFolderArchive === true
+  const automationSetup = modalData.automationSetup === true
   const reviewOnly = modalData.reviewOnly === true
   const allowRepoWide = modalData.allowRepoWide === true && !localFolderArchive
   const [alwaysTrustState, setAlwaysTrustState] = useState(() => ({
@@ -100,8 +101,8 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
       if (decision === 'run' && repoId) {
         if (alwaysTrust && allowRepoWide) {
           markQuirkyHookRepoAlwaysTrusted(repoId)
-        } else if (contentHash && !isCreatedBranchReview) {
-          // A created branch's content runs once; recording it would replace the primary's approval.
+        } else if (contentHash && !isCreatedBranchReview && !automationSetup) {
+          // Branch-scoped approvals must not replace the primary checkout's own approval.
           markQuirkyHookScriptConfirmed(repoId, scriptKind, contentHash)
         }
       }
@@ -111,6 +112,7 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
     [
       allowRepoWide,
       alwaysTrust,
+      automationSetup,
       closeModal,
       contentHash,
       isCreatedBranchReview,

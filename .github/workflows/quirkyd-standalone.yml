@@ -49,6 +49,10 @@ jobs:
           env -u BUN_BE_BUN PATH=/usr/bin:/bin:/usr/sbin:/sbin "$binary" --quirkyd-native-preflight > native.json
           cat native.json
           jq -e '.status == "ok"' native.json
+          # Profile preflight has no host adapters; it must still start the bundled watcher.
+          nonce="$(uuidgen | tr '[:upper:]' '[:lower:]')"
+          env -u BUN_BE_BUN PATH=/usr/bin:/bin:/usr/sbin:/sbin "$binary" --quirkyd-profile-state-preflight "$nonce" > profile.json
+          jq -e --arg nonce "$nonce" '.type == "quirky_profile_state_ready" and .nonce == $nonce and .runtime == "bun"' profile.json
           cd "$GITHUB_WORKSPACE"
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" QUIRKY_SMOKE_PORT_OFFSET=1 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone --standalone-cli-launch

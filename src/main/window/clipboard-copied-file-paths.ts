@@ -1,5 +1,4 @@
 import { clipboardFilePathsFromUriList, clipboardFilePathsFromUrls } from './clipboard-file-urls'
-import { readWindowsCopiedFilePath } from './clipboard-windows-image-file'
 
 type ClipboardFormatReader = { readBuffer: (format: string) => Buffer | Promise<Buffer> }
 
@@ -58,17 +57,7 @@ export async function readClipboardCopiedFilePaths(
       const macPaths = await readMacCopiedFilePaths(clipboard)
       return macPaths.length > uriPaths.length ? macPaths : uriPaths
     }
-    if (uriPaths.length > 0) {
-      return uriPaths
-    }
-    if (platform === 'win32') {
-      const filePath = readWindowsCopiedFilePath({
-        fileNameW: await clipboard.readBuffer('FileNameW'),
-        shellIdListArray: await clipboard.readBuffer('Shell IDList Array')
-      })
-      return filePath ? [filePath] : []
-    }
-    return []
+    return uriPaths
   } catch {
     return []
   }

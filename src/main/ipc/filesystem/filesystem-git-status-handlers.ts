@@ -5,6 +5,7 @@ import type {
   GitStatusResult
 } from '../../../shared/git-status-types'
 import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
+import { gitDiffLegacyOptions } from '../../../shared/git-diff-legacy-encoding'
 import type { GitHistoryOptions, GitHistoryResult } from '../../../shared/git-history'
 import type { GitStatusUpstreamRefWatchRequest } from '../git-status-upstream-ref-watch-request'
 import type { GitAdmissionTier } from '../../git/command-runner/git-exec-options'
@@ -168,7 +169,15 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
       _event,
       args: { worktreePath: string; connectionId?: string } & GitHistoryOptions
     ): Promise<GitHistoryResult> => {
-      const options: GitHistoryOptions = { limit: args.limit, baseRef: args.baseRef }
+      const options: GitHistoryOptions = {
+        limit: args.limit,
+        baseRef: args.baseRef,
+        branchOnly: args.branchOnly === true,
+        skip:
+          Number.isInteger(args.skip) && args.skip !== undefined && args.skip >= 0
+            ? Math.min(args.skip, 100_000)
+            : undefined
+      }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -238,6 +247,7 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         oldPath?: string
         connectionId?: string
         requestToken?: string
+        legacyTextPreview?: true
       }
     ): Promise<GitDiffResult> => {
       const controller = gitDiffCancellations.begin(event, args.requestToken)
@@ -252,6 +262,9 @@ export function registerFilesystemGitStatusHandlers(context: FilesystemHandlerCo
         )
         return await getDiff(worktreePath, filePath, args.staged, args.compareAgainstHead, {
           ...gitOptions,
+          ...(args.legacyTextPreview === true
+            ? gitDiffLegacyOptions(store.getSettings().gitDiffLegacyEncoding)
+            : undefined),
           admissionTier: 'interactive',
           ...(controller ? { signal: controller.signal } : {}),
           ...(args.oldPath

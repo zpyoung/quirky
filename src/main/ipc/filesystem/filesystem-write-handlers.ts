@@ -1,4 +1,4 @@
-import { ipcMain, shell } from 'electron'
+import { ipcMain as defaultIpcMain, shell } from 'electron'
 import { lstat } from 'node:fs/promises'
 import { rm } from '../../asar-transparent-fs'
 import type { SshMutationExpectation } from '../../../shared/ssh-types'
@@ -19,8 +19,12 @@ import type {
 } from '../../../shared/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 import { TRASH_DELETE_FAILED_MESSAGE } from '../../../shared/trash-delete-failure'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
-export function registerFilesystemWriteHandlers(context: FilesystemHandlerContext): void {
+export function registerFilesystemWriteHandlers(
+  context: FilesystemHandlerContext,
+  ipcMain: IpcHandleRegistrar = defaultIpcMain
+): void {
   const { store } = context
 
   ipcMain.handle(
@@ -101,6 +105,6 @@ export function registerFilesystemWriteHandlers(context: FilesystemHandlerContex
     }
   )
 
-  registerFilesystemMutationHandlers(store)
-  registerAgentSessionAttachmentUploadHandlers()
+  registerFilesystemMutationHandlers(store, ipcMain)
+  registerAgentSessionAttachmentUploadHandlers(ipcMain)
 }

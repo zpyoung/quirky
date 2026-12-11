@@ -9,22 +9,25 @@ export type RuntimeSessionMirrorTargetInputs = Pick<
   | 'repos'
   | 'worktreesByRepo'
   | 'detectedWorktreesByRepo'
+  | 'folderWorkspaces'
   | 'projectGroups'
   | 'restoredRuntimeHostIdByWorkspaceSessionKey'
   | 'runtimeEnvironments'
   | 'runtimeStatusByEnvironmentId'
-> & {
-  activeRuntimeEnvironmentId: string | null
-}
+  | 'activeWorktreeId'
+  | 'activeWorkspaceExecutionHostId'
+>
 
 export function selectRuntimeSessionMirrorTargetInputs(
   state: AppState
 ): RuntimeSessionMirrorTargetInputs {
   return {
-    activeRuntimeEnvironmentId: state.settings?.activeRuntimeEnvironmentId ?? null,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,
     repos: state.repos,
     worktreesByRepo: state.worktreesByRepo,
     detectedWorktreesByRepo: state.detectedWorktreesByRepo,
+    folderWorkspaces: state.folderWorkspaces,
     projectGroups: state.projectGroups,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
     runtimeEnvironments: state.runtimeEnvironments,
@@ -49,16 +52,7 @@ export type RuntimeSessionMirrorEnvironmentKeys = {
 export function buildRuntimeSessionMirrorEnvironmentKeys(
   inputs: RuntimeSessionMirrorTargetInputs
 ): RuntimeSessionMirrorEnvironmentKeys {
-  const targets = getReachableRuntimeSessionMirrorTargets({
-    settings: { activeRuntimeEnvironmentId: inputs.activeRuntimeEnvironmentId },
-    repos: inputs.repos,
-    worktreesByRepo: inputs.worktreesByRepo,
-    detectedWorktreesByRepo: inputs.detectedWorktreesByRepo,
-    projectGroups: inputs.projectGroups,
-    restoredRuntimeHostIdByWorkspaceSessionKey: inputs.restoredRuntimeHostIdByWorkspaceSessionKey,
-    runtimeEnvironments: inputs.runtimeEnvironments,
-    runtimeStatusByEnvironmentId: inputs.runtimeStatusByEnvironmentId
-  })
+  const targets = getReachableRuntimeSessionMirrorTargets(inputs)
   return {
     environmentKey: targets
       .map(
@@ -75,37 +69,5 @@ export function buildRuntimeSessionMirrorEnvironmentKeys(
 export function useRuntimeSessionMirrorEnvironmentKeys(): RuntimeSessionMirrorEnvironmentKeys {
   // Why: agent/tab writes are hot; scan host ownership only when one of its sources changes.
   const inputs = useAppStore(useShallow(selectRuntimeSessionMirrorTargetInputs))
-  const {
-    activeRuntimeEnvironmentId,
-    repos,
-    worktreesByRepo,
-    detectedWorktreesByRepo,
-    projectGroups,
-    restoredRuntimeHostIdByWorkspaceSessionKey,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId
-  } = inputs
-  return useMemo(
-    () =>
-      buildRuntimeSessionMirrorEnvironmentKeys({
-        activeRuntimeEnvironmentId,
-        repos,
-        worktreesByRepo,
-        detectedWorktreesByRepo,
-        projectGroups,
-        restoredRuntimeHostIdByWorkspaceSessionKey,
-        runtimeEnvironments,
-        runtimeStatusByEnvironmentId
-      }),
-    [
-      activeRuntimeEnvironmentId,
-      repos,
-      worktreesByRepo,
-      detectedWorktreesByRepo,
-      projectGroups,
-      restoredRuntimeHostIdByWorkspaceSessionKey,
-      runtimeEnvironments,
-      runtimeStatusByEnvironmentId
-    ]
-  )
+  return useMemo(() => buildRuntimeSessionMirrorEnvironmentKeys(inputs), [inputs])
 }

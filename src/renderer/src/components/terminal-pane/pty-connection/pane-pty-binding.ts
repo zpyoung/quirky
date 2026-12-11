@@ -11,7 +11,10 @@ export type PanePtyBinding = IDisposable & {
    *  desktop hidden→visible transition. Returns the sleeping record's provider
    *  session claim key when this pane started (or latched) the in-place wake,
    *  so the follow-up generic resume never launches the same session twice. */
-  wakeHibernatedAgentIfArmed: (claimedProviderSessions?: Set<string>) => string | null
+  wakeHibernatedAgentIfArmed: (
+    claimedProviderSessions?: Set<string>,
+    targetPaneKey?: string
+  ) => string | null
   /** Re-sample process identity when the pane gains intra-tab focus: the tab
    *  icon follows the active leaf, and a shell-marked entry on a still-running
    *  agent pane has no OSC boundary left to correct it. */

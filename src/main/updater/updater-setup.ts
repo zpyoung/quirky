@@ -71,8 +71,11 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     return super.downloadRemoteServerUpdate(runtimeId)
   }
 
-  installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
-    return super.installRemoteServerUpdate(runtimeId)
+  installRemoteServerUpdate(
+    runtimeId: string,
+    window: BrowserWindow | null
+  ): Promise<RemoteServerUpdateInstallResult> {
+    return super.installRemoteServerUpdate(runtimeId, window)
   }
 
   resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {

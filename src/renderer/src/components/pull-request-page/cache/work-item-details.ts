@@ -14,6 +14,7 @@ export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null>
+  pendingUserRefresh?: boolean
   error?: string
 }
 export const workItemDetailsCache = new Map<string, WorkItemDetailsCacheEntry>()

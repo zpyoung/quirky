@@ -131,9 +131,9 @@ export function TerminalWindowSection({
           </div>
 
           {blurPendingRestart ? (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-yellow-500/50 bg-yellow-500/10 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2.5">
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-sm font-medium text-yellow-700 dark:text-yellow-300">
+                <p className="text-sm font-medium text-status-warning-foreground">
                   {translate(
                     'auto.components.settings.TerminalWindowSection.c65bb9ce63',
                     'Restart required'

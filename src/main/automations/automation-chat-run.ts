@@ -27,7 +27,7 @@ export function automationChatDispatcher(
   runtime: QuirkyRuntimeService,
   getSettings: () => Pick<GlobalSettings, 'agentLaunchDefaults'>
 ): HeadlessAutomationDispatcher {
-  return async ({ automation, run, target }) => {
+  return async ({ automation, run, target, recordChatLaunch }) => {
     const agent = automation.agentId
     if (target.repo.connectionId) {
       throw new Error('This workspace needs a paired Quirky host to run a native chat.')
@@ -57,21 +57,11 @@ export function automationChatDispatcher(
         getSettings().agentLaunchDefaults?.[agent]
       )
     )
-    const { messageId } = await launchHostChat(runtime, {
-      agent,
-      workspaceKey,
-      prompt: automation.prompt,
-      sessionId,
-      sessionOptions: options,
-      role: 'automation'
-    })
     const explicit = agentLaunchOverridesToSessionOptionValues(automation.launchOverrides)
-    return {
+    const chat = {
       workspaceId,
       workspaceDisplayName: created?.worktree.displayName ?? null,
-      terminalSessionId: null,
       chatSessionId: sessionId,
-      ...(messageId ? { chatMessageId: messageId } : {}),
       ...(options
         ? {
             launchSettings: {
@@ -89,6 +79,20 @@ export function automationChatDispatcher(
           }
         : {})
     }
+    const { messageId } = await launchHostChat(runtime, {
+      agent,
+      workspaceKey,
+      prompt: automation.prompt,
+      sessionId,
+      sessionOptions: options,
+      role: 'automation',
+      // Journal against the durable run pointer; a restart only observes this message.
+      beforePrompt: (chatMessageId) => recordChatLaunch({ ...chat, chatMessageId })
+    })
+    if (!messageId) {
+      throw new Error('Quirky could not confirm that the chat received this run’s prompt.')
+    }
+    return { ...chat, terminalSessionId: null, chatMessageId: messageId }
   }
 }
 
@@ -108,6 +112,12 @@ export async function observeAutomationChatTurn(
     throw new Error('Native chat host is unavailable.')
   }
   const journal = await host.conversationJournal(sessionId)
+  if (!journal.submission(messageId)) {
+    return {
+      status: 'dispatch_failed',
+      error: 'Quirky could not confirm that the chat received this run’s prompt.'
+    }
+  }
   let sequence: number | undefined
   let epoch: string | undefined
   while (true) {

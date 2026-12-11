@@ -20,6 +20,38 @@ import {
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
 import { buildHostTwinPurgeState, collectHostTwinPurgeScopes } from './host-twin-worktree-purge'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { collectRemovedHostTwinState } from '../../../repos/repo-removal-host-twin-attribution'
+import {
+  flushRemovedEditorViews,
+  noticeRemovedUnsavedFiles
+} from './removed-workspace-unsaved-files'
+
+export function flushPurgedWorkspaceEditorViews(
+  s: AppState,
+  worktreeTargets: WorktreePurgeTargets
+): void {
+  if (worktreeTargets.length === 0 || s.openFiles.length === 0) {
+    return
+  }
+  const targets: WorktreePurgeTarget[] = worktreeTargets.map((target) =>
+    typeof target === 'string' ? { id: target } : target
+  )
+  const twinScopes = collectHostTwinPurgeScopes(s, targets)
+  const twinIds = new Set([...twinScopes.values()].flatMap((twins) => [...twins.keys()]))
+  const fullIds = new Set(
+    targets.filter((target) => !target.hostId || !twinIds.has(target.id)).map((target) => target.id)
+  )
+  const fileIds = new Set(
+    s.openFiles.filter((file) => fullIds.has(file.worktreeId)).map((file) => file.id)
+  )
+  for (const [host, twins] of twinScopes) {
+    const removed = collectRemovedHostTwinState(s, new Set(twins.keys()), host, twins)
+    for (const id of removed.fileIds) {
+      fileIds.add(id)
+    }
+  }
+  flushRemovedEditorViews(s, fileIds)
+}
 
 /**
  * Builds a bulk cleanup patch and clears auxiliary warning records without requiring individual
@@ -50,6 +82,13 @@ export function buildWorktreePurgeState(
     ),
     ...[...twinScopes].flatMap(([hostId, twins]) => [...twins.keys()].map((id) => ({ id, hostId })))
   ]
+  if (patch.openFiles && patch.openFiles !== s.openFiles) {
+    const surviving = new Set(patch.openFiles.map((file) => file.id))
+    patch.editorBufferKeepRequest = noticeRemovedUnsavedFiles(
+      s,
+      new Set(s.openFiles.filter((file) => !surviving.has(file.id)).map((file) => file.id))
+    )
+  }
   const next = { ...s, ...patch }
   return {
     ...patch,
@@ -131,6 +170,7 @@ export function buildFullWorktreePurgeState(
   }
 
   return {
+    editorBufferKeepRequest: noticeRemovedUnsavedFiles(s, doomed.removedFileIds),
     ...removeWorktreeLayout(s, {
       worktreeIds: worktreeIdSet,
       tabIds: doomed.doomedTabIds,

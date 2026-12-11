@@ -29,6 +29,7 @@ import { renderTabBarItems } from './tab-bar-item-surface'
 import { TabBarStaticCreateMenu } from './tab-bar-static-create-menu'
 import ClientHostedBrowserTabRows from './ClientHostedBrowserTabRows'
 import type { ClientHostedBrowserRow } from '../../../../shared/client-hosted-browser-rows'
+import { RuntimePluginTabMenu } from '../plugin-tab/RuntimePluginTabMenu'
 
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
 
@@ -272,6 +273,9 @@ export function renderTabBarSurface({
                 queueNewActiveTerminalFocusAfterNewTabMenuClose
               }
             />
+          ) : null}
+          {!terminalOnly && newTabMenuOpen ? (
+            <RuntimePluginTabMenu worktreeId={worktreeId} groupId={resolvedGroupId} />
           ) : null}
           {showStaticCreateMenuItems && showAgentLaunchItems ? (
             <>

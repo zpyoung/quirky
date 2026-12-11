@@ -251,6 +251,7 @@ export default function RootLayout() {
               />
               <Stack.Screen name="needs-you" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="bots" options={{ headerShown: false, animation: 'none' }} />
               <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
               <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
               <Stack.Screen name="pair" options={{ headerShown: false }} />

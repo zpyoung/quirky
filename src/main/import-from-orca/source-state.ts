@@ -133,6 +133,37 @@ async function snapshotDatabase(
   }
 }
 
+function assertOrcaCompatibilityRowsAreCurrent(db: Database.Database): void {
+  const tables = db
+    .prepare(`SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN
+      ('profile_state_document_parts', 'profile_state_document_parts_meta')`)
+    .all()
+  if (tables.length === 0) {
+    return
+  }
+  // These are Orca's tables, not Quirky's. The import can only consume the whole-document rows.
+  if (
+    tables.length !== 2 ||
+    db
+      .prepare(`SELECT 1 FROM profile_state_document_parts_meta AS m
+      LEFT JOIN profile_state_documents AS d ON d.domain = m.domain
+      WHERE m.legacy_revision IS NOT m.revision
+         OR d.revision IS NULL OR d.revision < m.revision
+         OR (d.revision = m.revision AND d.content_hash IS NOT m.content_hash)
+      LIMIT 1`)
+      .get() ||
+    db
+      .prepare(`SELECT 1 FROM profile_state_document_parts AS p
+      WHERE NOT EXISTS (SELECT 1 FROM profile_state_document_parts_meta AS m WHERE m.domain = p.domain)
+      LIMIT 1`)
+      .get()
+  ) {
+    throw new Error(
+      'Orca Dev has split state without current compatibility rows. Quit Orca Dev cleanly and retry with a fresh export or profile copy.'
+    )
+  }
+}
+
 /**
  * Builds the source `PersistedState` without opening or writing anything under the source: the
  * database files are copied into `tempDir` and only that copy is opened. The temp copy is
@@ -156,6 +187,7 @@ export async function readSourceState(sourceRoot: string, tempDir: string): Prom
     try {
       const copy = new Database(copyPath, { readonly: true, fileMustExist: true })
       try {
+        assertOrcaCompatibilityRowsAreCurrent(copy)
         writeProfileStateAuthorityJsonExport(copy, exportPath)
       } finally {
         copy.close()

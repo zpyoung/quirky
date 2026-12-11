@@ -4,7 +4,6 @@ import { hasRuntimeRpcErrorCode } from '../../../../shared/runtime-rpc-error-cod
 import { emulatorPaneErrorMessage } from './emulator-pane-error-message'
 
 const INTERACTION_RECHECK_MS = 5_000
-const DEVICE_HUB_INPUT_BLOCKED_FALLBACK = "Xcode's Device Hub is blocking simulator input."
 
 // Pane touches go straight to the helper socket, and Device Hub can take input over mid-session.
 // attachKey changes on every attach, so reattaching the same device after the fix rechecks.
@@ -32,7 +31,7 @@ export function useEmulatorInputCheck(
       }
       next = {
         target: liveTarget,
-        message: emulatorPaneErrorMessage(error, DEVICE_HUB_INPUT_BLOCKED_FALLBACK)
+        message: emulatorPaneErrorMessage(error, 'attach')
       }
     }
     // A slower check from a previous attach must not overwrite a newer answer.

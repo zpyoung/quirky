@@ -1,5 +1,13 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
 import type { AutomationOwnerPrecondition } from '../../../../shared/automation-owner-precondition'
+import { newChatPermissionModeForSettings } from '../../../../shared/agent-chat-permission-mode'
+import { hasExtraAgentArgs } from '../../../../shared/automation-extra-agent-args'
+import { inheritAgentLaunchOptions } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import {
+  resolveTuiAgentLaunchArgs,
+  resolveTuiAgentLaunchEnv
+} from '../../../../shared/tui-agent-launch-defaults'
+import { AUTO_TUI_AGENT_ARGS } from '../../../../shared/tui-agent-permissions'
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
@@ -29,6 +37,55 @@ function mutationOwner(
   return context.runtime.automationOwnerPrecondition(id) ?? undefined
 }
 
+function assertMobileAutomationDefinitionEdit(context: RpcContext): void {
+  if (context.clientKind === 'mobile') {
+    throw new InvalidArgumentError('Create and delete automations on the desktop.')
+  }
+}
+
+function assertAutomationSetupReviewer(
+  context: RpcContext,
+  approvedSetupHash: string | null | undefined
+): void {
+  if (approvedSetupHash && context.caller?.kind !== 'desktop') {
+    throw new InvalidArgumentError(
+      'Review automation setup commands on the desktop that owns the automation.'
+    )
+  }
+}
+
+function assertMobileAutomationLaunch(
+  context: RpcContext,
+  id: string,
+  expectedOwner: AutomationOwnerPrecondition | undefined
+): void {
+  const { runtime } = context
+  const automation = runtime.showAutomation(id, expectedOwner)
+  const settings = runtime.requireStore().getSettings()
+  const { agentId, launchOverrides } = automation
+  const mode = inheritAgentLaunchOptions(launchOverrides, settings.agentLaunchDefaults?.[agentId])
+    ?.optionValues?.permissionMode
+  const fallback =
+    automation.launchSurface === 'chat'
+      ? (newChatPermissionModeForSettings(agentId, settings) ?? undefined)
+      : undefined
+  assertRpcLaunchPermissionMode(context, mode ?? fallback)
+  if (automation.launchSurface === 'chat') {
+    return
+  }
+  const args = resolveTuiAgentLaunchArgs(agentId, settings.agentDefaultArgs).trim()
+  const env = resolveTuiAgentLaunchEnv(agentId, settings.agentDefaultEnv)
+  if (
+    automation.reuseSession ||
+    hasExtraAgentArgs(automation.extraAgentArgs) ||
+    settings.agentCmdOverrides?.[agentId]?.trim() ||
+    (args !== '' && args !== AUTO_TUI_AGENT_ARGS[agentId]) ||
+    Object.keys(env).length > 0
+  ) {
+    throw new InvalidArgumentError('Run or enable this automation on the desktop.')
+  }
+}
+
 export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.list',
@@ -55,6 +112,8 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     params: AutomationCreate,
     handler: async (params, context) => {
+      assertMobileAutomationDefinitionEdit(context)
+      assertAutomationSetupReviewer(context, params.approvedSetupHash)
       assertRpcLaunchPermissionMode(context, params.launchOverrides?.optionValues?.permissionMode)
       return { automation: await context.runtime.createAutomation(params) }
     }
@@ -76,10 +135,14 @@ export const AUTOMATION_METHODS = [
       ) {
         throw new InvalidArgumentError('Mobile can only enable or pause a saved automation.')
       }
+      assertAutomationSetupReviewer(context, params.updates.approvedSetupHash)
       assertRpcLaunchPermissionMode(
         context,
         params.updates.launchOverrides?.optionValues?.permissionMode
       )
+      if (context.clientKind === 'mobile' && params.updates.enabled === true) {
+        assertMobileAutomationLaunch(context, params.id, params.expectedOwner)
+      }
       const { rrule, timezone } = params.updates
       const scheduleError =
         rrule !== undefined || timezone !== undefined
@@ -104,19 +167,24 @@ export const AUTOMATION_METHODS = [
     name: 'automation.delete',
     permission: 'workspace',
     params: AutomationId,
-    handler: (params, context) =>
-      context.runtime.deleteAutomation(
+    handler: (params, context) => {
+      assertMobileAutomationDefinitionEdit(context)
+      return context.runtime.deleteAutomation(
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
+    }
   }),
   defineMethod({
     name: 'automation.runNow',
     permission: 'workspace',
     params: AutomationId,
     handler: async (params, context) => {
-      if (context.clientKind === 'mobile' && !params.expectedOwner) {
-        throw new InvalidArgumentError('Refresh this automation before running it.')
+      if (context.clientKind === 'mobile') {
+        if (!params.expectedOwner) {
+          throw new InvalidArgumentError('Refresh this automation before running it.')
+        }
+        assertMobileAutomationLaunch(context, params.id, params.expectedOwner)
       }
       return {
         run: await context.runtime.runAutomationNow(

@@ -35,6 +35,7 @@ import { broadcastSshState } from './ssh-renderer-broadcast'
 import { connectInFlight } from './ssh-connect-attempt-registry'
 import { isBridgeableLease } from '../../ssh/legacy-relay/legacy-relay-bridge-leases'
 import { startLegacyRelayBridge } from '../../ssh/legacy-relay/legacy-relay-bridge-registry'
+import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 
 export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConnectDeps {
   const registry = getSshTargetRegistryStore()!
@@ -138,20 +139,24 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
         (head.phase === 'source-fenced' || head.phase === 'destination-staged')
       )
     },
-    abandonConversion: async (target) => {
-      await abandonQuirkydConversion({
-        userDataPath,
-        store,
-        claims,
-        targetId: target.id,
-        destinationFor: quirkydMigrationDestinationFor
-      })
+    abandonConversion: (target) =>
+      runTargetLifecycle(target.id, async () => {
+        await abandonQuirkydConversion({
+          userDataPath,
+          store,
+          claims,
+          targetId: target.id,
+          destinationFor: quirkydMigrationDestinationFor
+        })
+      }),
+    isFencedBeforeStaging: (target) => {
+      const head = findQuirkydMigrationSourceCutoverForTarget(userDataPath, target.id)
+      return head?.phase === 'source-fenced' && !head.scheduleStageAttempted
     },
-    isFencedBeforeStaging: (target) =>
-      findQuirkydMigrationSourceCutoverForTarget(userDataPath, target.id)?.phase ===
-      'source-fenced',
     releaseUnreachableSetup: (target) =>
-      releaseUnreachableQuirkydSetup({ userDataPath, claims, targetId: target.id }),
+      runTargetLifecycle(target.id, () =>
+        releaseUnreachableQuirkydSetup({ userDataPath, claims, targetId: target.id })
+      ),
     progress: (target, phase) => {
       // A cancelled connect's decision keeps running; its progress must not revive the status.
       const attempt = connectInFlight.get(target.id)

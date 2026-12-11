@@ -110,10 +110,13 @@ function taskkillTree(
   return waitForWindowsTreeKill(startWindowsTreeKill(child, rootPid, () => killRoot(child, signal)))
 }
 
-async function waitForPosixProcessGroupQuiescence(processGroupId: number): Promise<boolean> {
+export async function waitForPosixProcessGroupQuiescence(
+  processGroupId: number,
+  ps = 'ps'
+): Promise<boolean> {
   const deadline = Date.now() + SUBPROCESS_TIMEOUT_MS
   while (true) {
-    const states = await readPosixProcessGroupStates(processGroupId)
+    const states = await readPosixProcessGroupStates(processGroupId, ps)
     if (
       states ? states.every((state) => state.startsWith('Z')) : !processGroupExists(processGroupId)
     ) {
@@ -126,11 +129,11 @@ async function waitForPosixProcessGroupQuiescence(processGroupId: number): Promi
   }
 }
 
-function readPosixProcessGroupStates(processGroupId: number): Promise<string[] | null> {
+function readPosixProcessGroupStates(processGroupId: number, ps: string): Promise<string[] | null> {
   return new Promise((resolve) => {
     let probe: ChildProcess
     try {
-      probe = nodeSpawn('ps', ['-axo', 'pgid=,state='], {
+      probe = nodeSpawn(ps, ['-axo', 'pgid=,state='], {
         stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true,
         shell: false

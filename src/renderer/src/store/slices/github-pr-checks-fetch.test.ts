@@ -139,6 +139,7 @@ describe('createGitHubSlice.fetchPRChecks', () => {
     expect(mockApi.gh.prChecks).toHaveBeenCalledWith({
       repoPath,
       repoId,
+      repoOwnerExecutionHostId: 'local',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,
@@ -725,6 +726,7 @@ describe('createGitHubSlice.fetchPRCheckDetails', () => {
     expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith({
       repoPath,
       repoId,
+      repoOwnerExecutionHostId: 'local',
       checkRunId: 123,
       workflowRunId: undefined,
       checkName: 'build',

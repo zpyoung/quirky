@@ -42,6 +42,8 @@ export type QuirkydMigrationManifestExportOptions = {
   migrationId?: string
   now?: () => Date
   destinationEnvironmentId?: string
+  /** Relinking re-exports physically paused rows without losing the journal's activation intent. */
+  suspendedSchedules?: ReadonlyMap<string, string | undefined>
   /** Only these rows: a re-export of what earlier migrations of the host already moved. */
   onlyCatalog?: QuirkydMigrationCatalogIds
   /** Maps source paths to destination paths before signing; identity for an SSH host. */
@@ -75,6 +77,19 @@ export function createQuirkydMigrationManifest(
     sourcePayload,
     options.destinationEnvironmentId
   )
+  if (options.suspendedSchedules?.size) {
+    const schedules = dormantState.automations ?? []
+    const suspended = options.suspendedSchedules
+    if (
+      schedules.filter((row) => suspended.has(row.id) && !row.enabled).length !== suspended.size
+    ) {
+      throw new Error('quirkyd_migration_linked_project_has_enabled_schedules')
+    }
+    dormantState.automations = schedules.map((row) => {
+      const scheduleLaunchPolicy = suspended.get(row.id)
+      return scheduleLaunchPolicy ? { ...row, enabled: true, scheduleLaunchPolicy } : row
+    })
+  }
   // After collection: dormant state is selected by the source's own paths and ids.
   const payload = rewriteQuirkydMigrationPayloadPaths(
     { ...sourcePayload, ...(hasDormantState(dormantState) ? { dormantState } : {}) },

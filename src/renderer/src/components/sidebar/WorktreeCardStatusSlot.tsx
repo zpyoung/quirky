@@ -12,7 +12,7 @@ import StatusIndicator from './StatusIndicator'
 import { StatusRingGlyph } from './StatusRingGlyph'
 import { useWorktreeActivityStatus } from './use-worktree-activity-status'
 import { useIsSleepingWorktree } from './use-worktree-sleep-state'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { getReviewLabel, ReviewIcon } from './worktree-review-helpers'
 import type { WorkspaceReviewChecksSummary } from '../../../../shared/workspace-review-checks'
 import {
@@ -88,13 +88,17 @@ function getReviewStatusLabel(review: WorktreeCardPrDisplay): string {
   if (review.state === 'draft') {
     return `${label}: Draft`
   }
-  if (review.status === 'failure') {
+  const status = getCardReviewChecksStatus(review)
+  if (status === 'cancelled') {
+    return `${label} checks: ${translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}`
+  }
+  if (status === 'failure') {
     return `${label} checks: Failed`
   }
-  if (review.status === 'pending') {
+  if (status === 'pending') {
     return `${label} checks: Pending`
   }
-  if (review.status === 'success') {
+  if (status === 'success') {
     return `${label} checks: Passing`
   }
   return `${label}: Open`

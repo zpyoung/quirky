@@ -23,7 +23,10 @@ type RowState = Pick<
   | 'setDiscardTarget'
 > &
   Partial<
-    Pick<MobileSourceControlState, 'runPausedOperation' | 'pausedOperationsSupported' | 'connState'>
+    Pick<
+      MobileSourceControlState,
+      'runPausedOperation' | 'readPausedReceipt' | 'pausedOperationsSupported' | 'connState'
+    >
   >
 
 export function makeRenderFileRow(state: RowState) {
@@ -58,6 +61,7 @@ export function makeRenderFileRow(state: RowState) {
               entry={item}
               disabled={ioBusy || state.connState !== 'connected'}
               run={state.runPausedOperation}
+              readReceipt={state.readPausedReceipt}
             />
           ) : null}
         </View>

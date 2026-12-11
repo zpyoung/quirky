@@ -31,7 +31,7 @@ type ElectronHomeIsolationOptions = {
 }
 
 export type ElectronHomeIsolation = {
-  env: NodeJS.ProcessEnv
+  env: Record<string, string>
   isolatedHome: string
   realHome: string
 }
@@ -55,12 +55,6 @@ function assertOverlayDoesNotReplaceIsolation(
   if (restrictedKey) {
     throw new Error(`${overlayName}.${restrictedKey} cannot override the E2E home boundary`)
   }
-}
-
-function stripAmbientHomeAndCodexEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(env).filter(([key]) => !RESTRICTED_ENV_KEYS.has(key.toUpperCase()))
-  )
 }
 
 export function createElectronHomeIsolation({
@@ -91,13 +85,18 @@ export function createElectronHomeIsolation({
     throw new Error('Refusing to launch E2E with the developer home as its isolated HOME')
   }
 
+  const env = Object.fromEntries(
+    Object.entries({ ...inheritedEnv, ...launchEnv, ...extraEnv }).filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' && !RESTRICTED_ENV_KEYS.has(entry[0].toUpperCase())
+    )
+  )
+
   return {
     isolatedHome,
     realHome,
     env: {
-      ...stripAmbientHomeAndCodexEnv(inheritedEnv),
-      ...launchEnv,
-      ...extraEnv,
+      ...env,
       HOME: isolatedHome,
       USERPROFILE: isolatedHome,
       QUIRKY_E2E_USER_DATA_DIR: userDataDir,

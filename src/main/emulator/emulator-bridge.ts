@@ -60,7 +60,38 @@ export class EmulatorBridge {
     return this.iosBackend.listSimulators()
   }
 
-  listActiveSessions(worktreeId?: string): EmulatorActiveSession[] {
+  async listActiveSessions(worktreeId?: string): Promise<EmulatorActiveSession[]> {
+    const key = worktreeId ? this.sessionRegistry.getActiveSessionKey(worktreeId) : null
+    const selected = key ? this.sessionRegistry.getSession(key) : undefined
+    const sessions = worktreeId ? (selected ? [selected] : []) : this.sessionRegistry.listSessions()
+    await Promise.all(
+      this.backends.map(async (backend) => {
+        const candidates = sessions.filter((session) => session.backend === backend.kind)
+        if (candidates.length === 0) {
+          return
+        }
+        const present = await backend.listPresentDeviceIds().catch(() => null)
+        if (!present) {
+          return
+        }
+        for (const session of candidates) {
+          const id = session.deviceUdid
+          if (present.has(id) || this.sessionRegistry.getSession(id) !== session) {
+            continue
+          }
+          this.sessionRegistry.clearSessionAndWorktrees(id)
+          if (session.managed) {
+            void this.startLeases.cleanupWhenIdle(
+              backend,
+              this.sessionRegistry.toSessionInfo(session),
+              ({ deviceUdid }) => this.sessionRegistry.getSession(deviceUdid) !== undefined
+            )
+          } else {
+            void backend.restoreHardwareKeyboardLayout?.(id).catch(() => {})
+          }
+        }
+      })
+    )
     return this.sessionRegistry.listActive(worktreeId)
   }
 

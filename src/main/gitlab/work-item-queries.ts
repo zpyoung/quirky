@@ -195,6 +195,9 @@ export async function fetchIssuesAsWorkItems(
   }
 }
 
+const GITLAB_TODOS_LOAD_ERROR =
+  'Could not load GitLab todos. Check your GitLab connection and try again.'
+
 /**
  * List the authenticated user's GitLab todos (gitlab.com/dashboard/todos).
  * User-scoped, so cwd is irrelevant; repoPath only satisfies the IPC handler's path-validation guard.
@@ -211,7 +214,7 @@ export async function listTodos(
     localGitOptions
   )
   if (connectionId && !projectRef) {
-    return []
+    throw new Error(GITLAB_TODOS_LOAD_ERROR)
   }
   await acquire()
   try {
@@ -254,8 +257,7 @@ export async function listTodos(
       state: t.state === 'done' ? 'done' : 'pending'
     }))
   } catch {
-    // Why: silent empty-list on auth/network failure matches the read-side surface; caller UI signals connectivity.
-    return []
+    throw new Error(GITLAB_TODOS_LOAD_ERROR)
   } finally {
     release()
   }

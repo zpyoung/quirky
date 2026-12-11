@@ -5,6 +5,7 @@ import { ChatMediaButton } from '../ChatMediaGallery'
 import { attachmentPairingRevision } from '../chat-attachment-reader'
 import type { ChatMediaEntry } from '../chat-media-gallery-context'
 import { useChatTurnEnv } from './chat-turn-env'
+import { translate } from '@/i18n/i18n'
 
 export function ChatUserAttachments({
   text,
@@ -63,7 +64,10 @@ export function ChatUserAttachments({
       {entries.length ? (
         <div
           className="mt-1 flex flex-wrap gap-1 text-xs text-muted-foreground"
-          aria-label="Attachments"
+          aria-label={translate(
+            'auto.components.chat.turn.ChatUserAttachments.6718eb498e',
+            'Attachments'
+          )}
         >
           {entries.map((entry, index) =>
             entry.file ? (

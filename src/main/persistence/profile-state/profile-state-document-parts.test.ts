@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -14,6 +14,7 @@ import {
   readProfileStateRevision,
   validateProfileStateSnapshot
 } from './profile-state-documents'
+import { exportDivergedProfileState } from './profile-state-divergence-export'
 import { readProfileStateDomainsWithRevisionFromDatabase } from './profile-state-domain-reader'
 import { writeProfileStateDomains } from './profile-state-domain-writes'
 import { hashProfileStatePayload } from './profile-state-document-validation'
@@ -48,8 +49,17 @@ function openProfile() {
 function saveSession(db: Database.Database, expectedRevision: number, payload: string | null) {
   return writeProfileStateDomains(db, {
     expectedRevision,
-    replacements: [{ domain, payload }],
-    deferLegacyDocumentRefresh: true
+    replacements: [{ domain, payload }]
+  })
+}
+
+function makeHistoricalStaleCopy(db: Database.Database): void {
+  const hash = hashProfileStatePayload(initial)
+  withProfileStateWriteTransaction(db, () => {
+    db.prepare(`UPDATE profile_state_documents SET payload = ?, revision = 1, content_hash = ?
+      WHERE domain = ?`).run(initial, hash, domain)
+    db.prepare(`UPDATE ${PROFILE_STATE_PARTS_META_TABLE} SET legacy_revision = 1, legacy_hash = ?
+      WHERE domain = ?`).run(hash, domain)
   })
 }
 
@@ -100,7 +110,7 @@ it('writes only moved or changed entries and leaves exact run rows intact', () =
     expect(
       db.prepare('SELECT * FROM profile_state_automation_runs ORDER BY ordinal').all()
     ).toEqual(runs)
-    expect(legacySession(db)).toEqual({ payload: initial, revision: 2 })
+    expect(legacySession(db)).toEqual({ payload: updated, revision: 3 })
     expect(exportProfileStateJson(db)).toContain(`"workspaceSession":${updated}`)
     expect(saveSession(db, 3, updated)).toEqual({ changed: false, revision: 3, changedDomains: [] })
   } finally {
@@ -162,7 +172,6 @@ it('keeps first-write DDL and later split writes in the cross-domain revision tr
   const fail = (expectedRevision: number, payload: string) =>
     writeProfileStateDomains(db, {
       expectedRevision,
-      deferLegacyDocumentRefresh: true,
       replacements: [
         { domain, payload },
         { domain: 'ui', payload: '{}', now: () => -1 }
@@ -199,7 +208,6 @@ it.each([
     try {
       saveSession(db, 0, initial)
       saveSession(db, 1, updated)
-      refreshProfileStateLegacyDocuments(db, 2)
       expect(legacySession(db)).toEqual({ payload: updated, revision: 2 })
       writeWithOlderBuild(db, legacy, 3)
       refreshProfileStateLegacyDocuments(db, 3)
@@ -219,6 +227,7 @@ it.each(['{"olderBuild":true}', null])(
     const { db, path } = openProfile()
     saveSession(db, 0, initial)
     saveSession(db, 1, updated)
+    makeHistoricalStaleCopy(db)
     db.close()
 
     const reopened = openProfileStateDatabase(path, profileId).db
@@ -245,6 +254,23 @@ it.each(['{"olderBuild":true}', null])(
           )
           .get(domain, '["tabsByWorktree","one"]')
       ).toEqual({ payload: '["new"]' })
+      const original = readFileSync(path)
+      const { path: reportPath, quarantineDirectory } = exportDivergedProfileState(path, profileId)
+      expect(JSON.parse(readFileSync(reportPath, 'utf8'))).toMatchObject({
+        revision: 3,
+        domains: [
+          {
+            domain,
+            lastSharedRevision: 1,
+            olderBuild: legacy === null ? null : { revision: 3, payload: legacy },
+            committedParts: { revision: 2, payload: updated }
+          }
+        ]
+      })
+      expect(statSync(reportPath).mode & 0o777).toBe(0o600)
+      expect(readFileSync(join(quarantineDirectory, 'profile-state.db'))).toEqual(original)
+      expect(readFileSync(path)).toEqual(original)
+      expect(() => exportProfileStateJson(reopened)).toThrow('downgrade copy diverged')
     } finally {
       reopened.close()
     }
@@ -269,7 +295,7 @@ it.each([
     expect(readProfileStateDomainsWithRevisionFromDatabase(db, [domain]).kind).toBe('unreadable')
     expect(() => saveSession(db, 2, initial)).toThrow(/profile state document/i)
     expect(readProfileStateRevision(db)).toBe(2)
-    expect(legacySession(db)).toEqual({ payload: initial, revision: 1 })
+    expect(legacySession(db)).toEqual({ payload: updated, revision: 2 })
   } finally {
     db.close()
   }
@@ -281,6 +307,7 @@ it('publishes a self-contained backup with a current downgrade copy without touc
   try {
     saveSession(db, 0, initial)
     saveSession(db, 1, updated)
+    makeHistoricalStaleCopy(db)
     await writeProfileStateBackup({ databasePath: path, profileId, targetPath })
     const backup = openProfileStateDatabaseReadOnly(targetPath, profileId).db
     try {

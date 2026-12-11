@@ -52,8 +52,9 @@ function ProviderAccountScopeDetails({
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   // the status badge comes from the preflight host, which may be the open workspace's server
-  const fallbackScope = useProviderAccountScope(defaultScopeHost(settings))
-  const hostServerName = useScopeServerName(host?.target ?? defaultScopeHost(settings))
+  const fallbackTarget = defaultScopeHost(settings)
+  const fallbackScope = useProviderAccountScope(fallbackTarget)
+  const hostServerName = useScopeServerName(host?.target ?? fallbackTarget)
   const accountScope = getPreflightHostScope(host, fallbackScope, hostServerName)
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 

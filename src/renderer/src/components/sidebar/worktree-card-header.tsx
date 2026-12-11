@@ -277,7 +277,7 @@ export function WorktreeCardHeader({
             <TooltipTrigger asChild>
               <Badge
                 variant="outline"
-                className="h-[16px] px-1.5 text-[10px] font-medium rounded shrink-0 leading-none text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/5"
+                className="h-[16px] px-1.5 text-[10px] font-medium rounded shrink-0 leading-none text-status-warning-foreground border-status-warning-border bg-status-warning-background"
               >
                 {translate('auto.components.sidebar.WorktreeCard.4f964d5e8c', 'sparse')}
               </Badge>

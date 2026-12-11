@@ -40,6 +40,7 @@ import {
 import { HEIMDALL_ENROLLMENT_REFUSAL_ERROR_CODE } from '../../../shared/fork-heimdall/enrollment-refusal-error'
 import { LoopErrorCodeSchema } from '../../../shared/fork-loops/loop-types'
 import { WORKTREE_TAG_ERROR_CODES } from '../../../shared/worktree-tags/worktree-tag-types'
+import { EmulatorError } from '../../emulator/emulator-errors'
 
 /**
  * Builds a success frame that always carries a `result` key. Void handlers
@@ -323,6 +324,9 @@ export const computerErrorData = computerUseErrorRecoveryData
 // Why: same as browser — emulator errors (EmulatorError) carry .code (emulator_no_active etc.)
 // so we forward the structured code instead of generic runtime_error.
 export function mapEmulatorError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
+  if (error instanceof EmulatorError) {
+    return errorResponse(id, meta, error.code, error.message, error.data)
+  }
   if (
     error instanceof Error &&
     'code' in error &&

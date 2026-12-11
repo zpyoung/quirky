@@ -12,7 +12,8 @@ function isLocalWatchPaused(rootKey: string): boolean {
   if (state.pendingLocalCapacityRetries.has(rootKey) || state.unwatchableRoots.has(rootKey)) {
     return true
   }
-  return !state.watchedRoots.has(rootKey) && erroredRoots.has(rootKey)
+  const root = state.watchedRoots.get(rootKey)
+  return root ? root.deliveryPaused === true : erroredRoots.has(rootKey)
 }
 
 function rootListeners(rootKey: string): Map<number, WebContents> {

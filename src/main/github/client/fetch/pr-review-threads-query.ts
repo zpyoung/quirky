@@ -12,6 +12,9 @@ query($owner: String!, $repo: String!, $pr: Int!) {
           originalLine
           originalStartLine
           diffSide
+          anchor: comments(first: 1) {
+            nodes { databaseId originalCommit { oid } diffHunk }
+          }
           comments(first: 100) {
             nodes {
               id

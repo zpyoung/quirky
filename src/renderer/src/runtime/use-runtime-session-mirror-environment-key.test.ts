@@ -65,10 +65,13 @@ function seedMirrorState(): void {
         ...getDefaultSettings('/tmp'),
         activeRuntimeEnvironmentId: 'env-a'
       },
+      activeWorktreeId: 'repo-a::worktree',
+      activeWorkspaceExecutionHostId: 'runtime:env-a',
       repos: [],
       worktreesByRepo: {},
       detectedWorktreesByRepo: {},
       projectGroups: [],
+      folderWorkspaces: [],
       restoredRuntimeHostIdByWorkspaceSessionKey: {},
       runtimeEnvironments: [
         { id: 'env-a', createdAt: 100, pairingRevision: 101 },
@@ -136,7 +139,8 @@ describe('useRuntimeSessionMirrorEnvironmentKeys', () => {
       useAppStore.setState({
         settings: {
           ...useAppStore.getState().settings!,
-          terminalFontSize: useAppStore.getState().settings!.terminalFontSize + 1
+          terminalFontSize: useAppStore.getState().settings!.terminalFontSize + 1,
+          activeRuntimeEnvironmentId: 'env-b'
         }
       })
     })
@@ -161,9 +165,10 @@ describe('useRuntimeSessionMirrorEnvironmentKeys', () => {
 
   it.each([
     {
-      source: 'active environment',
-      change: (state: AppState): Partial<AppState> => ({
-        settings: { ...state.settings!, activeRuntimeEnvironmentId: 'env-b' }
+      source: 'selected workspace host',
+      change: (): Partial<AppState> => ({
+        activeWorktreeId: 'repo-b::worktree',
+        activeWorkspaceExecutionHostId: 'runtime:env-b'
       })
     },
     {
@@ -225,16 +230,11 @@ describe('useRuntimeSessionMirrorEnvironmentKeys', () => {
       })
     }
   ])('rebuilds when the $source selects an online runtime', ({ change }) => {
-    useAppStore.setState({
-      settings: {
-        ...useAppStore.getState().settings!,
-        activeRuntimeEnvironmentId: null
-      }
-    })
+    useAppStore.setState({ activeWorktreeId: null, activeWorkspaceExecutionHostId: null })
     const hook = renderHook(() => useRuntimeSessionMirrorEnvironmentKeys())
 
     expect(hook.result.current.environmentKey).toBe('')
-    act(() => useAppStore.setState(change(useAppStore.getState())))
+    act(() => useAppStore.setState(change()))
 
     expect(hook.result.current.environmentKey).toBe('env-b\u0001runtime-b\u00012\u0001201')
     expect(getMirrorTargets).toHaveBeenCalledTimes(2)
@@ -293,12 +293,7 @@ describe('useRuntimeSessionMirrorEnvironmentKeys', () => {
     expect(hook.result.current.environmentKey).toBe('env-a\u0001runtime-a\u00011\u0001101')
 
     act(() => {
-      useAppStore.setState({
-        settings: {
-          ...useAppStore.getState().settings!,
-          activeRuntimeEnvironmentId: null
-        }
-      })
+      useAppStore.setState({ activeWorktreeId: null, activeWorkspaceExecutionHostId: null })
     })
     expect(hook.result.current.environmentKey).toBe('')
     expect(getMirrorTargets).toHaveBeenCalledTimes(6)
@@ -316,7 +311,9 @@ describe('useRuntimeSessionMirrorEnvironmentKeys', () => {
     expect(shallow(selected, unrelated)).toBe(true)
 
     const relevantChanges: Partial<AppState>[] = [
-      { settings: { ...state.settings!, activeRuntimeEnvironmentId: 'env-b' } },
+      { activeWorkspaceExecutionHostId: 'runtime:env-b' },
+      { activeWorktreeId: null },
+      { folderWorkspaces: [...state.folderWorkspaces] },
       { repos: [...state.repos] },
       { worktreesByRepo: { ...state.worktreesByRepo } },
       { detectedWorktreesByRepo: { ...state.detectedWorktreesByRepo } },

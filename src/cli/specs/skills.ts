@@ -41,6 +41,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
       'quirky skills install [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--dry-run] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'skill', 'all', 'agent', 'local', 'dry-run'],
+    repeatableFlags: ['skill'],
     notes: [
       'Reads the bundled skill registry locally without contacting the Quirky runtime.',
       'Resolves to the same `npx skills@<pinned> add <repo>/tree/<commit> --skill <name> ...` ' +
@@ -76,6 +77,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
       'quirky skills update [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--dry-run] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'skill', 'all', 'agent', 'local', 'dry-run'],
+    repeatableFlags: ['skill'],
     notes: [
       'Reads the bundled skill registry locally without contacting the Quirky runtime.',
       'Runs the same pinned `npx skills add` command as `quirky skills install`, which ' +

@@ -552,8 +552,8 @@ describe('openHttpLink', () => {
         }
       ]
     }
-    storeState.workspacePortScan = {
-      result: {
+    storeState.workspacePortScansByKey = {
+      'local:all': {
         platform: 'darwin',
         scannedAt: 1,
         ports: [
@@ -579,18 +579,20 @@ describe('openHttpLink', () => {
       url: 'http://snapstudio-main.quirky.localhost:60016/'
     })
 
-    await expect(resolveLocalhostHttpLinkDisplayUrl('http://localhost:5180/')).resolves.toBe(
-      'http://snapstudio-main.quirky.localhost:60016/'
-    )
+    await expect(
+      resolveLocalhostHttpLinkDisplayUrl('http://localhost:5180/', { kind: 'local' })
+    ).resolves.toBe('http://snapstudio-main.quirky.localhost:60016/')
     expect(openUrlMock).not.toHaveBeenCalled()
     expect(createBrowserTabMock).not.toHaveBeenCalled()
   })
 
-  it('does not label localhost links while a remote runtime is active', async () => {
+  it('does not use the local scan to label ownerless clicks while a remote runtime is active', async () => {
     storeState.settings = {
       localhostWorktreeLabelsEnabled: true,
       activeRuntimeEnvironmentId: 'web-runtime'
     }
+    storeState.repos = [{ id: 'repo-1', displayName: 'snapstudio' }]
+    storeState.worktreesByRepo = { 'repo-1': [{ id: 'wt-main', projectId: 'repo-1' }] }
     storeState.workspacePortScan = {
       result: {
         platform: 'darwin',
@@ -615,7 +617,9 @@ describe('openHttpLink', () => {
       }
     }
 
-    await expect(resolveLocalhostHttpLinkDisplayUrl('http://localhost:5180/')).resolves.toBe(null)
+    openHttpLink('http://localhost:5180/')
+    await Promise.resolve()
+    expect(openUrlMock).toHaveBeenCalledWith('http://localhost:5180/')
     expect(registerLocalhostLabelMock).not.toHaveBeenCalled()
   })
 

@@ -50,34 +50,28 @@ export type GitHubRepoSelectorArgs = {
 }
 
 export type GithubWorkItemApi = {
-  issue: (args: {
-    repoPath: string
-    repoId?: string
-    sourceContext?: TaskSourceContext | null
-    number: number
-  }) => Promise<IssueInfo | null>
-  workItem: (args: {
-    repoPath: string
-    repoId?: string
-    sourceContext?: TaskSourceContext | null
-    number: number
-    type?: 'issue' | 'pr'
-  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
-  workItemByOwnerRepo: (args: {
-    repoPath: string
-    repoId?: string
-    sourceContext?: TaskSourceContext | null
-    owner: string
-    repo: string
-    host?: string
-    number: number
-    type: 'issue' | 'pr'
-  }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
+  issue: (args: GitHubRepoSelectorArgs & { number: number }) => Promise<IssueInfo | null>
+  workItem: (
+    args: GitHubRepoSelectorArgs & {
+      number: number
+      type?: 'issue' | 'pr'
+    }
+  ) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
+  workItemByOwnerRepo: (
+    args: GitHubRepoSelectorArgs & {
+      owner: string
+      repo: string
+      host?: string
+      number: number
+      type: 'issue' | 'pr'
+    }
+  ) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
       number: number
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
+      userRefresh?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
   notifyWorkItemMutated: (args: {
@@ -86,7 +80,7 @@ export type GithubWorkItemApi = {
     type: 'issue' | 'pr'
     number: number
   }) => Promise<boolean>
-  listIssues: (args: { repoPath: string; repoId?: string; limit?: number }) => Promise<IssueInfo[]>
+  listIssues: (args: GitHubRepoSelectorArgs & { limit?: number }) => Promise<IssueInfo[]>
   createIssue: (args: {
     repoPath: string
     repoId?: string
@@ -96,15 +90,15 @@ export type GithubWorkItemApi = {
     labels?: string[]
     assignees?: string[]
   }) => Promise<GitHubCreateIssueResult>
-  countWorkItems: (args: { repoPath: string; repoId?: string; query?: string }) => Promise<number>
-  listWorkItems: (args: {
-    repoPath: string
-    repoId?: string
-    limit?: number
-    query?: string
-    page?: number
-    noCache?: boolean
-  }) => Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>
+  countWorkItems: (args: GitHubRepoSelectorArgs & { query?: string }) => Promise<number>
+  listWorkItems: (
+    args: GitHubRepoSelectorArgs & {
+      limit?: number
+      query?: string
+      page?: number
+      noCache?: boolean
+    }
+  ) => Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>
   updateIssue: (
     args: GitHubRepoSelectorArgs & {
       number: number

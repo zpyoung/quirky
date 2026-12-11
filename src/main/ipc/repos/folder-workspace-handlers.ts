@@ -151,7 +151,12 @@ export function registerFolderWorkspaceHandlers(
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, updates)
       if (updated) {
         notifyReposChanged(mainWindow)
-        if (updates.isArchived !== undefined || updates.tags !== undefined) {
+        if (
+          updates.isArchived !== undefined ||
+          updates.tags !== undefined ||
+          updates.diffComments !== undefined ||
+          updates.diffCommentChanges !== undefined
+        ) {
           runtime.notifyReposChangedForRemoteClients?.()
         }
         if (updates.isArchived === true && !wasArchived) {

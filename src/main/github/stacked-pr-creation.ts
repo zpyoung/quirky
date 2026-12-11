@@ -136,7 +136,7 @@ export async function prepareGitHubStackedPullRequest(
   }
   const base = normalizeHostedReviewBaseRef(input.base).trim()
   const head = input.head ? normalizeHostedReviewHeadRef(input.head).trim() : ''
-  if (!base || !head || base.toLowerCase() === head.toLowerCase()) {
+  if (!base || !head || base === head) {
     return creationError('Choose a different parent branch before creating a stacked pull request.')
   }
 

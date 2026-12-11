@@ -205,6 +205,11 @@ export const TypeText = ComputerObserveTargetBase.extend({
   text: requiredString('Missing text')
 }).superRefine(validateComputerTarget)
 
+export const TypeTextElement = ComputerObserveTargetBase.extend({
+  elementIndex: z.number().int().nonnegative(),
+  text: requiredString('Missing text')
+}).superRefine(validateComputerTarget)
+
 export const PressKey = ComputerObserveTargetBase.extend({
   key: requiredString('Missing key'),
   allowSystemShortcut: OptionalBoolean
