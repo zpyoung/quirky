@@ -20,13 +20,13 @@ export function getChecksLabel(item: ChecksPillItem): string {
 export function getChecksPillTone(item: ChecksPillItem): string {
   const state = getProviderChecksOutcome(item.checksSummary)
   if (state === 'success') {
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
+    return 'border-status-success-border bg-status-success-background text-status-success-foreground'
   }
   if (state === 'failure') {
-    return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-200'
+    return 'border-destructive/30 bg-destructive/10 text-destructive'
   }
   if (state === 'pending') {
-    return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-200'
+    return 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
   }
   return 'border-border/60 bg-background/70 text-muted-foreground'
 }

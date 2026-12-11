@@ -39,8 +39,8 @@ export type CmdJQuickActionContext = {
   activeGroupId: string | null
   openNewBrowserTab: AppState['openNewBrowserTabInActiveWorkspace']
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
-  openNewMarkdownFile: (groupId: string) => Promise<void>
-  openNewTerminalTab: (groupId: string) => Promise<void>
+  openNewMarkdownFile: (groupId: string) => Promise<unknown>
+  openNewTerminalTab: (groupId: string) => Promise<unknown>
   openCreateWorkspace: () => void
   deleteActiveWorkspace: () => void
   openAddQuickCommand: () => void
@@ -155,8 +155,8 @@ export function buildCmdJQuickActionContext(args: {
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
   openNewBrowserTab: CmdJQuickActionContext['openNewBrowserTab']
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
-  openNewMarkdownFile: (groupId: string) => Promise<void>
-  openNewTerminalTab: (groupId: string) => Promise<void>
+  openNewMarkdownFile: CmdJQuickActionContext['openNewMarkdownFile']
+  openNewTerminalTab: CmdJQuickActionContext['openNewTerminalTab']
   openCreateWorkspace: () => void
   deleteActiveWorkspace: () => void
   openAddQuickCommand: () => void

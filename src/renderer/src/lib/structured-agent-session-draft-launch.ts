@@ -19,6 +19,7 @@ import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent
 import { stageStructuredLaunchPrompt } from '@/lib/structured-agent-session-launch-prompt'
 import { trackStructuredLaunchPromptOutcome } from '@/lib/structured-agent-session-launch-prompt-outcome'
 import { releaseStructuredLaunchCreateGate } from '@/lib/structured-agent-session-launch-registry'
+import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
 
 /**
  * Sends a draft chat's first message: the text goes into the create as its first message, then the
@@ -32,6 +33,7 @@ export function sendStructuredDraftFirstMessage(args: {
   sessionId: string
   text: string
   withImages: boolean
+  onAdmitted?: StructuredAgentSessionSendInput['onAdmitted']
 }): boolean {
   const { worktreeId, sessionId, text, withImages } = args
   const state = restoreStructuredDraftLaunch(worktreeId, sessionId)
@@ -46,7 +48,7 @@ export function sendStructuredDraftFirstMessage(args: {
       launchResult: state.promise,
       target: state.intent.target,
       options: { requestId: newAgentLaunchRequestId(), prompt: text },
-      stagedPrompt: stageStructuredLaunchPrompt(sessionId, text)
+      stagedPrompt: stageStructuredLaunchPrompt(sessionId, text, { onAdmitted: args.onAdmitted })
     })
     trackStructuredLaunchPromptOutcome(state, caller)
   }

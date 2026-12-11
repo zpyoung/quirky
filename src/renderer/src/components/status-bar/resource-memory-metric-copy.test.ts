@@ -47,11 +47,11 @@ describe('commit pressure tone', () => {
 
   it('warns at the same 60/80 thresholds the host usage bars already use', () => {
     expect(getCommitPressureToneClass({ privateMemory: 10 * 1024 ** 3, hostTotalMemory })).toBe(
-      'text-yellow-500'
+      'text-status-warning-foreground'
     )
     // The reported host: 13.4 GB committed by agents on 16 GB of RAM.
     expect(getCommitPressureToneClass({ privateMemory: 13.4 * 1024 ** 3, hostTotalMemory })).toBe(
-      'text-red-500'
+      'text-destructive'
     )
   })
 
@@ -67,7 +67,7 @@ describe('commit pressure tone', () => {
 
   it('keeps warning above 100% of RAM rather than capping the share', () => {
     expect(getCommitPressureToneClass({ privateMemory: 32 * 1024 ** 3, hostTotalMemory })).toBe(
-      'text-red-500'
+      'text-destructive'
     )
   })
 })

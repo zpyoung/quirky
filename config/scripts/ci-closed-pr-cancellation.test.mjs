@@ -70,7 +70,7 @@ it('uses trusted inline code and only enters cancellation on an unmerged close',
   ).toBe(false)
 })
 
-it('looks up exact PR groups without branch or head-SHA inference', async () => {
+it('uses the PR concurrency-group API and cancels the matched run', async () => {
   const { result, request, cancel } = execute()
   await result
   expect(

@@ -18,13 +18,13 @@ export type SkillRowState = 'available' | 'blocked' | 'pending' | 'done' | 'fail
 function StateIcon({ state }: { state: SkillRowState }): React.JSX.Element | null {
   switch (state) {
     case 'done':
-      return <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+      return <CheckCircle2 className="size-4 shrink-0 text-status-success-foreground" />
     case 'failed':
       return <XCircle className="size-4 shrink-0 text-destructive" />
     case 'pending':
       return <Circle className="size-4 shrink-0 text-muted-foreground" />
     case 'blocked':
-      return <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+      return <AlertTriangle className="size-4 shrink-0 text-status-warning-foreground" />
     case 'available':
       return null
   }
@@ -55,7 +55,7 @@ function StateBadge({
     return (
       <Badge
         variant="outline"
-        className="shrink-0 border-amber-600/50 text-amber-700 dark:border-amber-400/40 dark:text-amber-400"
+        className="shrink-0 border-status-warning-border text-status-warning-foreground"
       >
         {translate('auto.components.skills.SkillFreshnessRow.statusCantUpdate', 'Skipped')}
       </Badge>

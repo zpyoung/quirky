@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { MACHINE_NAME_MAX_LENGTH } from '../../../../shared/machine-name'
 import { DebouncedSettingsTextInput } from './DebouncedSettingsTextInput'
 import { usePublishedMachineName } from './use-published-machine-name'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 
 type MachineNameFieldProps = {
   /** Distinct per mount so two surfaces in one DOM never share an input id. */
@@ -33,9 +34,10 @@ export function MachineNameField({
   }
 
   return (
-    <div className={cn('space-y-2', className)}>
-      <label htmlFor={id} className="text-xs font-medium text-foreground">
+    <div data-settings-row="" className={cn('space-y-2', className)}>
+      <label htmlFor={id} className="flex items-center gap-2 text-xs font-medium text-foreground">
         {translate('auto.components.settings.MachineNameField.label', 'Machine name')}
+        <AgentSettingChangeDot setting="machineName" />
       </label>
       <DebouncedSettingsTextInput
         id={id}

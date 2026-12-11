@@ -90,7 +90,7 @@ export type EditorFilesSlice = {
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null
   ) => EditorOpenResult | null
-  openNewMarkdownInActiveWorkspace: (target: TabCreationTarget) => Promise<void>
+  openNewMarkdownInActiveWorkspace: (target: TabCreationTarget) => Promise<string | undefined>
   // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount. See docs/markdown-internal-link-opening-design.md.
   activateMarkdownLink: (
     rawHref: string | undefined,

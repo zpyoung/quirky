@@ -57,6 +57,7 @@ import { TAB_COMMAND_FACTORIES } from './app-command-tab-handlers'
 function context(): TabCommandContext {
   return {
     options: {},
+    floatingWorkspaceFocused: false,
     decline: () => false,
     claim: (_id, run) => {
       run()

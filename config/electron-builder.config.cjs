@@ -18,6 +18,7 @@ const {
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
 } = require('./scripts/macos-terminal-host-bundle.cjs')
+const { macCliNodeSignIgnore, packageMacCliNode } = require('./scripts/macos-cli-node-bundle.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -464,6 +465,14 @@ module.exports = {
         'quirky-socket-owner',
         context.packager
       )
+      await packageMacCliNode({
+        resourcesDir,
+        arch: macSliceArch(context.arch, 'macOS CLI Node'),
+        appId: context.packager.appInfo.id,
+        version: context.packager.appInfo.version,
+        signCode: (path, entitlements) =>
+          signMacStandaloneHelper(path, 'CLI Node', context.packager, entitlements)
+      })
       // Why before the terminal host: its helper bundle copies Resources/bin/quirky-terminal-host.
       await packageMacRustHelpers(resourcesDir, {
         arch: macSliceArch(context.arch, 'macOS Rust helpers'),
@@ -560,6 +569,7 @@ module.exports = {
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit.
       '/Contents/Resources/Quirky Computer Use\\.app(?:/|$)',
       '/Contents/MacOS/quirky-(notification-status|keyboard-layout|socket-owner)$',
+      macCliNodeSignIgnore,
       ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
