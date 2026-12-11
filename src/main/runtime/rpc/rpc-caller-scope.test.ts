@@ -114,7 +114,12 @@ describe('the owner', () => {
 it('keeps MCP connection material and config imports out of a phone’s host management', async () => {
   for (const delegated of [false, true]) {
     const phone = { kind: 'mobile', delegated } as const
-    for (const method of ['mcpServers.connect', 'mcpServers.discover', 'mcpServers.copy']) {
+    for (const method of [
+      'mcpServers.connect',
+      'mcpServers.discover',
+      'mcpServers.copy',
+      'mcpServers.move'
+    ]) {
       expect(errorCode(await dispatchAs(phone, method, {}))).toBe('forbidden')
     }
   }

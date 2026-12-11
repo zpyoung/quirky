@@ -4,6 +4,9 @@ import {
   McpServerAdd,
   McpServerConnect,
   McpServerCopy,
+  McpServerOAuthAttempt,
+  McpServerOAuthFinish,
+  McpServerOAuthStart,
   McpServerPreviewPaste,
   McpServerSetAgentDelivery,
   McpServerSetAgentEnabled,
@@ -12,6 +15,7 @@ import {
   McpServerUpdate
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import {
+  MCP_TERMINAL_DELIVERY_AGENTS,
   mcpServerWorkspaceKeyOf,
   type McpServer,
   type McpServerConnection
@@ -37,10 +41,21 @@ import {
   discoveredMcpServers,
   readAgentMcpServers
 } from '../../../mcp-servers/agent-mcp-config-read'
+import { moveAgentMcpServer } from '../../../mcp-servers/agent-mcp-config-move'
+import {
+  cancelMcpOAuthSignIn,
+  finishMcpOAuthSignIn,
+  mcpOAuthSignInStatus,
+  signOutMcpOAuth,
+  startMcpOAuthSignIn
+} from '../../../mcp-servers/mcp-oauth-sign-in'
 import { STRUCTURED_AGENT_IDS } from '../../structured-agent-ids'
 import { defineMethod, type RpcContext } from '../core'
 
 const CHAT_MCP_ENGINES = STRUCTURED_AGENT_IDS.filter((agent) => agent !== 'pi')
+
+const mcpOAuthOwner = (context: RpcContext): string =>
+  context.pairedDeviceId ? `device:${context.pairedDeviceId}` : 'owner'
 
 /**
  * Runs `work`; when the list was written since the call began, tells every client to re-read,
@@ -108,7 +123,11 @@ export const MCP_SERVER_METHODS = [
     params: null,
     handler: (_params, context) =>
       onHost(context, async () => {
-        const list = { ...(await readMcpHostList()), chatAgents: CHAT_MCP_ENGINES }
+        const list = {
+          ...(await readMcpHostList()),
+          chatAgents: CHAT_MCP_ENGINES,
+          terminalAgents: MCP_TERMINAL_DELIVERY_AGENTS
+        }
         // A server's URL or command line stays on this host's own desktop and CLI.
         return isOwnerCaller(context)
           ? list
@@ -248,6 +267,56 @@ export const MCP_SERVER_METHODS = [
         }
         const servers = await addMcpServers([found.server], { nameGiven: false })
         return changed(servers[0]!)
+      })
+  }),
+  defineMethod({
+    name: 'mcpServers.move',
+    permission: 'settings-write',
+    params: McpServerCopy,
+    handler: (params, context) => onHost(context, () => moveAgentMcpServer(params.key))
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.start',
+    permission: 'settings-write',
+    params: McpServerOAuthStart,
+    handler: (params, context) =>
+      startMcpOAuthSignIn(mcpOAuthOwner(context), params.id, params.issuer, () =>
+        context.runtime.notifyMcpServersChanged()
+      )
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.status',
+    permission: 'settings-write',
+    params: McpServerOAuthAttempt,
+    handler: async (params, context) => ({
+      status: mcpOAuthSignInStatus(mcpOAuthOwner(context), params.attemptId)
+    })
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.finish',
+    permission: 'settings-write',
+    params: McpServerOAuthFinish,
+    handler: async (params, context) => ({
+      status: await finishMcpOAuthSignIn(mcpOAuthOwner(context), params.attemptId, params.redirect)
+    })
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.cancel',
+    permission: 'settings-write',
+    params: McpServerOAuthAttempt,
+    handler: async (params, context) => {
+      cancelMcpOAuthSignIn(mcpOAuthOwner(context), params.attemptId)
+      return { cancelled: true }
+    }
+  }),
+  defineMethod({
+    name: 'mcpServers.oauth.signOut',
+    permission: 'settings-write',
+    params: McpServerTarget,
+    handler: (params, context) =>
+      onHost(context, async () => {
+        await signOutMcpOAuth(params.id)
+        return { signedOut: true }
       })
   }),
   defineMethod({

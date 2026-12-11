@@ -10,6 +10,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
 import { MobileMcpServerEditor } from './MobileMcpServerEditor'
+import { MobileMcpOAuthControls } from './MobileMcpOAuthControls'
 import {
   mobileMcpAdd,
   mobileMcpDetails,
@@ -105,7 +106,9 @@ export function MobileMcpServers({
       <Text style={styles.buttonLabel}>{label}</Text>
     </Pressable>
   )
-  const agents = [...new Set([...MCP_SERVER_AGENTS, ...(list?.chatAgents ?? [])])]
+  const agents = [
+    ...new Set([...(list?.terminalAgents ?? MCP_SERVER_AGENTS), ...(list?.chatAgents ?? [])])
+  ]
   const toggle = (label: string, value: boolean, onValueChange: (on: boolean) => void) => (
     <View key={label} style={styles.row}>
       <Text style={styles.secondary}>{label}</Text>
@@ -174,6 +177,11 @@ export function MobileMcpServers({
                   ? t('host.mcp.transport.http', 'HTTP')
                   : t('host.mcp.transport.command', 'Command')}
               </Text>
+              {list.canSaveSecrets &&
+              typeof server.oauthSignedIn === 'boolean' &&
+              !server.secretNames.some((name) => name.toLowerCase() === 'authorization') ? (
+                <MobileMcpOAuthControls client={client} server={server} reload={load} />
+              ) : null}
               {toggle(
                 t('host.mcp.enableByDefault', 'Enable {{name}} by default', { name: server.name }),
                 server.workspaces.later,

@@ -126,6 +126,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     envToDelete: input.envToDelete,
     cwd: input.cwd,
     connectionId,
+    worktreeId: args.worktreeId,
     isFreshLaunch: !input.preAdoptedStablePane && input.launchCommand !== undefined,
     ...(input.codexRuntime === 'wsl'
       ? { wsl: { distro: input.expectedWslDistro ?? undefined } }
@@ -138,7 +139,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         agent: launchAgent,
         command: openCodeLaunch.command,
         worktreeId: args.worktreeId,
-        connectionId
+        connectionId,
+        env,
+        cwd: input.cwd,
+        envToDelete: input.envToDelete
       })
   const launchCommand = mcpLaunch ? await mcpLaunch : openCodeLaunch.command
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)

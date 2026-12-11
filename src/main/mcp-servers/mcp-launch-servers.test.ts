@@ -1,11 +1,19 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { chatMcpServers } from '../../shared/mcp-servers/mcp-servers'
+import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 import { addMcpServers, readMcpHostList, setMcpServerAgentEnabled } from './mcp-host-list'
 import { readDeliveredMcpServers } from './mcp-launch-servers'
 import { planAgentMcpLaunch } from './terminal-mcp-delivery'
+import { planOpenCodeTerminalMcp } from './opencode-terminal-mcp'
+
+const cli = vi.hoisted(() => ({ probe: vi.fn() }))
+vi.mock('@quirky/process-host', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  runProcess: cli.probe
+}))
 
 let root: string | undefined
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
@@ -34,6 +42,7 @@ vi.mock('../../shared/app-environment', () => ({
 }))
 
 afterEach(async () => {
+  cli.probe.mockReset()
   vi.unstubAllEnvs()
   if (root) {
     await rm(root, { recursive: true, force: true })
@@ -114,4 +123,75 @@ it('leaves an enterprise Claude launch alone and restores delivery when the poli
   await expect(planAgentMcpLaunch(input)).resolves.toMatch(
     /^claude .*--mcp-config=.* --resume previous$/
   )
+})
+
+it.each([
+  ['copilot', '--additional-mcp-config'],
+  ['amp', '--mcp-config']
+] as const)(
+  'delivers a session config to supported %s and leaves older versions unchanged',
+  async (agent, flag) => {
+    root = await mkdtemp(join(tmpdir(), 'quirky-terminal-mcp-'))
+    const env = { HOME: root, PATH: root, XDG_CONFIG_HOME: root, COPILOT_HOME: root }
+    const executable = join(root, agent)
+    await writeFile(executable, '', { mode: 0o700 })
+    await addMcpServers([{ name: 'plans', command: '/usr/bin/true', args: [] }], {
+      nameGiven: true
+    })
+    const launch = {
+      agent,
+      command: `${agent} --resume prior`,
+      worktreeId: undefined,
+      connectionId: undefined,
+      env
+    }
+    cli.probe.mockResolvedValueOnce({ code: 0, stdout: 'No session MCP flag', stderr: '' })
+    await expect(planAgentMcpLaunch(launch)).resolves.toBe(launch.command)
+
+    cli.probe.mockResolvedValueOnce({ code: 0, stdout: `  ${flag} <config>`, stderr: '' })
+    const result = await planAgentMcpLaunch(launch)
+    const tokens = result ? tokenizeStartupCommand(result, 'posix') : null
+    if (!tokens?.ok) {
+      throw new Error('The supported CLI did not get a valid launch command')
+    }
+    expect(tokens.tokens.slice(0, 2)).toEqual([executable, flag])
+    expect(tokens.tokens.slice(3)).toEqual(['--resume', 'prior'])
+    const path = tokens.tokens[2]
+    const contents: unknown = JSON.parse(
+      await readFile(agent === 'copilot' ? path.slice(1) : path, 'utf8')
+    )
+    expect(contents).toMatchObject(
+      agent === 'copilot'
+        ? { mcpServers: { plans: { type: 'local', command: '/usr/bin/true', tools: ['*'] } } }
+        : { plans: { command: '/usr/bin/true', args: [] } }
+    )
+  }
+)
+
+it('merges OpenCode v2 host servers without taking a name in the launch folder', async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-opencode-terminal-mcp-'))
+  await writeFile(join(root, 'opencode.jsonc'), '{"mcp":{"servers":{"owned":{"type":"local"}}}}')
+  await addMcpServers(
+    [
+      { name: 'owned', command: '/usr/bin/true', args: [] },
+      { name: 'new', url: 'https://example.test/mcp' }
+    ],
+    { nameGiven: true }
+  )
+  const input = {
+    command: 'opencode2 --continue',
+    worktreeId: 'folder:project',
+    cwd: root,
+    env: { HOME: root, OPENCODE_CONFIG_CONTENT: '{"model":"keep"}' },
+    capabilities: { version: '2.0.16', pluginApi: 'v2', promptMode: 'prefill' } as const
+  }
+  const launch = await planOpenCodeTerminalMcp(input)
+  expect(launch?.command).toBe('opencode2 --standalone --continue')
+  expect(JSON.parse(launch?.configContent ?? 'null')).toEqual({
+    model: 'keep',
+    mcp: { servers: { new: { type: 'remote', url: 'https://example.test/mcp' } } }
+  })
+  await expect(
+    planOpenCodeTerminalMcp({ ...input, command: 'opencode2 --server https://example.test' })
+  ).resolves.toBeNull()
 })

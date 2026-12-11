@@ -45,6 +45,14 @@ export const McpServerUpdate = z.strictObject({
 
 export const McpServerTarget = z.object({ id: ServerId })
 
+export const McpServerOAuthStart = McpServerTarget.extend({
+  issuer: z.string().trim().min(1).max(2048).optional()
+}).strict()
+export const McpServerOAuthAttempt = z.strictObject({ attemptId: ServerId })
+export const McpServerOAuthFinish = McpServerOAuthAttempt.extend({
+  redirect: z.string().min(1).max(16_384)
+})
+
 export const McpServerSetAgentEnabled = z.object({
   id: ServerId,
   agent: Agent,

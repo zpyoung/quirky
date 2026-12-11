@@ -13,6 +13,7 @@ const server = z.object({
   transport,
   secretNames: z.array(z.string()),
   targetSealed: z.boolean(),
+  oauthSignedIn: z.boolean().optional(),
   agentsOff,
   workspaces: McpServerWorkspacesSchema
 })
@@ -37,7 +38,8 @@ export const mobileMcpList = operation(
     servers: z.array(server),
     canSaveSecrets: z.boolean(),
     agentsOff,
-    chatAgents: z.array(z.string()).optional()
+    chatAgents: z.array(z.string()).optional(),
+    terminalAgents: z.array(z.string()).optional()
   })
 )
 export const mobileMcpDetails = operation(
@@ -71,3 +73,24 @@ export const mobileMcpSetAgentDelivery = operation(
 )
 export const mobileMcpSetAgentEnabled = operation('mcpServers.setAgentEnabled', changed)
 export const mobileMcpSetWorkspaces = operation('mcpServers.setWorkspaces', changed)
+
+const oauthStatus = z.object({
+  status: z.enum(['waiting', 'finishing', 'signed-in', 'failed', 'cancelled'])
+})
+export const mobileMcpOAuthStart = operation(
+  'mcpServers.oauth.start',
+  z.object({
+    attemptId: z.string(),
+    authorizationUrl: z.string()
+  })
+)
+export const mobileMcpOAuthFinish = operation('mcpServers.oauth.finish', oauthStatus)
+export const mobileMcpOAuthStatus = operation('mcpServers.oauth.status', oauthStatus)
+export const mobileMcpOAuthCancel = operation(
+  'mcpServers.oauth.cancel',
+  z.object({ cancelled: z.literal(true) })
+)
+export const mobileMcpOAuthSignOut = operation(
+  'mcpServers.oauth.signOut',
+  z.object({ signedOut: z.literal(true) })
+)

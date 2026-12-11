@@ -1,41 +1,30 @@
-// Hands the host's MCP servers to an agent CLI launched in a terminal on this host, for that run
-// only: Claude Code reads them from a 0600 `--mcp-config=<file>`, Codex from `-c mcp_servers.*`
-// overrides. A server with saved values goes through `quirky mcp connect`, so no header or env
-// value lands in a config file, the command line or the terminal's environment.
+// Hands the host's MCP servers to the launched CLI, without giving it the host's saved values.
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { quoteStartupArg, tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { mcpHostListFolder } from './mcp-host-list-file'
-import { durableWriteTempPath, renameDurable } from '../durable-file-write'
+import { durableWriteTempPath, writeFileDurable } from '../durable-file-write'
+import { claudeMcpServers, codexMcpConfigArgs, readDeliveredMcpServers } from './mcp-launch-servers'
 import {
-  claudeMcpServers,
-  codexMcpConfigArgs,
-  readDeliveredMcpServers,
-  type DeliveredMcpServer
-} from './mcp-launch-servers'
+  probeMcpFileAgent,
+  sessionMcpLaunchFile,
+  type SessionMcpFileAgent
+} from './session-mcp-launch-formats'
 
-type Adapter = {
-  executable: RegExp
-  args: (servers: readonly DeliveredMcpServer[]) => Promise<string[]> | string[]
-}
+type FlagAgent = 'claude' | 'codex' | SessionMcpFileAgent
 
-async function claudeLaunchFile(servers: readonly DeliveredMcpServer[]): Promise<string> {
-  const mcpServers = claudeMcpServers(servers)
-  const text = JSON.stringify({ mcpServers }, null, 2)
+async function launchFile(agent: FlagAgent, text: string, extension: string): Promise<string> {
   const folder = launchFolder()
   await mkdir(folder, { recursive: true, mode: 0o700 })
   pruneOldLaunchFilesOnce(folder)
   // Named by content, so every launch with the same servers shares one file.
   const path = join(
     folder,
-    `claude-${createHash('sha256').update(text).digest('hex').slice(0, 24)}.json`
+    `${agent}-${createHash('sha256').update(text).digest('hex').slice(0, 24)}.${extension}`
   )
-  const tmp = durableWriteTempPath(path)
-  await writeFile(tmp, text, { mode: 0o600 })
-  await chmod(tmp, 0o600)
-  await renameDurable(tmp, path)
+  await writeFileDurable(durableWriteTempPath(path), path, text, 0o600)
   return path
 }
 
@@ -74,16 +63,14 @@ async function claudeHasManagedMcpConfig(): Promise<boolean> {
   }
 }
 
-const ADAPTERS: Record<'claude' | 'codex', Adapter> = {
-  claude: {
-    executable: /^claude$/,
-    // One token: --mcp-config takes every value after it.
-    args: async (servers) => [`--mcp-config=${await claudeLaunchFile(servers)}`]
-  },
-  codex: {
-    executable: /^codex$/,
-    args: codexMcpConfigArgs
-  }
+function isFlagAgent(agent: TuiAgent | undefined): agent is FlagAgent {
+  return (
+    agent === 'claude' ||
+    agent === 'codex' ||
+    agent === 'copilot' ||
+    agent === 'amp' ||
+    agent === 'pi'
+  )
 }
 
 export type AgentMcpLaunchInput = {
@@ -93,40 +80,51 @@ export type AgentMcpLaunchInput = {
   worktreeId: string | undefined
   /** SSH panes run on another machine, whose agents this host's list doesn't reach. */
   connectionId: string | undefined
+  env?: NodeJS.ProcessEnv
+  cwd?: string
+  envToDelete?: readonly string[]
 }
 
 /**
  * The launch command with the host's servers for this agent and workspace added right after the
- * agent's executable; the command unchanged when the list is empty or the command isn't a plain
- * `claude …` / `codex …` line. Null (synchronously) when the agent takes no servers here, so an
+ * agent's executable; the command unchanged when the list is empty or the command is customized.
+ * Null (synchronously) when the agent takes no servers here, so an
  * unaffected spawn gains no await tick. Never rejects: a failure only costs the session its servers.
  */
 export function planAgentMcpLaunch(input: AgentMcpLaunchInput): Promise<string> | null {
   const { agent, command } = input
-  if (!command || input.connectionId || (agent !== 'claude' && agent !== 'codex')) {
+  if (!command || input.connectionId || !isFlagAgent(agent)) {
     return null
   }
-  return withAgentMcpServers(agent, command, input.worktreeId ?? null)
+  return withAgentMcpServers(agent, command, input)
 }
 
 async function withAgentMcpServers(
-  agent: 'claude' | 'codex',
+  agent: FlagAgent,
   command: string,
-  worktreeId: string | null
+  input: AgentMcpLaunchInput
 ): Promise<string> {
   try {
-    const adapter = ADAPTERS[agent]
     const parsed = tokenizeStartupCommand(command, 'posix')
     const executableSpan = parsed.ok ? parsed.spans[0] : undefined
     if (
       !parsed.ok ||
       !executableSpan ||
       executableSpan.divergesFromShell ||
-      !adapter.executable.test(basename(parsed.tokens[0] ?? ''))
+      basename(parsed.tokens[0] ?? '') !== agent
     ) {
       return command
     }
-    const servers = await readDeliveredMcpServers({ agent, worktreeId })
+    const env = { ...process.env, ...input.env }
+    for (const key of input.envToDelete ?? []) {
+      delete env[key]
+    }
+    const servers = await readDeliveredMcpServers({
+      agent,
+      worktreeId: input.worktreeId ?? null,
+      env,
+      cwd: input.cwd
+    })
     if (servers.length === 0) {
       return command
     }
@@ -134,12 +132,41 @@ async function withAgentMcpServers(
     if (agent === 'claude' && (await claudeHasManagedMcpConfig())) {
       return command
     }
-    const args = await adapter.args(servers)
+    let args: string[]
+    let executable = command.slice(0, executableSpan.end)
+    if (agent === 'claude') {
+      const file = await launchFile(
+        agent,
+        JSON.stringify({ mcpServers: claudeMcpServers(servers) }),
+        'json'
+      )
+      args = [`--mcp-config=${file}`]
+    } else if (agent === 'codex') {
+      args = codexMcpConfigArgs(servers)
+    } else {
+      const flag =
+        agent === 'copilot'
+          ? '--additional-mcp-config'
+          : agent === 'amp'
+            ? '--mcp-config'
+            : '--extension'
+      if (parsed.tokens.some((token) => token === flag || token.startsWith(`${flag}=`))) {
+        return command
+      }
+      const program = await probeMcpFileAgent(agent, parsed.tokens[0]!, env, input.cwd)
+      if (!program) {
+        return command
+      }
+      // Use the binary that answered the probe; a shell profile can change PATH before the launch.
+      executable = quoteStartupArg(program, 'posix')
+      const file = sessionMcpLaunchFile(agent, servers)
+      args = file.args(await launchFile(agent, file.content, file.extension))
+    }
     if (args.length === 0) {
       return command
     }
     const inserted = args.map((arg) => quoteStartupArg(arg, 'posix')).join(' ')
-    return `${command.slice(0, executableSpan.end)} ${inserted}${command.slice(executableSpan.end)}`
+    return `${executable} ${inserted}${command.slice(executableSpan.end)}`
   } catch (error) {
     console.warn('[mcp-servers] could not add the host’s MCP servers to this launch', error)
     return command

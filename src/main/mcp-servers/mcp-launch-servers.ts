@@ -12,6 +12,7 @@ type Launch = {
   agent: string
   worktreeId: string | null
   env?: NodeJS.ProcessEnv
+  cwd?: string
   stdioOnly?: boolean
 }
 
@@ -43,7 +44,9 @@ export async function readDeliveredMcpServers(launch: Launch): Promise<Delivered
   if (listed.length === 0) {
     return []
   }
-  const own = isMcpConfigAgent(agent) ? await agentOwnMcpServerNames(agent, env, env?.HOME) : null
+  const own = isMcpConfigAgent(agent)
+    ? await agentOwnMcpServerNames(agent, env, env?.HOME, launch.cwd)
+    : null
   const cli = listed.some((server) => needsBridge(server, launch)) ? quirkyCli() : null
   const servers: DeliveredMcpServer[] = []
   for (const server of listed) {
