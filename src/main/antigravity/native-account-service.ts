@@ -46,6 +46,11 @@ export class AntigravityAccountService {
     return this.serialize(async () => this.state(await this.reconcile()))
   }
 
+  listSavedAccounts(): Promise<AntigravityAccountState> {
+    // A read-only phone view does not need to unlock or reconcile the host's native credential.
+    return this.serialize(async () => this.state({ vault: this.store.read(), current: null }))
+  }
+
   addCurrentAccount(): Promise<AntigravityAccountState> {
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile()

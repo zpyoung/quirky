@@ -42,6 +42,18 @@ describe('Antigravity native account identity and selection', () => {
     expect(h.backend.write).not.toHaveBeenCalled()
   })
 
+  it('lists saved accounts without asking the execution host for its native login', async () => {
+    const h = harness()
+    const saved = await h.service.addCurrentAccount()
+    expect(saved.activeAccountId).not.toBeNull()
+    h.backend.read.mockRejectedValue(new Error('native credential unavailable'))
+
+    const snapshot = await h.service.listSavedAccounts()
+    expect(snapshot.accounts).toEqual(saved.accounts)
+    expect(snapshot.activeAccountId).toBeNull()
+    expect(snapshot.currentAccount).toBeNull()
+  })
+
   it('keeps one stable account through access, refresh, expiry, ID-token and email rotation', async () => {
     const h = harness()
     const first = await h.service.addCurrentAccount()
