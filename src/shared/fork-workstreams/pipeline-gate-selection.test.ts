@@ -144,4 +144,26 @@ describe('selectGate', () => {
     )
     expect(result.commands).toEqual(['pnpm build', 'pnpm vitest run tests/a.test.ts'])
   })
+
+  it('emits each unusual test path as a single quoted shell word', () => {
+    const files = [
+      'src/a$(touch pwned).test.ts',
+      'src/b`id`.test.ts',
+      'src/c d.test.ts',
+      "src/e'f.test.ts",
+      'src/plain.test.ts'
+    ]
+    const result = selectGate(input({ ownedScope: files, testFilesAtHead: files }))
+    expect(result.commands).toEqual([
+      'pnpm build',
+      [
+        'pnpm vitest run',
+        "'src/a$(touch pwned).test.ts'",
+        "'src/b`id`.test.ts'",
+        "'src/c d.test.ts'",
+        `'src/e'"'"'f.test.ts'`,
+        'src/plain.test.ts'
+      ].join(' ')
+    ])
+  })
 })

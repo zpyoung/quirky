@@ -14,6 +14,13 @@ export type GateSelection = { commands: string[]; unguarded: string[] }
 const STEM_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.py']
 const EXCLUDED_STEMS = new Set(['index', '__init__'])
 
+const PLAIN_PATH = /^[A-Za-z0-9._/@+-]+$/
+
+/** Renders a committed path as one POSIX shell word; plain paths stay bare. */
+function shellQuotePath(path: string): string {
+  return PLAIN_PATH.test(path) ? path : `'${path.replaceAll("'", `'"'"'`)}'`
+}
+
 function escapeRegexChar(char: string): string {
   return /[\\^$.*+?()[\]{}|]/.test(char) ? `\\${char}` : char
 }
@@ -126,7 +133,7 @@ export function selectGate(input: GateSelectionInput): GateSelection {
 
   if (input.targetedTest && selected.size > 0) {
     const files = [...selected].sort(bytewiseCompare)
-    pushUnique(`${input.targetedTest} ${files.join(' ')}`)
+    pushUnique(`${input.targetedTest} ${files.map(shellQuotePath).join(' ')}`)
   }
   return { commands, unguarded }
 }
