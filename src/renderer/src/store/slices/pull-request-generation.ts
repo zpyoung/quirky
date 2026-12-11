@@ -86,7 +86,7 @@ export function getPullRequestGenerationSeedRestoreKey({
     !record.hydrated &&
     (record.status === 'succeeded' || record.status === 'failed' || record.status === 'canceled')
   const shouldRestoreCompletedDraft =
-    restoreCompletedDraft && record.status === 'succeeded' && record.result !== null
+    restoreCompletedDraft && record.status === 'succeeded' && record.draftSnapshot !== undefined
   if (!shouldRestoreRunningSeed && !shouldRestoreTerminalSeed && !shouldRestoreCompletedDraft) {
     return null
   }

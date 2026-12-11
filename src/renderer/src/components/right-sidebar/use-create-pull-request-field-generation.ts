@@ -10,7 +10,10 @@ import type { RuntimeGeneratePullRequestFieldsOverrides } from '@/runtime/runtim
 import type { HostedReviewCreationEligibility } from '../../../../shared/hosted-review'
 import type { ResolveSourceControlAiResult } from '../../../../shared/source-control-ai'
 import type { SourceControlAiPrCreationDefaults } from '../../../../shared/source-control-ai-types'
-import type { PullRequestFieldRevisions } from '@/store/slices/pull-request-generation'
+import type {
+  PullRequestDraftSnapshot,
+  PullRequestFieldRevisions
+} from '@/store/slices/pull-request-generation'
 import { materializeSourceControlTextGenerationParams } from '../../../../shared/fork-automation-launch-settings/source-control-text-launch-args'
 import type { PullRequestGenerationOptions } from '@/store/slices/pull-request-generation-auto-submit'
 import { stripBaseRef } from './create-pull-request-base-ref-normalization'
@@ -40,7 +43,7 @@ type CreatePullRequestFieldGenerationOptions = {
   applyGeneratedFields: (
     fields: PullRequestDraftFields,
     seedRevisions: PullRequestFieldRevisions
-  ) => PullRequestDraftFields
+  ) => PullRequestDraftSnapshot
   generating: boolean
   generateError: string | null
   setGenerating: Dispatch<SetStateAction<boolean>>
@@ -192,7 +195,10 @@ export function useCreatePullRequestFieldGeneration({
         if (!currentSeed || currentSeed.requestId !== requestId) {
           return { result: null }
         }
-        const shownFields = applyGeneratedFields(result.fields, currentSeed.fieldRevisions)
+        const { fields: shownFields } = applyGeneratedFields(
+          result.fields,
+          currentSeed.fieldRevisions
+        )
         useAppStore.getState().recordFeatureInteraction('ai-pr-generation')
         setGenerateError(null)
         return { result: shownFields }

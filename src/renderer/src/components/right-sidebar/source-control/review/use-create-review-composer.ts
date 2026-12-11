@@ -1,5 +1,9 @@
 import { useCallback, useEffect } from 'react'
-import { shouldHydratePullRequestGenerationResult } from '@/store/slices/pull-request-generation'
+import {
+  shouldHydratePullRequestGenerationResult,
+  type PullRequestFieldName,
+  type PullRequestGenerationFields
+} from '@/store/slices/pull-request-generation'
 import { hasConfiguredSourceControlTextGenerationDefaults } from '../ai/text-generation-defaults'
 import type { SourceControlAi } from '../ai/use-ai'
 import { useCreatePullRequestDialogFields } from '../../useCreatePullRequestDialogFields'
@@ -62,11 +66,38 @@ export function useSourceControlCreateReviewComposer({
   updatePullRequestGenerationRecord: SourceControlStoreActions['updatePullRequestGenerationRecord']
   worktreePath: string | null
 }) {
-  const completedDraft =
-    activePullRequestGenerationRecord?.status === 'succeeded' &&
-    activePullRequestGenerationRecord.hydrated
-      ? activePullRequestGenerationRecord.result
-      : null
+  const completedDraft = activePullRequestGenerationRecord?.draftSnapshot
+  const activeRequestId = activePullRequestGenerationRecord?.context.requestId
+  const recordFieldEdit = useCallback(
+    <Field extends PullRequestFieldName>(
+      field: Field,
+      value: PullRequestGenerationFields[Field],
+      revision: number
+    ): void => {
+      if (!activePullRequestGenerationKey || activeRequestId === undefined) {
+        return
+      }
+      updatePullRequestGenerationRecord(activePullRequestGenerationKey, (record) => {
+        const snapshot = record?.draftSnapshot
+        if (
+          !record ||
+          !snapshot ||
+          record.context.requestId !== activeRequestId ||
+          snapshot.revisions[field] >= revision
+        ) {
+          return null
+        }
+        return {
+          ...record,
+          draftSnapshot: {
+            fields: { ...snapshot.fields, [field]: value },
+            revisions: { ...snapshot.revisions, [field]: revision }
+          }
+        }
+      })
+    },
+    [activePullRequestGenerationKey, activeRequestId, updatePullRequestGenerationRecord]
+  )
   const {
     aiGenerationEnabled: prAiGenerationEnabled,
     base: prBase,
@@ -116,15 +147,17 @@ export function useSourceControlCreateReviewComposer({
       generateError: activePullRequestGenerationRecord?.error ?? null,
       seedRestoreKey: activePullRequestGenerationSeedRestoreKey,
       seed:
-        completedDraft ??
+        completedDraft?.fields ??
         activePullRequestGenerationRecord?.editedFields?.fields ??
         activePullRequestGenerationRecord?.seed ??
         null,
       seedFieldRevisions:
+        completedDraft?.revisions ??
         activePullRequestGenerationRecord?.editedFields?.revisions ??
         activePullRequestGenerationRecord?.seedFieldRevisions ??
         null,
       onSeedRestored: handlePullRequestGenerationSeedRestored,
+      onFieldEdit: recordFieldEdit,
       onGenerate: handleGeneratePullRequestFieldsForActive,
       onCancelGenerate: handleCancelGeneratePullRequestFieldsForActive
     }
@@ -184,7 +217,10 @@ export function useSourceControlCreateReviewComposer({
       return
     }
     const result = activePullRequestGenerationRecord.result
-    applyGeneratedPullRequestFields(result, activePullRequestGenerationRecord.seedFieldRevisions)
+    const draftSnapshot = applyGeneratedPullRequestFields(
+      result,
+      activePullRequestGenerationRecord.seedFieldRevisions
+    )
     updatePullRequestGenerationRecord(activePullRequestGenerationKey, (record) => {
       if (
         !record ||
@@ -194,7 +230,8 @@ export function useSourceControlCreateReviewComposer({
       }
       return {
         ...record,
-        hydrated: true
+        hydrated: true,
+        draftSnapshot
       }
     })
   }, [

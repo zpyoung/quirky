@@ -123,7 +123,14 @@ describe('SourceControl pull request generation records', () => {
       })
     ).toBe(true)
 
-    const hydrated = { ...record, hydrated: true }
+    const hydrated = {
+      ...record,
+      hydrated: true,
+      draftSnapshot: {
+        fields: { ...seed, title: 'Edited title', body: 'Generated body' },
+        revisions: { ...record.seedFieldRevisions, title: record.seedFieldRevisions.title + 1 }
+      }
+    }
     expect(shouldHydratePullRequestGenerationResult({ record: hydrated })).toBe(false)
     expect(
       getPullRequestGenerationSeedRestoreKey({ recordKey: 'pr-record', record: hydrated })

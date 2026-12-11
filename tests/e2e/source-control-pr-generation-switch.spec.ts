@@ -365,6 +365,25 @@ test.describe('Source Control AI PR generation worktree switching', () => {
     await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
+    const editedTitle = 'Edited title after generation'
+    await quirkyPage.getByRole('textbox', { name: 'Pull request title' }).fill(editedTitle)
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate((worktreeId) => {
+          const records = window.__store?.getState().pullRequestGenerationRecords ?? {}
+          return Object.values(records).find((record) => record.context.worktreeId === worktreeId)
+            ?.draftSnapshot?.fields
+        }, prWorktreeId)
+      )
+      .toMatchObject({ title: editedTitle, body: 'Generated PR body after switch' })
+    await closeSourceControl(quirkyPage)
+    await openSourceControl(quirkyPage, prWorktreeId)
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request title' })).toHaveValue(
+      editedTitle
+    )
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
+      'Generated PR body after switch'
+    )
     await quirkyPage.screenshot({
       path: path.join(screenshotDir, '01-remounted-source-control-hydrated-pr-fields.png')
     })
