@@ -205,18 +205,25 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
         record = this.handles.get(handle)
       }
     }
-    if (
-      !record ||
-      record.runtimeId !== this.runtimeId ||
-      !(record.tabId.startsWith('pty:') || this.windowlessOwnHandle(handle, record))
-    ) {
-      return null
-    }
-    if (!record.ptyId) {
+    if (!record || record.runtimeId !== this.runtimeId || !record.ptyId) {
       return null
     }
     const pty = this.ptysById.get(record.ptyId)
     if (!pty || pty.ptyId !== record.ptyId) {
+      return null
+    }
+    if (
+      !record.tabId.startsWith('pty:') &&
+      !this.windowlessOwnHandle(handle, record) &&
+      // A list/read race can leave the exported handle's old tab record behind after the PTY
+      // became surface-less. Only its own registered handle can bypass the stale pane record.
+      !(
+        this.handleByPtyId.get(record.ptyId) === handle &&
+        record.worktreeId === pty.worktreeId &&
+        !this.leafExistsForPty(record.ptyId) &&
+        !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
+      )
+    ) {
       return null
     }
     // Why: renderer adoption can race with CLI reads; keep ptyId → handle populated so summaries don't mint a second handle for the same terminal.

@@ -489,6 +489,40 @@ describe('terminal close and handle incarnation continuity', () => {
     })
   })
 
+  it('reads and waits by the exported handle when a surface-less worker retains its old pane record', async () => {
+    const harness = createHarness({ registerPtyBacked: true })
+    const runtime = harness.runtime
+    const handle = 'term_unshown_worker_fixture'
+    runtime.registerPreAllocatedHandleForPty(PTY_ID, handle)
+    harness.syncFixtureGraph()
+    const [mounted] = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals
+    expect(mounted).toMatchObject({ handle, tabId: TAB_ID })
+    const paneRecord = runtime['handles'].get(handle)
+    if (!paneRecord) {
+      throw new Error('expected the worker handle to have a pane record')
+    }
+    harness.syncEmptyGraph()
+    // Reproduce a published handle record outlasting its absent surface.
+    runtime['handles'].set(handle, paneRecord)
+    runtime.onPtyData(PTY_ID, '\x1b]0;\u280b Working on task\x07output\n', 100)
+    const [unshown] = (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals
+    expect(unshown).toMatchObject({
+      handle,
+      tabId: `pty:${PTY_ID}`,
+      leafId: `pty:${PTY_ID}`,
+      writable: true
+    })
+    await expect(runtime.readTerminal(handle, { limit: 18 })).resolves.toMatchObject({
+      handle,
+      status: 'running'
+    })
+    const waiting = expect(
+      runtime.waitForTerminal(handle, { condition: 'tui-idle', timeoutMs: 1_000 })
+    ).resolves.toMatchObject({ handle, condition: 'tui-idle', satisfied: true })
+    runtime.onPtyData(PTY_ID, '\x1b]0;\u2733 Task complete\x07done\n', 200)
+    await waiting
+  })
+
   it('keeps a handle through an intermediate empty reload graph', async () => {
     const harness = createHarness()
     const [before] = (await harness.runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals
