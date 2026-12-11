@@ -23,6 +23,7 @@ import {
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
+import { retireRefusedSavedTerminalResume } from './saved-terminal-resume-refusal'
 
 export function createReattachPayloadHandlers(
   session: ReattachPayloadSession,
@@ -34,6 +35,13 @@ export function createReattachPayloadHandlers(
   const applyReattachPayload = async (): Promise<void> => {
     if (!ctx.isCurrentReattachPayload()) {
       return
+    }
+    const savedResumeRefusal = ctx.connectResult?.savedResumeRefusal
+    if (savedResumeRefusal) {
+      session.pendingStartupCommand = null
+      session.clearRegisteredStartupLaunchConfig()
+      session.showSessionRestoredBanner('resume-unavailable')
+      retireRefusedSavedTerminalResume(ctx.coldRestoreStartup, savedResumeRefusal)
     }
     if (ctx.connectResult?.snapshot) {
       const snapshotPrefixAnsi = ctx.connectResult.snapshotPrefixAnsi
@@ -263,17 +271,19 @@ export function createReattachPayloadHandlers(
       session.writeReplayData(
         `${RESET_GRAPHIC_RENDITION}${ctx.connectResult.coldRestore.scrollback}`
       )
-      const preparedStartup = ctx.coldRestoreStartup ?? session.buildColdRestoreAgentResumeStartup()
-      const didPrepareResume = session.applyColdRestoreAgentResumeStartup(preparedStartup)
-      if (didPrepareResume) {
-        if (ctx.connectResult.agentResumeUnavailable) {
-          // Why: main dropped the resume argv, so this pane is a NEW session —
-          // the plain restored banner would claim the old one came back.
-          session.showSessionRestoredBanner('resume-unavailable')
-        } else if (preparedStartup?.hasSleepingRecord) {
-          session.showSessionRestoredBanner()
+      let didPrepareResume = false
+      if (!savedResumeRefusal) {
+        const preparedStartup =
+          ctx.coldRestoreStartup ?? session.buildColdRestoreAgentResumeStartup()
+        didPrepareResume = session.applyColdRestoreAgentResumeStartup(preparedStartup)
+        if (didPrepareResume) {
+          if (ctx.connectResult.agentResumeUnavailable) {
+            session.showSessionRestoredBanner('resume-unavailable')
+          } else if (preparedStartup?.hasSleepingRecord) {
+            session.showSessionRestoredBanner()
+          }
+          session.keepResumeRecordAfterColdRestoreSpawn(preparedStartup)
         }
-        session.keepResumeRecordAfterColdRestoreSpawn(preparedStartup)
       }
       // Why: cold-restore spawned a fresh shell; reset mode bytes a crashed TUI (e.g. Claude's \e[?1004h) left in scrollback that no live TUI now consumes.
       session.writeInputModeGround(POST_REPLAY_MODE_RESET)

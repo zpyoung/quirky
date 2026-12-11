@@ -2,6 +2,7 @@ import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/claude-pr
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
+import { isRestoreSpawnIntent } from '../../../../shared/host-spawn-admission'
 import { isTerminalLeafId } from '../../../../shared/stable-pane-id'
 import { getProvider } from '../provider/registry'
 import {
@@ -16,7 +17,8 @@ import {
 import { resolvePathEnvKey } from '../../../pty/windows-path-segment-merge'
 import type { RuntimePtySpawnState } from './spawn-state'
 import { resolvePtySpawnStartupTarget } from '../spawn-startup-target'
-import { resolvePtySpawnHostEnv } from '../spawn-host-env'
+import { SHELL_WITHOUT_SAVED_RESUME } from '../../../../shared/agent-session-resume'
+import { resolvePtySpawnHostEnv, SAVED_RESUME_STARTUP_ENV_KEYS } from '../spawn-host-env'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host'
 import {
@@ -142,6 +144,8 @@ export async function prepareRuntimePtySpawn(
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
     resumeOnSelectedAccount: false,
+    checkSavedResume:
+      !args.connectionId && !args.agentSessionEnsure && isRestoreSpawnIntent(args.spawnIntent),
     hostOwnedFreshLaunch:
       Boolean(args.launchRuntime) &&
       !args.connectionId &&
@@ -153,6 +157,14 @@ export async function prepareRuntimePtySpawn(
     provider: ctx.provider,
     deps: ctx.deps
   })
+  ctx.savedResumeRefusal = hostEnv.savedResumeRefusal
+  if (ctx.savedResumeRefusal) {
+    ctx.args = {
+      ...args,
+      ...SHELL_WITHOUT_SAVED_RESUME,
+      envToDelete: [...(args.envToDelete ?? []), ...SAVED_RESUME_STARTUP_ENV_KEYS]
+    }
+  }
   ctx.launchCommand = hostEnv.launchCommand
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
   ctx.env = hostEnv.env

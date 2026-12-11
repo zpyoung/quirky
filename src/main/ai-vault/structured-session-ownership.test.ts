@@ -4,6 +4,7 @@ import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import {
   assertLegacyAiVaultResumeAllowed,
   assertLegacyAiVaultResumeCommandAllowed,
+  getSavedTerminalResumeRefusal,
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSearchResponse,
   projectStructuredAiVaultSessions
@@ -107,6 +108,28 @@ describe('structured AI Vault ownership', () => {
       expect(projectStructuredAiVaultSessions(merged, () => false).sessions).toEqual([remote])
     }
   )
+
+  it('blocks a saved resume only for the conversation owned by the local structured chat', async () => {
+    installOwnership()
+    await expect(
+      getSavedTerminalResumeRefusal('codex', { key: 'session_id', id: PROVIDER_SESSION })
+    ).resolves.toBe('conflict')
+    await expect(
+      getSavedTerminalResumeRefusal('codex', { key: 'session_id', id: OTHER_SESSION })
+    ).resolves.toBeUndefined()
+  })
+
+  it('treats an unreadable chat journal as unknown, not as a free saved resume', async () => {
+    await expect(
+      getSavedTerminalResumeRefusal(
+        'codex',
+        { key: 'session_id', id: PROVIDER_SESSION },
+        async () => {
+          throw new Error('fixture journal unavailable')
+        }
+      )
+    ).resolves.toBe('unknown')
+  })
 
   it('derives typed refusals from the single writer predicate for live and proving leases', async () => {
     installOwnership()

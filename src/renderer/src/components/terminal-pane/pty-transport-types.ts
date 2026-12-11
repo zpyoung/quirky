@@ -9,6 +9,7 @@ import type {
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status-types'
 import type {
   AgentProviderSessionMetadata,
+  SavedTerminalResumeRefusal,
   SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session-resume'
 import type {
@@ -133,6 +134,7 @@ export type PtyConnectResult = {
   startupCwdFallback?: { kind: 'worktree'; cwd: string }
   /** Main declined an unverifiable provider-session resume and launched fresh. */
   agentResumeUnavailable?: true
+  savedResumeRefusal?: SavedTerminalResumeRefusal
   /** Trailing partial escape the daemon emulator held mid-parse; the reattach
    *  replay writes it LAST (after the reset) so a racing live continuation
    *  completes it instead of rendering literally (#7329). */

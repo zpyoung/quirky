@@ -8,6 +8,7 @@ import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import { ipcRenderer } from 'electron'
 import type { ProjectExecutionRuntimeResolution } from '../../shared/project-execution-runtime'
+import type { SavedTerminalResumeRefusal } from '../../shared/agent-session-resume'
 import type { StartupCommandDelivery } from '../../shared/codex-startup-delivery'
 import type { TerminalInputKind } from '../../shared/terminal-input-kind'
 import type {
@@ -88,6 +89,7 @@ export const ptySessionControlApi = {
     coldRestore?: TerminalColdRestore
     startupCwdFallback?: { kind: 'worktree'; cwd: string }
     agentResumeUnavailable?: true
+    savedResumeRefusal?: SavedTerminalResumeRefusal
     /** Host verdict on the shell-ready marker; absent when the execution host predates the field. */
     shellReadyArmed?: boolean
   }> => ipcRenderer.invoke('pty:spawn', opts),

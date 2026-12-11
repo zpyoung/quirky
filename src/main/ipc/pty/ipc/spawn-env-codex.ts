@@ -1,5 +1,7 @@
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal-model-query-authority'
-import { resolvePtySpawnHostEnv } from '../spawn-host-env'
+import { isRestoreSpawnIntent } from '../../../../shared/host-spawn-admission'
+import { SHELL_WITHOUT_SAVED_RESUME } from '../../../../shared/agent-session-resume'
+import { resolvePtySpawnHostEnv, SAVED_RESUME_STARTUP_ENV_KEYS } from '../spawn-host-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promise<void> {
@@ -25,6 +27,11 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     callerNamedSession: args.sessionId !== undefined,
     mintedSessionId: ctx.isMintedSessionId,
     resumeOnSelectedAccount: Boolean(args.replacesPtyId),
+    checkSavedResume:
+      !args.connectionId &&
+      !ctx.paneAgentLaunch &&
+      args.commandDelivery !== 'renderer' &&
+      isRestoreSpawnIntent(args.spawnIntent),
     hostOwnedFreshLaunch:
       Boolean(ctx.paneAgentLaunch) &&
       !args.connectionId &&
@@ -36,6 +43,15 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     deps: ctx.deps,
     mark: (phase) => ctx.spawnTiming.mark(phase)
   })
+  ctx.savedResumeRefusal = hostEnv.savedResumeRefusal
+  if (ctx.savedResumeRefusal) {
+    ctx.args = {
+      ...args,
+      ...SHELL_WITHOUT_SAVED_RESUME,
+      envToDelete: [...(args.envToDelete ?? []), ...SAVED_RESUME_STARTUP_ENV_KEYS]
+    }
+    ctx.effectiveLaunchConfig = undefined
+  }
   ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
   ctx.launchCommand = hostEnv.launchCommand
   ctx.baseEnv = hostEnv.baseEnv

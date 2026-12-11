@@ -300,6 +300,7 @@ export type RuntimeTerminalCreate = {
   warning?: string
   agentSessionDisposition?: 'created' | 'adopted'
   isReattach?: true
+  savedResumeRefusal?: AgentSessionResume.SavedTerminalResumeRefusal
   /** Spawn process identity for host-internal ownership proof. */
   processId?: number
   /** Host-internal: the requested folder was gone, so the process started at the workspace root. */

@@ -1,11 +1,18 @@
 // The env a new PTY starts with and the Codex home it runs, for both the window and the host spawn lane.
 
-import type { AgentProviderSessionMetadata } from '../../../shared/agent-session-resume'
+import {
+  SHELL_WITHOUT_SAVED_RESUME,
+  type AgentProviderSessionMetadata,
+  type SavedTerminalResumeRefusal
+} from '../../../shared/agent-session-resume'
+import { isAiVaultAgent } from '../../../shared/ai-vault-types'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { stampRuntimeSourceEnv } from '../../../shared/runtime-source-env'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/setup-agent-sequencing'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
+import { getSavedTerminalResumeRefusal } from '../../ai-vault/structured-session-ownership'
 import { isAgentStatusHooksEnabled } from '../../agent-hooks/managed-agent-hook-controls'
 import { ensureCodexStateDbBackfillRecoveryStarted } from '../../codex/codex-state-db-backfill-recovery'
 import { resolveCodexTerminalAutoRoute } from '../../codex-accounts/codex-terminal-auto-route'
@@ -51,8 +58,14 @@ export type PtySpawnCodexResumeDeps = {
   ) => T
 }
 
+export const SAVED_RESUME_STARTUP_ENV_KEYS = [
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
+  'QUIRKY_AGENT_LAUNCH_TOKEN'
+] as const
+
 export type PtySpawnHostEnv = {
   codexResumeLaunch: CodexResumeLaunch
+  savedResumeRefusal?: SavedTerminalResumeRefusal
   launchCommand: string | undefined
   /** Before Quirky's host env; TEMPORARY (row 6 removes it): the window reports this one at commit. */
   baseEnv: Record<string, string> | undefined
@@ -85,6 +98,7 @@ type PtySpawnHostEnvArgs = {
   /** An account-switch restart resumes onto the selected account; only the window has one. */
   resumeOnSelectedAccount: boolean
   hostOwnedFreshLaunch?: boolean
+  checkSavedResume?: boolean
   signal?: AbortSignal
   /** TEMPORARY (row 7 removes it): the host builds no host env for an empty id; the window refuses it. */
   emptySessionIdSkipsHostEnv: boolean
@@ -98,7 +112,32 @@ type PtySpawnHostEnvArgs = {
   mark?: (phase: string) => void
 }
 
-export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
+export async function resolvePtySpawnHostEnv(
+  request: PtySpawnHostEnvArgs
+): Promise<PtySpawnHostEnv> {
+  const runtime = request.deps.runtime
+  const savedResumeRefusal =
+    request.checkSavedResume &&
+    !request.preAdopted &&
+    request.codexSelectionTarget.runtime !== 'wsl' &&
+    isAiVaultAgent(request.launchAgent) &&
+    request.resumeProviderSession
+      ? await getSavedTerminalResumeRefusal(
+          request.launchAgent,
+          request.resumeProviderSession,
+          runtime ? () => runtime.ensureStructuredAgentSessionHost() : undefined
+        )
+      : undefined
+  let args = request
+  if (savedResumeRefusal) {
+    const env = request.env ? { ...request.env } : undefined
+    if (env) {
+      for (const key of SAVED_RESUME_STARTUP_ENV_KEYS) {
+        delete env[key]
+      }
+    }
+    args = { ...request, ...SHELL_WITHOUT_SAVED_RESUME, env }
+  }
   const { deps, codexSelectionTarget: target } = args
   const codexResumePreparation = args.preAdopted
     ? null
@@ -198,6 +237,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   const ptySettings = args.isDaemonHostSpawn ? deps.getSettings?.() : undefined
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
+    ...(savedResumeRefusal ? { savedResumeRefusal } : {}),
     launchCommand,
     baseEnv,
     env: baseEnv,

@@ -21,6 +21,7 @@ import type {
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { findTerminalTabForPane } from './terminal-tab-id'
+import { retireRefusedSavedTerminalResume } from './saved-terminal-resume-refusal'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   session.startFreshSpawn = (
@@ -190,8 +191,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
           return accepted ? resolvedPtyId : null
         }
-        if (spawnedPtyId && typeof spawnedPtyId === 'object' && 'id' in spawnedPtyId) {
-          session.registerEffectiveLaunchConfig(spawnedPtyId.launchConfig, {
+        if (connectResult && !connectResult.savedResumeRefusal) {
+          session.registerEffectiveLaunchConfig(connectResult.launchConfig, {
             ...(coldRestoreOverride ? { launchToken: coldRestoreOverride.launchToken } : {}),
             ...(coldRestoreOverride ? { launchAgent: coldRestoreOverride.agent } : {})
           })
@@ -206,18 +207,21 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
               foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
             })
           }
-          if (
-            spawnedPtyId &&
-            typeof spawnedPtyId === 'object' &&
-            spawnedPtyId.agentResumeUnavailable
-          ) {
+          if (connectResult?.savedResumeRefusal) {
+            session.pendingStartupCommand = null
+            session.clearRegisteredStartupLaunchConfig()
+            session.showSessionRestoredBanner('resume-unavailable')
+            retireRefusedSavedTerminalResume(coldRestoreOverride, connectResult.savedResumeRefusal)
+          } else if (connectResult?.agentResumeUnavailable) {
             // Why: main dropped the resume argv, so this pane is a NEW session —
             // the plain restored banner would claim the old one came back.
             session.showSessionRestoredBanner('resume-unavailable')
           } else if (coldRestoreOverride?.hasSleepingRecord) {
             session.showSessionRestoredBanner()
           }
-          session.keepResumeRecordAfterColdRestoreSpawn(coldRestoreOverride)
+          if (!connectResult?.savedResumeRefusal) {
+            session.keepResumeRecordAfterColdRestoreSpawn(coldRestoreOverride)
+          }
         } else if (
           session.paneStartup?.launchConfig ||
           (startupOverride && 'launchConfig' in startupOverride)

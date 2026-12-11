@@ -3647,6 +3647,9 @@ export function createRemoteRuntimePtyTransport(
         id: remotePtyId,
         replay: '',
         ...(authoritativePtyIncarnationId ? { incarnationId: authoritativePtyIncarnationId } : {}),
+        ...(createdTerminal.savedResumeRefusal
+          ? { savedResumeRefusal: createdTerminal.savedResumeRefusal, agentResumeUnavailable: true }
+          : {}),
         ...(createdTerminal.isReattach === true ? { isReattach: true } : {})
       } satisfies PtyConnectResult
     } catch (error) {

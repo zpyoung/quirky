@@ -37,6 +37,17 @@ export type ResumableTuiAgent = (typeof RESUMABLE_TUI_AGENTS)[number]
 
 export type AgentProviderSessionKey = 'session_id' | 'conversation_id'
 
+export type SavedTerminalResumeRefusal = 'conflict' | 'unknown'
+
+export const SHELL_WITHOUT_SAVED_RESUME = {
+  command: undefined,
+  launchAgent: undefined,
+  launchConfig: undefined,
+  resumeProviderSession: undefined,
+  startupCommandDelivery: undefined,
+  launchToken: undefined
+} as const
+
 export type AgentProviderSessionMetadata = {
   key: AgentProviderSessionKey
   id: string

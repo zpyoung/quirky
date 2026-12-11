@@ -7,6 +7,9 @@ export function projectIpcPtyConnectResult(
   spawnResult: IpcPtySpawnResult
 ): string | PtyConnectResult {
   const launchAgent = isTuiAgent(spawnResult.launchAgent) ? spawnResult.launchAgent : undefined
+  const resumeRefusal = spawnResult.savedResumeRefusal
+    ? { savedResumeRefusal: spawnResult.savedResumeRefusal }
+    : {}
   if (spawnResult.isReattach || spawnResult.coldRestore || spawnResult.sessionExpired) {
     return {
       id: spawnResult.id,
@@ -40,7 +43,8 @@ export function projectIpcPtyConnectResult(
       ...(spawnResult.startupCwdFallback
         ? { startupCwdFallback: spawnResult.startupCwdFallback }
         : {}),
-      ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {})
+      ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
+      ...resumeRefusal
     }
   }
   if (
@@ -56,7 +60,8 @@ export function projectIpcPtyConnectResult(
       ...(spawnResult.startupCwdFallback
         ? { startupCwdFallback: spawnResult.startupCwdFallback }
         : {}),
-      ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {})
+      ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
+      ...resumeRefusal
     }
   }
   return spawnResult.id

@@ -11,7 +11,10 @@ import type {
   AgentSessionExecutionClaim,
   AgentSessionSurfaceBinding
 } from '../../shared/agent-session-host-authority'
-import type { AgentProviderSessionMetadata } from '../../shared/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SavedTerminalResumeRefusal
+} from '../../shared/agent-session-resume'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { WorktreeStartupLaunch } from '../../shared/worktree/launch-types'
 import type { PtyIncarnationId } from '../../shared/pty-incarnation'
@@ -123,6 +126,7 @@ export type RuntimePtyController = {
     agentSessionEnsure?: AgentSessionClaimedSpawnResult
     /** The host started this process at the workspace root because the requested folder is gone. */
     startupCwdFallback?: StartupCwdFallback
+    savedResumeRefusal?: SavedTerminalResumeRefusal
     savedStartupCwd?: string
   }>
   /** The local terminal owner's automatic-restore state; null when it has no fork gate. */

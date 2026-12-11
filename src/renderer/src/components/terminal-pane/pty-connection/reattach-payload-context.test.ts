@@ -70,43 +70,56 @@ describe('reattach payload context', () => {
     ])
   })
 
-  it('uses the connect startup plan without rebuilding or scheduling paste delivery', async () => {
-    const startup = {
-      command: 'codex resume provider-session',
-      agent: 'codex',
-      resumeProviderSession: { key: 'session_id', id: 'provider-session' },
-      launchConfig: { agentCommand: 'codex', agentArgs: '', agentEnv: {} },
-      launchToken: 'transport-launch-token',
-      useLiveEntry: false,
-      hasSleepingRecord: false,
-      sleepingRecordEntry: null
-    } as ColdRestoreAgentResumeStartup
-    const buildColdRestoreAgentResumeStartup = vi.fn()
-    const applyColdRestoreAgentResumeStartup = vi.fn(() => true)
-    const schedulePendingStartupCommandDelivery = vi.fn()
-    const session = createSession({
-      buildColdRestoreAgentResumeStartup,
-      applyColdRestoreAgentResumeStartup,
-      schedulePendingStartupCommandDelivery,
-      showSessionRestoredBanner: vi.fn(),
-      keepResumeRecordAfterColdRestoreSpawn: vi.fn(),
-      consumeRestoredViewportBlankingMarker: vi.fn(),
-      writeFreshShellViewport: vi.fn()
-    })
-    const context: ReattachPayloadContext = {
-      ...createContext('', 1),
-      connectResult: {
-        id: 'pty-1',
-        coldRestore: { scrollback: 'restored scrollback', cwd: '/workspace' }
-      },
-      coldRestoreStartup: startup
+  it.each([undefined, 'unknown'] as const)(
+    'uses the captured restore admission (%s) without typing a new command',
+    async (refusal) => {
+      const startup = {
+        command: 'codex resume provider-session',
+        agent: 'codex',
+        resumeProviderSession: { key: 'session_id', id: 'provider-session' },
+        launchConfig: { agentCommand: 'codex', agentArgs: '', agentEnv: {} },
+        launchToken: 'transport-launch-token',
+        useLiveEntry: false,
+        hasSleepingRecord: false,
+        sleepingRecordEntry: null
+      } as ColdRestoreAgentResumeStartup
+      const buildColdRestoreAgentResumeStartup = vi.fn()
+      const applyColdRestoreAgentResumeStartup = vi.fn(() => true)
+      const schedulePendingStartupCommandDelivery = vi.fn()
+      const clearRegisteredStartupLaunchConfig = vi.fn()
+      const showSessionRestoredBanner = vi.fn()
+      const session = createSession({
+        buildColdRestoreAgentResumeStartup,
+        applyColdRestoreAgentResumeStartup,
+        schedulePendingStartupCommandDelivery,
+        clearRegisteredStartupLaunchConfig,
+        showSessionRestoredBanner,
+        keepResumeRecordAfterColdRestoreSpawn: vi.fn(),
+        consumeRestoredViewportBlankingMarker: vi.fn(),
+        writeFreshShellViewport: vi.fn()
+      })
+      const context: ReattachPayloadContext = {
+        ...createContext('', 1),
+        connectResult: {
+          id: 'pty-1',
+          coldRestore: { scrollback: 'restored scrollback', cwd: '/workspace' },
+          savedResumeRefusal: refusal
+        },
+        coldRestoreStartup: startup
+      }
+
+      await createReattachPayloadHandlers(session, context).applyReattachPayload()
+
+      if (refusal) {
+        expect(applyColdRestoreAgentResumeStartup).not.toHaveBeenCalled()
+        expect(clearRegisteredStartupLaunchConfig).toHaveBeenCalled()
+        expect(showSessionRestoredBanner).toHaveBeenCalledWith('resume-unavailable')
+      } else {
+        expect(applyColdRestoreAgentResumeStartup).toHaveBeenCalledWith(startup)
+      }
+      expect(buildColdRestoreAgentResumeStartup).not.toHaveBeenCalled()
+      expect(schedulePendingStartupCommandDelivery).not.toHaveBeenCalled()
+      expect(context.reattachPayloadApplied).toBe(true)
     }
-
-    await createReattachPayloadHandlers(session, context).applyReattachPayload()
-
-    expect(applyColdRestoreAgentResumeStartup).toHaveBeenCalledWith(startup)
-    expect(buildColdRestoreAgentResumeStartup).not.toHaveBeenCalled()
-    expect(schedulePendingStartupCommandDelivery).not.toHaveBeenCalled()
-    expect(context.reattachPayloadApplied).toBe(true)
-  })
+  )
 })

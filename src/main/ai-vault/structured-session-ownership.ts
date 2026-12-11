@@ -4,6 +4,11 @@ import { defaultAgentChatLabel } from '../../shared/agent-session-chat-label'
 import type { AiVaultListResult } from '../../shared/ai-vault-types'
 import { historyRowShowsChatName } from '../../shared/structured-chat-row-name'
 import type { AiVaultSearchResponse } from '../../shared/ai-vault-search-types'
+import {
+  normalizeAgentProviderSession,
+  type AgentProviderSessionMetadata,
+  type SavedTerminalResumeRefusal
+} from '../../shared/agent-session-resume'
 import type { AiVaultPrepareSessionResumeArgs } from '../../shared/ai-vault-resume-preparation'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../runtime/structured-agent-session-host-refusal'
@@ -161,6 +166,37 @@ export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResu
   const ownership = args.fork ? null : findResumeOwnership(args)
   if (ownership) {
     refuseLegacyWriter(ownership)
+  }
+}
+
+/** A saved restore may fork only when the execution host can read its chat ownership. */
+export async function getSavedTerminalResumeRefusal(
+  agent: AiVaultPrepareSessionResumeArgs['agent'],
+  providerSession: AgentProviderSessionMetadata,
+  ensureHost?: () => Promise<unknown>
+): Promise<SavedTerminalResumeRefusal | undefined> {
+  if (historyRowOwners(agent).length === 0) {
+    return undefined
+  }
+  const session = normalizeAgentProviderSession(providerSession)
+  if (!session) {
+    return 'unknown'
+  }
+  try {
+    if (!getStructuredAgentSessionHost()) {
+      await ensureHost?.()
+    }
+    if (!getStructuredAgentSessionHost()) {
+      return 'unknown'
+    }
+    const owner = findResumeOwnership({
+      agent,
+      sessionId: session.id,
+      filePath: session.transcriptPath ?? ''
+    })
+    return owner ? (agentSessionLeaseAdmitsWriter(owner.lease) ? 'conflict' : 'unknown') : undefined
+  } catch {
+    return 'unknown'
   }
 }
 

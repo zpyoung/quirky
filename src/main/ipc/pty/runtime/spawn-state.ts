@@ -17,7 +17,10 @@ import type { PtyBindingSourceExpectation } from '../../../persistence'
 import type { TerminalPanePlacement } from '../../../../shared/terminal-pane-placement'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SavedTerminalResumeRefusal
+} from '../../../../shared/agent-session-resume'
 import type { StartupCommandDelivery } from '../../../../shared/codex-startup-delivery'
 import type {
   AgentSessionExecutionClaim,
@@ -70,6 +73,7 @@ export type RuntimePtySpawnState = {
   codexAutoFromAccountId?: string
   codexResumeHomeSelected: boolean
   codexResumeArgvDropped: boolean
+  savedResumeRefusal?: SavedTerminalResumeRefusal
   skipCodexHomeEnv: boolean
   stripInheritedQuirkyCodexHome: boolean
   spawnOptions: PtySpawnOptions

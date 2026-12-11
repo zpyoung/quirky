@@ -11,6 +11,7 @@ import { seedPtyLaunchTitle } from './pty-launch-title'
 import { migratedPaneRestoreHint } from '../../migrated-pane-restore-cwd'
 import { resolveLaunchCommandPaneAgent } from '../../runtime-agent-launch-resolution'
 import { paneSize, resolvePtyFirstSize } from '../../../ipc/pty/pty-first-size'
+import { SHELL_WITHOUT_SAVED_RESUME } from '../../../../shared/agent-session-resume'
 
 export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithTerminalCreateDeduplication {
   protected abstract paneStartStatusArgs: dependencies.PaneStartArgsOf
@@ -205,6 +206,13 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
         }
         restoreHint.consume()
         const savedStartupCwd = result.savedStartupCwd ?? cwd
+        const executedLaunch = result.savedResumeRefusal
+          ? { ...launchOpts, ...SHELL_WITHOUT_SAVED_RESUME }
+          : launchOpts
+        const executedLaunchToken = result.savedResumeRefusal ? undefined : launchToken
+        if (result.savedResumeRefusal) {
+          effectiveLaunchConfig = undefined
+        }
         // Why here: refused before a handle, snapshot or reveal could pose the live PTY as new.
         const adoptedStablePane = dependencies.admitStablePaneAdoption(result, launchOpts)
         if (result.agentSessionEnsure) {
@@ -249,11 +257,11 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
             pty.launchConfig = effectiveLaunchConfig
               ? dependencies.copySleepingAgentLaunchConfig(effectiveLaunchConfig)
               : null
-            pty.launchToken = launchToken ?? null
-            pty.launchIncarnationId = launchToken ? pty.incarnationId : null
-            pty.launchAgent = launchOpts.launchAgent ?? null
-            pty.launchCommandAgent = resolveLaunchCommandPaneAgent(launchOpts.command)
-            pty.launchedAgent = launchOpts.launchAgent ?? null
+            pty.launchToken = executedLaunchToken ?? null
+            pty.launchIncarnationId = executedLaunchToken ? pty.incarnationId : null
+            pty.launchAgent = executedLaunch.launchAgent ?? null
+            pty.launchCommandAgent = resolveLaunchCommandPaneAgent(executedLaunch.command)
+            pty.launchedAgent = executedLaunch.launchAgent ?? null
           }
           recordPtySurface(pty, tabId, paneKey, spawnSurfaceClaimSequence(this.graphSequence))
         }
@@ -275,9 +283,9 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
           ptyId: result.id,
           handle,
           cwd: savedStartupCwd,
-          launchOpts,
+          launchOpts: executedLaunch,
           effectiveLaunchConfig,
-          launchToken,
+          launchToken: executedLaunchToken,
           adoptedStablePane: Boolean(adoptedStablePane),
           presentation,
           opts,
@@ -300,6 +308,7 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
           ...(result.agentSessionEnsure ? { agentSessionDisposition } : {}),
           ...(adoptedStablePane ? { isReattach: true as const } : {}),
           ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {}),
+          ...(result.savedResumeRefusal ? { savedResumeRefusal: result.savedResumeRefusal } : {}),
           ...(warning ? { warning } : {})
         }
       } finally {

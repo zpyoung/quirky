@@ -8,6 +8,8 @@ import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../pty/posix-shell-startup-comm
 import { registerPtyHandlers } from './pty/register-handlers'
 import { setLocalPtyProvider } from './pty/provider/registry'
 import type { PrepareCodexSessionResume } from './pty/host-env/types'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../shared/setup-agent-sequencing'
+import type { SavedTerminalResumeRefusal } from '../../shared/agent-session-resume'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -100,21 +102,29 @@ describe('registerPtyHandlers', () => {
 
       async function spawnCodexResume(
         transcriptPath: string | undefined,
-        overrides: { command?: string; env?: Record<string, string> } = {}
-      ): Promise<{ agentResumeUnavailable?: true }> {
+        overrides: {
+          command?: string
+          env?: Record<string, string>
+          spawnIntent?: 'automatic-restore'
+        } = {}
+      ): Promise<{
+        agentResumeUnavailable?: true
+        savedResumeRefusal?: SavedTerminalResumeRefusal
+      }> {
         return (await handlers.get('pty:spawn')!(null, {
           cols: 80,
           rows: 24,
           cwd: '/tmp',
           command: overrides.command ?? `codex 'resume' '${RESUME_SESSION_ID}'`,
           ...(overrides.env ? { env: overrides.env } : {}),
+          ...(overrides.spawnIntent ? { spawnIntent: overrides.spawnIntent } : {}),
           launchAgent: 'codex',
           resumeProviderSession: {
             key: 'session_id',
             id: RESUME_SESSION_ID,
             ...(transcriptPath ? { transcriptPath } : {})
           }
-        })) as { agentResumeUnavailable?: true }
+        })) as { agentResumeUnavailable?: true; savedResumeRefusal?: SavedTerminalResumeRefusal }
       }
 
       /** A daemon-shaped provider: the only local path that reports reattach results and
@@ -146,6 +156,29 @@ describe('registerPtyHandlers', () => {
         } as never)
         return daemonSpawn
       }
+
+      posixOnlyIt(
+        'starts an ordinary shell without saved commands when ownership is unknown',
+        async () => {
+          const daemonSpawn = setupResumeDaemonProvider()
+          registerWithTrustedHomes([ORIGIN_HOME], ORIGIN_HOME)
+          const response = await spawnCodexResume(ORIGIN_ROLLOUT, {
+            spawnIntent: 'automatic-restore',
+            env: {
+              [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: 'fixture startup',
+              QUIRKY_AGENT_LAUNCH_TOKEN: 'fixture-launch'
+            }
+          })
+          expect(response).toMatchObject({
+            agentResumeUnavailable: true,
+            savedResumeRefusal: 'unknown'
+          })
+          const options = daemonSpawn.mock.calls[0]![0]
+          expect(options.command).toBeUndefined()
+          expect(options.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]).toBeUndefined()
+          expect(options.env.QUIRKY_AGENT_LAUNCH_TOKEN).toBeUndefined()
+        }
+      )
 
       posixOnlyIt(
         'launches plain codex when a REAL rollout sits under a home Quirky no longer trusts',

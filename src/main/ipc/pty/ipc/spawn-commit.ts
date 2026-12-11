@@ -209,8 +209,12 @@ async function commitReservedPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpaw
     ...(startupCwdFallback ? { startupCwdFallback } : {}),
     // Why: the pane asked to resume and got a fresh session instead; only the
     // renderer can say so, and a reattach never ran this launch command.
-    ...(ctx.codexResumeLaunch.notifyResumeUnavailable && !ctx.result.isReattach
+    ...(!ctx.result.isReattach &&
+    (ctx.codexResumeLaunch.notifyResumeUnavailable || ctx.savedResumeRefusal)
       ? { agentResumeUnavailable: true as const }
+      : {}),
+    ...(!ctx.result.isReattach && ctx.savedResumeRefusal
+      ? { savedResumeRefusal: ctx.savedResumeRefusal }
       : {})
   }
   // Why: renderer tab state cannot reliably infer background and reattached PTYs in the daemon inventory.

@@ -136,6 +136,9 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
   ctx.validatedLeafId = ctx.verifiedLeafId ?? ctx.metadataLeafId
   ctx.spawnTiming.mark('pane_env')
   await assemblePtyIpcSpawnCodexEnv(ctx)
+  if (ctx.savedResumeRefusal) {
+    return
+  }
   await prepareAntigravityAccountForLaunch({
     launchAgent: args.launchAgent,
     command: args.command ?? args.launchConfig?.agentCommand,

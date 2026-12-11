@@ -6,6 +6,8 @@ export type ReattachPayloadSession = Pick<
   | 'applySnapshotKittyKeyboardModes'
   | 'buildColdRestoreAgentResumeStartup'
   | 'chooseReattachReplayReset'
+  | 'clearRegisteredStartupLaunchConfig'
+  | 'pendingStartupCommand'
   | 'keepResumeRecordAfterColdRestoreSpawn'
   | 'consumeRestoredViewportBlankingMarker'
   | 'createReattachGridPush'

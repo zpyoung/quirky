@@ -21,7 +21,10 @@ export function completeRuntimeSpawnResponse(ctx: RuntimePtySpawnState) {
         }
       : {}),
     ...(ctx.result.agentSessionEnsure ? { agentSessionEnsure: ctx.result.agentSessionEnsure } : {}),
-    ...(startupCwdFallback ? { startupCwdFallback } : {})
+    ...(startupCwdFallback ? { startupCwdFallback } : {}),
+    ...(!ctx.result.isReattach && ctx.savedResumeRefusal
+      ? { agentResumeUnavailable: true as const, savedResumeRefusal: ctx.savedResumeRefusal }
+      : {})
   }
   resolvePaneSpawnReservation(ctx.paneSpawnReservationKey, ctx.paneSpawnReservation, {
     ...ctx.result,
