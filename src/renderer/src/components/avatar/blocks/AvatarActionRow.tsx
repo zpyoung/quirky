@@ -77,7 +77,7 @@ function verbLabel(verb: AvatarVerb): string {
     default:
       return verb.effect === 'read'
         ? translate('components.avatar.blocks.action.verb.lookedUp', 'Looked something up')
-        : verb.summary
+        : `${translate('components.avatar.blocks.action.unknown', 'Acted')} · ${verb.name}`
   }
 }
 
@@ -94,15 +94,17 @@ export function AvatarActionRow({ entry }: { entry: AvatarLogEntry }): React.JSX
       role="status"
       data-chat-row="avatar-action"
       data-failed={failed === null ? 'false' : 'true'}
-      className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
+      className="flex min-w-0 items-start gap-2 text-xs text-chat-foreground-faint"
     >
       <Glyph
         aria-hidden="true"
         className={
-          failed === null ? 'size-3.5 shrink-0 text-primary' : 'size-3.5 shrink-0 text-destructive'
+          failed === null
+            ? 'mt-0.5 size-3.5 shrink-0 text-primary'
+            : 'mt-0.5 size-3.5 shrink-0 text-destructive'
         }
       />
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <b className="font-semibold text-chat-foreground">
           {actionText(stringField(entry, 'verb'))}
         </b>
@@ -112,8 +114,8 @@ export function AvatarActionRow({ entry }: { entry: AvatarLogEntry }): React.JSX
             {` · ${translate('components.avatar.blocks.action.failed', 'failed: {{code}}', { code: failed })}`}
           </span>
         )}
-        <span>{` · ${timeOf(entry.at)}`}</span>
       </span>
+      <span className="shrink-0 tabular-nums">{timeOf(entry.at)}</span>
     </div>
   )
 }

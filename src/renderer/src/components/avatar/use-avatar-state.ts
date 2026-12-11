@@ -35,8 +35,6 @@ export type AvatarDesktopData = {
   thread: AvatarThreadResult | null
 }
 
-type AvatarDesktopStore = AvatarDesktopData & { set: (patch: Partial<AvatarDesktopData>) => void }
-
 const EMPTY: AvatarDesktopData = {
   available: false,
   state: null,
@@ -45,10 +43,7 @@ const EMPTY: AvatarDesktopData = {
   thread: null
 }
 
-export const useAvatarDesktopStore = create<AvatarDesktopStore>((set) => ({
-  ...EMPTY,
-  set: (patch) => set(patch)
-}))
+export const useAvatarDesktopStore = create<AvatarDesktopData>(() => EMPTY)
 
 let stateReaders = 0
 let detailReaders = 0
@@ -71,13 +66,36 @@ async function readOrNull<T>(method: string, params: object): Promise<T | null> 
   }
 }
 
+function record(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function sameSnapshot(before: unknown, after: unknown): boolean {
+  if (Object.is(before, after)) {
+    return true
+  }
+  if (Array.isArray(before) && Array.isArray(after)) {
+    return (
+      before.length === after.length && before.every((value, i) => sameSnapshot(value, after[i]))
+    )
+  }
+  if (!record(before) || !record(after)) {
+    return false
+  }
+  const keys = Object.keys(before)
+  return (
+    keys.length === Object.keys(after).length &&
+    keys.every((key) => Object.hasOwn(after, key) && sameSnapshot(before[key], after[key]))
+  )
+}
+
 async function poll(): Promise<void> {
   const capabilities = await ensureLocalRuntimeCapabilities()
   const available = capabilities?.includes(AVATAR_RUNTIME_CAPABILITY) === true
-  const store = useAvatarDesktopStore.getState()
   if (!available) {
+    const store = useAvatarDesktopStore.getState()
     if (store.available || store.state !== null) {
-      store.set(EMPTY)
+      useAvatarDesktopStore.setState(EMPTY)
     }
     return
   }
@@ -86,12 +104,14 @@ async function poll(): Promise<void> {
     state = await callRuntimeRpc<AvatarStateResult>(LOCAL, 'avatar.state', {})
   } catch (error) {
     if (isNoAvatar(error)) {
-      store.set(EMPTY)
+      useAvatarDesktopStore.setState(EMPTY)
     }
     return
   }
   if (detailReaders === 0) {
-    store.set({ available, state })
+    useAvatarDesktopStore.setState((current) =>
+      current.available && sameSnapshot(current.state, state) ? current : { available, state }
+    )
     return
   }
   const [rules, log, thread] = await Promise.all([
@@ -101,13 +121,25 @@ async function poll(): Promise<void> {
       ? Promise.resolve(null)
       : readOrNull<AvatarThreadResult>('avatar.thread', {})
   ])
-  const current = useAvatarDesktopStore.getState()
-  current.set({
-    available,
-    state,
-    rules: rules ?? current.rules,
-    log: log?.entries ?? current.log,
-    thread
+  useAvatarDesktopStore.setState((current) => {
+    const nextState = sameSnapshot(current.state, state) ? current.state : state
+    const nextRules = rules === null || sameSnapshot(current.rules, rules) ? current.rules : rules
+    // Log rows are append-only. IDs suffice without comparing or serializing their bodies.
+    const entries = log?.entries
+    const nextLog =
+      entries === undefined ||
+      (entries.length === current.log.length &&
+        entries.every((entry, i) => entry.id === current.log[i]?.id))
+        ? current.log
+        : entries
+    const nextThread = sameSnapshot(current.thread, thread) ? current.thread : thread
+    return current.available &&
+      current.state === nextState &&
+      current.rules === nextRules &&
+      current.log === nextLog &&
+      current.thread === nextThread
+      ? current
+      : { available, state: nextState, rules: nextRules, log: nextLog, thread: nextThread }
   })
 }
 
