@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { addRepoWithWorkspaces } from './helpers/repo-with-workspaces'
@@ -81,15 +81,29 @@ for (const mode of ['held', 'older owner', 'held after review'] as const) {
       })
     }, id)
 
+    const capture = async (name: string) => {
+      await page.evaluate(() => {
+        const { promise, resolve } = Promise.withResolvers<void>()
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        return promise
+      })
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(testInfo.outputPath(name), Buffer.from(data, 'base64'))
+      } finally {
+        await cdp.detach()
+      }
+    }
     const dialog = page.getByRole('dialog', { name: /Delete workspace-0/ })
     const force = dialog.getByRole('button', { name: 'Force Delete', exact: true })
     await expect(dialog).toBeVisible()
     if (mode === 'held after review') {
       await expect(force).toBeEnabled()
-      await page.screenshot({ path: testInfo.outputPath('sidebar-removal-reviewed.png') })
+      await capture('sidebar-removal-reviewed.png')
       await force.click()
       await expect(page.getByText('This workspace is on hold and can’t be deleted.')).toBeVisible()
-      await page.screenshot({ path: testInfo.outputPath('sidebar-removal-late-hold.png') })
+      await capture('sidebar-removal-late-hold.png')
     } else {
       await expect(dialog.getByRole('status')).toContainText(
         mode === 'held'
@@ -98,11 +112,9 @@ for (const mode of ['held', 'older owner', 'held after review'] as const) {
       )
       await expect(force).toBeDisabled()
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled()
-      await page.screenshot({
-        path: testInfo.outputPath(
-          mode === 'held' ? 'sidebar-removal-held.png' : 'sidebar-removal-older-owner.png'
-        )
-      })
+      await capture(
+        mode === 'held' ? 'sidebar-removal-held.png' : 'sidebar-removal-older-owner.png'
+      )
     }
     const writes = await electronApp.evaluate(({ ipcMain }) =>
       'sidebarRemovalFixtureWrites' in ipcMain ? ipcMain.sidebarRemovalFixtureWrites : null
