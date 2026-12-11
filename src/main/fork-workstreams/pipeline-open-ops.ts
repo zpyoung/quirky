@@ -9,6 +9,7 @@ import {
   findStageAndState,
   resolveStageInputsContext
 } from './pipeline-stage-helpers'
+import { openStageOfKind, stageOpenedNote } from './stage-kind-open'
 import { workstreamError } from './workstream-escalation-port'
 
 export async function openStage(
@@ -68,6 +69,10 @@ export async function openStage(
       true
     )
     await advanceAfterStage(ctx, workstreamId, stage.id)
+    return
+  }
+
+  if ((await openStageOfKind(ctx, workstream, run, stage)) === 'handled') {
     return
   }
 
@@ -282,7 +287,7 @@ export async function openStage(
     workstreamId,
     'stage-opened',
     `${stage.id}:${initialRound}`,
-    `Opened stage ${stage.name}${missingNote}${handoffHint}`,
+    `Opened stage ${stage.name}${stageOpenedNote(stage)}${missingNote}${handoffHint}`,
     false
   )
 }
