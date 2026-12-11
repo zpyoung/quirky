@@ -1,5 +1,13 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-avatar]
+    paths:
+      - .github/workflows/local-checks.yml
+      - src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
+      - src/renderer/src/components/avatar/AvatarPane.tsx
+      - src/renderer/src/components/avatar/use-avatar-state.test.ts
+      - src/renderer/src/components/avatar/use-avatar-state.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -340,7 +348,7 @@ jobs:
           src/renderer/src/components/chat/turn/Turn.attribution.test.tsx
 
   avatar-unchanged-poll-stability:
-    if: inputs.diagnostics == 'avatar-unchanged-poll-stability'
+    if: inputs.diagnostics == 'avatar-unchanged-poll-stability' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
