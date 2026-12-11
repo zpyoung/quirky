@@ -175,6 +175,15 @@ test('opens a code reply full size and returns focus when Escape closes it', asy
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText(`const wide = '${'w'.repeat(125)}'`)
   await expect(dialog.getByRole('button', { name: /Copy/ }).first()).toBeVisible()
+  // the dialog and its scrim fade in from opacity 0, which toBeVisible still counts as visible.
+  await Promise.all(
+    [dialog, page.locator('[data-slot="dialog-overlay"]').last()].map((layer) =>
+      layer.evaluate((element) =>
+        Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished))
+      )
+    )
+  )
+  await expect(dialog).toHaveCSS('opacity', '1')
   await captureChatScreenshot(page, testInfo, 'transcript-full-size-code')
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
