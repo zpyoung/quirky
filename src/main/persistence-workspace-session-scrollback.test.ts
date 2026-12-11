@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { writeFileSync, rmSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs'
-import { ProfileStateSqliteAuthority } from './persistence/profile-state/profile-state-sqlite-authority'
+import {
+  openProfileStateDatabase,
+  profileStateDatabaseFile
+} from './persistence/profile-state/profile-state-database'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { isTerminalLeafId, makePaneKey } from '../shared/stable-pane-id'
@@ -218,7 +221,7 @@ describe('Store', () => {
     )
   })
 
-  it('stores terminal scrollback snapshots beside explicit profile data files', async () => {
+  it('stores and reclaims scrollback beside explicit profile data without deleting the fallback', async () => {
     const profileDataDirectory = join(testState.dir, 'profiles', 'local-default')
     const profileDataFile = join(profileDataDirectory, 'quirky-data.json')
     mkdirSync(profileDataDirectory, { recursive: true })
@@ -241,8 +244,30 @@ describe('Store', () => {
         TEST_LEAF_2
       ]
     expect(ref).toEqual(expect.stringMatching(/^v1-[0-9a-f]{32}$/))
-    expect(existsSync(join(profileDataDirectory, 'terminal-scrollback', `${ref}.bin`))).toBe(true)
-    expect(existsSync(join(testState.dir, 'terminal-scrollback', `${ref}.bin`))).toBe(false)
+    if (!ref) {
+      throw new Error('expected scrollback snapshot ref')
+    }
+    const profileSnapshot = join(profileDataDirectory, 'terminal-scrollback', `${ref}.bin`)
+    const fallbackRoot = join(testState.dir, 'terminal-scrollback')
+    const fallbackSnapshot = join(fallbackRoot, `${ref}.bin`)
+    expect(existsSync(profileSnapshot)).toBe(true)
+    expect(existsSync(fallbackSnapshot)).toBe(false)
+
+    mkdirSync(fallbackRoot, { recursive: true })
+    writeFileSync(fallbackSnapshot, 'another profile still owns this output')
+    store.flushOrThrow()
+    store.setWorkspaceSession({
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {}
+    })
+    store.flushOrThrow()
+    expect(existsSync(profileSnapshot)).toBe(false)
+    await expect(store.readTerminalScrollbackSnapshotAsync(ref)).resolves.toBe(
+      'another profile still owns this output'
+    )
   })
 
   it('falls back to legacy terminal scrollback and returns null when neither copy exists', async () => {
@@ -393,14 +418,14 @@ describe('Store', () => {
     const durableBeforeRemoval = readPersistedStateJson(dataFile())
     expect(existsSync(snapshotPath)).toBe(true)
 
-    const writeError = Object.assign(new Error('profile mount rejected replacement write'), {
-      code: 'EIO'
-    })
-    const failure = vi
-      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
-      .mockImplementation(() => {
-        throw writeError
-      })
+    const { db } = openProfileStateDatabase(
+      profileStateDatabaseFile(testState.dir),
+      'persistence-test'
+    )
+    // The revision is published after the replacement rows. Abort there to exercise SQLite rollback.
+    db.exec(`CREATE TRIGGER fail_scrollback_revision BEFORE INSERT ON profile_state_meta
+      WHEN NEW.key = 'revision'
+      BEGIN SELECT RAISE(ABORT, 'scratch profile revision write failed'); END`)
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       store.setWorkspaceSession({
@@ -413,14 +438,17 @@ describe('Store', () => {
 
       expect(existsSync(snapshotPath)).toBe(true)
       expect(store.getWorkspaceSession().terminalLayoutsByTabId).toEqual({})
-      await expect(store.flushPendingOrThrowAsync()).rejects.toBe(writeError)
+      await expect(store.flushPendingOrThrowAsync()).rejects.toThrow(
+        'scratch profile revision write failed'
+      )
     } finally {
-      failure.mockRestore()
+      db.exec('DROP TRIGGER fail_scrollback_revision')
+      db.close()
       errors.mockRestore()
     }
 
     expect(readPersistedStateJson(dataFile())).toBe(durableBeforeRemoval)
-    expect(existsSync(snapshotPath)).toBe(true)
+    await expect(store.readTerminalScrollbackSnapshotAsync(ref)).resolves.toBe('remote-scrollback')
     const stillPublished = JSON.parse(durableBeforeRemoval) as {
       workspaceSession: {
         terminalLayoutsByTabId: Record<string, { scrollbackRefsByLeafId?: Record<string, string> }>

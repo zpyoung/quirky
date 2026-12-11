@@ -116,34 +116,46 @@ describe('exporting a relay-hosted SSH target from the profile store', () => {
     )
   })
 
-  it('finishes a retained transfer after the tab closes, then deletes the orphaned file', () => {
-    const store = sourceStore()
-    const hostId = toSshExecutionHostId(TARGET.id)
-    const storage = { snapshotRoot: getProfileTerminalScrollbackSnapshotRoot(dataFiles.at(-1)!) }
-    const stored = writeTerminalScrollbackSnapshotSync({
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      buffer: 'dormant output\r\n',
-      storage
-    })!
-    const session = dormantSession('')
-    session.terminalLayoutsByTabId['tab-1'] = {
-      ...session.terminalLayoutsByTabId['tab-1']!,
-      buffersByLeafId: {},
-      scrollbackRefsByLeafId: { 'leaf-1': stored }
-    }
-    store.setWorkspaceSession(session, hostId)
-    const manifest = createQuirkydMigrationManifest(store, TARGET)
-    const ref = manifest.payload.dormantState?.terminalScrollbackSnapshots?.[0]?.ref ?? ''
-    expect(ref).toBe(stored)
-    store.syncQuirkydMigrationScrollbackRetention([manifest])
-    store.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
+  it.each(['before', 'after'] as const)(
+    'keeps a held snapshot when export ends %s the replacement save',
+    (releaseOrder) => {
+      const store = sourceStore()
+      const hostId = toSshExecutionHostId(TARGET.id)
+      const storage = { snapshotRoot: getProfileTerminalScrollbackSnapshotRoot(dataFiles.at(-1)!) }
+      const stored = writeTerminalScrollbackSnapshotSync({
+        tabId: 'tab-1',
+        leafId: 'leaf-1',
+        buffer: 'dormant output\r\n',
+        storage
+      })!
+      const session = dormantSession('')
+      session.terminalLayoutsByTabId['tab-1'] = {
+        ...session.terminalLayoutsByTabId['tab-1']!,
+        buffersByLeafId: {},
+        scrollbackRefsByLeafId: { 'leaf-1': stored }
+      }
+      store.setWorkspaceSession(session, hostId)
+      store.flushOrThrow()
+      const manifest = createQuirkydMigrationManifest(store, TARGET)
+      const ref = manifest.payload.dormantState?.terminalScrollbackSnapshots?.[0]?.ref ?? ''
+      expect(ref).toBe(stored)
+      store.syncQuirkydMigrationScrollbackRetention([manifest])
+      store.setWorkspaceSession(getDefaultWorkspaceSession(), hostId)
 
-    const chunk = store.readQuirkydMigrationSourceSnapshotChunk(manifest, ref, 0)
-    expect(Buffer.from(chunk.bytesBase64, 'base64').toString('utf8')).toBe('dormant output\r\n')
-    store.syncQuirkydMigrationScrollbackRetention([])
-    expect(readTerminalScrollbackStoredBytesSync(ref, storage)).toBeNull()
-  })
+      const chunk = store.readQuirkydMigrationSourceSnapshotChunk(manifest, ref, 0)
+      expect(Buffer.from(chunk.bytesBase64, 'base64').toString('utf8')).toBe('dormant output\r\n')
+      if (releaseOrder === 'after') {
+        store.flushOrThrow()
+      }
+      store.syncQuirkydMigrationScrollbackRetention([])
+      expect(readTerminalScrollbackStoredBytesSync(ref, storage)?.toString('utf8')).toBe(
+        'dormant output\r\n'
+      )
+      store.updateSettings({ theme: 'dark' })
+      store.flushOrThrow()
+      expect(readTerminalScrollbackStoredBytesSync(ref, storage)).toBeNull()
+    }
+  )
 
   it('serves an inline dormant buffer after its tab closes, across retries, until released', () => {
     const store = sourceStore()
@@ -160,6 +172,7 @@ describe('exporting a relay-hosted SSH target from the profile store', () => {
       expect(Buffer.from(chunk.bytesBase64, 'base64').toString('utf8')).toBe('dormant output\r\n')
     }
     store.syncQuirkydMigrationScrollbackRetention([])
+    store.flushOrThrow()
     expect(readTerminalScrollbackStoredBytesSync(ref, storage)).toBeNull()
   })
 

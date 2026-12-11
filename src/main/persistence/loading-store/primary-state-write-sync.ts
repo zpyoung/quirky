@@ -2,6 +2,7 @@ import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import {
   canReuseDurableProfileState,
+  capturePrimaryStateScrollbackCleanup,
   markPrimaryStateWriteDurable
 } from './primary-state-write-runtime'
 
@@ -23,15 +24,13 @@ export function writeToDiskSync(
   if (authority.asynchronous) {
     throw new Error('Live profile persistence requires an awaited flush')
   }
-  const isCurrent =
-    opts.expectedGeneration === undefined
-      ? undefined
-      : () => runtime.writeGeneration === opts.expectedGeneration
-  const writesWorkspaceSession = runtime.dirtyProfileStateDomains?.has('workspaceSession') === true
+  const generation = opts.expectedGeneration ?? runtime.writeGeneration
+  const isCurrent = () => runtime.writeGeneration === generation
+  const cleanup = capturePrimaryStateScrollbackCleanup(runtime, runtime.dirtyProfileStateDomains)
   const selective = writeSelectiveProfileState(
     authority,
     serialization,
-    runtime.dirtyProfileStateDomains,
+    cleanup.domains,
     runtime.pendingAutomationRunsAfter,
     isCurrent
   )
@@ -42,13 +41,12 @@ export function writeToDiskSync(
     if (selective.consumedAutomationRuns) {
       runtime.pendingAutomationRunsAfter = undefined
     }
+    if (isCurrent()) {
+      runtime.dirtyProfileStateDomains = new Set()
+    }
     runtime.lastWrittenStateHash = null
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
-    markPrimaryStateWriteDurable(
-      runtime,
-      opts.expectedGeneration ?? runtime.writeGeneration,
-      writesWorkspaceSession
-    )
+    markPrimaryStateWriteDurable(runtime, generation, cleanup.refs)
     authority.scheduleBackup?.()
     return true
   }
@@ -56,14 +54,14 @@ export function writeToDiskSync(
     authority.writeCompleteSerializedDomains !== undefined
   )
   const { stateHash, protectedSecretUpdates } = built
-  if (isCurrent && !isCurrent()) {
+  if (!isCurrent()) {
     return false
   }
   // The authority fences the revision even when the complete state is unchanged.
-  if (canReuseDurableProfileState(runtime, stateHash)) {
+  if (cleanup.refs.length === 0 && canReuseDurableProfileState(runtime, stateHash)) {
     runtime.dirtyProfileStateDomains = new Set()
     runtime.pendingAutomationRunsAfter = undefined
-    markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration, true)
+    markPrimaryStateWriteDurable(runtime, generation, cleanup.refs)
     return true
   }
   if (built.domains && authority.writeCompleteSerializedDomains) {
@@ -71,15 +69,15 @@ export function writeToDiskSync(
   } else {
     authority.writeSerializedState(built.payload)
   }
-  runtime.dirtyProfileStateDomains = new Set()
-  runtime.pendingAutomationRunsAfter = undefined
-  if (!isCurrent || isCurrent()) {
+  if (isCurrent()) {
+    runtime.dirtyProfileStateDomains = new Set()
+    runtime.pendingAutomationRunsAfter = undefined
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)
   } else {
     runtime.lastWrittenStateHash = null
   }
-  markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration, true)
+  markPrimaryStateWriteDurable(runtime, generation, cleanup.refs)
   authority.scheduleBackup?.()
   return true
 }

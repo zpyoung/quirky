@@ -1,6 +1,9 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
-import { markPrimaryStateWriteDurable } from './primary-state-write-runtime'
+import {
+  capturePrimaryStateScrollbackCleanup,
+  markPrimaryStateWriteDurable
+} from './primary-state-write-runtime'
 import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
 
 /** The queued operation owns its captured intent; later edits belong to the next write. */
@@ -30,12 +33,13 @@ export async function writeProfileStateInWorker(
   }
 
   try {
+    const cleanup = capturePrimaryStateScrollbackCleanup(runtime, dirtyDomains)
     const prepared = beginWrite(
       authority,
       serialization,
-      dirtyDomains,
+      cleanup.domains,
       automationRuns,
-      runtime.lastWrittenStateHash,
+      cleanup.refs.length === 0 ? runtime.lastWrittenStateHash : null,
       () => runtime.writeGeneration === generation
     )
     if (!prepared) {
@@ -46,7 +50,7 @@ export async function writeProfileStateInWorker(
     runtime.protectedSecrets.commitRetentionUpdates(prepared.protectedSecretUpdates)
     runtime.lastWrittenStateHash =
       runtime.writeGeneration === generation ? prepared.stateHash : null
-    markPrimaryStateWriteDurable(runtime, generation, prepared.writesWorkspaceSession)
+    markPrimaryStateWriteDurable(runtime, generation, cleanup.refs)
     if (runtime.writeGeneration === generation) {
       if (runtime.writeTimer) {
         clearTimeout(runtime.writeTimer)
@@ -92,8 +96,7 @@ function beginWrite(
     return {
       completion,
       stateHash: null,
-      protectedSecretUpdates: selective.protectedSecretUpdates,
-      writesWorkspaceSession: dirtyDomains?.has('workspaceSession') === true
+      protectedSecretUpdates: selective.protectedSecretUpdates
     }
   }
   const complete = serialization.buildStateToSave(true)
@@ -109,7 +112,6 @@ function beginWrite(
   return {
     completion,
     stateHash: complete.stateHash,
-    writesWorkspaceSession: true,
     protectedSecretUpdates: unchanged ? [] : complete.protectedSecretUpdates
   }
 }

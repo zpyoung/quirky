@@ -4,7 +4,6 @@ import {
   readTerminalScrollbackStoredBytesSync,
   writeTerminalScrollbackSnapshotSync
 } from '../../terminal-scrollback-snapshots'
-import { deleteUnreferencedTerminalScrollback } from '../loading-store/terminal-session-cleanup'
 import {
   findSnapshotBytes,
   matchesQuirkydMigrationSnapshotBytes
@@ -22,7 +21,7 @@ type RetentionRuntime = Pick<
  * Holds every snapshot an unfinished migration's manifest names, from the journaled export until
  * the destination commits or the migration is abandoned, so a tab closed meanwhile still sends
  * its bytes on any retry. An inline buffer has no file, so its bytes are written to its ref first.
- * Released refs no session names are deleted.
+ * Released refs become cleanup candidates for the next confirmed profile save.
  */
 export function syncQuirkydMigrationScrollbackRetention(
   runtime: RetentionRuntime,
@@ -41,13 +40,12 @@ export function syncQuirkydMigrationScrollbackRetention(
     }
     held.set(manifest.migrationId, new Set(snapshots.map((snapshot) => snapshot.ref)))
   }
-  for (const [migrationId] of released) {
+  for (const [migrationId, refs] of released) {
     held.delete(migrationId)
+    for (const ref of refs) {
+      runtime.pendingScrollbackDeletes.add(ref)
+    }
   }
-  deleteUnreferencedTerminalScrollback(
-    runtime,
-    released.flatMap(([, refs]) => [...refs])
-  )
 }
 
 function persistInlineSnapshot(

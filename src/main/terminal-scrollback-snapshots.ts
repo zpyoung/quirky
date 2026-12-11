@@ -244,7 +244,9 @@ export function deleteTerminalScrollbackSnapshotSync(
   ref: string,
   storage?: TerminalScrollbackSnapshotStorage
 ): void {
-  for (const path of snapshotReadPaths(ref, storage)) {
+  // The read fallback can be owned by a different profile.
+  const path = getTerminalScrollbackSnapshotPath(ref, storage)
+  if (path) {
     try {
       rmSync(path, { force: true })
     } catch {

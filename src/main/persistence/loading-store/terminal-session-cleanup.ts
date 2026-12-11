@@ -52,21 +52,28 @@ type ScrollbackCleanupState = Pick<
   | 'terminalScrollbackSnapshotStorage'
 > & { state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'> }
 
-export function collectCommittedTerminalScrollbackGarbage(runtime: ScrollbackCleanupState): void {
-  if (runtime.pendingScrollbackDeletes.size > 0) {
-    const committed = [...runtime.pendingScrollbackDeletes]
-    runtime.pendingScrollbackDeletes.clear()
-    deleteUnreferencedTerminalScrollback(runtime, committed)
+export function captureUnreferencedTerminalScrollback(runtime: ScrollbackCleanupState): string[] {
+  if (runtime.pendingScrollbackDeletes.size === 0) {
+    return []
   }
+  const live = liveTerminalScrollbackRefs(runtime)
+  return [...runtime.pendingScrollbackDeletes].filter((ref) => !live.has(ref))
 }
 
-export function deleteUnreferencedTerminalScrollback(
+export function collectCommittedTerminalScrollbackGarbage(
   runtime: ScrollbackCleanupState,
   refs: readonly string[]
 ): void {
-  if (refs.length === 0) {
-    return
+  const live = liveTerminalScrollbackRefs(runtime)
+  for (const ref of refs) {
+    if (!live.has(ref)) {
+      deleteTerminalScrollbackSnapshotSync(ref, runtime.terminalScrollbackSnapshotStorage)
+      runtime.pendingScrollbackDeletes.delete(ref)
+    }
   }
+}
+
+function liveTerminalScrollbackRefs(runtime: ScrollbackCleanupState): Set<string> {
   const live = collectTerminalScrollbackSnapshotRefs(runtime.state.workspaceSession)
   for (const session of Object.values(runtime.state.workspaceSessionsByHostId ?? {})) {
     if (session) {
@@ -80,9 +87,5 @@ export function deleteUnreferencedTerminalScrollback(
       live.add(ref)
     }
   }
-  for (const ref of refs) {
-    if (!live.has(ref) && !runtime.pendingScrollbackDeletes.has(ref)) {
-      deleteTerminalScrollbackSnapshotSync(ref, runtime.terminalScrollbackSnapshotStorage)
-    }
-  }
+  return live
 }

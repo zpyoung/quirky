@@ -40,6 +40,9 @@ export type ProfileStateAuthority = {
   /** Replace the whole profile; omitted domains and null payloads are deleted. */
   writeCompleteSerializedDomains?: (replacements: readonly ProfileStateDomainReplacement[]) => void
 
+  /** Run best-effort reclamation under a nonblocking fence on the acknowledged SQLite revision. */
+  withCurrentRevisionForCleanup?: (collect: () => void) => void
+
   /** Schedule bounded recovery protection after a successful primary commit. */
   scheduleBackup?: () => void
 

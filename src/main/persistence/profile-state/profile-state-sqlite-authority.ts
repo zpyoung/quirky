@@ -25,7 +25,10 @@ import {
   parseProfileStateRoot,
   ProfileStateRevisionConflictError
 } from './profile-state-document-validation'
-import { assertProfileStateRevisionOnDisk } from './profile-state-revision-readmission'
+import {
+  assertProfileStateRevisionOnDisk,
+  withProfileStateRevisionForCleanup
+} from './profile-state-revision-readmission'
 import {
   quarantineProfileStateDatabase,
   type ProfileStateDatabaseQuarantine
@@ -179,6 +182,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     if (this.observedRevision === undefined || actualRevision !== this.observedRevision) {
       throw new ProfileStateRevisionConflictError(this.observedRevision ?? 0, actualRevision)
     }
+  }
+
+  withCurrentRevisionForCleanup(collect: () => void): void {
+    withProfileStateRevisionForCleanup(this.databasePath, this.revision, collect)
   }
 
   writeSerializedAutomationRuns(

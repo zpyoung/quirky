@@ -8,6 +8,7 @@ import type {
 import { ProfileStateBackupRotation } from './profile-state-backup-rotation'
 import { runProfileStateBackupWorker } from './profile-state-backup-worker'
 import { quarantineProfileStateDatabase } from './profile-state-database-quarantine'
+import { withProfileStateRevisionForCleanup } from './profile-state-revision-readmission'
 import {
   ProfileStateWriterError,
   profileStateWriterFailureOutcome
@@ -17,7 +18,7 @@ import {
   type ProfileStateWriterInitialization
 } from './profile-state-writer-worker-client'
 
-/** Main owns backup scheduling; the persistent worker owns every live SQL command. */
+/** The persistent worker owns primary writes; main schedules backups and fences snapshot cleanup. */
 export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   readonly asynchronous = true
   private writer: ProfileStateWriteWorkerClient
@@ -74,6 +75,14 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   assertCurrentRevision(): Promise<void> {
     return this.run((writer) => writer.assertCurrentRevision()).then(() => {})
+  }
+
+  withCurrentRevisionForCleanup(collect: () => void): void {
+    withProfileStateRevisionForCleanup(
+      this.initialization.databasePath,
+      this.writer.acknowledgedRevision,
+      collect
+    )
   }
 
   writeSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]): Promise<void> {

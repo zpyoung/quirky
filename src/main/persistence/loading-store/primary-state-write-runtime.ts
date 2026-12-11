@@ -1,5 +1,8 @@
 import type { StoreRuntimeState } from './store-runtime-state'
-import { collectCommittedTerminalScrollbackGarbage } from './terminal-session-cleanup'
+import {
+  captureUnreferencedTerminalScrollback,
+  collectCommittedTerminalScrollbackGarbage
+} from './terminal-session-cleanup'
 
 export type PrimaryStateWriteOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -31,15 +34,29 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'workspaceSessionOperationListeners'
 >
 
+export function capturePrimaryStateScrollbackCleanup(
+  runtime: PrimaryStateWriteOperationsRuntime,
+  dirtyDomains: Set<string> | null
+): { domains: Set<string> | null; refs: string[] } {
+  const refs = runtime.pendingSnapshotFileWork ? [] : captureUnreferencedTerminalScrollback(runtime)
+  // A ref can move between owners; publish both session domains before reclaiming it.
+  const domains =
+    refs.length > 0 && dirtyDomains?.size
+      ? new Set([...dirtyDomains, 'workspaceSession', 'workspaceSessionsByHostId'])
+      : dirtyDomains
+  return { domains, refs }
+}
+
 export function markPrimaryStateWriteDurable(
   runtime: PrimaryStateWriteOperationsRuntime,
   generation: number,
-  wroteWorkspaceSession: boolean
+  scrollbackRefs: readonly string[]
 ): void {
   runtime.lastDurableWriteGeneration = Math.max(runtime.lastDurableWriteGeneration, generation)
-  // A later session edit may have queued deletions this commit did not publish.
-  if (wroteWorkspaceSession && runtime.writeGeneration === generation) {
-    collectCommittedTerminalScrollbackGarbage(runtime)
+  if (scrollbackRefs.length > 0 && runtime.writeGeneration === generation) {
+    runtime.profileStateAuthority?.withCurrentRevisionForCleanup?.(() => {
+      collectCommittedTerminalScrollbackGarbage(runtime, scrollbackRefs)
+    })
   }
 }
 

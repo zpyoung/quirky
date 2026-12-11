@@ -2,18 +2,11 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceSession } from '../shared/constants'
-import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
 import { writeFileDurableSync } from './durable-file-write'
 import {
   readTerminalScrollbackStoredBytesSync,
   writeTerminalScrollbackSnapshotSync
 } from './terminal-scrollback-snapshots'
-import {
-  collectCommittedTerminalScrollbackGarbage,
-  deleteUnreferencedTerminalScrollback,
-  queueRemovedTerminalScrollbackSnapshots
-} from './persistence/loading-store/terminal-session-cleanup'
 import { extractSessionOwnersForTransfer } from './quirky-profiles/profile-session-owner-transfer'
 import type { SleepingAgentSessionRecord } from '../shared/agent-session-resume'
 
@@ -30,22 +23,6 @@ function storage() {
   return { root, storage: { snapshotRoot: join(root, 'terminal-scrollback') } }
 }
 
-function sessionWithRef(ref: string | null): WorkspaceSessionState {
-  return {
-    ...getDefaultWorkspaceSession(),
-    terminalLayoutsByTabId: ref
-      ? {
-          'tab-1': {
-            root: null,
-            activeLeafId: null,
-            expandedLeafId: null,
-            scrollbackRefsByLeafId: { 'leaf-1': ref }
-          }
-        }
-      : {}
-  }
-}
-
 describe('scrollback store reads and retention for migration export', () => {
   it('reads stored bytes for a ref and none for an unknown one', () => {
     const { storage: store } = storage()
@@ -60,36 +37,6 @@ describe('scrollback store reads and retention for migration export', () => {
       'saved output'
     )
     expect(readTerminalScrollbackStoredBytesSync(`v1-${'0'.repeat(32)}`, store)).toBeNull()
-  })
-
-  it('keeps a removed snapshot while an export holds it, even after the session commits', () => {
-    const { storage: store } = storage()
-    const ref = writeTerminalScrollbackSnapshotSync({
-      tabId: 'tab-1',
-      leafId: 'leaf-1',
-      buffer: 'retained',
-      storage: store
-    })
-    if (!ref) {
-      throw new Error('expected scrollback snapshot ref')
-    }
-    const runtime = {
-      state: { workspaceSession: sessionWithRef(null) },
-      pendingScrollbackDeletes: new Set<string>(),
-      terminalScrollbackSnapshotStorage: store,
-      retainedScrollbackRefsByMigrationId: new Map([['export', new Set([ref])]])
-    }
-    queueRemovedTerminalScrollbackSnapshots(
-      runtime.pendingScrollbackDeletes,
-      sessionWithRef(ref),
-      runtime.state.workspaceSession
-    )
-    collectCommittedTerminalScrollbackGarbage(runtime)
-    expect(readTerminalScrollbackStoredBytesSync(ref, store)?.toString('utf8')).toBe('retained')
-
-    runtime.retainedScrollbackRefsByMigrationId.delete('export')
-    deleteUnreferencedTerminalScrollback(runtime, [ref])
-    expect(readTerminalScrollbackStoredBytesSync(ref, store)).toBeNull()
   })
 })
 
