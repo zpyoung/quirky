@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDiagnosticsBridge,
   createLspMessageReader,
   encodeLspMessage
 } from './agent-typescript-lsp.mjs'
+import { createServerSession } from './agent-typescript-server-session.mjs'
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 const uri = 'file:///repo/src/a.ts'

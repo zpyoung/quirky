@@ -23,6 +23,11 @@ Tests and app code must never steal focus or reveal windows: no `show()`, `showI
 `bringToFront()`, `app.focus()`, or OS activation. Check hidden renderers through CDP screenshots
 (the `$electron` skill and Playwright CDP), never computer-use.
 
+For rendered changes, record the tested source SHA, passing Actions run ID, spec paths, and
+screenshot artifact names in [`config/ui-scoreboard.json`](config/ui-scoreboard.json).
+The PR guard validates the record and tracked spec paths. The run ID links to the evidence
+at `https://github.com/zpyoung/quirky/actions/runs/<run-id>` while its artifacts are retained.
+
 # Code Style
 
 ## Reuse Before Reimplementing
@@ -107,6 +112,9 @@ add this to `.claude/settings.local.json`:
 ```json
 { "enabledPlugins": { "quirky-typescript@quirky-agent-plugins": true } }
 ```
+
+The server releases memory and file watches after 10 idle minutes. It restarts on demand and
+restores open documents. Set `QUIRKY_TYPESCRIPT_LSP_IDLE_MINUTES=0` to keep it running.
 
 Diagnostics then arrive after each edit, and the LSP tool answers hover, definitions and references.
 For opencode, add an `lsp` entry named `quirky-typescript` that runs
