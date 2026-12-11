@@ -247,8 +247,10 @@ test('opens a passed decision and watcher on their real paired owner', async ({
         )
       )
       .toBe(environmentId)
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('decision-detail-sheet')).toBeHidden()
+    const decisionSheet = page.getByTestId('decision-detail-sheet')
+    await decisionSheet.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(decisionSheet).toBeHidden()
+    await page.evaluate(() => window.__store?.getState().setActiveView('terminal'))
 
     await button('heimdall-approval').click()
     await expect
