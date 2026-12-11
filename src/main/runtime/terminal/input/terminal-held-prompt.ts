@@ -3,6 +3,7 @@ import type { TerminalCursorContext } from '../../../../shared/terminal-composer
 const PI_RULE = /^─{8,}(?:.*─)?$/u
 const OPENCODE_GUTTER = '┃ '
 const OPENCODE_PLACEHOLDER = /^(?:Ask anything…|Run a command…)(?: "[^"]*")?$/u
+const OPENCODE_PASTED_MARKER = /\[Pasted ~\d+ lines?\]/u
 
 export type HeldPromptAgent = 'pi' | 'opencode' | 'opencode2'
 
@@ -69,6 +70,9 @@ function readOpenCodeEditor(context: TerminalCursorContext): string | null {
     return null
   }
   const draft = joinRows(context, top + 1, spacer, value)
+  if (OPENCODE_PASTED_MARKER.test(draft)) {
+    return null
+  }
   return !context.beforeCursor.slice(column + OPENCODE_GUTTER.length).trim() &&
     OPENCODE_PLACEHOLDER.test(draft)
     ? ''

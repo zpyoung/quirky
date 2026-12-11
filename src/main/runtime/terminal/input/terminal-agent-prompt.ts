@@ -296,10 +296,12 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     ) {
       return
     }
-    const text = pastePayload.slice(
+    const pasted = pastePayload.slice(
       AGENT_PROMPT_BRACKETED_PASTE_START.length,
       -AGENT_PROMPT_BRACKETED_PASTE_END.length
     )
+    // Launch paste puts CR on the wire; editor rows join with LF.
+    const text = options.inputKind === 'launch' ? pasted.replaceAll('\r', '\n') : pasted
     return text.trim()
       ? { agent, text, inputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId) }
       : undefined
