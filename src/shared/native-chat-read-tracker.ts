@@ -12,7 +12,9 @@ import {
   type AgentSessionReadPosition,
   type AgentSessionReadPositionReply
 } from './agent-session-read-position'
+import { isRootAgentJournalItem } from './agent-session-journal-producer'
 import type { AgentJournalPosition, AgentJournalRenderItem } from './agent-session-journal-types'
+import type { NativeChatMessage } from './native-chat-types'
 
 /** One assistant reply in the loaded window, in journal order. Only a settled reply can be read. */
 export type NativeChatReadReply = {
@@ -49,6 +51,29 @@ export function nativeChatReadReplies(
       settled: item.body.kind !== 'message' || item.body.state !== 'running'
     }))
     .sort((a, b) => compareAgentJournalPositions(a.position, b.position))
+}
+
+/** The replies among projected transcript rows, in journal order: a root assistant row with
+ *  prose, as the host counts one. Rows the journal does not place are never replies. */
+export function nativeChatReadRepliesFromMessages(
+  messages: readonly NativeChatMessage[]
+): NativeChatReadReply[] {
+  const replies: NativeChatReadReply[] = []
+  for (const message of messages) {
+    const position = message.journalPosition
+    if (
+      position &&
+      message.role === 'assistant' &&
+      isRootAgentJournalItem(message) &&
+      message.blocks.some(
+        (block) =>
+          block.type === 'text' && block.presentation === undefined && block.text.trim() !== ''
+      )
+    ) {
+      replies.push({ itemId: message.id, position, settled: message.state !== 'running' })
+    }
+  }
+  return replies.sort((a, b) => compareAgentJournalPositions(a.position, b.position))
 }
 
 function laterOf(

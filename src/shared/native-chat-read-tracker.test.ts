@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { NativeChatMessage } from './native-chat-types'
 import {
   advancesAgentSessionReadPosition,
   type AgentSessionReadPosition,
@@ -6,6 +7,7 @@ import {
 } from './agent-session-read-position'
 import {
   NativeChatReadTracker,
+  nativeChatReadRepliesFromMessages,
   nativeChatRepliesSeen,
   nativeChatUnreadItemId,
   resolveNativeChatUnreadAnchor,
@@ -286,5 +288,37 @@ describe('nativeChatRepliesSeen', () => {
 
   it('sees nothing in a hidden tab or a backgrounded phone', () => {
     expect(nativeChatRepliesSeen(false, view, [{ itemId: 'r1', bottom: 400 }])).toEqual([])
+  })
+})
+
+describe('nativeChatReadRepliesFromMessages', () => {
+  const row = (
+    id: string,
+    sequence: number | null,
+    extra: Partial<NativeChatMessage> = {}
+  ): NativeChatMessage => ({
+    id,
+    role: 'assistant',
+    timestamp: null,
+    source: 'transcript',
+    blocks: [{ type: 'text', text: `${id} says` }],
+    ...(sequence === null ? {} : { journalPosition: { sequence, index: 0 } }),
+    ...extra
+  })
+
+  it('counts the root replies the journal places, in journal order, as the host does', () => {
+    const replies = nativeChatReadRepliesFromMessages([
+      row('later', 9),
+      row('streaming', 11, { state: 'running' }),
+      row('subagent', 5, { agentId: 'sub-1' }),
+      row('unplaced', null),
+      row('owner', 4, { role: 'user' }),
+      row('earlier', 3)
+    ])
+    expect(replies.map(({ itemId, settled }) => [itemId, settled])).toEqual([
+      ['earlier', true],
+      ['later', true],
+      ['streaming', false]
+    ])
   })
 })
