@@ -188,9 +188,13 @@ jobs:
       - name: Check launch callers and historical OpenCode screens
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/runtime/quirky-runtime-tests/agent-launch-prompt-submit.spec.ts
           src/main/runtime/rpc/methods/agent-launch-terminal-prompt.test.ts
           src/main/runtime/opencode-agent-row-enter-transcript.test.ts
+      - name: Check launch paste and Enter scheduling
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/quirky-runtime.test.ts
+          -t 'a launch prompt into a composer the caller saw ready'
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
