@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
+import { sendLegacyMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
 
 // `useMemo` joins `useCallback` because the paste now reads the clipboard through the platform
@@ -59,6 +60,7 @@ describe('mobile clipboard image followed by typing', () => {
       onSuccess: vi.fn(),
       ptyModesRef: { current: new Map() },
       refreshCanPaste: vi.fn(),
+      sendTerminalUserInput: sendLegacyMobileTerminalInput,
       showToast: vi.fn()
     })
     await paste()

@@ -53,6 +53,9 @@ export function sessionTerminalGestureMountAdapters(
       >('mobile/src/terminal/worker-terminal-takeover-report.ts')
       // The per-client report window is module state; a fresh recording must not inherit one.
       takeover.resetWorkerTerminalTakeoverReportsForTest()
+      const { sendLegacyMobileTerminalInput } = modules.load<
+        typeof import('../../../terminal/mobile-terminal-input-sender')
+      >('mobile/src/terminal/mobile-terminal-input-sender.ts')
 
       const buckets = { current: new Map<string, TerminalGestureInputBucket>() }
       const queues = { current: new Map<string, TerminalGestureInputQueue>() }
@@ -64,6 +67,8 @@ export function sessionTerminalGestureMountAdapters(
             client,
             connState: 'connected',
             activeHandle: HANDLE,
+            sendTerminalUserInput: sendLegacyMobileTerminalInput,
+            supportsOrderedTerminalInput: false,
             clientRef: { current: client },
             connStateRef: { current: 'connected' },
             deviceTokenRef: { current: DEVICE_TOKEN },

@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
+import { sendLegacyMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
 import { resetWorkerTerminalTakeoverReportsForTest } from '../terminal/worker-terminal-takeover-report'
 import { useMobileSessionTerminalSendActions } from './use-mobile-session-terminal-send-actions'
 import { useMobileSessionTerminalInput } from './use-mobile-session-terminal-input'
@@ -69,6 +70,8 @@ function mountSendSites(client: ReturnType<typeof clientFixture>, handle = 'term
     commandInputRef: ref(null),
     liveInputFocusTimerRef: ref(null),
     sendLiveTerminalInputRef,
+    sendTerminalUserInput: sendLegacyMobileTerminalInput,
+    supportsOrderedTerminalInput: false,
     getSendCompletionGeneration: () => 0,
     showToast: vi.fn(),
     ptyModesRef: ref(new Map([[handle, { altScreen: true }]])),

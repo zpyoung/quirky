@@ -37,9 +37,9 @@ function createClickHarness(sender?: TerminalLiveInputSender): ClickHarness {
   }
   const sent: string[] = []
   const sendLiveTerminalInputRef: RefObject<TerminalLiveInputSender> = {
-    current: async (handle, bytes) => {
+    current: async (handle, bytes, admission) => {
       sent.push(bytes)
-      return sender ? sender(handle, bytes) : true
+      return sender ? sender(handle, bytes, admission) : true
     }
   }
   let handlers: Handlers | null = null
@@ -129,6 +129,25 @@ describe('terminal live input around a click', () => {
       change(handlers, '네')
 
       await vi.waitFor(() => expect(sent.join('')).toBe('안녕하세요' + CLICK + '네'))
+    } finally {
+      unmount()
+    }
+  })
+
+  it('does not send a click when committing held text is synchronously refused', async () => {
+    const { handlers, sent, unmount } = createClickHarness(async (_handle, bytes, admission) => {
+      if (bytes === '요') {
+        admission?.onAdmission?.(false)
+        return false
+      }
+      return true
+    })
+    try {
+      change(handlers, '안녕하세')
+      await vi.waitFor(() => expect(sent).toEqual(['안녕하세']))
+      change(handlers, '안녕하세요', true)
+      await expect(handlers.sendLiveInputClick('terminal-a', CLICK)).resolves.toBe(false)
+      expect(sent).toEqual(['안녕하세', '요'])
     } finally {
       unmount()
     }

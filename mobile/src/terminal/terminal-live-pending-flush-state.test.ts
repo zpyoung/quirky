@@ -42,8 +42,6 @@ describe('terminal live mirror send queue', () => {
 
     expect(results).toEqual([false, true])
     expect(writes).toEqual(['first', 'second'])
-    expect(state.activeRequests).toEqual([])
-    expect(state.pendingBatches).toEqual([])
     await expect(queueTerminalLiveMirrorSend(state, 'terminal-1', 'fresh', sender)).resolves.toBe(
       true
     )
@@ -109,7 +107,7 @@ describe('terminal live mirror send queue', () => {
     expect(payloads).toEqual(['a', 'bc'])
   })
 
-  it('Given a failed previous send When a mirror send queues Then it still runs in order', async () => {
+  it('drops mirror text that depended on an earlier refused delta', async () => {
     const state = createTerminalLivePendingFlushState()
     const order: string[] = []
     const first = queueTerminalLiveMirrorSend(state, 'terminal-1', 'first', async () => {
@@ -123,11 +121,11 @@ describe('terminal live mirror send queue', () => {
     })
 
     await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(true)
-    expect(order).toEqual(['first', 'second'])
+    await expect(second).resolves.toBe(false)
+    expect(order).toEqual(['first'])
   })
 
-  it('Given a throwing send When a mirror send queues Then the promise resolves false and the chain continues', async () => {
+  it('drops queued input when a write rejects without proving delivery', async () => {
     const state = createTerminalLivePendingFlushState()
     const first = queueTerminalLiveMirrorSend(state, 'terminal-1', 'first', async () => {
       throw new Error('boom')
@@ -136,7 +134,7 @@ describe('terminal live mirror send queue', () => {
     const second = queueTerminalLiveMirrorSend(state, 'terminal-1', 'second', async () => true)
 
     await expect(first).resolves.toBe(false)
-    await expect(second).resolves.toBe(true)
+    await expect(second).resolves.toBe(false)
   })
 
   it('batches repeated controls behind an in-flight send, apart from the text before them', async () => {

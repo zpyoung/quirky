@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import { sendLegacyMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
 import type * as MobileClipboardImage from './mobile-clipboard-image'
 import {
   BRACKETED_PASTE_START,
@@ -67,6 +68,7 @@ function setup(bracketedPasteMode = false) {
     onSuccess: vi.fn(),
     ptyModesRef: { current: new Map() },
     refreshCanPaste: vi.fn(),
+    sendTerminalUserInput: sendLegacyMobileTerminalInput,
     showToast
   }
   options.ptyModesRef.current.set('term-1', {

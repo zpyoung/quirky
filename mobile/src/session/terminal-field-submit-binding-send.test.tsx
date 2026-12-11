@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { useMobileSessionTerminalSendActions } from './use-mobile-session-terminal-send-actions'
 import { useTerminalLiveInputCommit } from '../terminal/use-terminal-live-input-commit'
 import type { TerminalLiveInputSender } from '../terminal/terminal-live-input-sender'
+import { sendLegacyMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
 import type { MobileSessionTerminalWebviewModel } from './use-mobile-session-terminal-webview'
 
 // Bind once before the client/handle arrives, then dispatch after rerender to prove the frozen field listener reads current send state.
@@ -76,6 +77,8 @@ function buildScope(session: Session): MobileSessionTerminalWebviewModel {
     ptyModesRef: { current: new Map() },
     liveInputFocusTimerRef: { current: null },
     sendLiveTerminalInputRef: { current: async () => true },
+    sendTerminalUserInput: sendLegacyMobileTerminalInput,
+    supportsOrderedTerminalInput: false,
     sessionTabActionSheetKeyboardHideSubRef: { current: null },
     sessionTabActionSheetRequestSeqRef: { current: 0 },
     activeHandleRef: { current: session.activeHandle },

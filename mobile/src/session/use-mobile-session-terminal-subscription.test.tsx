@@ -88,6 +88,10 @@ function subscriptionHarness(opts: {
       )
     },
     clientId: 'client-1',
+    connState: 'connected',
+    hostCapabilities: [],
+    hostId: 'fixture-host',
+    worktreeId: 'fixture-workspace',
     setTerminalModes: vi.fn(),
     terminalCwdRef: { current: new Map() },
     viewportMeasurements,

@@ -10,7 +10,7 @@ import {
 } from '../../../src/shared/terminal-input'
 import { reportWorkerTerminalUserInput } from '../terminal/worker-terminal-takeover-report'
 import { useCallback, useRef, type RefObject } from 'react'
-import { terminalInputSend } from '../terminal/mobile-terminal-operations'
+import type { SendMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
 import { TERMINAL_INPUT_SEND_OPTIONS } from '../terminal/terminal-send-request'
 import { useClipboardReader } from '../platform/clipboard'
 import type { TerminalModes } from '../terminal/terminal-webview-contract'
@@ -70,6 +70,7 @@ type UseMobileTerminalPasteOptions = {
   readonly onSuccess: () => void
   readonly ptyModesRef: RefObject<Map<string, TerminalModes>>
   readonly refreshCanPaste: () => void
+  readonly sendTerminalUserInput: SendMobileTerminalInput
   readonly showToast: (message: string, durationMs?: number) => void
 }
 
@@ -90,6 +91,7 @@ export function useMobileTerminalPaste({
   onSuccess,
   ptyModesRef,
   refreshCanPaste,
+  sendTerminalUserInput,
   showToast
 }: UseMobileTerminalPasteOptions): (historyText?: string) => Promise<void> {
   // The pasteboard through the seam, both halves: text is `native.clipboard.read` on the page and
@@ -176,23 +178,23 @@ export function useMobileTerminalPaste({
           return
         }
         const deviceToken = deviceTokenRef.current
-        const sendChunk = (chunk: string) =>
-          terminalInputSend
-            .request(
-              client,
-              {
-                terminal: targetHandle,
-                text: chunk,
-                enter: false,
-                ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
-              },
-              TERMINAL_INPUT_SEND_OPTIONS
-            )
-            .then(
-              (response) =>
-                terminalInputSend.interpret(response) === true ? 'accepted' : 'refused',
-              () => 'unconfirmed'
-            )
+        const sendChunk = (chunk: string, cleanup = false) =>
+          sendTerminalUserInput(
+            client,
+            {
+              terminal: targetHandle,
+              text: chunk,
+              enter: false,
+              ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
+            },
+            TERMINAL_INPUT_SEND_OPTIONS,
+            {
+              isCurrent: () =>
+                sameConnection() &&
+                deviceTokenRef.current === deviceToken &&
+                (cleanup || sameTerminal())
+            }
+          )
         let sent = false
         for (const chunk of mobilePasteChunks(payload, bracketed)) {
           const connected = sameConnection() && deviceTokenRef.current === deviceToken
@@ -208,7 +210,7 @@ export function useMobileTerminalPaste({
               sameConnection() &&
               deviceTokenRef.current === deviceToken
             ) {
-              await sendChunk(BRACKETED_PASTE_END)
+              await sendChunk(BRACKETED_PASTE_END, true)
             }
             onError()
             showToast(
@@ -264,6 +266,7 @@ export function useMobileTerminalPaste({
       onSuccess,
       ptyModesRef,
       refreshCanPaste,
+      sendTerminalUserInput,
       showToast
     ]
   )

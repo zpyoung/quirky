@@ -1,6 +1,6 @@
 import { reportWorkerTerminalUserInput } from '../terminal/worker-terminal-takeover-report'
 import { useCallback } from 'react'
-import { terminalBufferClear, terminalInputSend } from '../terminal/mobile-terminal-operations'
+import { terminalBufferClear } from '../terminal/mobile-terminal-operations'
 import { sendMobileTerminalQueryReply } from '../terminal/mobile-terminal-query-reply'
 import {
   buildTerminalSendParams,
@@ -33,6 +33,8 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     activeHandleRef,
     activeSessionTabTypeRef,
     sendLiveInputClick,
+    sendTerminalUserInput,
+    supportsOrderedTerminalInput,
     showToast,
     getTerminalRef,
     hostQueryReplyInputSupportedRef,
@@ -67,58 +69,71 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     []
   )
 
-  const flushTerminalGestureInput = useCallback(async (handle: string) => {
-    const queued = terminalGestureInputQueuesRef.current.get(handle)
-    if (!queued) {
-      return
-    }
-    if (terminalGestureInputInFlightRef.current.has(handle)) {
-      return
-    }
-
-    terminalGestureInputQueuesRef.current.delete(handle)
-    const isActive =
-      handle === activeHandleRef.current && activeSessionTabTypeRef.current === 'terminal'
-    const isFresh = Date.now() - queued.queuedAtMs <= TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS
-    const rpc = clientRef.current
-    if (!rpc || connStateRef.current !== 'connected' || !isActive || !isFresh) {
-      return
-    }
-
-    terminalGestureInputInFlightRef.current.set(handle, queued)
-    let accepted = false
-    try {
-      // Why: gesture arrows parked across a reconnect would move a TUI long after the swipe.
-      const response = await terminalInputSend.request(
-        rpc,
-        buildTerminalSendParams({
-          terminal: handle,
-          text: queued.bytes,
-          enter: false,
-          deviceToken: deviceTokenRef.current
-        }),
-        TERMINAL_INPUT_SEND_OPTIONS
-      )
-      accepted = terminalInputSend.interpret(response) === true
-      if (accepted) {
-        reportWorkerTerminalUserInput(rpc, handle)
+  const flushTerminalGestureInput = useCallback(
+    async (handle: string) => {
+      const queued = terminalGestureInputQueuesRef.current.get(handle)
+      if (!queued) {
+        return
       }
-    } catch {
-      // A failed request may already have moved the TUI; do not play its dependent suffix.
-    } finally {
-      if (terminalGestureInputInFlightRef.current.get(handle) === queued) {
-        terminalGestureInputInFlightRef.current.delete(handle)
-        const next = terminalGestureInputQueuesRef.current.get(handle)
-        if (next) {
-          if (!accepted || Date.now() - next.queuedAtMs > TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS) {
-            terminalGestureInputQueuesRef.current.delete(handle)
-          } else {
-            void flushTerminalGestureInput(handle)
+      if (terminalGestureInputInFlightRef.current.has(handle)) {
+        return
+      }
+
+      terminalGestureInputQueuesRef.current.delete(handle)
+      const isActive =
+        handle === activeHandleRef.current && activeSessionTabTypeRef.current === 'terminal'
+      const isFresh = Date.now() - queued.queuedAtMs <= TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS
+      const rpc = clientRef.current
+      if (!rpc || connStateRef.current !== 'connected' || !isActive || !isFresh) {
+        return
+      }
+
+      terminalGestureInputInFlightRef.current.set(handle, queued)
+      let accepted = false
+      try {
+        // Why: gesture arrows parked across a reconnect would move a TUI long after the swipe.
+        const delivery = await sendTerminalUserInput(
+          rpc,
+          buildTerminalSendParams({
+            terminal: handle,
+            text: queued.bytes,
+            enter: false,
+            deviceToken: deviceTokenRef.current
+          }),
+          TERMINAL_INPUT_SEND_OPTIONS,
+          {
+            expiresAt: queued.queuedAtMs + TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS,
+            isCurrent: () =>
+              clientRef.current === rpc &&
+              activeHandleRef.current === handle &&
+              activeSessionTabTypeRef.current === 'terminal'
+          }
+        )
+        accepted = delivery === 'accepted'
+        if (accepted) {
+          reportWorkerTerminalUserInput(rpc, handle)
+        }
+      } catch {
+        // A failed request may already have moved the TUI; do not play its dependent suffix.
+      } finally {
+        if (terminalGestureInputInFlightRef.current.get(handle) === queued) {
+          terminalGestureInputInFlightRef.current.delete(handle)
+          const next = terminalGestureInputQueuesRef.current.get(handle)
+          if (next) {
+            if (
+              !accepted ||
+              Date.now() - next.queuedAtMs > TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS
+            ) {
+              terminalGestureInputQueuesRef.current.delete(handle)
+            } else {
+              void flushTerminalGestureInput(handle)
+            }
           }
         }
       }
-    }
-  }, [])
+    },
+    [sendTerminalUserInput]
+  )
 
   const enqueueTerminalGestureInput = useCallback(
     (handle: string, bytes: string, sequenceCount: number) => {
@@ -188,9 +203,40 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       if (!allowTerminalGestureInput(handle, sequenceCount)) {
         return
       }
+      if (supportsOrderedTerminalInput) {
+        const delivery = await sendTerminalUserInput(
+          client,
+          buildTerminalSendParams({
+            terminal: handle,
+            text: bytes,
+            enter: false,
+            deviceToken: deviceTokenRef.current
+          }),
+          TERMINAL_INPUT_SEND_OPTIONS,
+          {
+            expiresAt: Date.now() + TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS,
+            isCurrent: () =>
+              clientRef.current === client &&
+              activeHandleRef.current === handle &&
+              activeSessionTabTypeRef.current === 'terminal'
+          }
+        )
+        if (delivery === 'accepted') {
+          reportWorkerTerminalUserInput(client, handle)
+        }
+        return
+      }
       enqueueTerminalGestureInput(handle, bytes, sequenceCount)
     },
-    [allowTerminalGestureInput, client, connState, enqueueTerminalGestureInput, sendLiveInputClick]
+    [
+      allowTerminalGestureInput,
+      client,
+      connState,
+      enqueueTerminalGestureInput,
+      sendLiveInputClick,
+      sendTerminalUserInput,
+      supportsOrderedTerminalInput
+    ]
   )
 
   const handleTerminalQueryReply = useCallback((handle: string, bytes: string) => {

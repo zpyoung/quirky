@@ -1,11 +1,22 @@
 import { pendingSelectionHandle, pendingSelectionWantsHandle } from './pending-session-selection'
-import { useEffect, useCallback } from 'react'
+import { useContext, useEffect, useCallback, useState } from 'react'
+import {
+  MobileTerminalInputSender,
+  supportsOrderedTerminalInput,
+  type SendMobileTerminalInput
+} from '../terminal/mobile-terminal-input-sender'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import type { TerminalWebViewHandle } from '../terminal/terminal-webview-contract'
 import type { TerminalFrame } from '../terminal/terminal-webview-messages'
 import type { MobileSessionTabSwitchingModel } from './use-mobile-session-tab-switching'
 
 export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitchingModel) {
   const {
+    client,
+    connState,
+    hostCapabilities,
+    hostId,
+    worktreeId,
     markdownDocs,
     fileDocs,
     terminalGestureInputBucketsRef,
@@ -32,11 +43,37 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     notifyTerminalFrameHeight,
     notifyTerminalFrameWidth
   } = scope
+  const server = useContext(WorkspaceServerContext)
+  const supportsOrdering = supportsOrderedTerminalInput(
+    hostCapabilities,
+    server ? (server.desktopCapabilities ?? null) : undefined
+  )
+  const [inputSender] = useState(() => new MobileTerminalInputSender())
+  useEffect(() => {
+    if (connState !== 'connected') {
+      inputSender.cancelAll()
+    }
+  }, [connState, inputSender])
+  useEffect(() => () => inputSender.cancelAll(), [client, hostId, worktreeId, inputSender])
+  const sendTerminalUserInput = useCallback<SendMobileTerminalInput>(
+    (rpc, params, options, admission) => {
+      if (rpc !== client) {
+        admission?.onAdmission?.(false)
+        return Promise.resolve('refused')
+      }
+      return inputSender.request(rpc, params, supportsOrdering, options, admission)
+    },
+    [client, inputSender, supportsOrdering]
+  )
   // Why: only store the ref; subscribe on web-ready to avoid the blank-terminal race (init queued before xterm.js loaded).
   const setTerminalWebViewRef = useCallback(
     (handle: string, ref: TerminalWebViewHandle | null) => {
       terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
-      if (terminalRefs.current.get(handle) !== ref) {
+      const previous = terminalRefs.current.get(handle)
+      if (previous !== ref) {
+        if (previous) {
+          inputSender.cancel(handle)
+        }
         terminalResumeRef.current.delete(handle)
         viewportMeasurements.forget(handle)
       }
@@ -57,7 +94,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         terminalGestureInputInFlightRef.current.delete(handle)
       }
     },
-    [terminalResumeRef, viewportMeasurements]
+    [inputSender, terminalResumeRef, viewportMeasurements]
   )
 
   const handleTerminalWebReady = useCallback(
@@ -153,6 +190,8 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     }
   }, [activeSessionTab, fileDocs, readFileTab])
   return {
+    sendTerminalUserInput,
+    supportsOrderedTerminalInput: supportsOrdering,
     setTerminalWebViewRef,
     handleTerminalWebReady,
     notifyTerminalFrame

@@ -33,6 +33,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     activeHandleRef,
     activeSessionTabTypeRef,
     flushPendingLiveInputBeforeExternalSend,
+    sendTerminalUserInput,
     canSend,
     showToast,
     nativeChatScopeKey,
@@ -73,6 +74,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     onSuccess: triggerSelection,
     ptyModesRef,
     refreshCanPaste,
+    sendTerminalUserInput,
     showToast
   })
 

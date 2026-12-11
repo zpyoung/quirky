@@ -86,13 +86,20 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
     writeTerminalLiveInputText(liveInputRef, '')
   }, [liveInputRef, resetMirrorState, setLiveInputCapture])
 
+  useEffect(() => {
+    const state = pendingLiveInputFlushRef.current
+    state.onFailure = clearPendingLiveInputCommit
+    return () => {
+      state.onFailure = null
+    }
+  }, [clearPendingLiveInputCommit])
+
   const waitForPendingLiveInputFlush = useCallback(async (): Promise<boolean> => {
     return waitForTerminalLivePendingFlush(pendingLiveInputFlushRef.current)
   }, [])
 
-  const sendQueuedMirrorPayload = useCallback(
-    (handle: string, payload: string): Promise<boolean> =>
-      sendLiveTerminalInputRef.current(handle, payload),
+  const sendQueuedMirrorPayload = useCallback<TerminalLiveInputSender>(
+    (handle, payload, admission) => sendLiveTerminalInputRef.current(handle, payload, admission),
     [sendLiveTerminalInputRef]
   )
 
@@ -209,6 +216,7 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
     (handle: string, bytes: string): Promise<boolean> => {
       const pendingHandle = pendingLiveInputHandleRef.current
       const flushState = pendingLiveInputFlushRef.current
+      let heldAdmissionFailed = false
       if (pendingHandle && pendingHandle !== handle) {
         // Never drain another terminal’s queued deltas into the current one.
         cancelTerminalLivePendingFlush(flushState)
@@ -221,9 +229,12 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
         )
         if (payload.length > 0) {
           void queueTerminalLiveMirrorSend(flushState, handle, payload, sendQueuedMirrorPayload)
+          heldAdmissionFailed = flushState.current === null
         }
       }
-      const sent = queueLiveInputControl(handle, bytes)
+      const sent = heldAdmissionFailed
+        ? Promise.resolve(false)
+        : queueLiveInputControl(handle, bytes)
       clearHeldCommitTimer()
       heldLiveInputTextRef.current = ''
       liveInputComposingRef.current = undefined

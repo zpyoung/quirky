@@ -9,7 +9,7 @@ import {
   isTerminalLiveInputWithinByteLimit
 } from '../terminal/terminal-live-input'
 import { dismissTerminalKeyboard } from '../terminal/terminal-keyboard-dismiss'
-import { terminalInputSend } from '../terminal/mobile-terminal-operations'
+import type { TerminalInputAdmissionOptions } from '../terminal/mobile-terminal-input-sender'
 import {
   buildTerminalSendParams,
   TERMINAL_INPUT_SEND_OPTIONS
@@ -41,6 +41,8 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     ptyModesRef,
     liveInputFocusTimerRef,
     sendLiveTerminalInputRef,
+    sendTerminalUserInput,
+    supportsOrderedTerminalInput,
     sessionTabActionSheetKeyboardHideSubRef,
     sessionTabActionSheetRequestSeqRef,
     activeHandleRef,
@@ -138,7 +140,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
         return
       }
       // Why: fail now and restore the text — a send parked across a reconnect would execute long after the tap.
-      const response = await terminalInputSend.request(
+      const delivery = await sendTerminalUserInput(
         client,
         buildTerminalSendParams({
           terminal: activeHandle,
@@ -146,14 +148,20 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
           enter: true,
           deviceToken: deviceTokenRef.current
         }),
-        TERMINAL_INPUT_SEND_OPTIONS
+        TERMINAL_INPUT_SEND_OPTIONS,
+        {
+          isCurrent: () => activeHandleRef.current === activeHandle && clientRef.current === client
+        }
       )
-      const accepted = terminalInputSend.interpret(response) === true
+      const accepted = delivery === 'accepted'
       if (accepted) {
         reportWorkerTerminalUserInput(client, activeHandle)
       }
       if (!accepted) {
         restoreRejectedDraft()
+        if (delivery === 'unconfirmed' && supportsOrderedTerminalInput) {
+          showToast('The terminal did not confirm the command was sent.')
+        }
       }
       const draftUnchanged =
         accepted && bufferedTerminalDraftState.settleBufferedTerminalDraftSend(bufferedDraftSend)
@@ -199,12 +207,21 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       activeSessionTabType: activeSessionTabTypeRef.current,
       connState: connStateRef.current,
       bytes: encoded.bytes,
-      deviceToken: deviceTokenRef.current
+      deviceToken: deviceTokenRef.current,
+      sendTerminalUserInput,
+      isCurrent: () =>
+        activeHandleRef.current === targetHandle &&
+        clientRef.current === client &&
+        isDeliveryTargetCurrent()
     })
   }
 
   const sendLiveTerminalInput = useCallback(
-    async (handle: string, bytes: string): Promise<boolean> => {
+    async (
+      handle: string,
+      bytes: string,
+      admission?: TerminalInputAdmissionOptions
+    ): Promise<boolean> => {
       const text = encodeTerminalKeyForModes(
         normalizeTerminalTextInput(bytes),
         ptyModesRef.current.get(handle)
@@ -229,29 +246,31 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       }
       // Why: live-mirror deltas queued behind a dying send drain into the connect
       // wait and replay stale bytes after reconnect (#6713's `YZZYecho …` corruption).
-      return terminalInputSend
-        .request(
-          rpc,
-          buildTerminalSendParams({
-            terminal: handle,
-            text,
-            enter: false,
-            deviceToken: deviceTokenRef.current
-          }),
-          TERMINAL_INPUT_SEND_OPTIONS
-        )
-        .then(
-          (response) => {
-            const accepted = terminalInputSend.interpret(response) === true
-            if (accepted) {
-              reportWorkerTerminalUserInput(rpc, handle)
-            }
-            return accepted
-          },
-          () => false
-        )
+      const outcome = await sendTerminalUserInput(
+        rpc,
+        buildTerminalSendParams({
+          terminal: handle,
+          text,
+          enter: false,
+          deviceToken: deviceTokenRef.current
+        }),
+        TERMINAL_INPUT_SEND_OPTIONS,
+        {
+          ...admission,
+          isCurrent: () =>
+            rpc === clientRef.current &&
+            handle === activeHandleRef.current &&
+            activeSessionTabTypeRef.current === 'terminal' &&
+            admission?.isCurrent?.() !== false
+        }
+      )
+      if (outcome === 'accepted') {
+        reportWorkerTerminalUserInput(rpc, handle)
+        return true
+      }
+      return false
     },
-    [showToast]
+    [sendTerminalUserInput, showToast]
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { sendTerminalLiveAccessoryRawBytes } from './terminal-live-accessory-raw-send'
+import { sendLegacyMobileTerminalInput } from './mobile-terminal-input-sender'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 
 function captureClient(
-  result: Promise<unknown> = Promise.resolve({
+  result: Promise<RpcResponse> = Promise.resolve({
     id: 'send',
     ok: true,
     result: { send: { handle: 'terminal-a', accepted: true, bytesWritten: 1 } },
@@ -12,7 +13,18 @@ function captureClient(
   })
 ) {
   const sendRequest = vi.fn(() => result)
-  return { client: { sendRequest } as unknown as Pick<RpcClient, 'sendRequest'>, sendRequest }
+  const client: RpcClient = {
+    sendRequest,
+    subscribe: () => () => {},
+    updateTerminalSubscriptionViewport: () => {},
+    getState: () => 'connected',
+    getReconnectAttempt: () => 0,
+    getLastConnectedAt: () => 1,
+    onStateChange: () => () => {},
+    notifyForeground: () => {},
+    close: () => {}
+  }
+  return { client, sendRequest }
 }
 
 const BASE_ARGS = {
@@ -21,7 +33,8 @@ const BASE_ARGS = {
   activeSessionTabType: 'terminal',
   connState: 'connected',
   bytes: '',
-  deviceToken: 'tok'
+  deviceToken: 'tok',
+  sendTerminalUserInput: sendLegacyMobileTerminalInput
 } as const
 
 describe('terminal live accessory raw send', () => {

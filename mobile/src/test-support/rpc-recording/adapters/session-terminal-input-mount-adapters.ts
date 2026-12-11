@@ -64,6 +64,9 @@ function mountTerminalClipboard(
   )
   // The per-client report window is module state; a fresh recording must not inherit one.
   takeover.resetWorkerTerminalTakeoverReportsForTest()
+  const { sendLegacyMobileTerminalInput } = modules.load<
+    typeof import('../../../terminal/mobile-terminal-input-sender')
+  >('mobile/src/terminal/mobile-terminal-input-sender.ts')
 
   const ptyModesRef = { current: new Map([[HANDLE, PTY_MODES]]) }
   let selection: ReturnType<typeof useAccessorySelection> | undefined
@@ -112,6 +115,7 @@ function mountTerminalClipboard(
         },
         ptyModesRef,
         refreshCanPaste: () => effect('refresh-can-paste', {}),
+        sendTerminalUserInput: sendLegacyMobileTerminalInput,
         showToast: (message: string, durationMs?: number) =>
           effect('toast', { message, durationMs: durationMs ?? null })
       })
@@ -167,6 +171,9 @@ function mountTerminalInputSend(
     'mobile/src/terminal/worker-terminal-takeover-report.ts'
   )
   takeover.resetWorkerTerminalTakeoverReportsForTest()
+  const { sendLegacyMobileTerminalInput } = modules.load<
+    typeof import('../../../terminal/mobile-terminal-input-sender')
+  >('mobile/src/terminal/mobile-terminal-input-sender.ts')
 
   const activeHandleRef = { current: HANDLE }
   const sendingRef = { current: false }
@@ -201,6 +208,8 @@ function mountTerminalInputSend(
         ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
         liveInputFocusTimerRef: { current: null },
         sendLiveTerminalInputRef: { current: null },
+        sendTerminalUserInput: sendLegacyMobileTerminalInput,
+        supportsOrderedTerminalInput: false,
         sessionTabActionSheetKeyboardHideSubRef: { current: null },
         sessionTabActionSheetRequestSeqRef: { current: 0 },
         activeHandleRef,

@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { useMobileSessionTerminalInput } from './use-mobile-session-terminal-input'
 import { terminalInputSend } from '../terminal/mobile-terminal-operations'
+import { sendLegacyMobileTerminalInput } from '../terminal/mobile-terminal-input-sender'
 import type { ConnectionState } from '../transport/types'
 
 vi.mock('../terminal/mobile-terminal-operations', () => ({
@@ -40,6 +41,8 @@ function fixture() {
     connState: 'connected',
     connStateRef: ref<ConnectionState>('connected'),
     activeHandle: handle,
+    sendTerminalUserInput: sendLegacyMobileTerminalInput,
+    supportsOrderedTerminalInput: false,
     activeHandleRef: ref<string | null>(handle),
     activeSessionTabTypeRef: ref<string | null>('terminal'),
     ptyModesRef: ref(new Map([[handle, { altScreen: true }]])),

@@ -1,7 +1,7 @@
 import { reportWorkerTerminalUserInput } from './worker-terminal-takeover-report'
 import { getTerminalLiveAccessoryRawSendTarget } from './terminal-live-accessory-raw-send-target'
 import { buildTerminalSendParams, TERMINAL_INPUT_SEND_OPTIONS } from './terminal-send-request'
-import { terminalInputSend } from './mobile-terminal-operations'
+import type { SendMobileTerminalInput } from './mobile-terminal-input-sender'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 
@@ -13,6 +13,8 @@ type TerminalLiveAccessoryRawSendArgs = {
   readonly connState: ConnectionState
   readonly bytes: string
   readonly deviceToken: string | null
+  readonly sendTerminalUserInput: SendMobileTerminalInput
+  readonly isCurrent?: () => boolean
 }
 
 export async function sendTerminalLiveAccessoryRawBytes(
@@ -27,25 +29,20 @@ export async function sendTerminalLiveAccessoryRawBytes(
   if (!args.client || !rawSendTarget || args.connState !== 'connected') {
     return false
   }
-  return terminalInputSend
-    .request(
-      args.client,
-      buildTerminalSendParams({
-        terminal: rawSendTarget,
-        text: args.bytes,
-        enter: false,
-        deviceToken: args.deviceToken
-      }),
-      TERMINAL_INPUT_SEND_OPTIONS
-    )
-    .then(
-      (reply) => {
-        const accepted = terminalInputSend.interpret(reply) === true
-        if (accepted) {
-          reportWorkerTerminalUserInput(args.client!, rawSendTarget)
-        }
-        return accepted
-      },
-      () => false
-    )
+  const delivery = await args.sendTerminalUserInput(
+    args.client,
+    buildTerminalSendParams({
+      terminal: rawSendTarget,
+      text: args.bytes,
+      enter: false,
+      deviceToken: args.deviceToken
+    }),
+    TERMINAL_INPUT_SEND_OPTIONS,
+    { isCurrent: args.isCurrent }
+  )
+  if (delivery === 'accepted') {
+    reportWorkerTerminalUserInput(args.client, rawSendTarget)
+    return true
+  }
+  return false
 }

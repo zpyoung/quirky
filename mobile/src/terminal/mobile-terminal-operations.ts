@@ -1,5 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
+import { z } from 'zod'
 import {
   terminalSendAcceptedSchema,
   terminalViewportUpdatedSchema,
@@ -24,6 +25,34 @@ export const terminalInputSend = bindDeferredRpcOperation(
     acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('terminal-send-accepted', terminalSendAcceptedSchema)
+  })
+)
+
+export const terminalInputSessionOpen = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.input-session-open',
+    method: 'terminal.openInputSession',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'terminal-input-session',
+      z.object({ inputSessionId: z.uuid().nullable() }).transform((reply) => reply.inputSessionId)
+    )
+  })
+)
+
+export const terminalOrderedInputSend = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.ordered-input-send',
+    method: 'terminal.sendOrderedInput',
+    acceptance: 'object-result-or-null',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'terminal-input-settlement',
+      z
+        .object({ inputSettlement: z.enum(['accepted', 'refused', 'unconfirmed']).optional() })
+        .transform((reply) => reply.inputSettlement ?? 'refused')
+    )
   })
 )
 
