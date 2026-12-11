@@ -474,6 +474,7 @@ jobs:
           src/main/runtime/runtime-workspace-cleanup-review.test.ts
           src/main/runtime/runtime-worktree-selection.test.ts
           src/main/runtime/rpc/public-method-coverage.test.ts
+          src/cli/workspace-cleanup-format.test.ts
       - name: Typecheck changed cleanup boundaries
         env:
           RAYON_NUM_THREADS: '2'
@@ -506,6 +507,7 @@ jobs:
           src/shared/workspace-cleanup.ts
           src/shared/workspace-cleanup-run.ts
           src/cli/workspace-cleanup-format.ts
+          src/cli/workspace-cleanup-format.test.ts
 
   workspace-composed-mobile-budget:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-composed-mobile-budget'

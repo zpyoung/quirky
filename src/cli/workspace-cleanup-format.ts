@@ -161,7 +161,7 @@ export function formatWorkspaceCleanupReport(report: WorkspaceCleanupReport): st
   if (report.progress) {
     const { initialChecks, rechecks, deferred, oversized, cycleComplete } = report.progress
     status.push(
-      `Last completed page: ${initialChecks} Git checks, ${rechecks} rechecks, ${deferred} deferred${oversized ? ` (${oversized} in groups too large for one page)` : ''}.${cycleComplete ? ' Scan cycle complete.' : ''}`
+      `Last completed page: ${initialChecks} Git checks, ${rechecks} rechecks, ${deferred} deferred${oversized ? ` (${oversized} in groups too large for one page)` : ''}.${cycleComplete ? ' Scan cycle complete.' : ' The next run resumes with the remaining workspaces.'}`
     )
   }
   const [latest, ...earlier] = report.runs
