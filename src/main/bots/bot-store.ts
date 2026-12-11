@@ -222,7 +222,8 @@ export class BotStore extends BotChannelStore {
 
   /** Opens an item with the bot's next number. */
   openItem(
-    input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId'>
+    input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId'> &
+      Partial<Pick<BotItem, 'prKey'>>
   ): BotItem {
     return this.database.write((db) => {
       const at = this.now()
@@ -284,6 +285,11 @@ export class BotStore extends BotChannelStore {
         .all(botId),
       'item_json'
     )
+  }
+
+  /** The bot's open item that follows this PR, or null. Open items are few, so this scans them. */
+  findOpenItemByPRKey(botId: string, prKey: string): BotItem | null {
+    return this.listOpenItems(botId).find((item) => item.prKey === prKey) ?? null
   }
 
   /** A bot's newest items of any status, newest first. */

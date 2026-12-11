@@ -29,3 +29,24 @@ export const BOT_SEED_JOURNAL_LINES = 20
 export const BOT_TEXT_MAX = 120
 export const BOT_NAME_MAX = 40
 export const BOT_INSTRUCTIONS_MAX = 8000
+
+/** A bot holds its message while you typed in that session this recently, as the avatar does. */
+export const BOT_SESSION_USER_ACTIVE_MS = 5 * 60_000
+/** One session receives at most one bot message in this window, from all bots together. */
+export const BOT_SESSION_MESSAGE_INTERVAL_MS = 5 * 60_000
+/** Chat turns a bot reads from an owning session. */
+export const BOT_SESSION_READ_TURNS = 20
+/** Terminal lines a bot reads from an owning terminal agent. */
+export const BOT_SESSION_READ_TERMINAL_LINES = 200
+/** How often watched worktrees are put back in the PR refresh queue. */
+export const BOT_PR_WATCH_INTERVAL_MS = 2 * 60_000
+/** Watched refreshes the feeder queues per tick, so visible refreshes keep part of the shared budget. */
+export const BOT_PR_WATCH_MAX_PER_TICK = 6
+/** A worktree active this recently is refreshed like an open PR, so a PR opened there is seen quickly. */
+export const BOT_PR_WATCH_RECENT_ACTIVITY_MS = 30 * 60_000
+/** The least time between two sweeps for worktree-less PRs, across all bots. */
+export const BOT_PR_SWEEP_MIN_INTERVAL_MS = 55 * 60_000
+/** PR-event wakes one bot may take in a rolling hour; past that, events are only recorded. */
+export const BOT_PR_WAKES_PER_HOUR = 30
+/** How long the state of a closed or merged PR is kept for dedupe. */
+export const BOT_PR_SNAPSHOT_RETENTION_MS = 7 * DAY_MS

@@ -101,7 +101,7 @@ export function isBackground(reason: GitHubPRRefreshReason): boolean {
 }
 
 export function isBudgetedBackground(reason: GitHubPRRefreshReason): boolean {
-  return reason === 'visible' || reason === 'swr'
+  return reason === 'visible' || reason === 'swr' || reason === 'watched'
 }
 
 export function shouldBroadcastQueued(reason: GitHubPRRefreshReason, dueAt: number): boolean {

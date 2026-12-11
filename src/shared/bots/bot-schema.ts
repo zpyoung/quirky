@@ -5,6 +5,7 @@ import {
   BOT_EXTERNAL_CHANNEL_VALUES,
   BOT_CHANNEL_VALUES,
   BOT_CHAT_KIND_VALUES,
+  BOT_ITEM_ACTIVITY_KINDS,
   BOT_ITEM_STATUS_VALUES,
   BOT_WAIT_KIND_VALUES,
   BOT_WAIT_STATE_VALUES,
@@ -74,6 +75,7 @@ export const botItemSchema: z.ZodType<BotItem, unknown> = z.looseObject({
   rewakes: z.number(),
   cappedAt: z.number().nullable(),
   closeNote: z.string().nullable(),
+  prKey: z.string().nullable().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
   closedAt: z.number().nullable()
@@ -110,10 +112,7 @@ export const botItemActivitySchema: z.ZodType<BotItemActivity, unknown> = z.loos
   id: z.string(),
   itemId: z.string(),
   at: z.number(),
-  kind: openEnum(
-    ['opened', 'status', 'note', 'wait', 'capped', 'journal', 'asked', 'answered'],
-    'note'
-  ),
+  kind: openEnum(BOT_ITEM_ACTIVITY_KINDS, 'note'),
   text: z.string()
 })
 

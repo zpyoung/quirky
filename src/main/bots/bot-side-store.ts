@@ -235,6 +235,67 @@ export class BotSideStore {
     )
   }
 
+  // PR channel: the last state seen per PR, and the session-message rate floor
+
+  getPRSnapshot(prKey: string): unknown {
+    const row = this.database
+      .connection()
+      .prepare('SELECT snapshot_json FROM bot_pr_snapshots WHERE pr_key = ?')
+      .get(prKey)
+    return typeof row === 'object' && row !== null
+      ? parseJson(Reflect.get(row, 'snapshot_json'))
+      : undefined
+  }
+
+  savePRSnapshot(prKey: string, snapshot: unknown): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_pr_snapshots (pr_key, snapshot_json, updated_ms) VALUES (?, ?, ?)
+           ON CONFLICT(pr_key) DO UPDATE SET snapshot_json = excluded.snapshot_json,
+             updated_ms = excluded.updated_ms`
+        )
+        .run(prKey, JSON.stringify(snapshot), this.now())
+    )
+  }
+
+  /** Drops PR states not refreshed since `before` whose PR closed or merged. */
+  prunePRSnapshots(before: number): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `DELETE FROM bot_pr_snapshots WHERE updated_ms < ?
+             AND json_extract(snapshot_json, '$.state') IN ('closed', 'merged')`
+        )
+        .run(before)
+    )
+  }
+
+  /** When a bot last messaged this session, and which bot, or null. */
+  lastSessionMessage(targetKey: string): { botId: string; at: number } | null {
+    const row = this.database
+      .connection()
+      .prepare('SELECT bot_id, at_ms FROM bot_session_messages WHERE target_key = ?')
+      .get(targetKey)
+    if (typeof row !== 'object' || row === null) {
+      return null
+    }
+    const botId = Reflect.get(row, 'bot_id')
+    const at = Reflect.get(row, 'at_ms')
+    return typeof botId === 'string' && typeof at === 'number' ? { botId, at } : null
+  }
+
+  recordSessionMessage(targetKey: string, botId: string, at: number): void {
+    this.database.write((db) =>
+      db
+        .prepare(
+          `INSERT INTO bot_session_messages (target_key, bot_id, at_ms) VALUES (?, ?, ?)
+           ON CONFLICT(target_key) DO UPDATE SET bot_id = excluded.bot_id, at_ms = excluded.at_ms`
+        )
+        .run(targetKey, botId, at)
+    )
+  }
+
   // settings: pause all, tidy-up state
 
   getSetting(key: string): unknown {

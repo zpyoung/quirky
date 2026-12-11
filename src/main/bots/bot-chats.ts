@@ -282,7 +282,12 @@ export class BotChats {
     }
     const { channel } = trigger
     const chatId =
-      trigger.chatId ?? (trigger.kind === 'home' ? this.homeChat(bot.id)?.id : undefined)
+      trigger.chatId ??
+      (trigger.kind === 'home'
+        ? this.homeChat(bot.id)?.id
+        : trigger.kind === 'pull-request' && trigger.itemId !== undefined
+          ? (this.store.getItem(trigger.itemId)?.chatId ?? undefined)
+          : undefined)
     let existing =
       channel === undefined
         ? chatId === undefined
@@ -352,7 +357,19 @@ export class BotChats {
         existing = null
       }
     }
-    return this.startChat(bot, trigger, existing)
+    const started = await this.startChat(bot, trigger, existing)
+    if (trigger.kind === 'pull-request' && trigger.itemId !== undefined) {
+      this.linkItemChat(trigger.itemId, started.id)
+    }
+    return started
+  }
+
+  /** Points a PR item at the chat that follows it, so its later events wake the same chat. */
+  private linkItemChat(itemId: string, chatId: string): void {
+    const item = this.store.getItem(itemId)
+    if (item !== null && item.chatId !== chatId) {
+      this.store.saveItem({ ...item, chatId, updatedAt: this.now() })
+    }
   }
 
   private async startChat(
@@ -512,6 +529,30 @@ export class BotChats {
       question: `${bot.name} · Item ${item.number}: ${reason} Resume it with fresh limits, or cancel it?`,
       options: ['Resume', 'Cancel'],
       reason: 'cap'
+    })
+  }
+
+  /**
+   * Starts a PR item's turn and wake counts again after a new commit, the progress that earns
+   * fresh limits. A capped item stays capped until you or the avatar resume it.
+   */
+  resetItemCounts(itemId: string, headSha: string): Promise<void> {
+    return this.serialized(async () => {
+      const item = this.deps.store.getItem(itemId)
+      if (
+        item === null ||
+        item.cappedAt !== null ||
+        !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
+        (item.turns === 0 && item.rewakes === 0)
+      ) {
+        return
+      }
+      this.deps.store.saveItem({ ...item, turns: 0, rewakes: 0, updatedAt: this.now() })
+      this.deps.store.addActivity(
+        item.id,
+        'status',
+        `New commit ${headSha.slice(0, 7)}; turn and wake counts reset.`
+      )
     })
   }
 

@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 3
+export const BOT_DATABASE_SCHEMA_VERSION = 4
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -138,6 +138,20 @@ CREATE TABLE bot_slack_refusals (
 CREATE INDEX bot_slack_refusals_expiry ON bot_slack_refusals (next_ms);
 `
 
+// one PR state per PR shared by all bots, and the last bot message per session for the rate floor
+const BOT_SCHEMA_V4_SQL = `
+CREATE TABLE IF NOT EXISTS bot_pr_snapshots (
+  pr_key TEXT PRIMARY KEY,
+  snapshot_json TEXT NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bot_session_messages (
+  target_key TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL
+);
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -153,7 +167,7 @@ export class BotDatabase {
       subdirectory: BOTS_DIRECTORY,
       filename: 'bots.db',
       schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
-      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL, BOT_SCHEMA_V3_SQL],
+      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL, BOT_SCHEMA_V3_SQL, BOT_SCHEMA_V4_SQL],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
       readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'

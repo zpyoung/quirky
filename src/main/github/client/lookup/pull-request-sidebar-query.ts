@@ -30,6 +30,7 @@ const SIDEBAR_FIELDS = `{
       baseRefName headRefName baseRefOid headRefOid
       headRepositoryOwner { login }
       headRepository { name }
+      author { login }
       ${CHECKS_FIELDS}
       stack { number size baseRefName }
       stackEntry { position }
@@ -92,6 +93,7 @@ const pullRequestSchema = z.object({
   headRefOid: z.string().nullable(),
   headRepositoryOwner: z.object({ login: z.string() }).nullable(),
   headRepository: z.object({ name: z.string() }).nullable(),
+  author: z.object({ login: z.string() }).nullable().optional(),
   commits: commitsSchema,
   stack: z.unknown().optional(),
   stackEntry: z.unknown().optional()

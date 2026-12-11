@@ -1,12 +1,13 @@
 /** Standing workers under the avatar's gate, with chats per trigger and items per unit of work. */
 
-export const BOT_CHANNEL_VALUES = ['home', 'avatar', 'timers'] as const
+export const BOT_CHANNEL_VALUES = ['home', 'avatar', 'timers', 'pull-requests'] as const
 export type BotChannel = (typeof BOT_CHANNEL_VALUES)[number]
 
 export const BOT_ITEM_STATUS_VALUES = [
   'planned',
   'working',
   'waiting',
+  'watching',
   'needs-you',
   'snoozed',
   'done',
@@ -17,12 +18,13 @@ export const BOT_OPEN_ITEM_STATUSES: readonly BotItemStatus[] = [
   'planned',
   'working',
   'waiting',
+  'watching',
   'needs-you',
   'snoozed'
 ]
 
 /** Who started the work an item or chat carries. */
-export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer', 'outsider'] as const
+export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer', 'outsider', 'pull-request'] as const
 export type BotAsker = (typeof BOT_ASKER_VALUES)[number]
 
 export const BOT_EXTERNAL_CHANNEL_VALUES = ['slack', 'gmail'] as const
@@ -31,6 +33,7 @@ export const BOT_CHAT_KIND_VALUES = [
   'home',
   'avatar',
   'timer',
+  'pull-request',
   ...BOT_EXTERNAL_CHANNEL_VALUES
 ] as const
 export type BotChatKind = (typeof BOT_CHAT_KIND_VALUES)[number]
@@ -95,6 +98,8 @@ export type BotItem = {
   /** Set when a cap paused the item; it stays paused until you or the avatar resume it. */
   cappedAt: number | null
   closeNote: string | null
+  /** The canonical URL of the pull request a Pull requests channel item follows. */
+  prKey?: string | null
   createdAt: number
   updatedAt: number
   closedAt: number | null
@@ -148,11 +153,28 @@ export type BotWait = {
   firedAt: number | null
 }
 
+export const BOT_ITEM_ACTIVITY_KINDS = [
+  'opened',
+  'status',
+  'note',
+  'wait',
+  'capped',
+  'journal',
+  'asked',
+  'answered',
+  'pr-event',
+  'held',
+  'message',
+  'owner-read',
+  'merged'
+] as const
+export type BotItemActivityKind = (typeof BOT_ITEM_ACTIVITY_KINDS)[number]
+
 export type BotItemActivity = {
   id: string
   itemId: string
   at: number
-  kind: 'opened' | 'status' | 'note' | 'wait' | 'capped' | 'journal' | 'asked' | 'answered'
+  kind: BotItemActivityKind
   text: string
 }
 
