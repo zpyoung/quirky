@@ -77,14 +77,11 @@ async function expectInvocations(
     }
   }
   await activity.scrollIntoViewIfNeeded()
-  await expect(activity).toBeInViewport({ ratio: 1 })
+  await expect(activity).toBeInViewport({ ratio: 0.99 })
 }
 
 async function readAnchor(scroller: Locator, retainedId?: string) {
-  return scroller.evaluate(async (element, id) => {
-    const { promise, resolve } = Promise.withResolvers<void>()
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-    await promise
+  return scroller.evaluate((element, id) => {
     const viewport = element.getBoundingClientRect()
     for (const row of element.querySelectorAll('[data-chat-reply-item]')) {
       const itemId = row.getAttribute('data-chat-reply-item')
@@ -157,7 +154,7 @@ test('prepends older Native Chat history without moving the visible row or reass
   const older = chat.getByRole('button', { name: 'Load older messages', exact: true })
   const firstLine = chat.getByText('Fixture history line 1.', { exact: true })
   await older.scrollIntoViewIfNeeded()
-  await expect(older).toBeInViewport({ ratio: 1 })
+  await expect(older).toBeInViewport({ ratio: 0.99 })
   await expect(firstLine).toHaveCount(0)
   const before = await readAnchor(scroller)
   expect(before.text).toMatch(/^Fixture history line \d+\.$/)

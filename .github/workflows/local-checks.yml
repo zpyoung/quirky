@@ -319,6 +319,7 @@ jobs:
           mkdir "$profile/tmp"
           env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
             ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/claude/claude-structured-journal-translation.test.ts \
             src/main/runtime/rpc/methods/structured-agent-session-at-rest.test.ts \
             src/shared/structured-agent-session-reducer.test.ts \
             src/renderer/src/components/native-chat/structured-agent-session-read-transport.test.ts \
