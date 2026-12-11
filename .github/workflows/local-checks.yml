@@ -140,6 +140,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 32
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
@@ -156,6 +157,8 @@ jobs:
           src/renderer/src/hooks/ipc-events/runtime-client-ipc-bridge-ownership.test.ts
       - name: Check named source and fixtures
         run: |
+          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
           files=(
             src/main/ipc/browser-renderer-trust.ts
             src/main/ipc/runtime.ts
@@ -177,6 +180,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Install headless window manager
+        run: sudo apt-get update && sudo apt-get install -y openbox ripgrep
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:

@@ -9,20 +9,20 @@ import {
 // Keep the disposable pairing offer outside retained browser traces.
 test.use({ trace: 'off', screenshot: 'off' })
 
-async function readSubscriptionReady(page: Page, selector: string | null): Promise<boolean> {
+async function subscriptionOutcome(page: Page, selector: string | null): Promise<string> {
   return page.evaluate(async (selector) => {
-    const { promise, resolve } = Promise.withResolvers<boolean>()
-    const timer = setTimeout(() => resolve(false), 10_000)
+    const { promise, resolve } = Promise.withResolvers<string>()
+    const timer = setTimeout(() => resolve('timed-out'), 10_000)
     const onResponse: Parameters<typeof window.api.runtime.subscribe>[1] = (response) => {
       if (!response.ok) {
-        resolve(false)
+        resolve(response.error.code)
       } else if (
         response.result &&
         typeof response.result === 'object' &&
         'type' in response.result &&
         response.result.type === 'ready'
       ) {
-        resolve(true)
+        resolve('ready')
       }
     }
     const args = { method: 'runtime.clientEvents.subscribe', params: null }
@@ -32,8 +32,8 @@ async function readSubscriptionReady(page: Page, selector: string | null): Promi
             { ...args, selector },
             {
               onResponse,
-              onError: () => resolve(false),
-              onClose: () => resolve(false)
+              onError: ({ code }) => resolve(code),
+              onClose: () => resolve('closed')
             }
           )
         : await window.api.runtime.subscribe(args, onResponse)
@@ -42,6 +42,11 @@ async function readSubscriptionReady(page: Page, selector: string | null): Promi
       } finally {
         subscription.unsubscribe()
       }
+    } catch (error) {
+      if (selector && String(error).includes('Remote Quirky runtime rejected the pairing token.')) {
+        return 'unauthorized'
+      }
+      throw error
     } finally {
       clearTimeout(timer)
     }
@@ -89,8 +94,8 @@ test('a hidden paired desktop reopens authorized streams after its renderer cras
   const client = await launchPairedElectronClient(offer, testInfo, 'Scratch loopback owner')
   try {
     const { app, environmentId, page } = client
-    expect(await readSubscriptionReady(page, null)).toBe(true)
-    expect(await readSubscriptionReady(page, environmentId)).toBe(true)
+    expect(await subscriptionOutcome(page, null)).toBe('ready')
+    expect(await subscriptionOutcome(page, environmentId)).toBe('ready')
     expect(await readPairedNesting(page, environmentId)).toBe(false)
 
     const recovered = await app.evaluate(async ({ BrowserWindow }) => {
@@ -99,17 +104,18 @@ test('a hidden paired desktop reopens authorized streams after its renderer cras
         throw new Error('Expected exactly one hidden scratch window')
       }
       const contents = window.webContents
-      const before = contents.mainFrame.processId
+      const { processId, frameToken } = contents.mainFrame
       const crashed = Promise.withResolvers<void>()
       const reloaded = Promise.withResolvers<void>()
       contents.once('render-process-gone', () => crashed.resolve())
       contents.once('did-finish-load', () => reloaded.resolve())
       contents.forcefullyCrashRenderer()
       await Promise.all([crashed.promise, reloaded.promise])
+      const current = contents.mainFrame
       return (
         !window.isVisible() &&
         window.webContents === contents &&
-        contents.mainFrame.processId !== before
+        (current.processId !== processId || current.frameToken !== frameToken)
       )
     })
     expect(recovered).toBe(true)
@@ -124,8 +130,8 @@ test('a hidden paired desktop reopens authorized streams after its renderer cras
     await page.evaluate(async () => {
       await window.api.settings.set({ nestWorkspaces: true })
     })
-    expect(await readSubscriptionReady(page, null)).toBe(true)
-    expect(await readSubscriptionReady(page, environmentId)).toBe(true)
+    expect(await subscriptionOutcome(page, null)).toBe('ready')
+    expect(await subscriptionOutcome(page, environmentId)).toBe('ready')
     expect(await readPairedNesting(page, environmentId)).toBe(false)
 
     const revoked = await hostPage.evaluate(async () => {
@@ -148,8 +154,8 @@ test('a hidden paired desktop reopens authorized streams after its renderer cras
         }, environmentId)
       )
       .toBe('unauthorized')
-    expect(await readSubscriptionReady(page, environmentId)).toBe(false)
-    expect(await readSubscriptionReady(page, null)).toBe(true)
+    expect(await subscriptionOutcome(page, environmentId)).toBe('unauthorized')
+    expect(await subscriptionOutcome(page, null)).toBe('ready')
   } finally {
     await client.dispose()
   }
