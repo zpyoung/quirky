@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "paired-web-e2ee-upgrade",
+      "sourceSha": "3c9e101ad2186ed39198d5764f6fc82f42600c0a",
+      "runId": 48873123005,
+      "specs": ["tests/e2e/paired-web-e2ee-upgrade.spec.ts"],
+      "artifacts": ["paired-web-e2ee-upgrade"]
     }
   ]
 }
