@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isSameBotReviewIdentity, type BotReviewIdentity } from '../../shared/bots/bot-review'
 import type { GlabExecOptions } from '../git/command-runner/glab-exec-file'
 import {
   AUTHORED_REVIEW_MAX_PAGES,
@@ -29,16 +30,19 @@ const mergeRequest = z.object({
   pipeline
 })
 
-export async function readGitLabAuthoredReviewPage(
+async function withGitLabReviewIdentity<T>(
   project: ProjectRef,
   options: GlabExecOptions,
-  cursor: string | null,
-  signal: AbortSignal
-): Promise<AuthoredReviewPage> {
-  const page = cursor === null ? 1 : Number(cursor)
+  signal: AbortSignal,
+  read: (identity: BotReviewIdentity, get: (path: string) => Promise<unknown>) => T | Promise<T>
+): Promise<T> {
   const exec = { ...options, signal, idempotent: false, timeout: 8_000 }
-  const get = async (path: string): Promise<unknown> =>
-    JSON.parse((await glabExecFileAsync(['api', '--hostname', project.host, path], exec)).stdout)
+  const get = async (path: string): Promise<unknown> => {
+    signal.throwIfAborted()
+    return JSON.parse(
+      (await glabExecFileAsync(['api', '--hostname', project.host, path], exec)).stdout
+    )
+  }
   await acquire()
   try {
     const account = author.parse(await get('user'))
@@ -46,18 +50,55 @@ export async function readGitLabAuthoredReviewPage(
     if (info.path_with_namespace !== project.path) {
       throw new Error('GitLab returned a different project')
     }
-    const base = `projects/${info.id}/merge_requests`
+    signal.throwIfAborted()
+    return await read(
+      {
+        provider: 'gitlab',
+        host: project.host,
+        projectId: String(info.id),
+        accountId: String(account.id)
+      },
+      get
+    )
+  } finally {
+    release()
+  }
+}
+
+export function identifyGitLabReviewSource(
+  project: ProjectRef,
+  options: GlabExecOptions,
+  signal: AbortSignal
+): Promise<BotReviewIdentity> {
+  return withGitLabReviewIdentity(project, options, signal, (identity) => identity)
+}
+
+export function readGitLabAuthoredReviewPage(
+  project: ProjectRef,
+  options: GlabExecOptions,
+  expected: BotReviewIdentity,
+  cursor: string | null,
+  signal: AbortSignal
+): Promise<AuthoredReviewPage | null> {
+  return withGitLabReviewIdentity(project, options, signal, async (identity, get) => {
+    if (!isSameBotReviewIdentity(identity, expected)) {
+      return null
+    }
+    const page = cursor === null ? 1 : Number(cursor)
+    const base = `projects/${identity.projectId}/merge_requests`
     const rows = z
       .array(z.unknown())
       .max(AUTHORED_REVIEW_PAGE_SIZE)
       .parse(
         await get(
-          `${base}?scope=created_by_me&author_id=${account.id}&page=${page}` +
+          `${base}?scope=created_by_me&author_id=${identity.accountId}&page=${page}` +
             `&per_page=${AUTHORED_REVIEW_PAGE_SIZE}&order_by=updated_at&sort=desc`
         )
       )
     const sameProjectAndAuthor = (mr: z.infer<typeof mergeRequest>): boolean =>
-      mr.target_project_id === info.id && mr.author?.id === account.id
+      String(mr.target_project_id) === identity.projectId &&
+      mr.author !== null &&
+      String(mr.author.id) === identity.accountId
     const reviews: AuthoredReview[] = []
     for (const raw of rows) {
       const listed = mergeRequest.safeParse(raw)
@@ -91,22 +132,21 @@ export async function readGitLabAuthoredReviewPage(
         changesRequested: null
       })
     }
-    if (reviews.length > 0 && author.parse(await get('user')).id !== account.id) {
+    const next =
+      rows.length === AUTHORED_REVIEW_PAGE_SIZE && page < AUTHORED_REVIEW_MAX_PAGES
+        ? String(page + 1)
+        : null
+    if (
+      (reviews.length > 0 || next !== null) &&
+      String(author.parse(await get('user')).id) !== identity.accountId
+    ) {
       throw new Error('GitLab account changed during the review read')
     }
     return {
-      provider: 'gitlab',
-      host: project.host,
+      ...identity,
       project: project.path,
-      projectId: String(info.id),
-      accountId: String(account.id),
       reviews,
-      next:
-        rows.length === AUTHORED_REVIEW_PAGE_SIZE && page < AUTHORED_REVIEW_MAX_PAGES
-          ? String(page + 1)
-          : null
+      next
     }
-  } finally {
-    release()
-  }
+  })
 }

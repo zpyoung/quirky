@@ -1,14 +1,68 @@
-import { test, expect } from './helpers/quirky-app'
+import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { delimiter, dirname, join } from 'node:path'
+import { cleanupTestRepository } from './global-teardown'
+import { createSeededTestRepo } from './helpers/seeded-test-repo'
+import { test as base } from './helpers/structured-claude-stub'
+import { expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 
 const BOT_NAME = 'Channel Shepherd'
+const REVIEW_REPO = 'github.com/e2e-quirky/review-consent-fixture'
+const REVIEW_REPO_LABEL = 'Review consent fixture'
+const test = base.extend({
+  launchEnv: async ({ claudeStub }, provideFixture) => {
+    const bin = dirname(claudeStub.command)
+    writeFileSync(
+      join(bin, 'gh'),
+      `#!${process.execPath}
+const args = process.argv.slice(2)
+if (args[0] === 'api' && args.includes('graphql') &&
+    args.includes('owner=e2e-quirky') && args.includes('name=review-consent-fixture')) {
+  const data = {
+    viewer: { id: 'fixture-viewer-id', login: 'e2e-owner' },
+    repository: { id: 'fixture-project-id', nameWithOwner: 'e2e-quirky/review-consent-fixture' }
+  }
+  if (args.some(arg => arg.startsWith('search='))) {
+    data.search = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+  }
+  console.log(JSON.stringify({ data }))
+} else {
+  process.exitCode = 1
+}
+`,
+      { mode: 0o755 }
+    )
+    await provideFixture({
+      PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(delimiter),
+      GH_CONFIG_DIR: join(bin, 'gh-config'),
+      GH_TOKEN: '',
+      GITHUB_TOKEN: '',
+      GH_ENTERPRISE_TOKEN: '',
+      GITHUB_ENTERPRISE_TOKEN: ''
+    })
+  }
+})
 
 test('bot channel setup offers file import without token fields', async ({
-  quirkyPage
+  quirkyPage,
+  registerPostElectronShutdownCleanup
 }, testInfo) => {
   await waitForSessionReady(quirkyPage)
   await expect(quirkyPage.getByTestId('bots-section')).toBeVisible({ timeout: 30_000 })
-  await quirkyPage.evaluate(async (name) => {
+  const repoPath = createSeededTestRepo({ publishPath: false })
+  registerPostElectronShutdownCleanup(async () => cleanupTestRepository(repoPath))
+  execFileSync('git', ['remote', 'add', 'origin', `https://${REVIEW_REPO}.git`], { cwd: repoPath })
+  await quirkyPage.evaluate(
+    async ({ path, displayName }) => {
+      const repo = await window.api.repos.add({ path, displayName })
+      if ('error' in repo) {
+        throw new Error(repo.error)
+      }
+    },
+    { path: repoPath, displayName: REVIEW_REPO_LABEL }
+  )
+  const botId = await quirkyPage.evaluate(async (name) => {
     const result = await window.api.runtime.call({
       method: 'bots.create',
       params: { name, instructions: 'Watch release chores.', channels: ['home'] }
@@ -16,6 +70,12 @@ test('bot channel setup offers file import without token fields', async ({
     if (!result.ok) {
       throw new Error(result.error.message)
     }
+    const payload = result.result
+    const bot = payload && typeof payload === 'object' && 'bot' in payload ? payload.bot : null
+    if (!bot || typeof bot !== 'object' || !('id' in bot) || typeof bot.id !== 'string') {
+      throw new Error('No bot ID in the creation result')
+    }
+    return bot.id
   }, BOT_NAME)
   await quirkyPage.getByTestId('bot-row').filter({ hasText: BOT_NAME }).click()
   const composer = quirkyPage
@@ -39,8 +99,40 @@ test('bot channel setup offers file import without token fields', async ({
   await expect(legacy).toHaveCount(0)
   await quirkyPage.getByRole('button', { name: 'Bot settings' }).click()
   const reviews = quirkyPage.getByTestId('bot-review-settings')
-  await expect(reviews.getByRole('combobox', { name: 'Hosted reviews' })).toHaveText('Off')
+  const selector = reviews.getByRole('combobox', { name: 'Hosted reviews' })
+  await expect(selector).toHaveText('Off')
   await expect(reviews.getByText(/Review chats cannot run tools/)).toBeVisible()
+  await expect(reviews.getByText(/account signed in on the bot/)).toBeVisible()
+  await selector.click()
+  const option = `${REVIEW_REPO_LABEL} (${REVIEW_REPO})`
+  await quirkyPage.getByRole('option', { name: option, exact: true }).click()
+  await expect(selector).toHaveText(option)
+  const persisted = await quirkyPage.evaluate(async (botId) => {
+    const result = await window.api.runtime.call({ method: 'bots.get', params: { botId } })
+    if (!result.ok) {
+      throw new Error(result.error.message)
+    }
+    return result.result
+  }, botId)
+  expect(persisted).toMatchObject({
+    bot: {
+      reviewSource: {
+        enrollment: {
+          provider: 'github',
+          host: 'github.com',
+          projectId: 'fixture-project-id',
+          accountId: 'fixture-viewer-id'
+        }
+      }
+    }
+  })
+  await testInfo.attach('bot-review-enrollment', {
+    body: await reviews.screenshot(),
+    contentType: 'image/png'
+  })
+  await selector.click()
+  await quirkyPage.getByRole('option', { name: 'Off', exact: true }).click()
+  await expect(selector).toHaveText('Off')
   const settings = quirkyPage.getByTestId('bot-slack-settings')
   await expect(settings.getByRole('button', { name: 'Import Slack credentials' })).toBeVisible()
   await expect(settings.getByText(/can read history in any public channel/)).toBeVisible()

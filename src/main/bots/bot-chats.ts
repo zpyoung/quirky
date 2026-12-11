@@ -1,5 +1,5 @@
 import { buildBotSeed } from '../../shared/bots/bot-seed'
-import { isSameBotReviewSource } from '../../shared/bots/bot-review'
+import type { BotReviewSource } from '../../shared/bots/bot-review'
 import {
   BOT_CHAT_IDLE_MS,
   BOT_ITEM_REWAKE_CAP,
@@ -21,6 +21,11 @@ import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
 import { createBotChatLaunchBinding } from './bot-chat-launch-binding'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
+import {
+  reviewItemIsEnrolled,
+  reviewWakeFence,
+  type ReviewWakeFence
+} from './bot-review-chat-admission'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
 
@@ -36,9 +41,10 @@ export type BotChatLauncher = {
     prompt: string
     model: string | null
     title: string
+    beforePrompt?: () => void
   }): Promise<{ tabId: string | null }>
   /** A host turn into a running or idle chat, queued behind its current turn. */
-  send(sessionId: string, text: string): Promise<boolean>
+  send(sessionId: string, text: string, beforeRun?: () => void): Promise<boolean>
   close(sessionId: string): Promise<void>
   /** Commits retirement only while the native chat cannot have a live or queued turn. */
   retireIdle(sessionId: string, retire: () => boolean): Promise<void>
@@ -73,6 +79,7 @@ export type BotRuntimeDeps = {
   toolFreeProfile(): AvatarToolProfile
   isBotHomeLocation(location: AvatarLaunchRecord['location']): boolean
   channelIsCurrent?(botId: string, thread: BotChannelThread): boolean
+  reviewRepositoryIsCurrent?(source: BotReviewSource): boolean
   purgeChannelSession?(sessionId: string): Promise<void>
   purgeChannelItemAsks?(itemId: string): void | Promise<void>
   removeBotChannels?(botId: string): Promise<void>
@@ -254,10 +261,11 @@ export class BotChats {
     }
     const itemId = trigger.itemId ?? existing?.itemId
     const item = itemId == null ? null : this.store.getItem(itemId)
-    if (
-      trigger.kind === 'review' &&
-      (!this.canDeliverReview(bot.id, item) || (existing !== null && existing.itemId !== itemId))
-    ) {
+    const fence =
+      trigger.kind === 'review'
+        ? reviewWakeFence(this.deps, bot.id, itemId, () => this.isRunnable(bot.id))
+        : undefined
+    if (fence && (!fence.isCurrent() || (existing !== null && existing.itemId !== itemId))) {
       return null
     }
     if (existing !== null && (existing.kind === 'review') !== (trigger.kind === 'review')) {
@@ -298,14 +306,16 @@ export class BotChats {
       this.store.saveChat(existing)
     }
     existing &&= await retireIdleBotChat(this.deps, existing, this.now() - BOT_CHAT_IDLE_MS)
-    if (
-      trigger.kind === 'review' &&
-      !this.canDeliverReview(bot.id, itemId == null ? null : this.store.getItem(itemId))
-    ) {
+    if (fence?.isCurrent() === false) {
       return null
     }
     if (existing !== null && existing.sessionId !== null) {
-      const sent = await this.deps.launcher.send(existing.sessionId, trigger.text)
+      const sent = fence
+        ? await this.deps.launcher.send(existing.sessionId, trigger.text, fence.beforeRun)
+        : await this.deps.launcher.send(existing.sessionId, trigger.text)
+      if (fence?.isCurrent() === false) {
+        return null
+      }
       if (sent) {
         const touched: BotChat = {
           ...(this.store.getChat(existing.id) ?? existing),
@@ -322,33 +332,18 @@ export class BotChats {
         existing = null
       }
     }
-    return this.startChat(bot, trigger, existing)
-  }
-
-  private canDeliverReview(botId: string, item: BotItem | null): boolean {
-    return (
-      item !== null &&
-      item.botId === botId &&
-      BOT_OPEN_ITEM_STATUSES.includes(item.status) &&
-      this.isRunnable(botId) &&
-      isSameBotReviewSource(this.store.getBot(botId)?.reviewSource, item.reviewSource)
-    )
+    return this.startChat(bot, trigger, existing, fence)
   }
 
   private async startChat(
     bot: BotDefinition,
     trigger: BotTrigger,
-    existing: BotChat | null
+    existing: BotChat | null,
+    fence: ReviewWakeFence | undefined
   ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
-    const review = trigger.kind === 'review'
-    if (
-      review &&
-      !this.canDeliverReview(
-        bot.id,
-        trigger.itemId === undefined ? null : this.store.getItem(trigger.itemId)
-      )
-    ) {
+    const review = fence !== undefined
+    if (fence?.isCurrent() === false) {
       return null
     }
     const files = this.homeFiles(bot.id, home.folderPath)
@@ -388,8 +383,12 @@ export class BotChats {
         sessionId,
         prompt,
         model: bot.model,
-        title: `${bot.name} · ${chat.title}`
+        title: `${bot.name} · ${chat.title}`,
+        ...(fence ? { beforePrompt: fence.beforeRun } : {})
       })
+      if (fence?.isCurrent() === false) {
+        return null
+      }
       const started = { ...(this.store.getChat(chat.id) ?? chat), tabId: launched.tabId }
       this.deps.store.saveChat(started)
       if (review && chat.itemId != null) {
@@ -468,7 +467,8 @@ export class BotChats {
         bot === null ||
         item === null ||
         item.cappedAt !== null ||
-        !BOT_OPEN_ITEM_STATUSES.includes(item.status)
+        !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
+        (current.kind === 'review' && !reviewItemIsEnrolled(this.deps, bot, item))
       ) {
         return
       }

@@ -5,6 +5,7 @@ import type { BotRuntime } from './bot-runtime'
 import type { BotScheduler } from './bot-scheduler'
 import type { BotSlackService } from './channels/slack-service'
 import type { BotGmailService } from './channels/gmail-service'
+import type { BotReviewChannel } from './channels/review-channel'
 
 export type BotServices = {
   runtime: BotRuntime
@@ -14,6 +15,7 @@ export type BotServices = {
   pickCredentials(title: string): Promise<string | null>
   gmail: BotGmailService
   reviewRepositories(): BotReviewRepository[]
+  updateReviewSource: BotReviewChannel['updateSource']
   openGmailAuthorization(url: string): Promise<void>
 }
 

@@ -46,7 +46,7 @@ import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
 import { BotSlackService } from './channels/slack-service'
 import { BotGmailService } from './channels/gmail-service'
 import { BotReviewChannel } from './channels/review-channel'
-import { botReviewRepository } from './channels/review-repositories'
+import { botReviewRepository, currentBotReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
 
@@ -96,7 +96,7 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
   return {
     ensureHome: (bot) => ensureBotHome(runtime, store.getProfileStorageDirectory(), bot),
     mintSessionId: () => createStructuredAgentSessionId('claude', randomUUID),
-    launch: async ({ home, sessionId, prompt, model, title }) => {
+    launch: async ({ home, sessionId, prompt, model, title, beforePrompt }) => {
       const launched = await launchHostChat(runtime, {
         agent: 'claude',
         workspaceKey: home.workspaceKey,
@@ -106,7 +106,8 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
           [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
           ...(model ? { model } : {})
         },
-        role: 'bot'
+        role: 'bot',
+        ...(beforePrompt ? { beforePrompt } : {})
       })
       try {
         await getStructuredAgentSessionHost()?.deps.store.setConversationName(sessionId, title)
@@ -115,7 +116,7 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
       }
       return launched
     },
-    send: async (sessionId, text) => {
+    send: async (sessionId, text, beforeRun) => {
       const host = await installedHost(runtime)
       const outcome = await sendAgentTurn({
         kind: 'structured-session',
@@ -126,7 +127,8 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
           operationId: mintAvatarOperationId(Date.now()),
           expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-          delivery: 'queue'
+          delivery: beforeRun ? 'now' : 'queue',
+          ...(beforeRun ? { beforeRun } : {})
         }
       })
       return (
@@ -288,6 +290,8 @@ export function startBots(
     },
     channelIsCurrent: (botId, thread) =>
       thread.kind === 'slack' ? slack.isCurrent(botId, thread) : gmail.isCurrent(botId, thread),
+    reviewRepositoryIsCurrent: (source) =>
+      currentBotReviewRepository(store.getRepos(), source) !== undefined,
     purgeChannelSession: (sessionId) => purgeBotChannelSession(runtime, sessionId),
     purgeChannelItemAsks: (itemId) => purgeBotChannelItemAsks(runtime, itemId),
     removeBotChannels: async (botId) => {
@@ -415,6 +419,8 @@ export function startBots(
         const source = botReviewRepository(repo)
         return source === null ? [] : [source]
       }),
+    updateReviewSource: (botId, selection, patch) =>
+      reviewChannel.updateSource(botId, selection, patch),
     openGmailAuthorization: (url) => shell.openExternal(url)
   })
   setHostsBots(true)

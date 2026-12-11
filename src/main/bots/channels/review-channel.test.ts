@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { BotReviewIdentity } from '../../../shared/bots/bot-review'
 import type { BotDefinition } from '../../../shared/bots/bot-types'
 import type { Repo } from '../../../shared/repo-types'
 import { toolFreeProfile } from '../../avatar/avatar-engine-launch'
@@ -13,7 +14,11 @@ import { BotDatabase } from '../bot-database'
 import { BotRuntime, type BotChatLauncher } from '../bot-runtime'
 import { BotStore } from '../bot-store'
 import { BotReviewChannel } from './review-channel'
-import { botReviewRepository, type readAuthoredReviews } from './review-repositories'
+import {
+  botReviewRepository,
+  type identifyBotReviewSource,
+  type readAuthoredReviews
+} from './review-repositories'
 
 const remoteUrl = 'https://gitlab.example.test/team/project.git'
 const repo: Repo = {
@@ -38,12 +43,15 @@ const review: AuthoredReview = {
   conflict: false,
   changesRequested: null
 }
-const page: AuthoredReviewPage = {
+const identity: BotReviewIdentity = {
   provider: 'gitlab',
   host: 'gitlab.example.test',
-  project: 'team/project',
   projectId: '80',
-  accountId: '10',
+  accountId: '10'
+}
+const page: AuthoredReviewPage = {
+  ...identity,
+  project: 'team/project',
   reviews: [review],
   next: null
 }
@@ -71,6 +79,7 @@ let homePath: string
 const launch = vi.fn<BotChatLauncher['launch']>()
 const send = vi.fn<BotChatLauncher['send']>()
 const read = vi.fn<typeof readAuthoredReviews>()
+const identify = vi.fn<typeof identifyBotReviewSource>()
 const warn = vi.fn<(message: string) => void>()
 
 beforeEach(async () => {
@@ -79,9 +88,16 @@ beforeEach(async () => {
   now = 9_000_000
   repos = [repo]
   sequence = 0
-  launch.mockReset().mockResolvedValue({ tabId: null })
-  send.mockReset().mockResolvedValue(true)
+  launch.mockReset().mockImplementation(async ({ beforePrompt }) => {
+    beforePrompt?.()
+    return { tabId: null }
+  })
+  send.mockReset().mockImplementation(async (_, __, beforeRun) => {
+    beforeRun?.()
+    return true
+  })
   read.mockReset().mockResolvedValue(page)
+  identify.mockReset().mockResolvedValue(identity)
   warn.mockReset()
   store = new BotStore(database, () => now)
   store.saveBot(bot)
@@ -121,16 +137,21 @@ afterEach(async () => {
   await rm(homePath, { recursive: true, force: true })
 })
 
-function configure(selected: Repo = repo): void {
+function selection(selected: Repo = repo) {
   const source = botReviewRepository(selected)
   if (source === null) {
     throw new Error('Fixture has no supported repository identity')
   }
-  store.saveBot({ ...bot, reviewSource: source })
+  return source
+}
+
+async function configure(service: BotReviewChannel): Promise<void> {
+  const result = await service.updateSource(bot.id, selection(), {})
+  expect(result?.bot?.reviewSource).toMatchObject({ enrollment: identity })
 }
 
 function channel(): BotReviewChannel {
-  return new BotReviewChannel({ runtime, repos: () => repos, read, warn, now: () => now })
+  return new BotReviewChannel({ runtime, repos: () => repos, identify, read, warn, now: () => now })
 }
 
 async function nextTick(service: BotReviewChannel): Promise<void> {
@@ -139,9 +160,9 @@ async function nextTick(service: BotReviewChannel): Promise<void> {
 }
 
 it('delivers changes once to only the configured bot; old hosts cannot reopen review sessions as owner chats', async () => {
-  configure()
-  store.saveBot({ ...bot, id: 'not-configured' })
   const service = channel()
+  await configure(service)
+  store.saveBot({ ...bot, id: 'not-configured' })
   await service.tick()
   const [chat] = store.listChats(bot.id)
   expect(chat).toMatchObject({ kind: 'review', sessionId: 'session-1' })
@@ -179,7 +200,8 @@ it('delivers changes once to only the configured bot; old hosts cannot reopen re
   await nextTick(restarted)
   expect(send).toHaveBeenCalledExactlyOnceWith(
     'session-1',
-    expect.stringContaining('MR !5: checks failed')
+    expect.stringContaining('MR !5: checks failed'),
+    expect.any(Function)
   )
   expect(
     store.listActivity(chat.itemId ?? '').filter(({ kind }) => kind === 'review-event')
@@ -190,19 +212,20 @@ it('does no work while unconfigured, serializes active polls, and discards a res
   const service = channel()
   await service.tick()
   expect(read).not.toHaveBeenCalled()
-  configure()
+  await configure(service)
   const deferred = Promise.withResolvers<AuthoredReviewPage>()
   read.mockReturnValueOnce(deferred.promise)
   const active = nextTick(service)
   await nextTick(service)
   expect(read).toHaveBeenCalledTimes(1)
-  store.saveBot({ ...bot, reviewSource: null })
+  await service.updateSource(bot.id, null, {})
+  await configure(service)
   deferred.resolve(page)
   await active
   expect(store.listItems(bot.id)).toEqual([])
   expect(runtime.queuedCount(bot.id)).toBe(0)
 
-  configure()
+  expect(store.listChats(bot.id)).toEqual([])
   repos = [
     { ...repo, executionHostId: 'ssh:remote' },
     { ...repo, kind: 'folder' }
@@ -211,9 +234,35 @@ it('does no work while unconfigured, serializes active polls, and discards a res
   expect(read).toHaveBeenCalledTimes(1)
 })
 
-it('keeps account and forge snapshots separate and does not treat failed or empty reads as closure', async () => {
-  configure()
+it('keeps an unbound source readable, and does not enroll it during polling', async () => {
+  const { repoId, remoteRevision } = selection()
+  store.saveBot({ ...bot, reviewSource: { repoId, remoteRevision } })
   const service = channel()
+  await service.tick()
+  expect(store.getBot(bot.id)?.reviewSource).toEqual({ repoId, remoteRevision })
+  expect(identify).not.toHaveBeenCalled()
+  expect(read).not.toHaveBeenCalled()
+  await configure(service)
+  await nextTick(service)
+  expect(store.listOpenItems(bot.id)).toHaveLength(1)
+})
+
+it('does not revive an enrollment when its awaited identity read finishes after the owner turns it off', async () => {
+  const service = channel()
+  const pending = Promise.withResolvers<BotReviewIdentity>()
+  identify.mockReturnValueOnce(pending.promise)
+  const enrolled = service.updateSource(bot.id, selection(), {})
+  await service.updateSource(bot.id, null, {})
+  pending.resolve(identity)
+  await expect(enrolled).resolves.toBeNull()
+  await service.tick()
+  expect(store.getBot(bot.id)?.reviewSource).toBeNull()
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('drops mismatched pages and does not treat failed or empty reads as closure', async () => {
+  const service = channel()
+  await configure(service)
   await service.tick()
   read
     .mockRejectedValueOnce(new Error('upstream failed'))
@@ -222,18 +271,98 @@ it('keeps account and forge snapshots separate and does not treat failed or empt
   await nextTick(service)
   expect(warn).toHaveBeenCalledExactlyOnceWith('Could not poll hosted reviews.')
   expect(store.listOpenItems(bot.id)).toHaveLength(1)
-  read.mockResolvedValueOnce({ ...page, accountId: '11', reviews: [{ ...review, state: 'open' }] })
-  await nextTick(service)
-  read.mockResolvedValueOnce({ ...page, provider: 'github' })
-  await nextTick(service)
-  expect(launch).toHaveBeenCalledTimes(3)
+  for (const change of [
+    { accountId: '11' },
+    { projectId: '81' },
+    { host: 'other.test' },
+    { provider: 'github' as const }
+  ]) {
+    read.mockResolvedValueOnce({ ...page, ...change, reviews: [{ ...review, state: 'open' }] })
+    await nextTick(service)
+  }
+  expect(launch).toHaveBeenCalledTimes(1)
   expect(send).not.toHaveBeenCalled()
-  expect(store.listOpenItems(bot.id)).toHaveLength(3)
+  expect(store.listOpenItems(bot.id)).toHaveLength(1)
+})
+
+it('drops an old cursor on failed verification and when the same identity is enrolled again', async () => {
+  const service = channel()
+  await configure(service)
+  read.mockResolvedValue({ ...page, next: 'consented-cursor' })
+  await service.tick()
+  read.mockResolvedValueOnce(null)
+  await nextTick(service)
+  await nextTick(service)
+  await service.updateSource(bot.id, null, {})
+  await configure(service)
+  await nextTick(service)
+  expect(read.mock.calls.map(([, , cursor]) => cursor)).toEqual([
+    null,
+    'consented-cursor',
+    null,
+    null
+  ])
+})
+
+it('blocks an admitted review send and old-item rewake after revoke and re-enroll', async () => {
+  const service = channel()
+  await configure(service)
+  await service.tick()
+  const [item] = store.listItems(bot.id)
+  const [chat] = store.listChats(bot.id)
+  const entered = Promise.withResolvers<void>()
+  const unblock = Promise.withResolvers<void>()
+  const handedOff: string[] = []
+  send.mockImplementationOnce(async (_, text, beforeRun) => {
+    entered.resolve()
+    await unblock.promise
+    beforeRun?.()
+    handedOff.push(text)
+    return true
+  })
+  read.mockResolvedValueOnce({ ...page, reviews: [{ ...review, state: 'merged' }] })
+  const delivering = nextTick(service)
+  await entered.promise
+  await service.updateSource(bot.id, null, {})
+  await configure(service)
+  unblock.resolve()
+  await delivering
+  expect(handedOff).toEqual([])
+  expect(store.getItem(item.id)?.status).not.toBe('done')
+  await expect(runtime.resumeAndWake(item.id)).resolves.toBeNull()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(() =>
+    runtime.launchBinding().profileFor({
+      sessionId: chat.sessionId ?? 'missing',
+      location: { workspaceId: 'folder', workspaceKind: 'folder' }
+    })
+  ).toThrow('This review chat is no longer configured.')
+})
+
+it('rejects the first prompt when consent is revoked while a review chat is launching', async () => {
+  const service = channel()
+  await configure(service)
+  const entered = Promise.withResolvers<void>()
+  const unblock = Promise.withResolvers<void>()
+  const handedOff: string[] = []
+  launch.mockImplementationOnce(async ({ prompt, beforePrompt }) => {
+    entered.resolve()
+    await unblock.promise
+    beforePrompt?.()
+    handedOff.push(prompt)
+    return { tabId: null }
+  })
+  const delivering = service.tick()
+  await entered.promise
+  await service.updateSource(bot.id, null, {})
+  unblock.resolve()
+  await delivering
+  expect(handedOff).toEqual([])
 })
 
 it('records and delivers a terminal transition once without waking for historical merges', async () => {
-  configure()
   const service = channel()
+  await configure(service)
   await service.tick()
   const terminal: AuthoredReview = { ...review, state: 'merged' }
   read.mockResolvedValue({ ...page, reviews: [terminal, { ...terminal, number: 99 }] })
@@ -241,15 +370,16 @@ it('records and delivers a terminal transition once without waking for historica
   await nextTick(service)
   expect(send).toHaveBeenCalledExactlyOnceWith(
     'session-1',
-    expect.stringContaining('MR !5: merged')
+    expect.stringContaining('MR !5: merged'),
+    expect.any(Function)
   )
   expect(launch).toHaveBeenCalledTimes(1)
   expect(store.listItems(bot.id)).toEqual([expect.objectContaining({ status: 'done' })])
 })
 
 it('limits wakes across restarts while still recording new review events', async () => {
-  configure()
   const service = channel()
+  await configure(service)
   for (let i = 0; i < 5; i++) {
     read.mockResolvedValueOnce({
       ...page,

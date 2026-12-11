@@ -8,6 +8,7 @@ import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-m
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
+import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
@@ -214,6 +215,13 @@ export class BotRuntime extends BotChats {
 
   /** Clears an item's cap, withdraws its cap question and wakes the bot to carry on. */
   async resumeAndWake(itemId: string): Promise<BotItem | null> {
+    const current = this.store.getItem(itemId)
+    if (
+      current?.reviewSource !== undefined &&
+      !reviewItemIsEnrolled(this.deps, this.store.getBot(current.botId), current)
+    ) {
+      return null
+    }
     const resumed = this.resumeItem(itemId)
     if (resumed === null) {
       return null

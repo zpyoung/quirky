@@ -1,23 +1,28 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   botReviewSnapshotSchema,
+  isSameBotReviewIdentity,
   isSameBotReviewSource,
   isTerminalReview,
   observeBotReview,
+  type BotReviewEnrollment,
   type BotReviewEvent,
-  type BotReviewSource
+  type BotReviewSelection
 } from '../../../shared/bots/bot-review'
 import { BOT_OPEN_ITEM_STATUSES, type BotDefinition } from '../../../shared/bots/bot-types'
 import type { Repo } from '../../../shared/repo-types'
 import {
   AUTHORED_REVIEW_MAX_PAGES,
-  type AuthoredReviewCursor,
   type AuthoredReview,
   type AuthoredReviewPage
 } from '../../source-control/authored-review-observation'
 import type { BotRuntime } from '../bot-runtime'
-import { botReviewRepository, readAuthoredReviews } from './review-repositories'
+import {
+  currentBotReviewRepository,
+  identifyBotReviewSource,
+  readAuthoredReviews
+} from './review-repositories'
 
 const INTERVAL_MS = 120_000
 const HOUR_MS = 3_600_000
@@ -37,13 +42,16 @@ const EVENT_TEXT: Record<BotReviewEvent, string> = {
   'checks-green': 'checks passed'
 }
 
-type ReviewCursor = { identity: string; page: number; next: AuthoredReviewCursor }
-type ReviewGroup = { source: BotReviewSource; repo: Repo; bots: BotDefinition[] }
+type ReviewCursor = { enrollments: string; page: number; next: string }
+type ReviewWatcher = { botId: string; source: BotReviewEnrollment }
+type ReviewGroup = { repo: Repo; watchers: ReviewWatcher[] }
+type BotPatch = Parameters<BotRuntime['update']>[1]
 
 type ReviewChannelOptions = {
-  runtime: Pick<BotRuntime, 'store' | 'isRunnable' | 'deliver' | 'closeItem'>
+  runtime: Pick<BotRuntime, 'store' | 'isRunnable' | 'deliver' | 'closeItem' | 'update'>
   repos: () => readonly Repo[]
   warn: (message: string) => void
+  identify?: typeof identifyBotReviewSource
   read?: typeof readAuthoredReviews
   now?: () => number
 }
@@ -52,9 +60,10 @@ export class BotReviewChannel {
   private timer?: NodeJS.Timeout
   private readonly stopping = new AbortController()
   private readonly cursors = new Map<string, ReviewCursor>()
+  private readonly enrolling = new Map<string, AbortController>()
   private nextAt = 0
   private busy = false
-  private lastRepoId = ''
+  private lastGroup = ''
 
   constructor(private readonly options: ReviewChannelOptions) {}
 
@@ -72,6 +81,53 @@ export class BotReviewChannel {
     this.stopping.abort()
   }
 
+  async updateSource(
+    botId: string,
+    selection: BotReviewSelection | null,
+    patch: Omit<BotPatch, 'reviewSource'>
+  ): Promise<{ bot: BotDefinition | null } | null> {
+    const { runtime, repos } = this.options
+    this.enrolling.get(botId)?.abort()
+    this.enrolling.delete(botId)
+    if (selection === null) {
+      return { bot: await runtime.update(botId, { ...patch, reviewSource: null }) }
+    }
+    const repo = currentBotReviewRepository(repos(), selection)
+    if (repo === undefined) {
+      return null
+    }
+    const enrollment = new AbortController()
+    this.enrolling.set(botId, enrollment)
+    const signal = AbortSignal.any([
+      enrollment.signal,
+      this.stopping.signal,
+      AbortSignal.timeout(30_000)
+    ])
+    try {
+      const identity = await (this.options.identify ?? identifyBotReviewSource)(repo, signal).catch(
+        () => null
+      )
+      if (
+        identity === null ||
+        signal.aborted ||
+        currentBotReviewRepository(repos(), selection) === undefined
+      ) {
+        return null
+      }
+      const { repoId, remoteRevision } = selection
+      return {
+        bot: await runtime.update(botId, {
+          ...patch,
+          reviewSource: { repoId, remoteRevision, enrollment: { ...identity, id: randomUUID() } }
+        })
+      }
+    } finally {
+      if (this.enrolling.get(botId) === enrollment) {
+        this.enrolling.delete(botId)
+      }
+    }
+  }
+
   async tick(): Promise<void> {
     const at = (this.options.now ?? Date.now)()
     if (this.busy || at < this.nextAt || this.stopping.signal.aborted) {
@@ -80,25 +136,33 @@ export class BotReviewChannel {
     this.busy = true
     this.nextAt = at + INTERVAL_MS
     try {
-      const { runtime } = this.options
-      const watchers = runtime.store
-        .listBots()
-        .filter((bot) => bot.reviewSource != null && runtime.isRunnable(bot.id))
-      if (watchers.length === 0) {
-        return
-      }
-      const requestedRepos = new Set(watchers.map(({ reviewSource }) => reviewSource?.repoId))
+      const { runtime, repos } = this.options
       const groups = new Map<string, ReviewGroup>()
-      for (const repo of this.options.repos()) {
-        if (!requestedRepos.has(repo.id)) {
+      let catalog: readonly Repo[] | undefined
+      for (const { id: botId, reviewSource } of runtime.store.listBots()) {
+        if (reviewSource?.enrollment === undefined || !runtime.isRunnable(botId)) {
           continue
         }
-        const source = botReviewRepository(repo)
-        if (source !== null) {
-          const bots = watchers.filter((bot) => isSameBotReviewSource(bot.reviewSource, source))
-          if (bots.length > 0) {
-            groups.set(repo.id, { source, repo, bots })
-          }
+        const { enrollment } = reviewSource
+        const repo = currentBotReviewRepository((catalog ??= repos()), reviewSource)
+        if (repo === undefined) {
+          continue
+        }
+        const { provider, host, projectId, accountId } = enrollment
+        const key = JSON.stringify([
+          repo.id,
+          reviewSource.remoteRevision,
+          provider,
+          host,
+          projectId,
+          accountId
+        ])
+        const watcher = { botId, source: { ...reviewSource, enrollment } }
+        const group = groups.get(key)
+        if (group === undefined) {
+          groups.set(key, { repo, watchers: [watcher] })
+        } else {
+          group.watchers.push(watcher)
         }
       }
       for (const id of this.cursors.keys()) {
@@ -107,11 +171,11 @@ export class BotReviewChannel {
         }
       }
       const ids = [...groups.keys()].sort()
-      const id = ids.find((key) => key > this.lastRepoId) ?? ids[0]
-      const group = id === undefined ? undefined : groups.get(id)
-      if (group !== undefined) {
-        this.lastRepoId = group.repo.id
-        await this.poll(group, at)
+      const key = ids.find((id) => id > this.lastGroup) ?? ids[0]
+      const group = key === undefined ? undefined : groups.get(key)
+      if (key !== undefined && group !== undefined) {
+        this.lastGroup = key
+        await this.poll(key, group, at)
       }
     } catch {
       if (!this.stopping.signal.aborted) {
@@ -122,57 +186,54 @@ export class BotReviewChannel {
     }
   }
 
-  private async poll({ source, repo, bots }: ReviewGroup, at: number): Promise<void> {
-    const cursor = this.cursors.get(repo.id)
+  private isCurrent({ botId, source }: ReviewWatcher): boolean {
+    const { runtime, repos } = this.options
+    return (
+      !this.stopping.signal.aborted &&
+      runtime.isRunnable(botId) &&
+      isSameBotReviewSource(runtime.store.getBot(botId)?.reviewSource, source) &&
+      currentBotReviewRepository(repos(), source) !== undefined
+    )
+  }
+
+  private async poll(key: string, { repo, watchers }: ReviewGroup, at: number): Promise<void> {
+    const expected = watchers[0]?.source.enrollment
+    if (expected === undefined) {
+      return
+    }
+    const enrollments = watchers
+      .map(({ source }) => source.enrollment.id)
+      .sort()
+      .join(',')
+    const previous = this.cursors.get(key)
+    const cursor = previous?.enrollments === enrollments ? previous : undefined
+    this.cursors.delete(key)
     const signal = AbortSignal.any([this.stopping.signal, AbortSignal.timeout(30_000)])
     const page = await (this.options.read ?? readAuthoredReviews)(
       repo,
+      expected,
       cursor?.next ?? null,
       signal
     )
     signal.throwIfAborted()
-    const registered = this.options
-      .repos()
-      .find(
-        (current) =>
-          current.id === repo.id && isSameBotReviewSource(botReviewRepository(current), source)
-      )
-    if (page === null || registered === undefined) {
-      this.cursors.delete(repo.id)
-      return
-    }
-    const identity = JSON.stringify([
-      source.remoteRevision,
-      page.provider,
-      page.host,
-      page.projectId,
-      page.accountId
-    ])
-    if (cursor !== undefined && cursor.identity !== identity) {
-      this.cursors.delete(repo.id)
+    if (page === null || !isSameBotReviewIdentity(expected, page)) {
       return
     }
     const pageNumber = (cursor?.page ?? 0) + 1
-    if (page.next !== null && pageNumber < AUTHORED_REVIEW_MAX_PAGES) {
-      this.cursors.set(repo.id, {
-        identity,
-        page: pageNumber,
-        next: { provider: page.provider, value: page.next }
-      })
-    } else {
-      this.cursors.delete(repo.id)
+    if (
+      page.next !== null &&
+      pageNumber < AUTHORED_REVIEW_MAX_PAGES &&
+      watchers.every((watcher) => this.isCurrent(watcher))
+    ) {
+      this.cursors.set(key, { enrollments, page: pageNumber, next: page.next })
     }
-    for (const bot of bots) {
+    for (const watcher of watchers) {
       for (const review of page.reviews) {
-        if (
-          this.stopping.signal.aborted ||
-          !this.options.runtime.isRunnable(bot.id) ||
-          !isSameBotReviewSource(this.options.runtime.store.getBot(bot.id)?.reviewSource, source)
-        ) {
+        if (!this.isCurrent(watcher)) {
           break
         }
         try {
-          await this.ingest(bot.id, source, identity, page, review, at)
+          await this.ingest(watcher, page, review, at)
         } catch {
           this.options.warn('Could not record or deliver a hosted review event.')
         }
@@ -181,17 +242,16 @@ export class BotReviewChannel {
   }
 
   private async ingest(
-    botId: string,
-    source: BotReviewSource,
-    identity: string,
+    watcher: ReviewWatcher,
     page: AuthoredReviewPage,
     review: AuthoredReview,
     at: number
   ): Promise<void> {
+    const { botId, source } = watcher
     const { runtime } = this.options
     const { store } = runtime
     const digest = createHash('sha256')
-      .update(JSON.stringify([identity, review.number]))
+      .update(JSON.stringify([source.enrollment.id, review.number]))
       .digest('hex')
     const key = `review-snapshot:${botId}:${digest}`
     const saved = snapshotRow.safeParse(store.getSetting(key)).data
@@ -251,7 +311,7 @@ export class BotReviewChannel {
         })
       }
     } finally {
-      if (terminal) {
+      if (terminal && this.isCurrent(watcher)) {
         await runtime.closeItem(recorded.id, 'done', header)
       }
     }

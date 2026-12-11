@@ -1,5 +1,4 @@
 import { BOT_SEED_JOURNAL_LINES } from '../../../../shared/bots/bot-limits'
-import { isSameBotReviewSource } from '../../../../shared/bots/bot-review'
 import { botTemplate, templateSchedule } from '../../../../shared/bots/bot-templates'
 import {
   BotsChatsParams,
@@ -233,22 +232,24 @@ export const BOT_METHODS = [
     name: 'bots.update',
     permission: 'workspace',
     params: BotsUpdateParams,
-    handler: async ({ botId, ...patch }, context): Promise<BotsBotResult> => {
+    handler: async ({ botId, reviewSource, ...patch }, context): Promise<BotsBotResult> => {
       assertBotOwner(context)
       const bound = requireBots(context)
-      if (
-        patch.reviewSource != null &&
-        !bound.reviewRepositories().some((repo) => isSameBotReviewSource(repo, patch.reviewSource))
-      ) {
+      requireBot(bound, botId)
+      const updated =
+        reviewSource === undefined
+          ? { bot: await bound.runtime.update(botId, patch) }
+          : await bound.updateReviewSource(botId, reviewSource, patch)
+      if (updated === null) {
         throw new PublicRpcError(
           'conflict',
           'review_repository_changed',
           [],
           undefined,
-          'The review repository is no longer available. Choose it again in Bot settings.'
+          'Could not verify the review repository and signed-in account. Choose the repository again in Bot settings.'
         )
       }
-      const bot = await bound.runtime.update(botId, patch)
+      const { bot } = updated
       if (bot === null) {
         throw notFound('That bot')
       }

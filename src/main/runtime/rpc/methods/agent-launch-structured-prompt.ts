@@ -41,6 +41,7 @@ export async function commitStructuredAgentSessionLaunchPrompt(args: {
   sessionId: string
   fence: number
   text: string
+  beforeRun?: () => void
 }): Promise<string | null> {
   if (!args.host || args.text.trim().length === 0) {
     return null
@@ -54,8 +55,7 @@ export async function commitStructuredAgentSessionLaunchPrompt(args: {
         expectedRuntimeFence: args.fence,
         body: structuredAgentSessionSendBody(args.text, [])
       }),
-      // A person's first prompt, sent for them: kept as a card if a restart or a close comes first.
-      personsMessage: true
+      ...(args.beforeRun ? { beforeRun: args.beforeRun } : { personsMessage: true as const })
     })
     return result.ok ? result.value.clientMessageId : null
   } catch (error) {

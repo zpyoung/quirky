@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/select'
 import { translate } from '@/i18n/i18n'
 import {
-  isSameBotReviewSource,
+  isSameBotReviewSelection,
   type BotReviewRepository,
   type BotReviewSource
 } from '../../../../shared/bots/bot-review'
@@ -25,7 +25,10 @@ export function BotReviewSettings({
 }): React.JSX.Element {
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  const selected = repositories.find((repo) => isSameBotReviewSource(repo, source))
+  const selected =
+    source?.enrollment === undefined
+      ? undefined
+      : repositories.find((repo) => isSameBotReviewSelection(repo, source))
   const title = translate('components.avatar.bots.reviews.title', 'Hosted reviews')
   const stale = source !== null && selected === undefined
 
@@ -59,7 +62,7 @@ export function BotReviewSettings({
       <p className="text-muted-foreground">
         {translate(
           'components.avatar.bots.reviews.description',
-          'Follow reviews you authored in one local repository. Review chats cannot run tools or change anything on GitHub or GitLab.'
+          'Choose a repository to follow reviews authored by the account signed in on the bot’s host. To switch accounts, turn reviews off and choose the repository again. Review chats cannot run tools or change anything on GitHub or GitLab.'
         )}
       </p>
       <Select
@@ -71,7 +74,7 @@ export function BotReviewSettings({
           <SelectValue
             placeholder={translate(
               'components.avatar.bots.reviews.changed',
-              'Repository changed. Choose it again.'
+              'Choose a repository to authorize reviews again.'
             )}
           />
         </SelectTrigger>
@@ -90,7 +93,7 @@ export function BotReviewSettings({
         <p role="alert" className="text-destructive">
           {translate(
             'components.avatar.bots.reviews.saveFailed',
-            'Could not save the review repository. Try again.'
+            'Could not verify the review repository and signed-in account.'
           )}
         </p>
       ) : null}

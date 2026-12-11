@@ -1,22 +1,63 @@
 import { z } from 'zod'
 
-export const botReviewSourceSchema = z.object({
+export const botReviewSelectionSchema = z.object({
   repoId: z.string().min(1),
   remoteRevision: z.string().regex(/^[a-f0-9]{64}$/)
 })
+export type BotReviewSelection = z.infer<typeof botReviewSelectionSchema>
+
+const identitySchema = z.object({
+  provider: z.enum(['github', 'gitlab']),
+  host: z.string().min(1),
+  projectId: z.string().min(1),
+  accountId: z.string().min(1)
+})
+export type BotReviewIdentity = z.infer<typeof identitySchema>
+const enrollmentSchema = identitySchema.extend({ id: z.uuid() })
+export const botReviewSourceSchema = botReviewSelectionSchema.extend({
+  enrollment: enrollmentSchema.optional()
+})
 export type BotReviewSource = z.infer<typeof botReviewSourceSchema>
+export type BotReviewEnrollment = BotReviewSelection & {
+  enrollment: z.infer<typeof enrollmentSchema>
+}
 
-export type BotReviewRepository = BotReviewSource & { label: string; remote: string }
+export type BotReviewRepository = BotReviewSelection & { label: string; remote: string }
 
-export function isSameBotReviewSource(
-  left: BotReviewSource | null | undefined,
-  right: BotReviewSource | null | undefined
+export function isSameBotReviewSelection(
+  left: BotReviewSelection | null | undefined,
+  right: BotReviewSelection | null | undefined
 ): boolean {
   return (
     left != null &&
     right != null &&
     left.repoId === right.repoId &&
     left.remoteRevision === right.remoteRevision
+  )
+}
+
+export function isSameBotReviewIdentity(
+  left: BotReviewIdentity,
+  right: BotReviewIdentity
+): boolean {
+  return (
+    left.provider === right.provider &&
+    left.host === right.host &&
+    left.projectId === right.projectId &&
+    left.accountId === right.accountId
+  )
+}
+
+export function isSameBotReviewSource(
+  left: BotReviewSource | null | undefined,
+  right: BotReviewSource | null | undefined
+): boolean {
+  return (
+    left?.enrollment !== undefined &&
+    right?.enrollment !== undefined &&
+    left.enrollment.id === right.enrollment.id &&
+    isSameBotReviewIdentity(left.enrollment, right.enrollment) &&
+    isSameBotReviewSelection(left, right)
   )
 }
 

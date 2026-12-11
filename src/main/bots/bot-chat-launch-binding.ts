@@ -1,8 +1,8 @@
-import { isSameBotReviewSource } from '../../shared/bots/bot-review'
 import type { BotChat } from '../../shared/bots/bot-types'
 import { verifyAvatarTools } from '../avatar/avatar-engine-launch'
 import type { AvatarLaunchBinding } from '../avatar/avatar-launch-binding'
 import type { BotRuntimeDeps } from './bot-chats'
+import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 
 type BotChatLaunchState = {
   launching: ReadonlyMap<string, BotChat['kind']>
@@ -21,10 +21,10 @@ export function createBotChatLaunchBinding(
     profileFor: (record) => {
       const { sessionId } = record
       const starting = launching.get(sessionId)
-      if (toolFree.has(sessionId) || starting === 'review') {
+      if (toolFree.has(sessionId)) {
         return deps.toolFreeProfile()
       }
-      if (starting !== undefined) {
+      if (starting !== undefined && starting !== 'review') {
         return deps.toolProfile(sessionId)
       }
       const chat = store.chatBySession(sessionId)
@@ -41,7 +41,7 @@ export function createBotChatLaunchBinding(
         }
         if (chat.kind === 'review') {
           const item = chat.itemId == null ? null : store.getItem(chat.itemId)
-          if (!isSameBotReviewSource(bot.reviewSource, item?.reviewSource)) {
+          if (!reviewItemIsEnrolled(deps, bot, item)) {
             throw new Error('This review chat is no longer configured.')
           }
           return deps.toolFreeProfile()
@@ -84,13 +84,11 @@ export function createBotChatLaunchBinding(
         })
       }
       rejected.add(sessionId)
-      void launcher
-        .close(sessionId)
-        .catch((error: unknown) =>
-          warn('the rejected bot chat could not close', {
-            error: error instanceof Error ? error.message : String(error)
-          })
-        )
+      void launcher.close(sessionId).catch((error: unknown) =>
+        warn('the rejected bot chat could not close', {
+          error: error instanceof Error ? error.message : String(error)
+        })
+      )
     }
   }
 }

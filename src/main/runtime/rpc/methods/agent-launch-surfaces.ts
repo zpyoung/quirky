@@ -58,7 +58,8 @@ export function agentLaunchSurfaceFactory(
   terminalSpawn: TerminalSpawnDispatch = trackTerminalSpawnDispatch(),
   // The tab shown before the launch ran; asked at spawn, since the window's answer and the user's
   // close can both land after admission.
-  view: AgentLaunchView = { early: null, presentation: undefined }
+  view: AgentLaunchView = { early: null, presentation: undefined },
+  beforeStructuredPrompt?: () => void
 ): AgentLaunchSurfaceFactory {
   const movesHostWindow = agentLaunchMovesHostWindow(context)
   const { early: earlyTab, presentation } = view
@@ -136,7 +137,8 @@ export function agentLaunchSurfaceFactory(
           : structuredCallerFor(context),
         sessionId,
         fence,
-        text: prompt.text
+        text: prompt.text,
+        ...(beforeStructuredPrompt ? { beforeRun: beforeStructuredPrompt } : {})
       }),
     createTerminalAgent: async ({
       worktreeId,
