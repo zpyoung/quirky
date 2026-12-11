@@ -128,6 +128,14 @@ describe('scanNativeChatChips in prose', () => {
     ])
   })
 
+  it('keeps a + inside a segment, but never starts a path with one', () => {
+    expect(texts('see src/c++/foo.h and lib/g++-12/x.cc:4 or +src/a.ts')).toEqual([
+      'src/c++/foo.h',
+      'lib/g++-12/x.cc:4',
+      'src/a.ts'
+    ])
+  })
+
   it('needs a separator for a path in prose, so a bare filename stays prose', () => {
     expect(targets('see logic.md and a.ts')).toEqual([])
   })
