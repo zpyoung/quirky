@@ -255,6 +255,14 @@
       "ordinal": 9,
       "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"orchestration.workerTerminalUserInput\",\"params\":{\"terminal\":\"terminal-1\"}}"
     },
+    "72e4435f06e0": {
+      "name": "toast",
+      "ordinal": 7,
+      "value": {
+        "durationMs": 1500,
+        "message": "Paste interrupted. Some text may have reached the terminal."
+      }
+    },
     "7b316ba101c4": {
       "name": "refresh-can-paste",
       "ordinal": 8,
@@ -658,7 +666,7 @@
             "paste": "eb79a9b3682a"
           },
           "state": "84990d8de7e9",
-          "effects": ["a4fb8cfbcc58", "8e065efdacec", "86cf27deee09"]
+          "effects": ["a4fb8cfbcc58", "8e065efdacec", "72e4435f06e0"]
         }
       },
       {
@@ -798,7 +806,7 @@
             "paste": "eb79a9b3682a"
           },
           "state": "ebe2af37c0a0",
-          "effects": ["a4fb8cfbcc58", "8e065efdacec", "86cf27deee09"]
+          "effects": ["a4fb8cfbcc58", "8e065efdacec", "72e4435f06e0"]
         }
       },
       {
@@ -812,7 +820,7 @@
             "paste": "eb79a9b3682a"
           },
           "state": "ebe2af37c0a0",
-          "effects": ["a4fb8cfbcc58", "8e065efdacec", "86cf27deee09"]
+          "effects": ["a4fb8cfbcc58", "8e065efdacec", "72e4435f06e0"]
         }
       }
     ]
