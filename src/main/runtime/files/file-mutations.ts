@@ -11,7 +11,7 @@ import {
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { joinWorktreeRelativePath } from '../runtime-relative-paths'
-import { constants, copyFile, mkdir, realpath, rm } from 'node:fs/promises'
+import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
@@ -266,8 +266,9 @@ export class RuntimeFileMutations {
       expectedSshConnectionGeneration
     )
     requireLocalRuntimeFileRoute(target)
-    const root = await realpath(target.worktree.path)
-    const path = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore(), {
+    const store = this.host.requireStore()
+    const root = await resolveRuntimeAuthorizedPath(target.worktree.path, store)
+    const path = await resolveRuntimeAuthorizedPath(target.path, store, {
       preserveSymlink: true
     })
     if (path === root || !isPathInsideOrEqual(root, path)) {
