@@ -5218,7 +5218,8 @@ private final class SocketListener: @unchecked Sendable {
             }
             close(fd)
         }
-        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true
+        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true &&
+            ComputerPeerSigning.helper.acceptsPeer(on: fd)
         let decoder = JSONDecoder()
         AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
             guard let data = line.data(using: .utf8),
