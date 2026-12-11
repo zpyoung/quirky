@@ -81,7 +81,8 @@ export const GitFilePath = WorktreeSelector.extend({
 export const GitDiff = GitFilePath.extend({
   staged: z.boolean(),
   compareAgainstHead: z.boolean().optional(),
-  oldPath: z.string().optional()
+  oldPath: z.string().optional(),
+  legacyTextPreview: z.literal(true).optional()
 })
 
 // Hosts that predate knownHeadOid ignore it and resend the full blame.

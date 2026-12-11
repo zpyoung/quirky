@@ -1,3 +1,4 @@
+import { gitDiffLegacyOptions } from '../../../shared/git-diff-legacy-encoding'
 import type { QuirkyRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/session-tabs-change-publication'
 import type { QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
 import type { QuirkyRuntimeWithTransitionGraphReloadToTerminalState } from '../session-graph/session-graph-authority'
@@ -312,6 +313,10 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     signal?: AbortSignal,
     maxContentBytes?: number
   ): Promise<GitScmReply> {
+    const legacyOptions =
+      command.kind === 'commit-diff' || command.kind === 'file-diff'
+        ? gitDiffLegacyOptions(this.requireStore().getSettings().gitDiffLegacyEncoding)
+        : undefined
     if ('worktree' in scope) {
       if (command.kind === 'repositories' || command.kind === 'blame-file') {
         throw new Error('Select a folder workspace for this Source Control action.')
@@ -319,7 +324,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       const target = await this.resolveRuntimeGitTarget(scope.worktree)
       const result = await runRuntimeScmOperation(
         target.worktree.path,
-        requireRuntimeGitProvider(target),
+        requireRuntimeGitProvider(target, legacyOptions),
         command,
         {
           ...localGitOptionsForTarget(target),
@@ -376,7 +381,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     )
     return runRuntimeScmOperation(
       path,
-      createLocalGitProvider({ signal }),
+      createLocalGitProvider({ signal, ...legacyOptions }),
       command,
       {
         signal,

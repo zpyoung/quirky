@@ -5,6 +5,7 @@ import type {
 } from '../../shared/git-diff-compare-types'
 import { assertGitDiffWithinTransportBudget } from '../../shared/git-diff-transport-budget'
 import type { GitBlameResult } from '../../shared/git-blame-types'
+import { gitDiffLegacyOptions } from '../../shared/git-diff-legacy-encoding'
 import { getGitBlame } from '../git/source-control/git-blame'
 import { getBranchDiff } from '../git/status'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
@@ -19,6 +20,10 @@ import {
 
 export class RuntimeGitDiffCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
+
+  private legacyDiffOptions() {
+    return gitDiffLegacyOptions(this.host.getRuntimeSettings().gitDiffLegacyEncoding)
+  }
 
   async getRuntimeGitBlame(
     worktreeSelector: string,
@@ -43,13 +48,17 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     signal?: AbortSignal,
-    oldPath?: string
+    oldPath?: string,
+    legacyTextPreview?: true
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getDiff(
+      await requireRuntimeGitProvider(
+        target,
+        legacyTextPreview ? this.legacyDiffOptions() : undefined
+      ).getDiff(
         target.worktree.path,
         relativePath,
         staged,
@@ -106,6 +115,7 @@ export class RuntimeGitDiffCommands {
         },
         {
           ...localGitOptionsForTarget(target),
+          ...this.legacyDiffOptions(),
           admissionTier: 'interactive'
         }
       ),
@@ -122,12 +132,15 @@ export class RuntimeGitDiffCommands {
     const relativePath = normalizeRuntimeRelativePath(args.filePath)
     const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getCommitDiff(target.worktree.path, {
-        commitOid: args.commitOid,
-        parentOid: args.parentOid,
-        filePath: relativePath,
-        oldPath: oldRelativePath
-      }),
+      await requireRuntimeGitProvider(target, this.legacyDiffOptions()).getCommitDiff(
+        target.worktree.path,
+        {
+          commitOid: args.commitOid,
+          parentOid: args.parentOid,
+          filePath: relativePath,
+          oldPath: oldRelativePath
+        }
+      ),
       maxContentBytes
     )
   }

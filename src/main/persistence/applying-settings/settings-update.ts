@@ -1,4 +1,5 @@
 import { normalizeReviewRefreshFloor } from '../../../shared/review-refresh-policy'
+import { normalizeGitDiffLegacyEncoding } from '../../../shared/git-diff-legacy-encoding'
 import { appThemeSettingsUpdate } from '../../../shared/app-theme-settings'
 import { normalizeAgentNativeChatPermissionModes } from '../../../shared/agent-chat-permission-mode'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
@@ -202,6 +203,11 @@ export function updateSettings(
     if ('visibleTaskProviders' in updates) {
       sanitizedUpdates.visibleTaskProvidersDefaultedForJira = true
     }
+  }
+  if ('gitDiffLegacyEncoding' in updates) {
+    sanitizedUpdates.gitDiffLegacyEncoding = normalizeGitDiffLegacyEncoding(
+      updates.gitDiffLegacyEncoding
+    )
   }
   if ('autoRenameBranchFromWork' in updates || 'autoRenameBranchFromWorkDefaultedOn' in updates) {
     sanitizedUpdates.autoRenameBranchFromWorkDefaultedOn = true

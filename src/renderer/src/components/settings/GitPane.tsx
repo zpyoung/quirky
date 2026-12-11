@@ -12,7 +12,7 @@ import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Switch } from '../ui/switch'
 import { useAppStore } from '../../store'
-import { getGitPaneSearchEntries } from './git-search'
+import { getGitPaneSearchEntries, gitDiffLegacyEncodingSearchEntry } from './git-search'
 import { SearchableSetting } from './SearchableSetting'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import { matchesSettingsSearch } from './settings-search'
@@ -38,6 +38,7 @@ import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
 import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { useHostOwnedSettings } from './use-host-owned-settings'
+import { GitDiffLegacyEncodingSetting } from './GitDiffLegacyEncodingSetting'
 
 export { getGitPaneSearchEntries }
 
@@ -390,6 +391,14 @@ export function GitPane({
         key="review-refresh-cadence"
         settings={settings}
         updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, gitDiffLegacyEncodingSearchEntry()) ? (
+      <GitDiffLegacyEncodingSetting
+        key="git-diff-legacy-encoding"
+        host={host}
+        target={hostScope.target}
+        hostName={hostName}
       />
     ) : null,
     compareAgainstUpstreamMatchesSearch(searchQuery) ? (

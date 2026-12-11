@@ -14,6 +14,7 @@ import {
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
 import { resolveSourceControlAiEnabled } from '../../shared/source-control-ai'
+import { normalizeGitDiffLegacyEncoding } from '../../shared/git-diff-legacy-encoding'
 
 export class RuntimeGitStatusCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -27,10 +28,14 @@ export class RuntimeGitStatusCommands {
     const status = options
       ? await provider.getStatus(target.worktree.path, options)
       : await provider.getStatus(target.worktree.path)
+    const settings = this.host.getRuntimeSettings()
     return {
       ...status,
+      ...(normalizeGitDiffLegacyEncoding(settings.gitDiffLegacyEncoding) === 'off'
+        ? {}
+        : { legacyTextPreview: true as const }),
       sourceControlAiEnabled: resolveSourceControlAiEnabled({
-        settings: this.host.getRuntimeSettings(),
+        settings,
         repo: target.repo
       })
     }

@@ -2,6 +2,7 @@ import type { AvatarSettings } from './avatar/avatar-types'
 import type { BrowserProfileScope } from './browser-profile-scope'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { ReviewRefreshFloorMinutes } from './review-refresh-policy'
+import type { GitDiffLegacyEncoding } from './git-diff-legacy-encoding'
 import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
 import type { EditorEndOfLine } from './editor-end-of-line'
@@ -308,6 +309,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   sourceControlCompareAgainstUpstream: boolean
   /** Minimum time between automatic hosted-review checks. Zero uses the normal adaptive intervals. */
   reviewRefreshFloorMinutes?: ReviewRefreshFloorMinutes
+  gitDiffLegacyEncoding?: GitDiffLegacyEncoding
   /** Whether to show the Quirky app name in the titlebar. */
   showTitlebarAppName: boolean
   /** Hides the Tasks sidebar button (also removes it from keyboard navigation). */

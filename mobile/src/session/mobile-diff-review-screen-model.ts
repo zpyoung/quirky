@@ -1,4 +1,5 @@
 import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
+import type { GitDiffTextResult } from '../../../src/shared/git-diff-compare-types'
 import type {
   MobileGitBranchChangeEntry,
   MobileGitBranchCompareResult
@@ -39,6 +40,7 @@ export type ReviewDiffState =
       lines: ReviewDiffLine[]
       hunks: MobileDiffHunk[]
       truncated: boolean
+      legacyEncoding?: GitDiffTextResult['legacyEncoding']
     }
   | { kind: 'binary'; itemKey: string }
   | { kind: 'image'; itemKey: string; dataUri: string }

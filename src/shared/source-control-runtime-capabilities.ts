@@ -14,6 +14,7 @@ export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
   'git.antigravity-configured-model.v1' as const
 
 export const GIT_BLAME_CAPABILITY = 'git.blame.v1' as const
+export const LEGACY_GIT_DIFF_RUNTIME_CAPABILITY = 'git.diff.legacyEncoding.v1' as const
 
 // The host honors `expectedHeadSha` on GitHub PR and GitLab MR merges; older hosts drop it and merge unfenced.
 export const MERGE_EXPECTED_HEAD_RUNTIME_CAPABILITY = 'github.mergePR.expectedHead.v1' as const
@@ -28,6 +29,7 @@ export const EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE =
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_BLAME_CAPABILITY,
+  LEGACY_GIT_DIFF_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY,
   GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
