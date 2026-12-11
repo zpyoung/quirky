@@ -350,7 +350,7 @@ openReviewStage(ctx, wsId, stageId): Promise<void>       // called from openStag
 evaluateReviewRound(ctx, wsId, stageId): Promise<void>   // after rulings and fix-batch gate
 ```
 
-- Open: record `stageStartByMember`; run the entry gate on each changed member's clean HEAD, reusing `gateCache`; red → hold and wake the orchestrator; green → `startLensRound` round 1, `mode: 'full'`, `depth: 'deep'`, criteria = `taskContracts` input when an earlier stage produced it, else the logic/tech spec paths' contents and the previous non-skipped handoff note.
+- Open: record `stageStartByMember`; round 1's range base is the merge-base of `workstream.branchBase` and HEAD per member (falls back to the stage-start commit when unresolvable — logic.md amendment 2026-12-11); run the entry gate on each changed member's clean HEAD, reusing `gateCache`; red → hold and wake the orchestrator; green → `startLensRound` round 1, `mode: 'full'`, `depth: 'deep'`, criteria = `taskContracts` input when an earlier stage produced it, else the logic/tech spec paths' contents and the previous non-skipped handoff note.
 - Round exit: clean when the round was a review round, no accepted ledger entry for this stage has effective severity above `threshold` (effective = `ruling.effectiveSeverity ?? finding.severity`), and the latest gate is green → pass via `finishStageGatePassed`. A round with fix packets always opens another round.
 - Closure: round ≥2 uses `rangeBase = previous round head` and `mode: 'closure'` unless any fix packet in the previous round was stopped for scope or amended, then `mode: 'full'` with `rangeBase = stageStart`.
 - Recurring: a finding accepted in rounds r-2, r-1 and r (same category and location) emits `stage-finding-recurring` to the orchestrator.

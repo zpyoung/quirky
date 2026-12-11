@@ -4,7 +4,9 @@
 
 ## Status & amendments
 
-**Amendments:** none yet.
+**Amendments:**
+
+- 2026-12-11: round 1 of a Review stage reviews from the branch merge-base, not from the commit the stage started on (which made round 1 an empty diff). Found while building the Review stage; decided through the run's question (default taken). Affects [A Review stage: entry, range and criteria](#a-review-stage-entry-range-and-criteria) and SC-8.
 
 ## Conceptual model
 
@@ -122,7 +124,7 @@ A superseded dependent is discarded. It redispatches from the new green commit, 
 
 A Review stage opens with its **entry gate**, normally the full suite. If an earlier stage already ran the same command green on the same tree, Quirky reuses that result. The suite therefore runs once when nothing changed in between, and again if a stage like Simplify changed something. No lens dispatches over a red build.
 
-The review **range** belongs to the Review stage alone. Round 1 reviews from the commit the stage started on, and closure rounds from the previous round's head. This holds no matter what stage came before.
+The review **range** belongs to the Review stage alone. Round 1, and any later round that falls back to a full review, reviews everything on the workstream branch: from the merge-base of the member's branch with the workstream's base branch up to HEAD. Closure rounds review from the previous round's head. This holds no matter what stage came before.
 
 The **criteria** come from the stage's declared inputs. When an earlier stage published task contracts and acceptance items (a Task graph stage does), those are the criteria. Otherwise the criteria are the logic and tech specs and the previous handoff note. Criteria reach each lens verbatim. Implementer reports and the orchestrator's reasoning never reach a lens.
 
@@ -278,7 +280,7 @@ The other half of the criterion is a dogfood run. A real Quirky feature ships th
 8. **SC-8 · A Review stage after a plain Fix stage**
    - **Given** a Bug fix pipeline whose Fix stage is a standard stage, followed by a Review stage
    - **When** the Review stage opens
-   - **Then** its entry gate runs, its range starts at the commit the Review stage started on, and its criteria are the spec and the Fix stage's handoff note
+   - **Then** its entry gate runs, its range starts at the branch merge-base, and its criteria are the spec and the Fix stage's handoff note
 
 9. **SC-9 · A folder member**
    - **Given** a workstream whose task T2 belongs to a folder member
