@@ -802,6 +802,7 @@ jobs:
             src/main/browser/browser-session-registry.ts
             src/main/browser/local-ssh-browser-partitions.ts
             src/main/browser/local-ssh-browser-partitions.probe-cache.test.ts
+            src/main/browser/local-ssh-browser-profile-retirement.test.ts
             src/main/ipc/browser-session-profile-ipc.ts
             src/renderer/src/components/browser-pane/assemble-chrome/browser-page-pane.tsx
             src/renderer/src/components/browser-pane/assemble-chrome/browser-workspace-pane.tsx
@@ -821,6 +822,7 @@ jobs:
             src/preload/api-types.ts tests/e2e/helpers/runtime-types.ts
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/browser/local-ssh-browser-partitions.probe-cache.test.ts \
+            src/main/browser/local-ssh-browser-profile-retirement.test.ts \
             src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-partition.test.ts \
             src/renderer/src/components/browser-pane/use-ssh-workspace-browser-route.host-connection.test.tsx \
             src/renderer/src/components/browser-pane/assemble-chrome/ssh-routed-browser-page-gate.test.tsx \
