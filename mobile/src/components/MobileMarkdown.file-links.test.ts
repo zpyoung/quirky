@@ -76,6 +76,14 @@ describe('MobileMarkdown file links', () => {
     expect(onOpenFile).toHaveBeenCalledWith('/Users/me/wt/src/app.tsx')
   })
 
+  it('opens tapped Windows drive paths in prose', () => {
+    const tree = render(String.raw`Edit C:\repo\src\a.ts and C:/repo/a.ts:12 now`)
+    pressByText(tree, String.raw`C:\repo\src\a.ts`)
+    expect(onOpenFile).toHaveBeenLastCalledWith(String.raw`C:\repo\src\a.ts`)
+    pressByText(tree, 'C:/repo/a.ts:12')
+    expect(onOpenFile).toHaveBeenLastCalledWith('C:/repo/a.ts:12')
+  })
+
   it('opens a tapped path:line citation in prose', () => {
     pressByText(render('see src/foo.ts:42 for the fix'), 'src/foo.ts:42')
     expect(onOpenFile).toHaveBeenCalledWith('src/foo.ts:42')
