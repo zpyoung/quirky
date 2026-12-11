@@ -7,7 +7,6 @@ import zh from '../../src/renderer/src/i18n/locales/zh.json'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import type { GlobalSettings } from '../../src/shared/global-settings-types'
-import { worktreeRow, worktreeRowSurface } from './worktree-row-locators'
 
 async function getSettings(
   page: Parameters<typeof waitForSessionReady>[0]
@@ -88,8 +87,11 @@ test('the workspace mute menu and badge use the selected language', async ({
 }, testInfo) => {
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
-  const row = worktreeRow(page, worktreeId)
-  const surface = worktreeRowSurface(page, worktreeId)
+  const row = page.locator(
+    `[data-worktree-sidebar] [role="option"][data-worktree-id=${JSON.stringify(worktreeId)}]`
+  )
+  const surface = row.locator('[data-worktree-card-surface]')
+  await expect(surface).toBeVisible()
   const hostWindow = await electronApp.browserWindow(page)
   expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
     false,
