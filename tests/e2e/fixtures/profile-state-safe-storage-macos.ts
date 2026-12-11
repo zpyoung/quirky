@@ -111,14 +111,29 @@ async function run(phase: string | undefined): Promise<void> {
   check(phase === 'refuse-write' || phase === 'refuse-restart' || phase === 'recover', 'phase')
   const ciphertext = readFileSync(originalFile, 'utf8')
   if (phase === 'recover') {
-    check(await store.isEncryptionAvailable(), 'provider-did-not-recover')
+    const canary = 'disposable async storage canary'
+    // Request decryption first, before either availability check can warm the native encryptor.
+    const [opened, sealed, available, gap] = await Promise.all([
+      store.decryptString(Buffer.from(ciphertext, 'base64')),
+      store.encryptString(canary),
+      store.isEncryptionAvailable(),
+      store.describeProtectionGap()
+    ])
+    check(opened === JSON.stringify([original]), 'cold-legacy-unseal')
+    check(available && gap === null, 'cold-provider-did-not-recover')
+    check(!sealed.includes(canary), 'cold-canary-plaintext')
+    check((await store.decryptString(sealed)) === canary, 'cold-async-roundtrip')
   } else {
     // A provider-disabled Electron build path must reject the *original* native ciphertext.
-    const refused = await safeStorage.decryptStringAsync(Buffer.from(ciphertext, 'base64')).then(
-      () => false,
-      () => true
-    )
-    check(refused && !(await store.isEncryptionAvailable()), 'native-provider-did-not-refuse')
+    const [refused, available, gap] = await Promise.all([
+      store.decryptString(Buffer.from(ciphertext, 'base64')).then(
+        () => false,
+        () => true
+      ),
+      store.isEncryptionAvailable(),
+      store.describeProtectionGap()
+    ])
+    check(refused && !available && gap !== null, 'native-provider-did-not-refuse')
   }
 
   const live = await createLiveProfileStateStore(

@@ -44,6 +44,47 @@ describe('ElectronSecretStore', () => {
     )
   })
 
+  it('waits for cold initialization while independent reads and writes settle by their own result', async () => {
+    const ready = Promise.withResolvers<boolean>()
+    const read = Promise.withResolvers<{ result: string; shouldReEncrypt: boolean }>()
+    const write = Promise.withResolvers<Buffer>()
+    const canary = 'disposable write'
+    storage.available.mockImplementationOnce(() => ready.promise)
+    storage.available.mockImplementationOnce(() => ready.promise)
+    storage.decrypt.mockReturnValueOnce(read.promise)
+    storage.encrypt.mockImplementationOnce(() => write.promise)
+    const store = new ElectronSecretStore()
+    const events: string[] = []
+    const opened = store.decryptString(Buffer.from('sealed:original')).then((value) => {
+      events.push('read')
+      return value
+    })
+    const saved = store.encryptString(canary).then((value) => {
+      events.push('write')
+      return value
+    })
+    const available = store.isEncryptionAvailable().then((value) => {
+      events.push('available')
+      return value
+    })
+    const gap = store.describeProtectionGap()
+
+    await Promise.resolve()
+    expect(events).toEqual([])
+    ready.resolve(true)
+    await expect(gap).resolves.toBeNull()
+    await expect(available).resolves.toBe(true)
+    expect(storage.encrypt.mock.calls.map(([plaintext]) => plaintext)).toEqual([
+      canary,
+      'Quirky keychain check'
+    ])
+    write.resolve(Buffer.from('sealed:disposable write'))
+    await expect(saved).resolves.toEqual(Buffer.from('sealed:disposable write'))
+    expect(events).toEqual(['available', 'write'])
+    read.resolve({ result: 'original', shouldReEncrypt: true })
+    await expect(opened).resolves.toBe('original')
+  })
+
   it('does not report protection after initialization without a usable OS key', async () => {
     storage.encrypt.mockRejectedValueOnce(new Error('provider unavailable'))
     const store = new ElectronSecretStore()

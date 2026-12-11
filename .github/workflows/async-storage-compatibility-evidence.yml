@@ -1,0 +1,56 @@
+name: Async storage compatibility evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-security-privacy]
+    paths:
+      - '.github/workflows/async-storage-compatibility-evidence.yml'
+      - 'src/main/host/electron-secret-store.test.ts'
+      - 'tests/e2e/fixtures/profile-state-safe-storage-macos.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  profile-storage:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the fixed compatibility fixtures
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          files=(
+            src/main/host/electron-secret-store.test.ts
+            tests/e2e/fixtures/profile-state-safe-storage-macos-runner.ts
+            tests/e2e/fixtures/profile-state-safe-storage-macos.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Exercise caller refusal and ordering with synthetic storage
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/host/electron-secret-store.test.ts
+          src/main/host/safe-storage-availability.test.ts
+          src/main/host/safe-storage-import-ratchet.test.ts
+          src/main/protected-secret-persistence-concurrency.test.ts
+          src/main/persistence/profile-state/profile-state-startup-secrets.test.ts
+          src/main/plugins/plugin-secrets-store.test.ts
+      - name: Install the pinned Electron binary
+        run: node config/scripts/install-electron-package-binary.mjs
+      - name: Probe isolated native profile storage
+        run: |
+          pnpm exec esbuild tests/e2e/fixtures/profile-state-safe-storage-macos-runner.ts \
+            --bundle --platform=node --format=cjs --packages=external \
+            --outfile="$RUNNER_TEMP/profile-storage-runner.cjs"
+          NODE_PATH="$GITHUB_WORKSPACE/node_modules" node "$RUNNER_TEMP/profile-storage-runner.cjs"
