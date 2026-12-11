@@ -71,6 +71,9 @@ export function registerTerminalPanePasteListeners({
     )
   }
   const onKeyPaste = (event: KeyboardEvent): void => {
+    if (!event.isTrusted) {
+      return
+    }
     const target = event.target
     if (
       (target instanceof Element && target.closest('[data-terminal-search-root]')) ||
@@ -123,6 +126,9 @@ export function registerTerminalPanePasteListeners({
   }
 
   const onPaste = (event: ClipboardEvent): void => {
+    if (!event.isTrusted) {
+      return
+    }
     const target = event.target
     if (
       (target instanceof Element && target.closest('[data-terminal-search-root]')) ||

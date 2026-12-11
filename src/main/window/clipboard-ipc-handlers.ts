@@ -54,6 +54,7 @@ import {
   type ClipboardFormatSnapshot
 } from './clipboard-formats'
 import { hasClipboardImage } from './clipboard-image-source'
+import { readMacPasteboardChangeCount } from './macos-pasteboard-change-count'
 import { captureTerminalClipboard } from './terminal-clipboard-capture'
 import type {
   TerminalClipboardPayload,
@@ -176,11 +177,17 @@ export function registerClipboardHandlers(
     'clipboard:readTerminalPaste',
     async (event, target?: TerminalClipboardReadTarget): Promise<TerminalClipboardPayload> => {
       assertTrustedClipboardSender(event)
+      // Electron enumerates once, but ClipboardItem.getType reads the live pasteboard.
+      const changeCount = readMacPasteboardChangeCount()
       const captured = await captureTerminalClipboard()
+      const bytes =
+        captured.kind === 'image' ? await readClipboardImageBuffer(captured.reader) : null
+      if (changeCount !== readMacPasteboardChangeCount()) {
+        return { kind: 'empty' }
+      }
       if (captured.kind !== 'image') {
         return captured
       }
-      const bytes = await readClipboardImageBuffer(captured.reader)
       if (!bytes) {
         return { kind: 'empty' }
       }

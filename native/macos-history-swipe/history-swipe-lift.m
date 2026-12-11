@@ -77,10 +77,19 @@ static napi_value start(napi_env env, napi_callback_info info) {
   return result;
 }
 
+static napi_value pasteboardChangeCount(napi_env env, napi_callback_info info) {
+  (void)info;
+  napi_value result;
+  napi_create_bigint_int64(env, NSPasteboard.generalPasteboard.changeCount, &result);
+  return result;
+}
+
 static napi_value initialize(napi_env env, napi_value exports) {
   napi_value function;
   napi_create_function(env, "start", NAPI_AUTO_LENGTH, start, NULL, &function);
   napi_set_named_property(env, exports, "start", function);
+  napi_create_function(env, "pasteboardChangeCount", NAPI_AUTO_LENGTH, pasteboardChangeCount, NULL, &function);
+  napi_set_named_property(env, exports, "pasteboardChangeCount", function);
   return exports;
 }
 

@@ -20,6 +20,7 @@ const {
   fsWriteFileMock,
   fsStatMock,
   clipboardReadTextMock,
+  pasteboardChangeCountMock,
   clipboardReadBufferMock,
   clipboardWriteTextMock,
   clipboardReadImageMock,
@@ -42,6 +43,7 @@ const {
   fsWriteFileMock: vi.fn(),
   fsStatMock: vi.fn(),
   clipboardReadTextMock: vi.fn(),
+  pasteboardChangeCountMock: vi.fn<() => bigint>(),
   clipboardReadBufferMock: vi.fn(),
   clipboardWriteTextMock: vi.fn(),
   clipboardReadImageMock: vi.fn(),
@@ -115,6 +117,9 @@ vi.mock('./clipboard-formats', () => ({
 }))
 vi.mock('./clipboard-native-image', () => ({
   readClipboardNativeImage: async () => clipboardReadImageMock()
+}))
+vi.mock('./macos-pasteboard-change-count', () => ({
+  readMacPasteboardChangeCount: pasteboardChangeCountMock
 }))
 
 vi.mock('../ipc/runtime-environments/runtime-environment-transport-routing', () => ({
@@ -202,6 +207,8 @@ describe('registerClipboardHandlers', () => {
     fsStatMock.mockReset()
     fsStatMock.mockResolvedValue({})
     clipboardReadTextMock.mockReset()
+    pasteboardChangeCountMock.mockReset()
+    pasteboardChangeCountMock.mockReturnValue(1n)
     clipboardReadBufferMock.mockReset()
     clipboardReadBufferMock.mockReturnValue(Buffer.alloc(0))
     clipboardWriteTextMock.mockReset()
@@ -251,6 +258,9 @@ describe('registerClipboardHandlers', () => {
     await expect(handlers.get('clipboard:readText')?.(untrustedEvent)).rejects.toThrow(
       'Unauthorized clipboard IPC sender'
     )
+    await expect(handlers.get('clipboard:readTerminalPaste')?.(untrustedEvent)).rejects.toThrow(
+      'Unauthorized clipboard IPC sender'
+    )
     await expect(
       handlers.get('clipboard:writeText')?.(untrustedEvent, 'copied-secret-token-value')
     ).rejects.toThrow('Unauthorized clipboard IPC sender')
@@ -267,11 +277,62 @@ describe('registerClipboardHandlers', () => {
     ).toThrow('Unauthorized clipboard IPC sender')
 
     expect(clipboardReadTextMock).not.toHaveBeenCalled()
+    expect(pasteboardChangeCountMock).not.toHaveBeenCalled()
+    expect(clipboardReadBufferMock).not.toHaveBeenCalled()
     expect(clipboardWriteTextMock).not.toHaveBeenCalled()
     expect(clipboardReadImageMock).not.toHaveBeenCalled()
     expect(nativeImageCreateFromBufferMock).not.toHaveBeenCalled()
     expect(clipboardWriteImageMock).not.toHaveBeenCalled()
     expect(clipboardWriteBufferMock).not.toHaveBeenCalled()
+  })
+
+  it('discards text and file metadata that straddle a pasteboard change', async () => {
+    let changeCount = 1n
+    pasteboardChangeCountMock.mockImplementation(() => changeCount)
+    clipboardReadBufferMock.mockImplementation((format) => {
+      if (format === 'text/plain' && changeCount === 1n) {
+        changeCount = 2n
+        return Buffer.from('first.txt')
+      }
+      if (format === 'text/plain') {
+        return Buffer.from('second.txt')
+      }
+      return format === 'text/uri-list'
+        ? Buffer.from('file:///tmp/second.txt\r\n')
+        : Buffer.alloc(0)
+    })
+    registerClipboardHandlers({} as never)
+    const paste = getRegisteredHandlers().get('clipboard:readTerminalPaste')
+
+    await expect(paste?.(makeClipboardEvent())).resolves.toEqual({ kind: 'empty' })
+    await expect(paste?.(makeClipboardEvent())).resolves.toEqual({
+      kind: 'files',
+      paths: ['/tmp/second.txt']
+    })
+  })
+
+  it('does not save image bytes read after the format decision changed generations', async () => {
+    let changeCount = 1n
+    pasteboardChangeCountMock.mockImplementation(() => changeCount)
+    const replacement = Buffer.from('replacement image bytes')
+    clipboardReadImageMock.mockImplementation(() => {
+      changeCount = 2n
+      return {
+        isEmpty: () => false,
+        getSize: () => ({ width: 4, height: 3 }),
+        toPNG: () => replacement
+      }
+    })
+    registerClipboardHandlers({} as never)
+    const paste = getRegisteredHandlers().get('clipboard:readTerminalPaste')
+
+    await expect(paste?.(makeClipboardEvent())).resolves.toEqual({ kind: 'empty' })
+    expect(fsWriteFileMock).not.toHaveBeenCalled()
+    await expect(paste?.(makeClipboardEvent())).resolves.toEqual({
+      kind: 'image',
+      path: expect.stringMatching(/quirky-paste-.+\.png$/)
+    })
+    expect(fsWriteFileMock).toHaveBeenCalledExactlyOnceWith(expect.any(String), replacement)
   })
 
   it('writes the authorized local file URL to the Finder pasteboard', async () => {

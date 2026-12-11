@@ -27,6 +27,7 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
+            terminal-clipboard-per-gesture,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
             terminal-partial-paste,
@@ -364,6 +365,52 @@ jobs:
         run: >-
           cargo test --locked --manifest-path quirky-terminal-host/Cargo.toml --bin quirky-terminal-host
           write_receipt_tests::framed_stdio_write_receipt_reports_whole_admission_in_fifo_order -- --exact
+
+  terminal-clipboard-per-gesture:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-clipboard-per-gesture'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Verify scoped clipboard code and the existing AppKit addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            src/main/window/clipboard-ipc-handlers.ts
+            src/main/window/macos-pasteboard-change-count.ts
+            src/renderer/src/components/terminal-pane/terminal-pane-paste-listeners.ts
+            tests/e2e/terminal-clipboard-per-gesture.spec.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/{local-checks,e2e}.yml "${files[@]}" \
+            src/main/window/clipboard-ipc-handlers.test.ts
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-clipboard.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          node - "$scratch" <<'JS'
+          const { buildMacNativeAddon } = require('./config/scripts/macos-native-addon.cjs')
+          const addon = require(buildMacNativeAddon(
+            process.argv[2], process.arch, 'macos-history-swipe', 'quirky_history_swipe.node'
+          ))
+          if (typeof addon.pasteboardChangeCount !== 'function') {
+            throw new Error('Missing pasteboard change-count export')
+          }
+          JS
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/window/clipboard-ipc-handlers.test.ts \
+            src/main/window/clipboard-macos-image-paste.test.ts \
+            src/main/window/terminal-clipboard-capture.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-clipboard-paste.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-clipboard-event-paste.test.ts
 
   terminal-partial-paste:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-partial-paste'

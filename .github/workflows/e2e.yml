@@ -443,6 +443,15 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Upload terminal clipboard screenshot
+        if: always() && contains(inputs.test_files, 'tests/e2e/terminal-clipboard-per-gesture.spec.ts')
+        uses: actions/upload-artifact@v7
+        with:
+          name: terminal-clipboard-per-gesture${{ inputs.artifact_suffix }}
+          path: test-results/**/terminal-clipboard-per-gesture.png
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Upload appearance screenshots
         if: always()
         uses: actions/upload-artifact@v7
