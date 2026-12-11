@@ -2,18 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import {
   agentSessionTranscriptRows,
-  latestAgentSessionContextClearSequence
+  isAgentSessionContextClear,
+  isAvatarContextRefresh
 } from '../../../../shared/agent-session-context-clear'
 
 /** Matches the transcript's `duration-150` fade, so the swap happens while it is invisible. */
 export const NATIVE_CHAT_CONTEXT_CLEAR_FADE_MS = 150
 
+type ClearFloor = Pick<AgentJournalRenderItem, 'sequence' | 'observedAt'>
+
 type ClearFloorState = {
   epoch: string | null
-  /** The sequence the transcript starts from: its latest `/clear` divider, 0 for none. */
-  floor: number
+  /** The latest divider that starts the visible transcript. */
+  floor: ClearFloor | null
   /** A clear that landed live, waiting for the old transcript to fade out. */
-  fading: number | null
+  fading: ClearFloor | null
   /** Bumped per live clear; keys the list so nothing the cleared transcript held carries over. */
   clears: number
 }
@@ -25,9 +28,22 @@ type ClearFloorState = {
  */
 export function useNativeChatContextClearFloor(
   epoch: string | null,
-  items: readonly AgentJournalRenderItem[]
-): { rows: readonly AgentJournalRenderItem[]; clearing: boolean; clears: number } {
-  const latest = useMemo(() => latestAgentSessionContextClearSequence(items), [items])
+  items: readonly AgentJournalRenderItem[],
+  avatar = false
+): {
+  rows: readonly AgentJournalRenderItem[]
+  clearing: boolean
+  clears: number
+  floorAt: number | null
+  hasFloor: boolean
+} {
+  const latest = useMemo(
+    () =>
+      items.findLast(
+        ({ body }) => isAgentSessionContextClear(body) && (!avatar || !isAvatarContextRefresh(body))
+      ) ?? null,
+    [avatar, items]
+  )
   const [state, setState] = useState<ClearFloorState>(() => ({
     epoch,
     floor: latest,
@@ -46,9 +62,11 @@ export function useNativeChatContextClearFloor(
     // A new journal (first read or a rewind) remounts the list on its own; nothing to fade.
     current = { ...state, epoch, floor: latest, fading: null }
     setState(current)
-  } else if (latest > (state.fading ?? state.floor)) {
+  } else if (latest && latest.sequence > ((state.fading ?? state.floor)?.sequence ?? 0)) {
     current =
-      latest > drawnTail.current ? { ...state, fading: latest } : { ...state, floor: latest }
+      latest.sequence > drawnTail.current
+        ? { ...state, fading: latest }
+        : { ...state, floor: latest }
     setState(current)
   }
 
@@ -69,7 +87,13 @@ export function useNativeChatContextClearFloor(
     return () => clearTimeout(timer)
   }, [fading])
 
-  const floor = current.floor
+  const floor = current.floor?.sequence ?? 0
   const rows = useMemo(() => agentSessionTranscriptRows(items, floor), [floor, items])
-  return { rows, clearing: fading !== null, clears: current.clears }
+  return {
+    rows,
+    clearing: fading !== null,
+    clears: current.clears,
+    floorAt: current.floor?.observedAt ?? null,
+    hasFloor: (fading ?? current.floor) !== null
+  }
 }

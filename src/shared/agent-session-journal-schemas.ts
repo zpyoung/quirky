@@ -289,7 +289,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
       .object({
         operationId: z.string().min(1).max(512),
         afterFence: z.number().int().nonnegative(),
-        clearedAt: z.number().int().nonnegative()
+        clearedAt: z.number().int().nonnegative(),
+        avatarRefresh: z.literal(true).optional().catch(undefined)
       })
       .optional(),
     tone: z.string().optional(),

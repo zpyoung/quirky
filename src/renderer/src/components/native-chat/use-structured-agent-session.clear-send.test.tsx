@@ -76,7 +76,7 @@ function hostWithAClearOut(): Deferred[] {
   return clears
 }
 
-function view(sessionId: string, preserveContextHistory = false) {
+function view(sessionId: string, avatarHistoryScope?: string) {
   return renderHook(
     ({ id }) =>
       useStructuredAgentSession({
@@ -84,7 +84,7 @@ function view(sessionId: string, preserveContextHistory = false) {
         agent: 'codex',
         target: { kind: 'local' },
         isVisible: true,
-        preserveContextHistory,
+        avatarHistoryScope,
         composerScopeKey: structuredAgentSessionDraftScopeKey(id)
       }),
     { initialProps: { id: sessionId } }
@@ -112,12 +112,17 @@ it('keeps the avatar’s earlier turns readable without exposing them as the cur
       kind: 'status',
       text: 'Context cleared',
       presentation: 'context-cleared',
-      contextClear: { operationId: 'refresh-op', afterFence: 3, clearedAt: 2 }
+      contextClear: {
+        operationId: 'refresh-op',
+        afterFence: 3,
+        clearedAt: 2,
+        avatarRefresh: true
+      }
     }
   }
   transcript.items = [ANSWER, clear]
   transcript.hasOlder = true
-  const avatar = view('avatar-session', true)
+  const avatar = view('avatar-session', 'fixture-owner')
   const ordinary = view('ordinary-session')
   expect(avatar.result.current.journalItems.map(({ itemId }) => itemId)).toEqual([
     'answer',
@@ -129,6 +134,34 @@ it('keeps the avatar’s earlier turns readable without exposing them as the cur
   expect(ordinary.result.current.hasOlder).toBe(false)
   avatar.unmount()
   ordinary.unmount()
+})
+
+it('an Avatar refresh cannot move the visible floor back past an explicit or legacy clear', () => {
+  const boundary = (sequence: number, avatarRefresh?: true): AgentJournalRenderItem => ({
+    ...ANSWER,
+    itemId: `boundary-${sequence}`,
+    sequence,
+    observedAt: sequence,
+    body: {
+      kind: 'status',
+      text: 'Context cleared',
+      contextClear: {
+        operationId: `op-${sequence}`,
+        afterFence: sequence,
+        clearedAt: sequence,
+        ...(avatarRefresh ? { avatarRefresh } : {})
+      }
+    }
+  })
+  transcript.items = [ANSWER, boundary(2, true), boundary(3), boundary(4, true)]
+  transcript.hasOlder = true
+  const avatar = view('avatar-session', 'fixture-owner')
+  expect(avatar.result.current.journalItems.map(({ itemId }) => itemId)).toEqual([
+    'boundary-3',
+    'boundary-4'
+  ])
+  expect(avatar.result.current.hasOlder).toBe(false)
+  expect(avatar.result.current.contextClear.floorAt).toBe(3)
 })
 
 function cleared(replacementSessionId?: string) {

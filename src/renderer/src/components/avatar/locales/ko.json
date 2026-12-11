@@ -64,7 +64,8 @@
           "refused_other": "Quirky가 거부 {{count}}개",
           "settled_one": "대신 처리 {{count}}개",
           "settled_other": "대신 처리 {{count}}개",
-          "since": "{{time}} 이후: {{counts}}",
+          "since": "{{time}} 이후 로그에 {{counts}} 기록이 있습니다.",
+          "summary": "로그에 {{counts}} 기록이 있습니다.",
           "youActed_one": "내 변경 {{count}}개",
           "youActed_other": "내 변경 {{count}}개"
         },

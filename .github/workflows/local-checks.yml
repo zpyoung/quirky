@@ -12,6 +12,10 @@ on:
       - src/renderer/src/components/avatar/use-avatar-state.ts
       - src/renderer/src/components/bots/use-bots-state.ts
       - src/renderer/src/components/chat/ChatView.tsx
+      - src/renderer/src/components/avatar/blocks/**
+      - src/renderer/src/components/chat/turn/Turn.tsx
+      - src/renderer/src/components/native-chat/use-structured-agent-session*.ts*
+      - src/main/runtime/agent-session-conversation-command-record.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -375,6 +379,11 @@ jobs:
           src/renderer/src/components/avatar/use-avatar-state.test.ts
           src/renderer/src/components/avatar/blocks/avatar-block-feed.test.ts
           src/renderer/src/components/chat/turn/Turn.attribution.test.tsx
+          src/renderer/src/components/native-chat/use-native-chat-context-clear-floor.test.tsx
+          src/renderer/src/components/native-chat/use-structured-agent-session.clear-send.test.tsx
+          src/renderer/src/components/native-chat/use-structured-agent-session-read.test.tsx
+          src/main/avatar/avatar-runtime.test.ts
+          src/main/runtime/agent-session-conversation-clear-commit.test.ts
           src/main/runtime/rpc/methods/avatar.test.ts
       - name: Typecheck Avatar owner polling and rendered surfaces
         run: >-
@@ -391,6 +400,20 @@ jobs:
           src/renderer/src/components/bots/use-bots-state.ts
           src/renderer/src/components/chat/ChatView.tsx
           src/renderer/src/components/chat/session/ChatSession.tsx
+          src/renderer/src/components/chat/turn/Turn.tsx
+          src/renderer/src/components/avatar/blocks/AvatarActionRow.tsx
+          src/renderer/src/components/avatar/blocks/AvatarDayDivider.tsx
+          src/renderer/src/components/avatar/blocks/avatar-block-feed.ts
+          src/renderer/src/components/native-chat/structured-agent-session-read-owner.ts
+          src/renderer/src/components/native-chat/use-native-chat-context-clear-floor.ts
+          src/renderer/src/components/native-chat/use-structured-agent-session.ts
+          src/renderer/src/components/native-chat/use-structured-agent-session-read.ts
+          src/renderer/src/components/native-chat/use-structured-agent-session-transport.ts
+          src/main/runtime/agent-session-conversation-command-record.ts
+          src/shared/agent-session-context-clear.ts
+          src/shared/agent-session-journal-schemas.ts
+          src/shared/agent-session-provider-context.ts
+          tests/e2e/avatar-pane-polish.spec.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

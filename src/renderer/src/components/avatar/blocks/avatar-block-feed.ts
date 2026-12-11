@@ -6,7 +6,7 @@ import {
   localDayStart,
   reopenedAvatarItemIds
 } from '../../../../../shared/avatar/avatar-timeline'
-import { isAgentSessionContextClear } from '../../../../../shared/agent-session-context-clear'
+import { isAvatarContextRefresh } from '../../../../../shared/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AvatarLogEntry } from '../../../../../shared/avatar/avatar-types'
 import type { BotDraft } from '../../../../../shared/bots/bot-types'
@@ -90,13 +90,15 @@ export function avatarTimedBlocks(
 }
 
 function withRefreshedRows(turn: ChatTurn): ChatTurn {
-  if (!turn.blocks.some((block) => block.type === 'status')) {
+  if (
+    !turn.blocks.some((block) => block.type === 'status' && isAvatarContextRefresh(block.item.body))
+  ) {
     return turn
   }
   return {
     ...turn,
     blocks: turn.blocks.map((block): ChatBlock =>
-      block.type === 'status' && isAgentSessionContextClear(block.item.body)
+      block.type === 'status' && isAvatarContextRefresh(block.item.body)
         ? { type: 'avatar-refreshed', itemId: block.item.itemId, at: block.item.observedAt }
         : block
     )
@@ -104,21 +106,22 @@ function withRefreshedRows(turn: ChatTurn): ChatTurn {
 }
 
 /**
- * The avatar's chat with Quirky's own rows in it: context-clear rows become "Avatar refreshed"
- * dividers, log and rule rows land by time, and the first turn of each local day opens with a day
- * divider whose recap counts the log since the turn before it. Rows older than the first turn have
- * no turn to sit in and are left out.
+ * The avatar's chat with Quirky's own rows in it. Runtime refreshes become dividers, feed rows
+ * land by time, and the first turn of each local day opens with a recap of the authorized log.
  */
 export function interleaveAvatarFeed(
   turns: readonly ChatTurn[],
   feed: Pick<AvatarFeed, 'state' | 'rules' | 'log' | 'botDrafts'>,
-  journalItems: readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
+  journalItems: readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[],
+  clearedAt: number | null = null
 ): readonly ChatTurn[] {
   const first = turns[0]
   if (first === undefined) {
     return turns
   }
-  const timed = avatarTimedBlocks(feed).filter(({ at }) => at >= first.at)
+  const timed = avatarTimedBlocks(feed).filter(
+    ({ at }) => at >= first.at && (clearedAt === null || at > clearedAt)
+  )
   const placed = interleaveTimedBlocks(turns.map(withRefreshedRows), timed, journalItems)
   return placed.map((turn, index) => {
     const previous = index === 0 ? null : placed[index - 1]
@@ -126,7 +129,7 @@ export function interleaveAvatarFeed(
     if (previous !== null && localDayStart(previous.at) === dayStart) {
       return turn
     }
-    const recap = avatarDayRecap(feed.log, previous?.at ?? null, turn.at)
+    const recap = avatarDayRecap(feed.log, previous?.at ?? clearedAt, turn.at)
     return { ...turn, blocks: [{ type: 'avatar-day', dayStart, recap }, ...turn.blocks] }
   })
 }

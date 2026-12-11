@@ -97,6 +97,8 @@ export type AvatarChatMount = {
   takeMessagePrefix: () => string | null
   /** Each new value focuses the composer. */
   focusRequest: number
+  /** The Avatar runtime incarnation and checked thread locator. */
+  historyScope: string
   /** The avatar's state, rules and log, which draw Quirky's own rows and claim chips in the chat. */
   feed?: AvatarFeed
 }
@@ -175,7 +177,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     isVisible,
     composerScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
     queueFollowUps: avatar !== undefined || queueFollowUpsSetting,
-    preserveContextHistory: avatar !== undefined,
+    avatarHistoryScope: avatar?.historyScope,
     hostStopping: hostExecution.stopping,
     hostOptionStamp: hostExecution.optionStamp,
     providerStarting: hostExecution.phase === 'starting',

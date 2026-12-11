@@ -115,7 +115,12 @@ export function AvatarActionRow({ entry }: { entry: AvatarLogEntry }): React.JSX
           </span>
         )}
       </span>
-      <span className="shrink-0 tabular-nums">{timeOf(entry.at)}</span>
+      <time
+        dateTime={new Date(entry.at).toISOString()}
+        className="shrink-0 whitespace-nowrap tabular-nums"
+      >
+        {timeOf(entry.at)}
+      </time>
     </div>
   )
 }

@@ -64,7 +64,8 @@
           "refused_other": "Quirky が拒否 {{count}} 件",
           "settled_one": "代わりに解決 {{count}} 件",
           "settled_other": "代わりに解決 {{count}} 件",
-          "since": "{{time}} 以降: {{counts}}",
+          "since": "{{time}}以降、ログには{{counts}}が記録されています。",
+          "summary": "ログには{{counts}}が記録されています。",
           "youActed_one": "あなたの変更 {{count}} 件",
           "youActed_other": "あなたの変更 {{count}} 件"
         },

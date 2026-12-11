@@ -11,6 +11,14 @@ export function isAgentSessionContextClear(body: AgentJournalItemBody | undefine
   return body?.kind === 'status' && isAgentSessionProviderContextBoundary(body.contextClear)
 }
 
+export function isAvatarContextRefresh(body: AgentJournalItemBody | undefined): boolean {
+  return (
+    body?.kind === 'status' &&
+    body.contextClear?.avatarRefresh === true &&
+    isAgentSessionContextClear(body)
+  )
+}
+
 export function isNativeChatContextClear(message: NativeChatMessage): boolean {
   return (
     message.role === 'system' &&

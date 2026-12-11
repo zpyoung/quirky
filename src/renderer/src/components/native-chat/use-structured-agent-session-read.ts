@@ -9,14 +9,15 @@ import {
 
 function useReadOwnerSnapshot(
   sessionId: string,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  historyScope: string | undefined
 ): {
   owner: ReturnType<typeof getStructuredAgentSessionReadOwner>
   snapshot: StructuredAgentSessionReadSnapshot
 } {
   const owner = useMemo(
-    () => getStructuredAgentSessionReadOwner(sessionId, target),
-    [sessionId, target]
+    () => getStructuredAgentSessionReadOwner(sessionId, target, historyScope),
+    [sessionId, target, historyScope]
   )
   const snapshot = useSyncExternalStore(owner.subscribe, owner.getSnapshot, owner.getSnapshot)
   return { owner, snapshot }
@@ -25,11 +26,12 @@ function useReadOwnerSnapshot(
 export function useStructuredAgentSessionRead(args: {
   sessionId: string
   target: RuntimeClientTarget
+  historyScope?: string
   isVisible?: boolean
   isViewed?: boolean
 }) {
-  const { sessionId, target, isVisible = true } = args
-  const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
+  const { sessionId, target, historyScope, isVisible = true } = args
+  const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target, historyScope)
   const isViewed = args.isViewed ?? isVisible
   const observationKey = structuredAttentionReadObservation(snapshot.state)
   const lastView = useRef<{ owner: typeof owner; observationKey: string } | null>(null)

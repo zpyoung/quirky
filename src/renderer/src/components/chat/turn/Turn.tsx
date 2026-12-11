@@ -452,14 +452,15 @@ export function Turn({
   const stubbed = layout.foldable && !isLatest
   const firstRailIndex = layout.places.indexOf('rail')
 
-  const answerMarkdown = blocks
-    .flatMap((block, blockIndex) =>
-      block.type === 'prose' && layout.places[blockIndex] === 'answer' ? [block.text] : []
-    )
-    .join('\n\n')
-  const copyOffered =
-    answerMarkdown !== '' &&
+  const answerMarkdown =
+    !avatar &&
     (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
+      ? blocks
+          .flatMap((block, blockIndex) =>
+            block.type === 'prose' && layout.places[blockIndex] === 'answer' ? [block.text] : []
+          )
+          .join('\n\n')
+      : ''
   const showFooter =
     !avatar ||
     layout.ending === 'failed' ||
@@ -499,9 +500,11 @@ export function Turn({
   return (
     <section
       className="flex min-w-0 flex-col gap-2"
-      aria-label={translate('components.chat.turn.turnAria', 'Turn {{number}}', {
-        number: index + 1
-      })}
+      aria-label={
+        avatar
+          ? undefined
+          : translate('components.chat.turn.turnAria', 'Turn {{number}}', { number: index + 1 })
+      }
       data-turn-key={turn.key}
     >
       {leading.map((block, blockIndex) =>
@@ -532,8 +535,8 @@ export function Turn({
         <TurnFooter
           ending={layout.ending}
           startedAt={turn.startedAt}
-          durationMs={end?.durationMs}
-          copyText={copyOffered ? answerMarkdown : null}
+          durationMs={avatar ? undefined : end?.durationMs}
+          copyText={answerMarkdown || null}
         />
       ) : null}
     </section>

@@ -56,7 +56,8 @@ function AvatarChat({
   sidebarOpen,
   header,
   needsYou,
-  feed
+  feed,
+  historyScope
 }: {
   thread: AvatarThreadResult
   engine: string | null
@@ -64,6 +65,7 @@ function AvatarChat({
   header: React.ReactNode
   needsYou: number
   feed: AvatarFeed
+  historyScope: string
 }): React.JSX.Element {
   const tab = useAppStore((s) =>
     (s.unifiedTabsByWorktree[thread.worktreeId] ?? []).find(
@@ -95,7 +97,8 @@ function AvatarChat({
         emptyState: <AvatarEmptyState needsYou={needsYou} />,
         takeMessagePrefix: screen.takeEnvelope,
         focusRequest,
-        feed
+        feed,
+        historyScope
       }}
     />
   )
@@ -131,7 +134,8 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
   const paneState = avatarPaneState({ state, configuredEngine, log })
   const ruleCount = avatarActiveRuleCount(rules)
   const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
-  const live = paneState !== 'down' && thread !== null
+  const historyScope =
+    thread && JSON.stringify([runtimeId, thread.sessionId, thread.tabId, thread.worktreeId])
   const feed = useMemo<AvatarFeed>(
     () => ({ state, rules, log, ...(botDrafts ? { botDrafts } : {}), refresh: refreshAvatarState }),
     [state, rules, log, botDrafts]
@@ -143,10 +147,11 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
       data-avatar-pane-state={paneState}
       className="flex h-full min-h-0 flex-col"
     >
-      {live ? (
+      {paneState !== 'down' && thread && historyScope ? (
         <AvatarChat
-          key={JSON.stringify([runtimeId, thread.sessionId, thread.tabId, thread.worktreeId])}
+          key={historyScope}
           thread={thread}
+          historyScope={historyScope}
           engine={state?.session.engine ?? null}
           sidebarOpen={sidebarOpen}
           header={header}

@@ -307,8 +307,10 @@ function createReadOwner(
 
 export function getStructuredAgentSessionReadOwner(
   sessionId: string,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  historyScope?: string
 ): StructuredAgentSessionReadOwner {
-  const key = structuredReadOwnerKey(sessionId, target)
+  const base = structuredReadOwnerKey(sessionId, target)
+  const key = historyScope === undefined ? base : JSON.stringify([base, historyScope])
   return getOrCreateStructuredReadOwner(key, () => createReadOwner(key, sessionId, target))
 }

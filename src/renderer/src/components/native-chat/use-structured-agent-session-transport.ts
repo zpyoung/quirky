@@ -9,10 +9,11 @@ export function useStructuredAgentSessionTransport(args: {
   target: RuntimeClientTarget
   isVisible: boolean
   enabled: boolean
+  historyScope?: string
   /** The chat's agent, which a refused write about it names. */
   agentName?: string
 }) {
-  const { agentName, enabled, isVisible, sessionId, target } = args
+  const { agentName, enabled, historyScope, isVisible, sessionId, target } = args
   const providerVisible = isVisible && enabled
   useStructuredAgentSessionHold({
     sessionId,
@@ -21,7 +22,12 @@ export function useStructuredAgentSessionTransport(args: {
     enabled: providerVisible
   })
   // A message sent from here is settled by its own reply, so a hidden pane reads nothing.
-  const read = useStructuredAgentSessionRead({ sessionId, target, isVisible: providerVisible })
+  const read = useStructuredAgentSessionRead({
+    sessionId,
+    target,
+    historyScope,
+    isVisible: providerVisible
+  })
   const stateRef = useRef(read.state)
   const mutation = useStructuredAgentSessionMutate({
     sessionId,

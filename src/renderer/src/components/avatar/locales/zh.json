@@ -64,7 +64,8 @@
           "refused_other": "{{count}} 项被 Quirky 拒绝",
           "settled_one": "{{count}} 项替你处理",
           "settled_other": "{{count}} 项替你处理",
-          "since": "自 {{time}} 起：{{counts}}",
+          "since": "自 {{time}} 起，日志记录了{{counts}}。",
+          "summary": "日志记录了{{counts}}。",
           "youActed_one": "你做了 {{count}} 项更改",
           "youActed_other": "你做了 {{count}} 项更改"
         },

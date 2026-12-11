@@ -4,6 +4,8 @@ export type AgentSessionProviderContextBoundary = {
   operationId: string
   afterFence: number
   clearedAt: number
+  /** Set by the Avatar runtime's own clear, never by a client command. */
+  avatarRefresh?: true
 }
 
 export function isAgentSessionProviderContextBoundary(

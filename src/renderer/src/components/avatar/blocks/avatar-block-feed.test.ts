@@ -143,7 +143,7 @@ describe('interleaveAvatarFeed', () => {
     expect(types(placed[0])).toEqual(['avatar-day'])
   })
 
-  it('turns context-clear status rows into refreshed dividers', () => {
+  it('shows a refresh divider only for a host-marked runtime clear', () => {
     const clear: RenderItemOf<'status'> = {
       itemId: 'status-1',
       revision: 1,
@@ -152,11 +152,31 @@ describe('interleaveAvatarFeed', () => {
       body: {
         kind: 'status',
         text: 'Context cleared',
-        contextClear: { operationId: 'op-1', afterFence: 3, clearedAt: at(4, 15, 20) }
+        contextClear: {
+          operationId: 'op-1',
+          afterFence: 3,
+          clearedAt: at(4, 15, 20),
+          avatarRefresh: true
+        }
+      }
+    }
+    const explicit: RenderItemOf<'status'> = {
+      ...clear,
+      itemId: 'status-2',
+      sequence: 5,
+      body: {
+        kind: 'status',
+        text: 'Context cleared',
+        contextClear: { operationId: 'op-2', afterFence: 4, clearedAt: at(4, 15, 21) }
       }
     }
     const placed = interleaveAvatarFeed(
-      [turn('t1', at(4, 15), [{ type: 'status', item: clear }])],
+      [
+        turn('t1', at(4, 15), [
+          { type: 'status', item: clear },
+          { type: 'status', item: explicit }
+        ])
+      ],
       { state: null, rules: null, log: [] },
       NO_JOURNAL
     )
@@ -165,5 +185,23 @@ describe('interleaveAvatarFeed', () => {
       itemId: 'status-1',
       at: at(4, 15, 20)
     })
+    expect(placed[0].blocks[2]).toEqual({ type: 'status', item: explicit })
+  })
+
+  it('does not recap or render feed history that precedes an explicit clear', () => {
+    const boundary = at(4, 10)
+    const log = [
+      entry('action', boundary - 1, { verb: 'agent.launch' }),
+      entry('action', boundary, { verb: 'worktree.create' }),
+      entry('action', boundary + 1, { verb: 'loops:stop' })
+    ]
+    const [placed] = interleaveAvatarFeed(
+      [turn('after-clear', boundary), turn('tomorrow', at(5, 9))],
+      { state: null, rules: null, log },
+      NO_JOURNAL,
+      boundary
+    )
+    expect(placed.blocks[0]).toMatchObject({ type: 'avatar-day', recap: { actions: 0 } })
+    expect(placed.blocks.slice(1)).toEqual([{ type: 'avatar-action', entry: log[2] }])
   })
 })

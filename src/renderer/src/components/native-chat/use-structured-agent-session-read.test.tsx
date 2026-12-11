@@ -238,6 +238,42 @@ describe('useStructuredAgentSessionRead history window', () => {
     expect(result.current.loadingOlder).toBe(false)
   })
 
+  it('ignores a retired Avatar owner’s stream when the replacement reuses the session and epoch', async () => {
+    const oldRow = message('old-avatar-row', 1, 'assistant')
+    const newRow = message('replacement-avatar-row', 1, 'assistant')
+    const replacementPage = Promise.withResolvers<{ ok: true; page: AgentSessionHistoryPage }>()
+    mocks.call
+      .mockResolvedValueOnce({ ok: true, page: page('tail', [oldRow], false) })
+      .mockReturnValueOnce(replacementPage.promise)
+    const { result, rerender } = renderHook(
+      ({ owner }) =>
+        useStructuredAgentSessionRead({
+          sessionId: 'session-a',
+          target: LOCAL_TARGET,
+          historyScope: owner
+        }),
+      { initialProps: { owner: 'avatar-old' } }
+    )
+    await waitFor(() => expect(result.current.state.items).toEqual([oldRow]))
+    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledTimes(1))
+    const oldEvent = mocks.subscribe.mock.calls[0][2]
+
+    rerender({ owner: 'avatar-new' })
+    expect(result.current.state.items).toEqual([])
+    await act(async () => {
+      const staleFrame: AgentSessionSubscribeEvent = {
+        type: 'reset',
+        sessionId: 'session-a',
+        reset: 'expired',
+        page: page('tail', [oldRow], false),
+        fence: 2
+      }
+      oldEvent(staleFrame)
+      replacementPage.resolve({ ok: true, page: page('tail', [newRow], false) })
+    })
+    await waitFor(() => expect(result.current.state.items).toEqual([newRow]))
+  })
+
   it('does no host work when the app regains focus', async () => {
     const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     mocks.call.mockResolvedValue({ ok: true, page: page('tail', [], false) })

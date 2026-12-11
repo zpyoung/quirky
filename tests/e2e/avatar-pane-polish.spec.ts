@@ -1,0 +1,302 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
+import { AvatarLogStore } from '../../src/main/avatar/avatar-log-store'
+import { getActiveProfileStateLocation } from '../../src/main/persistence/profile-state/profile-state-active-location'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../src/shared/structured-agent-session-mutation'
+import {
+  structuredAgentSessionMessageSendMutation,
+  structuredAgentSessionSendBody
+} from '../../src/shared/structured-agent-session-send-mutation'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { expect } from './helpers/quirky-app'
+import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { createChatOnHost, SUPPORTED, test } from './helpers/structured-claude-stub'
+
+test.use({
+  claudeStubMode: 'avatar',
+  quirkyAppExtraEnv: { QUIRKY_TELEMETRY_DISABLED: '1', QUIRKY_DIAGNOSTICS_DISABLED: '1' }
+})
+
+const FILL_CONTEXT = 'Measure a full Avatar context'
+const EARLIER_MESSAGE = 'Keep this visible through an Avatar refresh.'
+const ORDINARY_MESSAGE = 'Ordinary chat keeps its turn controls.'
+const LONG_TARGET = `invoice-rounding-${'regression-without-spaces'.repeat(3)}`
+const PRIVATE_RECAP_MARKER = 'Fixture text that does not belong in a recap'
+const HistoryFence = z.object({
+  ok: z.literal(true),
+  result: z.object({ ok: z.literal(true), page: z.object({ fence: z.number() }) })
+})
+const Thread = z.object({ ok: z.literal(true), result: z.object({ sessionId: z.string() }) })
+
+function call(page: Page, method: string, params: object) {
+  return page.evaluate((request) => window.api.runtime.call(request), { method, params })
+}
+
+async function readFence(page: Page, sessionId: string): Promise<number> {
+  return HistoryFence.parse(
+    await call(page, 'agentSession.history', { sessionId, direction: 'tail' })
+  ).result.page.fence
+}
+
+async function send(page: Page, sessionId: string, text: string): Promise<void> {
+  const params = structuredAgentSessionMessageSendMutation({
+    sessionId,
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+    expectedRuntimeFence: await readFence(page, sessionId),
+    body: structuredAgentSessionSendBody(text, []),
+    delivery: 'queue-if-active'
+  })
+  expect(await call(page, 'agentSession.send', params)).toMatchObject({
+    ok: true,
+    result: { ok: true }
+  })
+}
+
+async function watchCompletedLogReads(app: ElectronApplication): Promise<() => Promise<number>> {
+  await app.evaluate(({ ipcMain }) => {
+    if (!('_invokeHandlers' in ipcMain) || !(ipcMain._invokeHandlers instanceof Map)) {
+      throw new Error('Missing Electron invoke registry')
+    }
+    const original = ipcMain._invokeHandlers.get('runtime:call')
+    if (typeof original !== 'function') {
+      throw new Error('Missing runtime:call handler')
+    }
+    let reads = 0
+    ipcMain.removeHandler('runtime:call')
+    ipcMain.handle('runtime:call', async (event, request: { method: string }) => {
+      const result = await original(event, request)
+      if (request.method === 'avatar.log') {
+        reads += 1
+      }
+      return result
+    })
+    ipcMain.on('test:avatar-log-read-count', (receive: (count: number) => void) => receive(reads))
+  })
+  return () =>
+    app.evaluate(({ ipcMain }) => {
+      let count = 0
+      ipcMain.emit('test:avatar-log-read-count', (reads: number) => (count = reads))
+      return count
+    })
+}
+
+async function resizeAvatar(page: Page, pane: Locator, width: number): Promise<void> {
+  const handle = page.getByRole('separator', { name: 'Resize right column' })
+  await expect(handle).toBeVisible()
+  // Use the resize control's keyboard route without moving the renderer's focus.
+  for (let attempt = 0; attempt < 35; attempt += 1) {
+    const box = await pane.boundingBox()
+    if (!box) {
+      throw new Error('Avatar pane is not laid out')
+    }
+    const delta = width - box.width
+    if (Math.abs(delta) <= 6) {
+      return
+    }
+    const previous = await handle.getAttribute('aria-valuenow')
+    await handle.dispatchEvent('keydown', {
+      key: delta > 0 ? 'ArrowLeft' : 'ArrowRight',
+      bubbles: true
+    })
+    await expect(handle).not.toHaveAttribute('aria-valuenow', previous ?? '')
+  }
+  throw new Error(`Could not resize the Avatar pane to ${width}px`)
+}
+
+async function snapshot(page: Page, pane: Locator, info: TestInfo, name: string): Promise<void> {
+  const clip = await pane.boundingBox()
+  if (!clip) {
+    throw new Error('Missing visible Avatar fixture surface')
+  }
+  const path = info.outputPath('appearance-screenshots', `${name}.png`)
+  await mkdir(dirname(path), { recursive: true })
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { ...clip, scale: 1 }
+    })
+    await writeFile(path, Buffer.from(data, 'base64'))
+  } finally {
+    await cdp.detach()
+  }
+}
+
+async function expectActionTime(pane: Locator, action: Locator, at: number): Promise<void> {
+  const stamp = action.locator('time')
+  await expect(stamp).toHaveText(
+    await pane
+      .page()
+      .evaluate(
+        (value) => new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        at
+      )
+  )
+  const fits = await stamp.evaluate((time) => {
+    const row = time.closest('[data-chat-row="avatar-action"]')
+    const column = time.closest('[data-native-chat-transcript-column]')
+    if (!row || !column) {
+      return false
+    }
+    const { left, right } = time.getBoundingClientRect()
+    const bounds = column.getBoundingClientRect()
+    return (
+      right > left &&
+      left >= bounds.left &&
+      right <= bounds.right &&
+      row.scrollWidth <= row.clientWidth
+    )
+  })
+  expect(fits).toBe(true)
+}
+
+test('renders Avatar refresh and clear with the right history, recap, and narrow action time', async ({
+  quirkyPage: page,
+  electronApp,
+  claudeStub
+}, info) => {
+  test.skip(!SUPPORTED, 'the inert Claude CLI wrapper is POSIX-only')
+  await waitForSessionReady(page)
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  const worktreeId = await waitForActiveWorktree(page)
+  const readCount = await watchCompletedLogReads(electronApp)
+  const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const location = getActiveProfileStateLocation(userData)
+  if (!location) {
+    throw new Error('Missing isolated Avatar fixture profile')
+  }
+  const database = new AvatarDatabase(dirname(location.dataFile))
+  try {
+    // This safe count belongs to the recap, but the payload is outside the runtime seed window.
+    const oldLog = new AvatarLogStore(database, () => Date.now() - 2 * 24 * 60 * 60 * 1000)
+    oldLog.append({ kind: 'action', target: null, body: { verb: 'worktree.create' } })
+    oldLog.append({ kind: 'refused', target: null, body: { detail: PRIVATE_RECAP_MARKER } })
+    const log = new AvatarLogStore(database)
+    await page.evaluate(async (command) => {
+      const store = window.__store?.getState()
+      if (!store?.settings) {
+        throw new Error('Renderer fixture settings unavailable')
+      }
+      await store.updateSettingsOrThrow({
+        theme: 'dark',
+        uiLanguage: 'en',
+        agentCmdOverrides: { claude: command },
+        notifications: { ...store.settings.notifications, enabled: false },
+        avatar: { enabled: true, engine: { agent: 'claude', model: null }, fallback: null }
+      })
+    }, buildFakeAgentCommandOverride(claudeStub.command))
+    const pane = page.getByTestId('avatar-pane')
+    if (!(await pane.isVisible())) {
+      await page.locator('[data-rail-tool="avatar"]').click()
+    }
+    await expect(pane.getByText('Stub reply.', { exact: true })).toBeVisible({ timeout: 45_000 })
+    const { sessionId } = Thread.parse(await call(page, 'avatar.thread', {})).result
+    const recap = pane.getByTestId('avatar-day-recap')
+    await expect(recap).toHaveText('The log records 1 action and 1 action refused by Quirky.')
+    await expect(recap).not.toContainText(PRIVATE_RECAP_MARKER)
+    await send(page, sessionId, EARLIER_MESSAGE)
+    await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toBeVisible()
+    const action = pane.locator('[data-chat-row="avatar-action"]').filter({ hasText: LONG_TARGET })
+    const earlierLogPolls = await readCount()
+    await expect.poll(readCount).toBeGreaterThan(earlierLogPolls)
+    await expect(action).toHaveCount(0)
+    await expect(recap).toHaveText('The log records 1 action and 1 action refused by Quirky.')
+
+    const { at } = log.append({
+      kind: 'action',
+      target: { kind: 'worktree', id: LONG_TARGET, hostId: 'local', repoId: null },
+      body: { verb: 'agent.launch' }
+    })
+    await expect(action).toHaveCount(1)
+    await expect(action).toContainText('Started an agent')
+    await send(page, sessionId, FILL_CONTEXT)
+    const refreshed = pane.locator('[data-chat-row="avatar-refreshed"]')
+    await expect(refreshed).toHaveCount(1, { timeout: 30_000 })
+    await expect(refreshed).toContainText('Avatar refreshed')
+    await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toBeVisible()
+    await expect(action).toHaveCount(1)
+    await expect(pane.locator('[data-turn-key][aria-label^="Turn "]')).toHaveCount(0)
+    await expect(pane.locator('[data-chat-row="turn-footer"]')).toHaveCount(0)
+    await expect(pane.getByText(/^(Turn \d+ ·|No reply|Worked for)/)).toHaveCount(0)
+
+    await resizeAvatar(page, pane, 350)
+    await expectActionTime(pane, action, at)
+    await action.scrollIntoViewIfNeeded()
+    await snapshot(page, pane, info, 'avatar-pane-narrow-after-refresh')
+    await resizeAvatar(page, pane, 620)
+    await page.evaluate(() => window.__store?.getState().updateSettingsOrThrow({ theme: 'light' }))
+    await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+    await expectActionTime(pane, action, at)
+    await action.scrollIntoViewIfNeeded()
+    await snapshot(page, pane, info, 'avatar-pane-ordinary-after-refresh')
+
+    await expect(pane.getByText('Stub reply.', { exact: true })).toHaveCount(3)
+    const clearMethod = 'agentSession.conversationCommand'
+    expect(
+      await call(page, clearMethod, {
+        command: 'clear',
+        envelope: {
+          sessionId,
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+          expectedRuntimeFence: await readFence(page, sessionId),
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: clearMethod,
+            sessionId,
+            fields: { command: 'clear' }
+          })
+        }
+      })
+    ).toMatchObject({ ok: true, result: { ok: true } })
+    await expect(pane.getByText('Context cleared', { exact: true })).toBeVisible()
+    await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toHaveCount(0)
+    await expect(action).toHaveCount(0)
+    await expect(refreshed).toHaveCount(0)
+    await expect(recap).toHaveText('Nothing new in the log')
+    await snapshot(page, pane, info, 'avatar-pane-explicit-clear')
+
+    await send(page, sessionId, FILL_CONTEXT)
+    await expect(refreshed).toHaveCount(1, { timeout: 30_000 })
+    await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toHaveCount(0)
+    await expect(action).toHaveCount(0)
+    await expect(pane.getByText('Context cleared', { exact: true })).toBeVisible()
+    await expect(recap).toHaveText('Nothing new in the log')
+    await snapshot(page, pane, info, 'avatar-pane-refresh-after-explicit-clear')
+
+    const regularId = await createChatOnHost(page, worktreeId)
+    const realTabId = await page.waitForFunction(
+      ({ id, worktree }) =>
+        window.__store
+          ?.getState()
+          .unifiedTabsByWorktree[worktree]?.find((tab) => tab.entityId === id)?.id,
+      { id: regularId, worktree: worktreeId }
+    )
+    const tabId = await realTabId.jsonValue()
+    await page.locator(`[data-testid="sortable-tab"][data-tab-id="${tabId}"]`).click()
+    const regular = page.locator(
+      `[data-structured-agent-session-overlay-tab-id="${tabId}"] [data-chat-view]`
+    )
+    await send(page, regularId, ORDINARY_MESSAGE)
+    await expect(regular.getByText(ORDINARY_MESSAGE, { exact: true })).toBeVisible()
+    await expect(regular.getByText(/^Turn 1 · /)).toBeVisible()
+    const footer = regular.locator('[data-chat-row="turn-footer"]')
+    await expect(footer).toContainText('Worked for')
+    await expect(footer.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
+    await expect(pane.getByText(ORDINARY_MESSAGE, { exact: true })).toHaveCount(0)
+    await snapshot(page, regular, info, 'regular-chat-turn-controls')
+
+    expect(
+      await electronApp.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().some((window) => window.isVisible() || window.isFocused())
+      )
+    ).toBe(false)
+  } finally {
+    database.close()
+  }
+})

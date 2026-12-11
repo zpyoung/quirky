@@ -1,7 +1,5 @@
-import { translate } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { AvatarDayRecap } from '../../../../../shared/avatar/avatar-timeline'
-
-const recapList = new Intl.ListFormat()
 
 function counted(count: number, one: [string, string], other: [string, string]): string | null {
   if (count === 0) {
@@ -43,14 +41,15 @@ export function avatarDayRecapText(recap: AvatarDayRecap): string {
   if (parts.length === 0) {
     return translate('components.avatar.blocks.day.quiet', 'Nothing new in the log')
   }
-  const counts = recapList.format(parts)
+  const locale = getIntlLocale()
+  const counts = new Intl.ListFormat(locale).format(parts)
   return recap.since === null
     ? translate('components.avatar.blocks.day.summary', 'The log records {{counts}}.', { counts })
     : translate(
         'components.avatar.blocks.day.since',
         'Since {{time}}, the log records {{counts}}.',
         {
-          time: new Date(recap.since).toLocaleString([], {
+          time: new Date(recap.since).toLocaleString(locale, {
             weekday: 'short',
             hour: '2-digit',
             minute: '2-digit'
@@ -76,7 +75,7 @@ export function AvatarDayDivider({
       >
         <span className="h-px flex-1 bg-border" />
         <span>
-          {new Date(dayStart).toLocaleDateString([], {
+          {new Date(dayStart).toLocaleDateString(getIntlLocale(), {
             weekday: 'short',
             month: 'short',
             day: 'numeric'

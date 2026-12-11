@@ -78,7 +78,7 @@ function finishTurn(reply) {
   writeResult(reply)
 }
 
-function writeAssistant(text, recordedEvent) {
+function writeAssistant(text, recordedEvent, inputTokens) {
   write(
     {
       type: 'assistant',
@@ -89,14 +89,15 @@ function writeAssistant(text, recordedEvent) {
         id: randomUUID(),
         role: 'assistant',
         model: 'claude-fake',
-        content: [{ type: 'text', text }]
+        content: [{ type: 'text', text }],
+        ...(inputTokens ? { usage: { input_tokens: inputTokens, output_tokens: 4 } } : {})
       }
     },
     recordedEvent
   )
 }
 
-function writeResult(text, recordedEvent) {
+function writeResult(text, recordedEvent, contextWindow) {
   write(
     {
       type: 'result',
@@ -105,7 +106,8 @@ function writeResult(text, recordedEvent) {
       session_id: sessionId,
       is_error: false,
       terminal_reason: 'completed',
-      result: text
+      result: text,
+      ...(contextWindow ? { modelUsage: { 'claude-fake': { contextWindow } } } : {})
     },
     recordedEvent
   )
@@ -279,7 +281,12 @@ function startTurn(frame) {
           compact_metadata: { trigger: 'auto', pre_tokens: 150_000, post_tokens: 12_000 }
         })
       }
-      finishTurn('Stub reply.')
+      if (avatarTools.length > 0 && prompt.includes('Measure a full Avatar context')) {
+        writeAssistant('Full context measured.', undefined, 90_000)
+        writeResult('Full context measured.', undefined, 100_000)
+      } else {
+        finishTurn('Stub reply.')
+      }
       if (promptSuggestions && prompt.includes('Show the next-message suggestion')) {
         write({
           type: 'prompt_suggestion',
