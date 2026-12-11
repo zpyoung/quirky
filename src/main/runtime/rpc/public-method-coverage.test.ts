@@ -96,13 +96,16 @@ describe('unstable methods that delete data', () => {
     }
   )
 
-  it.each(['git.scmMutate', 'git.switchLocalBranch', 'git.updatePausedOperation'])(
-    'treats %s as a destructive Git operation',
-    (method) => {
-      expect(classifyMethod(method)).toMatchObject({
-        kind: 'unstable',
-        destructive: { category: 'file-overwrite-delete' }
-      })
-    }
-  )
+  it.each([
+    'git.scmMutate',
+    'git.switchLocalBranch',
+    'git.updatePausedOperation',
+    'git.folderScmMutate',
+    'git.graphCommitAction'
+  ])('treats %s as a destructive Git operation', (method) => {
+    expect(classifyMethod(method)).toMatchObject({
+      kind: 'unstable',
+      destructive: { category: 'file-overwrite-delete' }
+    })
+  })
 })

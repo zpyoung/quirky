@@ -461,7 +461,13 @@ import {
   GitUpdatePausedOperation,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './git-params'
-import { GitScmMutateParams, GitScmParams, GitSwitchLocalBranchParams } from './git-scm-params'
+import {
+  GitFolderScmMutateParams,
+  GitGraphCommitActionParams,
+  GitScmMutateParams,
+  GitScmParams,
+  GitSwitchLocalBranchParams
+} from './git-scm-params'
 import { BindableAccounts, ValidateAccountBinding } from './github-account-binding-params'
 import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github-issue-params'
 import {
@@ -1397,9 +1403,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.discoverCommitMessageModels': GitDiscoverCommitMessageModels,
   'git.fastForward': GitTargetedRemote,
   'git.fetch': GitTargetedRemote,
+  'git.folderScmMutate': GitFolderScmMutateParams,
   'git.forkSync': GitForkSync,
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
+  'git.graphCommitAction': GitGraphCommitActionParams,
   'git.history': GitHistory,
   'git.localBaseBranchSync': GitLocalBaseBranchSync,
   'git.localBranches': WorktreeSelectorOfGitParams,

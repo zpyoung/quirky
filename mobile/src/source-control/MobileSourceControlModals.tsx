@@ -17,6 +17,8 @@ export function MobileSourceControlModals({ state, actionSheetActions }: Props) 
     showActionSheet,
     setShowActionSheet,
     discardTarget,
+    pendingAbort,
+    finishAbortConfirmation,
     setDiscardTarget,
     showBranchPicker,
     setShowBranchPicker,
@@ -44,6 +46,18 @@ export function MobileSourceControlModals({ state, actionSheetActions }: Props) 
         actions={actionSheetActions}
         onClose={() => setShowActionSheet(false)}
       />
+
+      {pendingAbort ? (
+        <ConfirmModal
+          visible
+          title={`Abort ${pendingAbort.kind}?`}
+          message="This discards changes made while resolving this operation."
+          confirmLabel="Abort"
+          destructive
+          onConfirm={() => finishAbortConfirmation(true)}
+          onCancel={() => finishAbortConfirmation(false)}
+        />
+      ) : null}
 
       <ConfirmModal
         visible={discardTarget !== null}

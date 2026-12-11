@@ -37,7 +37,10 @@ export type FileListState = Pick<
   | 'setDiscardTarget'
 > &
   Partial<
-    Pick<MobileSourceControlState, 'runPausedOperation' | 'pausedOperationsSupported' | 'connState'>
+    Pick<
+      MobileSourceControlState,
+      'runPausedOperation' | 'readPausedReceipt' | 'pausedOperationsSupported' | 'connState'
+    >
   >
 
 export function MobileSourceControlFileList({ state }: { state: FileListState }) {

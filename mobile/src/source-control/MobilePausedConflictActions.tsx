@@ -4,6 +4,7 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import type { MobileGitStatusEntry } from './mobile-git-status'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 import { styles } from './mobile-source-control-styles'
+import type { GitPausedOperation } from '../../../src/shared/git-paused-operation'
 
 export function MobilePausedConflictActions({ state }: { state: MobileSourceControlState }) {
   const { status, pausedOperationsSupported, busyAction, connState, runPausedOperation } = state
@@ -48,13 +49,17 @@ export function MobilePausedConflictActions({ state }: { state: MobileSourceCont
 export function MobileConflictFileActions({
   entry,
   disabled,
-  run
+  run,
+  readReceipt
 }: {
   entry: MobileGitStatusEntry
   disabled: boolean
   run: MobileSourceControlState['runPausedOperation']
+  readReceipt?: () => Promise<GitPausedOperation | null>
 }) {
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState<{ confirm: () => void } | null>(null)
+  const [readingReceipt, setReadingReceipt] = useState(false)
+  const [receiptError, setReceiptError] = useState<string | null>(null)
   const deleteModify =
     entry.conflictKind === 'deleted_by_us' || entry.conflictKind === 'deleted_by_them'
   return (
@@ -69,15 +74,36 @@ export function MobileConflictFileActions({
       >
         <Text style={styles.bulkButtonText}>{deleteModify ? 'Keep file' : 'Mark resolved'}</Text>
       </Pressable>
-      {deleteModify ? (
+      {deleteModify && readReceipt ? (
         <Pressable
           style={styles.bulkButton}
-          disabled={disabled}
+          disabled={disabled || readingReceipt}
           accessibilityRole="button"
-          onPress={() => setConfirmDelete(true)}
+          onPress={() => {
+            setReadingReceipt(true)
+            setReceiptError(null)
+            void readReceipt()
+              .then((operation) => {
+                setConfirmDelete({
+                  confirm: () =>
+                    void run({ action: 'accept-deletion', path: entry.path, operation })
+                })
+              })
+              .catch((error: unknown) => {
+                setReceiptError(
+                  error instanceof Error ? error.message : 'Could not read the Git operation.'
+                )
+              })
+              .finally(() => setReadingReceipt(false))
+          }}
         >
           <Text style={styles.abortText}>Accept deletion</Text>
         </Pressable>
+      ) : null}
+      {receiptError ? (
+        <Text accessibilityRole="alert" style={styles.actionErrorText}>
+          {receiptError}
+        </Text>
       ) : null}
       {confirmDelete ? (
         <ConfirmModal
@@ -86,10 +112,11 @@ export function MobileConflictFileActions({
           message={`This deletes ${entry.path} and stages its deletion.`}
           confirmLabel="Accept deletion"
           destructive
-          onCancel={() => setConfirmDelete(false)}
+          onCancel={() => setConfirmDelete(null)}
           onConfirm={() => {
+            setConfirmDelete(null)
             if (!disabled) {
-              void run({ action: 'accept-deletion', path: entry.path })
+              confirmDelete.confirm()
             }
           }}
         />

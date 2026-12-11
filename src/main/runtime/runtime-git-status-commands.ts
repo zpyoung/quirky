@@ -1,3 +1,4 @@
+import { switchGitScmBranch } from '../git/guarded-scm-mutations'
 import type { GitHistoryOptions, GitHistoryResult } from '../../shared/git-history'
 import type {
   GitConflictOperation,
@@ -6,7 +7,12 @@ import type {
 } from '../../shared/git-status-types'
 import type { RuntimeGitCheckoutResult, RuntimeGitLocalBranches } from '../../shared/runtime-types'
 import type { GitProviderStatusOptions } from '../providers/git-provider-contract'
-import { requireRuntimeGitProvider, type RuntimeGitCommandHost } from './runtime-git-command-target'
+import {
+  localGitOptionsForTarget,
+  requireLocalRuntimeGitRoute,
+  requireRuntimeGitProvider,
+  type RuntimeGitCommandHost
+} from './runtime-git-command-target'
 import { resolveSourceControlAiEnabled } from '../../shared/source-control-ai'
 
 export class RuntimeGitStatusCommands {
@@ -69,7 +75,16 @@ export class RuntimeGitStatusCommands {
     branch: string
   ): Promise<RuntimeGitCheckoutResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    await requireRuntimeGitProvider(target).checkoutBranch(target.worktree.path, branch)
+    const guard = this.host.assertCheckoutIdle
+    if (guard) {
+      requireLocalRuntimeGitRoute(target)
+      await switchGitScmBranch(target.worktree.path, branch, 'local', {
+        ...localGitOptionsForTarget(target),
+        assertCheckoutIdle: () => guard(target.worktree.id)
+      })
+    } else {
+      await requireRuntimeGitProvider(target).checkoutBranch(target.worktree.path, branch)
+    }
     return { ok: true, branch }
   }
 

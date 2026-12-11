@@ -14,16 +14,31 @@ const PausedOperation = z.object({
   runId: z.string().regex(/^[0-9a-f]{64}$/)
 })
 
+const pausedRunAction = {
+  action: z.enum(['continue', 'abort']),
+  operation: PausedOperation,
+  reportOutcome: z.boolean().optional()
+}
+const pausedSkipAction = {
+  action: z.literal('skip-empty-rebase'),
+  operation: PausedOperation.extend({ kind: z.literal('rebase') }),
+  replayOid: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i),
+  reportOutcome: z.boolean().optional()
+}
+const pausedPathAction = {
+  action: z.enum(['keep-file', 'accept-deletion', 'mark-resolved']),
+  operation: PausedOperation.nullable(),
+  path: z.string().min(1)
+}
+export const GitPausedOperationRequest = z.discriminatedUnion('action', [
+  z.object(pausedRunAction),
+  z.object(pausedSkipAction),
+  z.object(pausedPathAction)
+])
 export const GitUpdatePausedOperation = z.discriminatedUnion('action', [
-  WorktreeSelector.extend({
-    action: z.enum(['continue', 'abort']),
-    operation: PausedOperation
-  }),
-  WorktreeSelector.extend({
-    action: z.enum(['keep-file', 'accept-deletion', 'mark-resolved']),
-    operation: PausedOperation.nullable(),
-    path: z.string().min(1)
-  })
+  WorktreeSelector.extend(pausedRunAction),
+  WorktreeSelector.extend(pausedSkipAction),
+  WorktreeSelector.extend(pausedPathAction)
 ])
 
 export const GitStatusParams = WorktreeSelector.extend({

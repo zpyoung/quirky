@@ -27,10 +27,21 @@ import {
 } from '../markdown-tab-disk-documents'
 import { createMarkdownTabDiskHost } from '../markdown-tab-disk-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
-import type { GitScmOperation, GitScmReply, GitScmTarget } from '../../../shared/git-graph-types'
+import type {
+  GitFolderScmMutation,
+  GitScmOperation,
+  GitScmReply,
+  GitScmTarget
+} from '../../../shared/git-graph-types'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import { isLocalHookConnectionId } from '../../../shared/wsl-hook-relay-contract'
 import { createLocalGitProvider } from '../../providers/local-git-provider'
-import { localGitOptionsForTarget, requireRuntimeGitProvider } from '../runtime-git-command-target'
+import {
+  localGitOptionsForTarget,
+  normalizeRuntimeGitRelativePath,
+  requireRuntimeGitProvider
+} from '../runtime-git-command-target'
 import {
   listFolderScmRepositories,
   resolveFolderScmFile,
@@ -38,6 +49,14 @@ import {
 } from '../runtime-folder-scm-target'
 import { runRuntimeScmOperation } from '../runtime-scm-commands'
 import { getGitBlame } from '../../git/source-control/git-blame'
+import {
+  readGitPausedOperation,
+  updateGitPausedOperation
+} from '../../git/source-control/git-paused-operation'
+import { switchGitScmBranch } from '../../git/guarded-scm-mutations'
+import { gitExecFileAsync } from '../../git/runner'
+import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
+import { runWithGitOperationLock } from '../../../shared/git-operation-lock'
 import { remoteRpcResultExceedsContentBudget } from '../../../shared/remote-rpc-content-budget'
 
 export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends RuntimeHeadlessTabGroups {
@@ -267,6 +286,26 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
     })
   }
 
+  protected abstract hasWorkingTerminalAgent(workspaceId: string): Promise<boolean>
+
+  protected async assertRuntimeCheckoutIdle(workspaceId: string): Promise<void> {
+    const workingChat = this.getAgentStatusSnapshotFn?.().some(
+      (row) =>
+        row.worktreeId === workspaceId &&
+        row.structuredHost !== undefined &&
+        isLocalHookConnectionId(row.connectionId) &&
+        !row.restoredUnconfirmed &&
+        !row.providerSessionOnly &&
+        row.workingMode !== 'monitoring' &&
+        (row.state === 'working' || row.state === 'blocked')
+    )
+    if (workingChat || (await this.hasWorkingTerminalAgent(workspaceId))) {
+      throw new Error(
+        'Wait for the active agent to finish or stop it before changing this checkout.'
+      )
+    }
+  }
+
   async runRuntimeScm(
     scope: GitScmTarget,
     command: GitScmOperation,
@@ -282,7 +321,13 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
         target.worktree.path,
         requireRuntimeGitProvider(target),
         command,
-        { ...localGitOptionsForTarget(target), signal },
+        {
+          ...localGitOptionsForTarget(target),
+          signal,
+          ...(command.kind === 'switch' || command.kind === 'commit-action'
+            ? { assertCheckoutIdle: () => this.assertRuntimeCheckoutIdle(target.worktree.id) }
+            : {})
+        },
         maxContentBytes
       )
       if (command.kind === 'switch') {
@@ -312,6 +357,7 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       const blame = await getGitBlame(file.gitRoot, file.filePath, { signal }, command.knownHeadOid)
       return {
         kind: 'blame-file',
+        repositoryPath: file.gitRoot,
         blame:
           blame.kind === 'ready' &&
           maxContentBytes !== undefined &&
@@ -332,9 +378,66 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       path,
       createLocalGitProvider({ signal }),
       command,
-      { signal },
+      {
+        signal,
+        ...(command.kind === 'switch' || command.kind === 'commit-action'
+          ? {
+              assertCheckoutIdle: () =>
+                this.assertRuntimeCheckoutIdle(folderWorkspaceKey(scope.folderWorkspaceId))
+            }
+          : {})
+      },
       maxContentBytes
     )
+  }
+
+  async runRuntimeFolderScmMutation(
+    target: { folderWorkspaceId: string; repositoryPath: string },
+    command: GitFolderScmMutation,
+    signal?: AbortSignal
+  ): Promise<GitScmReply> {
+    const path = await resolveFolderScmRepository(
+      this.requireStore(),
+      target.folderWorkspaceId,
+      target.repositoryPath
+    )
+    if (command.kind === 'paused-operation') {
+      const request = command.request
+      await updateGitPausedOperation(
+        path,
+        'path' in request
+          ? { ...request, path: normalizeRuntimeGitRelativePath(request.path) }
+          : request,
+        { signal }
+      )
+      return { kind: 'done' }
+    }
+    if (command.kind === 'switch') {
+      await switchGitScmBranch(
+        path,
+        command.branch,
+        command.mode,
+        {
+          signal,
+          assertCheckoutIdle: () =>
+            this.assertRuntimeCheckoutIdle(folderWorkspaceKey(target.folderWorkspaceId))
+        },
+        command.expectedHead,
+        true
+      )
+      return { kind: 'done' }
+    }
+    const gitDir = await resolveGitDir(path)
+    return runWithGitOperationLock(gitDir, signal, async () => {
+      const [operation, conflicts] = await Promise.all([
+        readGitPausedOperation(path, { signal }),
+        gitExecFileAsync(['diff', '--name-only', '--diff-filter=U', '-z'], { cwd: path, signal })
+      ])
+      if (operation || conflicts.stdout) {
+        throw new Error('Resolve or finish the Git operation before editing the index here.')
+      }
+      return runRuntimeScmOperation(path, createLocalGitProvider({ signal }), command, { signal })
+    })
   }
 
   // Why: `getRepo(id)` is host-blind and never read `worktree.hostId`, which outranks every repo

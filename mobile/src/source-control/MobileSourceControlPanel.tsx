@@ -24,6 +24,10 @@ import { openMobilePrUrl } from '../components/mobile-pr-url'
 import { buildMobileReviewFileRoute } from './mobile-review-route'
 import { MobileFolderSourceControl } from './MobileFolderSourceControl'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import { MOBILE_GRAPH_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
+import { MobileGitGraph } from './MobileGitGraph'
+import { MobileResolveGitConflictButton } from './MobileResolveGitConflictButton'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -67,6 +71,10 @@ function MobileWorktreeSourceControlPanel({
     () => new Set<SourceControlHubTab>([initialTab])
   )
   const [historyRefreshNonce, setHistoryRefreshNonce] = useState(0)
+  const [showGraph, setShowGraph] = useState(false)
+  const graphSupported =
+    useOptionalHostProtocolGates()?.hostCapabilities.includes(MOBILE_GRAPH_RUNTIME_CAPABILITY) ===
+    true
 
   // expo-router reuses the screen instance when only query params change, so adopt the new tab.
   useEffect(() => {
@@ -335,7 +343,22 @@ function MobileWorktreeSourceControlPanel({
           conflictOperation={conflictOperation}
           conflictBusy={busyAction !== null}
           conflictAborting={conflictAborting}
-          onAbortConflict={(operation) => void abortConflictOperation(operation)}
+          onAbortConflict={
+            state.pausedOperationsSupported
+              ? (operation) => void abortConflictOperation(operation)
+              : undefined
+          }
+          conflictAction={
+            state.pausedOperationsSupported && activeTab === 'changes' ? (
+              <MobileResolveGitConflictButton
+                client={client}
+                connState={connState}
+                worktreeId={worktreeId}
+                status={status}
+                disabled={busyAction !== null}
+              />
+            ) : undefined
+          }
           prChip={prChip}
           onOpenPr={openPrTab}
         />
@@ -372,43 +395,67 @@ function MobileWorktreeSourceControlPanel({
 
       {showHistory ? (
         <View style={activeTab === 'history' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>
-          <MobileGitHistoryList
-            client={client}
-            connState={connState}
-            worktreeId={worktreeId}
-            hostId={hostId}
-            bottomInset={insets.bottom}
-            refreshNonce={historyRefreshNonce}
-            baseRef={
-              branchCompareResult?.summary.status === 'ready'
-                ? branchCompareResult.summary.baseRef
-                : undefined
-            }
-            busy={ioBusy}
-            onUpdateBranch={
-              status?.entries.length === 0 && !hasActiveConflict
-                ? (baseRef) =>
-                    void state
-                      .runGitAction('rebase', 'git.rebaseFromBase', { baseRef })
-                      .then((ok) => {
-                        if (ok) {
-                          setHistoryRefreshNonce((n) => n + 1)
-                        }
-                      })
-                : undefined
-            }
-            onOpenFile={openCommitFile}
-            onPush={
-              status?.upstreamStatus?.hasUpstream && status.upstreamStatus.ahead > 0
-                ? () =>
-                    void state.runGitAction('push', 'git.push', {}).then((ok) => {
-                      if (ok) {
-                        setHistoryRefreshNonce((n) => n + 1)
-                      }
-                    })
-                : undefined
-            }
-          />
+          {graphSupported && showGraph ? (
+            <MobileGitGraph
+              client={connState === 'connected' ? client : null}
+              target={{ worktree: `id:${worktreeId}` }}
+              active={activeTab === 'history'}
+              reload={historyRefreshNonce}
+              onBack={() => setShowGraph(false)}
+              onChanged={() => void loadStatus()}
+            />
+          ) : (
+            <>
+              {graphSupported ? (
+                <View style={styles.rowActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.bulkButton}
+                    onPress={() => setShowGraph(true)}
+                  >
+                    <Text style={styles.bulkButtonText}>Git Graph</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+              <MobileGitHistoryList
+                client={client}
+                connState={connState}
+                worktreeId={worktreeId}
+                hostId={hostId}
+                bottomInset={insets.bottom}
+                refreshNonce={historyRefreshNonce}
+                baseRef={
+                  branchCompareResult?.summary.status === 'ready'
+                    ? branchCompareResult.summary.baseRef
+                    : undefined
+                }
+                busy={ioBusy}
+                onUpdateBranch={
+                  status?.entries.length === 0 && !hasActiveConflict
+                    ? (baseRef) =>
+                        void state
+                          .runGitAction('rebase', 'git.rebaseFromBase', { baseRef })
+                          .then((ok) => {
+                            if (ok) {
+                              setHistoryRefreshNonce((n) => n + 1)
+                            }
+                          })
+                    : undefined
+                }
+                onOpenFile={openCommitFile}
+                onPush={
+                  status?.upstreamStatus?.hasUpstream && status.upstreamStatus.ahead > 0
+                    ? () =>
+                        void state.runGitAction('push', 'git.push', {}).then((ok) => {
+                          if (ok) {
+                            setHistoryRefreshNonce((n) => n + 1)
+                          }
+                        })
+                    : undefined
+                }
+              />
+            </>
+          )}
         </View>
       ) : null}
       {!showHistory && activeTab === 'history' ? statusGate : null}
