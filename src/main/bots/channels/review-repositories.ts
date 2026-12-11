@@ -9,11 +9,7 @@ import { ghRepoExecOptions, githubRepoContext } from '../../github/gh-utils'
 import { getGitHubApiRepositoryForRemote } from '../../github/github-api-repository'
 import { parseGitHubRemoteIdentity } from '../../github/github-remote-identity-parsing'
 import { readGitLabAuthoredReviewPage } from '../../gitlab/authored-review-observations'
-import {
-  getGlabKnownHosts,
-  getProjectRefForRemote,
-  glabRepoExecOptions
-} from '../../gitlab/gl-utils'
+import { getGlabKnownHosts, glabRepoExecOptions } from '../../gitlab/gl-utils'
 import { parseRemoteProjectRefCandidate } from '../../gitlab/project-ref-parser'
 import type {
   AuthoredReviewCursor,
@@ -79,15 +75,9 @@ export async function readAuthoredReviews(
     const expectedGitLab = parseRemoteProjectRefCandidate(url)
     if (expectedGitLab !== null && expectedGitLab.host !== 'github.com') {
       const knownHosts = await getGlabKnownHosts(null, options)
-      const project = await getProjectRefForRemote(
-        repo.path,
-        remote.remoteName,
-        knownHosts,
-        null,
-        options
-      )
-      if (project?.host === expectedGitLab.host && project.path === expectedGitLab.path) {
-        return { provider: 'gitlab' as const, project }
+      // Background reads cannot probe unconfigured hosts with the user's glab environment.
+      if (knownHosts.includes(expectedGitLab.host)) {
+        return { provider: 'gitlab' as const, project: expectedGitLab }
       }
     }
     const expectedGitHub = parseGitHubRemoteIdentity(url)

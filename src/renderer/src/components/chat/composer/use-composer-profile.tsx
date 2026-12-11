@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-chat-permission-mode'
 import {
   matchPickerCommandArgument,
@@ -32,10 +32,10 @@ export function useComposerProfile({
   const picks = usePickerNotices(settings)
   const permissionFixed = fixedPermissionLabel !== undefined
 
-  const openPicker = (command: PickerCommandName | 'harness') => {
+  const openPicker = useCallback((command: PickerCommandName | 'harness') => {
     setFocusControl(command)
     setOpenChip(command === 'mode' ? 'mode' : 'model')
-  }
+  }, [])
 
   const changeChip = (chip: 'model' | 'mode', next: boolean) => {
     setOpenChip((current) => (next ? chip : current === chip ? null : current))

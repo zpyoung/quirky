@@ -168,12 +168,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     ref,
     () => ({
       focus: () => editor.current?.focus(),
-      openHarnessPicker: () => {
-        setFocusControl('harness')
-        setOpenChip('model')
-      }
+      openHarnessPicker: () => openPicker('harness')
     }),
-    []
+    [openPicker]
   )
 
   useEffect(() => {
