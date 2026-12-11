@@ -6,7 +6,7 @@ import { CHECK_COLOR, PullRequestIcon } from '../../checks-panel/check-presentat
 
 function hostedReviewStateClass(review: HostedReviewInfo): string {
   if (review.state === 'merged') {
-    return 'text-purple-500/80'
+    return 'text-status-completed/80'
   }
   if (review.state === 'open') {
     return CHECK_COLOR[review.status] ?? 'text-muted-foreground'

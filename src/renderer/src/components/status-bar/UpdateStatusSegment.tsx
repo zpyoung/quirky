@@ -68,7 +68,7 @@ export function UpdateStatusSegment({
     const readyVersion = status.state === 'downloaded' ? status.version : undefined
     if (readyVersion !== undefined) {
       return {
-        icon: <CheckCircle2 className="size-3 text-emerald-500" />,
+        icon: <CheckCircle2 className="size-3 text-status-success-foreground" />,
         label: translate(
           'auto.components.status.bar.UpdateStatusSegment.57a29c3b0e',
           'Update ready'
@@ -85,7 +85,7 @@ export function UpdateStatusSegment({
       }
     }
     return {
-      icon: <AlertCircle className="size-3 text-yellow-500" />,
+      icon: <AlertCircle className="size-3 text-status-warning-foreground" />,
       label: translate(
         'auto.components.status.bar.UpdateStatusSegment.8533c12c3c',
         'Update failed'

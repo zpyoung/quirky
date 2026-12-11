@@ -131,7 +131,7 @@ function SummaryHeadlineMain({
   if (kind === 'current') {
     return (
       <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+        <CheckCircle2 className="size-4 text-status-success-foreground" />
         {translate(
           'auto.components.skills.SkillFreshnessUpdateDialog.success',
           'All installed Quirky skills are up to date.'
@@ -144,7 +144,7 @@ function SummaryHeadlineMain({
     // already on screen directly under this headline.
     return (
       <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
+        <AlertTriangle className="size-4 text-status-warning-foreground" />
         {translate(
           'auto.components.skills.SkillFreshnessUpdateDialog.attention',
           'Some installed Quirky skills were left out of the update.'
@@ -157,7 +157,7 @@ function SummaryHeadlineMain({
     // directly under this headline, so pointing at a details panel would be stale.
     return (
       <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
+        <AlertTriangle className="size-4 text-status-warning-foreground" />
         {translate(
           'auto.components.skills.SkillFreshnessUpdateDialog.scanIncomplete',
           'Quirky could not finish checking plugin-managed skills.'

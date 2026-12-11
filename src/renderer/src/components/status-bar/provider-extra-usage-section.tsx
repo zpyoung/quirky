@@ -14,9 +14,9 @@ export function barColor(usedPct: number): string {
     return 'bg-muted-foreground/40'
   }
   if (usedPct < USAGE_URGENT_PERCENT) {
-    return 'bg-yellow-500'
+    return 'bg-status-warning'
   }
-  return 'bg-red-500'
+  return 'bg-destructive'
 }
 
 export function getExtraUsageLabel(provider: ProviderRateLimits['provider']): string {
