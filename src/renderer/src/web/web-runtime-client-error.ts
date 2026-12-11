@@ -5,6 +5,7 @@ export type WebRuntimeAuthFailureReason =
   | 'device-revoked'
   | 'device-downgraded'
   | 'insecure-origin'
+  | 'e2ee-v2-required'
 
 export class WebRuntimeClientError extends Error {
   constructor(
@@ -35,6 +36,11 @@ function webRuntimeAuthFailureMessage(reason: WebRuntimeAuthFailureReason): stri
       return translate(
         'auto.web.runtimeAuth.deviceDowngraded',
         'This Quirky server no longer supports this browser’s sign-in key (it may have been downgraded). Update the server, or pair this browser again.'
+      )
+    case 'e2ee-v2-required':
+      return translate(
+        'auto.web.runtimeAuth.e2eeV2Required',
+        'This Quirky server requires E2EE v2, but this browser could not connect using it. Reload this page and try again. If it still fails, ask the server operator to check the connection.'
       )
     case 'device-revoked':
       return translate(

@@ -70,4 +70,11 @@ describe('web auth verdicts (keys are deleted only on a matching device_revoked)
       await resolveWebRuntimeAuthRejection(tokenPlan, rejected('device_revoked', 'mine'), source())
     ).toEqual({ kind: 'failed', reason: 'unauthorized' })
   })
+
+  it('explains a token refusal when the host requires newer encryption', async () => {
+    const tokenPlan: WebRuntimeAuthPlan = { kind: 'legacy-token', deviceToken: 't' }
+    expect(
+      await resolveWebRuntimeAuthRejection(tokenPlan, rejected('e2ee_v2_required'), source())
+    ).toEqual({ kind: 'failed', reason: 'e2ee-v2-required' })
+  })
 })

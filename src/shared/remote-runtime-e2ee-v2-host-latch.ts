@@ -1,4 +1,4 @@
-import { existsSync, renameSync } from 'node:fs'
+import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { readNodeFileSyncWithinLimit } from './node-bounded-file-reader'
 import { writeSecureJsonFile } from './secure-file'
@@ -50,10 +50,19 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  * app and the CLI through the profile directory; a null path keeps the latch in memory only.
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
+  const recoveryPath = filePath ? `${filePath}.fail-closed` : null
   let state: E2EEV2LatchState | null = null
   const load = (): E2EEV2LatchState => {
     const current = state ?? emptyE2EEV2LatchState()
-    mergeE2EEV2LatchState(current, readLatchState(filePath))
+    const onDisk = readLatchState(filePath, recoveryPath)
+    mergeE2EEV2LatchState(current, onDisk)
+    if (recoveryPath) {
+      const recovery = readLatchState(recoveryPath)
+      mergeE2EEV2LatchState(current, recovery)
+      if (onDisk.failClosed && !recovery.failClosed) {
+        persist(recoveryPath, current)
+      }
+    }
     state = current
     return current
   }
@@ -66,42 +75,55 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     isLatched: (hostPublicKeyB64) => isE2EEV2HostLatched(state ?? load(), hostPublicKeyB64),
     latch: (hostPublicKeyB64) => {
       if (latchE2EEV2Host(state ?? load(), hostPublicKeyB64)) {
-        persist(filePath, load())
+        persist(filePath, load(), recoveryPath)
       }
     },
     unlatch: (hostPublicKeyB64) => {
       const current = load()
       if (releaseE2EEV2Host(current, hostPublicKeyB64)) {
-        persist(filePath, current)
+        persist(filePath, current, recoveryPath)
       }
     }
   }
 }
 
-function persist(filePath: string | null, state: E2EEV2LatchState): void {
+function persist(
+  filePath: string | null,
+  state: E2EEV2LatchState,
+  recoveryPath: string | null = null
+): void {
   if (!filePath) {
     return
   }
   try {
-    writeSecureJsonFile(filePath, {
+    const data = {
       version: 1,
       hosts: [...state.hosts],
-      // Older builds read only `hosts`; these keep the fail-closed mode across restarts.
       ...(state.failClosed ? { failClosed: true, released: [...state.released] } : {})
-    })
+    }
+    // Older writers keep using the original path and may discard the recovery fields there.
+    if (recoveryPath && state.failClosed) {
+      writeSecureJsonFile(recoveryPath, data)
+    }
+    writeSecureJsonFile(filePath, data)
   } catch (error) {
     // The in-memory latch still applies for this process.
     console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
   }
 }
 
-function readLatchState(filePath: string | null): E2EEV2LatchState {
-  if (!filePath || !existsSync(filePath)) {
+function readLatchState(
+  filePath: string | null,
+  recoveryPath: string | null = null
+): E2EEV2LatchState {
+  if (!filePath) {
     return emptyE2EEV2LatchState()
   }
   try {
     const parsed: unknown = JSON.parse(
-      readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES).buffer.toString('utf8')
+      readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES, {
+        regularFileOnly: true
+      }).buffer.toString('utf8')
     )
     if (typeof parsed !== 'object' || parsed === null || !('hosts' in parsed)) {
       throw new Error('not a host list')
@@ -117,18 +139,30 @@ function readLatchState(filePath: string | null): E2EEV2LatchState {
       released: new Set(released.filter(isE2EEV2HostKey))
     }
   } catch (error) {
-    return quarantineUnreadableLatchFile(filePath, error)
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return emptyE2EEV2LatchState()
+    }
+    return quarantineUnreadableLatchFile(filePath, recoveryPath, error)
   }
 }
 
 // Why fail closed: a lost list must not let an on-path party force legacy on a host that spoke v2.
-function quarantineUnreadableLatchFile(filePath: string, error: unknown): E2EEV2LatchState {
+function quarantineUnreadableLatchFile(
+  filePath: string,
+  recoveryPath: string | null,
+  error: unknown
+): E2EEV2LatchState {
   const state = failClosedE2EEV2LatchState()
   console.warn(
     '[remote-runtime] The E2EE v2 host list is unreadable; every host now needs E2EE v2 until it shows it predates it:',
     error
   )
+  if (!recoveryPath) {
+    return state
+  }
   try {
+    // Keep durable fail-closed evidence before moving the unreadable list out of the way.
+    writeSecureJsonFile(recoveryPath, { version: 1, hosts: [], failClosed: true, released: [] })
     renameSync(filePath, `${filePath}.unreadable-${Date.now()}`)
   } catch {
     // Still unreadable on the next read, which fails closed again.

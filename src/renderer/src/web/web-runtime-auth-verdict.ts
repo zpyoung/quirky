@@ -23,6 +23,9 @@ export async function resolveWebRuntimeAuthRejection(
   if (reply.errorCode === INSECURE_WEB_ORIGIN_AUTH_CODE) {
     return { kind: 'failed', reason: 'insecure-origin' }
   }
+  if (reply.errorCode === 'e2ee_v2_required') {
+    return { kind: 'failed', reason: 'e2ee-v2-required' }
+  }
   if (plan?.kind !== 'device-key') {
     return { kind: 'failed', reason: 'unauthorized' }
   }
