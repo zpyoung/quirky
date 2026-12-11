@@ -200,6 +200,26 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "repository": {
+      "issues": {
+        "prefixTaken": "Otro proyecto ya usa este prefijo",
+        "title": "Incidencias",
+        "description": "Configura el prefijo de los identificadores y cuántos días puede pasar una incidencia en Pendientes sin actividad antes de volver a Revisión.",
+        "loading": "Cargando la configuración de incidencias del proyecto…",
+        "prefixLabel": "Prefijo del ID",
+        "staleLabel": "Días sin actividad",
+        "save": "Guardar",
+        "saved": "Guardado",
+        "readOnlyHost": "Actualiza este host para cambiar la configuración de incidencias.",
+        "prefixRule": "Usa de 2 a 6 letras mayúsculas o dígitos. El primer carácter debe ser una letra.",
+        "keyword": {
+          "issues": "incidencias",
+          "prefix": "prefijo",
+          "stale": "inactividad",
+          "triage": "revisión"
+        }
+      }
+    },
     "agentChanged": "Modificado por {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Permitir actualizaciones desde teléfonos emparejados",
@@ -5663,7 +5683,9 @@
           "0ccba862b8": "Abrir tareas de GitHub",
           "fee535205b": "Tareas",
           "d599269755": "Ocultar de la barra lateral",
-          "skills": "Habilidades"
+          "skills": "Habilidades",
+          "issues": "Incidencias",
+          "issuesTriageCount": "Incidencias por revisar: {{count}}"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Limpiar",
@@ -13630,7 +13652,8 @@
             "fc3095d2ed": "explorador",
             "aiVaultSessionHistory": "Agentes",
             "folderWorkspaces": "Worktrees adjuntos",
-            "parentPrChecks": "Checks de PR"
+            "parentPrChecks": "Checks de PR",
+            "issues": "Incidencias"
           },
           "right": {
             "panel": {

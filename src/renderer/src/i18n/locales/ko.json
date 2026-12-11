@@ -200,6 +200,26 @@
     "refreshingDetails": "검사 세부 정보 새로 고치는 중…"
   },
   "settings": {
+    "repository": {
+      "issues": {
+        "prefixTaken": "다른 프로젝트에서 이미 이 접두사를 사용하고 있습니다",
+        "title": "이슈",
+        "description": "이슈 ID의 접두사와 백로그에서 활동이 없는 이슈를 검토함으로 되돌리기까지의 일수를 설정합니다.",
+        "loading": "프로젝트의 이슈 설정을 불러오는 중…",
+        "prefixLabel": "ID 접두사",
+        "staleLabel": "활동이 없는 일수",
+        "save": "저장",
+        "saved": "저장됨",
+        "readOnlyHost": "이슈 설정을 변경하려면 이 호스트를 업데이트하세요.",
+        "prefixRule": "영문 대문자로 시작하고, 영문 대문자와 숫자로 2~6자를 입력하세요.",
+        "keyword": {
+          "issues": "이슈",
+          "prefix": "접두사",
+          "stale": "비활성",
+          "triage": "검토"
+        }
+      }
+    },
     "agentChanged": "변경 주체: {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "페어링된 휴대폰에서 업데이트 허용",
@@ -5649,7 +5669,9 @@
           "0ccba862b8": "GitHub 작업 열기",
           "fee535205b": "작업",
           "d599269755": "사이드바에서 숨기기",
-          "skills": "스킬"
+          "skills": "스킬",
+          "issues": "이슈",
+          "issuesTriageCount": "검토할 이슈 {{count}}개"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "지우기",
@@ -13635,7 +13657,8 @@
             "fc3095d2ed": "탐색기",
             "aiVaultSessionHistory": "에이전트",
             "folderWorkspaces": "연결된 워크트리",
-            "parentPrChecks": "PR 검사"
+            "parentPrChecks": "PR 검사",
+            "issues": "이슈"
           },
           "right": {
             "panel": {

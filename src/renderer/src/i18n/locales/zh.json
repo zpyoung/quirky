@@ -200,6 +200,26 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "repository": {
+      "issues": {
+        "prefixTaken": "另一个项目已使用此前缀",
+        "title": "议题",
+        "description": "设置议题编号的前缀，以及待办议题无活动多少天后会返回分诊。",
+        "loading": "正在读取项目的议题设置…",
+        "prefixLabel": "编号前缀",
+        "staleLabel": "无活动天数",
+        "save": "保存",
+        "saved": "已保存",
+        "readOnlyHost": "请更新此主机后再更改议题设置。",
+        "prefixRule": "请输入 2 至 6 个大写英文字母或数字，并以字母开头。",
+        "keyword": {
+          "issues": "议题",
+          "prefix": "前缀",
+          "stale": "无活动",
+          "triage": "分诊"
+        }
+      }
+    },
     "agentChanged": "由 {{caller}} 更改",
     "mobile": {
       "allowPairedPhoneUpdates": "允许已配对的手机发起更新",
@@ -5649,7 +5669,9 @@
           "0ccba862b8": "打开 GitHub 任务",
           "fee535205b": "任务",
           "d599269755": "从侧边栏隐藏",
-          "skills": "技能"
+          "skills": "技能",
+          "issues": "议题",
+          "issuesTriageCount": "{{count}} 项议题待分诊"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "清除",
@@ -13635,7 +13657,8 @@
             "fc3095d2ed": "资源管理器",
             "aiVaultSessionHistory": "智能体",
             "folderWorkspaces": "已附加的工作树",
-            "parentPrChecks": "PR 检查"
+            "parentPrChecks": "PR 检查",
+            "issues": "议题"
           },
           "right": {
             "panel": {

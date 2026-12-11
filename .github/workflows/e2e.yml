@@ -470,7 +470,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: issue-attachments
-          path: test-results/**/issue-attachments.png
+          path: |
+            test-results/**/issue-attachments.png
+            test-results/**/issues-localization-*.png
           retention-days: 7
           if-no-files-found: error
 

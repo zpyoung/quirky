@@ -1,3 +1,4 @@
+import { SUPPORTED_UI_LOCALES } from '../../src/shared/ui-locale'
 import { expect, test } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
@@ -64,4 +65,55 @@ test('pastes a screenshot and attaches a file when filing an issue', async ({
     )
     .toBe(64)
   await page.screenshot({ path: testInfo.outputPath('issue-attachments.png') })
+})
+
+test('renders Issues quick-create actions in every built-in language without filing', async ({
+  quirkyPage: page
+}, testInfo) => {
+  const labels = {
+    en: ['Issues', 'New issue', 'Issue title', 'Attach files', 'Create', 'Cancel'],
+    es: [
+      'Incidencias',
+      'Nueva incidencia',
+      'Título de la incidencia',
+      'Adjuntar archivos',
+      'Crear',
+      'Cancelar'
+    ],
+    fr: [
+      'Tickets',
+      'Nouveau ticket',
+      'Titre du ticket',
+      'Joindre des fichiers',
+      'Créer',
+      'Annuler'
+    ],
+    ja: ['課題', '新しい課題', '課題のタイトル', 'ファイルを添付', '作成', 'キャンセル'],
+    ko: ['이슈', '새 이슈', '이슈 제목', '파일 첨부', '만들기', '취소'],
+    zh: ['议题', '新建议题', '议题标题', '添加附件', '创建', '取消']
+  } as const
+
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  const railButton = page.locator('[data-rail-tool="issues"]')
+  await railButton.click()
+  for (const locale of SUPPORTED_UI_LOCALES) {
+    await test.step(locale, async () => {
+      const [issues, newIssue, title, attach, create, cancel] = labels[locale]
+      await page.evaluate(
+        (uiLanguage) => window.__store!.getState().updateSettingsOrThrow({ uiLanguage }),
+        locale
+      )
+      await expect(railButton).toHaveAccessibleName(issues)
+      const panel = page.getByRole('region', { name: issues, exact: true })
+      await panel.getByRole('button', { name: newIssue, exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: newIssue, exact: true })
+      await expect(dialog.getByRole('textbox', { name: title, exact: true })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: attach, exact: true })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: create, exact: true })).toBeDisabled()
+      await dialog.screenshot({ path: testInfo.outputPath(`issues-localization-${locale}.png`) })
+      await dialog.getByRole('button', { name: cancel, exact: true }).click()
+      await expect(dialog).toBeHidden()
+    })
+  }
 })

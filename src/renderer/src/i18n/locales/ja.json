@@ -200,6 +200,26 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "repository": {
+      "issues": {
+        "prefixTaken": "別のプロジェクトがこの接頭辞を使用しています",
+        "title": "課題",
+        "description": "課題 ID の接頭辞と、バックログで更新のない課題をトリアージに戻すまでの日数を設定します。",
+        "loading": "プロジェクトの課題設定を読み込み中…",
+        "prefixLabel": "ID の接頭辞",
+        "staleLabel": "更新がない日数",
+        "save": "保存",
+        "saved": "保存済み",
+        "readOnlyHost": "課題設定を変更するには、このホストを更新してください。",
+        "prefixRule": "英大文字で始め、英大文字と数字を合わせて 2～6 文字で入力してください。",
+        "keyword": {
+          "issues": "課題",
+          "prefix": "接頭辞",
+          "stale": "未更新",
+          "triage": "トリアージ"
+        }
+      }
+    },
     "agentChanged": "{{caller}} が変更しました",
     "mobile": {
       "allowPairedPhoneUpdates": "ペアリング済みのスマートフォンからの更新を許可",
@@ -5649,7 +5669,9 @@
           "0ccba862b8": "GitHub タスクを開く",
           "fee535205b": "タスク",
           "d599269755": "サイドバーから非表示",
-          "skills": "スキル"
+          "skills": "スキル",
+          "issues": "課題",
+          "issuesTriageCount": "トリアージが必要な課題 {{count}} 件"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "クリア",
@@ -13635,7 +13657,8 @@
             "fc3095d2ed": "エクスプローラ",
             "aiVaultSessionHistory": "Agent",
             "folderWorkspaces": "添付ワークツリー",
-            "parentPrChecks": "PR チェック"
+            "parentPrChecks": "PR チェック",
+            "issues": "課題"
           },
           "right": {
             "panel": {

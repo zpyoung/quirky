@@ -321,6 +321,26 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "repository": {
+      "issues": {
+        "prefixTaken": "Un autre projet utilise déjà ce préfixe",
+        "title": "Tickets",
+        "description": "Définissez le préfixe des identifiants et le nombre de jours sans activité au bout duquel un ticket En attente revient dans Triage.",
+        "loading": "Chargement des paramètres de tickets du projet…",
+        "prefixLabel": "Préfixe des identifiants",
+        "staleLabel": "Jours sans activité",
+        "save": "Enregistrer",
+        "saved": "Enregistré",
+        "readOnlyHost": "Mettez cet hôte à jour pour modifier les paramètres des tickets.",
+        "prefixRule": "Utilisez 2 à 6 lettres majuscules ou chiffres, en commençant par une lettre.",
+        "keyword": {
+          "issues": "tickets",
+          "prefix": "préfixe",
+          "stale": "inactivité",
+          "triage": "triage"
+        }
+      }
+    },
     "agentChanged": "Modifié par {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Autoriser les mises à jour depuis les téléphones appairés",
@@ -5812,7 +5832,9 @@
           "0ccba862b8": "Ouvrir les tâches GitHub",
           "fee535205b": "Tâches",
           "d599269755": "Masquer de la barre latérale",
-          "skills": "Skills"
+          "skills": "Skills",
+          "issues": "Tickets",
+          "issuesTriageCount": "Tickets à trier : {{count}}"
         },
         "SidebarRepositoryFilterSection": {
           "d3a9c4cea1": "Effacer",
@@ -13760,7 +13782,8 @@
             "fc3095d2ed": "explorateur",
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Worktrees attachés",
-            "parentPrChecks": "Vérifications de la PR"
+            "parentPrChecks": "Vérifications de la PR",
+            "issues": "Tickets"
           },
           "right": {
             "panel": {

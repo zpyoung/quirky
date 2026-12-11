@@ -29,7 +29,8 @@ on:
             renderer-compiler,
             mobile-issues-render,
             issues-merge-reconciliation,
-            issues-attachment-qualification
+            issues-attachment-qualification,
+            issues-localization-verification
           ]
         default: contracts
 permissions:
@@ -226,7 +227,7 @@ jobs:
           config/scripts/mobile-web-app-tasks-render.test.mjs
 
   issues-merge-reconciliation:
-    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'issues-merge-reconciliation' || inputs.diagnostics == 'issues-attachment-qualification')
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'issues-merge-reconciliation' || inputs.diagnostics == 'issues-attachment-qualification' || inputs.diagnostics == 'issues-localization-verification')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -268,7 +269,7 @@ jobs:
               src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
               src/main/quirkyd/quirkyd-duplicate-pty-repair-startup.test.ts
       - name: Run scoped attachment qualification without provider credentials or egress
-        if: inputs.diagnostics == 'issues-attachment-qualification'
+        if: inputs.diagnostics == 'issues-attachment-qualification' || inputs.diagnostics == 'issues-localization-verification'
         run: |
           files=(
             src/main/issues/issues-attachments.test.ts
@@ -280,9 +281,17 @@ jobs:
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
             env -i PATH="$PATH" HOME="$scratch_home" CI=true \
             pnpm exec vitest run --config config/vitest.config.ts --project node "${files[@]}"
+      - name: Verify localization coverage and generated catalogs
+        if: inputs.diagnostics == 'issues-localization-verification'
+        run: |
+          failed=0
+          for check in verify:localization-coverage verify:localization-catalogs verify:localization-extraction; do
+            pnpm run "$check" || failed=1
+          done
+          exit "$failed"
 
   issues-attachment-desktop:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'issues-attachment-qualification'
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'issues-attachment-qualification' || inputs.diagnostics == 'issues-localization-verification')
     uses: ./.github/workflows/e2e.yml
     with:
       ref: ${{ github.sha }}
