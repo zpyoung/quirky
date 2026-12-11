@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { FileText, Search } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-favicon'
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,8 @@ type BrowserAddressBarSuggestionListProps = {
   switchFocusedUrl: string | null
   onSwitchToTab: (url: string) => void
   onRemove: (suggestion: BrowserAddressBarSuggestion) => void
+  /** The mounted listbox's own id, or null once it unmounts, for the input's aria-controls. */
+  onListboxIdChange: (id: string | null) => void
 }
 
 export default function BrowserAddressBarSuggestionList({
@@ -29,8 +32,14 @@ export default function BrowserAddressBarSuggestionList({
   hasSwitchTarget,
   switchFocusedUrl,
   onSwitchToTab,
-  onRemove
+  onRemove,
+  onListboxIdChange
 }: BrowserAddressBarSuggestionListProps): React.ReactElement {
+  // Why read it back: cmdk stamps its own generated id over any id passed to the list.
+  const reportListbox = useCallback(
+    (list: HTMLDivElement | null) => onListboxIdChange(list?.id || null),
+    [onListboxIdChange]
+  )
   return (
     // Why the sentinel: cmdk selects its first row whenever the value is empty, and an empty bar
     // has no row Enter would pick.
@@ -39,7 +48,7 @@ export default function BrowserAddressBarSuggestionList({
       value={selectedValue || NO_SELECTED_ROW}
       onValueChange={onSelectedValueChange}
     >
-      <CommandList id="browser-history-listbox" role="listbox">
+      <CommandList ref={reportListbox}>
         <CommandGroup>
           {suggestions.map((entry) => (
             <CommandItem

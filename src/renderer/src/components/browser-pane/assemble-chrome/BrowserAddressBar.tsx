@@ -75,6 +75,7 @@ export default function BrowserAddressBar({
 }: BrowserAddressBarProps): React.ReactElement {
   const [open, setOpen] = useState(false)
   const [expandOnFocus, setExpandOnFocus] = useState(false)
+  const [listboxId, setListboxId] = useState<string | null>(null)
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
   // Why: while previewing a highlighted suggestion the input shows the full URL,
@@ -418,7 +419,7 @@ export default function BrowserAddressBar({
               }}
               role="combobox"
               aria-expanded={open}
-              aria-controls="browser-history-listbox"
+              aria-controls={open && listboxId ? listboxId : undefined}
               aria-autocomplete="list"
             />
             {trailing && !open ? (
@@ -454,6 +455,7 @@ export default function BrowserAddressBar({
               switchFocusedUrl={switchFocused ? selectedValue : null}
               onSwitchToTab={switchToTab.switchToTab}
               onRemove={removeSuggestion}
+              onListboxIdChange={setListboxId}
             />
           </PopoverContent>
         )}

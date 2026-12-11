@@ -91,11 +91,27 @@ export async function qualifyBlankBrowserAddressFocus(
           ? expect.poll(width).toBeCloseTo(restingWidth, 0)
           : expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH))
       }
+      const expectControlsOpenListbox = async () => {
+        await expect(input).toHaveAttribute('aria-expanded', 'true')
+        const listboxId = await suggestions.getAttribute('id')
+        expect(listboxId).toBeTruthy()
+        await expect(input).toHaveAttribute('aria-controls', listboxId ?? '')
+        const sameIdCount = await page.evaluate(
+          (id) => document.querySelectorAll(`[id="${CSS.escape(id)}"]`).length,
+          listboxId ?? ''
+        )
+        expect(sameIdCount).toBe(1)
+      }
+      const expectNoControlledListbox = async () => {
+        await expect(input).toHaveAttribute('aria-expanded', 'false')
+        await expect.poll(() => input.getAttribute('aria-controls')).toBeNull()
+      }
       const expectEmptyFocused = async () => {
         await expect(input).toBeFocused()
         await expect(input).toHaveValue('')
         await expect(input).toHaveAttribute('aria-expanded', 'false')
         await expect(suggestions).toBeHidden()
+        await expectNoControlledListbox()
         if (mode === 'narrow') {
           await expect(form).toHaveAttribute(overlayAttribute, 'true')
           await expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH / 2)
@@ -126,8 +142,10 @@ export async function qualifyBlankBrowserAddressFocus(
       await expect(input).toHaveValue(query)
       await expect(suggestions).toBeVisible()
       await expect(suggestions.getByText(historyUrl, { exact: true })).toBeVisible()
+      await expectControlsOpenListbox()
       await page.keyboard.press('ArrowDown')
       await expect(input).toHaveValue(historyUrl)
+      await expectControlsOpenListbox()
       await page.keyboard.press('Escape')
       await expect(input).toHaveValue(query)
       await expect(suggestions).toBeVisible()
@@ -135,6 +153,7 @@ export async function qualifyBlankBrowserAddressFocus(
       await expect(input).toHaveValue(query)
       await expect(input).toBeFocused()
       await expect(suggestions).toBeHidden()
+      await expectNoControlledListbox()
       await expectInline()
 
       await page.keyboard.press('Shift+Tab')

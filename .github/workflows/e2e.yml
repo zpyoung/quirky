@@ -833,6 +833,8 @@ jobs:
         run: |
           files=(
             src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.tsx
+            src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.listbox-link.test.tsx
+            src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBarSuggestionList.tsx
             tests/e2e/helpers/blank-browser-address-focus.ts
             tests/e2e/helpers/paired-browser-draft-frame.ts
             tests/e2e/paired-client-hosted-browser.spec.ts
@@ -843,6 +845,7 @@ jobs:
             src/preload/api-types.ts tests/e2e/helpers/runtime-types.ts
           pnpm exec vitest run --config config/vitest.config.ts \
             src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.test.tsx \
+            src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.listbox-link.test.tsx \
             src/renderer/src/components/browser-pane/assemble-chrome/browser-address-bar-expansion.test.ts
 
       - name: Upload admitted browser profile refresh witness
