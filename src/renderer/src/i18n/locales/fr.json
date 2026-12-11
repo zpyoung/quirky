@@ -305,6 +305,7 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "agentChanged": "Modifié par {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Autoriser les mises à jour depuis les téléphones appairés",
       "allowPairedPhoneUpdatesDescription": "Les téléphones appairés directement à cet ordinateur peuvent mettre à jour Quirky, les CLI d’agents compatibles et les serveurs gérés. Une mise à jour de Quirky peut redémarrer l’application."
