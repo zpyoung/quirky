@@ -304,6 +304,19 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     }
 
     try {
+      if (!override && !guest.debugger.isAttached()) {
+        const identityApplied = await this.retargetTabIdentity(
+          guest,
+          this.resolveTabNavigationUrl(guest)
+        )
+        if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId || guest.isDestroyed()) {
+          return false
+        }
+        // A default viewport does not need a debugger unless the page identity needs CDP.
+        if (identityApplied && !guest.debugger.isAttached()) {
+          return true
+        }
+      }
       if (!guest.debugger.isAttached()) {
         guest.debugger.attach('1.3')
       }

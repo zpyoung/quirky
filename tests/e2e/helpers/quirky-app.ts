@@ -121,7 +121,10 @@ function shouldLaunchHeadful(testInfo: TestInfo): boolean {
 // Why: exported so specs that launch their own ElectronApplication outside
 // this fixture (e.g. multi-instance lifecycle tests) can still opt into the
 // same QUIRKY_E2E_FORWARD_APP_LOGS-gated stdout/stderr capture.
-export function forwardElectronProcessLogs(app: ElectronApplication, testInfo: TestInfo): void {
+export function forwardElectronProcessLogs(
+  app: Pick<ElectronApplication, 'process'>,
+  testInfo: TestInfo
+): void {
   if (process.env.QUIRKY_E2E_FORWARD_APP_LOGS !== '1') {
     return
   }

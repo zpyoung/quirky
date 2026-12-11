@@ -216,7 +216,7 @@ export async function forceQuitElectronAppForE2E(
 }
 
 export async function closeElectronAppForE2E(
-  app: ElectronApplication,
+  app: Pick<ElectronApplication, 'close' | 'process'>,
   options: { cleanupDaemonsForUserDataDir?: string } = {}
 ): Promise<void> {
   const proc = app.process()

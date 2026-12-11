@@ -6,13 +6,13 @@ import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runti
 import {
   createRuntimeDesktopPairingOffer,
   launchPairedElectronClient,
+  launchPairedElectronClientWithoutFocusEmulation,
   type PairedElectronClient,
   type RuntimeDesktopPairingOffer
 } from './helpers/paired-electron-client'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
-
-test.use({ trace: { mode: 'retain-on-failure', screenshots: false } })
+import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
 
 type BrowserFixture = {
   close(): Promise<void>
@@ -30,14 +30,22 @@ type MirroredBrowserPage = {
 async function startBrowserFixture(): Promise<BrowserFixture> {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    const marker = url.pathname === '/server' ? 'server-hosted-marker' : 'client-hosted-marker'
+    const marker = url.pathname.startsWith('/memory-')
+      ? `${url.pathname.slice(1)}-marker`
+      : url.pathname === '/server'
+        ? 'server-hosted-marker'
+        : 'client-hosted-marker'
     response.writeHead(200, {
       'cache-control': 'no-store',
-      'content-type': 'text/html; charset=utf-8'
+      'content-type': 'text/html; charset=utf-8',
+      ...(url.pathname === '/memory-first'
+        ? { 'set-cookie': 'paired-memory-saver=kept; Path=/; HttpOnly' }
+        : {})
     })
     response.end(`<!doctype html><html><head><title>${marker}</title></head><body>
       <h1 id="marker">${marker}</h1>
-      <a href="/next">next</a>
+      <a href="${url.pathname === '/memory-first' ? '/memory-next' : '/next'}">next</a>
+      <input id="keyboard-target" aria-label="Draft">
     </body></html>`)
   })
   await new Promise<void>((resolve, reject) => {
@@ -188,7 +196,7 @@ async function focusMirroredBrowserPage(
   )
 }
 
-async function readOwnedPageUrls(app: ElectronApplication, url: string): Promise<string[]> {
+async function readOwnedPageUrls(app: ElectronTestDriver, url: string): Promise<string[]> {
   return app.evaluate(
     ({ webContents }, prefix) =>
       webContents
@@ -282,126 +290,173 @@ async function expectUrlGuardHolds(
   })
 }
 
+async function readMemoryGuest(app: ElectronTestDriver, url: string) {
+  return app.evaluate(async ({ webContents }, url) => {
+    const guest = webContents.getAllWebContents().find((candidate) => candidate.getURL() === url)
+    if (!guest || guest.isLoading()) {
+      return null
+    }
+    const history = guest.navigationHistory
+    const entries = history.getAllEntries().map((entry) => entry.url)
+    const index = history.getActiveIndex()
+    const [cookie] = await guest.session.cookies.get({ url, name: 'paired-memory-saver' })
+    return { id: guest.id, entries, index, cookie: cookie?.value }
+  }, url)
+}
+
+async function expectGuestFreed(
+  app: ElectronTestDriver,
+  webContentsId: number,
+  pageName: string
+): Promise<void> {
+  await expect
+    .poll(() => app.evaluate(({ webContents }, id) => !webContents.fromId(id), webContentsId), {
+      timeout: 20_000,
+      message: `Memory Saver did not free the exact hidden ${pageName} guest`
+    })
+    .toBe(true)
+}
+
 async function qualifyPairedGuestMemorySaver(
-  { app, page }: PairedElectronClient,
+  { app, page, environmentId }: PairedElectronClient<ElectronTestDriver>,
   worktreeId: string,
-  hiddenBy: MirroredBrowserPage,
+  fallbackTab: MirroredBrowserPage,
   fixtureUrl: string
 ): Promise<void> {
-  const firstUrl = new URL('/memory-first', fixtureUrl).href
-  const secondUrl = new URL('/next', fixtureUrl).href
-  await app.evaluate(({ app }) => {
-    let reported = 0
-    app.on('web-contents-created', (_event, guest) => {
-      if (guest.getType() !== 'webview') {
-        return
-      }
-      const capturePage = guest.capturePage.bind(guest)
-      guest.capturePage = (...args) => {
-        if (reported++ < 16) {
-          console.warn(
-            '[paired-memory-saver] capturePage',
-            guest.id,
-            new Error('Guest capture caller').stack?.split('\n').slice(2, 5)
-          )
-        }
-        return capturePage(...args)
-      }
-    })
-  })
+  const urlFor = (path: string) => new URL(path, fixtureUrl).href
+  const firstUrl = urlFor('/memory-first')
+  const nextUrl = urlFor('/memory-next')
+  const dirtyUrl = urlFor('/memory-dirty')
+  const witnessUrl = urlFor('/memory-witness')
+  const draft = 'keep my draft'
+  const openGuest = async (url: string, marker: string) => {
+    await createProductBrowserPage(page, url)
+    const tab = await waitForMirroredBrowserPage(page, worktreeId, url)
+    expect(tab.placementKind).toBe('client')
+    await focusMirroredBrowserPage(page, worktreeId, tab.localPageId)
+    await expect.poll(() => readClientWebviewMarker(page, url)).toBe(marker)
+    const guest = await readMemoryGuest(app, url)
+    if (!guest) {
+      throw new Error(`The loaded ${marker} WebContents is unavailable`)
+    }
+    return { tab, guest }
+  }
+  const overlay = (tab: MirroredBrowserPage) =>
+    page.locator(`[data-browser-overlay-tab-id="${tab.workspaceId}"]`)
+  const fallback = overlay(fallbackTab).getByTestId('remote-browser-frame')
   await page.evaluate(async () => {
     await window.__store?.getState().updateSettings({ browserClientHostedRemoteEnabled: true })
   })
-  await createProductBrowserPage(page, firstUrl)
-  const tab = await waitForMirroredBrowserPage(page, worktreeId, firstUrl)
-  expect(tab.placementKind).toBe('client')
-  await focusMirroredBrowserPage(page, worktreeId, tab.localPageId)
-  await expect.poll(() => readClientWebviewMarker(page, firstUrl)).toBe('client-hosted-marker')
-  const original = await app.evaluate(async ({ webContents }, url) => {
-    const guest = webContents.getAllWebContents().find((candidate) => candidate.getURL() === url)
-    if (!guest) {
-      throw new Error('Memory Saver fixture guest is missing')
-    }
-    await guest.executeJavaScript('document.querySelector("a")?.click()')
-    return guest.id
-  }, firstUrl)
-  await expect.poll(() => readClientWebviewMarker(page, secondUrl)).toBe('client-hosted-marker')
-  console.log(
-    '[paired-memory-saver] visible capture state',
-    await app.evaluate(
-      ({ webContents }, id) =>
-        webContents.getAllWebContents().map((guest) => ({
-          id: guest.id,
-          target: guest.id === id,
-          type: guest.getType(),
-          capturing: guest.isBeingCaptured(),
-          debuggerAttached: guest.debugger.isAttached()
-        })),
-      original
-    )
+  const dirty = await openGuest(dirtyUrl, 'memory-dirty-marker')
+  await app.evaluate(
+    async ({ webContents }, { id, draft }) => {
+      const guest = webContents.fromId(id)
+      if (!guest || guest.debugger.isAttached()) {
+        throw new Error('Expected an unclaimed guest for the dirty-page fixture')
+      }
+      await guest.executeJavaScript('document.querySelector("input")?.focus()')
+      guest.debugger.attach('1.3')
+      try {
+        await guest.debugger.sendCommand('Input.insertText', { text: draft })
+      } finally {
+        guest.debugger.detach()
+      }
+    },
+    { id: dirty.guest.id, draft }
   )
+
+  const readDraft = () =>
+    app.evaluate(
+      async ({ webContents }, id): Promise<string | undefined> =>
+        webContents.fromId(id)?.executeJavaScript('document.querySelector("input")?.value'),
+      dirty.guest.id
+    )
+  await expect.poll(readDraft).toBe(draft)
+
+  const clean = await openGuest(firstUrl, 'memory-first-marker')
+  await app.evaluate(async ({ webContents }, id) => {
+    await webContents.fromId(id)?.executeJavaScript('document.querySelector("a")?.click()')
+  }, clean.guest.id)
+  await expect.poll(() => readClientWebviewMarker(page, nextUrl)).toBe('memory-next-marker')
+  const saved = await readMemoryGuest(app, nextUrl)
+  if (!saved) {
+    throw new Error('The original guest did not finish its linked navigation')
+  }
+  const { id: originalId, ...savedState } = saved
+  expect(originalId).toBe(clean.guest.id)
+  expect(savedState.entries.slice(-2)).toEqual([firstUrl, nextUrl])
+  expect(savedState.index).toBe(savedState.entries.length - 1)
+  expect(savedState.cookie).toBe('kept')
+
+  const witness = await openGuest(witnessUrl, 'memory-witness-marker')
+  expect(
+    await app.evaluate(({ webContents }, id) => {
+      const guest = webContents.fromId(id)
+      return guest
+        ? { capture: guest.isBeingCaptured(), debugger: guest.debugger.isAttached() }
+        : null
+    }, witness.guest.id)
+  ).toEqual({ capture: false, debugger: false })
+  await focusMirroredBrowserPage(page, worktreeId, clean.tab.localPageId)
+  await expect(overlay(clean.tab)).toHaveCSS('opacity', '1')
+  await expect(overlay(witness.tab)).toHaveCSS('opacity', '0')
+  await expect(overlay(dirty.tab)).toHaveCSS('opacity', '0')
   await page.evaluate(async () => {
     await window.__store?.getState().updateSettings({
       browserGuestWorktreeRetentionBudget: true,
       browserMemorySaverHours: 1
     })
   })
+  await expectGuestFreed(app, witness.guest.id, 'witness')
+  expect(await readMemoryGuest(app, nextUrl)).toEqual(saved)
+  expect(await readDraft()).toBe(draft)
 
-  await focusMirroredBrowserPage(page, worktreeId, hiddenBy.localPageId)
-  await expect(page.getByTestId('remote-browser-frame').first()).toBeVisible()
-  console.log(
-    '[paired-memory-saver] hidden capture state',
-    await app.evaluate(({ webContents }, id) => webContents.fromId(id)?.isBeingCaptured(), original)
-  )
-  console.log(
-    '[paired-memory-saver] after fallback selection',
-    original,
-    await page.evaluate(
-      ({ from, to }) => {
-        const overlay = (id: string) =>
-          document.querySelector(`[data-browser-overlay-tab-id="${CSS.escape(id)}"]`)
-        return [from, to].map((id) => {
-          const node = overlay(id)
-          return node ? [getComputedStyle(node).display, getComputedStyle(node).opacity] : null
-        })
-      },
-      { from: tab.workspaceId, to: hiddenBy.workspaceId }
-    )
-  )
-  await expect
-    .poll(
-      () =>
-        app.evaluate(
-          ({ webContents }, id) =>
-            !webContents.getAllWebContents().some((guest) => guest.id === id),
-          original
-        ),
-      { timeout: 20_000, message: 'Memory Saver did not free the exact hidden paired guest' }
-    )
-    .toBe(true)
-  const retained = await findMirroredBrowserPage(page, worktreeId, secondUrl)
-  expect(retained).toMatchObject({ remotePageId: tab.remotePageId, placementKind: 'client' })
+  await focusMirroredBrowserPage(page, worktreeId, fallbackTab.localPageId)
+  await expect(fallback).toBeVisible()
+  await expect(overlay(clean.tab)).toHaveCSS('opacity', '0')
+  await expectGuestFreed(app, originalId, 'navigated')
+  expect(await readOwnedPageUrls(app, nextUrl)).toHaveLength(0)
+  expect(await readDraft()).toBe(draft)
+  expect(await findMirroredBrowserPage(page, worktreeId, nextUrl)).toEqual(clean.tab)
 
-  await focusMirroredBrowserPage(page, worktreeId, tab.localPageId)
+  expect(
+    await callBrowserSnapshot(page, environmentId, worktreeId, clean.tab.remotePageId)
+  ).toContain('memory-next-marker')
+  await expect(fallback).toBeVisible()
+  const woken = await readMemoryGuest(app, nextUrl)
+  if (!woken) {
+    throw new Error('The remote command did not restore the original guest URL')
+  }
+  expect(woken).toMatchObject(savedState)
+  expect(woken.id).not.toBe(originalId)
+
+  await focusMirroredBrowserPage(page, worktreeId, clean.tab.localPageId)
+  await expect(overlay(clean.tab)).toHaveCSS('opacity', '1')
+  await app.evaluate(
+    ({ webContents }, id) => webContents.fromId(id)?.navigationHistory.goBack(),
+    woken.id
+  )
+  await expect.poll(() => readClientWebviewMarker(page, firstUrl)).toBe('memory-first-marker')
+  await app.evaluate(
+    ({ webContents }, id) => webContents.fromId(id)?.navigationHistory.goForward(),
+    woken.id
+  )
+  await expect.poll(() => readClientWebviewMarker(page, nextUrl)).toBe('memory-next-marker')
+
+  await focusMirroredBrowserPage(page, worktreeId, witness.tab.localPageId)
+  await expect(overlay(witness.tab)).toHaveCSS('opacity', '1')
   await expect
-    .poll(() => readClientWebviewMarker(page, secondUrl), {
+    .poll(() => readClientWebviewMarker(page, witnessUrl), {
       timeout: 30_000,
-      message: 'Selecting the retained page did not wake its guest at the saved entry'
+      message: 'Selecting the discarded witness did not attach it at its saved URL'
     })
-    .toBe('client-hosted-marker')
-  const recoveredBackHistory = await app.evaluate(
-    ({ webContents }, { url, original }) => {
-      const guest = webContents.getAllWebContents().find((candidate) => candidate.getURL() === url)
-      if (!guest || guest.id === original || !guest.navigationHistory.canGoBack()) {
-        return false
-      }
-      guest.navigationHistory.goBack()
-      return true
-    },
-    { url: secondUrl, original }
-  )
-  expect(recoveredBackHistory).toBe(true)
-  await expect.poll(() => readClientWebviewMarker(page, firstUrl)).toBe('client-hosted-marker')
+    .toBe('memory-witness-marker')
+  await expect(
+    page.locator(`[data-browser-client-page-id="${witness.tab.localPageId}"]:not([aria-hidden])`)
+  ).toBeInViewport()
+  const attached = await readMemoryGuest(app, witnessUrl)
+  expect(attached).toMatchObject({ id: expect.any(Number) })
+  expect(attached?.id).not.toBe(witness.guest.id)
 }
 
 async function runClientHostedBrowserJourney(args: {
@@ -412,16 +467,15 @@ async function runClientHostedBrowserJourney(args: {
   topology: 'headed' | 'headless'
 }): Promise<void> {
   const fixture = await startBrowserFixture()
-  let client: PairedElectronClient | null = null
+  let client: PairedElectronClient<ElectronTestDriver> | null = null
   try {
-    client = await launchPairedElectronClient(
-      args.offer,
-      args.testInfo,
-      `STA-4150 ${args.topology} client-hosted browser`,
+    const name = `STA-4150 ${args.topology} client-hosted browser`
+    client =
       args.topology === 'headless'
-        ? { extraEnv: { QUIRKY_E2E_PAIRED_GUEST_MEMORY_SAVER: '1' } }
-        : {}
-    )
+        ? await launchPairedElectronClientWithoutFocusEmulation(args.offer, args.testInfo, name, {
+            QUIRKY_E2E_PAIRED_GUEST_MEMORY_SAVER: '1'
+          })
+        : await launchPairedElectronClient(args.offer, args.testInfo, name)
     forwardRendererConsole(client.page, args.testInfo)
     const worktreeId = await findPairedWorktreeId(client.page, args.repoPath)
     await selectPairedWorktree(client.page, client.environmentId, worktreeId)

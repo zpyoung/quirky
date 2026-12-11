@@ -24,13 +24,17 @@ import {
 } from './nested-runtime-same-id-pairing'
 import { createPairedWebClientUrl, type PairedWebClientOptions } from './paired-web-client-url'
 import { selectPairedRuntimeEnvironment } from './paired-client-runtime-environment'
+import {
+  launchElectronWithoutFocusEmulation,
+  type ElectronTestDriver
+} from './electron-without-focus-emulation'
 
 export { rePairPairedElectronClient } from './paired-client-runtime-environment'
 
 export type { SameIdPairingReplacement } from './nested-runtime-same-id-pairing'
 
-export type PairedElectronClient = {
-  app: ElectronApplication
+export type PairedElectronClient<App extends ElectronTestDriver = ElectronApplication> = {
+  app: App
   page: Page
   environmentId: string
   captureDirectSshAttempts: () => Promise<void>
@@ -167,14 +171,44 @@ export async function launchPairedWebClient(
   }
 }
 
+type PairedElectronLaunchOptions = {
+  extraEnv?: Record<string, string>
+  reuseUserDataDir?: string
+}
+
 export async function launchPairedElectronClient(
   offer: RuntimeDesktopPairingOffer,
   testInfo: TestInfo,
   name: string,
   // reuseUserDataDir relaunches on an existing profile, so its stored pairing credential — and
   // therefore its pairedDeviceId — survives the restart, as it does for a real force-quit reopen.
-  options: { extraEnv?: Record<string, string>; reuseUserDataDir?: string } = {}
+  options: PairedElectronLaunchOptions = {}
 ): Promise<PairedElectronClient> {
+  return launchPairedDesktop(offer, testInfo, name, options, (launch) => electron.launch(launch))
+}
+
+export function launchPairedElectronClientWithoutFocusEmulation(
+  offer: RuntimeDesktopPairingOffer,
+  testInfo: TestInfo,
+  name: string,
+  extraEnv: Record<string, string>
+): Promise<PairedElectronClient<ElectronTestDriver>> {
+  return launchPairedDesktop(
+    offer,
+    testInfo,
+    name,
+    { extraEnv },
+    launchElectronWithoutFocusEmulation
+  )
+}
+
+async function launchPairedDesktop<App extends ElectronTestDriver>(
+  offer: RuntimeDesktopPairingOffer,
+  testInfo: TestInfo,
+  name: string,
+  options: PairedElectronLaunchOptions,
+  launch: (options: { args: string[]; env: Record<string, string> }) => Promise<App>
+): Promise<PairedElectronClient<App>> {
   const reusedProfile = options.reuseUserDataDir !== undefined
   const userDataDir =
     options.reuseUserDataDir ?? mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-paired-desktop-'))
@@ -194,7 +228,7 @@ export async function launchPairedElectronClient(
     userDataDir
   })
   const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-  const app = await electron.launch({
+  const app = await launch({
     args: getQuirkyElectronLaunchArgs(mainPath, false),
     env: {
       ...homeIsolation.env,
@@ -253,7 +287,7 @@ export async function launchPairedElectronClient(
         userDataDir
       })
 
-    const client: PairedElectronClient = {
+    const client: PairedElectronClient<App> = {
       app,
       page,
       environmentId,

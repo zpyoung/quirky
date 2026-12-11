@@ -840,6 +840,23 @@ describe('browserManager', () => {
       expect(lastUserAgentOverride(debuggerSendCommand)).toBeUndefined()
     })
 
+    it('keeps an ordinary default viewport eligible for Memory Saver', async () => {
+      const { guest, debuggerIsAttached, debuggerAttach } = makeGuest(4346)
+      debuggerIsAttached.mockImplementation(() => debuggerAttach.mock.calls.length > 0)
+      webContentsFromIdMock.mockReturnValue(guest)
+      browserManager.attachGuestPolicies(guest as never)
+      browserManager.registerGuest({
+        browserPageId: 'tab-default-viewport',
+        webContentsId: 4346,
+        rendererWebContentsId
+      })
+
+      await expect(browserManager.setViewportOverride('tab-default-viewport', null)).resolves.toBe(
+        true
+      )
+      expect(debuggerAttach).not.toHaveBeenCalled()
+    })
+
     it('clears the mobile identity for override=null', async () => {
       const { guest, debuggerSendCommand, presentedUserAgent } = makeGuest(4344)
       webContentsFromIdMock.mockReturnValue(guest)
