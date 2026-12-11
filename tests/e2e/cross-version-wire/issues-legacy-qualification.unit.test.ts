@@ -154,6 +154,8 @@ function startOwner(
     getRepo: (id) => catalog.repos.find((repo) => repo.id === id),
     addRepo: unexpectedWrite,
     updateRepo: unexpectedWrite,
+    deleteProjectGroup: unexpectedWrite,
+    removeProjectForHost: unexpectedWrite,
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
     setWorktreeMeta: unexpectedWrite,
@@ -348,6 +350,28 @@ it('keeps the released ledger owner readable and its old callers working after c
     code: 'conflict'
   })
   expect(mutate).not.toHaveBeenCalled()
+
+  const groupRemoval = { projectGroupId: 'g-platform' }
+  const groupOnlyPreview = await current.ledgerUi({
+    operation: 'removal-preview',
+    removal: groupRemoval
+  })
+  expect(groupOnlyPreview.removalPreview).toEqual([])
+  const withProjectsPreview = await current.ledgerUi({
+    operation: 'removal-preview',
+    removal: { ...groupRemoval, removeContainedProjects: true }
+  })
+  expect(withProjectsPreview.removalPreview).toEqual(preview.removalPreview)
+  await expect(
+    current.call('projectGroup.delete', {
+      groupId: groupRemoval.projectGroupId,
+      removeContainedProjects: true,
+      expectedLedgers: []
+    })
+  ).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'conflict', data: { currentPreview: preview.removalPreview } }
+  })
   expect(legacyBytes(oldDir)).toEqual(historicalBytes)
   expect(legacyBytes(currentDir)).toEqual(historicalBytes)
 
