@@ -43,7 +43,7 @@ export type MobileNativeChatReadPosition = {
   onViewableItemsChanged: (info: { viewableItems: ViewToken[] }) => void
 }
 
-/** Any row a pixel in view counts; whether its end shows is decided from its neighbour. */
+/** Any row a pixel in view counts; whether its end shows is decided from the rows after it. */
 export const MOBILE_NATIVE_CHAT_READ_VIEWABILITY = { itemVisiblePercentThreshold: 1 } as const
 
 function appInForeground(): boolean {
@@ -59,7 +59,9 @@ const NONE: MobileNativeChatReadPosition['onScroll'] = () => {}
  * The owner's last seen reply on the phone, as desktop's `useChatReadPosition` keeps it. Reads the
  * owning host's saved place when the chat opens and only then writes; advances it as the reader,
  * in the foreground with the transcript shown, brings each settled reply's end into view. Sends
- * what waits when the app leaves the foreground or the chat closes. Without a source (an older
+ * what waits when the app leaves the foreground or the chat closes, and drops it when the journal
+ * epoch is replaced or the host stops offering read positions. A read that fails is asked again
+ * when the client reconnects, for the same session and epoch only. Without a source (an older
  * host, or no live chat) it draws no line and writes nothing.
  */
 export function useMobileNativeChatReadPosition({
@@ -129,12 +131,10 @@ export function useMobileNativeChatReadPosition({
       return
     }
     current.see(
-      mobileNativeChatRowsEndingInView(viewable.current, drawn.length, atTail.current).flatMap(
-        (index) => {
-          const id = drawn[index]?.id
-          return id !== undefined && replyIds.has(id) ? [id] : []
-        }
-      )
+      mobileNativeChatRowsEndingInView(viewable.current, atTail.current).flatMap((index) => {
+        const id = drawn[index]?.id
+        return id !== undefined && replyIds.has(id) ? [id] : []
+      })
     )
   }, [listRef])
 
@@ -150,6 +150,7 @@ export function useMobileNativeChatReadPosition({
     }
     const { client, sessionId, epoch } = opening
     let open = true
+    let reading = false
     const begin = (opened: AgentSessionReadPositionReply): void => {
       if (!open) {
         return
@@ -164,8 +165,29 @@ export function useMobileNativeChatReadPosition({
       next.setWindow(latest.current.readWindow)
       look()
     }
-    void readMobileAgentSessionReadPosition(client, sessionId).then(begin, () => {
-      // a host that could not be asked draws no line, and is not written to this visit
+    const read = (): void => {
+      if (reading || tracker.current) {
+        return
+      }
+      reading = true
+      void readMobileAgentSessionReadPosition(client, sessionId)
+        .then(begin, () => {
+          // no line and no writes until a reconnect lets the host be asked again
+        })
+        .finally(() => {
+          reading = false
+        })
+    }
+    read()
+    const connection = client.onStateChange((state) => {
+      if (state !== 'connected' || !open) {
+        return
+      }
+      if (tracker.current) {
+        tracker.current.flush()
+      } else {
+        read()
+      }
     })
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -177,7 +199,17 @@ export function useMobileNativeChatReadPosition({
     return () => {
       open = false
       appState.remove()
-      tracker.current?.close()
+      connection()
+      const next = sourceRef.current
+      // what waits belongs to the old epoch, or to a host that no longer takes it
+      if (
+        !next ||
+        (next.client === client && next.sessionId === sessionId && next.epoch !== epoch)
+      ) {
+        tracker.current?.discard()
+      } else {
+        tracker.current?.close()
+      }
       tracker.current = null
       setAnchor(NO_NATIVE_CHAT_UNREAD_ANCHOR)
     }
