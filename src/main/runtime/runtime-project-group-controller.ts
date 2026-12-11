@@ -1,6 +1,5 @@
 import type { WorkspaceAttachmentMutation } from '../../shared/workspace-attachment-mutation'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
-import type { DiffCommentChanges } from '../../shared/diff-comment-changes'
 import type { ProjectGroup, ProjectGroupUpdate } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreeArchiveWarningCode } from '../../shared/runtime-worktree-contracts'
@@ -83,7 +82,6 @@ type FolderWorkspaceUpdates = Partial<
   >
 > &
   WorkspaceAttachmentMutation & {
-    diffCommentChanges?: DiffCommentChanges
     addTags?: string[]
     removeTags?: string[]
     /** Receives `archive_sleep_failed` when the archive flag was saved but the sleep was not. */

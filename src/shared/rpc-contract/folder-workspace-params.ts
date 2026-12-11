@@ -5,7 +5,7 @@ import { TaskSourceContextSchema } from '../task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../workspace-linked-item-source-context'
 import { isTuiAgent } from '../tui-agent-config'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
-import { DiffCommentChangesSchema, DiffCommentSchema } from '../diff-comment-schema'
+import { DiffCommentSchema } from '../diff-comment-schema'
 import { UNREAD_SOURCES } from '../worktree/unread-source'
 
 export const FolderWorkspaceLinkedTask = WorkspaceLinkedItemSchema.nullable()
@@ -69,8 +69,7 @@ export const FolderWorkspaceUpdate = z.object({
       pendingFirstAgentMessageRename: z.boolean().optional(),
       firstAgentMessageRenameError: z.string().nullable().optional(),
       lastActivityAt: OptionalFiniteNumber,
-      diffComments: z.array(DiffCommentSchema).optional(),
-      diffCommentChanges: DiffCommentChangesSchema.optional()
+      diffComments: z.array(DiffCommentSchema).optional()
     })
     .superRefine(assertLinkedTaskSourceContextMatch)
 })
