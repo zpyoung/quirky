@@ -2,10 +2,14 @@ import { writeFile } from 'node:fs/promises'
 import type { ForwardedUrlOpenRequest } from '../../src/shared/forwarded-url-open'
 import type { PortForwardEntry } from '../../src/shared/ssh-types'
 import {
+  findMirroredBrowserPage,
   selectPairedWorktreeGroup,
   waitForPairedWorktreeId
 } from './helpers/client-hosted-browser-fixture'
-import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
+import {
+  launchElectronMainOnly,
+  type ElectronTestDriver
+} from './helpers/electron-without-focus-emulation'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { assertOnlyLoopbackListeners } from './helpers/paired-browser-dialog-viewer'
 import { launchPairedElectronClientWithoutFocusEmulation } from './helpers/paired-electron-client'
@@ -80,12 +84,22 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
   testRepoPath
 }, testInfo) => {
   test.setTimeout(180_000)
-  const host = await launchHeadlessPairedRuntimeHost({ loopbackOnly: true })
+  const host = await launchHeadlessPairedRuntimeHost({
+    launch: launchElectronMainOnly,
+    loopbackOnly: true
+  })
   try {
+    assertOnlyLoopbackListeners(host.app.process().pid)
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
-    await host.client.call('terminal.create', {
-      worktree: `path:${testRepoPath}`,
-      title: 'Tab menu fixture'
+    const worktree = `path:${testRepoPath}`
+    await host.client.call('terminal.create', { worktree, title: 'Tab menu fixture' })
+    const {
+      result: { browserPageId }
+    } = await host.client.call<{ browserPageId: string }>('browser.tabCreate', {
+      worktree,
+      url: 'about:blank',
+      activate: false,
+      placement: { kind: 'server' }
     })
     const client = await launchPairedElectronClientWithoutFocusEmulation(
       host.offer,
@@ -122,40 +136,36 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         remoteHost: '127.0.0.1'
       }
       await installOpenProbe(app, [foreignForward, wrongHostForward, exactForward])
-      // Inactive scratch rows exercise real tab chrome without mounting or navigating these pages.
-      const tabs = await page.evaluate(
-        ({ environmentId, worktreeId, externalUrl, remoteUrl }) => {
-          const state = window.__store?.getState()
-          if (!state) {
-            throw new Error('Paired workspace store is unavailable')
-          }
-          const options = { activate: false, browserRuntimeEnvironmentId: environmentId }
-          const remote = state.createBrowserTab(
-            worktreeId,
-            'http://localhost:4545/sibling',
-            options
-          )
-          const selected = state.createBrowserPage(remote.id, remoteUrl, {
-            browserRuntimeEnvironmentId: environmentId
-          })
-          const external = state.createBrowserTab(worktreeId, externalUrl, options)
-          const scheme = state.createBrowserTab(worktreeId, 'file:///never-open-this', options)
-          if (!selected) {
-            throw new Error('Scratch browser tab has no selected page')
-          }
-          state.setRemoteBrowserPageHandle(selected.id, {
-            environmentId,
-            remotePageId: 'only-selected-page',
-            placement: { kind: 'server' }
-          })
-          return {
-            remote: remote.id,
-            pageId: selected.id,
-            external: external.id,
-            scheme: scheme.id
-          }
+      await expect
+        .poll(() => findMirroredBrowserPage(page, worktreeId, 'about:blank'))
+        .toMatchObject({
+          remotePageId: browserPageId,
+          visibleTabId: expect.any(String)
+        })
+      const mirrored = await findMirroredBrowserPage(page, worktreeId, 'about:blank')
+      if (!mirrored) {
+        throw new Error('The runtime-owned scratch tab disappeared')
+      }
+      const { localPageId: pageId, workspaceId } = mirrored
+      // Change only the inactive tab's address model. The paired guest keeps about:blank.
+      const setMenuUrl = (url: string) =>
+        page.evaluate(
+          ({ pageId, url }) => {
+            window.__store?.getState().setBrowserPageUrl(pageId, url)
+          },
+          { pageId, url }
+        )
+      await setMenuUrl(remoteUrl)
+      await page.evaluate(
+        ({ environmentId, workspaceId }) => {
+          window.__store
+            ?.getState()
+            .createBrowserPage(workspaceId, 'http://localhost:4545/sibling', {
+              activate: false,
+              browserRuntimeEnvironmentId: environmentId
+            })
         },
-        { environmentId, worktreeId, externalUrl, remoteUrl }
+        { environmentId, workspaceId }
       )
       const item = page.getByRole('menuitem', { name: 'Open In Browser', exact: true })
       const tab = (id: string) => page.locator(`[data-tab-id="${id}"]`)
@@ -171,7 +181,7 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         await expect(item).toBeHidden()
         await expect(tab(id)).toHaveAttribute('data-active', 'false')
       }
-      await openMenu(tabs.remote)
+      await openMenu(workspaceId)
       const cdp = await page.context().newCDPSession(page)
       try {
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
@@ -205,7 +215,7 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
           probe.rejectForward = true
         }
       })
-      await select(tabs.remote)
+      await select(workspaceId)
       await expect(
         page.getByText("Couldn't open localhost:5678 in your default browser.")
       ).toBeVisible()
@@ -219,44 +229,39 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         },
         [foreignForward, wrongHostForward]
       )
-      await select(tabs.remote)
+      await select(workspaceId)
       await expect(page.getByText(/Couldn't forward port 4567/)).toBeVisible()
       expect((await readOpenProbe(app)).forwarded).toHaveLength(2)
 
       const reads = (await readOpenProbe(app)).reads
       for (const environment of ['other-pairing', environmentId, null]) {
         await page.evaluate(
-          ({ environment, environmentId, pageId }) => {
+          ({ environment, environmentId, pageId, browserPageId }) => {
             const state = window.__store!.getState()
             if (!environment) {
               state.removeRemoteBrowserPageHandle(pageId)
             } else {
               state.setRemoteBrowserPageHandle(pageId, {
                 environmentId: environment,
-                remotePageId: 'only-selected-page',
+                remotePageId: browserPageId,
                 ...(environment === environmentId ? { restoredFromSession: true } : {})
               })
             }
           },
-          { environment, environmentId, pageId: tabs.pageId }
+          { environment, environmentId, pageId, browserPageId }
         )
-        await select(tabs.remote)
+        await select(workspaceId)
         expect((await readOpenProbe(app)).reads).toBe(reads)
       }
-      await openMenu(tabs.remote)
-      await page.evaluate(
-        ({ id, externalUrl, environmentId }) => {
-          window.__store?.getState().createBrowserPage(id, externalUrl, {
-            browserRuntimeEnvironmentId: environmentId
-          })
-        },
-        { id: tabs.remote, externalUrl: 'https://example.invalid/replacement', environmentId }
-      )
+      await openMenu(workspaceId)
+      await setMenuUrl('https://example.invalid/replacement')
       await item.dispatchEvent('click')
       await expect(item).toBeHidden()
-      await select(tabs.external)
+      await setMenuUrl(externalUrl)
+      await select(workspaceId)
       await expect.poll(async () => (await readOpenProbe(app)).direct).toEqual([externalUrl])
-      await openMenu(tabs.scheme)
+      await setMenuUrl('file:///never-open-this')
+      await openMenu(workspaceId)
       await expect(item).toBeDisabled()
       expect(await readOpenProbe(app)).toMatchObject({
         direct: [externalUrl],
@@ -264,6 +269,19 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         reads
       })
       await expect(page.locator('webview')).toHaveCount(0)
+      expect(
+        await host.app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().map((window) => ({
+            visible: window.isVisible(),
+            url: window.webContents.getURL()
+          }))
+        )
+      ).toEqual([{ visible: false, url: 'about:blank' }])
+      expect(
+        await app.evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows().some((window) => window.isVisible() || window.isFocused())
+        )
+      ).toBe(false)
     } finally {
       await client.dispose()
     }
