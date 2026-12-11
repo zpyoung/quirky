@@ -29,6 +29,13 @@ const OWNER_FENCE = {
   revision: 2
 }
 
+const ESCALATION_TARGET = { watcherId: 'w_1', connectionId: null, pairingRevision: null }
+const ESCALATION_COMMAND_PARAMS = {
+  target: ESCALATION_TARGET,
+  expectedOwner: OWNER_FENCE,
+  command: { kind: 'answer-escalation', escalationId: 'esc_1', body: 'retry once' }
+}
+
 /** Answers the reads settlement makes and records every call, reads included. */
 function recordingRunner(): {
   calls: Call[]
@@ -158,33 +165,43 @@ function save(overrides: Partial<InboxItem> & Pick<InboxItem, 'kind' | 'holdKey'
 const SETTLE_CASES: {
   item: Pick<InboxItem, 'kind' | 'holdKey'>
   answer: object
-  actions: string[]
+  rpcMethods: string[]
+  journalActions: string[]
 }[] = [
   {
     item: { kind: 'ask', holdKey: 'ask:local:ask_1' },
     answer: { optionId: 'keep' },
-    actions: ['ask.answer']
+    rpcMethods: ['ask.answer'],
+    journalActions: ['ask.answer']
   },
   {
     item: { kind: 'heimdall-escalation', holdKey: 'heimdall:w_1:esc_1' },
     answer: { text: 'retry once' },
-    actions: ['heimdall:command']
+    rpcMethods: ['heimdall:command'],
+    journalActions: ['heimdall:command answer-escalation']
   },
   {
     item: { kind: 'loop-cap', holdKey: 'loop:loop_1:cap-reached' },
     answer: { optionId: 'extend' },
-    actions: ['loops:resume']
+    rpcMethods: ['loops:resume'],
+    journalActions: ['loops:resume']
   },
   {
     item: { kind: 'loop-paused', holdKey: 'loop:loop_1:paused' },
     answer: { optionId: 'resume' },
-    actions: ['loops:resume']
+    rpcMethods: ['loops:resume'],
+    journalActions: ['loops:resume']
   },
-  { item: { kind: 'failed', holdKey: 'automation:run_1' }, answer: { text: 'noted' }, actions: [] }
+  {
+    item: { kind: 'failed', holdKey: 'automation:run_1' },
+    answer: { text: 'noted' },
+    rpcMethods: [],
+    journalActions: []
+  }
 ]
 
 describe('avatar_settle', () => {
-  for (const { item, answer, actions } of SETTLE_CASES) {
+  for (const { item, answer, rpcMethods, journalActions } of SETTLE_CASES) {
     it(`runs the ${item.kind} action locally, marks it settled and releases the hold`, async () => {
       const saved = save({
         ...item,
@@ -196,8 +213,18 @@ describe('avatar_settle', () => {
         { itemId: saved.id, ruleId, answer },
         { sessionId: 's', turn: null }
       )
-      expect(runner.actions()).toEqual(actions)
+      expect(runner.actions()).toEqual(rpcMethods)
       expect(runner.calls.every((call) => call.hostId === AVATAR_LOCAL_HOST_ID)).toBe(true)
+      if (item.kind === 'heimdall-escalation') {
+        expect(runner.calls).toEqual([
+          { hostId: AVATAR_LOCAL_HOST_ID, method: 'heimdall:detail', params: ESCALATION_TARGET },
+          {
+            hostId: AVATAR_LOCAL_HOST_ID,
+            method: 'heimdall:command',
+            params: ESCALATION_COMMAND_PARAMS
+          }
+        ])
+      }
       expect(result).toMatchObject({ item: { state: 'settled', settledBy: { ruleId } } })
       expect(releases).toEqual([{ itemIds: [saved.id], outcome: 'settled' }])
       expect(stores.log.list()).toMatchObject([
@@ -208,7 +235,7 @@ describe('avatar_settle', () => {
             kind: item.kind,
             title: 'Retry the failing check?',
             ruleId,
-            actions
+            actions: journalActions
           }
         }
       ])
@@ -370,9 +397,21 @@ describe('avatar_settle', () => {
   it('lets a judgment rule settle only the kinds it covers', async () => {
     const loopsOnly = confirmedRule(['loop-paused'])
     const ask = save({ kind: 'ask', holdKey: 'ask:local:ask_1' })
-    expect(await settleError(ask.id, loopsOnly, { optionId: 'keep' })).toMatchObject({
-      detail: { reason: 'rule-does-not-cover' }
-    })
+    const escalation = save({ kind: 'heimdall-escalation', holdKey: 'heimdall:w_1:esc_1' })
+    for (const [item, answer] of [
+      [ask, { optionId: 'keep' }],
+      [escalation, { text: 'retry once' }]
+    ] as const) {
+      expect(await settleError(item.id, loopsOnly, answer)).toMatchObject({
+        code: 'avatar_cannot_settle',
+        detail: { reason: 'rule-does-not-cover' }
+      })
+      expect(stores.inbox.get(item.id)).toEqual(item)
+    }
+    expect(runner.calls).toEqual([])
+    expect(releases).toEqual([])
+    expect(stores.log.list()).toEqual([])
+
     const paused = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
     await settlement.run(
       'avatar_settle',
@@ -400,10 +439,7 @@ describe('avatar_settle', () => {
       'loops:resume'
     ])
     const escalation = runner.calls.find((call) => call.method === 'heimdall:command')
-    expect(escalation?.params).toMatchObject({
-      expectedOwner: OWNER_FENCE,
-      command: { kind: 'answer-escalation', escalationId: 'esc_1', body: 'retry once' }
-    })
+    expect(escalation?.params).toEqual(ESCALATION_COMMAND_PARAMS)
   })
 
   it('SC-4: refuses floor items and your kinds, and runs nothing', async () => {

@@ -210,10 +210,11 @@ describe('AvatarSettledRow', () => {
   const SETTLED = logEntry({
     kind: 'settled-for-you',
     body: {
-      itemId: 'itm_loop',
+      itemId: 'itm_escalation',
+      kind: 'heimdall-escalation',
       ruleId: 'arule_1',
-      title: 'A check failed on the billing loop',
-      actions: ['reran the flaky test']
+      title: 'Retry the failing check?',
+      actions: ['heimdall:command answer-escalation']
     }
   })
 
@@ -226,12 +227,12 @@ describe('AvatarSettledRow', () => {
     )
 
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Settled for you · A check failed on the billing loop · reran the flaky test'
+      'Settled for you · Retry the failing check? · heimdall:command answer-escalation'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
 
     expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(expect.anything(), 'avatar.reopen', {
-      itemId: 'itm_loop'
+      itemId: 'itm_escalation'
     })
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
   })
