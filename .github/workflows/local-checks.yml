@@ -173,6 +173,10 @@ jobs:
         with:
           native-runtime: node
       - run: pnpm run build:packages
+      - name: Check the qualification fixture
+        run: |
+          pnpm lint:files -- tests/e2e/cross-version-wire/queue-history-recovery.unit.test.ts
+          pnpm typecheck:files -- tests/e2e/cross-version-wire/queue-history-recovery.unit.test.ts
       - name: Qualify native chat downgrade and portable history
         shell: bash
         run: |

@@ -166,8 +166,16 @@ function storedJournal(path: string) {
   }
 }
 
+function copyClosedJournal(source: string, root: string): string {
+  mkdirSync(root)
+  const path = journalDatabasePath(root)
+  copyFileSync(source, path)
+  return path
+}
+
 test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the original history`, async () => {
-  const root = mkdtempSync(join(tmpdir(), 'quirky-queue-history-recovery-'))
+  const isolated = mkdtempSync(join(tmpdir(), 'quirky-queue-history-recovery-'))
+  const root = join(isolated, 'original')
   const journals = createTrackedJournalOpener()
   try {
     await seedTestAgentSessionRecordStore(root, {
@@ -210,13 +218,12 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
     const path = journalDatabasePath(root)
     const upgradedBytes = readFileSync(path)
     const upgradedJournal = storedJournal(path)
-    // Only the closed copy is opened by the released hosts; the upgraded source stays offline.
-    const copy = join(root, 'recovery-copy')
-    mkdirSync(copy)
-    const recoveryPath = journalDatabasePath(copy)
-    copyFileSync(path, recoveryPath)
+    const downgradeCopy = join(isolated, 'downgrade')
+    const downgradePath = copyClosedJournal(path, downgradeCopy)
+    const recoveryCopy = join(isolated, 'recovery')
+    const recoveryPath = copyClosedJournal(path, recoveryCopy)
 
-    await withReleasedHost(downgrade, copy, async (host) => {
+    await withReleasedHost(downgrade, downgradeCopy, async (host) => {
       await expect(host.history(HISTORY)).rejects.toMatchObject(SAVED_BY_NEWER_QUIRKY)
       const body = message('user', 'A downgraded host must not record this.')
       await expect(
@@ -238,11 +245,13 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
         )
       ).resolves.toMatchObject({ ok: false, ...SAVED_BY_NEWER_QUIRKY })
     })
-    expect(storedJournal(recoveryPath)).toEqual(upgradedJournal)
+    expect(storedJournal(downgradePath)).toEqual(upgradedJournal)
+    expect(readFileSync(downgradePath).equals(upgradedBytes)).toBe(false)
+    expect(readFileSync(path).equals(upgradedBytes)).toBe(true)
 
     const recover = await releasedSource(RECOVERY)
-    await withReleasedHost(recover, copy, async (host) => {
-      expect(await portableHistory(host, copy)).toEqual({
+    await withReleasedHost(recover, recoveryCopy, async (host) => {
+      expect(await portableHistory(host, recoveryCopy)).toEqual({
         sessionId: IDENTITY.sessionId,
         hasOlder: false,
         items: ORIGINAL.map(({ role, text }) => ({ kind: 'message', role, text }))
@@ -265,7 +274,7 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
     ])
     expect(readFileSync(path).equals(upgradedBytes)).toBe(true)
 
-    const reopened = await journals.open({ identity: IDENTITY, stateDirectory: copy })
+    const reopened = await journals.open({ identity: IDENTITY, stateDirectory: recoveryCopy })
     expect(reopened.cursor()).toEqual({ ...cursor, sequence: cursor.sequence + 1 })
     expect(reopened.queuedMessages.list()).toMatchObject([
       {
@@ -276,6 +285,6 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
     ])
   } finally {
     await journals.closeAll()
-    rmSync(root, { recursive: true, force: true })
+    rmSync(isolated, { recursive: true, force: true })
   }
 }, 180_000)
