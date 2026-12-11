@@ -330,7 +330,10 @@ export function readyCodexProviderAdapter(input: {
           observedAt: now
         }
       }),
-      dispatch: async () => ({ state: 'accepted' }),
+      dispatch: async ({ clientMessageId }) => ({
+        state: 'accepted',
+        providerIdentity: { provider: 'quirky', clientMessageId }
+      }),
       cancelTurn: async () => ({ cancelled: true }),
       answerPrompt: async () => undefined,
       setOption: async () => undefined
