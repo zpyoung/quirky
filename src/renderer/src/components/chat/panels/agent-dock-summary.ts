@@ -20,11 +20,19 @@ function priority(row: DockRow): number {
   }
 }
 
+const NO_IDS: ReadonlySet<string> = new Set()
+
+/**
+ * What the dock above the composer lists: delegated workers, then subagents that failed, stopped
+ * reporting or work off screen. A working subagent the tasks strip already lists (`inStrip`) stays
+ * in the strip alone, so one running task never shows twice above the composer.
+ */
 export function dockSummary(
   roster: StructuredAgentSubagentRoster,
   workers: readonly WorkstreamMemberSession[],
   onScreen: ReadonlySet<string>,
-  dismissed: ReadonlySet<string>
+  dismissed: ReadonlySet<string>,
+  inStrip: ReadonlySet<string> = NO_IDS
 ) {
   const rows: DockRow[] = []
   const failures: string[] = []
@@ -62,6 +70,9 @@ export function dockSummary(
         visible = true
         break
       case 'working':
+        if (inStrip.has(entry.id)) {
+          continue
+        }
         visible ||= !onScreen.has(entry.id)
         break
       default:

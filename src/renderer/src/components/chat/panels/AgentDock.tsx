@@ -53,18 +53,21 @@ function WorkerRow({ worker }: { worker: WorkstreamMemberSession }) {
 export function AgentDock({
   roster,
   agentIdsOnScreen = EMPTY_IDS,
+  agentIdsInStrip = EMPTY_IDS,
   workers = NO_WORKERS
 }: {
   roster: StructuredAgentSubagentRoster
   agentIdsOnScreen?: ReadonlySet<string>
+  /** Running subagents the tasks strip above lists, which the dock leaves to it. */
+  agentIdsInStrip?: ReadonlySet<string>
   workers?: readonly WorkstreamMemberSession[]
 }) {
   const listId = useId()
   const [order, setOrder] = useState<ReadonlyMap<string, number> | null>(null)
   const [dismissed, setDismissed] = useState(EMPTY_IDS)
   const summary = useMemo(
-    () => dockSummary(roster, workers, agentIdsOnScreen, dismissed),
-    [roster, workers, agentIdsOnScreen, dismissed]
+    () => dockSummary(roster, workers, agentIdsOnScreen, dismissed, agentIdsInStrip),
+    [roster, workers, agentIdsOnScreen, dismissed, agentIdsInStrip]
   )
   const expanded = order !== null
   if (!summary || (!summary.visible && !expanded)) {

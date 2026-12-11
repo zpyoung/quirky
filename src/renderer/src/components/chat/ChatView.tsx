@@ -9,6 +9,7 @@ import { useSwitchableHarnesses } from '@/runtime/use-switchable-harnesses'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { nativeChatTaskStrip } from '../../../../shared/native-chat-task-roster'
 import type {
   StructuredPromptItem,
   useStructuredAgentSession
@@ -304,6 +305,18 @@ export function ChatView({
     backgroundTasks: controller.backgroundTasks,
     prompts
   })
+  const hasTaskStrip = backgroundTasks != null
+  const agentIdsInStrip = useMemo(
+    () =>
+      new Set(
+        hasTaskStrip
+          ? (nativeChatTaskStrip(taskRoster)?.runningTasks ?? []).flatMap((task) =>
+              task.kind === 'agent' ? [task.id] : []
+            )
+          : []
+      ),
+    [hasTaskStrip, taskRoster]
+  )
   const openSubagent = subagents.context.open
   const taskRosterEnv = useMemo<ChatTaskRosterEnv>(
     () => ({
@@ -507,6 +520,7 @@ export function ChatView({
                         key={childScope}
                         roster={subagentRoster}
                         agentIdsOnScreen={agentsCards.agentIdsOnScreen}
+                        agentIdsInStrip={agentIdsInStrip}
                         workers={workers}
                       />
                       {aboveComposer ? (
