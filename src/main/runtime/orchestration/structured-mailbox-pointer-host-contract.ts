@@ -7,6 +7,7 @@ import type { StructuredDispatchState } from './structured-session-pointer-deliv
 export type StructuredPointerSendOutcome =
   | { kind: 'sent'; state: StructuredDispatchState }
   | { kind: 'held' }
+  | { kind: 'audience-held' }
   /** The chat's queue took it, as it takes a person's message. */
   | { kind: 'queued' }
   | { kind: 'unattached' }

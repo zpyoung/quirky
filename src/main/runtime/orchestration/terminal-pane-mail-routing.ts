@@ -260,10 +260,12 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
     }
     const chat = chatDispatchMailTarget(dispatch, this._orchestrationDb)
     if (chat !== undefined) {
-      return chat
+      return chat ? { ...chat, consumerGeneration: dispatch.consumer_generation } : null
     }
     const sessionId = this.liveStructuredWorkerSessionId(assignee)
-    return sessionId ? { sessionId, dispatchId } : null
+    return sessionId
+      ? { sessionId, dispatchId, consumerGeneration: dispatch.consumer_generation }
+      : null
   }
 
   /**
@@ -278,16 +280,24 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
     runId: string
   ): StructuredPointerTarget | null {
     const run = this._orchestrationDb?.getRun?.(runId)
-    const sessionId = run ? handleLessCoordinatorSessionId(run) : null
-    if (sessionId) {
-      return structuredSessionMailTarget(sessionId, this._orchestrationDb)
-    }
-    const coordinator = run?.coordinator_handle
-    if (!coordinator) {
+    if (!run) {
       return null
     }
-    const workerSessionId = this.liveStructuredWorkerSessionId(coordinator)
-    return workerSessionId ? { sessionId: workerSessionId, dispatchId: null } : null
+    const sessionId = handleLessCoordinatorSessionId(run)
+    if (sessionId) {
+      const target = structuredSessionMailTarget(sessionId, this._orchestrationDb)
+      return target ? { ...target, consumerGeneration: run.consumer_generation } : null
+    }
+    const workerSessionId = run.coordinator_handle
+      ? this.liveStructuredWorkerSessionId(run.coordinator_handle)
+      : null
+    return workerSessionId
+      ? {
+          sessionId: workerSessionId,
+          dispatchId: null,
+          consumerGeneration: run.consumer_generation
+        }
+      : null
   }
 
   /**

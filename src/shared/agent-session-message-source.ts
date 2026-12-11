@@ -27,6 +27,7 @@ export type OrchestrationMailNotice = Readonly<{
   message: 'mail-notice'
   mailbox: string
   dispatchId: string | null
+  consumerGeneration?: number
   messages: readonly OrchestrationMailMessage[]
 }>
 
@@ -87,6 +88,7 @@ const mailNoticeSchema = z.object({
   message: z.literal('mail-notice'),
   mailbox: z.string(),
   dispatchId: z.string().nullable(),
+  consumerGeneration: z.number().int().nonnegative().optional(),
   messages: z.array(z.object({ messageId: z.string(), runId: z.string(), from: z.string() }))
 })
 

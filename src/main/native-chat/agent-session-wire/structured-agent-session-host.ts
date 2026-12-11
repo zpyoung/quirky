@@ -17,6 +17,7 @@ import { StructuredConversationCommandController } from './structured-conversati
 
 import type { AgentSessionSubscribeInput } from './structured-agent-session-subscribers'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
+import { readRunningStructuredMailNotice } from './structured-agent-session-host-current-work'
 import { createRestartReconciler } from './structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 import * as providerSupport from './structured-agent-session-provider-support'
@@ -508,6 +509,8 @@ export class StructuredAgentSessionHost {
 
   readTurnProgress = this.clientDelivery.readTurnProgress
   readCurrentApproval = this.clientDelivery.readCurrentApproval
+  readRunningMailNotice = (sessionId: string) =>
+    readRunningStructuredMailNotice(this.sessions.get(sessionId)?.journal)
 
   /** Whether the chat's own agent is working (a running turn or a send it owes); a closed chat
    *  is opened to read it. */

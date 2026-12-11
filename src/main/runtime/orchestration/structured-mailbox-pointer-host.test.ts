@@ -255,6 +255,7 @@ describe('structured mailbox pointer host', () => {
     )
     hostRef.current = {
       send,
+      readRunningMailNotice: () => undefined,
       currentWork: () => ({ working: () => true, hasActionablePrompt: () => false })
     }
     await expect(
@@ -268,6 +269,32 @@ describe('structured mailbox pointer host', () => {
         stillOwed: () => stillOwed
       })
     ).resolves.toEqual(expected)
+  })
+
+  it('holds another Run’s mail until the running mailbox turn ends', async () => {
+    hostRef.current = {
+      send: async (_caller: unknown, payload: { beforeRun?: () => void }) => {
+        payload.beforeRun?.()
+        return { ok: true, value: { submission: { dispatchState: 'accepted' } } }
+      },
+      readRunningMailNotice: () => ({
+        message: 'mail-notice',
+        mailbox: 'run:older',
+        dispatchId: null,
+        messages: []
+      })
+    }
+    await expect(
+      createStructuredMailboxPointerHost().send({
+        sessionId: 's1',
+        dispatchId: 'd1',
+        operationId: 'op1',
+        expectedRuntimeFence: 1,
+        body: { kind: 'message', role: 'user', blocks: [], from: NOTICE_SOURCE },
+        holdWhileWorking: false,
+        stillOwed: () => true
+      })
+    ).resolves.toEqual({ kind: 'audience-held' })
   })
 
   it('consumes mail once an accepted nudge is delivered while the worker starts (W10)', async () => {

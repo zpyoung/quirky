@@ -20,6 +20,7 @@ export function structuredMailSource(input: {
   db: OrchestrationDb | null
   mailboxHandle: string
   dispatchId: string | null
+  consumerGeneration?: number
   batch: readonly MailSourceMessage[]
   senderName: SenderNameResolver
 }): AgentMessageSource {
@@ -44,6 +45,9 @@ export function structuredMailSource(input: {
       message: 'mail-notice',
       mailbox: input.mailboxHandle,
       dispatchId: input.dispatchId,
+      ...(input.consumerGeneration === undefined
+        ? {}
+        : { consumerGeneration: input.consumerGeneration }),
       messages: input.batch.map((message) => ({
         messageId: message.id,
         runId: message.run_id,

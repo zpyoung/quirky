@@ -68,6 +68,44 @@ describe('a worker result reaches the structured chat that coordinates it', () =
     })
   })
 
+  it('does not switch a running mailbox turn to the chat’s newly bound Run', async () => {
+    const chat = await openChat(COORDINATOR)
+    const { runId, taskId } = await coordinatorRunAndTask()
+    await finishWorker(taskId)
+    await vi.waitFor(() => expect(chat.turns).toHaveLength(1), WAIT)
+    const turn = chat.turns[0]!
+    chat.handlers.onNotification?.('turn/started', { turn: { id: 'turn-1' } })
+    chat.handlers.onNotification?.('item/completed', {
+      item: {
+        type: 'userMessage',
+        id: 'initial-pointer',
+        clientId: turn.clientUserMessageId,
+        content: [{ type: 'text', text: turn.text }]
+      }
+    })
+    await host.flushStreamedEvents(COORDINATOR)
+
+    const next = idOf(
+      (
+        await call(
+          'orchestration.runCreate',
+          { objective: 'Other work' },
+          { sessionId: COORDINATOR }
+        )
+      ).run
+    )
+    await expect(
+      call('orchestration.check', {}, { sessionId: COORDINATOR })
+    ).resolves.toMatchObject({ runId, messages: [{ type: 'worker_done' }] })
+    await expect(
+      call('orchestration.check', { run: next }, { sessionId: COORDINATOR })
+    ).rejects.toThrow(/consumer_fenced/)
+    await call('orchestration.runUse', { id: next }, { sessionId: COORDINATOR })
+    await expect(call('orchestration.check', {}, { sessionId: COORDINATOR })).rejects.toThrow(
+      /consumer_fenced/
+    )
+  })
+
   it('wakes an idle coordinator that left its last batch unacknowledged, and points it at the ack', async () => {
     const chat = await openChat(COORDINATOR)
     const { runId, taskId } = await coordinatorRunAndTask()

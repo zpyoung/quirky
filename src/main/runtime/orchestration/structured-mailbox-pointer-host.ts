@@ -141,6 +141,15 @@ export function createStructuredMailboxPointerHost(): StructuredMailboxPointerHo
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
               }
+              const activeNotice = host.readRunningMailNotice(input.sessionId)
+              if (
+                activeNotice &&
+                (activeNotice.mailbox !== input.body.from.orchestration.mailbox ||
+                  activeNotice.consumerGeneration !==
+                    input.body.from.orchestration.consumerGeneration)
+              ) {
+                throw new StructuredMailAudienceHeldError()
+              }
               const work = host.currentWork(input.sessionId)
               if (work?.hasActionablePrompt() || (input.holdWhileWorking && work?.working())) {
                 throw new StructuredMailHeldError()
@@ -151,6 +160,9 @@ export function createStructuredMailboxPointerHost(): StructuredMailboxPointerHo
       } catch (error) {
         if (error instanceof StructuredMailHeldError) {
           return { kind: 'held' }
+        }
+        if (error instanceof StructuredMailAudienceHeldError) {
+          return { kind: 'audience-held' }
         }
         if (error instanceof StructuredMailObsoleteError) {
           return { kind: 'obsolete' }
@@ -179,4 +191,5 @@ export function createStructuredMailboxPointerHost(): StructuredMailboxPointerHo
 }
 
 class StructuredMailHeldError extends Error {}
+class StructuredMailAudienceHeldError extends Error {}
 class StructuredMailObsoleteError extends Error {}

@@ -9,6 +9,8 @@ import {
   type StructuredAgentSessionCurrentWorkJournal
 } from './structured-agent-session-current-work'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
+import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import type { OrchestrationMailNotice } from '../../../shared/agent-session-message-source'
 
 /** The host's sessions and lease store, as the projection reads them. */
 export type StructuredAgentSessionCurrentWorkHost = {
@@ -54,4 +56,38 @@ export function heldStructuredAgentSessionCurrentWork(
     ...(ended ? { ended } : {}),
     revision: session?.operationalRevision ?? 0
   })
+}
+
+/** The first notice that opened or was steered into the current turn owns its mailbox audience. */
+export function readRunningStructuredMailNotice(
+  journal: StructuredAgentSessionHostSession['journal'] | undefined
+): OrchestrationMailNotice | undefined {
+  const turn = journal?.runningTurn()
+  if (!journal || !turn) {
+    return undefined
+  }
+  const opener = readAgentJournalTurn(turn.item.body)?.userItemId
+  const first = opener ? journal.itemBody(journal.canonicalItemId(opener)) : null
+  const initialNotice = first?.kind === 'message' ? first.from?.orchestration : undefined
+  if (initialNotice?.message === 'mail-notice') {
+    return initialNotice
+  }
+  let notice: OrchestrationMailNotice | undefined
+  let position = Number.POSITIVE_INFINITY
+  journal.visitItemsWithLinkage((_id, sequence, body, item) => {
+    if (
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === turn.item.itemId &&
+      body.kind === 'message' &&
+      body.role === 'user' &&
+      body.from?.orchestration?.message === 'mail-notice'
+    ) {
+      const writtenAt = sequence
+      if (writtenAt < position) {
+        notice = body.from.orchestration
+        position = writtenAt
+      }
+    }
+  })
+  return notice
 }

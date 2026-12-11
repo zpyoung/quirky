@@ -50,6 +50,7 @@ export type StructuredPointerTarget = {
    * nudged, not dropped.
    */
   dispatchId: string | null
+  consumerGeneration?: number
 }
 
 type ParkedPointerDelivery = {
@@ -305,9 +306,21 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         db,
         mailboxHandle,
         dispatchId: target.dispatchId,
+        consumerGeneration: target.consumerGeneration,
         batch: batch.messages,
         senderName: this.deps.senderName
       })
+    }
+    const stillTargetsAudience = (): boolean => {
+      const current = this.deps.resolveStructuredTarget(mailboxHandle)
+      return (
+        current?.sessionId === sessionId &&
+        current.dispatchId === target.dispatchId &&
+        current.consumerGeneration === target.consumerGeneration
+      )
+    }
+    if (!stillTargetsAudience()) {
+      return true
     }
     const staged = batch.messages.map((message) => message.id)
     const operation = resolveStructuredPointerOperation({
@@ -316,6 +329,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       sessionId,
       messageIds: staged,
       submissions: session.submissions,
+      consumerGeneration: target.consumerGeneration,
       contextClearOperationId,
       sentByThisProcess: this.sentOperationIds.get(mailboxHandle)
     })
@@ -339,6 +353,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       body,
       holdWhileWorking: batch.heldDeliveryId !== undefined,
       stillOwed: () =>
+        stillTargetsAudience() &&
         !shouldReleaseOrchestrationPointer(
           this.deps.getDb(),
           mailboxHandle,
@@ -348,6 +363,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     })
     if (outcome.kind === 'held') {
       return 'held'
+    }
+    if (outcome.kind === 'audience-held') {
+      this.retain(mailboxHandle, sessionId, 'turn-unsettled', reservedTypes)
+      return false
     }
     if (outcome.kind === 'unattached') {
       this.retain(mailboxHandle, sessionId, 'session-not-attached', reservedTypes)
@@ -360,7 +379,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       return false
     }
     // An obsolete notice ran nothing; reselect whatever mail is still owed.
-    if (outcome.kind !== 'obsolete') {
+    if (outcome.kind !== 'obsolete' && stillTargetsAudience()) {
       db.markAsDelivered(staged, mailboxHandle)
     }
     db.deleteStructuredPointerOperation(mailboxHandle)

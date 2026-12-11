@@ -16,6 +16,10 @@ import {
   dispatchFenced,
   isSupersededDispatch
 } from './dispatch-mailbox-fence'
+import {
+  assertStructuredTurnMailAudience,
+  readStructuredTurnMailAudience
+} from './structured-turn-mail-audience'
 
 export const ORCHESTRATION_CHECK_METHODS = [
   defineMethod({
@@ -45,6 +49,11 @@ export const ORCHESTRATION_CHECK_METHODS = [
         paneKey: runtime.getTerminalPaneKey(handle) ?? params.terminalPaneKey
       })
       const paneKey = caller.paneKey ?? undefined
+      const audience = readStructuredTurnMailAudience(orchestrationCaller)
+      const audienceRun = audience?.mailbox.startsWith('run:')
+        ? audience.mailbox.slice(4)
+        : undefined
+      const runId = params.run ?? audienceRun
       const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
       const acknowledgeOnly =
         !!params.ack &&
@@ -64,9 +73,17 @@ export const ORCHESTRATION_CHECK_METHODS = [
           checkingMail: true
         })
       }
-      if (params.run || boundRun) {
+      if (runId || (boundRun && !audience?.mailbox.startsWith('dispatch:'))) {
+        if (audience) {
+          const selectedRun = runId ? db.getRun(runId) : boundRun
+          assertStructuredTurnMailAudience(
+            audience,
+            `run:${runId ?? boundRun?.id}`,
+            selectedRun?.consumer_generation
+          )
+        }
         const result = await checkRunMailbox({
-          params,
+          params: runId === params.run ? params : { ...params, run: runId },
           runtime,
           db,
           handle,
@@ -109,6 +126,11 @@ export const ORCHESTRATION_CHECK_METHODS = [
         )
       }
       if (activeDispatch || remoteAttachment) {
+        assertStructuredTurnMailAudience(
+          audience,
+          `dispatch:${activeDispatch?.id ?? remoteAttachment?.dispatch_id}`,
+          activeDispatch?.consumer_generation ?? remoteAttachment?.consumer_generation
+        )
         return checkWorkerMailbox({
           params,
           runtime,
@@ -123,6 +145,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           acknowledgeOnly
         })
       }
+      assertStructuredTurnMailAudience(audience, handle)
       // Why: an empty consuming check is the worker contract's "checkpoint, not a failure", so a
       // caller whose Attempt moved on has to be told rather than handed an empty direct mailbox.
       // This outranks the pane guard: a paneless loser cannot run-use anyway, it has to stop.
