@@ -69,6 +69,15 @@ export class SessionInputClosedError extends Error {
   }
 }
 
+const PTY_INPUT_QUEUE_FULL = 'Terminal input queue is full'
+
+export class PtyInputQueueFullError extends Error {
+  constructor() {
+    super(PTY_INPUT_QUEUE_FULL)
+    this.name = 'PtyInputQueueFullError'
+  }
+}
+
 export class TerminalSessionOwnerUnverifiedError extends Error {
   constructor(sessionId: string) {
     super(`Terminal session owner could not be verified: ${sessionId}`)
@@ -95,6 +104,9 @@ export function isDaemonEndpointGoneError(err: unknown): boolean {
 }
 
 export function decodeDaemonResponseError(message: string): Error {
+  if (message === PTY_INPUT_QUEUE_FULL) {
+    return new PtyInputQueueFullError()
+  }
   const prefix = 'Session not found: '
   return message.startsWith(prefix)
     ? new SessionNotFoundError(message.slice(prefix.length))

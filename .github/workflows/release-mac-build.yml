@@ -307,7 +307,7 @@ jobs:
             manifest_dir="$(mktemp -d)"
             gh release download "$TAG" --pattern latest-mac.yml --dir "$manifest_dir"
             manifest="$manifest_dir/latest-mac.yml"
-            printf '\nvendor:\n  daemonProtocolVersion: %s\n' "$protocol" >> "$manifest"
+            node config/scripts/stamp-daemon-protocol-on-update-manifest.mjs "$manifest" "$protocol"
             gh release upload "$TAG" "$manifest" --clobber
           fi
 

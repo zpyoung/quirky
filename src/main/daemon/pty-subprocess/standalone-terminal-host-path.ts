@@ -7,7 +7,8 @@ import type { DaemonFileLog } from '../daemon-file-log'
 
 export const TERMINAL_HOST_EXECUTABLE_NAME = 'quirky-terminal-host'
 
-let daemonTerminalHostBin: string | undefined
+type InferredTerminalHost = { path: string; verifyInstalledSignature: boolean }
+let daemonTerminalHost: InferredTerminalHost | undefined
 let logFallback: DaemonFileLog['log'] | undefined
 let lastFallbackReason: string | undefined
 
@@ -17,38 +18,53 @@ export function consumeDaemonTerminalHostEnvironment(
 ): void {
   logFallback = log
   // On Node the bundled entry, not an inherited override, selects the executable.
-  daemonTerminalHostBin =
+  const supplied = process.env[TERMINAL_HOST_BIN_ENV]
+  daemonTerminalHost =
     runningEntry && process.platform === 'darwin' && !process.versions.bun
       ? inferDaemonTerminalHost(runningEntry)
-      : process.env[TERMINAL_HOST_BIN_ENV]
+      : supplied === undefined
+        ? undefined
+        : { path: supplied, verifyInstalledSignature: false }
   stripDaemonLaunchEnvironment(process.env)
 }
 
-function inferDaemonTerminalHost(entry: string): string {
+function inferDaemonTerminalHost(entry: string): InferredTerminalHost {
   const directory = dirname(entry)
   const out = dirname(directory)
   if (basename(directory) === 'main' && basename(out) === 'out') {
     const root = dirname(out)
     if (basename(root) === 'app.asar.unpacked') {
-      return join(dirname(root), 'bin', TERMINAL_HOST_EXECUTABLE_NAME)
+      return {
+        path: join(dirname(root), 'bin', TERMINAL_HOST_EXECUTABLE_NAME),
+        verifyInstalledSignature: true
+      }
     }
     if (basename(root) === 'daemon' && basename(dirname(root)) === 'Resources') {
-      return join(root, 'bin', TERMINAL_HOST_EXECUTABLE_NAME)
+      return {
+        path: join(root, 'bin', TERMINAL_HOST_EXECUTABLE_NAME),
+        verifyInstalledSignature: true
+      }
     }
-    return join(
-      root,
-      'native',
-      TERMINAL_HOST_EXECUTABLE_NAME,
-      '.build',
-      `darwin-${process.arch}`,
-      TERMINAL_HOST_EXECUTABLE_NAME
-    )
+    return {
+      path: join(
+        root,
+        'native',
+        TERMINAL_HOST_EXECUTABLE_NAME,
+        '.build',
+        `darwin-${process.arch}`,
+        TERMINAL_HOST_EXECUTABLE_NAME
+      ),
+      verifyInstalledSignature: false
+    }
   }
-  return join(directory, 'bin', TERMINAL_HOST_EXECUTABLE_NAME)
+  return {
+    path: join(directory, 'bin', TERMINAL_HOST_EXECUTABLE_NAME),
+    verifyInstalledSignature: false
+  }
 }
 
-export function resolveOptionalTerminalHost(): string | undefined {
-  return process.platform === 'darwin' && !process.versions.bun ? daemonTerminalHostBin : undefined
+export function resolveOptionalTerminalHost(): InferredTerminalHost | undefined {
+  return process.platform === 'darwin' && !process.versions.bun ? daemonTerminalHost : undefined
 }
 
 export function logNodePtyFallback(error: unknown): void {
@@ -65,7 +81,7 @@ export function resolveStandaloneTerminalHost(): string | null {
   if (process.platform !== 'darwin' || !process.versions.bun) {
     return null
   }
-  const supplied = daemonTerminalHostBin ?? process.env[TERMINAL_HOST_BIN_ENV]
+  const supplied = daemonTerminalHost?.path ?? process.env[TERMINAL_HOST_BIN_ENV]
   if (supplied !== undefined) {
     if (!isAbsolute(supplied)) {
       throw new Error(`${TERMINAL_HOST_BIN_ENV} must be an absolute path`)

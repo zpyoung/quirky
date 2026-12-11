@@ -1,4 +1,4 @@
-import { SessionInputClosedError } from './daemon-errors'
+import { PtyInputQueueFullError, SessionInputClosedError } from './daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import type { CreateOrAttachOptions } from './terminal-host-create-contract'
@@ -52,7 +52,9 @@ export function writeSessionInput(session: Session, data: string): void {
   if (isSessionInputClosed(session)) {
     throw new SessionInputClosedError(session.sessionId)
   }
-  session.write(data)
+  if (session.write(data) === false) {
+    throw new PtyInputQueueFullError()
+  }
   // A native write failure during this call also retires the master.
   if (isSessionInputClosed(session)) {
     throw new SessionInputClosedError(session.sessionId)

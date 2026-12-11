@@ -1,4 +1,4 @@
-import { spawnProcess } from '@quirky/process-host'
+import { runProcess, spawnProcess } from '@quirky/process-host'
 import type { PipedChildProcess } from '@quirky/process-host/process-spec'
 import { dirname } from 'node:path'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
@@ -7,8 +7,10 @@ import {
   stripDaemonLaunchEnvironment,
   TERMINAL_HOST_BIN_ENV
 } from '../daemon-child-environment'
+import { PtyInputQueueFullError } from '../daemon-errors'
 import { RustPtyHandle, rustPtyDimension } from './rust-pty-handle'
 import { encodeCommand, encodeWrite, RustPtyFrameReader, WRITE_PREFIX_BYTES } from './rust-pty-wire'
+import { TERMINAL_HOST_EXECUTABLE_NAME } from './standalone-terminal-host-path'
 
 const SPAWN_TIMEOUT_MS = 10_000
 const HOST_START_TIMEOUT_MS = 1_000
@@ -24,6 +26,7 @@ type SpawnOptions = {
   cwd: string
   env: Record<string, string>
   signal?: AbortSignal
+  verifyInstalledSignature?: boolean
 }
 
 type SpawnReply = { ok?: unknown; error?: unknown; payload?: unknown }
@@ -34,6 +37,37 @@ type PendingSpawn = {
 }
 
 let sharedHost: RustPtyHostClient | undefined
+let verifyingInstalledHost: Promise<void> | undefined
+
+async function verifyInstalledTerminalHost(path: string): Promise<void> {
+  // The running daemon supplies the signer identity even while an app update replaces its path.
+  const signature = await runProcess({
+    program: '/usr/bin/codesign',
+    args: ['--display', '--verbose=4', `+${process.pid}`],
+    timeoutMs: 3_000,
+    maxOutputBytes: 16 * 1024
+  })
+  const team = /^TeamIdentifier=([A-Z0-9]{10})$/m.exec(signature.stderr)?.[1]
+  if (signature.code !== 0 || signature.timedOut || signature.outputTruncated || !team) {
+    throw new Error('Could not establish the packaged terminal daemon signing team')
+  }
+  const verified = await runProcess({
+    program: '/usr/bin/codesign',
+    args: [
+      '--verify',
+      '--strict',
+      '--all-architectures',
+      '-R',
+      `=identifier "${TERMINAL_HOST_EXECUTABLE_NAME}" and anchor apple generic and certificate leaf[subject.OU] = "${team}"`,
+      path
+    ],
+    timeoutMs: 3_000,
+    maxOutputBytes: 16 * 1024
+  })
+  if (verified.code !== 0 || verified.timedOut || verified.outputTruncated) {
+    throw new Error('Packaged Rust terminal host failed signing verification')
+  }
+}
 
 export class RustPtyHostUnavailableError extends Error {
   constructor(cause: unknown) {
@@ -50,6 +84,12 @@ export async function spawnRustDaemonPty(
   options.signal?.throwIfAborted()
   let bridge: RustPtyHostClient
   try {
+    if (!sharedHost && options.verifyInstalledSignature) {
+      await (verifyingInstalledHost ??= verifyInstalledTerminalHost(path).finally(() => {
+        verifyingInstalledHost = undefined
+      }))
+      options.signal?.throwIfAborted()
+    }
     bridge = sharedHost ??= new RustPtyHostClient(path)
     await bridge.ensureReady()
     bridge.requireOpen()
@@ -73,7 +113,6 @@ class RustPtyHostClient {
   private readonly handles = new Map<number, RustPtyHandle>()
   private nextPtyId = 1
   private state: 'open' | 'draining' | 'closed' = 'open'
-  private warnedAboutInput = false
 
   constructor(path: string) {
     const env = { ...process.env }
@@ -254,13 +293,8 @@ class RustPtyHostClient {
     const stdin = this.child.stdin
     const frameBytes = size + Math.ceil(size / WRITE_CHUNK_BYTES) * WRITE_PREFIX_BYTES
     if (stdin.writableLength + frameBytes > MAX_QUEUED_INPUT_BYTES) {
-      if (!this.warnedAboutInput) {
-        this.warnedAboutInput = true
-        console.warn('[quirky-terminal-host] input queue saturated; dropping overflow write')
-      }
-      return
+      throw new PtyInputQueueFullError()
     }
-    this.warnedAboutInput = false
     const bytes = typeof data === 'string' ? Buffer.from(data) : data
     for (let start = 0; start < size; start += WRITE_CHUNK_BYTES) {
       stdin.write(encodeWrite(ptyId, bytes, start, Math.min(start + WRITE_CHUNK_BYTES, size)))

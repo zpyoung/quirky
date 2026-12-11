@@ -1,8 +1,6 @@
-import type { Socket } from 'node:net'
 import { expect, it, vi } from 'vitest'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
-import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
-import type { WriteSettlement } from '../../shared/pty-write-settlement'
+import { DaemonConnectionLostError, PtyInputQueueFullError } from './daemon-errors'
 
 it('preserves ambiguity when arming daemon recovery triggers a throwing listener', async () => {
   const adapter = new DaemonPtyAdapter({
@@ -15,27 +13,17 @@ it('preserves ambiguity when arming daemon recovery triggers a throwing listener
     activeSessionIds: Set<string>
     client: {
       isConnected: () => boolean
-      notifyWithSettlement: (type: string, payload: unknown) => Promise<WriteSettlement>
+      request: (type: string, payload: unknown) => Promise<unknown>
     }
   }
   vi.spyOn(state, 'ensureConnected').mockResolvedValue()
   state.activeSessionIds.add('pty-1')
-  vi.spyOn(state.client, 'isConnected').mockReturnValue(true)
-  const transported: string[] = []
-  const socket = {
-    write: (encoded: string, callback: (error: Error) => void) => {
-      transported.push(encoded)
-      callback(new Error('connection lost after handoff'))
-    }
-  } as unknown as Socket
-  vi.spyOn(state.client, 'notifyWithSettlement').mockImplementation((type, payload) =>
-    writeNotifyWithSettlement({
-      socket,
-      message: { type, payload },
-      timeoutMs: 100,
-      onUndeliverable: () => {}
-    })
-  )
+  let connected = true
+  vi.spyOn(state.client, 'isConnected').mockImplementation(() => connected)
+  const request = vi.spyOn(state.client, 'request').mockImplementation(async () => {
+    connected = false
+    throw new DaemonConnectionLostError('connection lost after handoff')
+  })
   adapter.onWriteUnavailable(() => {
     throw new Error('renderer send failed')
   })
@@ -45,8 +33,32 @@ it('preserves ambiguity when arming daemon recovery triggers a throwing listener
       reason: 'transport_settlement_lost',
       bytesHandedToTransport: true
     })
-    expect(transported).toHaveLength(1)
+    expect(request).toHaveBeenCalledExactlyOnceWith('write', {
+      sessionId: 'pty-1',
+      data: 'pointer'
+    })
     expect(state.ensureConnected).toHaveBeenCalledOnce()
+  } finally {
+    adapter.dispose()
+  }
+})
+
+it('reports an explicit queue refusal without treating the daemon as disconnected', async () => {
+  const adapter = new DaemonPtyAdapter({ socketPath: '/unused/socket', tokenPath: '/unused/token' })
+  // SAFETY: this fixture replaces only the adapter's socket methods; the adapter handles the reply.
+  const { client } = adapter as unknown as {
+    client: {
+      isConnected: () => boolean
+      request: (type: string, payload: unknown) => Promise<unknown>
+    }
+  }
+  vi.spyOn(client, 'isConnected').mockReturnValue(true)
+  vi.spyOn(client, 'request').mockRejectedValue(new PtyInputQueueFullError())
+  try {
+    await expect(adapter.writeWithSettlement('pty-1', 'paste content')).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'transport_queue_full'
+    })
   } finally {
     adapter.dispose()
   }

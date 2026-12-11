@@ -3,15 +3,20 @@ import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@quirky/process-host'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
+import { PtyInputQueueFullError } from '../daemon-errors'
 import { TerminalHost } from '../terminal-host'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
 import { withDaemonPtyOwner } from './pty-owner-backend'
 import { consumeDaemonTerminalHostEnvironment } from './standalone-terminal-host-path'
 import { spawnRustDaemonPty } from './rust-pty-host-client'
 
-const { spawnProcess } = vi.hoisted(() => ({ spawnProcess: vi.fn() }))
+const { runProcess, spawnProcess } = vi.hoisted(() => ({
+  runProcess: vi.fn(),
+  spawnProcess: vi.fn()
+}))
 vi.mock('@quirky/process-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ProcessHost>()),
+  runProcess,
   spawnProcess
 }))
 const { nodeSpawn } = vi.hoisted(() => ({ nodeSpawn: vi.fn() }))
@@ -37,6 +42,7 @@ afterEach(() => {
   bridges.clear()
   vi.unstubAllEnvs()
   spawnProcess.mockReset()
+  runProcess.mockReset()
 })
 
 function bridge(pingReply: object | null = { pong: true, protocol: 'pty-bridge-v1' }): TestBridge {
@@ -151,6 +157,37 @@ it('disposes a cancelled pending PTY without disturbing its neighbor on the brid
   expect(frame.subarray(9)).toEqual(Buffer.from([0, 0xff]))
   pty.destroy()
   expect(host.stdin.writableEnded).toBe(true)
+})
+
+it('rejects an entire overflowing input chunk while the bridge consumer is stalled', async () => {
+  const host = bridge()
+  const pending = spawnRustDaemonPty(hostPath, '/bin/sh', [], options)
+  await Promise.resolve()
+  host.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 1234 } }))
+  const pty = await pending
+  host.stdin.cork()
+  const paste = Buffer.alloc(15 * 1024 * 1024, 'a')
+  pty.write(paste)
+  const queued = host.stdin.writableLength
+
+  expect(() => pty.write(paste.subarray(0, 2 * 1024 * 1024))).toThrow(PtyInputQueueFullError)
+  expect(host.stdin.writableLength).toBe(queued)
+
+  host.stdin.uncork()
+  pty.write('later input')
+  expect(host.requests.at(-1)?.subarray(9).toString()).toBe('later input')
+  pty.destroy()
+})
+
+it('does not start the packaged Rust host when its signing requirement is rejected', async () => {
+  runProcess
+    .mockResolvedValueOnce({ code: 0, stderr: 'TeamIdentifier=AAAAAAAAAA\n' })
+    .mockResolvedValueOnce({ code: 1, stderr: 'code failed to satisfy specified requirement' })
+
+  await expect(
+    spawnRustDaemonPty(hostPath, '/bin/sh', [], { ...options, verifyInstalledSignature: true })
+  ).rejects.toThrow('Packaged Rust terminal host failed signing verification')
+  expect(spawnProcess).not.toHaveBeenCalled()
 })
 
 it('recovers from a killed shared host without overwriting a buffered verified exit', async () => {

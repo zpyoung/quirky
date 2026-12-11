@@ -42,7 +42,10 @@ export async function withDaemonPtyOwner<T>(
   if (optionalHost) {
     let pty: RustPtyHandle | undefined
     try {
-      pty = await spawnRustDaemonPty(optionalHost, file, args, options)
+      pty = await spawnRustDaemonPty(optionalHost.path, file, args, {
+        ...options,
+        verifyInstalledSignature: optionalHost.verifyInstalledSignature
+      })
     } catch (error) {
       signal?.throwIfAborted()
       if (!(error instanceof RustPtyHostUnavailableError)) {

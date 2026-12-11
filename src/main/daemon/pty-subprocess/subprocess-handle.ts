@@ -6,6 +6,7 @@ import { signalPosixPtyForegroundGroup } from '../../pty/posix-pty-foreground-gr
 import { PendingPtyGroupSweep } from '../../pty/pending-pty-group-sweep'
 import { readPtsName } from '../../pty/node-pty-pts-name'
 import { isValidPtySize } from '../daemon-pty-size'
+import { PtyInputQueueFullError } from '../daemon-errors'
 import type { SubprocessHandle } from '../session-subprocess-handle'
 import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
@@ -136,7 +137,10 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       try {
         proc.write(data)
-      } catch {
+      } catch (error) {
+        if (error instanceof PtyInputQueueFullError) {
+          return false
+        }
         failIo('write')
       }
     },

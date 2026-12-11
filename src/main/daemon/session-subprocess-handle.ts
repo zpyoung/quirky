@@ -26,7 +26,8 @@ export type SubprocessHandle = {
   /** Slave device path, so the shell-readiness probe can read the line discipline.
    *  Absent on handles with no POSIX slave to read (ConPTY, tests). */
   slavePath?: string
-  write(data: string): void
+  /** False means the provider rejected the whole chunk before enqueueing it. */
+  write(data: string): boolean | void
   /** True once writes can no longer reach the PTY while the child may still be running. */
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */

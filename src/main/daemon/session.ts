@@ -140,13 +140,13 @@ export class Session {
     return this.subprocess.pid
   }
 
-  write(data: string): void {
+  write(data: string): boolean | void {
     // Why: human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed) {
       this.producerPause.noteInput(data)
     }
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
-      this.subprocess.write(data)
+      return this.subprocess.write(data)
     }
   }
 
