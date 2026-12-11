@@ -201,6 +201,8 @@ describe('Reviewer stage without configured rounds', () => {
       const legacy = draft.decisions!.find((entry) => entry.id === decision.id)!
       legacy.floor = null
       legacy.state = 'awaiting-liaison'
+      legacy.askId = null
+      legacy.batchId = null
     })
     const choice = { id: 'ws_1', decisionId: decision.id, optionId: 'more-rounds' }
     await expect(
@@ -210,6 +212,7 @@ describe('Reviewer stage without configured rounds', () => {
       )
     ).rejects.toMatchObject({ reason: 'decision_on_floor' })
     await expect(launch('fix')).rejects.toMatchObject({ reason: 'round_check_required' })
+    await h.decisions.pass({ id: 'ws_1', decisionId: decision.id }, { agentSessionId: 'liaison_1' })
     await h.decisions.answer(choice, { agentSessionId: null })
     await expect(launch('fix')).resolves.toMatchObject({
       ok: true,
@@ -265,6 +268,7 @@ describe('Reviewer stage without configured rounds', () => {
       options: expect.arrayContaining([{ id: 'more-rounds', label: 'Allow 1 more round' }])
     })
     await expect(launch('fix')).rejects.toMatchObject({ reason: 'round_check_required' })
+    await h.decisions.pass({ id: 'ws_1', decisionId: decision.id }, { agentSessionId: 'liaison_1' })
     await h.decisions.answer(
       { id: 'ws_1', decisionId: decision.id, optionId: 'more-rounds' },
       { agentSessionId: null }
