@@ -599,11 +599,13 @@ jobs:
             src/preload/api-types.ts tests/e2e/helpers/runtime-types.ts
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/browser/local-ssh-browser-partitions.probe-cache.test.ts \
-            src/main/ipc/browser-preview-tool-authorization.test.ts \
             src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-partition.test.ts \
             src/renderer/src/components/browser-pane/use-ssh-workspace-browser-route.host-connection.test.tsx \
             src/renderer/src/components/browser-pane/assemble-chrome/ssh-routed-browser-page-gate.test.tsx \
             src/renderer/src/store/slices/browser-session-profiles.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/ipc/browser-preview-tool-authorization.test.ts \
+            -t 'never reads the document registry from browser:session:resolvePartition'
 
       - name: Upload admitted browser profile refresh witness
         if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'

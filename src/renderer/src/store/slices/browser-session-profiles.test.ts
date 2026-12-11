@@ -133,6 +133,13 @@ describe('createBrowserSlice runtime guard', () => {
   it("loads this computer's profiles on request while a server is selected", async () => {
     const store = createTestStore()
     mockApi.browser.sessionListProfiles.mockResolvedValueOnce([
+      {
+        id: 'default',
+        scope: 'default',
+        partition: 'persist:quirky-browser',
+        label: 'Default',
+        source: null
+      },
       { id: 'work', scope: 'isolated', partition: 'persist:work', label: 'Work', source: null }
     ])
     store.setState({ settings: settingsWithRuntime('env-1'), browserSessionProfiles: [] })
@@ -140,7 +147,10 @@ describe('createBrowserSlice runtime guard', () => {
     await store.getState().fetchBrowserSessionProfiles('local')
 
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
-    expect(store.getState().browserSessionProfilesByHostId.local?.[0]?.id).toBe('work')
+    expect(store.getState().browserSessionProfilesByHostId.local?.map(({ id }) => id)).toEqual([
+      'default',
+      'work'
+    ])
     // The server's list, which Browser settings is showing, stays as it was.
     expect(store.getState().browserSessionProfiles).toEqual([])
   })
@@ -169,7 +179,7 @@ describe('createBrowserSlice runtime guard', () => {
 
     mockApi.browser.sessionListProfiles.mockResolvedValueOnce([
       {
-        id: 'local-default',
+        id: 'default',
         scope: 'default',
         partition: 'persist:quirky-local',
         label: 'Local Default',
@@ -183,8 +193,10 @@ describe('createBrowserSlice runtime guard', () => {
     expect(store.getState().browserSessionProfilesByHostId['runtime:env-1']?.[0]?.id).toBe(
       'remote-default'
     )
-    expect(store.getState().browserSessionProfilesByHostId.local?.[0]?.id).toBe('local-default')
-    expect(store.getState().browserSessionProfiles[0]?.id).toBe('local-default')
+    expect(store.getState().browserSessionProfilesByHostId.local?.[0]?.partition).toBe(
+      'persist:quirky-local'
+    )
+    expect(store.getState().browserSessionProfiles[0]?.partition).toBe('persist:quirky-local')
   })
 
   it('imports a cookie file through this desktop when it hosts the runtime pages', async () => {
