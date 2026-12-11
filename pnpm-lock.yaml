@@ -550,9 +550,6 @@ importers:
       marked:
         specifier: ^17.0.1
         version: 17.0.6
-      mermaid:
-        specifier: ^11.17.2
-        version: 11.17.2
       monaco-editor:
         specifier: ^0.55.1
         version: 0.55.1(patch_hash=c64680aaef43995efc811725e86080b9b5e26b260f5d96faf9019e1d564ce824)
