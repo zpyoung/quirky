@@ -101,7 +101,7 @@ describe('gitLabApiFor', () => {
     const selector = {
       repoPath: '/work/app',
       repoId: 'renderer-id',
-      repoOwnerExecutionHostId: 'local',
+      repoOwnerExecutionHostId: 'runtime:owner-server',
       sourceContext: {
         kind: 'task-source' as const,
         provider: 'gitlab' as const,
@@ -118,6 +118,25 @@ describe('gitLabApiFor', () => {
       expect.objectContaining({ repo: 'id:server-side-id' }),
       expect.anything()
     )
+  })
+
+  it('refuses conflicting task and registered repository owners without calling either host', () => {
+    expect(() =>
+      gitLabApiFor({
+        repoPath: '/work/app',
+        repoId: 'repo',
+        repoOwnerExecutionHostId: 'local',
+        sourceContext: {
+          kind: 'task-source',
+          provider: 'gitlab',
+          projectId: 'p',
+          hostId: 'runtime:owner-server',
+          repoId: 'repo'
+        }
+      })
+    ).toThrow('different machines')
+    expect(rpc.call).not.toHaveBeenCalled()
+    expect(glListIssues).not.toHaveBeenCalled()
   })
 
   it('rejects instead of guessing when the owner is unresolved', async () => {

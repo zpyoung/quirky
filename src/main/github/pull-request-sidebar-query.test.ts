@@ -225,7 +225,10 @@ describe('sidebar PR query', () => {
     await expect(
       getPRByNumber(repository, 42, options, 'local:host', undefined, { includeStackSummary: true })
     ).resolves.toMatchObject({
-      mergeMethodSettings: { mergeCommitAllowed: false, squashMergeAllowed: true },
+      mergeMethodSettings: {
+        allowedMethods: { merge: false, rebase: false, squash: true },
+        defaultMethod: 'squash'
+      },
       stack: { baseRefName: 'release', position: 2 }
     })
   })

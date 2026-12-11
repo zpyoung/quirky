@@ -57,7 +57,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       repos
     } as Partial<AppState>)
 
-    await store.getState().fetchWorkItems('caller-repo-id', '/server/repo', 24, 'is:open', {
+    await store.getState().fetchWorkItems('runtime-repo-id', '/server/repo', 24, 'is:open', {
       force: true,
       noCache: true
     })
@@ -76,10 +76,11 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     })
     expect(
       store.getState().workItemsCache[
-        workItemsCacheKey('caller-repo-id', 24, 'is:open', 'runtime:env-1')
+        workItemsCacheKey('runtime-repo-id', 24, 'is:open', 'runtime:env-1')
       ].data?.[0]
     ).toMatchObject({
-      repoId: 'caller-repo-id',
+      repoId: 'runtime-repo-id',
+      repoHostId: 'runtime:env-1',
       number: 7
     })
   })
@@ -111,7 +112,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       ]
     } as Partial<AppState>)
 
-    await store.getState().fetchWorkItems('caller-repo-id', '/server/repo', 24, 'is:open')
+    await store.getState().fetchWorkItems('runtime-repo-id', '/server/repo', 24, 'is:open')
 
     expect(mockApi.gh.listWorkItems).not.toHaveBeenCalled()
     expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
@@ -126,9 +127,9 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     })
     expect(
       store.getState().workItemsCache[
-        workItemsCacheKey('caller-repo-id', 24, 'is:open', 'runtime:env-1')
+        workItemsCacheKey('runtime-repo-id', 24, 'is:open', 'runtime:env-1')
       ]?.data?.[0]
-    ).toMatchObject({ repoId: 'caller-repo-id', number: 17 })
+    ).toMatchObject({ repoId: 'runtime-repo-id', repoHostId: 'runtime:env-1', number: 17 })
   })
 
   it('sends the runtime work-item RPC the runtime repo id when an SSH row shares its path', async () => {
@@ -429,7 +430,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     store.setState(runtimeOwnedRepoState('env-start', 'repo-start', '/server/repo'))
     const queued = store
       .getState()
-      .fetchWorkItems('caller-repo-id', '/server/repo', 24, 'is:open', { force: true })
+      .fetchWorkItems('repo-start', '/server/repo', 24, 'is:open', { force: true })
 
     store.setState(
       runtimeOwnedRepoState('env-switched', 'repo-switched', '/server/repo', {
@@ -446,7 +447,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     const result = await queued
     await Promise.all(blockers)
 
-    expect(result).toEqual([{ ...item, repoId: 'caller-repo-id' }])
+    expect(result).toEqual([{ ...item, repoId: 'repo-start', repoHostId: 'runtime:env-start' }])
     expect(runtimeEnvironmentCall).toHaveBeenCalledWith({
       selector: 'env-start',
       method: 'github.listWorkItems',
@@ -458,7 +459,9 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       timeoutMs: 30_000
     })
     expect(
-      store.getState().workItemsCache[workItemsCacheKey('caller-repo-id', 24, 'is:open')]
+      store.getState().workItemsCache[
+        workItemsCacheKey('repo-start', 24, 'is:open', 'runtime:env-start')
+      ]
     ).toBeUndefined()
   })
 
@@ -490,20 +493,20 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
           })
       )
 
-    store.setState(runtimeOwnedRepoState('env-old', 'repo-old-runtime', '/server/repo'))
+    store.setState(runtimeOwnedRepoState('env-old', 'shared-repo-id', '/server/repo'))
     const oldFetch = store
       .getState()
-      .fetchWorkItems('caller-repo-id', '/server/repo', 24, 'is:open')
+      .fetchWorkItems('shared-repo-id', '/server/repo', 24, 'is:open')
     await vi.waitFor(() => expect(runtimeEnvironmentCall).toHaveBeenCalledTimes(1))
 
     store.setState(
-      runtimeOwnedRepoState('env-new', 'repo-new-runtime', '/server/repo', {
+      runtimeOwnedRepoState('env-new', 'shared-repo-id', '/server/repo', {
         workItemsCache: {}
       })
     )
     const newFetch = store
       .getState()
-      .fetchWorkItems('caller-repo-id', '/server/repo', 24, 'is:open')
+      .fetchWorkItems('shared-repo-id', '/server/repo', 24, 'is:open')
     await vi.waitFor(() => expect(runtimeEnvironmentCall).toHaveBeenCalledTimes(2))
 
     expect(runtimeEnvironmentCall).toHaveBeenCalledTimes(2)
@@ -511,7 +514,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       selector: 'env-old',
       method: 'github.listWorkItems',
       params: {
-        repo: 'repo-old-runtime',
+        repo: 'shared-repo-id',
         limit: 24,
         query: 'is:open'
       },
@@ -521,7 +524,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       selector: 'env-new',
       method: 'github.listWorkItems',
       params: {
-        repo: 'repo-new-runtime',
+        repo: 'shared-repo-id',
         limit: 24,
         query: 'is:open'
       },
@@ -544,7 +547,10 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       },
       _meta: { runtimeId: 'new-runtime' }
     })
-    await expect(newFetch).resolves.toEqual([{ ...newRuntimeItem, repoId: 'caller-repo-id' }])
+    const newResult = [
+      { ...newRuntimeItem, repoId: 'shared-repo-id', repoHostId: 'runtime:env-new' }
+    ]
+    await expect(newFetch).resolves.toEqual(newResult)
 
     const oldRuntimeItem = {
       type: 'issue',
@@ -562,12 +568,14 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       },
       _meta: { runtimeId: 'old-runtime' }
     })
-    await expect(oldFetch).resolves.toEqual([{ ...oldRuntimeItem, repoId: 'caller-repo-id' }])
+    await expect(oldFetch).resolves.toEqual([
+      { ...oldRuntimeItem, repoId: 'shared-repo-id', repoHostId: 'runtime:env-old' }
+    ])
     expect(
       store.getState().workItemsCache[
-        workItemsCacheKey('caller-repo-id', 24, 'is:open', 'runtime:env-new')
+        workItemsCacheKey('shared-repo-id', 24, 'is:open', 'runtime:env-new')
       ]?.data
-    ).toEqual([{ ...newRuntimeItem, repoId: 'caller-repo-id' }])
+    ).toEqual(newResult)
   })
 
   it('bounds work-item cache entries across many repos', async () => {
