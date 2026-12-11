@@ -19,6 +19,7 @@ const {
   verifyMacTerminalHost
 } = require('./scripts/macos-terminal-host-bundle.cjs')
 const { macCliNodeSignIgnore, packageMacCliNode } = require('./scripts/macos-cli-node-bundle.cjs')
+const { assertMacTeamSignatures } = require('./scripts/macos-team-signature.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -489,19 +490,10 @@ module.exports = {
       const teamId = readReleaseMacTeamId()
       // The outer app's notary submission includes the nested helpers with their signatures intact.
       assertMacTerminalHostSignature(appPath, context.packager.appInfo.id, teamId)
-      const requirement = `anchor apple generic and certificate leaf[subject.OU] = ${JSON.stringify(teamId)}`
-      execFileSync(
-        'codesign',
-        [
-          '--verify',
-          '--strict',
-          '-R',
-          requirement,
-          appPath,
-          join(appPath, 'Contents', 'Resources', 'Quirky Computer Use.app')
-        ],
-        { stdio: 'inherit' }
-      )
+      assertMacTeamSignatures(teamId, [
+        appPath,
+        join(appPath, 'Contents', 'Resources', 'Quirky Computer Use.app')
+      ])
     }
     if (
       context.electronPlatformName === 'darwin' &&
