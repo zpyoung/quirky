@@ -40,6 +40,7 @@ export function avatarAgentMessageText(
   return `${header}\n${text}`
 }
 
+/** Queues an attributed host turn; reusing an operation id replays the recorded answer. */
 export async function sendAvatarAgentMessage(
   deps: AvatarAgentSendDeps,
   sessionId: string,

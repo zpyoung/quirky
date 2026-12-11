@@ -10,6 +10,8 @@ import {
   type InboxItemKind,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
+import { parseExecutionHostId } from '../../shared/execution-host'
+import type { FleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
 import { holdKeyOf, parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import type { AvatarTrackedWork } from '../../shared/avatar/avatar-schema'
 import { createTimeOrderedId } from '../time-ordered-id'
@@ -67,6 +69,7 @@ export type AvatarHoldDeps = {
   /** True once the item was notified; a receipted item is never notified again. */
   hasReceipt(itemId: string): boolean
   remote?: AvatarHoldRemotePort
+  pairedEnvironments?: Pick<FleetEnvironmentTransport, 'availability'>
   /** Hold keys of the workstream decision whose open ask is `askId`; the ask itself is held under them. */
   decisionHoldKeysForAsk?: (askId: string) => string[]
   now?: () => number
@@ -468,11 +471,16 @@ export class AvatarHold implements AvatarHoldPort {
 
   notifyPairedNativeFallback(item: InboxItem): void {
     const reason = item.pairedNativeFallback
+    const host = parseExecutionHostId(item.hostId)
+    const pairingRevision = item.pairedNativeFallbackRevision
     if (
       item.state === 'delivered-direct' &&
-      item.hostId !== this.deps.hostId &&
+      host?.kind === 'runtime' &&
+      pairingRevision !== undefined &&
       item.directNotice?.channel === 'native' &&
-      (reason === 'deadline' || reason === 'lease-end')
+      (reason === 'deadline' || reason === 'lease-end') &&
+      this.deps.pairedEnvironments?.availability({ id: host.environmentId, pairingRevision }) ===
+        'available'
     ) {
       void this.notify(item, reason)
     }

@@ -1,4 +1,3 @@
-import type { AvatarDayRecap } from '../../../../shared/avatar/avatar-timeline'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,

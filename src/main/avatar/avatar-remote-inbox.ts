@@ -426,6 +426,7 @@ export class AvatarRemoteInbox {
   /** Records the host's item under one local copy, adopting the host's terminal states. */
   private apply(mirror: MirrorState, remote: InboxItem): void {
     const { inbox } = this.deps.stores
+    const { pairingRevision } = mirror.identity
     const existing = inbox.findRemote(mirror.hostId, remote.id)
     const ownNativeHold =
       mirror.leaseAcceptedUntil > this.now() &&
@@ -441,6 +442,7 @@ export class AvatarRemoteInbox {
         hostId: mirror.hostId,
         remoteItemId: remote.id,
         pairedNativeFallback: ownNativeHold ? 'pending' : undefined,
+        pairedNativeFallbackRevision: ownNativeHold ? pairingRevision : undefined,
         batchId: null,
         createdAt: remote.createdAt,
         updatedAt: now
@@ -448,7 +450,9 @@ export class AvatarRemoteInbox {
       this.announce(saved)
       return
     }
-    const pendingFallback = existing.pairedNativeFallback === 'pending'
+    const pendingFallback =
+      existing.pairedNativeFallback === 'pending' &&
+      existing.pairedNativeFallbackRevision === pairingRevision
     const releasedNative = remote.state === 'delivered-direct' && pendingFallback
     const from: readonly InboxItemState[] | undefined =
       releasedNative && (existing.state === 'batched' || existing.state === 'delivered-direct')
@@ -459,9 +463,14 @@ export class AvatarRemoteInbox {
         ...current,
         state: remote.state,
         ...(remote.state === 'delivered-direct' ? { batchId: null } : {}),
-        ...(releasedNative
+        ...(remote.state === 'delivered-direct' && existing.pairedNativeFallback === 'pending'
           ? {
-              pairedNativeFallback: remote.updatedAt >= remote.deadlineAt ? 'deadline' : 'lease-end'
+              pairedNativeFallback: releasedNative
+                ? remote.updatedAt >= remote.deadlineAt
+                  ? 'deadline'
+                  : 'lease-end'
+                : undefined,
+              pairedNativeFallbackRevision: releasedNative ? pairingRevision : undefined
             }
           : {})
       }))
@@ -477,7 +486,10 @@ export class AvatarRemoteInbox {
       if (ownNativeHold && !pendingFallback) {
         inbox.transition([existing.id], ['held'], (item) => ({
           ...item,
-          pairedNativeFallback: 'pending'
+          pairedNativeFallback: 'pending',
+          pairedNativeFallbackRevision: pairingRevision,
+          directNotice: remote.directNotice,
+          deadlineAt: remote.deadlineAt
         }))
       }
       this.announce(existing)

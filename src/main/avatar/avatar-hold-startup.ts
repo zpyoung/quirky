@@ -2,6 +2,7 @@ import * as electron from 'electron'
 import { z } from 'zod'
 import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import { INBOX_ITEM_STATE_VALUES } from '../../shared/avatar/avatar-types'
+import { createFleetEnvironmentTransport } from '../fork-heimdall/fleet-environment-transport'
 import { getWorkstreamDecisions } from '../fork-workstreams/workstream-decisions'
 import type { OpenAsk } from '../fork-workstreams/workstream-decision-request-ids'
 import { setPairedWorkstreamAvatarRuleSource } from '../fork-workstreams/workstream-avatar-rules'
@@ -142,7 +143,12 @@ export function startAvatarHold(
     deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
     hasReceipt: (itemId) => receipts.has(itemId),
     decisionHoldKeysForAsk,
-    ...(isServeMode ? {} : { remote: remoteRelease(runtime, userDataPath) })
+    ...(isServeMode
+      ? {}
+      : {
+          remote: remoteRelease(runtime, userDataPath),
+          pairedEnvironments: createFleetEnvironmentTransport(() => userDataPath)
+        })
   })
   const feed = new AvatarHoldFeed(hold)
   bindAvatarInbox(runtime, { hold, feed })

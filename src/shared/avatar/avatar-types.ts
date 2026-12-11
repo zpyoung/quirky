@@ -351,6 +351,7 @@ export type InboxItem = Omit<InboxItemInput, 'directNotice'> & {
   remoteItemId: string | null
   /** A paired native hold observed by this desktop, pending release or queued for local delivery. */
   pairedNativeFallback?: 'pending' | 'deadline' | 'lease-end'
+  pairedNativeFallbackRevision?: number
   summary: string | null
   deadlineAt: number
   state: InboxItemState

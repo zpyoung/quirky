@@ -1,10 +1,10 @@
+import type { AvatarDayRecap } from '../../../../../shared/avatar/avatar-timeline'
 import type {
   AvatarLogEntry,
   AvatarRule,
   InboxItem
 } from '../../../../../shared/avatar/avatar-types'
 import type { BotDraft } from '../../../../../shared/bots/bot-types'
-import type { AvatarDayRecap } from '../../chat/chat-turns'
 
 export type AvatarChatBlock =
   | { type: 'avatar-day'; dayStart: number; recap: AvatarDayRecap }

@@ -235,10 +235,12 @@ async function avatarHost(tracksWork = false, liaisonRules = false) {
     now: () => NOW,
     setTimer: inboxTimers.setTimer
   })
+  const remote = fakeRemoteHost(tracksWork, liaisonRules)
   const hold = new AvatarHold({
     hostId: AVATAR_LOCAL_HOST_ID,
     persistence: holdPersistence(rig.stores.inbox),
     deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
+    pairedEnvironments: remote.environments,
     hasReceipt: (itemId) => receipts.has(itemId),
     remote: {
       release: async (_hostId, remoteItemIds) =>
@@ -249,7 +251,6 @@ async function avatarHost(tracksWork = false, liaisonRules = false) {
   })
   hold.setPresence({ avatarHostId: 'desktop', expiresAt: NOW + 120_000 })
   hold.onItem((item) => inbox.add(item))
-  const remote = fakeRemoteHost(tracksWork, liaisonRules)
   const mirror = new AvatarRemoteInbox({
     environments: remote.environments,
     stores: rig.stores,
