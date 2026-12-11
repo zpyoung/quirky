@@ -45,6 +45,13 @@
       "runId": 48866990633,
       "specs": ["tests/e2e/notification-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "needs-you-recent-rule-label",
+      "sourceSha": "d2350ec2d4facefbd5207e1ee500c7e28b282fd8",
+      "runId": 48870545164,
+      "specs": ["tests/e2e/needs-you-recent-rule-label.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
