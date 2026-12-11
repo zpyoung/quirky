@@ -51,6 +51,7 @@ import { pageSafeAreaInsets, usePublishedSafeAreaInsets } from './page-safe-area
 import { ShellStateScreen } from './ShellStateScreen'
 import { hostProfileUnreadableLine, pageFaultLine } from './shell-lifecycle-log'
 import { recordShellLifecycleLine } from './shell-lifecycle-line-recorder'
+import { MobilePluginPanels } from './MobilePluginPanels'
 
 /** Says what happened and what is on screen because of it, and claims nothing else: the shell does
  *  not schedule a second attempt, so this must not promise one. */
@@ -152,6 +153,7 @@ export function MobileWebShellScreen({
   // Which mount the notice was dismissed on, not whether it was: a later refusal opens its own
   // generation under a new session id, so it is not silenced by a tap on the one before it.
   const [noticeDismissedFor, setNoticeDismissedFor] = useState<string | null>(null)
+  const [pluginViewerSession, setPluginViewerSession] = useState<string | null>(null)
   const noticeShown =
     updateNotice !== null && state.kind === 'ready' && noticeDismissedFor !== state.sessionId
   // The page cannot see the IME for itself: edge-to-edge makes `adjustResize` inert and the view's
@@ -200,6 +202,13 @@ export function MobileWebShellScreen({
     }
     if (verb === 'native.file.handoff') {
       return serveFileHandoff(params)
+    }
+    if (verb === 'native.plugins.open') {
+      if (state.kind !== 'ready') {
+        return Promise.reject(new Error('The phone shell is not ready.'))
+      }
+      setPluginViewerSession(state.sessionId)
+      return Promise.resolve({ opened: true })
     }
     return serveDeviceVerb(verb, params)
   }
@@ -436,6 +445,9 @@ export function MobileWebShellScreen({
           }
         }}
       />
+      {pluginViewerSession === state.sessionId ? (
+        <MobilePluginPanels hostId={hostId} dismiss={() => setPluginViewerSession(null)} />
+      ) : null}
       <ShellPageCover label={SHELL_OPENING_LABEL} visible={pageFrame === 'unpainted'} />
       <DevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
     </View>

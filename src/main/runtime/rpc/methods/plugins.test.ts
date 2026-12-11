@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { eraseRpcMethods, type RpcContext, type RpcMethod } from '../core'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { PLUGIN_METHODS, setPluginServiceForRpc } from './plugins'
+import { MOBILE_PANEL_CHUNK_CHARS } from '../../../../shared/plugins/mobile-plugin-panel-wire'
 
 const SESSION_TOKEN = 's'.repeat(43)
 
@@ -115,4 +116,81 @@ describe('plugins.panelPushSubscribe', () => {
     expect(stop).toHaveBeenCalledTimes(1)
     expect(stopChanges).toHaveBeenCalledOnce()
   })
+})
+
+it('streams a phone’s approved main panel in bounded reads and revokes it when closed', async () => {
+  const html = `<p>${'p'.repeat(MOBILE_PANEL_CHUNK_CHARS)}</p>`
+  const stopped = vi.fn()
+  const revoked = vi.fn()
+  const opened = vi.fn().mockResolvedValue({ html, sessionToken: SESSION_TOKEN })
+  // SAFETY: only the panel controller and its readiness/notification seams are used by this fixture.
+  setPluginServiceForRpc({
+    whenReady: vi.fn().mockResolvedValue(undefined),
+    panels: {
+      open: opened,
+      revokeOwner: revoked,
+      isCurrent: vi.fn().mockReturnValue(true)
+    },
+    onChanged: () => () => undefined,
+    panelPush: { subscribe: () => stopped }
+  } as unknown as PluginService)
+  const open = eraseRpcMethods(PLUGIN_METHODS).find(
+    ({ name }) => name === 'plugins.mobile.panelOpen'
+  )
+  if (!open || !('stream' in open)) {
+    throw new Error('missing phone panel stream')
+  }
+  const caller = {
+    ...context('phone-one'),
+    clientKind: 'mobile' as const,
+    signal: new AbortController().signal
+  }
+  const handle = '9ede633e-8aee-48a0-b134-ff0458042c8c'
+  const emit = vi.fn()
+  const task = open.handler(
+    { pluginKey: 'quirky-samples.demo', panelId: 'dashboard', handle },
+    caller,
+    emit
+  )
+  try {
+    await vi.waitFor(() =>
+      expect(emit).toHaveBeenCalledWith({
+        type: 'ready',
+        length: html.length,
+        sessionToken: SESSION_TOKEN
+      })
+    )
+    expect(opened).toHaveBeenCalledWith(
+      expect.any(String),
+      'quirky-samples.demo',
+      'dashboard',
+      'main'
+    )
+    const read = method('plugins.mobile.panelRead')
+    await expect(
+      read.handler({ handle, offset: 0 }, { ...caller, connectionId: 'phone-two' })
+    ).rejects.toThrow('no longer active')
+    await expect(read.handler({ handle, offset: 0 }, caller)).resolves.toEqual({
+      offset: 0,
+      text: html.slice(0, MOBILE_PANEL_CHUNK_CHARS)
+    })
+    await expect(
+      read.handler({ handle, offset: MOBILE_PANEL_CHUNK_CHARS }, caller)
+    ).resolves.toEqual({
+      offset: MOBILE_PANEL_CHUNK_CHARS,
+      text: html.slice(MOBILE_PANEL_CHUNK_CHARS)
+    })
+    expect(
+      method('plugins.mobile.panelAction').params?.safeParse({
+        handle,
+        sessionToken: SESSION_TOKEN,
+        action: 'shell.openExternal'
+      }).success
+    ).toBe(false)
+  } finally {
+    await method('plugins.mobile.panelClose').handler({ handle }, caller)
+    await task
+  }
+  expect(stopped).toHaveBeenCalledOnce()
+  expect(revoked).toHaveBeenCalledOnce()
 })

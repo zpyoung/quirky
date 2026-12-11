@@ -725,6 +725,10 @@ import {
 import { WorkerStartParams } from './orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration-worker-stop-params'
 import {
+  MobilePluginPanelAction,
+  MobilePluginPanelClose,
+  MobilePluginPanelOpen,
+  MobilePluginPanelRead,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
@@ -1730,6 +1734,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.consent': pluginConsentRequestSchema,
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
+  'plugins.mobile.catalog': null,
+  'plugins.mobile.panelAction': MobilePluginPanelAction,
+  'plugins.mobile.panelClose': MobilePluginPanelClose,
+  'plugins.mobile.panelOpen': MobilePluginPanelOpen,
+  'plugins.mobile.panelRead': MobilePluginPanelRead,
   'plugins.panelAction': PluginsPanelActionParams,
   'plugins.panelPushSubscribe': PluginPanelPushSubscribeParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,

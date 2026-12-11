@@ -217,7 +217,8 @@ describe('the grants this app implements', () => {
       'native.storage.read',
       'native.store.row',
       'native.pdf.view',
-      'native.file.handoff'
+      'native.file.handoff',
+      'native.plugins.open'
     ])
   })
 

@@ -17,6 +17,8 @@ import { MobileManagedServerUpdates } from './MobileManagedServerUpdates'
 import { MobileProjectAdmission } from './MobileProjectAdmission'
 import { MobileMcpServers } from './MobileMcpServers'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
+import { MobilePluginPanelsControl } from './MobilePluginPanelsControl'
+import { MOBILE_PLUGIN_PANELS_CAPABILITY } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
 
 export function MobileComputerManagement({
   hostId,
@@ -84,6 +86,9 @@ export function MobileComputerManagement({
       ) : null}
       {capabilities.includes(MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY) ? (
         <MobileMcpServers key={clientId ?? hostId} client={client} />
+      ) : null}
+      {capabilities.includes(MOBILE_PLUGIN_PANELS_CAPABILITY) ? (
+        <MobilePluginPanelsControl key={hostId} hostId={hostId} />
       ) : null}
       {addProject && canAddProject ? (
         <BottomDrawer

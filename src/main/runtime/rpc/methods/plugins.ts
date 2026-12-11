@@ -3,6 +3,7 @@ import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-b
 import { listPluginsForClients } from '../../../plugins/plugin-client-list'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
+import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
 import {
   pluginConsentRequestSchema,
   type PluginConsentRequest
@@ -69,6 +70,7 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 }
 
 export const PLUGIN_METHODS = [
+  ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',

@@ -32,6 +32,7 @@ import {
   clipboardReadResultSchema,
   clipboardWriteResultSchema,
   pdfViewResultSchema,
+  pluginPanelsOpenResultSchema,
   type BridgeFileHandoffParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
@@ -115,6 +116,8 @@ export type NativeVerbs = {
   canHandOffFile: boolean
   handOffFile: (params: BridgeFileHandoffParams) => Promise<void>
   cancelFileHandoff: () => Promise<void>
+  canOpenPluginPanels: boolean
+  openPluginPanels: () => Promise<void>
 }
 
 /**
@@ -269,6 +272,10 @@ export function useNativeVerbs(): NativeVerbs {
       speechFinish: () => call(BRIDGE_SPEECH_VERB, { action: 'finish' }, speechFinishResultSchema),
       speechCancel: async () => {
         await call(BRIDGE_SPEECH_VERB, { action: 'cancel' }, speechCancelResultSchema)
+      },
+      canOpenPluginPanels: has('native.plugins.open'),
+      openPluginPanels: async () => {
+        await call('native.plugins.open', {}, pluginPanelsOpenResultSchema)
       },
       canOpenPdf: has('native.pdf.view'),
       openPdf: async (params) => {

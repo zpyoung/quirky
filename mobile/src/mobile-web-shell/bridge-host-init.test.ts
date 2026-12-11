@@ -66,7 +66,8 @@ describe('init and state', () => {
           'native.storage.read',
           'native.store.row',
           'native.pdf.view',
-          'native.file.handoff'
+          'native.file.handoff',
+          'native.plugins.open'
         ]
       },
       route: ROUTE,
