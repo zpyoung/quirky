@@ -274,8 +274,11 @@ jobs:
         working-directory: mobile
         run: pnpm exec vitest run --config vitest.config.ts --reporter=verbose src/host-screen/host-screen-overlays.test.tsx
       - name: Typecheck archive boundary files
+        env:
+          RAYON_NUM_THREADS: '2'
+          TSRS_FAST: '0'
         run: >-
-          pnpm typecheck:files --
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
           src/main/runtime/rpc/methods/folder-workspace.ts
           src/main/runtime/workspaces/workspace-registration-removal.ts
           src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
