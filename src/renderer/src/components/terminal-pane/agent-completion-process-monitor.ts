@@ -84,7 +84,12 @@ export function createAgentCompletionProcessMonitor({
     bindRemoteInspectionGeneration(ptyId, expectedIncarnationIdAtRequest)
     state.inspectionInFlight = true
     const generationAtRequest = state.inspectionGeneration
-    const requestStartedAtMonotonic = performance.now()
+    const sameBinding = () =>
+      !state.disposed &&
+      options.isLive() &&
+      generationAtRequest === state.inspectionGeneration &&
+      options.getPtyId() === ptyId &&
+      (options.getExpectedIncarnationId?.() ?? null) === expectedIncarnationIdAtRequest
     const pendingTitleIdAtRequest = priority === 'pending-title' ? pendingTitle.get()?.id : null
     enqueueAgentProcessInspection({
       priority,
@@ -96,6 +101,15 @@ export function createAgentCompletionProcessMonitor({
         let inspectedRecognizedAgent = false
         let inspectionSucceeded = false
         try {
+          const titleAtDispatch = pendingTitle.get()
+          if (
+            !sameBinding() ||
+            (priority === 'cadence' && (!shouldRunCadenceInspection() || titleAtDispatch)) ||
+            (priority === 'pending-title' && titleAtDispatch?.id !== pendingTitleIdAtRequest)
+          ) {
+            return
+          }
+          const requestStartedAtMonotonic = performance.now()
           // Only a cadence tick on a local pane reads nothing but the name; every other read
           // (pending-title, remote) needs the full capture and must not ask for the cheap one.
           const inspectOptions = {
@@ -109,11 +123,7 @@ export function createAgentCompletionProcessMonitor({
           const result = await (Object.keys(inspectOptions).length > 0
             ? options.inspectProcess(ptyId, inspectOptions)
             : options.inspectProcess(ptyId))
-          if (
-            !state.disposed &&
-            generationAtRequest === state.inspectionGeneration &&
-            (options.getExpectedIncarnationId?.() ?? null) === expectedIncarnationIdAtRequest
-          ) {
+          if (sameBinding()) {
             const currentPendingTitle = pendingTitle.get()
             const appliesToCurrentPendingTitle =
               !currentPendingTitle ||
@@ -135,11 +145,13 @@ export function createAgentCompletionProcessMonitor({
             inspectionSucceeded = true
           }
         } catch {
-          state.pendingProcessExit = null
-          state.consecutiveInspectionErrors += 1
+          if (sameBinding()) {
+            state.pendingProcessExit = null
+            state.consecutiveInspectionErrors += 1
+          }
         } finally {
           state.inspectionInFlight = false
-          if (generationAtRequest !== state.inspectionGeneration) {
+          if (!sameBinding()) {
             if (pendingTitle.get()) {
               requestInspection('pending-title')
             } else {

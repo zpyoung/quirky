@@ -55,6 +55,28 @@ describe('agent completion steadyState opt-in', () => {
     coordinator.dispose()
   })
 
+  it('inspects the current terminal instead of starting a queued read against its predecessor', async () => {
+    let ptyId = 'old-pty'
+    const inspectProcess = vi.fn(async () => processResult('codex'))
+    const coordinator = createAgentCompletionCoordinator({
+      paneKey: 'tab-1:leaf-1',
+      getPtyId: () => ptyId,
+      inspectProcess,
+      dispatchCompletion: vi.fn(),
+      isLive: () => true,
+      shouldPollProcessCadence: () => false
+    })
+    try {
+      coordinator.observeTitle('Codex working')
+      coordinator.observeTitle('/tmp/quirky-e2e-repo')
+      ptyId = 'next-pty'
+      await flushAsyncTicks()
+      expect(inspectProcess).toHaveBeenCalledExactlyOnceWith('next-pty')
+    } finally {
+      coordinator.dispose()
+    }
+  })
+
   it('never marks a remote pane as steadyState: remote identity needs evidence', async () => {
     const inspectProcess = vi.fn(async () => processResult('codex'))
     const coordinator = createAgentCompletionCoordinator({
