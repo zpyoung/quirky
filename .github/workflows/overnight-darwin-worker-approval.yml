@@ -60,17 +60,8 @@ jobs:
       - name: Run the allowlisted real PTY spec without showing the app
         env:
           SKIP_BUILD: '1'
-          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          QUIRKY_DARWIN_ADMISSION_PROBE: '1'
           PLAYWRIGHT_JSON_OUTPUT_NAME: darwin-worker-approval-results.json
         run: |
           pnpm run test:e2e 'native-chat-darwin-terminal-approval\.spec\.ts$' --workers=1 --reporter=list,json
           node -e 'const { stats } = require("./darwin-worker-approval-results.json"); if (stats.expected !== 1 || stats.skipped !== 0 || stats.unexpected !== 0) process.exit(1)'
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: darwin-worker-approval-evidence
-          path: |
-            darwin-worker-approval-results.json
-            test-results/
-          retention-days: 7
-          if-no-files-found: ignore

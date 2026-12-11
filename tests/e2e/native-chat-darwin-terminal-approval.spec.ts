@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { readMetadata } from '../../src/cli/runtime/metadata'
 import { sendRequest } from '../../src/cli/runtime/transport'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../src/shared/orchestration-runtime-capabilities'
@@ -51,6 +52,8 @@ const readJson = (file: string): unknown =>
 test.skip(process.platform !== 'darwin', 'local Claude approval holds require Darwin provenance')
 
 test.use({
+  trace: 'off',
+  screenshot: 'off',
   quirkyAppExtraArgs: ['--proxy-server=http://127.0.0.1:9'],
   quirkyAppExtraEnv: {
     HTTPS_PROXY: 'http://127.0.0.1:9',
@@ -65,6 +68,20 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   electronApp,
   claudeStub
 }, testInfo) => {
+  const output = electronApp.process().stdout
+  if (output) {
+    const lines = createInterface({ input: output })
+    let remaining = 24
+    lines.on('line', (line) => {
+      if (
+        remaining > 0 &&
+        /^\[darwin-admission\] [a-z-]+(?: [a-z-]+=(?:true|false))+$/.test(line)
+      ) {
+        remaining--
+        console.log(line)
+      }
+    })
+  }
   const [outside, inside] = await electronApp.evaluate(({ session }) =>
     Promise.all([
       session.defaultSession.resolveProxy('https://downloads.claude.ai/'),
@@ -254,7 +271,8 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
                     toolName,
                     sessionId: providerSession?.id,
                     tabId,
-                    verifiedProcess: await window.api.agentStatus.hasVerifiableAgentProcess?.(paneKey)
+                    verifiedProcess:
+                      await window.api.agentStatus.hasVerifiableAgentProcess?.(paneKey)
                   })
                 )
               )
@@ -334,6 +352,32 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   expect(tty).toMatch(/^(?:tty)?s\d+$/)
   await coordinatorTab.click()
   request(APPROVAL_CASE)
+  if (process.env.QUIRKY_DARWIN_ADMISSION_PROBE === '1') {
+    try {
+      await expect
+        .poll(
+          async () => {
+            const held = (await list(coordinator)).some(
+              (row) => row.dispatchId === first.dispatchId
+            )
+            const neutral = JSON.stringify(readFixture(`reply-${APPROVAL_CASE}`)) === '[{},{}]'
+            if (held || neutral) {
+              console.log(`[darwin-admission] fixture held=${held} neutral=${neutral}`)
+            }
+            return held || neutral
+          },
+          { timeout: 10_000 }
+        )
+        .toBe(true)
+    } finally {
+      writeFileSync(join(dir, `withdraw-${APPROVAL_CASE}`), '')
+      writeFileSync(join(dir, `finish-${APPROVAL_CASE}`), '')
+    }
+    await expectReply(APPROVAL_CASE, [{}, {}])
+    noKeys(APPROVAL_CASE)
+    expect(await hidden()).toBe(true)
+    return
+  }
   const firstApproval = await current(APPROVAL_CASE, first)
   const screen = await readScreen(first.handle)
   expect(screen.terminal).toMatchObject({

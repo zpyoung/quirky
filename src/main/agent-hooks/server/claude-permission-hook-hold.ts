@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { env } from 'node:process'
 import { isSameAgentProcess } from '../../../shared/agent-process-presence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 
@@ -66,6 +67,17 @@ export class ClaudePermissionHookTransport {
     raw: unknown
   ): boolean {
     const holds = this.holds
+    const probe =
+      env.QUIRKY_DARWIN_ADMISSION_PROBE === '1' &&
+      req.headers[CLAUDE_PERMISSION_HOOK_HEADER] === CLAUDE_PERMISSION_HOOK_VERSION
+    if (probe) {
+      const sender = event.agentPresence?.process
+      const owner = accepted.agentPresence
+      const request = raw && typeof raw === 'object' && 'hook_event_name' in raw ? raw : undefined
+      console.log(
+        `[darwin-admission] transport holds=${!!holds} process-match=${!!sender && !!owner?.process && isSameAgentProcess(sender, owner.process)} owner-live=${!!owner && !owner.ended && !owner.suspended} local=${event.connectionId === null && !event.isReplay && !event.structuredHost && event.source === 'claude'} permission=${event.hookEventName === 'PermissionRequest' && request?.hook_event_name === 'PermissionRequest' && accepted.hookEventName === 'PermissionRequest'} tool-match=${!!request && 'tool_name' in request && request.tool_name === event.payload.toolName} plan=${!!request && 'permission_mode' in request && request.permission_mode === 'plan'} waiting=${accepted.payload.state === 'waiting'} tool-id-match=${accepted.toolUseId === event.toolUseId} prompt-match=${accepted.providerPromptId === event.providerPromptId} session-match=${accepted.providerSession?.id === event.providerSession?.id} launch-match=${accepted.launchToken === event.launchToken} response-live=${!res.destroyed}`
+      )
+    }
     if (!holds) {
       return false
     }

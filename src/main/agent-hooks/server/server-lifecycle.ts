@@ -104,10 +104,15 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
         req.destroy()
       })
       const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
+      const probe = process.env.QUIRKY_DARWIN_ADMISSION_PROBE === '1'
       try {
         const body = await readRequestBody(req)
         if (pathname === CLAUDE_PERMISSION_PREFLIGHT_PATH) {
-          res.writeHead(isStatusCurrent() && this.claudePermissionHooks.canHold() ? 204 : 404)
+          const ready = isStatusCurrent() && this.claudePermissionHooks.canHold()
+          if (probe) {
+            console.log(`[darwin-admission] preflight ready=${ready}`)
+          }
+          res.writeHead(ready ? 204 : 404)
           res.end()
           return
         }
@@ -183,6 +188,19 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
               launchToken: normalized.event.launchToken
             })
           : 'suppress'
+        const probePermission =
+          probe &&
+          source === 'claude' &&
+          (req.headers[CLAUDE_PERMISSION_HOOK_HEADER] === CLAUDE_PERMISSION_HOOK_VERSION ||
+            (typeof body === 'object' &&
+              body !== null &&
+              'hook_event_name' in body &&
+              body.hook_event_name === 'PermissionRequest'))
+        if (probePermission) {
+          console.log(
+            `[darwin-admission] route header=${req.headers[CLAUDE_PERMISSION_HOOK_HEADER] === CLAUDE_PERMISSION_HOOK_VERSION} normalized=${!!normalized.event} admitted=${statusDisposition === 'accept'} restart=${statusDisposition === 'restart'}`
+          )
+        }
         if (normalized.event && statusDisposition !== 'suppress') {
           const restartedAuthority =
             statusDisposition === 'restart' && source === 'omp'
@@ -213,6 +231,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
           this.recordCurrentAuthorityObservation(event)
           this.workerTerminalToolCalls.observe(event)
           const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
+          if (probePermission) {
+            console.log(
+              `[darwin-admission] row eligible=${mayHoldClaudePermission} enriched=${!!enriched} waiting=${enriched?.payload.state === 'waiting'} prompt=${!!event.providerPromptId} tool=${!!event.toolUseId} session=${!!event.providerSession?.id} process=${!!event.agentPresence?.process} launch=${!!event.launchToken}`
+            )
+          }
           if (enriched) {
             this.checkAgentPresenceAfterHook(event, enriched)
             this.scheduleAssistantMessageRetry(source, aliasedBody, enriched)

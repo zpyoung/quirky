@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { env } from 'node:process'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import {
   isSameAgentProcess,
@@ -82,6 +83,12 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     const sessionId = event.providerSession?.id
     const process = event.agentPresence?.process
     const tool = event.payload.toolName?.trim()
+    const probe = env.QUIRKY_DARWIN_ADMISSION_PROBE === '1'
+    if (probe) {
+      console.log(
+        `[darwin-admission] event enabled=${this.deps.isEnabled()} tool-name=${!!tool} interactive=${!!event.payload.interactivePrompt} child=${toolAgentId !== undefined || toolAgentType !== undefined} launch=${!!launchToken} tool=${!!toolUseId} prompt=${!!providerPromptId} session=${!!sessionId} darwin=${process?.platform === 'darwin'} ambiguous=${this.ambiguousPromptByPane.get(paneKey)?.promptId === providerPromptId}`
+      )
+    }
     if (
       !this.deps.isEnabled() ||
       event.hookEventName !== 'PermissionRequest' ||
@@ -103,12 +110,20 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     }
     const db = this.deps.getDb()
     const handle = this.deps.getHandle(paneKey)
+    if (probe) {
+      console.log(`[darwin-admission] binding db=${!!db} handle=${!!handle}`)
+    }
     if (!db || !handle) {
       return false
     }
     const authority = this.deps.getAuthority(handle)
     const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
     const dispatch = db.getActiveDispatchForTerminal(handle, paneKey)
+    if (probe) {
+      console.log(
+        `[darwin-admission] dispatch active=${dispatch?.status === 'dispatched'} contract=${dispatch?.contract_version === CURRENT_CONTRACT_VERSION} local=${authority?.hostScope.kind === 'local'} pty=${!!authority?.ptyId} authority-owner=${authority?.terminalHandle === handle && authority.paneKey === paneKey} authority-launch=${authority?.launchTokenHash === launchTokenHash} incarnation=${!!authority?.processIncarnation && dispatch?.process_incarnation === authority.processIncarnation} dispatch-launch=${dispatch?.launch_token_hash === launchTokenHash} dispatch-owner=${dispatch?.assignee_handle === handle && dispatch.assignee_pane_key === paneKey} generation=${typeof dispatch?.consumer_generation === 'number'} ready=${!!dispatch && db.getWorkerDispatch(dispatch.id)?.state === 'ready'} federated=${!!dispatch && !!db.getFederatedDispatch(dispatch.id)} coordinator=${!!dispatch && this.deps.hasCoordinator(db, dispatch)} already-open=${this.byPane.has(paneKey)}`
+      )
+    }
     if (
       dispatch?.status !== 'dispatched' ||
       dispatch.contract_version !== CURRENT_CONTRACT_VERSION ||
@@ -173,6 +188,9 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     this.byPane.set(paneKey, hold)
     this.byId.set(hold.id, hold)
     this.scheduleScreen(hold, preview)
+    if (probe) {
+      console.log('[darwin-admission] hold opened=true')
+    }
     return true
   }
 
@@ -372,6 +390,12 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       return
     }
     const current = this.current(hold)
+    if (
+      env.QUIRKY_DARWIN_ADMISSION_PROBE === '1' &&
+      (!current || (shown && !hold.shown) || Date.now() >= hold.deadline)
+    ) {
+      console.log(`[darwin-admission] screen current=${!!current} shown=${shown}`)
+    }
     if (!current || (!shown && (hold.shown || Date.now() >= hold.deadline))) {
       this.retire(hold.paneKey)
       return
