@@ -74,9 +74,9 @@ describe('validateTaskGraph', () => {
     expect(issues).toHaveLength(1)
     expect(issues[0].code).toBe('cycle')
     for (const id of ['a', 'b', 'c']) {
-      expect(issues[0].message).toContain(id)
+      expect(issues[0].message).toMatch(new RegExp(`\\b${id}\\b`))
     }
-    expect(issues[0].message).not.toContain('d')
+    expect(issues[0].message).not.toMatch(/\bd\b/)
   })
 
   it('treats a self-reference as a cycle', () => {
