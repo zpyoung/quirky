@@ -248,6 +248,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
@@ -267,12 +268,14 @@ jobs:
           trap 'rm -rf "$scratch"' EXIT
           mkdir -m 700 "$scratch/home" "$scratch/tmp" "$scratch/runtime"
           mkdir -m 700 "$RUNNER_TEMP/mobile-issues-paired-proof"
+          outer_netns="$(readlink /proc/self/ns/net)"
           sudo /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
             /usr/bin/unshare --net --pid --fork --mount-proc --kill-child -- \
-            /bin/bash -euo pipefail -s -- "$(id -u)" "$(id -g)" "$(readlink /proc/self/ns/net)" \
+            /bin/bash -euo pipefail -s -- "$(id -u)" "$(id -g)" "$outer_netns" \
               "$scratch" "$RUNNER_TEMP/mobile-issues-chromium" "$RUNNER_TEMP/mobile-issues-paired-proof" \
               "$(command -v node)" <<'BASH'
-          if [[ "$(readlink /proc/self/ns/net)" == "$3" || "$(id -u)" != 0 || "$1" == 0 ]]; then
+          isolated_netns="$(readlink /proc/self/ns/net)"
+          if [[ -z "$3" || -z "$isolated_netns" || "$isolated_netns" == "$3" || "$(id -u)" != 0 || "$1" == 0 ]]; then
             echo 'Refusing to configure loopback outside a fresh network namespace as runner setup.' >&2
             exit 1
           fi
@@ -280,12 +283,18 @@ jobs:
           ip -o addr show
           ip -4 route show table all
           ip -6 route show table all
-          ip -j addr show | jq -e '
+          if ! ip -j addr show | jq -e '
             length == 1 and .[0].ifname == "lo" and (.[0].flags | index("UP") != null)
             and (.[0].addr_info | any(.local == "127.0.0.1"))
-            and (.[0].addr_info | all(.scope == "host"))' >/dev/null
+            and (.[0].addr_info | all(.scope == "host"))' >/dev/null; then
+            echo 'Refusing to boot: namespace interface or address is not loopback-only.' >&2
+            exit 1
+          fi
           for family in -4 -6; do
-            ip "$family" -j route show table all | jq -e 'all(.dev == "lo" and .dst != "default" and .gateway == null)' >/dev/null
+            if ! ip "$family" -j route show table all | jq -e 'all(.dev == "lo" and .dst != "default" and .gateway == null)' >/dev/null; then
+              echo "Refusing to boot: unexpected $family route in the namespace." >&2
+              exit 1
+            fi
           done
           listeners="$(ss -H -lntu)"
           if [[ -n "$listeners" ]]; then
