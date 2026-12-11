@@ -25,6 +25,7 @@ export type LaunchWorkItemDirectArgs = {
   item: LaunchableWorkItem
   repoId: string
   openModalFallback: () => void
+  onFailureNotified?: () => void
   baseBranch?: string
   launchSource: LaunchSource
   agentOverride?: TuiAgent

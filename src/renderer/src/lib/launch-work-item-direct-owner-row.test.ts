@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 
 const mocks = vi.hoisted(() => {
   const store: Record<string, unknown> = {}
@@ -20,8 +21,12 @@ vi.mock('@/lib/ensure-hooks-confirmed', () => ({
 vi.mock('@/lib/connection-context', () => ({ getConnectionId: () => null }))
 vi.mock('@/runtime/runtime-hooks-client', () => ({ checkRuntimeHooks: mocks.checkRuntimeHooks }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
+vi.mock('@/fork-hosted-review-sitter/fix-checks-agent-launch', () => ({
+  startFixChecksAgent: vi.fn()
+}))
 
 import { launchWorkItemDirect } from './launch-work-item-direct'
+import { startFixChecksFromDialog } from '@/components/pull-request-page/checks/fix-launch'
 
 // Why: preflight, the PR start point and `git worktree add` must agree on one host per launch.
 describe('launchWorkItemDirect owner row', () => {
@@ -93,6 +98,46 @@ describe('launchWorkItemDirect owner row', () => {
     // and never this client in its place.
     expect(mocks.store.ensureRuntimeDetectedAgents).not.toHaveBeenCalled()
     expect(mocks.store.ensureDetectedAgents).not.toHaveBeenCalled()
+  })
+
+  it('reports an unreadable pull request once from the Fix Checks dialog without creating a workspace', async () => {
+    mocks.store.repos = [
+      {
+        id: 'repo-1',
+        path: '/srv/repo',
+        displayName: 'Repo',
+        badgeColor: '#000',
+        addedAt: 1,
+        executionHostId: 'runtime:env-b'
+      }
+    ]
+    mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('Read failed'))
+
+    await expect(
+      startFixChecksFromDialog({
+        targetRepoId: 'repo-1',
+        item: {
+          id: 'pr-7',
+          repoId: 'repo-1',
+          type: 'pr',
+          number: 7,
+          title: 'Fix checks',
+          state: 'open',
+          url: 'https://github.com/o/r/pull/7',
+          labels: [],
+          updatedAt: '2026-01-01T00:00:00Z',
+          author: null
+        },
+        agent: 'codex',
+        commandInput: 'Fix the broken checks',
+        launchOptions: undefined
+      })
+    ).resolves.toBe(false)
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Could not start a new Codex session.', {
+      description: 'Could not read the pull request. Check that you can open it, then try again.'
+    })
+    expect(mocks.createWorktree).not.toHaveBeenCalled()
   })
 
   it('asks the user instead of tie-breaking by focus when two hosts share the repo id', async () => {

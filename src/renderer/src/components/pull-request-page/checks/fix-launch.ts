@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { startFixChecksAgent } from '@/fork-hosted-review-sitter/fix-checks-agent-launch'
 import { launchWorkItemDirect } from '@/lib/launch-work-item-direct'
+import { notifyAgentLaunchRefusal } from '@/lib/agent-launch-refusal'
 import { buildFixBrokenChecksPrompt } from '@/components/pr-checks-fix-prompt'
 import {
   saveSourceControlActionRecipe,
@@ -59,6 +60,7 @@ export async function startFixChecksFromDialog(args: {
   if (!args.targetRepoId) {
     return false
   }
+  let alreadyNotified = false
   return await launchWorkItemDirect({
     item: { ...args.item, repoId: args.targetRepoId, pasteContent: args.commandInput },
     repoId: args.targetRepoId,
@@ -67,13 +69,22 @@ export async function startFixChecksFromDialog(args: {
     agentOverride: args.agent,
     agentArgs: args.agentArgs,
     launchOptions: args.launchOptions,
+    onFailureNotified: () => {
+      alreadyNotified = true
+    },
     openModalFallback: () => {
-      toast.error(
-        translate(
-          'auto.components.PullRequestPage.c4c02ea23e',
-          'Unable to create a fix workspace automatically.'
-        )
+      if (alreadyNotified) {
+        return
+      }
+      const reason = translate(
+        'auto.components.PullRequestPage.c4c02ea23e',
+        'Unable to create a fix workspace automatically. Refresh the project list or open the pull request in an existing workspace.'
       )
+      if (args.agent) {
+        notifyAgentLaunchRefusal(args.agent, { kind: 'blocked', reason })
+      } else {
+        toast.error(reason)
+      }
     }
   })
 }

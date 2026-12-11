@@ -14,7 +14,10 @@ export function gitLabIssueNumber(item: DirectLaunchIssueLike): number | undefin
 }
 
 export const resolvePrHeadErrorMessage = (): string =>
-  translate('auto.lib.launch.work.item.direct.8bc45efdbc', 'Failed to resolve PR head.')
+  translate(
+    'auto.lib.launch.work.item.direct.8bc45efdbc',
+    'Could not read the pull request. Check that you can open it, then try again.'
+  )
 
 export const unavailableAgentErrorMessage = (): string =>
   translate(
@@ -31,5 +34,5 @@ export const workspaceActivationErrorMessage = (): string =>
 export const agentLaunchCommandErrorMessage = (): string =>
   translate(
     'auto.lib.launch.work.item.direct.3de6371df3',
-    'Could not build the agent launch command.'
+    'Open a terminal in the workspace and start the agent there.'
   )

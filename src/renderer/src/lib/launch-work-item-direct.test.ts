@@ -727,9 +727,9 @@ describe('launchWorkItemDirect', () => {
     expect(mocks.createWorktree).toHaveBeenCalled()
     expect(mocks.updateWorktreeMeta).not.toHaveBeenCalled()
     expect(mocks.pasteDraftWhenAgentReady).not.toHaveBeenCalled()
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      'Selected agent is not available in the created workspace.'
-    )
+    expect(mocks.toastError).toHaveBeenCalledWith('Could not start a new Codex session.', {
+      description: 'Selected agent is not available in the created workspace.'
+    })
   })
 
   it('plans direct SSH workspace agent startup for the remote host platform', async () => {

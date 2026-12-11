@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { notifyAgentLaunchRefusal } from '@/lib/agent-launch-refusal'
 import {
   deliverLaunchPromptToAgentTab,
   seedNativeChatLaunchDraftForAgentTab
@@ -70,6 +71,15 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
     agentArgs,
     launchOptions
   } = args
+  const reportFailure = (reason: string, agent = agentOverride): false => {
+    if (agent) {
+      notifyAgentLaunchRefusal(agent, { kind: 'blocked', reason })
+    } else {
+      toast.error(reason)
+    }
+    args.onFailureNotified?.()
+    return false
+  }
   const store = useAppStore.getState()
   const owner = resolveDirectLaunchOwnerRow(store.repos, repoId)
   if (!owner) {
@@ -97,8 +107,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
   // Why: the agent runs on the repo's execution host, so its OS decides quoting, not this client's (#27971).
   const repoLaunchFact = resolveRepoExecutionHostPlatform(store, repo, () => repoProjectRuntime)
   if (repoLaunchFact.kind === 'withheld') {
-    toast.error(repoLaunchFact.reason)
-    return false
+    return repoLaunchFact.waiting ? false : reportFailure(repoLaunchFact.reason)
   }
   const repoLaunchHost = refineLocalLaunchPlatform(repoLaunchFact, args.launchPlatform)
   const shell = repoLaunchHost.platform === 'win32' ? 'powershell' : 'posix'
@@ -106,8 +115,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
   if (!agentArgsPlan.ok) {
     // Why: direct launches may create a worktree before the agent startup plan
     // is built; reject malformed saved args before touching user workspaces.
-    toast.error(agentArgsPlan.error)
-    return false
+    return reportFailure(agentArgsPlan.error)
   }
   // Why: agent detection shells out and can be cold/slow. Start it now, but
   // don't let it serialize setup-policy resolution or git worktree creation.
@@ -156,8 +164,8 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       resolvedPushTarget = result.pushTarget
       resolvedBranchNameOverride = result.branchNameOverride
       resolvedCompareBaseRef = result.compareBaseRef
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : resolvePrHeadErrorMessage())
+    } catch {
+      reportFailure(resolvePrHeadErrorMessage())
       openModalFallback()
       return false
     }
@@ -232,8 +240,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
         sidebarRevealBehavior: 'auto',
         setup: result.setup
       })
-      toast.error(unavailableAgentErrorMessage())
-      return false
+      return reportFailure(unavailableAgentErrorMessage())
     }
     effectiveAgent = launchPreparation.effectiveAgent
     startupPlan = launchPreparation.startupPlan
@@ -272,8 +279,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
     if (!activation) {
       // Worktree vanished between create and activate — extremely unlikely but
       // worth handling explicitly rather than silently dropping the draft.
-      toast.error(workspaceActivationErrorMessage())
-      return false
+      return reportFailure(workspaceActivationErrorMessage(), effectiveAgent ?? agentOverride)
     }
     structuredLaunchCompleted = structuredResult.completed
     primaryTabId = structuredResult.completed
@@ -281,8 +287,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       : activation.primaryTabId
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to create workspace.'
-    toast.error(message)
-    return false
+    return reportFailure(message, effectiveAgent ?? agentOverride)
   }
 
   store.setSidebarOpen(true)
@@ -292,8 +297,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
   }
 
   if (startupPlanFailed) {
-    toast.error(agentLaunchCommandErrorMessage())
-    return false
+    return reportFailure(agentLaunchCommandErrorMessage(), effectiveAgent ?? agentOverride)
   }
 
   if (primaryTabId && effectiveAgent && promptDelivery === 'draft') {

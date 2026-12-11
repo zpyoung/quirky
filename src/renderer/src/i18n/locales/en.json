@@ -1815,10 +1815,10 @@
         "work": {
           "item": {
             "direct": {
-              "3de6371df3": "Could not build the agent launch command.",
+              "3de6371df3": "Open a terminal in the workspace and start the agent there.",
               "67e103dd60": "Workspace created but could not be activated.",
               "19c7683acf": "Selected agent is not available in the created workspace.",
-              "8bc45efdbc": "Failed to resolve PR head.",
+              "8bc45efdbc": "Could not read the pull request. Check that you can open it, then try again.",
               "agent": {
                 "ceeeb509b5": "Agent took too long to start. The workspace is ready — paste the {{value0}} when the agent is idle."
               }
@@ -3064,7 +3064,7 @@
         "61a8c69a33": "page",
         "a4541fd3db": "Fix broken checks",
         "c808db1dd1": "Fix checks",
-        "c4c02ea23e": "Unable to create a fix workspace automatically.",
+        "c4c02ea23e": "Unable to create a fix workspace automatically. Refresh the project list or open the pull request in an existing workspace.",
         "f119e5f5ef": "Reply",
         "894cfd884b": "Posting…",
         "9d5425918e": "Reopen PR",
