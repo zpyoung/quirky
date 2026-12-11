@@ -133,4 +133,14 @@ describe('buildBranchNamePrompt', () => {
     expect(prompt).toContain('Output ONLY the branch name on a single line')
     expect(prompt).toContain('Add a logout button')
   })
+
+  it('keeps the previous branch name inside the instructions on regeneration', () => {
+    const prompt = buildBranchNamePrompt({
+      firstPrompt: 'Add a logout button',
+      previousBranchName: 'zach/old-logout'
+    })
+    expect(prompt).toMatch(
+      /<instructions>[\s\S]*Choose a different name from zach\/old-logout\.[\s\S]*<\/instructions>\s*<context>/
+    )
+  })
 })

@@ -457,7 +457,10 @@ export function AgentLaunchPickerPane({
             />
             {shadowed.length > 0 && (
               <p className="px-3 py-1 text-xs text-muted-foreground">
-                Some options are set by CLI arguments.
+                {translate(
+                  'auto.components.agent.AgentLaunchPickerPane.0fa95a49f3',
+                  'Some options are set by CLI arguments.'
+                )}
               </p>
             )}
             <LaunchEffortAndSpeed

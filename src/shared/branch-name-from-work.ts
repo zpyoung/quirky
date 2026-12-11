@@ -96,7 +96,11 @@ export type BranchNameWorkContext = {
   /** The agent's first response, when it has already arrived. Optional because
    *  the rename fires as soon as work begins, before a reply may exist. */
   assistantMessage?: string
+  previousBranchName?: string
 }
+
+export type FirstWorkBranchNameAction = 'available' | 'retry' | 'regenerate'
+export type FirstWorkBranchNameResult = { available: boolean; renamed: boolean; retry?: boolean }
 
 /**
  * Build the text-generation prompt that asks the configured agent to name the
@@ -115,17 +119,16 @@ export function buildBranchNamePrompt(context: BranchNameWorkContext, customProm
   if (prompt) {
     sections.push(markdownPromptSection('user_guidance', prompt))
   }
-  sections.push(
-    markdownPromptSection(
-      'instructions',
-      [
-        prompt
-          ? 'Generate a git branch name that summarizes the coding task described below.'
-          : 'Generate a short git branch name that summarizes the coding task described below.',
-        'Output ONLY the branch name on a single line, nothing else.'
-      ].join('\n')
-    )
-  )
+  const instructions = [
+    prompt
+      ? 'Generate a git branch name that summarizes the coding task described below.'
+      : 'Generate a short git branch name that summarizes the coding task described below.',
+    'Output ONLY the branch name on a single line, nothing else.'
+  ]
+  if (context.previousBranchName) {
+    instructions.push(`Choose a different name from ${context.previousBranchName}.`)
+  }
+  sections.push(markdownPromptSection('instructions', instructions.join('\n')))
   const evidence = ['User request:', context.firstPrompt.trim()]
   const assistant = context.assistantMessage?.trim()
   if (assistant) {
