@@ -26,13 +26,23 @@ function avatarAgentSource(avatarSessionId: string | null): AgentMessageSource {
   return source.senders.length > 0 ? source : { ...source, senders: [UNADDRESSED_AVATAR_SENDER] }
 }
 
-/** What the agent reads: the avatar's text under the line that says who is speaking. */
-export function avatarAgentMessageText(text: string): string {
-  return `${AVATAR_MESSAGE_HEADER}\n${text}`
+/**
+ * Who a message to an agent is from: the header line the agent reads first, and the sender its
+ * chat shows. Absent means the avatar, so avatar messages stay byte-identical.
+ */
+export type AgentSpeaker = { header: string; from: AgentMessageSource }
+
+/** What the agent reads: the speaker's text under the line that says who is speaking. */
+export function avatarAgentMessageText(
+  text: string,
+  header: string = AVATAR_MESSAGE_HEADER
+): string {
+  return `${header}\n${text}`
 }
 
 /**
- * Sends the avatar's text into a structured chat as a host turn attributed to the avatar, queued
+ * Sends the avatar's text, or a bot's when `speaker` names one, into a structured chat as a host
+ * turn attributed to that speaker, queued
  * behind the chat's current turn. Pass the caller's `operationId` so a retried request replays the
  * host's recorded answer instead of sending twice. Throws `avatar_verb_refused` when the chat
  * isn't running or refuses the send.
@@ -41,7 +51,8 @@ export async function sendAvatarAgentMessage(
   deps: AvatarAgentSendDeps,
   sessionId: string,
   text: string,
-  operationId?: string
+  operationId?: string,
+  speaker?: AgentSpeaker
 ): Promise<void> {
   const host = await deps.host()
   if (!host.deps.store.getRecord(sessionId)) {
@@ -56,8 +67,8 @@ export async function sendAvatarAgentMessage(
       body: {
         kind: 'message',
         role: 'user',
-        blocks: [{ type: 'text', text: avatarAgentMessageText(text) }],
-        from: avatarAgentSource(deps.avatarSessionId())
+        blocks: [{ type: 'text', text: avatarAgentMessageText(text, speaker?.header) }],
+        from: speaker?.from ?? avatarAgentSource(deps.avatarSessionId())
       },
       operationId: operationId ?? mintAvatarOperationId(deps.now?.() ?? Date.now()),
       expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),

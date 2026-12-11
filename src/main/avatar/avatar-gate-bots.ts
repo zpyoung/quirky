@@ -1,9 +1,30 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { AgentMessageSource } from '../../shared/agent-session-message-source'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
-import type { BotSessionRole } from '../../shared/bots/bot-types'
+import type { BotItem, BotItemActivityKind, BotSessionRole } from '../../shared/bots/bot-types'
+import type { BotPRMergeDeps } from '../bots/pr/bot-pr-merge'
+import type { ResolvedBotPR } from '../bots/pr/bot-pr-resolve'
+import type { BotOwner } from '../bots/pr/bot-session-access'
 import type { AvatarTurnContext } from './avatar-gate-contract'
 
 export type BotGmailSendPlan = { recipient: string; details: string[]; send(): Promise<unknown> }
+
+/**
+ * What the gate's PR verbs read and record for a bot. Every PR is resolved here from a reference
+ * the bot names, so a bot never names a session, terminal or worktree itself.
+ */
+export type GateBotPRPort = BotPRMergeDeps & {
+  resolve(ref: string): Promise<ResolvedBotPR | null>
+  viewerLogin(): Promise<string | null>
+  owner(pr: ResolvedBotPR): Promise<BotOwner | null>
+  /** The calling bot's open item, or null when the item isn't one it may use. */
+  openItem(role: BotSessionRole, itemId: string): BotItem | null
+  activity(itemId: string, kind: BotItemActivityKind, text: string): void
+  lastSessionMessage(targetKey: string): { botId: string; at: number } | null
+  recordSessionMessage(targetKey: string, botId: string, at: number): void
+  /** Who the bot's messages come from, so the owning chat shows the bot rather than the avatar. */
+  botSource(role: BotSessionRole & { sessionId: string }): AgentMessageSource
+}
 
 /**
  * The gate's session registry for bots, and what a bot's verbs run against. Only sessions the bot
@@ -19,6 +40,8 @@ export type GateBotPort = {
   ownsTarget(botId: string, target: AvatarTarget): boolean
   touchTarget(botId: string, target: AvatarTarget): void
   prepareGmailSend?(role: BotSessionRole & { sessionId: string }, id: string): BotGmailSendPlan
+  /** The PR and owning-session verbs; absent on a host without them, which refuses those verbs. */
+  prs?: GateBotPRPort
   /** Runs a `bot_*` verb once the gate passed it. */
   run(verb: string, args: unknown, role: BotSessionRole & { sessionId: string }): Promise<unknown>
 }

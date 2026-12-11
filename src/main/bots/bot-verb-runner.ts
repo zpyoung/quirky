@@ -27,11 +27,13 @@ import { AvatarGateError } from '../avatar/avatar-gate-contract'
 import type { AvatarBotVerbPort, BotGmailSendPlan, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { BotRuntime } from './bot-runtime'
+import type { BotPRAccess } from './pr/bot-pr-access'
 
 const ASKER_BY_CHAT: Record<BotChatKind, BotAsker> = {
   home: 'owner',
   avatar: 'avatar',
   timer: 'timer',
+  'pull-request': 'pull-request',
   slack: 'owner',
   gmail: 'owner'
 }
@@ -69,7 +71,8 @@ export class BotVerbRunner {
     private readonly asks: BotAskPort,
     private readonly logUpdate: (botId: string, body: Record<string, unknown>) => void,
     private readonly channels?: BotChannelVerbs,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly prs?: BotPRAccess
   ) {}
 
   /** The gate's view of bots: the registry and the runner for `bot_*` verbs. */
@@ -82,6 +85,7 @@ export class BotVerbRunner {
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
       ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
+      ...(this.prs === undefined ? {} : { prs: this.prs }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)
     }
   }
@@ -161,6 +165,13 @@ export class BotVerbRunner {
   ): Promise<unknown> {
     const { store } = this.runtime
     switch (verb) {
+      case 'bot_pr_read':
+      case 'bot_pr_owner':
+      case 'bot_session_read':
+        if (this.prs === undefined) {
+          throw refuse('PR verbs are not available on this host.')
+        }
+        return this.prs.runRead(verb, args, role)
       case 'bot_slack_reply': {
         const { text } = BOT_VERB_ARGS.bot_slack_reply.parse(args)
         if (this.channels === undefined) {
@@ -207,19 +218,25 @@ export class BotVerbRunner {
           throw refuse(`Item ${itemId} waits for your owner's answer; it moves on when they reply.`)
         }
         const waiting = status === 'waiting'
+        const watched =
+          status === 'watching' ? (waitingOn ?? note ?? 'no action until ready for review') : null
         const next = this.moveItem(
           item,
           {
             status,
             chatId: role.chatId,
-            waitingOn: waiting ? (waitingOn ?? note ?? 'something to happen') : null,
+            waitingOn: waiting ? (waitingOn ?? note ?? 'something to happen') : watched,
             ...(waiting && item.status !== 'waiting'
               ? { waitingSince: this.now(), checkedBackAt: null }
               : {}),
             ...(waiting ? {} : { waitingSince: null }),
             question: null
           },
-          waiting ? `Waiting: ${waitingOn ?? note ?? 'something to happen'}` : `Moved to ${status}`
+          waiting
+            ? `Waiting: ${waitingOn ?? note ?? 'something to happen'}`
+            : watched !== null
+              ? `Watching: ${watched}`
+              : `Moved to ${status}`
         )
         if (note !== undefined) {
           store.addActivity(item.id, 'note', note)

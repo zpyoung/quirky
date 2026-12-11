@@ -46,5 +46,10 @@ export const AVATAR_FOCUS_TTL_MS = 120_000
 /** First line of every message the avatar sends an agent, so the agent knows who is speaking. */
 export const AVATAR_MESSAGE_HEADER = 'From your avatar:'
 
+/** First line of every message a bot sends an agent, matching the avatar's so you can tell them apart. */
+export function botMessageHeader(name: string): string {
+  return `From your bot ${name}:`
+}
+
 /** Last line of a verified hold card; updated clients strip it, old clients show it. */
 export const AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE = 'Approve this from an updated Quirky.'
