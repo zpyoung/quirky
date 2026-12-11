@@ -7,6 +7,7 @@ on:
       - .github/workflows/overnight-terminal-mention-e2e.yml
       - tests/e2e/native-chat-terminal-mention-evidence.spec.ts
 
+      - tests/e2e/helpers/orchestration-mail-pane-agent.ts
 permissions:
   contents: read
 

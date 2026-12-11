@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { runProcess } from '@quirky/process-host'
+import { z } from 'zod'
 import type { AgentLaunchResult } from '../../src/shared/agent-launch-intent'
 import type { AgentMentionListResult } from '../../src/shared/agent-mention-types'
 import { isAgentMentionPingId } from '../../src/shared/agent-mention-types'
@@ -14,7 +14,11 @@ import { RuntimeClient } from '../../src/cli/runtime-client'
 import { quirkyCliResult } from './helpers/compiled-quirky-cli'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatView } from './helpers/native-chat-view'
-import { CODEX_IDLE_TITLE, createMailPaneAgent } from './helpers/orchestration-mail-pane-agent'
+import {
+  CODEX_IDLE_TITLE,
+  createMailPaneAgent,
+  type MailPaneAgent
+} from './helpers/orchestration-mail-pane-agent'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { createChatOnHost, test } from './helpers/structured-claude-stub'
@@ -24,6 +28,11 @@ const REPLY = 'QRK90_EXPLICIT_HISTORICAL_REPLY'
 const OWNER = 'exact-receiver'
 const PASTE_BEGIN = '\x1b[200~'
 const PASTE_END = '\x1b[201~\r'
+
+function ownerProof(pane: RuntimeTerminalListResult['terminals'][number]) {
+  const { handle, tabId, leafId, ptyId, incarnationId, title } = pane
+  return { handle, tabId, leafId, ptyId, incarnationId, title }
+}
 
 test.use({
   trace: 'off',
@@ -70,19 +79,21 @@ test('an explicit historical terminal reply returns only to its originating chat
     (await quirkyCliResult<AgentMentionListResult>(profile, ['chat', 'handles'], 10_000)).agents
   const terminals = async () =>
     (await client.call<RuntimeTerminalListResult>('terminal.list')).result.terminals
-  const prepareAgent = async () => {
-    // There is deliberately no reply callback or input interpreter in any receiver.
-    const agent = createMailPaneAgent()
+  const launch = async (paneKey?: string) => {
+    const agent = createMailPaneAgent({
+      explicitReply: {
+        cliPath: join(process.cwd(), 'out', 'cli', 'index.js'),
+        profile,
+        text: REPLY
+      }
+    })
     agent.setTitle(CODEX_IDLE_TITLE)
     await page.evaluate(
       ({ codex, claude }) =>
         window.__store?.getState().updateSettings({ agentCmdOverrides: { codex, claude } }),
       { codex: agent.launchCommand, claude: buildFakeAgentCommandOverride(claudeStub.command) }
     )
-    return agent
-  }
-  const launch = async (paneKey?: string) => {
-    const agent = await prepareAgent()
+
     const outcome = paneKey
       ? (
           await client.call<AgentLaunchResult>('agent.launch', {
@@ -138,7 +149,7 @@ test('an explicit historical terminal reply returns only to its originating chat
   expect((await handles()).filter((row) => row.handle === OWNER)).toMatchObject([
     { terminalHandle: primary.pane.handle, kind: 'terminal', agent: 'codex' }
   ])
-  receipt('listing', { primary: primary.pane, unrelated: unrelated.pane })
+  receipt('listing', { primary: ownerProof(primary.pane), unrelated: ownerProof(unrelated.pane) })
 
   const originalChat = await createChatOnHost(page, worktreeId)
   const unrelatedChat = await createChatOnHost(page, worktreeId)
@@ -173,14 +184,14 @@ test('an explicit historical terminal reply returns only to its originating chat
   await composer.click()
   await page.keyboard.insertText(`@@${OWNER} ${MARKER}`)
   await composer.press('Enter')
-  await expect(outgoing).toContainText('delivered')
+  await expect(outgoing.getByText('· delivered', { exact: true })).toBeVisible()
   await expect(turns).toHaveCount(0)
   const primaryBytes = () => primary.agent.readStdin().slice(primaryBefore.length)
   await expect.poll(primaryBytes).toContain(PASTE_END)
   const acceptedFrame = primaryBytes()
-  expect(acceptedFrame).toMatch(
-    new RegExp(`^${PASTE_BEGIN.replace('[', '\\[')}[\\s\\S]+${PASTE_END.replace('[', '\\[')}$`)
-  )
+  expect(acceptedFrame.startsWith(PASTE_BEGIN)).toBe(true)
+  expect(acceptedFrame.endsWith(PASTE_END)).toBe(true)
+  expect(acceptedFrame.split(PASTE_END)).toHaveLength(2)
   expect(acceptedFrame.split(PASTE_BEGIN)).toHaveLength(2)
   expect(acceptedFrame.split(MARKER)).toHaveLength(2)
   expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
@@ -206,45 +217,31 @@ test('an explicit historical terminal reply returns only to its originating chat
   })
   expect(await item(unrelatedChat, outgoingId)).toMatchObject({ ok: true, result: { item: null } })
 
-  const reply = async (terminalHandle: string) => {
-    // The only outgoing test argv is built here, never from terminal content or a shell.
-    const result = await runProcess({
-      program: process.execPath,
-      args: [
-        join(process.cwd(), 'out', 'cli', 'index.js'),
-        'chat',
-        'ping',
-        `@${origin.handle}`,
-        '--reply-to',
-        pingId,
-        '--text',
-        REPLY,
-        '--json'
-      ],
-      env: {
-        PATH: process.env.PATH,
-        HOME: join(profile, 'home'),
-        QUIRKY_USER_DATA_PATH: profile,
-        QUIRKY_DEV_CLI_INVOCATION: '1',
-        QUIRKY_TERMINAL_HANDLE: terminalHandle
-      },
-      timeoutMs: 15_000
-    })
-    return { code: result.code, body: JSON.parse(result.stdout) }
+  const reply = async (agent: MailPaneAgent, terminalHandle: string) => {
+    expect(agent.readLedger().filter((entry) => entry.event === 'start')).toMatchObject([
+      { terminalHandle, tty: true }
+    ])
+    expect(agent.readLedger().filter((entry) => entry.event === 'ping-reply')).toEqual([])
+    agent.requestReply(`@${origin.handle}`, pingId)
+    const replies = () => agent.readLedger().filter((entry) => entry.event === 'ping-reply')
+    await expect.poll(replies, { timeout: 20_000 }).toHaveLength(1)
+    return replies()[0]
   }
-  const unrelatedReply = await reply(unrelated.pane.handle)
+  const unrelatedReply = await reply(unrelated.agent, unrelated.pane.handle)
   expect(unrelatedReply).toMatchObject({
-    code: expect.any(Number),
-    body: { ok: false, error: { code: 'mention_reply_unknown' } }
+    code: 3,
+    response: { ok: false, error: { code: 'not_found', data: { reason: 'mention_reply_unknown' } } }
   })
   receipt('unrelatedReply', unrelatedReply)
-  const historicalReply = await reply(primary.pane.handle)
+  const historicalReply = await reply(primary.agent, primary.pane.handle)
   expect(historicalReply).toMatchObject({
     code: 0,
-    body: { ok: true, result: { delivery: 'shown', hop: 1, to: { sessionId: originalChat } } }
+    response: { ok: true, result: { delivery: 'shown', hop: 1, to: { sessionId: originalChat } } }
   })
   receipt('historicalReply', historicalReply)
-  const replyId = historicalReply.body.result.pingId
+  const {
+    result: { pingId: replyId }
+  } = z.object({ result: z.object({ pingId: z.string() }) }).parse(historicalReply.response)
   expect(isAgentMentionPingId(replyId)).toBe(true)
   const incomingId = agentJournalItemKey(incomingMentionItemIdentity(replyId))
   expect(await item(originalChat, incomingId)).toMatchObject({
@@ -274,11 +271,12 @@ test('an explicit historical terminal reply returns only to its originating chat
   expect(replacement.pane.leafId).toBe(primary.pane.leafId)
   expect(replacement.pane.incarnationId).not.toBe(primary.pane.incarnationId)
   const replacementBefore = replacement.agent.readStdin()
-  const replacementReply = await reply(replacement.pane.handle)
+  const replacementReply = await reply(replacement.agent, replacement.pane.handle)
   expect(replacementReply).toMatchObject({
-    body: { ok: false, error: { code: 'mention_reply_unknown' } }
+    code: 3,
+    response: { ok: false, error: { code: 'not_found', data: { reason: 'mention_reply_unknown' } } }
   })
-  receipt('wrongGenerationReply', { pane: replacement.pane, reply: replacementReply })
+  receipt('wrongGenerationReply', { pane: ownerProof(replacement.pane), reply: replacementReply })
   expect(
     await desktop('agentMention.send', {
       fromSessionId: originalChat,
@@ -292,6 +290,9 @@ test('an explicit historical terminal reply returns only to its originating chat
   expect(primaryBytes()).toBe(acceptedFrame)
   expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
   expect(replacement.agent.readStdin()).toBe(replacementBefore)
+  for (const { agent } of [primary, unrelated, replacement]) {
+    expect(agent.readLedger().filter((entry) => entry.event === 'ping-reply')).toHaveLength(1)
+  }
   await expect(incoming).toHaveCount(1)
   await expect(outgoing).toHaveCount(1)
   await expect(turns).toHaveCount(0)

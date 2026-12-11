@@ -38,6 +38,9 @@ export type AgentLedgerEntry = {
   data?: string
   title?: string
   code?: number | string
+  response?: unknown
+  terminalHandle?: string
+  tty?: boolean
 }
 
 const AGENT_SOURCE = `
@@ -45,7 +48,7 @@ const { appendFileSync, existsSync, readFileSync, statSync } = require('node:fs'
 const { execFile } = require('node:child_process')
 
 const [ledgerPath, controlPath, encodedOptions] = process.argv.slice(2)
-const { titleOnStdin: reaction, replyToUserPing } = JSON.parse(
+const { titleOnStdin: reaction, replyToUserPing, explicitReply } = JSON.parse(
   Buffer.from(encodedOptions, 'base64').toString('utf8')
 )
 let reactionSeen = ''
@@ -59,7 +62,21 @@ function log(entry) {
   } catch {}
 }
 
-log({ event: 'start' })
+log({ event: 'start', terminalHandle: process.env.QUIRKY_TERMINAL_HANDLE, tty: !!process.stdin.isTTY })
+
+function replyOnce(config, to, pingId) {
+  replied = true
+  execFile(process.execPath, [
+    config.cliPath, 'chat', 'ping', to, '--reply-to', pingId, '--text', config.text, '--json'
+  ], {
+    env: { ...process.env, QUIRKY_USER_DATA_PATH: config.profile, QUIRKY_DEV_CLI_INVOCATION: '1' },
+    timeout: 15_000
+  }, (error, stdout) => {
+    let response
+    try { response = JSON.parse(stdout) } catch {}
+    log({ event: 'ping-reply', code: error?.code ?? 0, response })
+  })
+}
 
 // Raw mode is what every agent TUI does, and it is load-bearing here: a cooked
 // PTY applies ICRNL, so the synthesized Enter would arrive as \\n and be
@@ -75,15 +92,7 @@ process.stdin.on('data', (chunk) => {
   if (replyToUserPing && !replied) {
     pingSeen = (pingSeen + data).slice(-8192)
     const match = /Reply with: \\S+ chat ping (@[a-z0-9-]+) --reply-to (ping_[a-z0-9_]+) --text "[^"]+"\\x1b\\[201~\\r/.exec(pingSeen)
-    if (match) {
-      replied = true
-      execFile(process.execPath, [
-        replyToUserPing.cliPath, 'chat', 'ping', match[1], '--reply-to', match[2],
-        '--text', replyToUserPing.text, '--json'
-      ], {
-        env: { ...process.env, QUIRKY_USER_DATA_PATH: replyToUserPing.profile, QUIRKY_DEV_CLI_INVOCATION: '1' }
-      }, (error) => log({ event: 'ping-reply', code: error?.code ?? 0 }))
-    }
+    if (match) replyOnce(replyToUserPing, match[1], match[2])
   }
   if (!reaction || reacted) return
   reactionSeen = (reactionSeen + data).slice(-8192)
@@ -93,6 +102,15 @@ process.stdin.on('data', (chunk) => {
   log({ event: 'title', title: reaction.title })
 })
 process.stdin.resume()
+
+// A separate, one-shot fixture control cannot be triggered by received PTY input.
+if (explicitReply) setInterval(() => {
+  if (replied) return
+  let request
+  try { request = JSON.parse(readFileSync(controlPath + '.reply', 'utf8')) } catch { return }
+  if (!/^@[a-z][a-z0-9-]+$/.test(request.to) || !/^ping_[a-zA-Z0-9_-]{8,64}$/.test(request.pingId)) return
+  replyOnce(explicitReply, request.to, request.pingId)
+}, 50)
 
 // No title is emitted until the test asks for one, so a pane can be held in the
 // "no live agent status yet" state some cases depend on. Keyed on mtime rather
@@ -124,6 +142,8 @@ export type MailPaneAgent = {
   launchCommand: string
   /** Emit `title` as an OSC title from the live process. */
   setTitle: (title: string) => void
+  /** Place one explicit reply request on the test-control channel, not stdin. */
+  requestReply: (to: string, pingId: string) => void
   readLedger: () => AgentLedgerEntry[]
   /** Concatenated stdin — what the agent actually received. */
   readStdin: () => string
@@ -135,6 +155,7 @@ export type MailPaneAgent = {
 type MailPaneAgentOptions = {
   titleOnStdin?: { needle: string; title: string }
   replyToUserPing?: { cliPath: string; profile: string; text: string }
+  explicitReply?: { cliPath: string; profile: string; text: string }
 }
 
 // Why worker exit and not a spec's afterAll: Playwright reuses a worker across
@@ -183,6 +204,8 @@ export function createMailPaneAgent(options: MailPaneAgentOptions = {}): MailPan
   return {
     launchCommand: `${quote(process.execPath)} ${quote(scriptPath)} ${quote(ledgerPath)} ${quote(controlPath)} ${quote(encodedOptions)}`,
     setTitle: (title: string) => writeFileSync(controlPath, title),
+    requestReply: (to, pingId) =>
+      writeFileSync(`${controlPath}.reply`, JSON.stringify({ to, pingId }), { flag: 'wx' }),
     readLedger,
     readStdin: () =>
       readLedger()
