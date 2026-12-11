@@ -133,7 +133,7 @@ jobs:
           src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
 
   macos-contracts:
-    if: inputs.diagnostics == 'macos-contracts' && github.ref != 'refs/heads/zpyoung/overnight-remote-hosts'
+    if: inputs.diagnostics == 'macos-contracts'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -157,65 +157,6 @@ jobs:
           src/main/macos-press-and-hold-default.defaults-domain.test.ts
           src/main/startup/run-electron-vite-dev-web.test.ts
           src/main/window/clipboard-macos-image-paste.test.ts
-
-  mobile-latch-fail-closed:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'macos-contracts' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          fetch-depth: 64
-      - name: Pin canonical comparison source
-        run: |
-          git fetch --no-tags --depth=64 origin 54dbed318bae5e38fab7931061f491ce15aadfc3
-          git update-ref refs/remotes/origin/main FETCH_HEAD
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
-      - uses: ./.github/actions/install-mobile-dependencies
-        id: mobile-deps
-      - name: Exercise scoped phone transport contracts
-        working-directory: mobile
-        run: >-
-          pnpm exec vitest run --reporter=verbose
-          src/transport/e2ee-v2-host-latch.test.ts
-          src/transport/rpc-client-direct-e2ee-v2.test.ts
-          src/transport/direct-socket-framing.test.ts
-          src/transport/rpc-client.test.ts
-          src/transport/pre-profile-pairing-coordinator.test.ts
-      - name: Check changed files
-        if: ${{ !cancelled() }}
-        run: |
-          files=(
-            mobile/src/transport/e2ee-v2-host-latch.ts
-            mobile/src/transport/e2ee-v2-host-latch.test.ts
-            mobile/src/transport/direct-e2ee-framing-policy.ts
-            mobile/src/transport/rpc-client-socket-factory.ts
-            mobile/src/transport/rpc-client-socket-session.ts
-            mobile/src/transport/rpc-client-direct-e2ee-v2.test.ts
-            config/scripts/mobile-web-app-session-render.test.mjs
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
-      - name: Verify the unchanged mobile-web byte gate
-        id: mobile-bundle
-        if: ${{ !cancelled() && steps.mobile-deps.outcome == 'success' }}
-        run: pnpm run build:mobile-web
-      - run: pnpm exec playwright-core install chromium --only-shell
-        id: chromium
-        if: ${{ !cancelled() && steps.mobile-bundle.outcome == 'success' }}
-      - name: Mount the synthetic current-host session
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        env:
-          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          config/scripts/mobile-web-app-session-render.test.mjs
-          -t 'keeps current-host reconnect feedback distinct from a pairing refusal'
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
