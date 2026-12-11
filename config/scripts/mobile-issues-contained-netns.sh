@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-if [[ $1 == run || $1 == fixtures ]]; then
+if [[ $1 == run || $1 == attachments || $1 == fixtures ]]; then
   runner_node=$(command -v node)
 fi
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -148,7 +148,7 @@ checkpoint() {
   [[ $inside != "$runner_ns" && $(id -u) != 0 ]] || fail 'checkpoint outside isolated unprivileged namespace'
   check_privileges "$BASHPID" "$(id -u)" "$(id -g)"
   assert_topology
-  if [[ $phase == preboot ]]; then
+  if [[ $phase == preboot || $phase == replacement-preboot ]]; then
     local env_keys
     env_keys=$(tr '\0' '\n' </proc/1/environ | cut -d= -f1 | sort) || fail 'cannot read the build runner environment'
     [[ $env_keys == $'CI\nGIT_CONFIG_NOSYSTEM\nHOME\nLANG\nPATH\nPLAYWRIGHT_BROWSERS_PATH\nQUIRKY_ISSUES_CHECKPOINT_DIR\nQUIRKY_ISSUES_OUTER_NETNS\nQUIRKY_ISSUES_PAIRED_PROOF_DIR\nTMPDIR\nXDG_RUNTIME_DIR' ]] || fail 'isolated runner inherited unexpected environment keys'
@@ -168,18 +168,28 @@ checkpoint() {
 }
 
 observe() {
-  local path=$1 runner_ns=$2 uid=$3 gid=$4 expected phase inside pid port inode extra
-  local pinned_ns= anchor= host_owner= host_row fd env_keys outside
+  local path=$1 runner_ns=$2 uid=$3 gid=$4 mode=$5 expected phase inside pid port inode extra
+  local pinned_ns= anchor= pinned_socket= host_owner= host_row fd env_keys outside
   local -a root=(sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin)
-  for expected in preboot before-pairing paired before-render rendered; do
+  local -a phases=(preboot before-pairing paired)
+  if [[ $mode == attachments ]]; then
+    phases+=(replacement-preboot replacement-before-pairing replacement-paired)
+  else
+    phases+=(before-render rendered)
+  fi
+  for expected in "${phases[@]}"; do
     read -r phase inside pid port inode extra <"$path/checkpoint"
     [[ $phase == "$expected" && $inside =~ ^net:\[([0-9]+)\]$ && $inside != "$runner_ns" && -z $extra ]] || fail 'unexpected checkpoint or network namespace'
     [[ $(netns) == "$runner_ns" && $("${root[@]}" readlink /proc/1/ns/net) == "$runner_ns" ]] || fail 'outside observer not in runner namespace'
-    if [[ $phase == preboot ]]; then
+    if [[ $phase == preboot || $phase == replacement-preboot ]]; then
       [[ $pid == 0 && $port == 0 && $inode == 0 ]] || fail 'unexpected preboot socket'
-      pinned_ns=$inside
-      anchor=$("${root[@]}" lsns -t net -n -r -o NS,PID | awk -v ns="${BASH_REMATCH[1]}" '$1 == ns {print $2}')
-      [[ $anchor =~ ^[1-9][0-9]*$ ]] || fail 'cannot identify namespace from the runner'
+      if [[ $phase == preboot ]]; then
+        pinned_ns=$inside
+        anchor=$("${root[@]}" lsns -t net -n -r -o NS,PID | awk -v ns="${BASH_REMATCH[1]}" '$1 == ns {print $2}')
+        [[ $anchor =~ ^[1-9][0-9]*$ ]] || fail 'cannot identify namespace from the runner'
+      fi
+      pinned_socket=
+      host_owner=
     else
       [[ $pid =~ ^[1-9][0-9]*$ && $port =~ ^[1-9][0-9]{0,4}$ && $inode =~ ^[1-9][0-9]*$ && $port -le 65535 ]] || fail 'invalid checkpoint socket'
     fi
@@ -187,7 +197,7 @@ observe() {
     local -a inspect=("${root[@]}" nsenter --target "$anchor" --net -- /bin/bash "$script")
     "${inspect[@]}" topology
     "${inspect[@]}" firewall "$inside" "$path"
-    if [[ $phase == preboot ]]; then
+    if [[ $phase == preboot || $phase == replacement-preboot ]]; then
       "${inspect[@]}" empty
     else
       host_row=$("${inspect[@]}" socket "$port")
@@ -195,6 +205,10 @@ observe() {
       host_owner=${BASH_REMATCH[1]}
       fd=${BASH_REMATCH[2]}
       [[ $("${root[@]}" readlink "/proc/$host_owner/ns/net") == "$inside" && $("${root[@]}" readlink "/proc/$host_owner/fd/$fd") == "socket:[$inode]" ]] || fail 'runner PID does not own socket in the isolated namespace'
+      if [[ -z $pinned_socket ]]; then
+        pinned_socket="$pid $port $inode $host_owner"
+      fi
+      [[ $pinned_socket == "$pid $port $inode $host_owner" ]] || fail 'RPC owner or socket changed without an empty namespace checkpoint'
       awk -v inner="$pid" '$1 == "NSpid:" && NF == 3 && $3 == inner { found = 1 } END { exit !found }' "/proc/$host_owner/status" || fail 'PID namespaces disagree on the RPC owner'
       check_privileges "$host_owner" "$uid" "$gid"
       env_keys=$("${root[@]}" cat "/proc/$host_owner/environ" | tr '\0' '\n' | cut -d= -f1 | sort)
@@ -217,7 +231,7 @@ case "$1" in
   checkpoint) checkpoint "${@:2}" ;;
   isolate)
     mode=$2 uid=$3 gid=$4 runner_ns=$5 scratch=$6 node=$7
-    [[ $uid =~ ^[1-9][0-9]*$ && ( $mode == fixtures || $mode == run ) ]] || fail 'invalid isolation mode or runner UID'
+    [[ $uid =~ ^[1-9][0-9]*$ && ( $mode == fixtures || $mode == run || $mode == attachments ) ]] || fail 'invalid isolation mode or runner UID'
     initialize_network "$runner_ns" "$scratch"
     isolated=(
       /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --bounding-set=-all
@@ -236,11 +250,15 @@ case "$1" in
         src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
         src/main/quirkyd/quirkyd-duplicate-pty-repair-startup.test.ts </dev/null
     fi
+    test_file=config/scripts/mobile-issues-paired.ts
+    if [[ $mode == attachments ]]; then
+      test_file=config/scripts/mobile-issues-paired-attachments.ts
+    fi
     exec "${isolated[@]}" \
       QUIRKY_ISSUES_PAIRED_PROOF_DIR="$9" QUIRKY_ISSUES_OUTER_NETNS="$runner_ns" QUIRKY_ISSUES_CHECKPOINT_DIR="$scratch" \
-      "$node" node_modules/vitest/vitest.mjs run --config config/vitest.mobile-issues-paired.config.ts </dev/null
+      "$node" node_modules/vitest/vitest.mjs run --config config/vitest.mobile-issues-paired.config.ts "$test_file" </dev/null
     ;;
-  run|fixtures)
+  run|attachments|fixtures)
     [[ $(uname -s) == Linux && ${RUNNER_ENVIRONMENT:-} == github-hosted && $(id -u) != 0 ]] || fail 'expected non-root Linux GitHub-hosted runner'
     mode=$1 uid=$(id -u) gid=$(id -g) runner_ns=$(netns)
     runner_init=$(sudo -n /usr/bin/readlink /proc/1/ns/net) || fail 'cannot read runner PID 1 namespace'
@@ -257,12 +275,18 @@ case "$1" in
       "${isolate[@]}" "$2" </proc/self/ns/net
       exit
     fi
-    mkdir -m 700 "$2"
+    proof_dir=
+    browsers=
+    if [[ $mode == run ]]; then
+      proof_dir=$2
+      browsers=$3
+      mkdir -m 700 "$proof_dir"
+    fi
     mkfifo -m 600 "$scratch"/{checkpoint,approved}
-    env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 timeout 150s /bin/bash "$script" observe "$scratch" "$runner_ns" "$uid" "$gid" &
+    env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 timeout 150s /bin/bash "$script" observe "$scratch" "$runner_ns" "$uid" "$gid" "$mode" &
     observer=$!
     status=0
-    "${isolate[@]}" "$3" "$2" </proc/self/ns/net || status=$?
+    "${isolate[@]}" "$browsers" "$proof_dir" </proc/self/ns/net || status=$?
     if ((status != 0)); then
       kill "$observer" 2>/dev/null || true
       wait "$observer" || true

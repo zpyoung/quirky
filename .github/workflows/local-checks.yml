@@ -29,13 +29,14 @@ on:
             renderer-compiler,
             mobile-issues-render,
             mobile-issues-paired,
+            mobile-issues-paired-attachments,
             issues-merge-reconciliation,
             issues-attachment-qualification,
             issues-localization-verification
           ]
         default: contracts
       issues_paired_sha:
-        description: Exact workflow and source SHA for the fixed mobile-issues-paired diagnostic.
+        description: Exact workflow and source SHA for the fixed paired Issues diagnostics.
         type: string
         required: false
 permissions:
@@ -246,7 +247,7 @@ jobs:
           if-no-files-found: error
 
   mobile-issues-paired:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'mobile-issues-paired'
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'mobile-issues-paired' || inputs.diagnostics == 'mobile-issues-paired-attachments')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -261,8 +262,10 @@ jobs:
         run: |
           child=7ffafef1ce02102b65d0582fcde00720fcba546a
           retained=7732c5ad0f3ae796c9fa823ac61c443ed4873cb1
+          namespace=e28be70b39ec11e271a5d5d1ffa9a8c7a061c007
           main=54dbed318bae5e38fab7931061f491ce15aadfc3
           baseline=f8fd63fb91900d3794cc6d67a873695428475290
+          verified=84d5490c44e849c199a2405ba47aee449182c1ce
           test "$GITHUB_REF" = refs/heads/zpyoung/overnight-quirky-issues
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
@@ -272,36 +275,49 @@ jobs:
           test "$(git rev-parse "$retained^")" = "$child"
           test "$(git merge-tree --write-tree "$child" "$main")" = "$baseline"
           test "$(git merge-tree --write-tree "$retained" "$main")" = 0af095603d0eed315854217b2bdd10e49830d102
+          git merge-base --is-ancestor "$namespace" HEAD
+          test "$(git merge-tree --write-tree "$namespace" "$main")" = "$verified"
           tree="$(git merge-tree --write-tree HEAD "$main")"
-          changed="$(git diff --name-only "$baseline" "$tree")"
-          test "$changed" = $'.github/workflows/local-checks.yml\nconfig/scripts/mobile-issues-contained-netns.sh\nconfig/scripts/mobile-issues-paired.ts'
+          changed="$(git diff --name-only "$verified" "$tree")"
+          test "$changed" = $'.github/workflows/local-checks.yml\nconfig/scripts/mobile-issues-contained-netns.sh\nconfig/scripts/mobile-issues-paired-attachments.ts\nconfig/scripts/mobile-issues-paired-owner.ts\nconfig/scripts/mobile-issues-paired.ts\nconfig/vitest.mobile-issues-paired.config.ts'
           if git config --local --name-only --get-regexp '(^credential\.|^http\..*extraheader$)' >/dev/null; then
             echo 'Refusing checkout with persisted credential settings.' >&2
             exit 1
           fi
-          printf 'workflow=%s issues=%s main=%s composed-tree=%s\n' "$EXPECTED_SHA" "$child" "$main" "$tree"
+          printf 'workflow=%s issues=%s main=%s composed-tree=%s\n' "$EXPECTED_SHA" "$namespace" "$main" "$tree"
           git read-tree -m -u HEAD "$tree"
           test "$(git write-tree)" = "$tree"
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
-      - name: Stage the source-built Node slot and browser before isolation
-        run: |
-          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/mobile-issues-chromium"
-          pnpm exec playwright-core install chromium --only-shell
-          pnpm run build:quirkyd
+      - name: Stage Chromium for the Tasks render proof
+        if: inputs.diagnostics == 'mobile-issues-paired'
+        run: PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/mobile-issues-chromium" pnpm exec playwright-core install chromium --only-shell
+      - name: Stage the source-built Node slot before isolation
+        run: pnpm run build:quirkyd
       - name: Lint and typecheck the paired harness
         run: |
-          files=(config/vitest.mobile-issues-paired.config.ts config/scripts/mobile-issues-paired.ts)
+          files=(
+            config/vitest.mobile-issues-paired.config.ts
+            config/scripts/mobile-issues-paired.ts
+            config/scripts/mobile-issues-paired-owner.ts
+            config/scripts/mobile-issues-paired-attachments.ts
+          )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
       - name: Run retained mobile fixtures and Issues service checks without egress
+        if: inputs.diagnostics == 'mobile-issues-paired'
         run: |
           bash config/scripts/mobile-issues-contained-netns.sh fixtures "$RUNNER_TEMP/mobile-issues-chromium"
       - name: Prove paired mobile Tasks in a loopback-only namespace
+        if: inputs.diagnostics == 'mobile-issues-paired'
         run: |
           bash config/scripts/mobile-issues-contained-netns.sh run \
             "$RUNNER_TEMP/mobile-issues-paired-proof" "$RUNNER_TEMP/mobile-issues-chromium"
+      - name: Prove real paired attachment reads and refusals in a loopback-only namespace
+        if: inputs.diagnostics == 'mobile-issues-paired-attachments'
+        run: bash config/scripts/mobile-issues-contained-netns.sh attachments
       - uses: actions/upload-artifact@v7
+        if: inputs.diagnostics == 'mobile-issues-paired'
         with:
           name: mobile-issues-paired-proof
           path: ${{ runner.temp }}/mobile-issues-paired-proof/*.png

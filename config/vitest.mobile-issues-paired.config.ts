@@ -30,7 +30,10 @@ export default defineConfig({
     }
   ],
   test: {
-    include: ['config/scripts/mobile-issues-paired.ts'],
+    include: [
+      'config/scripts/mobile-issues-paired.ts',
+      'config/scripts/mobile-issues-paired-attachments.ts'
+    ],
     testTimeout: 120_000
   }
 })
