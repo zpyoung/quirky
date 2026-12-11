@@ -27,6 +27,7 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { MOBILE_GRAPH_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
 import { MobileGitGraph } from './MobileGitGraph'
+import { MobileScmAction } from './MobileScmAction'
 import { MobileResolveGitConflictButton } from './MobileResolveGitConflictButton'
 import { MobileGitLabReviewFiles } from './MobileGitLabReviewFiles'
 
@@ -424,13 +425,7 @@ function MobileWorktreeSourceControlPanel({
             <>
               {graphSupported ? (
                 <View style={styles.rowActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    style={styles.bulkButton}
-                    onPress={() => setShowGraph(true)}
-                  >
-                    <Text style={styles.bulkButtonText}>Git Graph</Text>
-                  </Pressable>
+                  <MobileScmAction onPress={() => setShowGraph(true)}>Git Graph</MobileScmAction>
                 </View>
               ) : null}
               <MobileGitHistoryList

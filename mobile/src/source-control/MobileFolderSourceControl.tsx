@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { MobileScmAction } from './MobileScmAction'
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
@@ -284,9 +285,7 @@ export function MobileFolderSourceControl({
                 />
               ) : indexAvailable && (isMobileGitStageableEntry(item) || item.area === 'staged') ? (
                 <View style={styles.rowActions}>
-                  <Pressable
-                    style={styles.bulkButton}
-                    accessibilityRole="button"
+                  <MobileScmAction
                     disabled={mutations.busy || state !== 'connected'}
                     onPress={() =>
                       void mutations.run({
@@ -295,10 +294,8 @@ export function MobileFolderSourceControl({
                       })
                     }
                   >
-                    <Text style={styles.bulkButtonText}>
-                      {item.area === 'staged' ? 'Unstage' : 'Stage'}
-                    </Text>
-                  </Pressable>
+                    {item.area === 'staged' ? 'Unstage' : 'Stage'}
+                  </MobileScmAction>
                 </View>
               ) : null}
             </View>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Text, TextInput, View } from 'react-native'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { PickerModal } from '../components/PickerModal'
 import type { GitFolderScmMutation } from '../../../src/shared/git-graph-types'
@@ -7,6 +7,7 @@ import type { GitPausedOperation } from '../../../src/shared/git-paused-operatio
 import type { MobileGitStatusResult } from './mobile-git-status'
 import type { MobileScmResult } from './mobile-scm-operations'
 import { styles } from './mobile-source-control-styles'
+import { MobileScmAction } from './MobileScmAction'
 
 export function MobileFolderRepositoryControls({
   status,
@@ -75,29 +76,15 @@ export function MobileFolderRepositoryControls({
         </Text>
       ) : null}
       <View style={styles.rowActions}>
-        {openGraph ? (
-          <Pressable style={styles.bulkButton} accessibilityRole="button" onPress={openGraph}>
-            <Text style={styles.bulkButtonText}>Git Graph</Text>
-          </Pressable>
-        ) : null}
+        {openGraph ? <MobileScmAction onPress={openGraph}>Git Graph</MobileScmAction> : null}
         {supported && branches ? (
           <>
-            <Pressable
-              style={styles.bulkButton}
-              accessibilityRole="button"
-              disabled={!readyToSwitch}
-              onPress={() => setBranchPicker(true)}
-            >
-              <Text style={styles.bulkButtonText}>Switch branch</Text>
-            </Pressable>
-            <Pressable
-              style={styles.bulkButton}
-              accessibilityRole="button"
-              disabled={!readyToSwitch}
-              onPress={() => setNewBranch('')}
-            >
-              <Text style={styles.bulkButtonText}>New branch</Text>
-            </Pressable>
+            <MobileScmAction disabled={!readyToSwitch} onPress={() => setBranchPicker(true)}>
+              Switch branch
+            </MobileScmAction>
+            <MobileScmAction disabled={!readyToSwitch} onPress={() => setNewBranch('')}>
+              New branch
+            </MobileScmAction>
           </>
         ) : null}
       </View>
@@ -117,9 +104,7 @@ export function MobileFolderRepositoryControls({
             autoCapitalize="none"
             autoCorrect={false}
           />
-          <Pressable
-            accessibilityRole="button"
-            style={styles.bulkButton}
+          <MobileScmAction
             disabled={!readyToSwitch || !newBranch.trim()}
             onPress={() => {
               if (branches?.head && readyToSwitch) {
@@ -136,8 +121,8 @@ export function MobileFolderRepositoryControls({
               }
             }}
           >
-            <Text style={styles.bulkButtonText}>Create branch</Text>
-          </Pressable>
+            Create branch
+          </MobileScmAction>
         </View>
       ) : null}
       {supported && !hasPausedState && canCommit ? (
@@ -149,9 +134,7 @@ export function MobileFolderRepositoryControls({
             onChangeText={setMessage}
             style={styles.commitInput}
           />
-          <Pressable
-            style={styles.bulkButton}
-            accessibilityRole="button"
+          <MobileScmAction
             disabled={!message.trim() || busy}
             onPress={() => {
               void run({ kind: 'commit', message }).then((ok) => {
@@ -161,34 +144,25 @@ export function MobileFolderRepositoryControls({
               })
             }}
           >
-            <Text style={styles.bulkButtonText}>Commit</Text>
-          </Pressable>
+            Commit
+          </MobileScmAction>
         </View>
       ) : null}
       {supported && operation ? (
         <View style={styles.rowActions}>
           {!unresolved && !status.didHitLimit ? (
-            <Pressable
-              style={styles.bulkButton}
-              accessibilityRole="button"
+            <MobileScmAction
               disabled={busy}
               onPress={() =>
                 void run({ kind: 'paused-operation', request: { action: 'continue', operation } })
               }
             >
-              <Text style={styles.bulkButtonText}>
-                {operation.kind === 'merge' ? 'Complete merge' : `Continue ${operation.kind}`}
-              </Text>
-            </Pressable>
+              {operation.kind === 'merge' ? 'Complete merge' : `Continue ${operation.kind}`}
+            </MobileScmAction>
           ) : null}
-          <Pressable
-            style={styles.bulkButton}
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={() => setAbort(operation)}
-          >
-            <Text style={styles.abortText}>Abort {operation.kind}</Text>
-          </Pressable>
+          <MobileScmAction destructive disabled={busy} onPress={() => setAbort(operation)}>
+            Abort {operation.kind}
+          </MobileScmAction>
         </View>
       ) : null}
       {branchPicker ? (

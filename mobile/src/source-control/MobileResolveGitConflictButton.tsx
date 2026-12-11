@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { buildResolveConflictsPrompt } from '../../../src/shared/source-control-conflict-prompts'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { useMobilePrAiTriage } from '../session/use-mobile-pr-ai-triage'
+import { MobileScmAction } from './MobileScmAction'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import type { MobileGitStatusResult } from './mobile-git-status'
@@ -49,9 +50,7 @@ export function MobileResolveGitConflictButton({
   const launching = triage.isBusy('resolve-conflicts')
   return (
     <View>
-      <Pressable
-        style={styles.bulkButton}
-        accessibilityRole="button"
+      <MobileScmAction
         disabled={disabled || launching || connState !== 'connected'}
         onPress={() => {
           setIntent({
@@ -64,10 +63,8 @@ export function MobileResolveGitConflictButton({
           })
         }}
       >
-        <Text style={styles.bulkButtonText}>
-          {launching ? 'Starting agent…' : 'Resolve with AI'}
-        </Text>
-      </Pressable>
+        {launching ? 'Starting agent…' : 'Resolve with AI'}
+      </MobileScmAction>
       {notice.error || notice.warning ? (
         <Text accessibilityRole="alert" style={styles.actionErrorText}>
           {notice.error ?? notice.warning}

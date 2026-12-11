@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Modal, Pressable, Text, TextInput, View } from 'react-native'
+import { Modal, Text, TextInput, View } from 'react-native'
 import type { z } from 'zod'
 import { commitIndexForHeadLine } from '../../../src/shared/git-blame-range'
 import { MOBILE_GRAPH_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
@@ -12,6 +12,7 @@ import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-
 import { filePreviewStyles as styles } from './mobile-file-preview-styles'
 import { styles as scmStyles } from '../source-control/mobile-source-control-styles'
 import { MobileGitGraph } from '../source-control/MobileGitGraph'
+import { MobileScmAction } from '../source-control/MobileScmAction'
 
 type Blame = z.output<typeof mobileBlameSchema>
 
@@ -97,15 +98,7 @@ export function MobileFileBlame({
   }
   return (
     <View style={scmStyles.summaryCard}>
-      {!opened ? (
-        <Pressable
-          accessibilityRole="button"
-          style={scmStyles.bulkButton}
-          onPress={() => void load()}
-        >
-          <Text style={scmStyles.bulkButtonText}>Line blame</Text>
-        </Pressable>
-      ) : null}
+      {!opened ? <MobileScmAction onPress={() => void load()}>Line blame</MobileScmAction> : null}
       {opened ? (
         <>
           <View style={scmStyles.rowActions}>
@@ -116,16 +109,9 @@ export function MobileFileBlame({
               keyboardType="number-pad"
               accessibilityLabel="Line number for blame"
             />
-            <Pressable
-              accessibilityRole="button"
-              disabled={reading}
-              style={scmStyles.bulkButton}
-              onPress={() => void load()}
-            >
-              <Text style={scmStyles.bulkButtonText}>
-                {reading ? 'Loading blame…' : 'Refresh blame'}
-              </Text>
-            </Pressable>
+            <MobileScmAction disabled={reading} onPress={() => void load()}>
+              {reading ? 'Loading blame…' : 'Refresh blame'}
+            </MobileScmAction>
           </View>
           {error ? (
             <Text style={styles.saveErrorText} accessibilityRole="alert">
@@ -138,16 +124,13 @@ export function MobileFileBlame({
                 Line {lineNumber}: {attribution.author} ·{' '}
                 {formatCommitTime(attribution.authorTime, ageReference)}
               </Text>
-              <Pressable
-                accessibilityRole="button"
+              <MobileScmAction
                 disabled={!graphTarget}
-                style={scmStyles.bulkButton}
                 onPress={() => setCommit(attribution.oid)}
+                numberOfLines={1}
               >
-                <Text style={scmStyles.bulkButtonText} numberOfLines={1}>
-                  {attribution.summary || attribution.oid.slice(0, 12)}
-                </Text>
-              </Pressable>
+                {attribution.summary || attribution.oid.slice(0, 12)}
+              </MobileScmAction>
             </>
           ) : currentBlame ? (
             <Text style={styles.meta}>

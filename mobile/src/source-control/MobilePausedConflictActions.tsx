@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { ConfirmModal } from '../components/ConfirmModal'
 import type { MobileGitStatusEntry } from './mobile-git-status'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 import { styles } from './mobile-source-control-styles'
 import type { GitPausedOperation } from '../../../src/shared/git-paused-operation'
+import { MobileScmAction } from './MobileScmAction'
 
 export function MobilePausedConflictActions({ state }: { state: MobileSourceControlState }) {
   const { status, pausedOperationsSupported, busyAction, connState, runPausedOperation } = state
@@ -29,20 +30,16 @@ export function MobilePausedConflictActions({ state }: { state: MobileSourceCont
     return null
   }
   return (
-    <Pressable
-      style={styles.bulkButton}
-      accessibilityRole="button"
+    <MobileScmAction
       disabled={busyAction != null || connState !== 'connected'}
       onPress={() => void runPausedOperation({ action: 'continue' })}
     >
-      <Text style={styles.bulkButtonText}>
-        {busyAction === 'continue-operation'
-          ? 'Continuing…'
-          : operation === 'merge'
-            ? 'Complete merge'
-            : `Continue ${operation}`}
-      </Text>
-    </Pressable>
+      {busyAction === 'continue-operation'
+        ? 'Continuing…'
+        : operation === 'merge'
+          ? 'Complete merge'
+          : `Continue ${operation}`}
+    </MobileScmAction>
   )
 }
 
@@ -64,21 +61,18 @@ export function MobileConflictFileActions({
     entry.conflictKind === 'deleted_by_us' || entry.conflictKind === 'deleted_by_them'
   return (
     <View style={styles.rowActions}>
-      <Pressable
-        style={styles.bulkButton}
+      <MobileScmAction
         disabled={disabled}
-        accessibilityRole="button"
         onPress={() =>
           void run({ action: deleteModify ? 'keep-file' : 'mark-resolved', path: entry.path })
         }
       >
-        <Text style={styles.bulkButtonText}>{deleteModify ? 'Keep file' : 'Mark resolved'}</Text>
-      </Pressable>
+        {deleteModify ? 'Keep file' : 'Mark resolved'}
+      </MobileScmAction>
       {deleteModify && readReceipt ? (
-        <Pressable
-          style={styles.bulkButton}
+        <MobileScmAction
+          destructive
           disabled={disabled || readingReceipt}
-          accessibilityRole="button"
           onPress={() => {
             setReadingReceipt(true)
             setReceiptError(null)
@@ -97,8 +91,8 @@ export function MobileConflictFileActions({
               .finally(() => setReadingReceipt(false))
           }}
         >
-          <Text style={styles.abortText}>Accept deletion</Text>
-        </Pressable>
+          Accept deletion
+        </MobileScmAction>
       ) : null}
       {receiptError ? (
         <Text accessibilityRole="alert" style={styles.actionErrorText}>

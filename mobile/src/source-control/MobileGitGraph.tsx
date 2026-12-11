@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
 import type {
   GitGraphCommitAction,
@@ -16,6 +16,7 @@ import {
 } from './mobile-scm-operations'
 import { formatCommitTime } from './mobile-git-history'
 import { styles } from './mobile-source-control-styles'
+import { MobileScmAction } from './MobileScmAction'
 
 const actions = {
   detach: 'Check out commit',
@@ -48,6 +49,11 @@ export function MobileGitGraph({
   const worktree = 'worktree' in target ? target.worktree : undefined
   const folderWorkspaceId = 'folderWorkspaceId' in target ? target.folderWorkspaceId : undefined
   const repositoryPath = 'repositoryPath' in target ? target.repositoryPath : undefined
+  const scope = useMemo(
+    () =>
+      worktree ? { worktree } : folderWorkspaceId ? { folderWorkspaceId, repositoryPath } : null,
+    [worktree, folderWorkspaceId, repositoryPath]
+  )
   const [ref, setRef] = useState(allRefs)
   const [showRefs, setShowRefs] = useState(false)
   const [showActions, setShowActions] = useState(false)
@@ -76,15 +82,7 @@ export function MobileGitGraph({
   const selection = details && details.id === commit ? details.value : undefined
 
   useEffect(() => {
-    if (!active || !client) {
-      return
-    }
-    const scope = worktree
-      ? { worktree }
-      : folderWorkspaceId
-        ? { folderWorkspaceId, repositoryPath }
-        : null
-    if (!scope) {
+    if (!active || !client || !scope) {
       return
     }
     const lease = ++pageLease.current
@@ -111,18 +109,10 @@ export function MobileGitGraph({
     return () => {
       pageLease.current += 1
     }
-  }, [active, client, folderWorkspaceId, ref, reload, repositoryPath, retry, worktree])
+  }, [active, client, ref, reload, retry, scope])
 
   useEffect(() => {
-    if (!active || !client || !commit) {
-      return
-    }
-    const scope = worktree
-      ? { worktree }
-      : folderWorkspaceId
-        ? { folderWorkspaceId, repositoryPath }
-        : null
-    if (!scope) {
+    if (!active || !client || !commit || !scope) {
       return
     }
     let current = true
@@ -142,18 +132,10 @@ export function MobileGitGraph({
     return () => {
       current = false
     }
-  }, [active, client, commit, folderWorkspaceId, repositoryPath, retry, worktree])
+  }, [active, client, commit, retry, scope])
 
   useEffect(() => {
-    if (!active || !client || !commit || !file || !selection) {
-      return
-    }
-    const scope = worktree
-      ? { worktree }
-      : folderWorkspaceId
-        ? { folderWorkspaceId, repositoryPath }
-        : null
-    if (!scope) {
+    if (!active || !client || !commit || !file || !selection || !scope) {
       return
     }
     let current = true
@@ -182,7 +164,7 @@ export function MobileGitGraph({
     return () => {
       current = false
     }
-  }, [active, client, commit, file, folderWorkspaceId, repositoryPath, retry, selection, worktree])
+  }, [active, client, commit, file, retry, selection, scope])
 
   useEffect(() => {
     if (active && client) {
@@ -196,7 +178,7 @@ export function MobileGitGraph({
   }, [active, client])
 
   const loadMore = async () => {
-    if (!client || !page?.nextCursor || pageRequest.current) {
+    if (!client || !scope || !page?.nextCursor || pageRequest.current) {
       return
     }
     pageRequest.current = true
@@ -204,7 +186,7 @@ export function MobileGitGraph({
     const lease = pageLease.current
     try {
       const reply = await mobileScmRead.request(client, {
-        target,
+        target: scope,
         command: { kind: 'graph', cursor: page.nextCursor, ...(ref === allRefs ? {} : { ref }) }
       })
       const result = mobileScmRead.interpret(reply)
@@ -229,7 +211,7 @@ export function MobileGitGraph({
 
   const prepare = async (action: GitGraphCommitAction) => {
     setShowActions(false)
-    if (!client || !commit || actionRequest.current) {
+    if (!client || !scope || !commit || actionRequest.current) {
       return
     }
     const lease = ++actionLease.current
@@ -237,7 +219,7 @@ export function MobileGitGraph({
     setBusy(true)
     try {
       const result = mobileScmRead.interpret(
-        await mobileScmRead.request(client, { target, command: { kind: 'branches' } })
+        await mobileScmRead.request(client, { target: scope, command: { kind: 'branches' } })
       )
       if (lease === actionLease.current && result.kind === 'branches' && result.head?.oid) {
         setPending({ action, commit, head: result.head, client })
@@ -318,32 +300,21 @@ export function MobileGitGraph({
   return (
     <View style={styles.container}>
       <View style={styles.rowActions}>
-        <Pressable accessibilityRole="button" style={styles.bulkButton} onPress={goBack}>
-          <Text style={styles.bulkButtonText}>
-            {file ? 'Commit details' : commit ? 'Git Graph' : 'Back to changes'}
-          </Text>
-        </Pressable>
+        <MobileScmAction onPress={goBack}>
+          {file ? 'Commit details' : commit ? 'Git Graph' : 'Back to changes'}
+        </MobileScmAction>
         {!commit ? (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.bulkButton}
-            disabled={!page?.refs}
-            onPress={() => setShowRefs(true)}
-          >
-            <Text style={styles.bulkButtonText}>
-              {page?.refs?.find((item) => item.id === ref)?.name ?? 'All refs'}
-            </Text>
-          </Pressable>
+          <MobileScmAction disabled={!page?.refs} onPress={() => setShowRefs(true)}>
+            {page?.refs?.find((item) => item.id === ref)?.name ?? 'All refs'}
+          </MobileScmAction>
         ) : null}
         {mutationsEnabled && commit && !file ? (
-          <Pressable
-            accessibilityRole="button"
-            style={styles.bulkButton}
+          <MobileScmAction
             disabled={!selection || busy || !client}
             onPress={() => setShowActions(true)}
           >
-            <Text style={styles.bulkButtonText}>Commit actions</Text>
-          </Pressable>
+            Commit actions
+          </MobileScmAction>
         ) : null}
       </View>
       {error ? (
@@ -414,16 +385,9 @@ export function MobileGitGraph({
           )}
           ListFooterComponent={
             page.nextCursor ? (
-              <Pressable
-                accessibilityRole="button"
-                style={styles.bulkButton}
-                disabled={paging}
-                onPress={() => void loadMore()}
-              >
-                <Text style={styles.bulkButtonText}>
-                  {paging ? 'Loading…' : 'Load more commits'}
-                </Text>
-              </Pressable>
+              <MobileScmAction disabled={paging} onPress={() => void loadMore()}>
+                {paging ? 'Loading…' : 'Load more commits'}
+              </MobileScmAction>
             ) : null
           }
         />

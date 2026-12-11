@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, SectionList, Text, View } from 'react-native'
+import { MobileScmAction } from './MobileScmAction'
+import { SectionList, Text, View } from 'react-native'
 import {
   BranchCompareHeader,
   BranchFileRow,
@@ -80,15 +81,13 @@ export function MobileSourceControlFileList({ state }: { state: FileListState })
         state.shouldShowBranchCompareSection ? (
           <View style={styles.bulkRow} accessibilityLabel="Changes scope">
             {CHANGE_SCOPES.map(({ value, label }) => (
-              <Pressable
+              <MobileScmAction
                 key={value}
-                style={styles.bulkButton}
-                accessibilityRole="button"
                 accessibilityState={{ selected: scope === value }}
                 onPress={() => setScope(value)}
               >
-                <Text style={styles.bulkButtonText}>{label}</Text>
-              </Pressable>
+                {label}
+              </MobileScmAction>
             ))}
           </View>
         ) : null
