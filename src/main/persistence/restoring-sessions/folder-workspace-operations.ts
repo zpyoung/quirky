@@ -19,6 +19,10 @@ import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-at
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
 import { resolveUnreadSource } from '../../../shared/worktree/unread-source'
 import { folderWorkspacePortBlockKey } from '../../ports/worktree-port-blocks'
+import {
+  applyDiffCommentChanges,
+  type DiffCommentChanges
+} from '../../../shared/diff-comment-changes'
 
 export type FolderWorkspaceMutationOperations = {
   state: PersistedState
@@ -158,7 +162,7 @@ export class FolderWorkspacePersistenceOperations {
         | 'diffComments'
       >
     > &
-      WorkspaceAttachmentMutation
+      WorkspaceAttachmentMutation & { diffCommentChanges?: DiffCommentChanges }
   ): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
@@ -294,7 +298,12 @@ export class FolderWorkspacePersistenceOperations {
     if (updates.lastTerminalUseAt !== undefined && Number.isFinite(updates.lastTerminalUseAt)) {
       workspace.lastTerminalUseAt = updates.lastTerminalUseAt
     }
-    if (updates.diffComments !== undefined) {
+    if (updates.diffCommentChanges !== undefined) {
+      workspace.diffComments = applyDiffCommentChanges(
+        workspace.diffComments,
+        updates.diffCommentChanges
+      )
+    } else if (updates.diffComments !== undefined) {
       workspace.diffComments = updates.diffComments
     }
     workspace.updatedAt = Date.now()

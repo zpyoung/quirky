@@ -18,6 +18,7 @@ export async function writeFolderDiffCommentsToHost(
   state: AppState,
   folderWorkspaceId: string,
   diffComments: DiffComment[],
+  diffCommentChanges: DiffCommentChanges,
   folderExecutionHostId?: ExecutionHostId
 ): Promise<void> {
   const executionHostId =
@@ -27,6 +28,8 @@ export async function writeFolderDiffCommentsToHost(
     folderWorkspaceId,
     executionHostId
   )
+  // Older hosts strip the delta and still accept the original complete list.
+  const updates = { diffComments, diffCommentChanges }
   const updated = runtimeEnvironmentId
     ? (
         await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
@@ -36,13 +39,13 @@ export async function writeFolderDiffCommentsToHost(
             at: 'local'
           }),
           'folderWorkspace.update',
-          { folderWorkspaceId, updates: { diffComments } },
+          { folderWorkspaceId, updates },
           { timeoutMs: 15_000 }
         )
       ).folderWorkspace
     : await window.api.folderWorkspaces.update({
         folderWorkspaceId,
-        updates: { diffComments }
+        updates
       })
   if (!updated?.diffComments) {
     throw new Error('Failed to persist folder workspace review notes')

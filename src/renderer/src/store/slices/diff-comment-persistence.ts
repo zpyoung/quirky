@@ -155,57 +155,61 @@ export function enqueueDiffCommentPersist(
     //      `getDiffComments` identity stable instead of churning selectors.
     let stateList: DiffComment[] | undefined
     try {
+      const state = get()
       const scope = parseWorkspaceKey(worktreeId)
-      if (scope?.type === 'folder') {
-        const state = get()
+      const folderWorkspaceId = scope?.type === 'folder' ? scope.folderWorkspaceId : undefined
+      const { twin, writeHostId } = mutation
+      if (folderWorkspaceId) {
         const folderWorkspace = findFolderWorkspaceOwner(
           state,
-          scope.folderWorkspaceId,
+          folderWorkspaceId,
           folderExecutionHostId
         )
-        stateList = folderWorkspace?.diffComments
-        await writeFolderDiffCommentsToHost(
-          state,
-          scope.folderWorkspaceId,
-          (stateList ?? []).map(normalizeDiffComment),
-          folderExecutionHostId
-        )
+        if (!folderWorkspace) {
+          throw new Error('The workspace copy is gone; review notes were not saved.')
+        }
+        stateList = folderWorkspace.diffComments
       } else {
-        const state = get()
-        const { twin, writeHostId } = mutation
         const queued = readQueuedDiffComments(state, worktreeId, {
           twin,
           hostId: writeHostId,
           latest: lastMutationNextByQueue.get(floorKey)
         })
-        // Why: the copy these notes were made on is gone or now unnamed; never send another's list.
         if (!queued) {
           throw new Error('The workspace copy is gone; review notes were not saved.')
         }
         stateList = queued.list
-        const baseline = lastPersistedByQueue.has(floorKey)
-          ? lastPersistedByQueue.get(floorKey)
-          : mutation.previous
-        const pending = unresolvedNoteIds.get(get)
-        const changes = changesSince(baseline, stateList, pending?.get(floorKey))
-        if (changes.upsert.length > 0 || changes.remove.length > 0) {
-          try {
-            await writeWorktreeDiffCommentsToHost(state, worktreeId, changes, writeHostId)
-          } catch (error) {
-            const byFloor = pending ?? new Map<string, Set<string>>()
-            const ids = byFloor.get(floorKey) ?? new Set<string>()
-            for (const note of changes.upsert) {
-              ids.add(note.id)
-            }
-            for (const id of changes.remove) {
-              ids.add(id)
-            }
-            byFloor.set(floorKey, ids)
-            unresolvedNoteIds.set(get, byFloor)
-            throw error
+      }
+      const baseline = lastPersistedByQueue.has(floorKey)
+        ? lastPersistedByQueue.get(floorKey)
+        : mutation.previous
+      const pending = unresolvedNoteIds.get(get)
+      const changes = changesSince(baseline, stateList, pending?.get(floorKey))
+      if (changes.upsert.length > 0 || changes.remove.length > 0) {
+        try {
+          await (folderWorkspaceId
+            ? writeFolderDiffCommentsToHost(
+                state,
+                folderWorkspaceId,
+                (stateList ?? []).map(normalizeDiffComment),
+                changes,
+                folderExecutionHostId
+              )
+            : writeWorktreeDiffCommentsToHost(state, worktreeId, changes, writeHostId))
+        } catch (error) {
+          const byFloor = pending ?? new Map<string, Set<string>>()
+          const ids = byFloor.get(floorKey) ?? new Set<string>()
+          for (const note of changes.upsert) {
+            ids.add(note.id)
           }
-          pending?.delete(floorKey)
+          for (const id of changes.remove) {
+            ids.add(id)
+          }
+          byFloor.set(floorKey, ids)
+          unresolvedNoteIds.set(get, byFloor)
+          throw error
         }
+        pending?.delete(floorKey)
       }
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.

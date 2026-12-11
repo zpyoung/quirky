@@ -127,7 +127,13 @@ describe('folder workspace diff comments', () => {
     ])
     expect(folderWorkspacesUpdate).toHaveBeenCalledWith({
       folderWorkspaceId: folderWorkspace.id,
-      updates: { diffComments: [expect.objectContaining({ body: 'folder note' })] }
+      updates: {
+        diffComments: [expect.objectContaining({ body: 'folder note' })],
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ body: 'folder note' })],
+          remove: []
+        }
+      }
     })
   })
 
@@ -175,7 +181,11 @@ describe('folder workspace diff comments', () => {
         diffComments: [
           expect.objectContaining({ body: 'first note' }),
           expect.objectContaining({ body: 'second note' })
-        ]
+        ],
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ body: 'second note' })],
+          remove: []
+        }
       }
     })
   })
@@ -249,7 +259,11 @@ describe('folder workspace diff comments', () => {
           method: 'folderWorkspace.update',
           params: expect.objectContaining({
             updates: {
-              diffComments: [expect.objectContaining({ body: 'runtime note' })]
+              diffComments: [expect.objectContaining({ body: 'runtime note' })],
+              diffCommentChanges: {
+                upsert: [expect.objectContaining({ body: 'runtime note' })],
+                remove: []
+              }
             }
           })
         })
@@ -323,13 +337,13 @@ describe('folder workspace diff comment rollback convergence', () => {
     expect(store.getState().getDiffComments(key)).toEqual([])
   })
 
-  it('keeps a durably saved note when a coalesced write succeeds before a later failure', async () => {
+  it('does not resend edits already included in a coalesced write', async () => {
     const store = createTestStore()
     const folderWorkspace = seedLocalFolderWorkspace(store)
     const key = folderWorkspaceKey(folderWorkspace.id)
     folderWorkspacesUpdate.mockImplementation(async ({ updates }) => {
       if (folderWorkspacesUpdate.mock.calls.length > 1) {
-        throw new Error('disk full')
+        throw new Error('A committed note must not be sent again')
       }
       return { ...folderWorkspace, ...updates }
     })
@@ -339,13 +353,20 @@ describe('folder workspace diff comment rollback convergence', () => {
     const addB = addNote(store, key, 'note B', 2)
 
     await Promise.all([addA, addB])
-    expect(folderWorkspacesUpdate).toHaveBeenNthCalledWith(1, {
+    expect(folderWorkspacesUpdate).toHaveBeenCalledExactlyOnceWith({
       folderWorkspaceId: folderWorkspace.id,
       updates: {
         diffComments: [
           expect.objectContaining({ body: 'note A' }),
           expect.objectContaining({ body: 'note B' })
-        ]
+        ],
+        diffCommentChanges: {
+          upsert: [
+            expect.objectContaining({ body: 'note A' }),
+            expect.objectContaining({ body: 'note B' })
+          ],
+          remove: []
+        }
       }
     })
     expect(bodies(store, key)).toEqual(['note A', 'note B'])
@@ -393,7 +414,13 @@ describe('folder workspace diff comment rollback convergence', () => {
     expect(bodies(store, key)).toEqual(['C'])
     expect(folderWorkspacesUpdate).toHaveBeenLastCalledWith({
       folderWorkspaceId: folderWorkspace.id,
-      updates: { diffComments: [expect.objectContaining({ body: 'C' })] }
+      updates: {
+        diffComments: [expect.objectContaining({ body: 'C' })],
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ body: 'C' })],
+          remove: expect.arrayContaining([expect.any(String)])
+        }
+      }
     })
   })
 

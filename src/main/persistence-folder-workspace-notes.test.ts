@@ -132,6 +132,28 @@ describe('Store', () => {
     }
   }
 
+  it('does not erase a note another folder workspace client added', async () => {
+    const store = await createStore()
+    const group = store.createProjectGroup({
+      name: 'Platform',
+      parentPath: '/workspace/platform',
+      createdFrom: 'folder-scan'
+    })
+    const workspace = store.createFolderWorkspace({ projectGroupId: group.id })
+    const original = makeFolderNote('note-1', 'Original', workspace.id)
+    const added = makeFolderNote('note-2', 'Another client added this', workspace.id)
+    store.updateFolderWorkspace(workspace.id, { diffComments: [original, added] })
+
+    store.updateFolderWorkspace(workspace.id, {
+      diffComments: [],
+      diffCommentChanges: { upsert: [], remove: [original.id] }
+    })
+    store.flush()
+    expect((readDataFile() as PersistedState).folderWorkspaceDiffComments?.[workspace.id]).toEqual([
+      added
+    ])
+  })
+
   it('keeps folder-workspace review notes across a previous-build rollback and re-upgrade', async () => {
     const store = await createStore()
     const group = store.createProjectGroup({
