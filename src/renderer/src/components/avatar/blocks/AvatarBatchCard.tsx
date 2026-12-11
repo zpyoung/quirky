@@ -104,7 +104,12 @@ function BatchItem({
 }): React.JSX.Element {
   const host = useAvatarHostName(item.hostId)
   const controls = avatarItemControls(item)
-  const source = host === null ? item.source.id : `${item.source.id} · ${host}`
+  const origin = item.source.botOrigin
+  const source = origin
+    ? translate('components.avatar.bots.itemOrigin', '{{name}} · Item {{number}}', origin)
+    : host === null
+      ? item.source.id
+      : `${item.source.id} · ${host}`
   return (
     <div
       data-testid="avatar-batch-item"

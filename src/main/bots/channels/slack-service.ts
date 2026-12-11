@@ -10,14 +10,27 @@ import {
 import type { BotChannelThread, BotSessionRole } from '../../../shared/bots/bot-types'
 import type { BotChannelVault } from '../bot-channel-vault'
 import type { BotRuntime } from '../bot-runtime'
-import { parseSlackTokenDocument, SlackApiError, SlackClient, slackTimestampFromMs } from './slack'
+import {
+  parseSlackTokenDocument,
+  SlackApiError,
+  SlackClient,
+  slackTimestampFromMs,
+  type SlackMessage
+} from './slack'
+import { SLACK_SETTLE_MS, slackTimestamp } from './slack-poll'
 
 const identitySchema = z.object({
   workspaceId: z.string(),
   ownerUserId: z.string(),
   botUserId: z.string()
 })
-const cursorSchema = z.string().regex(/^\d{1,12}\.\d{6}$/)
+const cursorSchema = z.custom<string>(slackTimestamp)
+const backfillSchema = z.object({
+  afterTs: cursorSchema,
+  throughTs: cursorSchema,
+  beforeRootTs: cursorSchema.nullable()
+})
+const BACKFILL_CADENCE_SECONDS = 600
 const POLL_INTERVAL = 60_000
 const REFUSAL_COOLDOWN_MS = 60 * 60_000
 const BINDING_PREFIX = 'slack-binding:'
@@ -163,6 +176,7 @@ export class BotSlackService {
     this.replies.get(id)?.abort()
     this.replies.delete(id)
     this.runtime.store.deleteSetting(`slack-cursor:${id}`)
+    this.runtime.store.deleteSetting(`slack-backfill:${id}`)
   }
 
   private claimRefusal(workspaceId: string, senderId: string): boolean {
@@ -320,74 +334,114 @@ export class BotSlackService {
       return
     }
     const client = await this.client(workspaceId)
+    const { store } = this.runtime
     const key = `slack-cursor:${id}`
-    const cursor = cursorSchema.safeParse(this.runtime.store.getSetting(key))
+    const cursor = cursorSchema.safeParse(store.getSetting(key))
+    const startsAt = slackTimestampFromMs(binding.startsAt)
     const prefix = `slack:${workspaceId}:${channelId}:`
     const known = new Set(this.runtime.channelThreadIds(botId, id))
-    const afterTs = await client.poll({
+    const admit = async (message: SlackMessage, admittedThreads = known) => {
+      signal.throwIfAborted()
+      if (this.binding(botId)?.id !== id || store.getBot(botId)?.deletedAt !== null) {
+        return
+      }
+      const invoked = message.text.includes(`<@${client.identity.botUserId}>`)
+      if (!message.isOwner && !invoked && !admittedThreads.has(message.threadId)) {
+        return
+      }
+      if (message.isOwner || binding.allowedUsers.includes(message.senderUserId)) {
+        const result = this.runtime.enqueueChannel({
+          botId,
+          kind: 'slack',
+          bindingId: id,
+          threadId: message.threadId,
+          eventId: message.eventId,
+          sender: message.senderUserId,
+          text: message.text,
+          title: `Slack · ${channelId}`,
+          owner: message.isOwner
+        })
+        if (result === 'full') {
+          throw new Error('Slack work is waiting for space in the bot queue.')
+        }
+        if (result !== 'deleted') {
+          admittedThreads.add(message.threadId)
+        }
+        return
+      }
+      if (
+        invoked &&
+        store.enqueueChannelEvent(botId, id, message.eventId, () => true) === 'queued' &&
+        this.claimRefusal(workspaceId, message.senderUserId)
+      ) {
+        await this.refuse(client, message, botName, signal)
+      }
+    }
+    const throughTs = await client.poll({
       channelId,
-      afterTs: cursor.success ? cursor.data : slackTimestampFromMs(binding.startsAt),
+      afterTs: cursor.success ? cursor.data : startsAt,
+      throughTs: slackTimestampFromMs(Math.max(0, this.now() - SLACK_SETTLE_MS)),
       threadRoots: [...known]
         .filter((thread) => thread.startsWith(prefix))
         .map((thread) => thread.slice(prefix.length)),
       signal,
       onMessage: async (message, checkpointTs) => {
+        await admit(message)
         signal.throwIfAborted()
-        if (
-          this.binding(botId)?.id !== id ||
-          this.runtime.store.getBot(botId)?.deletedAt !== null
-        ) {
-          return
-        }
-        const invoked = message.text.includes(`<@${client.identity.botUserId}>`)
-        if (message.isOwner || invoked || known.has(message.threadId)) {
-          if (message.isOwner || binding.allowedUsers.includes(message.senderUserId)) {
-            const result = this.runtime.enqueueChannel({
-              botId,
-              kind: 'slack',
-              bindingId: id,
-              threadId: message.threadId,
-              eventId: message.eventId,
-              sender: message.senderUserId,
-              text: message.text,
-              title: `Slack · ${channelId}`,
-              owner: message.isOwner
-            })
-            if (result === 'full') {
-              throw new Error('Slack work is waiting for space in the bot queue.')
-            }
-            if (result !== 'deleted') {
-              known.add(message.threadId)
-            }
-          } else if (invoked && this.claimRefusal(workspaceId, message.senderUserId)) {
-            try {
-              await client.sendPrivateRefusal(message, botName, signal)
-            } catch (error) {
-              if (
-                !(error instanceof SlackApiError) ||
-                ![
-                  'cannot_dm_user',
-                  'channel_not_found',
-                  'no_permission',
-                  'restricted_action',
-                  'user_not_found'
-                ].includes(error.code)
-              ) {
-                throw error
-              }
-              // Slack can forbid DMs to an external user; that must not stop the channel inbox.
-              console.warn('[bots] Slack refused a private reply', {
-                workspaceId,
-                reason: error.code
-              })
-            }
-          }
-        }
-        signal.throwIfAborted()
-        this.runtime.store.setSetting(key, checkpointTs)
+        store.setSetting(key, checkpointTs)
       }
     })
     signal.throwIfAborted()
-    this.runtime.store.setSetting(key, afterTs)
+    store.setSetting(key, throughTs)
+
+    const backfillKey = `slack-backfill:${id}`
+    const saved = backfillSchema.safeParse(store.getSetting(backfillKey))
+    const previous = saved.success ? saved.data : null
+    const active = previous?.beforeRootTs != null
+    const afterTs = active ? previous.afterTs : (previous?.throughTs ?? startsAt)
+    if (!active && Number(throughTs) - Number(afterTs) < BACKFILL_CADENCE_SECONDS) {
+      return
+    }
+    const snapshotTs = active ? previous.throughTs : throughTs
+    // A historical reply must not inherit a thread binding created by a later message.
+    const discovered = new Set<string>()
+    const beforeRootTs = await client.scanOlderThreads({
+      channelId,
+      afterTs,
+      throughTs: snapshotTs,
+      ...(previous?.beforeRootTs == null ? {} : { beforeRootTs: previous.beforeRootTs }),
+      signal,
+      onMessage: (message) => admit(message, discovered)
+    })
+    signal.throwIfAborted()
+    store.setSetting(backfillKey, { afterTs, throughTs: snapshotTs, beforeRootTs })
+  }
+
+  private async refuse(
+    client: SlackClient,
+    message: SlackMessage,
+    botName: string,
+    signal: AbortSignal
+  ): Promise<void> {
+    try {
+      await client.sendPrivateRefusal(message, botName, signal)
+    } catch (error) {
+      if (
+        !(error instanceof SlackApiError) ||
+        ![
+          'cannot_dm_user',
+          'channel_not_found',
+          'no_permission',
+          'restricted_action',
+          'user_not_found'
+        ].includes(error.code)
+      ) {
+        throw error
+      }
+      console.warn('[bots] Slack refused a private reply', {
+        workspaceId: client.identity.workspaceId,
+        reason: error.code
+      })
+    }
   }
 }

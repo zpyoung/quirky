@@ -27,6 +27,27 @@ const settled = (promise: Promise<void>): Promise<'settled' | 'pending'> =>
   ])
 
 describe('claude user message queue', () => {
+  it('does not hand a review frame to the SDK after its enrollment is revoked during preparation', async () => {
+    const preparing = Promise.withResolvers<void>()
+    const prepared = Promise.withResolvers<void>()
+    let enrolled = true
+    const queue = createClaudeUserMessageQueue(() => enrolled)
+    const pump = queue.messages[Symbol.asyncIterator]()
+    const sent = queue
+      .push(frame('review summary'), async () => {
+        preparing.resolve()
+        await prepared.promise
+      })
+      .catch((error: unknown) => error)
+    const take = pump.next()
+    await preparing.promise
+    enrolled = false
+    queue.end()
+    prepared.resolve()
+    await expect(take).resolves.toEqual({ done: true, value: undefined })
+    expect(claudeUserMessageWasProvablyUnwritten(await sent)).toBe(true)
+  })
+
   it('treats a frame the SDK pulled and abandoned as write-outcome unknown', async () => {
     const queue = createClaudeUserMessageQueue()
     const pump = queue.messages[Symbol.asyncIterator]()
