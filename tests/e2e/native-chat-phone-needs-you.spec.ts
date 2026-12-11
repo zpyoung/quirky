@@ -1,15 +1,44 @@
+import { execFile } from 'node:child_process'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type { Page } from '@stablyai/playwright-test'
+import { QUIRKY_AGENT_SESSION_ID_ENV } from '../../src/shared/agent-session-caller-env'
 import { expect } from './helpers/quirky-app'
 import { parseHoldKey } from '../../src/shared/avatar/avatar-hold-keys'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
-import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import {
+  createDesktopMobilePairingOffer,
+  createRuntimeDesktopPairingOffer,
+  launchPairedElectronClient
+} from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 import type { NeedsYouItem } from '../../src/shared/needs-you/needs-you-types'
 import type { NeedsYouSnapshotResult } from '../../src/shared/rpc-contract/needs-you-params'
 
 const PREFLIGHT_PROMPT = 'Ask before running the preflight'
+const execFileAsync = promisify(execFile)
+
+async function openChatTab(page: Page, worktreeId: string, sessionId: string): Promise<void> {
+  const readTabId = () =>
+    page.evaluate(
+      ({ worktreeId, sessionId }) =>
+        window.__store
+          ?.getState()
+          .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === sessionId)?.id,
+      { worktreeId, sessionId }
+    )
+  let tabId: string | undefined
+  await expect.poll(async () => (tabId = await readTabId()), { timeout: 30_000 }).toBeTruthy()
+  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${tabId}"]`).click()
+}
+
+async function typeChatMessage(page: Page, text: string): Promise<void> {
+  await chatComposer(chatView(page)).click()
+  await page.keyboard.type(text)
+}
 
 test('the paired phone alert and desktop inbox point to the same single-use chat request', async ({
   quirkyPage: page,
@@ -24,16 +53,7 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
     buildFakeAgentCommandOverride(claudeStub.command)
   )
   const sessionId = await createChatOnHost(page, worktreeId)
-  const readTabId = () =>
-    page.evaluate(
-      ({ worktreeId, sessionId }) =>
-        window.__store
-          ?.getState()
-          .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === sessionId)?.id,
-      { worktreeId, sessionId }
-    )
-  await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
-  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
+  await openChatTab(page, worktreeId, sessionId)
   const chat = chatView(page)
   const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
   try {
@@ -57,14 +77,9 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
       }
     )
     await expect.poll(() => streamReady).toBe(true)
-    const send = async (text: string, checkPointer = false): Promise<void> => {
-      const composer = chatComposer(chat)
-      await composer.click()
-      await page.keyboard.type(text)
-      if (checkPointer) {
-        await chatSendButton(chat).click({ trial: true })
-      }
-      await composer.press('Enter')
+    const send = async (text: string): Promise<void> => {
+      await typeChatMessage(page, text)
+      await chatComposer(chat).press('Enter')
     }
     const waitForPrompt = async (kind: string): Promise<NeedsYouItem> => {
       let current: NeedsYouItem | undefined
@@ -86,8 +101,11 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
       return current
     }
 
-    await expect(page.getByText('Phone paired', { exact: true })).toBeVisible()
-    await send(PREFLIGHT_PROMPT, true)
+    await typeChatMessage(page, PREFLIGHT_PROMPT)
+    const pairingNotice = page.getByText('Phone paired', { exact: true })
+    await expect(pairingNotice).toBeVisible()
+    await chatSendButton(chat).click()
+    await expect(pairingNotice).toBeVisible()
     const approval = await waitForPrompt('chat-approval')
     await expect.poll(() => alerts.has(approval.id)).toBe(true)
     await expect(page.locator('[data-rail-tool="needs-you"]')).toBeVisible()
@@ -143,5 +161,112 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
     expect(streamErrors).toEqual([])
   } finally {
     phone.dispose()
+  }
+})
+
+test('a paired desktop submits a docked CLI ask to the host that owns the chat', async ({
+  electronApp,
+  quirkyPage: host,
+  claudeStub
+}, testInfo) => {
+  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
+  await waitForSessionReady(host)
+  const worktreeId = await waitForActiveWorktree(host)
+  await host.evaluate(
+    (command) =>
+      window.__store!.getState().updateSettings({ agentCmdOverrides: { claude: command } }),
+    buildFakeAgentCommandOverride(claudeStub.command)
+  )
+  const sessionId = await createChatOnHost(host, worktreeId)
+  await openChatTab(host, worktreeId, sessionId)
+  await typeChatMessage(host, 'Start the fixture chat')
+  await chatSendButton(chatView(host)).click()
+  await expect(chatView(host).getByText('Stub reply.', { exact: true })).toBeVisible({
+    timeout: 30_000
+  })
+
+  const client = await launchPairedElectronClient(
+    await createRuntimeDesktopPairingOffer(host),
+    testInfo,
+    'Ask owner'
+  )
+  try {
+    await client.page.waitForFunction(
+      (id) =>
+        window.__store
+          ?.getState()
+          .allWorktrees()
+          .some((worktree) => worktree.id === id),
+      worktreeId,
+      { timeout: 30_000 }
+    )
+    await client.page.evaluate(
+      ({ id, environmentId }) =>
+        window.__store!.getState().setActiveWorktree(id, `runtime:${environmentId}`),
+      { id: worktreeId, environmentId: client.environmentId }
+    )
+    await openChatTab(client.page, worktreeId, sessionId)
+    const remoteChat = chatView(client.page)
+    await expect(remoteChat.getByText('Stub reply.', { exact: true })).toBeVisible()
+
+    const { home, profile } = await electronApp.evaluate(({ app }) => ({
+      home: app.getPath('home'),
+      profile: app.getPath('userData')
+    }))
+    const cli = async (...args: string[]): Promise<unknown[]> => {
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        [join(process.cwd(), 'out', 'cli', 'index.js'), 'ask', ...args],
+        {
+          env: {
+            HOME: home,
+            QUIRKY_USER_DATA_PATH: profile,
+            [QUIRKY_AGENT_SESSION_ID_ENV]: sessionId
+          },
+          timeout: 15_000
+        }
+      )
+      return stdout
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+    }
+    const question = 'What should the fixture release notes say?'
+    const [registered] = await cli(
+      '--spec',
+      JSON.stringify({ questions: [{ id: 'notes', type: 'text', question }] }),
+      '--chunk-ms',
+      '1'
+    )
+    if (
+      typeof registered !== 'object' ||
+      registered === null ||
+      !('status' in registered) ||
+      registered.status !== 'registered' ||
+      !('askId' in registered) ||
+      typeof registered.askId !== 'string'
+    ) {
+      throw new Error(`The owner CLI did not register the ask: ${JSON.stringify(registered)}`)
+    }
+
+    const remoteField = remoteChat.getByRole('textbox', { name: question, exact: true })
+    const ownerField = chatView(host).getByRole('textbox', { name: question, exact: true })
+    await expect(remoteField).toBeVisible()
+    await expect(ownerField).toBeVisible()
+    const value = 'The answer was submitted from the paired desktop.'
+    await remoteField.fill(value)
+    await remoteChat.getByRole('button', { name: 'Submit', exact: true }).click()
+    expect(await cli('wait', '--id', registered.askId, '--chunk-ms', '5000')).toMatchObject([
+      {
+        askId: registered.askId,
+        status: 'answered',
+        answers: { notes: { value, source: 'input' } },
+        skipped: []
+      }
+    ])
+    await expect(remoteField).toHaveCount(0)
+    await expect(ownerField).toHaveCount(0)
+  } finally {
+    await client.dispose()
   }
 })
