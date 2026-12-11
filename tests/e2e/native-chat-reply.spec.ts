@@ -1,13 +1,19 @@
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import {
+  captureChatScreenshot,
+  chatComposer,
+  chatSendButton,
+  chatStopButton,
+  chatView
+} from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 
 test('replies to a finished response without replacing the typed draft', async ({
   quirkyPage: page,
   claudeStub
-}) => {
+}, testInfo) => {
   test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
@@ -46,5 +52,13 @@ test('replies to a finished response without replacing the typed draft', async (
   await expect(composer).toBeFocused()
   await send.click()
   await expect(chat.getByText('Replied to: Stub reply.')).toBeVisible({ timeout: 30_000 })
-  await expect(chat.getByText('What did you mean?', { exact: true })).toBeVisible()
+  const sent = chat.getByText('What did you mean?', { exact: true })
+  await expect(sent).toBeVisible()
+  // SC-18: the quoted excerpt sits directly above the owner's bubble.
+  const quote = chat.locator('[data-chat-row="reply-quote"]')
+  await expect(quote).toHaveCount(1)
+  const quoteBox = await quote.boundingBox()
+  const sentBox = await sent.boundingBox()
+  expect(quoteBox && sentBox && quoteBox.y + quoteBox.height <= sentBox.y).toBe(true)
+  await captureChatScreenshot(page, testInfo, 'reply-quote-above-bubble')
 })
