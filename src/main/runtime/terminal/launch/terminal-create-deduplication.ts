@@ -160,6 +160,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
       title?: string
       extraAgentArgs?: string
       launchOverrides?: AgentLaunchOverrides
+      suppressStartupUpdatePrompt?: boolean
     }
   ): Promise<RuntimeTerminalCreate> {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
@@ -176,6 +177,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     const startup = this.buildStartupForAgent(repo, opts.agent, opts.prompt, undefined, {
       ...(opts.extraAgentArgs ? { extraAgentArgs: opts.extraAgentArgs } : {}),
       ...(opts.launchOverrides ? { launchOverrides: opts.launchOverrides } : {}),
+      suppressStartupUpdatePrompt: opts.suppressStartupUpdatePrompt,
       launchScope: await this.resolveTerminalWorkspaceLaunchScope(`id:${worktree.id}`)
     })
     if (startup.launchRuntime instanceof Error) {

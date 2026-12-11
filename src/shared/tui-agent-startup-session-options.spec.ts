@@ -7,6 +7,35 @@ import {
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 
 describe('tui agent startup session options', () => {
+  it('disables the Codex update prompt for one launch before the option terminator', () => {
+    const args = {
+      agent: 'codex',
+      prompt: '',
+      cmdOverrides: {},
+      platform: 'darwin',
+      allowEmptyPromptLaunch: true,
+      agentArgs: '-c check_for_update_on_startup=true --'
+    } as const
+    const automatic = buildAgentStartupPlan({ ...args, suppressStartupUpdatePrompt: true })
+    expect(automatic?.launchCommand).toBe(
+      "codex '-c' 'check_for_update_on_startup=true' '-c' 'check_for_update_on_startup=false' '--'"
+    )
+    expect(automatic?.launchConfig.agentCommand).toBe(buildAgentStartupPlan(args)?.launchCommand)
+  })
+
+  it('suppresses Pi update checks without persisting the launch-only environment', () => {
+    const result = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt: 'work',
+      cmdOverrides: {},
+      platform: 'darwin',
+      agentEnv: { EXAMPLE: 'keep' },
+      suppressStartupUpdatePrompt: true
+    })
+    expect(result?.env).toEqual({ EXAMPLE: 'keep', PI_SKIP_VERSION_CHECK: '1' })
+    expect(result?.launchConfig.agentEnv).toEqual({ EXAMPLE: 'keep' })
+  })
+
   it('sends neither the picked model nor its options when user arguments set the model', () => {
     const plan = buildAgentStartupPlan({
       agent: 'claude',

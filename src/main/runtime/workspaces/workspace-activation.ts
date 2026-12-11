@@ -198,6 +198,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       extraAgentArgs?: string
       launchSource?: string
       launchOverrides?: AgentLaunchOverrides
+      suppressStartupUpdatePrompt?: boolean
       onPromptCarry?: (carried: boolean) => void
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
@@ -219,6 +220,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       ...(launchInputs?.extraAgentArgs ? { extraAgentArgs: launchInputs.extraAgentArgs } : {}),
       ...(launchInputs?.launchSource ? { launchSource: launchInputs.launchSource } : {}),
       ...(launchOverrides ? { launchOverrides } : {}),
+      suppressStartupUpdatePrompt: launchInputs?.suppressStartupUpdatePrompt,
       ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
       settings: this.store.getSettings(),
       getLaunchRuntime: (agent) =>

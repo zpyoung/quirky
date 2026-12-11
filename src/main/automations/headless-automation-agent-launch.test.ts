@@ -122,7 +122,8 @@ describe('headless automation agent launch', () => {
     expect(runtime.launchAgentTerminal).toHaveBeenCalledWith('id:wt-1', {
       agent: 'hermes',
       prompt: 'fix the flaky test',
-      title: 'Nightly'
+      title: 'Nightly',
+      suppressStartupUpdatePrompt: true
     })
     expect(runtime.deliverStartupFollowup).not.toHaveBeenCalled()
     expect(launched.terminalHandle).toBe('term_existing')
@@ -137,6 +138,7 @@ describe('headless automation agent launch', () => {
       agent: 'claude',
       prompt: 'fix the flaky test',
       title: 'Nightly',
+      suppressStartupUpdatePrompt: true,
       extraAgentArgs: '--model opus'
     })
     expect(runtime.deliverStartupFollowup).not.toHaveBeenCalled()

@@ -158,6 +158,7 @@ export function buildWorktreeStartupForAgent(
     prompt?: string
     launchPreferences?: AgentLaunchPreferences
     launchOverrides?: AgentLaunchOverrides
+    suppressStartupUpdatePrompt?: boolean
     toSessionOptions: (
       preferences?: AgentLaunchPreferences
     ) => Parameters<typeof buildAgentStartupPlan>[0]['sessionOptions'] | undefined
@@ -190,6 +191,7 @@ export function buildWorktreeStartupForAgent(
   })
   const planInputs = {
     ...base,
+    suppressStartupUpdatePrompt: environment.suppressStartupUpdatePrompt,
     includeSessionOptionCatalogDefaults:
       launchOverrides || environment.launchPreferences?.optionValues !== undefined
         ? false
@@ -254,6 +256,7 @@ export function resolveWorktreeCreateAgentStartup(
       extraAgentArgs?: string
       launchSource?: string
       launchOverrides?: AgentLaunchOverrides
+      suppressStartupUpdatePrompt?: boolean
       onPromptCarry?: (carried: boolean) => void
     }
   ) => {
@@ -271,6 +274,7 @@ export function resolveWorktreeCreateAgentStartup(
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
     ...(args.startupLaunchOverrides ? { launchOverrides: args.startupLaunchOverrides } : {}),
+    ...(args.automationProvenance ? { suppressStartupUpdatePrompt: true } : {}),
     ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {})
   })
   return args.startupAccountEnv

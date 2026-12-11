@@ -15,6 +15,12 @@ import {
 import type { TuiAgent } from './tui-agent'
 import { applyAgentLaunchPermissionArgs } from './agent-launch-picker-permissions'
 
+const STARTUP_NO_UPDATE_ARGS: Partial<Record<TuiAgent, readonly string[]>> = {
+  codex: ['-c', 'check_for_update_on_startup=false'],
+  aider: ['--no-check-update', '--no-show-release-notes'],
+  cursor: ['--disable-auto-update']
+}
+
 export type ResolvedAgentLaunchCommand =
   | {
       ok: true
@@ -35,6 +41,7 @@ export function resolveAgentLaunchCommand(args: {
   includeSessionOptionCatalogDefaults?: boolean
   isRemote?: boolean
   claudeSuppressionFlags?: string[] | null
+  suppressStartupUpdatePrompt?: boolean
 }): ResolvedAgentLaunchCommand {
   const override = args.cmdOverrides[args.agent]
   const command =
@@ -98,17 +105,33 @@ export function resolveAgentLaunchCommand(args: {
   const commandWithOverrides = overrideTokens.length
     ? `${command} ${overrideTokens.map((token) => quoteStartupArg(token, args.shell)).join(' ')}`
     : command
+  const updateFlags = args.suppressStartupUpdatePrompt
+    ? STARTUP_NO_UPDATE_ARGS[args.agent]
+    : undefined
+  const commandWithSuppression = updateFlags
+    ? `${command} ${insertBeforeTerminator(
+        args.agent,
+        args.sessionOptionsOverrideAgentArgs
+          ? overrideTokens
+          : [...resolvedOptions.args, ...optionTokens],
+        updateFlags
+      )
+        .map((token) => quoteStartupArg(token, args.shell))
+        .join(' ')}`
+    : undefined
   return {
     ok: true,
     ...appendClaudeSuppressionFlags({
       agent: args.agent,
       shell: args.shell,
       override,
-      command: args.sessionOptionsOverrideAgentArgs
-        ? commandWithOverrides
-        : suffix.suffix
-          ? `${commandWithOptions} ${suffix.suffix}`
-          : commandWithOptions,
+      command:
+        commandWithSuppression ??
+        (args.sessionOptionsOverrideAgentArgs
+          ? commandWithOverrides
+          : suffix.suffix
+            ? `${commandWithOptions} ${suffix.suffix}`
+            : commandWithOptions),
       commandWithoutSessionOptions,
       claudeSuppressionFlags: args.claudeSuppressionFlags,
       isRemote: args.isRemote

@@ -22,6 +22,17 @@ import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-pr
 
 export { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 
+const STARTUP_NO_UPDATE_ENV: Partial<Record<TuiAgent, Readonly<Record<string, string>>>> = {
+  claude: { DISABLE_AUTOUPDATER: '1' },
+  'claude-agent-teams': { DISABLE_AUTOUPDATER: '1' },
+  opencode: { OPENCODE_DISABLE_AUTOUPDATE: 'true' },
+  opencode2: { OPENCODE_DISABLE_AUTOUPDATE: 'true' },
+  antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
+  grok: { GROK_DISABLE_AUTOUPDATER: '1' },
+  pi: { PI_SKIP_VERSION_CHECK: '1' },
+  kimi: { KIMI_CODE_NO_AUTO_UPDATE: '1', KIMI_CLI_NO_AUTO_UPDATE: '1' }
+}
+
 export type AgentStartupPlan = {
   agent: TuiAgent
   launchCommand: string
@@ -53,6 +64,7 @@ export function buildAgentStartupPlan(args: {
    * `quirky-ide` rename must be skipped for remote launches. */
   isRemote?: boolean
   claudeSuppressionFlags?: string[] | null
+  suppressStartupUpdatePrompt?: boolean
 }): AgentStartupPlan | null {
   const { agent, prompt, cmdOverrides, platform, allowEmptyPromptLaunch = false } = args
   const shell = resolveStartupShell(platform, args.shell)
@@ -63,6 +75,7 @@ export function buildAgentStartupPlan(args: {
     agent,
     cmdOverrides,
     platform,
+    suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
     shell,
     agentArgs: usesQuery ? null : args.agentArgs,
     sessionOptions: args.sessionOptions,
@@ -95,6 +108,9 @@ export function buildAgentStartupPlan(args: {
       ? recordedCommand.commandWithoutSessionOptions
       : baseCommand.commandWithoutSessionOptions
   })
+  // Automatic update suppression applies to this launch, not to a later resume.
+  const updateEnv = args.suppressStartupUpdatePrompt ? STARTUP_NO_UPDATE_ENV[agent] : undefined
+  const startupEnv = updateEnv ? { ...args.agentEnv, ...updateEnv } : args.agentEnv
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {
@@ -107,7 +123,7 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
+      ...(startupEnv ? { env: { ...startupEnv } } : {})
     }
   }
 
@@ -126,7 +142,7 @@ export function buildAgentStartupPlan(args: {
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
-      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
+      ...(startupEnv ? { env: { ...startupEnv } } : {})
     }
   }
 
@@ -139,7 +155,7 @@ export function buildAgentStartupPlan(args: {
       shell,
       launchConfig,
       sessionOptions: baseCommand.appliedSessionOptions,
-      agentEnv: args.agentEnv
+      agentEnv: startupEnv
     })
   }
 
@@ -148,7 +164,7 @@ export function buildAgentStartupPlan(args: {
       baseCommand: baseCommand.command,
       agentArgs: args.agentArgs,
       prompt: trimmedPrompt,
-      agentEnv: args.agentEnv,
+      agentEnv: startupEnv,
       platform,
       shell,
       isRemote: args.isRemote
@@ -177,7 +193,7 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
+      ...(startupEnv ? { env: { ...startupEnv } } : {})
     }
   }
 
@@ -189,7 +205,7 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
+      ...(startupEnv ? { env: { ...startupEnv } } : {})
     }
   }
 
@@ -200,7 +216,7 @@ export function buildAgentStartupPlan(args: {
     followupPrompt: trimmedPrompt,
     launchConfig,
     ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-    ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
+    ...(startupEnv ? { env: { ...startupEnv } } : {})
   }
 }
 
