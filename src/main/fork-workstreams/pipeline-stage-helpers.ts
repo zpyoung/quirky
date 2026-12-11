@@ -1,5 +1,8 @@
 import { isAbsolute, resolve } from 'node:path'
-import { nextNonSkippedHandoff } from '../../shared/fork-workstreams/pipeline-stage-rules'
+import {
+  isOneShotReviewer,
+  nextNonSkippedHandoff
+} from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   LockedTest,
   PipelineDefinition,
@@ -401,6 +404,9 @@ export function buildStageDecisionQuestion(args: {
     case 'handoff-approval':
       return `Approve handoff for ${stage.name}?`
     case 'round-cap':
+      if (isOneShotReviewer(stage)) {
+        return `${stage.name} did not pass review. No revision loop is configured. Allow one revision and a fresh review, accept as-is, or stop?`
+      }
       return `${stage.name} hit ${args.effectiveRoundsCount ?? state.round} rounds: allow more rounds, accept, or stop?`
     case 'attempts-exhausted':
       return `${stage.name} could not pass its gate in ${args.effectiveAttemptsCount ?? state.attempts} attempts: keep trying, skip, or stop?`

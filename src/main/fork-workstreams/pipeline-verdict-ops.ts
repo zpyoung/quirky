@@ -1,6 +1,7 @@
 import {
   effectiveRoundCap,
-  findingsSignature
+  findingsSignature,
+  isOneShotReviewer
 } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   StageSessionBinding,
@@ -20,6 +21,7 @@ import {
 } from './pipeline-context'
 import { extractHeadFromFingerprint, isLocalHostId } from './pipeline-git-readers'
 import { passAndAdvanceStage } from './pipeline-open-ops'
+import { reviewerRevisionApproved } from './pipeline-review-revision'
 import type { PipelineCaller } from './pipeline-stage-helpers'
 import { isAuthor } from './workstream-authorship'
 import { workstreamError } from './workstream-escalation-port'
@@ -233,7 +235,8 @@ export async function recordVerdict(
     }
   }
 
-  const round = targetBinding.round ?? Math.max(1, state.round)
+  const oneShotReview = isOneShotReviewer(stage)
+  const round = targetBinding.round ?? (oneShotReview ? 1 : Math.max(1, state.round))
   const memberKey = targetBinding.memberKey ?? '_home_'
   const reviewedMembers = targetBinding.memberKey
     ? workstream.members.filter((m) => m.workspaceKey === targetBinding.memberKey)
@@ -314,8 +317,9 @@ export async function recordVerdict(
     prevRound.findingsSignature === sig
 
   const cap = effectiveRoundCap(stage, state)
-  const atCap = params.verdict === 'fail' && round >= cap
+  const atCap = !oneShotReview && params.verdict === 'fail' && round >= cap
   const at = new Date(ctx.now()).toISOString()
+  let needsReviewerRevision = false
 
   const updated = await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
     const draftRun = draft.pipelineRun
@@ -348,6 +352,21 @@ export async function recordVerdict(
         `Session ${targetBinding.sessionId} is an author and cannot record a reviewer verdict.`
       )
     }
+    if (
+      oneShotReview &&
+      draftState.verdicts.some(
+        (v) =>
+          v.memberKey === memberKey &&
+          (v.round > round ||
+            (v.round === round &&
+              (v.status === 'fail' || v.bySessionId === draftBinding.sessionId)))
+      )
+    ) {
+      throw workstreamError(
+        'round_check_required',
+        'This review already has a verdict; use a fresh check after revision.'
+      )
+    }
     draftState.verdicts.push({
       bySessionId: targetBinding.sessionId,
       relayedBy,
@@ -363,8 +382,39 @@ export async function recordVerdict(
     if (roundRecord && sig !== null) {
       roundRecord.findingsSignature = sig
     }
+    needsReviewerRevision =
+      oneShotReview &&
+      params.verdict === 'fail' &&
+      !reviewerRevisionApproved(draft, run.id, stage.id, round)
+    if (needsReviewerRevision) {
+      draftState.status = 'waiting-on-you'
+    }
     draftRun.updatedAt = at
   })
+
+  if (oneShotReview && params.verdict === 'fail') {
+    emitSignal(
+      ctx,
+      workstreamId,
+      'stage-gate-failed',
+      `${stage.id}:${round}`,
+      `${stage.name} did not pass review: ${params.summary}`,
+      false
+    )
+    if (needsReviewerRevision) {
+      await fileRoundCapDecision(
+        ctx,
+        updated,
+        updated.pipelineRun!,
+        stage,
+        updated.pipelineRun!.stages[stage.id]!,
+        round,
+        [memberKey],
+        'cap'
+      )
+    }
+    return ctx.deps.workstreams.get(workstreamId).workstream
+  }
 
   const memberKeys = reviewedMembers.map((m) => m.workspaceKey)
   if (sameFindings) {

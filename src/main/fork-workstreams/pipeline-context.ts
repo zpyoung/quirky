@@ -3,6 +3,7 @@ import { optionsForStageDecision } from '../../shared/fork-workstreams/pipeline-
 import {
   effectiveRelaunches,
   effectiveRoundCap,
+  isOneShotReviewer,
   type EnabledAgentDescriptor,
   type SkillAvailabilityLookup
 } from '../../shared/fork-workstreams/pipeline-stage-rules'
@@ -141,6 +142,7 @@ export type WorkstreamPipelinesDeps = {
 export type PipelineRuntimeContext = {
   deps: WorkstreamPipelinesDeps
   inFlightAdvances: Set<string>
+  inFlightReviewerLaunches: Set<string>
   roundStartHeadByRoundKey: Map<string, Record<string, string>>
   checkStartHeadBySession: Map<string, Record<string, string>>
   now: () => number
@@ -369,6 +371,7 @@ export async function fileRoundCapDecision(
   reason: 'cap' | 'no-progress'
 ): Promise<Decision> {
   const cap = effectiveRoundCap(stage, state)
+  const singleRevision = isOneShotReviewer(stage)
   const question =
     reason === 'no-progress'
       ? `${stage.name} stopped at round ${round} (no progress): allow more rounds, accept, or stop?`
@@ -380,7 +383,8 @@ export async function fileRoundCapDecision(
         })
   const { decision } = await ctx.deps.decisions.fileForPipeline(workstream.id, {
     question,
-    options: optionsForStageDecision('round-cap'),
+    options: optionsForStageDecision('round-cap', { singleRevision }),
+    ...(singleRevision ? { floor: 'required-stage' } : {}),
     stage: {
       kind: 'round-cap',
       pipelineRunId: run.id,
@@ -392,6 +396,9 @@ export async function fileRoundCapDecision(
       memberKeys
     }
   })
+  if (singleRevision) {
+    return decision
+  }
   await ctx.deps.workstreams.mutate(workstream.id, (draft) => {
     const draftRun = draft.pipelineRun
     const draftState = draftRun?.stages[stage.id]

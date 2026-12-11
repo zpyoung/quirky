@@ -5,7 +5,8 @@ import {
   effectiveAttempts,
   effectiveRelaunches,
   effectiveRoundCap,
-  findingsSignature
+  findingsSignature,
+  isOneShotReviewer
 } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   MemberGateCheckResult,
@@ -16,6 +17,7 @@ import type {
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { gitExecFileAsync } from '../git/runner'
 import type { ResolvedLocalWorkspace } from './pipeline-gate-runner'
+import { unapprovedReviewerFailure } from './pipeline-review-revision'
 import {
   buildStageDecisionQuestion,
   findStageAndState,
@@ -305,6 +307,15 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
         }
         const isCurrentStage =
           currentRun.status === 'running' && currentRun.currentStageId === stage.id
+        if (
+          isCurrentStage &&
+          (state.status === 'open' || state.status === 'in-round') &&
+          isOneShotReviewer(stage) &&
+          unapprovedReviewerFailure(draft, currentRun.id, state)
+        ) {
+          state.status = 'waiting-on-you'
+          mutated = true
+        }
         if (!isCurrentStage) {
           for (const binding of state.sessions) {
             if (binding.endedAt === null) {
@@ -348,6 +359,12 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
     if (state.attempts >= effectiveAttempts(stage, state)) {
       refilings.push({ kind: 'attempts-exhausted', round: stage.rounds ? state.round : null })
     }
+    const reviewFailure = isOneShotReviewer(stage)
+      ? unapprovedReviewerFailure(updated, updatedRun.id, state)
+      : undefined
+    if (reviewFailure) {
+      refilings.push({ kind: 'round-cap', round: reviewFailure.round })
+    }
     if (hasCapRoundFail(stage, state)) {
       refilings.push({ kind: 'round-cap', round: state.round })
     }
@@ -359,6 +376,7 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
     }
 
     for (const item of refilings) {
+      const singleRevision = item.kind === 'round-cap' && reviewFailure !== undefined
       const question = buildStageDecisionQuestion({
         kind: item.kind,
         stage,
@@ -369,7 +387,8 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
       })
       await ports.filePipelineDecision(workstreamId, {
         question,
-        options: optionsForStageDecision(item.kind),
+        options: optionsForStageDecision(item.kind, { singleRevision }),
+        ...(singleRevision ? { floor: 'required-stage' } : {}),
         stage: {
           kind: item.kind,
           pipelineRunId: updatedRun.id,
@@ -378,7 +397,9 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
           sessionId: null,
           skill: null,
           degradedFrom: [],
-          memberKeys: updated.members.map((member) => member.workspaceKey)
+          memberKeys: singleRevision
+            ? [reviewFailure.memberKey]
+            : updated.members.map((member) => member.workspaceKey)
         }
       })
     }

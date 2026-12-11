@@ -57,6 +57,7 @@ export class WorkstreamPipelines {
     this.ctx = {
       deps,
       inFlightAdvances: new Set<string>(),
+      inFlightReviewerLaunches: new Set<string>(),
       roundStartHeadByRoundKey: new Map<string, Record<string, string>>(),
       checkStartHeadBySession: new Map<string, Record<string, string>>(),
       now: deps.now ?? Date.now,

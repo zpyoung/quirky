@@ -1,3 +1,4 @@
+import { isOneShotReviewer } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import {
   LIAISON_ENVELOPE_BODY_MAX,
   MAX_WORKSTREAM_DECISIONS,
@@ -312,6 +313,23 @@ export function settleByLiaison(
       'That decision needs you; the liaison cannot settle it.',
       {
         floor: decision.floor
+      }
+    )
+  }
+  const run = draft.pipelineRun
+  if (
+    choice.optionId === 'more-rounds' &&
+    decision.stage?.kind === 'round-cap' &&
+    run?.id === decision.stage.pipelineRunId &&
+    run.definition.stages.some(
+      (stage) => stage.id === decision.stage?.stageId && isOneShotReviewer(stage)
+    )
+  ) {
+    throw workstreamError(
+      'decision_on_floor',
+      'Only the owner can authorize a reviewer revision.',
+      {
+        floor: 'required-stage'
       }
     )
   }

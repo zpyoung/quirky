@@ -1,4 +1,5 @@
 import { isTuiAgent } from '../tui-agent-config'
+import { isOneShotReviewer } from './pipeline-stage-rules'
 import type { Decision, DecisionOption, DecisionSettler } from './workstream-decision-types'
 import type {
   PipelineSignalKind,
@@ -43,7 +44,7 @@ function emptyTransition(overrides: Partial<StageOutcomeTransition> = {}): Stage
 
 export function optionsForStageDecision(
   kind: StageDecisionKind,
-  extra?: { flatOptions?: DecisionOption[] }
+  extra?: { flatOptions?: DecisionOption[]; singleRevision?: boolean }
 ): DecisionOption[] {
   switch (kind) {
     case 'stage-approval':
@@ -58,7 +59,10 @@ export function optionsForStageDecision(
       ]
     case 'round-cap':
       return [
-        { id: 'more-rounds', label: 'Allow 1 more round' },
+        {
+          id: 'more-rounds',
+          label: extra?.singleRevision ? 'Allow one revision' : 'Allow 1 more round'
+        },
         { id: 'accept', label: 'Accept as-is' },
         { id: 'stop', label: 'Stop pipeline' }
       ]
@@ -252,6 +256,16 @@ export function applyStageDecisionOutcome(
 
     case 'round-cap': {
       if (optionId === 'more-rounds') {
+        if (isOneShotReviewer(stage)) {
+          if (settledBy !== 'user') {
+            return NO_TRANSITION
+          }
+          returnStageToActive(stage, stageState)
+          return emptyTransition({
+            notifyOrchestratorText: `One revision approved for ${stage.name}. Address the recorded findings with a fix session, then launch a fresh check.`,
+            signals: ['stage-decision-settled']
+          })
+        }
         stageState.extraRounds += 1
         stageState.status = 'in-round'
         stageState.finishedAt = null

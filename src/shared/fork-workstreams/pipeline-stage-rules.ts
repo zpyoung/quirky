@@ -368,6 +368,10 @@ export function findingsSignature(findingKeys: readonly string[]): string {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+export function isOneShotReviewer(stage: PipelineStage): boolean {
+  return stage.gate.kind === 'reviewer' && stage.rounds === null
+}
+
 export function effectiveRoundCap(stage: PipelineStage, state: StageRunState): number {
   return (stage.rounds?.max ?? 0) + state.extraRounds
 }

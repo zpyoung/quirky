@@ -84,4 +84,5 @@ jobs:
           git rev-parse HEAD
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter verbose \
             src/main/fork-workstreams/pipeline-store.test.ts \
-            src/main/fork-workstreams/workstream-pipelines-implement-review.test.ts
+            src/main/fork-workstreams/workstream-pipelines-implement-review.test.ts \
+            src/main/fork-workstreams/workstream-pipelines-reviewer-revision.test.ts

@@ -1,7 +1,8 @@
 import { buildStageBrief } from '../../shared/fork-workstreams/pipeline-stage-brief'
 import {
   effectiveRelaunches,
-  effectiveRoundCap
+  effectiveRoundCap,
+  isOneShotReviewer
 } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   CastOverride,
@@ -11,7 +12,6 @@ import type {
   StageRoundRecord,
   StageRunState,
   StageSessionBinding,
-  StageSessionRole,
   WorkstreamStageLaunchParams
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
@@ -28,6 +28,7 @@ import {
   type PipelineRuntimeContext
 } from './pipeline-context'
 import { isLocalHostId } from './pipeline-git-readers'
+import { planRoundAndRelaunch } from './pipeline-round-launch-plan'
 import {
   fileCastOrSkillFailureDecision,
   resolveLaunchMember,
@@ -36,87 +37,11 @@ import {
 import { passAndAdvanceStage } from './pipeline-open-ops'
 import {
   findContinueSessionCandidate,
-  findUnfinishedEndedBinding,
-  findUnsettledStageDecision,
   resolveStageInputsContext,
   type PipelineCaller
 } from './pipeline-stage-helpers'
 import { authorFamilies } from './workstream-authorship'
 import { workstreamError } from './workstream-escalation-port'
-
-function planRoundAndRelaunch(args: {
-  workstream: Workstream
-  run: PipelineRun
-  stage: PipelineStage
-  state: StageRunState
-  role: StageSessionRole
-  memberKey: string | null
-  explicitRelaunch: boolean
-}) {
-  const { workstream, run, stage, state, role, memberKey, explicitRelaunch } = args
-  const currentRound = stage.rounds ? Math.max(1, state.round) : null
-  const roundCapDecisionOpen = Boolean(
-    findUnsettledStageDecision(workstream, run.id, stage.id, 'round-cap')
-  )
-  const buildPlan = (
-    targetRound: number | null,
-    unfinished: StageSessionBinding | null,
-    roundCapExceeded: boolean,
-    hasFailVerdictInRound: boolean
-  ) => {
-    const isRelaunch = explicitRelaunch || unfinished !== null
-    return {
-      targetRound,
-      isRelaunch,
-      relaunchOfSessionId: unfinished?.sessionId ?? null,
-      relaunchBudgetExhausted: isRelaunch && state.relaunches >= effectiveRelaunches(stage, state),
-      roundCapExceeded,
-      hasFailVerdictInRound,
-      roundCapDecisionOpen
-    }
-  }
-
-  if (!stage.rounds) {
-    return buildPlan(null, findUnfinishedEndedBinding(state, role, null, memberKey), false, false)
-  }
-
-  const cap = effectiveRoundCap(stage, state)
-  const roundNow = currentRound ?? 1
-  const verdictKey = memberKey ?? '_home_'
-  if (stage.rounds.mode === 'check-then-fix') {
-    if (role === 'fix') {
-      const hasFail = state.verdicts.some(
-        (v) =>
-          v.round === roundNow &&
-          v.status === 'fail' &&
-          (memberKey === null || v.memberKey === verdictKey)
-      )
-      return buildPlan(
-        roundNow,
-        findUnfinishedEndedBinding(state, 'fix', roundNow, memberKey),
-        roundNow > cap,
-        hasFail
-      )
-    }
-    const unfinished = findUnfinishedEndedBinding(state, 'check', roundNow, memberKey)
-    const isRelaunch = explicitRelaunch || unfinished !== null
-    const alreadyHasVerdict = state.verdicts.some(
-      (v) => v.round === roundNow && v.memberKey === verdictKey
-    )
-    const targetRound = isRelaunch ? roundNow : alreadyHasVerdict ? roundNow + 1 : roundNow
-    return buildPlan(targetRound, unfinished, targetRound > cap, false)
-  }
-
-  const unfinished = findUnfinishedEndedBinding(state, 'work', roundNow, memberKey)
-  const isRelaunch = explicitRelaunch || unfinished !== null
-  const roundAlreadyStarted =
-    state.rounds.some((record) => record.round === roundNow) ||
-    state.sessions.some(
-      (s) => s.role === 'work' && s.round === roundNow && s.memberKey === memberKey
-    )
-  const targetRound = isRelaunch ? roundNow : roundAlreadyStarted ? roundNow + 1 : roundNow
-  return buildPlan(targetRound, unfinished, targetRound > cap, false)
-}
 
 export async function launchSession(
   ctx: PipelineRuntimeContext,
@@ -134,6 +59,30 @@ export async function launchSession(
   const { workstream } = ctx.deps.workstreams.get(workstreamId)
   assertOrchestrator(workstream, caller)
   const { run, stage, state } = requireActiveStage(workstream, params.stageId)
+  if (!isOneShotReviewer(stage)) {
+    return launchStageSession(ctx, workstream, run, stage, state, params)
+  }
+  const launchKey = `${workstreamId}:${stage.id}`
+  if (ctx.inFlightReviewerLaunches.has(launchKey)) {
+    throw workstreamError('stage_not_open', 'A reviewer stage session is already launching.')
+  }
+  ctx.inFlightReviewerLaunches.add(launchKey)
+  try {
+    return await launchStageSession(ctx, workstream, run, stage, state, params)
+  } finally {
+    ctx.inFlightReviewerLaunches.delete(launchKey)
+  }
+}
+
+async function launchStageSession(
+  ctx: PipelineRuntimeContext,
+  workstream: Workstream,
+  run: PipelineRun,
+  stage: PipelineStage,
+  state: StageRunState,
+  params: Omit<WorkstreamStageLaunchParams, 'id'>
+): Promise<StageLaunchResult> {
+  const workstreamId = workstream.id
 
   const member = resolveLaunchMember(workstream, params.memberWorkspaceKey, params.memberHostId)
   if (member && ctx.deps.gateRunner.lease.isHeld(member.workspaceKey)) {
@@ -404,6 +353,23 @@ export async function launchSession(
         throw workstreamError(
           'stage_not_open',
           `Stage "${stage.id}" is no longer open for session launches.`
+        )
+      }
+      if (
+        isOneShotReviewer(stage) &&
+        planRoundAndRelaunch({
+          workstream: draft,
+          run: draftRun,
+          stage,
+          state: draftStageState,
+          role,
+          memberKey,
+          explicitRelaunch: params.relaunch === true
+        }).targetRound !== roundPlan.targetRound
+      ) {
+        throw workstreamError(
+          'round_check_required',
+          'The reviewer revision changed during launch.'
         )
       }
 
