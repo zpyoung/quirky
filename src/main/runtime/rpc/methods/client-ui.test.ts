@@ -685,13 +685,13 @@ describe('client UI RPC methods', () => {
     const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
 
     const response = await dispatcher.dispatch(
-      makeRequest('ui.set', { activeView: 'activity', sidebarOpen: false })
+      makeRequest('ui.set', { activeView: 'activity', sidebarWidth: 280 })
     )
 
     expect(response).toMatchObject({ ok: true })
     expect(runtime.updateUIState).toHaveBeenCalledWith({
       activeView: 'terminal',
-      sidebarOpen: false
+      sidebarWidth: 280
     })
   })
 

@@ -327,7 +327,6 @@ jobs:
           src/main/runtime/rpc/methods/client-ui.test.ts
           src/renderer/src/components/editor/editor-cmd-save-target.test.ts
           src/renderer/src/components/fork-ask-question-tool/ask-notification-escalation.test.ts
-          src/renderer/src/components/needs-you/NeedsYouPanel.test.tsx
           src/renderer/src/components/terminal-cold-activation-unbound-tabs.test.ts
           src/renderer/src/components/terminal-pane/TerminalOverlaySlot.emptied-reaction.test.tsx
           src/renderer/src/components/terminal-pane/TerminalPaneOverlayLayer.react185.test.tsx
