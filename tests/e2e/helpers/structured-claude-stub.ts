@@ -49,9 +49,9 @@ function macLoginShellPathDirs(): string[] {
   return files.flatMap((file) => readFileSync(file, 'utf8').split('\n').filter(Boolean))
 }
 
-export const test = base.extend<{ claudeStub: ClaudeStub }>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  claudeStub: async ({}, provideFixture, testInfo) => {
+export const test = base.extend<{ claudeStub: ClaudeStub; claudeStubMode: 'chat' | 'avatar' }>({
+  claudeStubMode: ['chat', { option: true }],
+  claudeStub: async ({ claudeStubMode }, provideFixture, testInfo) => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-structured-claude-'))
     const command = path.join(dir, 'claude')
     const launchLog = path.join(dir, 'launches.jsonl')
@@ -68,10 +68,11 @@ export const test = base.extend<{ claudeStub: ClaudeStub }>({
       testInfo.skip(true, 'a system-wide claude would shadow the stub')
     }
     const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
+    const modeFlag = claudeStubMode === 'avatar' ? ' --stub-avatar' : ''
     // Absolute node and stub paths, so the wrapper needs nothing from PATH to run.
     writeFileSync(
       command,
-      `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(STUB_SCRIPT)} ${quote(launchLog)} "$@"\n`
+      `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(STUB_SCRIPT)} ${quote(launchLog)}${modeFlag} "$@"\n`
     )
     chmodSync(command, 0o755)
     await provideFixture({ command, launchLog })

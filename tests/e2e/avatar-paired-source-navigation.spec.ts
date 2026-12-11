@@ -13,6 +13,8 @@ import { expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { SUPPORTED, test } from './helpers/structured-claude-stub'
 
+test.use({ claudeStubMode: 'avatar' })
+
 const HOST = 'Avatar test owner'
 const WORKSTREAM_ID = 'ws_AvatarNavigation'
 const WORKSTREAM_NAME = 'Paired release planning'
@@ -215,21 +217,18 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       activeProfileDirectory(await electronApp.evaluate(({ app }) => app.getPath('userData'))),
       environmentId
     )
-    await page.evaluate(
-      async (command) => {
-        const store = window.__store?.getState()
-        if (!store) {
-          throw new Error('Desktop store unavailable')
-        }
-        await store.updateSettings({
-          agentCmdOverrides: { claude: command },
-          avatar: { enabled: true, engine: { agent: 'claude', model: null }, fallback: null }
-        })
-        store.setRightSidebarTab('avatar')
-        store.setRightSidebarOpen(true)
-      },
-      `${buildFakeAgentCommandOverride(claudeStub.command)} --stub-avatar`
-    )
+    await page.evaluate(async (command) => {
+      const store = window.__store?.getState()
+      if (!store) {
+        throw new Error('Desktop store unavailable')
+      }
+      await store.updateSettings({
+        agentCmdOverrides: { claude: command },
+        avatar: { enabled: true, engine: { agent: 'claude', model: null }, fallback: null }
+      })
+      store.setRightSidebarTab('avatar')
+      store.setRightSidebarOpen(true)
+    }, buildFakeAgentCommandOverride(claudeStub.command))
 
     const button = (kind: InboxItem['kind']) =>
       page.locator(`[data-item-kind="${kind}"]`).getByRole('button', { name: `Open on ${HOST}` })
