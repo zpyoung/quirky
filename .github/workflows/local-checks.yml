@@ -36,7 +36,8 @@ on:
             native-chat-ask-dock,
             coordinator-ask-routing,
             asks-unread-turn,
-            optional-retired-notification-settings
+            optional-retired-notification-settings,
+            retired-activity-state
           ]
         default: contracts
 permissions:
@@ -299,6 +300,133 @@ jobs:
             src/renderer/src/components/onboarding/use-onboarding-flow-persistence.ts
             src/renderer/src/components/onboarding/use-onboarding-flow-persistence.test.ts
             tests/e2e/notification-setup-progress.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  retired-activity-state:
+    if: inputs.diagnostics == 'retired-activity-state'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check the retired view mapping, ask panel state, and terminal overlay consumers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          src/main/active-view-preference-sync-flush-veto.test.ts
+          src/main/active-view-preference.test.ts
+          src/main/quit-path-durable-write-blocking.test.ts
+          src/main/runtime/rpc/methods/client-ui.test.ts
+          src/renderer/src/components/editor/editor-cmd-save-target.test.ts
+          src/renderer/src/components/fork-ask-question-tool/ask-notification-escalation.test.ts
+          src/renderer/src/components/needs-you/NeedsYouPanel.test.tsx
+          src/renderer/src/components/terminal-cold-activation-unbound-tabs.test.ts
+          src/renderer/src/components/terminal-pane/TerminalOverlaySlot.emptied-reaction.test.tsx
+          src/renderer/src/components/terminal-pane/TerminalPaneOverlayLayer.react185.test.tsx
+          src/renderer/src/components/terminal-pane/codex-shared-server-banner.test.tsx
+          src/renderer/src/components/terminal-pane/pane-title-update-global-scan-budget.test.tsx
+          src/renderer/src/components/terminal-pane/terminal-cold-park-subscription-narrowing.react185.test.tsx
+          src/renderer/src/components/terminal-pane/terminal-cold-park-timer-rearm.test.tsx
+          src/renderer/src/components/terminal-pane/terminal-cold-park-verdict-loop.test.tsx
+          src/renderer/src/components/terminal-pane/terminal-hidden-view-parking.test.ts
+          src/renderer/src/components/terminal-pane/terminal-hidden-worktree-retention.test.ts
+          src/renderer/src/components/terminal-pane/terminal-park-verdict-worktree-driver-loop.test.tsx
+          src/renderer/src/components/terminal-pane/terminal-retention-churn-pins.test.tsx
+          src/renderer/src/components/terminal-pane/terminal-retention-exempt-growth.test.ts
+          src/renderer/src/components/terminal-pane/use-layout-owner-pane-tree.test.ts
+          src/renderer/src/components/terminal-pane/use-terminal-tab-cold-parking.test.ts
+          src/renderer/src/components/terminal-parked-watcher-sync-entries.test.tsx
+          src/renderer/src/components/terminal-split-workspace-surfaces-startup-hold.test.tsx
+          src/renderer/src/components/terminal-startup-hold-placeholder.test.tsx
+          src/renderer/src/components/terminal-workspace-surface-ids.test.tsx
+          src/renderer/src/components/terminal/cold-activation-deferral-stranding.test.ts
+          src/renderer/src/components/terminal/initial-terminal-admission-wait.test.tsx
+          src/renderer/src/components/terminal/initial-terminal-structured-launch.test.tsx
+          src/renderer/src/components/terminal/startup-terminal-tab-hold.test.ts
+          src/renderer/src/components/use-terminal-parking-pass.test.tsx
+          src/renderer/src/hooks/agent-auto-ack-targets.test.ts
+          src/renderer/src/hooks/useReadOnScreenAttention.floating-panel.test.ts
+          src/renderer/src/hooks/useReadOnScreenAttention.test.ts
+          src/renderer/src/lib/http-link-routing-store.test.ts
+          src/renderer/src/lib/http-link-routing.test.ts
+          src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts
+          src/renderer/src/store/slices/ui-hydration-view-layout.test.ts
+      - name: Lint and typecheck the named retirement files
+        run: |
+          files=(
+            src/main/active-view-preference-sync-flush-veto.test.ts
+            src/main/active-view-preference.test.ts
+            src/main/active-view-preference.ts
+            src/main/quit-path-durable-write-blocking.test.ts
+            src/main/runtime/rpc/methods/client-ui.test.ts
+            src/renderer/src/components/TerminalLegacyTerminalPanes.tsx
+            src/renderer/src/components/TerminalSplitWorkspaceSurfaces.tsx
+            src/renderer/src/components/TerminalWorktreeSplitSurface.tsx
+            src/renderer/src/components/WorkspacePaneOverlayLayers.tsx
+            src/renderer/src/components/activity/activity-thread-types.ts
+            src/renderer/src/components/editor/editor-cmd-save-target.test.ts
+            src/renderer/src/components/floating-terminal/FloatingTerminalPanelSurface.tsx
+            src/renderer/src/components/terminal-cold-activation-unbound-tabs.test.ts
+            src/renderer/src/components/terminal-cold-activation.ts
+            src/renderer/src/components/terminal-pane/TerminalOverlaySlot.emptied-reaction.test.tsx
+            src/renderer/src/components/terminal-pane/TerminalOverlaySlot.tsx
+            src/renderer/src/components/terminal-pane/TerminalPaneOverlayLayer.react185.test.tsx
+            src/renderer/src/components/terminal-pane/TerminalPaneOverlayLayer.tsx
+            src/renderer/src/components/terminal-pane/codex-shared-server-banner.test.tsx
+            src/renderer/src/components/terminal-pane/manual-terminal-worktree-park-eligibility.ts
+            src/renderer/src/components/terminal-pane/pane-title-update-global-scan-budget.test.tsx
+            src/renderer/src/components/terminal-pane/terminal-cold-park-subscription-narrowing.react185.test.tsx
+            src/renderer/src/components/terminal-pane/terminal-cold-park-timer-rearm.test.tsx
+            src/renderer/src/components/terminal-pane/terminal-cold-park-verdict-loop.test.tsx
+            src/renderer/src/components/terminal-pane/terminal-hidden-view-parking.test.ts
+            src/renderer/src/components/terminal-pane/terminal-hidden-view-parking.ts
+            src/renderer/src/components/terminal-pane/terminal-hidden-worktree-retention.test.ts
+            src/renderer/src/components/terminal-pane/terminal-hidden-worktree-retention.ts
+            src/renderer/src/components/terminal-pane/terminal-pane-types.ts
+            src/renderer/src/components/terminal-pane/terminal-park-verdict-worktree-driver-loop.test.tsx
+            src/renderer/src/components/terminal-pane/terminal-parking-e2e-overrides.ts
+            src/renderer/src/components/terminal-pane/terminal-retention-churn-pins.test.tsx
+            src/renderer/src/components/terminal-pane/terminal-retention-exempt-growth.test.ts
+            src/renderer/src/components/terminal-pane/terminal-tab-park-candidates.ts
+            src/renderer/src/components/terminal-pane/use-layout-owner-pane-tree.test.ts
+            src/renderer/src/components/terminal-pane/use-layout-owner-pane-tree.ts
+            src/renderer/src/components/terminal-pane/use-terminal-pane-foundation.ts
+            src/renderer/src/components/terminal-pane/use-terminal-pane-reconciliation.ts
+            src/renderer/src/components/terminal-pane/use-terminal-pane-title-effects.ts
+            src/renderer/src/components/terminal-pane/use-terminal-tab-cold-parking.test.ts
+            src/renderer/src/components/terminal-pane/use-terminal-tab-cold-parking.ts
+            src/renderer/src/components/terminal-parked-watcher-sync-entries.test.tsx
+            src/renderer/src/components/terminal-parking-pass-candidates.ts
+            src/renderer/src/components/terminal-split-workspace-surfaces-startup-hold.test.tsx
+            src/renderer/src/components/terminal-startup-hold-placeholder.test.tsx
+            src/renderer/src/components/terminal-workspace-surface-ids.test.tsx
+            src/renderer/src/components/terminal/cold-activation-deferral-stranding.test.ts
+            src/renderer/src/components/terminal/initial-terminal-admission-wait.test.tsx
+            src/renderer/src/components/terminal/initial-terminal-structured-launch.test.tsx
+            src/renderer/src/components/terminal/startup-terminal-tab-hold.test.ts
+            src/renderer/src/components/use-terminal-parking-pass.test.tsx
+            src/renderer/src/components/use-terminal-parking-pass.ts
+            src/renderer/src/components/use-terminal-watcher-effects.ts
+            src/renderer/src/components/use-terminal-workspace-projection.ts
+            src/renderer/src/components/use-terminal-workspace-store-bindings.ts
+            src/renderer/src/hooks/agent-auto-ack-targets.test.ts
+            src/renderer/src/hooks/useReadOnScreenAttention.floating-panel.test.ts
+            src/renderer/src/hooks/useReadOnScreenAttention.test.ts
+            src/renderer/src/lib/http-link-routing-store.test.ts
+            src/renderer/src/lib/http-link-routing.test.ts
+            src/renderer/src/store/slices/ui-hydration-view-layout.test.ts
+            src/renderer/src/store/slices/ui/ui-slice-hydration-sanitizers.ts
+            src/shared/rpc-contract/client-ui-params.ts
+            src/shared/top-level-view.ts
+            src/shared/ui-chrome-types.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
