@@ -10,6 +10,8 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize'
 import remend from 'remend'
 import { cn } from '@/lib/utils'
+import type { GitHubAttachmentImageUrls } from '../../../../shared/github/attachment-images'
+import { GitHubAttachmentImagesContext } from './comment-markdown-github-attachment-media'
 import {
   selectCommentMarkdownComponents,
   isTrustedCompactImageSrc,
@@ -33,8 +35,6 @@ import {
   remarkGitHubCallouts
 } from '@/lib/remark-github-callouts'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/remark-autolink-literal-prose-boundary'
-import type { GitHubAttachmentImageUrls } from '../../../../shared/github/attachment-images'
-import { GitHubAttachmentImagesContext } from './comment-markdown-github-attachment-media'
 
 export type { CommentMarkdownLinkClickHandler } from './comment-markdown-element-renderers'
 
