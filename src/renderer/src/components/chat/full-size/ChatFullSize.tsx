@@ -10,7 +10,7 @@ import {
   DialogTrigger
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
-import { ChatAppearanceScope } from '../chat-appearance-style'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 /** True inside the full-size view, where a block draws whole and offers no second expand. */
 const ChatFullSizeContext = createContext(false)
@@ -38,6 +38,9 @@ export function ChatFullSizeButton({
 }): React.JSX.Element | null {
   const inside = useInChatFullSize()
   const [open, setOpen] = useState(false)
+  const scope = useChatAppearanceScopeProps(
+    'flex max-h-[calc(100vh-3rem)] w-[min(64rem,calc(100vw-3rem))] flex-col gap-3 p-4 sm:max-w-none'
+  )
   if (inside) {
     return null
   }
@@ -59,19 +62,16 @@ export function ChatFullSizeButton({
         </Button>
       </DialogTrigger>
       {open ? (
-        <DialogContent
-          data-chat-full-size=""
-          className="flex max-h-[calc(100vh-3rem)] w-[min(64rem,calc(100vw-3rem))] flex-col gap-3 p-4 sm:max-w-none"
-        >
+        <DialogContent data-chat-full-size="" {...scope}>
           <DialogHeader className="pr-8">
             <DialogTitle className="truncate text-sm">{title}</DialogTitle>
             <DialogDescription className="sr-only">
               {translate('components.chat.fullSize.description', 'Shown at full size')}
             </DialogDescription>
           </DialogHeader>
-          <ChatAppearanceScope className="qmd min-h-0 flex-1 overflow-auto rounded-md bg-chat-canvas text-chat-foreground scrollbar-sleek">
+          <div className="qmd min-h-0 flex-1 overflow-auto rounded-md bg-chat-canvas text-chat-foreground scrollbar-sleek">
             <ChatFullSizeContext.Provider value={true}>{children()}</ChatFullSizeContext.Provider>
-          </ChatAppearanceScope>
+          </div>
         </DialogContent>
       ) : null}
     </Dialog>

@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { useNow } from '@/hooks/use-now'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 import { nativeChatSubagentPreview } from '../../../../../shared/native-chat-subagent-details'
 import { formatSubagentTokens } from '../../../../../shared/native-chat-subagent-group-header'
 import { normalizeSubagentState } from '../../../../../shared/native-chat-subagent-summary'
@@ -103,6 +104,7 @@ export function SubagentRow({
   onSelect?: (task: NativeChatTaskRow, opener: HTMLElement) => void
 }) {
   const context = useContext(ChatSubagentDetailsContext)
+  const scope = useChatAppearanceScopeProps('space-y-1.5 text-xs')
   const state = normalizeSubagentState(entry.state)
   const needsYou = task?.state === 'needs-you'
   const { model, role, tool, reply } = nativeChatSubagentPreview(
@@ -163,7 +165,7 @@ export function SubagentRow({
               <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </button>
           </HoverCardTrigger>
-          <HoverCardContent side="top" align="start" className="space-y-1.5 text-xs">
+          <HoverCardContent side="top" align="start" {...scope}>
             <p className="font-medium [overflow-wrap:anywhere]">{entry.label}</p>
             {role || model ? (
               <p className="text-muted-foreground">{[role, model].filter(Boolean).join(' · ')}</p>

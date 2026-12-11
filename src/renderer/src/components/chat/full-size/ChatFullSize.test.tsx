@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { CodeBlock } from '../markdown/blocks/CodeBlock'
+import { CHAT_APPEARANCE_CLASS, ChatAppearanceContext } from '../chat-appearance-style'
 
 afterEach(cleanup)
 
@@ -30,4 +31,24 @@ it('opens a code block whole at full size with Copy, and Escape returns focus to
 it('offers no full-size view while the fence is still being written', () => {
   render(<CodeBlock code={CODE} language="" isIncomplete />)
   expect(screen.queryByRole('button', { name: 'Open full size' })).toBeNull()
+})
+
+it("draws the whole full-size dialog, title bar included, in the chat's appearance", async () => {
+  render(
+    <ChatAppearanceContext.Provider
+      value={{
+        colorScheme: 'dark',
+        '--chat-font-size': '18px',
+        '--chat-ui-font-size': '16px',
+        '--chat-code-font-size': '14px',
+        '--chat-content-max-width': '48rem'
+      }}
+    >
+      <CodeBlock code={CODE} language="" isIncomplete={false} />
+    </ChatAppearanceContext.Provider>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Open full size' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(dialog.classList.contains(CHAT_APPEARANCE_CLASS)).toBe(true)
+  expect(dialog.getAttribute('data-native-chat-scheme')).toBe('dark')
 })
