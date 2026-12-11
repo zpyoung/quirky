@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS } from '../../../../shared/agent-session-host-authority'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/structured-agent-session-mutation'
 import { closeTestJournalHostDatabase } from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
@@ -11,6 +11,7 @@ import { openTestAgentSessionRecordStore } from '../../agent-session-record-stor
 import type { AgentSessionRecordStore } from '../../agent-session-record-store'
 import type { RpcContext, RpcMethod } from '../core'
 import { buildRegistry } from '../core'
+import { RpcDispatcher } from '../dispatcher'
 import { rpcContext, runtimeStub, setAgentLaunchRecordStore } from './agent-launch.test-fixture'
 import { FOLDER_WORKSPACE_METHODS } from './folder-workspace'
 import { WORKTREE_METHODS } from './worktree'
@@ -199,10 +200,19 @@ describe.each(cases)('$method', ({ method, params, effect }) => {
     expect(store.listOperationRows()).toEqual([])
     expect(runtime[effect]).not.toHaveBeenCalled()
 
-    runtime[effect].mockRejectedValueOnce(new Error('interrupted after a possible effect'))
-    await expect(call(method, fresh, context)).rejects.toThrow(
-      'interrupted after a possible effect'
-    )
+    const entered = Promise.withResolvers<void>()
+    const interrupted = Promise.withResolvers<void>()
+    runtime[effect].mockImplementationOnce(async () => {
+      entered.resolve()
+      await interrupted.promise
+      throw new Error('interrupted after a possible effect')
+    })
+    const first = call(method, fresh, context)
+    await Promise.race([entered.promise, first])
+    const replay = call(`${method}Replay`, fresh, context)
+    interrupted.resolve()
+    await expect(first).rejects.toThrow('interrupted after a possible effect')
+    await expect(replay).rejects.toMatchObject(unavailable)
     closeTestJournalHostDatabase(stateDirectory)
     store = await openTestAgentSessionRecordStore(stateDirectory)
     setAgentLaunchRecordStore(store)
@@ -222,6 +232,36 @@ describe.each(cases)('$method', ({ method, params, effect }) => {
     expect(runtime[effect]).toHaveBeenCalledTimes(1)
   })
 })
+
+it.each(cases)(
+  'can read only its own admitted $method receipt through mobile scope',
+  async ({ method, params, effect }) => {
+    const runtime = { ...runtimeStub(), getRuntimeId: () => 'workspace-create-receipt-test' }
+    const dispatcher = new RpcDispatcher({
+      runtime: rpcContext(runtime, owner).runtime,
+      methods: [...WORKTREE_METHODS, ...FOLDER_WORKSPACE_METHODS],
+      callerScope: { kind: 'mobile', delegated: true }
+    })
+    const payload = { ...params, operationId: createStructuredAgentSessionOperationId(randomUUID) }
+    const request = { id: 'create', authToken: 'fixture', method, params: payload }
+    const phone = {
+      pairedDeviceId: 'phone-a',
+      pairedDeviceParentId: 'desktop-a',
+      clientKind: 'mobile'
+    } as const
+    const missing = await dispatcher.dispatch({ ...request, method: `${method}Replay` }, phone)
+    expect(missing).toMatchObject({ ok: false, error: { code: 'conflict' } })
+    expect(runtime[effect]).not.toHaveBeenCalled()
+    const created = await dispatcher.dispatch(request, phone)
+    expect(created).toMatchObject({ ok: true })
+    const replay = { ...request, method: `${method}Replay` }
+    await expect(dispatcher.dispatch(replay, phone)).resolves.toEqual(created)
+    await expect(
+      dispatcher.dispatch(replay, { ...phone, pairedDeviceId: 'phone-b' })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'conflict' } })
+    expect(runtime[effect]).toHaveBeenCalledTimes(1)
+  }
+)
 
 it('refuses an action id already admitted for the other workspace family', async () => {
   const runtime = runtimeStub()

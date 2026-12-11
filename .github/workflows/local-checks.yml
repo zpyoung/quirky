@@ -199,6 +199,7 @@ jobs:
           src/main/runtime/rpc/methods/repo.test.ts
           src/main/runtime/rpc/methods/agent-launch-replay.test.ts
           src/main/runtime/runtime-worktree-create-repo-host.test.ts
+          src/main/runtime/mobile-rpc-allowlist.test.ts
           src/main/runtime/rpc/public-method-coverage.test.ts
           src/cli/runtime/runtime-source-fence.test.ts
           src/cli/runtime/websocket-transport.test.ts
@@ -224,6 +225,7 @@ jobs:
           src/main/runtime/rpc/methods/workspace-create-operation.test.ts
           src/main/runtime/rpc/methods/worktree.ts
           src/main/runtime/rpc/methods/folder-workspace.ts
+          src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts
           src/shared/agent-session-operation-ledger.ts
           src/cli/handlers/worktree.ts
           src/cli/handlers/worktree-create-recovery.ts

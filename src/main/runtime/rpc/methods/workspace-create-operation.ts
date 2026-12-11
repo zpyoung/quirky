@@ -52,6 +52,7 @@ export async function runWorkspaceCreateOperation<M extends CreateMethod>(
     const result = receipt?.[method]
     if (
       !result ||
+      typeof result !== 'object' ||
       !('worktree' in result
         ? typeof result.worktree?.id === 'string'
         : typeof result.folderWorkspace?.id === 'string')
@@ -66,7 +67,13 @@ export async function runWorkspaceCreateOperation<M extends CreateMethod>(
     if (prior.fingerprint !== fingerprint) {
       throw unavailable('workspace_create_operation_conflict')
     }
-    return read(await prior.result)
+    let receipt: WorkspaceCreateReceipt
+    try {
+      receipt = await prior.result
+    } catch {
+      throw unavailable('workspace_create_receipt_unavailable')
+    }
+    return read(receipt)
   }
   const operation = { callerKey, operationId, fingerprint, now: Date.now() }
   const fromLedger = async () => {
