@@ -37,6 +37,8 @@ import {
 } from './WorkstreamDecisionBatchRow'
 import { stageGateLabel } from './dashboard/PipelineCard'
 import { formatBindingHeader, StageGateResultsCard, StageRoundsCard } from './StageDetailGateRounds'
+import { StageReviewRoundCard } from './StageReviewRoundCard'
+import { StageTaskGraphCard } from './StageTaskGraphCard'
 
 const K = 'components.fork-workstreams.pipelines.stageSheet'
 
@@ -306,6 +308,14 @@ export function StageDetailSheet({
             <StageGateResultsCard summary={summary} />
 
             <StageRoundsCard summary={summary} />
+
+            <StageTaskGraphCard summary={summary} />
+
+            <StageReviewRoundCard
+              summary={summary}
+              workstreamId={workstream.id}
+              ledger={(workstream.rulingsLedger ?? []).filter((entry) => entry.stageId === stageId)}
+            />
 
             <Card data-testid="stage-cast-detail">
               <CardHeader>
