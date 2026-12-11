@@ -1,30 +1,28 @@
 import type { ReactNode } from 'react'
-import type { NativeChatTurnPlace } from '../../../../../shared/native-chat-turn-layout'
 import { cn } from '@/lib/utils'
 
+export type TurnRowKind = 'bubble' | 'run' | 'card' | 'notice'
+
 /**
- * The wrapper every block of a turn draws in. A place change only swaps classes, so a block that
- * moves from answer to rail keeps its state. Adjacent rail frames meet edge to edge, which is why
- * a frame pads itself instead of relying on the turn's gap: the left border reads as one line.
+ * The wrapper every planned row of a turn draws in. Bubbles and cards take their content's width
+ * up to the column; a run draws its rail; a notice sits centered between the messages.
  */
 export function TurnBlockFrame({
-  place,
-  hidden,
+  kind,
   children
 }: {
-  place: NativeChatTurnPlace
-  hidden: boolean
+  kind: TurnRowKind
   children: ReactNode
 }): React.JSX.Element {
   return (
     <div
-      data-turn-place={place}
+      data-turn-row={kind}
       className={cn(
-        'min-w-0 border-l-2 py-1 transition-[color,margin,padding,border-color] duration-150 motion-reduce:transition-none',
-        place === 'rail' && 'ml-1 border-border pl-3 text-chat-foreground-faint',
-        place === 'answer' && 'ml-0 border-transparent pl-0 text-chat-foreground',
-        place === 'card' && 'ml-0 border-transparent pl-0',
-        hidden && 'hidden'
+        'min-w-0',
+        kind === 'bubble' && 'flex flex-col items-start',
+        kind === 'run' &&
+          'ml-1 flex flex-col border-l-2 border-border py-1 pl-3 text-chat-foreground-faint',
+        kind === 'notice' && 'py-1 text-center *:justify-center'
       )}
     >
       {children}

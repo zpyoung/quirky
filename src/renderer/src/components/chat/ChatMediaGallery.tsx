@@ -18,6 +18,7 @@ import {
   type ChatMediaEntry,
   type ChatMediaGallery
 } from './chat-media-gallery-context'
+import { ChatAppearanceScope } from './chat-appearance-style'
 
 const PdfViewer = lazy(() => import('@/components/editor/PdfViewer'))
 type OpenMedia = { entries: CapturedChatMedia[]; index: number; opener: HTMLElement }
@@ -371,7 +372,7 @@ function ChatMediaPreview({
       >
         <DialogTitle className="truncate pr-6">{entry.name}</DialogTitle>
         {result?.kind === 'text' ? (
-          <div className="min-h-0 overflow-auto scrollbar-sleek">
+          <ChatAppearanceScope className="min-h-0 overflow-auto scrollbar-sleek">
             <pre className="whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-3 font-mono text-chat-code">
               {result.text}
             </pre>
@@ -380,7 +381,7 @@ function ChatMediaPreview({
                 Preview truncated. Save a copy for the full text.
               </p>
             ) : null}
-          </div>
+          </ChatAppearanceScope>
         ) : result?.kind === 'pdf' ? (
           <div className="relative h-[60vh]">
             <Suspense fallback={<p role="status">Loading PDF…</p>}>

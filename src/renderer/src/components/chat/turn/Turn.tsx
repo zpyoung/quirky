@@ -1,15 +1,14 @@
-import { useCallback } from 'react'
+import { Fragment, useCallback } from 'react'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../../../../shared/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../../../../shared/agent-turn-outcome'
 import {
-  nativeChatTurnFolded,
   nativeChatTurnLayout,
-  nativeChatTurnLifecycle,
-  type NativeChatTurnPlace
+  nativeChatTurnLifecycle
 } from '../../../../../shared/native-chat-turn-layout'
+import type { NativeChatTranscriptRow } from '../../../../../shared/native-chat-transcript-plan'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { Button } from '@/components/ui/button'
@@ -27,7 +26,7 @@ import {
 import { readAgentMessageSource } from '../../../../../shared/agent-session-message-source'
 import { parseBrainstormEventTurn } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { NativeChatRewindAction } from '../../native-chat/NativeChatRewindAction'
-import { AvatarBlockView, isAvatarBlock } from '../../avatar/blocks/AvatarBlockView'
+import { AvatarBlockView } from '../../avatar/blocks/AvatarBlockView'
 import { brainstormEventSummary } from '../brainstorm/brainstorm-event-summary'
 import { BrainstormStepBlock } from '../brainstorm/BrainstormStepBlock'
 import { AgentsCard } from '../cards/AgentsCard'
@@ -38,7 +37,8 @@ import { ChatReviewCard } from '../cards/ChatReviewCard'
 import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat-types'
 import { ChatCompactionMarker } from './ChatCompactionMarker'
-import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
+import type { ChatBlock, ChatTurn, ChatTurnEnd, RenderItemOf } from '../chat-turns'
+import type { ChatTranscriptSource } from '../chat-transcript-plan'
 import { chatBlockRowKind } from '../chat-block-row-kind'
 import { Activity } from './Activity'
 import { AskRow } from './AskRow'
@@ -61,16 +61,13 @@ import { SwitchRow } from './SwitchRow'
 import { TurnActionsMenu } from './TurnActionsMenu'
 import { TurnBlockFrame } from './TurnBlockFrame'
 import { TurnFooter } from './TurnFooter'
-import { TurnStub } from './TurnStub'
+import { ChatTimeStamp } from './ChatTimeStamp'
 import { VisualBlock } from './VisualBlock'
 import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
 import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 import { readNativeChatReply } from '../../../../../shared/native-chat-reply'
 import { ChatReplyAction } from './ChatReply'
 import { ChatUserAttachments } from './ChatUserAttachments'
-
-const timeOf = (at: number): string =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 function userText(message: AgentJournalMessageItem): string {
   return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n')
@@ -124,15 +121,16 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     >
       {screen ? <AvatarContextChip context={screen} /> : null}
       {attribution !== null ? (
-        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{attribution}</p>
+        <p className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">{attribution}</p>
       ) : null}
       <div
         aria-label={attribution ?? translate('components.chat.turn.yourMessage', 'Your message')}
-        className={`max-w-[80%] rounded-lg border border-border px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere] ${attribution === null ? 'bg-accent' : 'bg-card'}`}
+        data-chat-bubble={attribution === null ? 'owner' : 'agent'}
+        className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm [overflow-wrap:anywhere] ${attribution === null ? 'bg-chat-user-surface text-chat-foreground-strong' : 'bg-chat-agent-surface text-chat-foreground'}`}
       >
         {quote ? (
           <p
-            className="mb-1 truncate border-l border-border pl-2 text-xs text-muted-foreground"
+            className="mb-1 truncate border-l border-border pl-2 text-xs text-chat-foreground-faint"
             title={quote.excerpt}
           >
             {translate('components.chat.reply.sentQuote', 'Replied to: {{quote}}', {
@@ -163,13 +161,17 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
 
 function BlockView({
   block,
-  place,
+  inRun = false,
+  lastPart = true,
   turnEnded,
   turnId,
   agent
 }: {
   block: ChatBlock
-  place: NativeChatTurnPlace
+  /** Drawn as a step of a work run, whose rail already draws the left border. */
+  inRun?: boolean
+  /** The last bubble of its reply item, which carries the item's fork action. */
+  lastPart?: boolean
   turnEnded: boolean
   turnId: string | null
   agent: string
@@ -185,14 +187,17 @@ function BlockView({
   switch (block.type) {
     case 'prose':
       return (
-        <div className="group/reply" data-chat-reply-item={block.itemId}>
-          <Prose
-            text={block.text}
-            streaming={block.streaming}
-            tone={place === 'rail' ? 'rail' : 'answer'}
-            turnId={turnId}
-          />
-          {fork?.responses.has(block.itemId) ? (
+        <div
+          className="group/reply flex w-full min-w-0 flex-col items-start gap-1"
+          data-chat-reply-item={block.itemId}
+        >
+          <div
+            data-chat-bubble="agent"
+            className="max-w-full min-w-0 rounded-xl bg-chat-agent-surface px-3.5 py-2.5"
+          >
+            <Prose text={block.text} streaming={block.streaming} turnId={turnId} />
+          </div>
+          {lastPart && fork?.responses.has(block.itemId) ? (
             <Button
               type="button"
               variant="ghost"
@@ -227,7 +232,7 @@ function BlockView({
         />
       )
     case 'activity':
-      return <Activity calls={block.calls} turnEnded={turnEnded} inRail={place === 'rail'} />
+      return <Activity calls={block.calls} turnEnded={turnEnded} inRail={inRun} />
     case 'file-change':
       return <FileChange item={block.item} />
     case 'test-result':
@@ -312,54 +317,6 @@ function BlockView({
   }
 }
 
-function blockKey(block: ChatBlock, index: number): string {
-  switch (block.type) {
-    case 'prose':
-    case 'reasoning':
-      return block.itemId
-    case 'activity':
-      return `activity-${block.calls[0]?.itemId ?? index}`
-    case 'agents':
-      return `agents-${index}`
-    case 'workstream-activity':
-      return `workstream-activity-${block.entry.at}-${block.entry.kind}-${index}`
-    case 'workstream-decision-batch':
-      return `workstream-decision-batch-${block.workstreamId}-${block.batchId}`
-    case 'workstream-settled-for-you':
-      return `workstream-settled-for-you-${block.workstreamId}-${block.decisionId}`
-    case 'avatar-day':
-      return `avatar-day-${block.dayStart}`
-    case 'avatar-action':
-    case 'avatar-settled':
-      return `avatar-log-${block.entry.id}`
-    case 'avatar-batch':
-      return `avatar-batch-${block.batchId}`
-    case 'avatar-refreshed':
-      return `avatar-refreshed-${block.itemId}`
-    case 'avatar-rule-suggestion':
-    case 'avatar-rule-confirm':
-      return `${block.type}-${block.rule.id}`
-    case 'ask':
-    case 'changes':
-    case 'error':
-    case 'file-change':
-    case 'fork':
-    case 'mode':
-    case 'plan':
-    case 'mention':
-    case 'skill-use':
-    case 'status':
-    case 'switch':
-    case 'test-result':
-    case 'visual':
-    case 'brainstorm-step':
-    case 'peer-card':
-    case 'debate-round':
-    case 'open-point':
-      return block.item.itemId
-  }
-}
-
 /** Which harness made the turn, once the chat has more than one; earlier ones say so. */
 function TurnHarness({ turn }: { turn: ChatTurn }): React.JSX.Element {
   return (
@@ -406,29 +363,76 @@ const VERDICT_OF_END: Record<ChatTurnEnd['state'], AgentTurnOutcome> = {
   interrupted: 'interruption'
 }
 
+/** One work run: its steps in order, consecutive calls drawn as one activity list for now. */
+function WorkRun({
+  stepKeys,
+  sources,
+  turnEnded,
+  turnId,
+  agent
+}: {
+  stepKeys: readonly string[]
+  sources: ReadonlyMap<string, ChatTranscriptSource>
+  turnEnded: boolean
+  turnId: string | null
+  agent: string
+}): React.JSX.Element {
+  const steps: React.JSX.Element[] = []
+  let calls: { key: string; calls: RenderItemOf<'tool-call'>[] } | null = null
+  const flush = (): void => {
+    if (calls) {
+      steps.push(<Activity key={calls.key} calls={calls.calls} turnEnded={turnEnded} inRail />)
+      calls = null
+    }
+  }
+  for (const key of stepKeys) {
+    const source = sources.get(key)
+    if (source?.kind === 'call') {
+      calls ??= { key, calls: [] }
+      calls.calls.push(source.call)
+      continue
+    }
+    flush()
+    if (source?.kind === 'block') {
+      steps.push(
+        <BlockView
+          key={key}
+          block={source.block}
+          inRun
+          turnEnded={turnEnded}
+          turnId={turnId}
+          agent={agent}
+        />
+      )
+    }
+  }
+  flush()
+  return <>{steps}</>
+}
+
 /**
- * One turn: a separator, the owner's message, then the agent's blocks in order and a footer for
- * how it ended. Interim work sits on a rail and folds into a stub once the turn has an answer and
- * is no longer the latest; the answer and cards stay in view.
+ * One turn: the planned rows in order (a time stamp after a pause, the owner's bubble, the
+ * agent's bubbles, work runs, cards and notices), then a footer for how it ended. Nothing in a
+ * turn folds away: prose and failures always stay in view.
  */
 export function Turn({
   turn,
   index,
   isLatest,
   isWorking,
-  expanded,
-  onToggle
+  rows,
+  sources
 }: {
   turn: ChatTurn
   index: number
   isLatest: boolean
   isWorking: boolean
-  expanded: boolean
-  onToggle: (turnKey: string) => void
+  /** This turn's planned rows, from the whole transcript's plan. */
+  rows: readonly NativeChatTranscriptRow[]
+  sources: ReadonlyMap<string, ChatTranscriptSource>
 }): React.JSX.Element {
   const end = turn.end
   const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
-  const leading = leadCount === -1 ? turn.blocks : turn.blocks.slice(0, leadCount)
   const blocks = leadCount === -1 ? [] : turn.blocks.slice(leadCount)
   const layout = nativeChatTurnLayout({
     rows: blocks.map(chatBlockRowKind),
@@ -443,9 +447,6 @@ export function Turn({
       sessionWorking: isWorking
     })
   })
-  const folded = nativeChatTurnFolded({ layout, isLatest, expanded })
-  const stubbed = layout.foldable && !isLatest
-  const firstRailIndex = layout.places.indexOf('rail')
 
   const answerMarkdown = blocks
     .flatMap((block, blockIndex) =>
@@ -455,35 +456,55 @@ export function Turn({
   const copyOffered =
     answerMarkdown !== '' &&
     (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
+  const lastPartOf = new Map<string, number>()
+  for (const block of turn.blocks) {
+    if (block.type === 'prose') {
+      lastPartOf.set(block.itemId, block.part)
+    }
+  }
+  const turnEnded = end !== null
 
-  const frames = blocks.flatMap((block, blockIndex) => {
-    const place = layout.places[blockIndex] ?? 'card'
-    const frame = (
-      <TurnBlockFrame
-        key={blockKey(block, blockIndex)}
-        place={place}
-        hidden={folded && place === 'rail'}
-      >
+  const drawn = rows.map((row) => {
+    if (row.kind === 'stamp') {
+      return <ChatTimeStamp key={row.key} at={row.at} showDate={row.showDate} />
+    }
+    if (row.kind === 'run') {
+      return (
+        <TurnBlockFrame key={row.key} kind="run">
+          <WorkRun
+            stepKeys={row.stepKeys}
+            sources={sources}
+            turnEnded={turnEnded}
+            turnId={turn.turnId}
+            agent={turn.agent}
+          />
+        </TurnBlockFrame>
+      )
+    }
+    const source = sources.get(row.sourceKey)
+    if (source?.kind === 'user') {
+      return (
+        <Fragment key={row.key}>
+          {turn.switched ? <TurnHarness turn={turn} /> : null}
+          <UserMessage turn={turn} />
+        </Fragment>
+      )
+    }
+    if (source?.kind !== 'block') {
+      return null
+    }
+    const { block } = source
+    return (
+      <TurnBlockFrame key={row.key} kind={row.kind}>
         <BlockView
           block={block}
-          place={place}
-          turnEnded={end !== null}
+          lastPart={block.type !== 'prose' || lastPartOf.get(block.itemId) === block.part}
+          turnEnded={turnEnded}
           turnId={turn.turnId}
           agent={turn.agent}
         />
       </TurnBlockFrame>
     )
-    return stubbed && blockIndex === firstRailIndex
-      ? [
-          <TurnStub
-            key="turn-stub"
-            stub={layout.stub}
-            expanded={!folded}
-            onToggle={() => onToggle(turn.key)}
-          />,
-          frame
-        ]
-      : [frame]
   })
 
   return (
@@ -494,27 +515,8 @@ export function Turn({
       })}
       data-turn-key={turn.key}
     >
-      {leading.map((block, blockIndex) =>
-        isAvatarBlock(block) ? (
-          <AvatarBlockView key={blockKey(block, blockIndex)} block={block} />
-        ) : null
-      )}
-      <div
-        aria-hidden="true"
-        className="my-1.5 flex items-center gap-2 text-2xs uppercase tracking-wide text-chat-foreground-faint"
-      >
-        <span className="h-px flex-1 bg-border" />
-        <span>
-          {translate('components.chat.turn.turnHeading', 'Turn {{number}} · {{time}}', {
-            number: index + 1,
-            time: timeOf(turn.at)
-          })}
-        </span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
-      {turn.switched ? <TurnHarness turn={turn} /> : null}
-      <UserMessage turn={turn} />
-      {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
+      {turn.switched && !turn.user ? <TurnHarness turn={turn} /> : null}
+      {drawn}
       <PeersWaitingLine turn={turn} />
       <TurnFooter
         ending={layout.ending}

@@ -7,6 +7,7 @@ import type { AgentJournalMessageItem } from '../../../../../shared/agent-sessio
 import type { AgentMessageSource } from '../../../../../shared/agent-session-message-source'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { ChatTurn } from '../chat-turns'
+import { planChatTranscript } from '../chat-transcript-plan'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 import { Turn } from './Turn'
 
@@ -65,15 +66,17 @@ function avatarSource(names: (string | null)[]): AgentMessageSource {
 }
 
 function renderTurn(from: AgentMessageSource | undefined): void {
+  const drawn = turn(from)
+  const plan = planChatTranscript([drawn], { sessionId: 'session-1', epoch: 1 })
   render(
     <ChatTurnEnvContext.Provider value={env}>
       <Turn
-        turn={turn(from)}
+        turn={drawn}
         index={0}
         isLatest={false}
         isWorking={false}
-        expanded={false}
-        onToggle={() => {}}
+        rows={plan.rowsByTurn.get(drawn.key) ?? []}
+        sources={plan.sources}
       />
     </ChatTurnEnvContext.Provider>
   )

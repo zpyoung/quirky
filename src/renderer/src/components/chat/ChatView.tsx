@@ -48,6 +48,11 @@ import { interleaveAvatarFeed, type AvatarFeed } from '../avatar/blocks/avatar-b
 import { AvatarChatContext } from '../avatar/blocks/avatar-chat-context'
 import type { ChatForkActions } from './session/use-chat-fork'
 import type { ChatReplyTarget } from './turn/ChatReply'
+import {
+  CHAT_APPEARANCE_CLASS,
+  ChatAppearanceContext,
+  useChatAppearanceStyle
+} from './chat-appearance-style'
 import './chat-view.css'
 
 export type ChatViewController = ReturnType<typeof useStructuredAgentSession>
@@ -224,6 +229,7 @@ export function ChatView({
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const tabTitle = useTabTitle(tabId)
 
+  const appearance = useChatAppearanceStyle()
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
@@ -352,7 +358,12 @@ export function ChatView({
             data-chat-view=""
             ref={subagents.setPane}
             tabIndex={-1}
-            className="relative isolate flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-chat-canvas text-chat-foreground outline-none"
+            className={cn(
+              CHAT_APPEARANCE_CLASS,
+              'relative isolate flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-chat-canvas text-chat-foreground outline-none'
+            )}
+            style={appearance}
+            data-native-chat-scheme={appearance.colorScheme}
           >
             <ChatSubagentDetailsContext.Provider value={subagents.context}>
               <div className="contents" inert={subagents.entry !== undefined}>
@@ -449,7 +460,12 @@ export function ChatView({
                               )}
                             </p>
                           )}
-                          <ChatTurnList turns={turns} isWorking={controller.isWorking} />
+                          <ChatTurnList
+                            turns={turns}
+                            isWorking={controller.isWorking}
+                            sessionId={sessionId}
+                            epoch={controller.epoch}
+                          />
                           {turns.length === 0 ? emptyState : null}
                           <BrainstormTranscriptFooter />
                         </div>
@@ -501,8 +517,10 @@ export function ChatView({
     </AvatarChatContext.Provider>
   )
   return (
-    <ChatMediaGalleryProvider key={`${childScope}:${attachmentPairingRevision(target) ?? ''}`}>
-      {view}
-    </ChatMediaGalleryProvider>
+    <ChatAppearanceContext.Provider value={appearance}>
+      <ChatMediaGalleryProvider key={`${childScope}:${attachmentPairingRevision(target) ?? ''}`}>
+        {view}
+      </ChatMediaGalleryProvider>
+    </ChatAppearanceContext.Provider>
   )
 }

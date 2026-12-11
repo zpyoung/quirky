@@ -25,7 +25,14 @@ export type ChatTurnEnd = {
 }
 
 export type ChatBlock =
-  | { type: 'prose'; itemId: string; text: string; streaming: boolean }
+  | {
+      type: 'prose'
+      itemId: string
+      /** Which of the item's text blocks this is; each block draws as its own bubble. */
+      part: number
+      text: string
+      streaming: boolean
+    }
   | { type: 'reasoning'; itemId: string; text: string; streaming: boolean; durationMs?: number }
   | { type: 'activity'; calls: RenderItemOf<'tool-call'>[] }
   | { type: 'file-change'; item: RenderItemOf<'diff'> }
@@ -176,6 +183,14 @@ function planApprovalIds(items: readonly AgentJournalRenderItem[]): Set<string> 
 /** Text of a message's blocks, joined, or the empty string when it has none. */
 function textOf(blocks: readonly NativeChatBlock[]): string {
   return blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n')
+}
+
+/** A reply's text blocks that hold words, each with its place among the item's text blocks, so a
+ *  block keeps its ordinal as later blocks arrive. */
+function proseParts(blocks: readonly NativeChatBlock[]): { part: number; text: string }[] {
+  return blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .flatMap((text, part) => (text.trim() === '' ? [] : [{ part, text }]))
 }
 
 /**
@@ -340,10 +355,19 @@ export function projectChatTurns(
           ? withoutSubagentGroupTwins(sourceBlocks)
           : sourceBlocks
       if (item.body.role === 'assistant') {
-        const text = textOf(blocks)
         const streaming = item.body.state === 'running'
-        if (text.trim() !== '' || streaming) {
-          draft.turn.blocks.push({ type: 'prose', itemId: item.itemId, text, streaming })
+        const parts = proseParts(blocks)
+        if (parts.length === 0 && streaming) {
+          parts.push({ part: 0, text: '' })
+        }
+        for (const [index, { part, text }] of parts.entries()) {
+          draft.turn.blocks.push({
+            type: 'prose',
+            itemId: item.itemId,
+            part,
+            text,
+            streaming: streaming && index === parts.length - 1
+          })
         }
       } else if (item.body.role === 'reasoning') {
         const text = textOf(blocks)

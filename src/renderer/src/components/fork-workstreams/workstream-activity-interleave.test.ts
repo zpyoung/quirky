@@ -24,7 +24,7 @@ const T0 = Date.parse('2026-12-01T10:00:00.000Z')
 const at = (offsetSeconds: number): string => new Date(T0 + offsetSeconds * 1000).toISOString()
 
 function prose(itemId: string): ChatBlock {
-  return { type: 'prose', itemId, text: itemId, streaming: false }
+  return { type: 'prose', itemId, part: 0, text: itemId, streaming: false }
 }
 
 function journalItem(

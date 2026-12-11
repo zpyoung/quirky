@@ -13,6 +13,7 @@ import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import type { AgentSessionReadSkillFileResult } from '../../../../../shared/rpc-contract/agent-session-read-skill-file-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
+import { ChatAppearanceScope } from '../chat-appearance-style'
 
 type SkillFileState =
   | { state: 'loading' }
@@ -95,7 +96,7 @@ export function SkillFileDialog({
             </span>
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-24 flex-col gap-2">
+        <ChatAppearanceScope className="flex min-h-24 flex-col gap-2">
           {file.state === 'loading' ? (
             <p role="status" className="text-xs text-muted-foreground">
               {translate('components.chat.turn.skillFileLoading', 'Loading the skill…')}
@@ -129,7 +130,7 @@ export function SkillFileDialog({
               ) : null}
             </>
           ) : null}
-        </div>
+        </ChatAppearanceScope>
       </DialogContent>
     </Dialog>
   )

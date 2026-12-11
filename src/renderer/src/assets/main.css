@@ -69,6 +69,7 @@
   --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
   --color-chat-user-border: var(--chat-user-border);
+  --color-chat-agent-surface: var(--chat-agent-surface);
   --color-chat-code-foreground: var(--chat-code-foreground);
   --color-chat-code-surface: var(--chat-code-surface);
   --color-chat-code-border: var(--chat-code-border);
@@ -224,8 +225,9 @@
   --chat-foreground-mix: 82%;
   --chat-strong-mix: 92%;
   --chat-faint-mix: 100%;
-  --chat-user-mix: 4%;
   --chat-user-border-mix: 7%;
+  --chat-user-tint-mix: 16%;
+  --chat-agent-mix: 5%;
   --chat-code-mix: 2%;
   --chat-code-base: var(--chat-canvas);
   --chat-inline-code-mix: 4%;
@@ -359,8 +361,9 @@
   --chat-foreground-mix: 78%;
   --chat-strong-mix: 90%;
   --chat-faint-mix: 83%;
-  --chat-user-mix: 7%;
   --chat-user-border-mix: 6%;
+  --chat-user-tint-mix: 24%;
+  --chat-agent-mix: 7%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
   --chat-inline-code-mix: 6%;
@@ -773,9 +776,15 @@ body[data-modal-overlay-open]
     var(--chat-source-muted-foreground) var(--chat-faint-mix),
     var(--chat-canvas)
   );
+  /* The owner's bubble carries the one accent; the agent's sits on a neutral lift. */
   --chat-user-surface: color-mix(
     in srgb,
-    var(--chat-source-foreground) var(--chat-user-mix),
+    var(--primary) var(--chat-user-tint-mix),
+    var(--chat-canvas)
+  );
+  --chat-agent-surface: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--chat-agent-mix),
     var(--chat-canvas)
   );
   --chat-user-border: color-mix(
@@ -820,6 +829,30 @@ body[data-modal-overlay-open]
     var(--chat-source-foreground) var(--chat-inline-code-mix),
     var(--chat-inline-code-base)
   );
+}
+
+/* Text steps are ratios of the chat's Text size setting, so the tiers scale together. */
+.native-chat-appearance {
+  --text-sm: var(--chat-font-size, 0.875rem);
+  /* Labels and controls stay in the chat's 12-20 range even when message text follows the terminal. */
+  --chat-ui-size: var(--chat-ui-font-size, var(--text-sm));
+  --text-xs: min(var(--text-sm), calc(var(--chat-ui-size) * 12 / 14));
+  --text-2xs: min(var(--text-sm), calc(var(--chat-ui-size) * 11 / 14));
+  /* Floored so badges stay legible at the smallest setting. */
+  --text-3xs: max(9px, calc(var(--chat-ui-size) * 10 / 14));
+  --text-chat-code: var(--chat-code-font-size, 0.75rem);
+  --ring: var(--chat-focus-ring);
+  /* Icons, gaps and row heights follow the text: 4px at the default 14px. */
+  --spacing: calc(var(--chat-ui-size) / 3.5);
+  font-family: var(--chat-font-family, var(--font-sans));
+}
+
+.native-chat-appearance :is(.font-sans, textarea, [contenteditable='true']) {
+  font-family: inherit;
+}
+
+.native-chat-appearance :is(.font-mono, code, pre) {
+  font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
 @layer base {

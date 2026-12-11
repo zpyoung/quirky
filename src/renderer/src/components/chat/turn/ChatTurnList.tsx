@@ -1,29 +1,30 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
+import { planChatTranscript } from '../chat-transcript-plan'
 import { Turn } from './Turn'
 
+const NO_ROWS: readonly never[] = []
+
 /**
- * The turns of a chat, oldest first. It holds which settled turns the reader has opened, so a
- * reload closes them again, and tells each turn whether it is the latest one.
+ * The turns of a chat, oldest first, drawn from one transcript plan so time stamps compare across
+ * turns and move with them when an older page arrives. Tells each turn whether it is the latest.
  */
 export const ChatTurnList = memo(function ChatTurnList({
   turns,
-  isWorking
+  isWorking,
+  sessionId,
+  epoch
 }: {
   turns: readonly ChatTurn[]
   isWorking: boolean
+  sessionId: string
+  epoch: string | number | null | undefined
 }): React.JSX.Element {
-  const [openedTurns, setOpenedTurns] = useState<ReadonlySet<string>>(() => new Set())
-  const toggleTurn = useCallback((key: string) => {
-    setOpenedTurns((held) => {
-      const next = new Set(held)
-      if (!next.delete(key)) {
-        next.add(key)
-      }
-      return next
-    })
-  }, [])
+  const plan = useMemo(
+    () => planChatTranscript(turns, { sessionId, epoch }),
+    [epoch, sessionId, turns]
+  )
   return (
     <div
       className="flex flex-col gap-4"
@@ -37,8 +38,8 @@ export const ChatTurnList = memo(function ChatTurnList({
           index={index}
           isLatest={index === turns.length - 1}
           isWorking={isWorking}
-          expanded={openedTurns.has(turn.key)}
-          onToggle={toggleTurn}
+          rows={plan.rowsByTurn.get(turn.key) ?? NO_ROWS}
+          sources={plan.sources}
         />
       ))}
     </div>

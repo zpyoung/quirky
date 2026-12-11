@@ -240,7 +240,30 @@ describe('projectChatTurns', () => {
           streaming: false,
           durationMs: 8000
         },
-        { type: 'prose', itemId: 'a1', text: 'Done.', streaming: false }
+        { type: 'prose', itemId: 'a1', part: 0, text: 'Done.', streaming: false }
+      ])
+    })
+
+    it('draws each text block of a reply as its own bubble, streaming only the last', () => {
+      const [turn] = projectChatTurns(
+        [
+          user('u1'),
+          row('a1', {
+            kind: 'message',
+            role: 'assistant',
+            state: 'running',
+            blocks: [
+              { type: 'text', text: 'Reading the parser.' },
+              { type: 'text', text: '  ' },
+              { type: 'text', text: 'The bug is in the offset.' }
+            ]
+          })
+        ],
+        options
+      )
+      expect(turn?.blocks).toEqual([
+        { type: 'prose', itemId: 'a1', part: 0, text: 'Reading the parser.', streaming: false },
+        { type: 'prose', itemId: 'a1', part: 2, text: 'The bug is in the offset.', streaming: true }
       ])
     })
 
