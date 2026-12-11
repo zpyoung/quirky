@@ -34,12 +34,18 @@ export function undoStructuredAgentSessionRewind(
     const session = await context.openConversation(sessionId)
     const { store, adapter, agents } = context.deps
     const live = store.getRecord(sessionId)
+    const statusCursor =
+      params.action === 'status' && allowFiles ? session?.journal.cursor() : undefined
     const undo = session?.journal.rewindUndo()
     if (!session || !live || !undo) {
       if (expireJournalRewindUndo(context.deps.journalDatabase, sessionId)) {
         drainRewindCheckpointDeletes(context)
       }
-      return { ok: false, reason: 'undo-unavailable' }
+      return {
+        ok: false,
+        reason: 'undo-unavailable',
+        ...(statusCursor && live && !rewindInDoubt(live) ? { statusCursor } : {})
+      }
     }
     if (rewindInDoubt(live)) {
       return { ok: false, reason: 'outcome-unknown' }
@@ -66,6 +72,7 @@ export function undoStructuredAgentSessionRewind(
       return {
         ok: true,
         operationId: undo.operationId,
+        ...(statusCursor ? { statusCursor } : {}),
         ...(fileRestore === undefined ? {} : { fileRestore })
       }
     }

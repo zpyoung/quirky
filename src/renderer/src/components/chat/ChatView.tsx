@@ -428,7 +428,7 @@ export function ChatView({
                     status={status}
                     contextUsage={controller.contextUsage}
                     journalItems={journalItems}
-                    journalEpoch={controller.epoch}
+                    journalCursor={controller.journalCursor}
                     sessionAgent={agent}
                     target={target}
                     sessionId={sessionId}

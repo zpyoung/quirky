@@ -21986,6 +21986,7 @@
         "forkWhenTurnEnds": "Available when the turn ends",
         "forkThisChat": "Fork this chat",
         "undoRewind": "Undo chat rewind",
+        "undoRewindExpired": "Undo expired after new chat activity.",
         "undoRewindFailed": "Could not undo the chat rewind.",
         "undoRewindFilesNote": "This restores the chat and the files saved immediately before the rewind, replacing later file changes in this workspace.",
         "undoRewindAndFiles": "Undo chat and file rewind",

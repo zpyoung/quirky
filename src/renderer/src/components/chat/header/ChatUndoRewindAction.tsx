@@ -18,6 +18,7 @@ import {
   type AgentSessionRewindResult,
   type AgentSessionRewindUndoResult
 } from '../../../../../shared/agent-session-rewind'
+import type { AgentJournalCursor } from '../../../../../shared/agent-session-journal-types'
 import type { AgentSessionRewindRedoOffer } from '../../../../../shared/agent-session-rewind-redo'
 import type { AgentSessionMutationResult } from '../../../../../shared/agent-session-wire'
 import {
@@ -27,15 +28,27 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { reviewHeaderRewindFiles, rewindFileScopeUnverified } from './header-rewind-file-review'
 
+type UndoOffer = {
+  operationId: string
+  fileRestore: AgentSessionRewindFileScope | null | undefined
+}
+type UndoStatus = {
+  scope: string
+  epoch: string
+  sequence: number
+  offer: UndoOffer | null
+  witnessedSequence?: number
+}
+
 export function ChatUndoRewindAction({
   target,
   sessionId,
-  epoch,
+  cursor,
   busy
 }: {
   target: RuntimeClientTarget
   sessionId: string
-  epoch: string | null
+  cursor: AgentJournalCursor
   busy: boolean
 }): React.JSX.Element | null {
   const supported =
@@ -43,15 +56,11 @@ export function ChatUndoRewindAction({
       target,
       AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY
     ) === 'supported'
-  const [availability, setAvailability] = useState<{
-    operationId: string
-    scope: string
-    epoch: string
-    fileRestore: AgentSessionRewindFileScope | null | undefined
-  } | null>(null)
+  const { epoch, sequence } = cursor
+  const [undoStatus, setUndoStatus] = useState<UndoStatus | null>(null)
   const [undoing, setUndoing] = useState(false)
   const confirm = useConfirmationDialog()
-  const scope = `${structuredAgentSessionHostKey(target)}:${sessionId}`
+  const scope = JSON.stringify([structuredAgentSessionHostKey(target), sessionId])
   const [redoOffer, setRedoOffer] = useState<{
     scope: string
     offer: AgentSessionRewindRedoOffer
@@ -61,7 +70,7 @@ export function ChatUndoRewindAction({
     redoOffer?.scope === scope && redoOffer.offer.expectedEpoch === epoch ? redoOffer : null
   const redo = currentRedo?.offer
   useEffect(() => {
-    if (!supported || !epoch || busy) {
+    if (!supported || busy) {
       return
     }
     const read = new AbortController()
@@ -72,24 +81,57 @@ export function ChatUndoRewindAction({
       { signal: read.signal }
     )
       .then((result) => {
-        if (!read.signal.aborted) {
-          setAvailability(
-            result.ok
-              ? { operationId: result.operationId, scope, epoch, fileRestore: result.fileRestore }
-              : null
-          )
+        if (read.signal.aborted) {
+          return
         }
+        const observed =
+          result.statusCursor?.epoch === epoch ? result.statusCursor.sequence : undefined
+        setUndoStatus((previous) => {
+          if (result.ok) {
+            if (result.statusCursor && observed === undefined) {
+              return null
+            }
+            return {
+              scope,
+              epoch,
+              sequence,
+              offer: { operationId: result.operationId, fileRestore: result.fileRestore },
+              witnessedSequence: result.fileRestore === undefined ? undefined : observed
+            }
+          }
+          // Only a compatible host's later cursor can explain the loss of an observed Undo.
+          if (
+            result.reason === 'undo-unavailable' &&
+            previous?.scope === scope &&
+            previous.epoch === epoch &&
+            previous.witnessedSequence !== undefined &&
+            observed !== undefined &&
+            observed > previous.witnessedSequence
+          ) {
+            return {
+              scope,
+              epoch,
+              sequence,
+              offer: null,
+              witnessedSequence: previous.witnessedSequence
+            }
+          }
+          return null
+        })
       })
       .catch(() => {
         if (!read.signal.aborted) {
-          setAvailability(null)
+          setUndoStatus(null)
         }
       })
     return () => read.abort()
-  }, [busy, epoch, scope, sessionId, supported, target])
-  const undoOffer =
-    availability?.scope === scope && availability.epoch === epoch ? availability : null
-  const offer = redo ?? undoOffer
+  }, [busy, epoch, scope, sequence, sessionId, supported, target])
+  const currentUndo =
+    undoStatus?.scope === scope && undoStatus.epoch === epoch && undoStatus.sequence === sequence
+      ? undoStatus
+      : null
+  const undoOffer = currentUndo?.offer
+  const offer = redo ?? undoOffer ?? null
   const actionable = supported && !busy ? offer : null
   const currentAction = useRef<typeof actionable>(null)
   useLayoutEffect(() => {
@@ -98,8 +140,18 @@ export function ChatUndoRewindAction({
       currentAction.current = null
     }
   }, [actionable])
-  if (!supported || busy || (!undoOffer && !redo)) {
+  if (!supported || busy) {
     return null
+  }
+  if (!offer) {
+    return currentUndo ? (
+      <span role="status" className="max-w-44 text-chat-foreground-faint">
+        {translate(
+          'components.chat.header.undoRewindExpired',
+          'Undo expired after new chat activity.'
+        )}
+      </span>
+    ) : null
   }
   const act = async () => {
     setUndoing(true)
@@ -200,7 +252,7 @@ export function ChatUndoRewindAction({
         }
       )
       if (result.ok) {
-        setAvailability(null)
+        setUndoStatus(null)
         setRedoOffer(
           result.redo ? { scope, offer: result.redo, fileRestore: result.fileRestore } : null
         )

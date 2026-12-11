@@ -20384,6 +20384,7 @@
         "forkWhenTurnEnds": "ターン終了後に利用できます",
         "forkThisChat": "このチャットを分岐する",
         "undoRewind": "チャットの巻き戻しを取り消す",
+        "undoRewindExpired": "チャットに新しい動きがあったため、巻き戻しを取り消せなくなりました。",
         "undoRewindFailed": "チャットの巻き戻しを取り消せませんでした。",
         "redoRewind": "チャットの巻き戻しをやり直す",
         "redoRewindFailed": "チャットの巻き戻しをやり直せませんでした。",

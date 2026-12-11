@@ -20384,6 +20384,7 @@
         "forkWhenTurnEnds": "轮次结束后可用",
         "forkThisChat": "分叉此聊天",
         "undoRewind": "撤销聊天回退",
+        "undoRewindExpired": "聊天有了新活动，无法再撤销回退。",
         "undoRewindFailed": "无法撤销聊天回退。",
         "redoRewind": "重做聊天回退",
         "redoRewindFailed": "无法重做聊天回退。",

@@ -10,7 +10,10 @@ import type { StructuredAgentContextUsage } from '../../../../../shared/structur
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { forkStructuredAgentSession } from '@/runtime/structured-agent-session-v1-chat-client'
 import { formatElapsed } from '../turn/elapsed'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
+import type {
+  AgentJournalCursor,
+  AgentJournalRenderItem
+} from '../../../../../shared/agent-session-journal-types'
 import { cacheExpiresSoon, cacheMsRemaining, formatCacheClock } from './cache-timer'
 import { useClock } from './use-clock'
 import { ChatHandleField } from './ChatHandleField'
@@ -130,7 +133,7 @@ export function ChatHeader({
   status,
   contextUsage,
   journalItems,
-  journalEpoch,
+  journalCursor,
   sessionAgent,
   target,
   sessionId,
@@ -148,7 +151,7 @@ export function ChatHeader({
   contextUsage: StructuredAgentContextUsage | null
   /** The loaded journal, which carries the newest turn's cache facts. */
   journalItems: readonly AgentJournalRenderItem[]
-  journalEpoch?: string | null
+  journalCursor: AgentJournalCursor | null
   sessionAgent: string
   target: RuntimeClientTarget
   sessionId: string
@@ -249,11 +252,11 @@ export function ChatHeader({
           })}
         </span>
       )}
-      {journalEpoch ? (
+      {journalCursor ? (
         <ChatUndoRewindAction
           target={target}
           sessionId={sessionId}
-          epoch={journalEpoch}
+          cursor={journalCursor}
           busy={turnBusy}
         />
       ) : null}

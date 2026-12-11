@@ -20518,6 +20518,7 @@
         "forkWhenTurnEnds": "Disponible à la fin du tour",
         "forkThisChat": "Dupliquer cette discussion",
         "undoRewind": "Annuler le retour en arrière de la discussion",
+        "undoRewindExpired": "Une nouvelle activité dans la discussion empêche d’annuler le retour en arrière.",
         "undoRewindFailed": "Impossible d’annuler le retour en arrière de la discussion.",
         "redoRewind": "Rétablir le retour en arrière de la discussion",
         "redoRewindFailed": "Impossible de rétablir le retour en arrière de la discussion.",

@@ -45,8 +45,6 @@ import { checkpointScopeRefPrefix } from '../checkpoints/rewind-checkpoint-budge
 import { RewindCheckpointService } from '../checkpoints/rewind-checkpoint-service'
 import { rewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storage'
 import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
-import { openAgentSessionJournal } from '../agent-session-journal/journal-store-factory'
-import { journalIdentityFor } from './structured-agent-session-attach'
 import { claudeAndCodexAgents } from './structured-agent-session-adapter-router-test-support'
 
 const caller = { callerKey: 'desktop' }
@@ -313,7 +311,8 @@ describe('host rewind across harness segments', () => {
       expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
         ok: true,
         operationId,
-        fileRestore: null
+        fileRestore: null,
+        statusCursor: (await host.journalSnapshot(sessionId)).cursor
       })
       expect(
         await host.undoRewind({ sessionId, action: 'restore', operationId: 'different-rewind' })
@@ -368,7 +367,8 @@ describe('host rewind across harness segments', () => {
       expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
         ok: true,
         operationId: redoRequest.envelope.clientOperationId,
-        fileRestore: null
+        fileRestore: null,
+        statusCursor: (await host.journalSnapshot(sessionId)).cursor
       })
     }
   )
@@ -431,26 +431,29 @@ describe('host rewind across harness segments', () => {
     }
     if (mode === 'expire') {
       expect(expireJournalRewindUndo(database, sessionId)).toBe(false)
-      const journal = await openAgentSessionJournal({
-        identity: journalIdentityFor(store.getRecord(sessionId)!, hostTestAttachParams(null)),
-        database
+      const journal = await host.conversationJournal(sessionId)
+      const beforeActivity = journal.cursor()
+      const afterActivity = await journal.appendQueueResume(
+        store.getRecord(sessionId)!.lease.runtimeFence
+      )
+      expect(afterActivity).toEqual({
+        epoch: beforeActivity.epoch,
+        sequence: beforeActivity.sequence + 1
       })
-      try {
-        await journal.appendItem(
-          { provider: 'quirky', clientMessageId: 'later-work' },
-          hostTestMessage('later work'),
-          {
-            fence: store.getRecord(sessionId)!.lease.runtimeFence,
-            turnScope: AGENT_JOURNAL_THREAD_SCOPE
-          }
-        )
-      } finally {
-        await journal.close()
-      }
       expect(expireJournalRewindUndo(database, sessionId)).toBe(true)
       await checkpoints.drainDeletingCheckpoints()
       expect(await storage.read({ kind: 'list-session', sessionId })).toEqual([])
+      expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
+        ok: false,
+        reason: 'undo-unavailable',
+        statusCursor: afterActivity
+      })
+      expect(await host.undoRewind({ sessionId, action: 'status' }, false)).toEqual({
+        ok: false,
+        reason: 'undo-unavailable'
+      })
       expect(await host.undoRewind(action)).toEqual({ ok: false, reason: 'undo-unavailable' })
+      expect(await texts()).toEqual(['turn-1'])
       expect(await readFile(file, 'utf8')).toBe('before the turn')
       return
     }
@@ -462,7 +465,8 @@ describe('host rewind across harness segments', () => {
     expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
       ok: true,
       operationId,
-      fileRestore
+      fileRestore,
+      statusCursor: (await host.journalSnapshot(sessionId)).cursor
     })
     expect(await host.undoRewind({ sessionId, action: 'status' }, false)).toEqual({
       ok: false,

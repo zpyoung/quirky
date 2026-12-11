@@ -5,7 +5,7 @@ import {
   AgentJournalTurnScopeSchema
 } from './agent-session-journal-schemas'
 import { parseAgentJournalItemKey } from './agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from './agent-session-journal-types'
+import type { AgentJournalCursor, AgentJournalRenderItem } from './agent-session-journal-types'
 import type { AgentSessionMutationEnvelope } from './agent-session-wire'
 import {
   AgentSessionRewindRedoOfferSchema,
@@ -102,12 +102,14 @@ export const AgentSessionRewindUndoResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), reason: z.enum(AGENT_SESSION_REWIND_REASONS) })
 ])
 type RewindUndoResult = z.infer<typeof AgentSessionRewindUndoResultSchema>
-export type AgentSessionRewindUndoResult =
+// Desktop status metadata stays outside the mobile result decoder.
+export type AgentSessionRewindUndoResult = (
   | (Extract<RewindUndoResult, { ok: true }> & {
       /** Null explicitly means chat-only; omission does not prove that files are safe. */
       fileRestore?: AgentSessionRewindFileScope | null
     })
   | Extract<RewindUndoResult, { ok: false }>
+) & { statusCursor?: AgentJournalCursor }
 
 const Key = z.string().min(1).max(4096)
 export const AgentSessionRewindRecordSchema = z.object({

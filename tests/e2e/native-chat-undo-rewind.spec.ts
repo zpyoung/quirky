@@ -72,10 +72,11 @@ async function openRewindEditor(page: Page, name: string): Promise<Locator> {
   return editor
 }
 
-test('restores the transcript and workspace files after a rewind and window reload', async ({
+test('restores a current rewind after reload and explains expiry after later chat activity', async ({
   quirkyPage: page,
   claudeStub
-}) => {
+}, testInfo) => {
+  test.setTimeout(90_000)
   test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
@@ -95,6 +96,9 @@ test('restores the transcript and workspace files after a rewind and window relo
     worktreeId,
     claudeStub.command
   )
+  const header = chat.locator('header:has(> h2)')
+  const expired = header.getByText('Undo expired after new chat activity.', { exact: true })
+  await expect(expired).toHaveCount(0)
   await writeFile(file, 'after the turn')
   await openRewind()
   await expect(page.getByRole('checkbox', { name: 'Also rewind workspace files' })).toBeChecked()
@@ -120,6 +124,29 @@ test('restores the transcript and workspace files after a rewind and window relo
   await expect(reply).toHaveCount(0)
   await expect.poll(() => readFile(file, 'utf8')).toBe('before the turn')
   await expect(undo).toBeVisible()
+  await expect(expired).toHaveCount(0)
+  await header.screenshot({
+    path: testInfo.outputPath('appearance-screenshots/header-undo-current.png'),
+    animations: 'disabled'
+  })
+
+  const laterTurn = 'A new turn after rewinding'
+  const laterFile = 'saved after the rewind, untouched by expiry'
+  await writeFile(file, laterFile)
+  await chatComposer(chat).click()
+  await page.keyboard.type(laterTurn)
+  await chatSendButton(chat).click()
+  await expect(chat.getByText(laterTurn, { exact: true })).toBeVisible()
+  await expect(reply).toBeVisible({ timeout: 30_000 })
+  await expect(chatStopButton(chat)).toHaveCount(0)
+  await expect(expired).toBeVisible()
+  await expect(undo).toHaveCount(0)
+  await expect(prompt).toHaveCount(0)
+  expect(await readFile(file, 'utf8')).toBe(laterFile)
+  await header.screenshot({
+    path: testInfo.outputPath('appearance-screenshots/header-undo-expired.png'),
+    animations: 'disabled'
+  })
 })
 
 test('requires fresh approval for Rewind to here and header file restores with editor buffers', async ({

@@ -20385,6 +20385,7 @@
         "forkWhenTurnEnds": "Disponible cuando termine el turno",
         "forkThisChat": "Bifurcar este chat",
         "undoRewind": "Deshacer el rebobinado del chat",
+        "undoRewindExpired": "Ya no se puede deshacer el rebobinado porque hubo actividad en el chat.",
         "undoRewindFailed": "No se pudo deshacer el rebobinado del chat.",
         "redoRewind": "Rehacer el rebobinado del chat",
         "redoRewindFailed": "No se pudo rehacer el rebobinado del chat.",
