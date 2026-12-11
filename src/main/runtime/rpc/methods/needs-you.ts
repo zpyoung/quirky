@@ -34,6 +34,7 @@ import {
   hasRuntimePairedProvenance,
   hasUserTransportProvenance
 } from '../user-transport-provenance'
+import { findWorkstreamService } from './fork-workstreams/workstream-rpc-caller'
 import { answerNeedsYouChatPrompt } from './needs-you-chat-prompt'
 
 const feeds = new WeakMap<RuntimeConstructionServices, NeedsYouFeed>()
@@ -160,6 +161,29 @@ function hasEnded(item: Pick<NeedsYouItem, 'state'>): boolean {
   return item.state === 'resolved' || item.state === 'settled'
 }
 
+function withOwnerFloorDetails(item: NeedsYouItem, context: RpcContext): NeedsYouItem {
+  const { floor, source } = item
+  if (
+    item.kind !== 'workstream-decision' ||
+    source.kind !== 'workstream-decision' ||
+    (floor !== 'irreversible' && floor !== 'scope-change') ||
+    item.remoteItemId !== null ||
+    hasEnded(item) ||
+    source.workstreamId === undefined ||
+    source.worktreeId === undefined ||
+    !hasUserTransportProvenance(context.caller, context.clientKind)
+  ) {
+    return item
+  }
+  const details = findWorkstreamService(context.runtime)?.readFloorReviewDetails(
+    source.workstreamId,
+    source.worktreeId,
+    source.id,
+    floor
+  )
+  return details === undefined ? item : { ...item, floorDetails: details }
+}
+
 let subscriptionSeq = 0
 
 async function hostLabel(runtime: RpcContext['runtime']): Promise<string> {
@@ -177,7 +201,12 @@ export const NEEDS_YOU_METHODS = [
     handler: async (_params, context): Promise<NeedsYouSnapshotResult> => {
       assertReader(context)
       const ledger = requireLedger()
-      return { items: ledger.snapshot(), hostLabel: await hostLabel(context.runtime) }
+      const label = await hostLabel(context.runtime)
+      const items = ledger.snapshot()
+      for (let index = 0; index < items.length; index += 1) {
+        items[index] = withOwnerFloorDetails(items[index], context)
+      }
+      return { items, hostLabel: label }
     }
   }),
   defineStreamingMethod({
@@ -188,7 +217,14 @@ export const NEEDS_YOU_METHODS = [
       assertReader(context)
       const feed = requireFeed(context.runtime)
       await new Promise<void>((resolve) => {
-        const stop = feed.subscribe(params.after, emit)
+        const stop = feed.subscribe(params.after, (frame) => {
+          if (frame.type === 'item') {
+            const item = withOwnerFloorDetails(frame.item, context)
+            emit(item === frame.item ? frame : { ...frame, item })
+          } else {
+            emit(frame)
+          }
+        })
         if (stop === null) {
           resolve()
           return

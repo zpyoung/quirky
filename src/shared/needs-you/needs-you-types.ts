@@ -1,4 +1,5 @@
 import type { InboxItem, InboxItemKind, InboxItemState } from '../avatar/avatar-types'
+import type { FloorReviewDetails } from './needs-you-floor-details'
 
 export const NEEDS_YOU_SURFACE_VALUES = ['desktop', 'phone', 'terminal', 'chat'] as const
 export const NEEDS_YOU_ANSWERER_VALUES = ['you', 'avatar', 'rule', 'source'] as const
@@ -34,6 +35,7 @@ export type NeedsYouItem = InboxItem & {
   answerShape: NeedsYouAnswerShape
   counted: boolean
   waitStartAt: number
+  floorDetails?: FloorReviewDetails
 }
 
 export type NeedsYouStreamFrame =

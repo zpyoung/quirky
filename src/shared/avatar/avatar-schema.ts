@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { floorReviewDetailsSchema } from '../needs-you/needs-you-floor-details'
 import { BotGmailMailboxSchema } from '../bots/bot-gmail-config'
 import { needsYouResolutionSchema } from '../needs-you/needs-you-schema'
 import { openEnum, salvagingArray } from '../zod-salvage'
@@ -226,27 +225,37 @@ const inboxItemInputShape = {
   title: z.string().optional(),
   answerOptions: z.array(inboxItemAnswerOptionSchema).optional(),
   command: z.string().optional(),
-  context: z.string().optional(),
-  floorDetails: floorReviewDetailsSchema.optional().catch(undefined)
+  context: z.string().optional()
 }
 
-export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> =
-  z.looseObject(inboxItemInputShape)
+// Older development builds stored owner review text in the general inbox.
+function withoutFloorDetails<T extends object>(item: T): T {
+  if ('floorDetails' in item) {
+    Reflect.deleteProperty(item, 'floorDetails')
+  }
+  return item
+}
 
-export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
-  ...inboxItemInputShape,
-  id: z.string(),
-  hostId: z.string(),
-  remoteItemId: z.string().nullable(),
-  summary: z.string().nullable(),
-  deadlineAt: z.number(),
-  state: openEnum(INBOX_ITEM_STATE_VALUES, 'held'),
-  batchId: z.string().nullable(),
-  settledBy: z.looseObject({ ruleId: z.string(), actions: z.array(z.string()) }).nullable(),
-  createdAt: z.number(),
-  updatedAt: z.number(),
-  resolution: needsYouResolutionSchema.nullish()
-})
+export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> = z
+  .looseObject(inboxItemInputShape)
+  .transform(withoutFloorDetails)
+
+export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z
+  .looseObject({
+    ...inboxItemInputShape,
+    id: z.string(),
+    hostId: z.string(),
+    remoteItemId: z.string().nullable(),
+    summary: z.string().nullable(),
+    deadlineAt: z.number(),
+    state: openEnum(INBOX_ITEM_STATE_VALUES, 'held'),
+    batchId: z.string().nullable(),
+    settledBy: z.looseObject({ ruleId: z.string(), actions: z.array(z.string()) }).nullable(),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+    resolution: needsYouResolutionSchema.nullish()
+  })
+  .transform(withoutFloorDetails)
 
 export const avatarLogEntrySchema: z.ZodType<AvatarLogEntry, unknown> = z.looseObject({
   seq: z.number().int(),

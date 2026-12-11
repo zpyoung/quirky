@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { inboxItemSchema } from '../../../src/shared/avatar/avatar-schema'
 import { needsYouItemView, type NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
+import { needsYouInboxItemSchema } from '../../../src/shared/rpc-contract/needs-you-params'
 
 const frameSchema = z.union([
   z.looseObject({ type: z.literal('ready'), cursor: z.string() }),
-  z.looseObject({ type: z.literal('item'), item: inboxItemSchema, cursor: z.string() }),
+  z.looseObject({ type: z.literal('item'), item: needsYouInboxItemSchema, cursor: z.string() }),
   z.looseObject({ type: z.literal('gap') }),
   z.looseObject({ type: z.literal('end') }),
   z.looseObject({ type: z.literal('error'), message: z.string().optional() })
@@ -43,7 +44,7 @@ export function readNeedsYouFrame(data: unknown): NeedsYouFrameRead | null {
 }
 
 export const needsYouSnapshotResultSchema = z.looseObject({
-  items: z.array(inboxItemSchema),
+  items: z.array(needsYouInboxItemSchema),
   hostLabel: z.string().optional()
 })
 

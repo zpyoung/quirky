@@ -8,7 +8,10 @@
         "back": "所有项目",
         "why": "为什么要求",
         "requester": "它写的内容",
-        "details": "依据与后果"
+        "evidence": "依据",
+        "consequence": "变更内容",
+        "recovery": "恢复方法",
+        "details": "背景"
       },
       "answer": "回答…",
       "sent": "已发送“{{answer}}”。",

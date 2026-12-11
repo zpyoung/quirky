@@ -98,7 +98,7 @@ export function NeedsYouFloorDetail({
       )}
       {item.context ? (
         <>
-          <Text style={styles.detailLabel}>Why, and what changes</Text>
+          <Text style={styles.detailLabel}>Context</Text>
           <Text style={styles.detailText} selectable>
             {item.context}
           </Text>

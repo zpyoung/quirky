@@ -8,7 +8,10 @@
         "back": "모든 항목",
         "why": "요청 이유",
         "requester": "작성된 내용",
-        "details": "근거와 영향"
+        "evidence": "근거",
+        "consequence": "변경 사항",
+        "recovery": "복구 방법",
+        "details": "맥락"
       },
       "answer": "답하기…",
       "sent": "“{{answer}}” 전송함.",

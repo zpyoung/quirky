@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { inboxItemSchema } from '../avatar/avatar-schema'
+import { floorReviewDetailsSchema } from '../needs-you/needs-you-floor-details'
 import { needsYouSurfaceParamSchema } from '../needs-you/needs-you-schema'
 import { StructuredQuestionAnswers } from './structured-agent-session-params'
 import { openEnum } from '../zod-salvage'
@@ -13,10 +14,15 @@ const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
 const Surface: z.ZodType<NeedsYouSurface> = needsYouSurfaceParamSchema
 
+export const needsYouInboxItemSchema = z.intersection(
+  inboxItemSchema,
+  z.object({ floorDetails: floorReviewDetailsSchema.optional().catch(undefined) })
+)
+
 /** An item as a host sends it: the stored item plus the fields every surface must agree on. */
 export const needsYouItemSchema: z.ZodType<NeedsYouItem, unknown> = z.intersection(
-  inboxItemSchema,
-  z.looseObject({
+  needsYouInboxItemSchema,
+  z.object({
     group: openEnum(['blocking', 'update'], 'blocking'),
     answerShape: openEnum(['options', 'approve-reject', 'allow-deny', 'none'], 'none'),
     counted: z.boolean(),

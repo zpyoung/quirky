@@ -140,12 +140,6 @@ function forcePush(): NeedsYouItem {
       floor: 'irreversible',
       title: 'Force-push squashed review fixes to PR #418',
       originalText: 'The reviewer asked for the 3 fix commits to be squashed.',
-      floorDetails: {
-        why: 'The reviewer requested one commit.',
-        evidence: 'All checks passed on the squashed branch.',
-        consequence: 'The open review will point to a single commit.',
-        recovery: 'The previous tip is saved on a backup branch.'
-      },
       answerOptions: [{ id: 'approve', label: 'Force-push to PR #418' }],
       origin: {
         projectLabel: 'customcheckout',
@@ -386,13 +380,12 @@ describe('NeedsYouPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Review before deciding' }))
 
     expect(screen.getByText('Why it asks')).toBeInTheDocument()
-    expect(screen.getByText('The reviewer requested one commit.')).toBeInTheDocument()
-    expect(screen.getByText('Evidence')).toBeInTheDocument()
-    expect(screen.getByText('All checks passed on the squashed branch.')).toBeInTheDocument()
-    expect(screen.getByText('What changes')).toBeInTheDocument()
-    expect(screen.getByText('The open review will point to a single commit.')).toBeInTheDocument()
-    expect(screen.getByText('Recovery')).toBeInTheDocument()
-    expect(screen.getByText('The previous tip is saved on a backup branch.')).toBeInTheDocument()
+    expect(
+      screen.getByText('The reviewer asked for the 3 fix commits to be squashed.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Evidence', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByText('What changes', { exact: true })).not.toBeInTheDocument()
+    expect(screen.queryByText('Recovery', { exact: true })).not.toBeInTheDocument()
 
     expect(screen.getByRole('button', { name: 'Force-push to PR #418' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reject…' }))

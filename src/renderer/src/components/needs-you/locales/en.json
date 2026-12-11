@@ -11,7 +11,7 @@
         "evidence": "Evidence",
         "consequence": "What changes",
         "recovery": "Recovery",
-        "details": "Evidence and consequence"
+        "details": "Context"
       },
       "answer": "Answer…",
       "sent": "Sent “{{answer}}”.",

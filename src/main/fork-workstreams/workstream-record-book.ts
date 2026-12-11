@@ -119,6 +119,11 @@ export class WorkstreamRecordBook {
     return record
   }
 
+  findActiveOwned(id: string): Workstream | undefined {
+    const record = this.records.get(id)
+    return record?.ownerHostId === this.hostId && record.archivedAt === null ? record : undefined
+  }
+
   findByRun(runId: string): Workstream | undefined {
     return this.all().find((record) => record.archivedAt === null && record.runId === runId)
   }

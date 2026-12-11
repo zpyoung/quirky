@@ -8,7 +8,10 @@
         "back": "Tous les éléments",
         "why": "Pourquoi il le demande",
         "requester": "Ce qu’il a écrit",
-        "details": "Preuves et conséquences"
+        "evidence": "Éléments probants",
+        "consequence": "Ce qui change",
+        "recovery": "Rétablissement",
+        "details": "Contexte"
       },
       "answer": "Répondre…",
       "sent": "« {{answer}} » envoyé.",

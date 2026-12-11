@@ -112,9 +112,7 @@ export function NeedsYouFloorDetail({
               </DetailSection>
             ) : null}
             {item.context ? (
-              <DetailSection
-                heading={translate('components.needsYou.floor.details', 'Evidence and consequence')}
-              >
+              <DetailSection heading={translate('components.needsYou.floor.details', 'Context')}>
                 {item.context}
               </DetailSection>
             ) : null}

@@ -43,7 +43,7 @@ export type DecisionOffer = {
   workstreamId: string
   worktreeId: string
   decision: Pick<Decision, 'id' | 'floor' | 'source'> &
-    Partial<Pick<Decision, 'options' | 'presented' | 'floorDetails'>>
+    Partial<Pick<Decision, 'options' | 'presented'>>
   /** The question as shown to you, with the liaison's rewording if it gave one. */
   question: string
   /** False when nothing in the workstream can move without you. */
@@ -64,7 +64,6 @@ export function decisionOfferInput(offer: DecisionOffer): InboxItemInput {
     },
     originalText: verbatim(offer.question),
     floor: decision.floor,
-    ...(decision.floorDetails === undefined ? {} : { floorDetails: decision.floorDetails }),
     blocked: !offer.canMove || decision.source.workerSessionId !== null,
     informational: false,
     holdKey: holdKeyOf({ kind: 'workstream-decision', workstreamId, decisionId: decision.id }),

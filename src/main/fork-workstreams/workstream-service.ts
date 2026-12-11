@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
-import type { WorkstreamLiaison } from '../../shared/fork-workstreams/workstream-decision-types'
+import type {
+  DecisionFloor,
+  WorkstreamLiaison
+} from '../../shared/fork-workstreams/workstream-decision-types'
+import {
+  floorReviewDetailsSchema,
+  type FloorReviewDetails
+} from '../../shared/needs-you/needs-you-floor-details'
 import { MAX_WORKER_CAP, MIN_WORKER_CAP } from '../../shared/fork-workstreams/workstream-schema'
 import type {
   ActivityEntry,
@@ -130,6 +137,28 @@ export class WorkstreamService {
       liveWorkerCount: this.liveWorkerCount(record),
       ...(stalledWorkers?.length ? { stalledWorkers } : {})
     }
+  }
+
+  readFloorReviewDetails(
+    workstreamId: string,
+    workspaceKey: string,
+    decisionId: string,
+    floor: DecisionFloor
+  ): FloorReviewDetails | undefined {
+    const workstream = this.book.findActiveOwned(workstreamId)
+    if (workstream?.home.workspaceKey !== workspaceKey) {
+      return undefined
+    }
+    const decision = workstream.decisions?.find((candidate) => candidate.id === decisionId)
+    if (
+      decision?.state !== 'waiting-on-you' ||
+      decision.floor !== floor ||
+      !decision.floorDetails
+    ) {
+      return undefined
+    }
+    const parsed = floorReviewDetailsSchema.safeParse(decision.floorDetails)
+    return parsed.success ? parsed.data : undefined
   }
 
   async readDoc(id: string, doc: WorkstreamDocKind): Promise<string> {

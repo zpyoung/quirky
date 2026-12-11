@@ -1,6 +1,5 @@
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 import type { NeedsYouResolution } from '../needs-you/needs-you-types'
-import type { FloorReviewDetails } from '../needs-you/needs-you-floor-details'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
 import type { AvatarRuleCondition } from './avatar-floor-lifting'
 import type { AvatarVisibleRule } from './avatar-visible-rules'
@@ -341,7 +340,6 @@ export type InboxItemInput = {
   command?: string
   /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
   context?: string
-  floorDetails?: FloorReviewDetails
 }
 
 export type InboxItem = InboxItemInput & {

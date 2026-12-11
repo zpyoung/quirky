@@ -8,7 +8,10 @@
         "back": "すべての項目",
         "why": "求めている理由",
         "requester": "書かれた内容",
-        "details": "根拠と影響"
+        "evidence": "根拠",
+        "consequence": "変更内容",
+        "recovery": "復旧方法",
+        "details": "補足情報"
       },
       "answer": "回答…",
       "sent": "「{{answer}}」を送信しました。",
