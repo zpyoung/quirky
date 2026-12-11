@@ -10,6 +10,8 @@ import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { dismissTransientAnnouncement } from './helpers/ssh-config-host-picker'
 import { waitForSessionReady } from './helpers/store'
+import type { PublicKnownRuntimeEnvironment } from '../../src/shared/runtime-environments'
+import { createCompatibleRuntimeStatusResponse } from '../../src/renderer/src/runtime/runtime-compatibility-test-fixture'
 
 async function openIntegrationsSettings(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -88,4 +90,123 @@ test.describe('Settings integrations connect dialogs', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toBeHidden()
   })
+})
+
+test('the Settings Host menu reads provider accounts on the chosen host and hides actions when it fails', async ({
+  electronApp,
+  quirkyPage
+}) => {
+  await waitForSessionReady(quirkyPage)
+  const hosts: PublicKnownRuntimeEnvironment[] = [
+    { id: 'chosen', name: 'Provider fixture server' },
+    { id: 'unavailable', name: 'Unavailable fixture server' }
+  ].map(({ id, name }) => ({
+    id,
+    name,
+    createdAt: 1,
+    updatedAt: 1,
+    lastUsedAt: null,
+    runtimeId: id,
+    preferredEndpointId: 'fixture',
+    endpoints: [
+      { id: 'fixture', kind: 'websocket', label: 'Fixture', endpoint: 'ws://fixture.example.test' }
+    ]
+  }))
+  const statuses = {
+    chosen: createCompatibleRuntimeStatusResponse('chosen'),
+    unavailable: createCompatibleRuntimeStatusResponse('unavailable')
+  }
+  await electronApp.evaluate(
+    ({ ipcMain }, { hosts, statuses }) => {
+      const disconnected = { connected: false, viewer: null }
+      for (const channel of ['jira:status', 'linear:status']) {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, () => disconnected)
+      }
+      ipcMain.removeHandler('runtimeEnvironments:list')
+      ipcMain.handle('runtimeEnvironments:list', () => hosts)
+      ipcMain.removeHandler('runtimeEnvironments:call')
+      ipcMain.handle('runtimeEnvironments:call', (_event, { selector, method }) => {
+        if (method === 'status.get') {
+          return selector === 'chosen' ? statuses.chosen : statuses.unavailable
+        }
+        const meta = { runtimeId: selector }
+        if (selector === 'chosen' && method === 'linear.status') {
+          return {
+            id: 'linear-status',
+            ok: true,
+            _meta: meta,
+            result: {
+              connected: true,
+              viewer: null,
+              workspaces: [
+                {
+                  id: 'workspace',
+                  displayName: 'Fixture viewer',
+                  organizationName: 'Remote Linear workspace'
+                }
+              ]
+            }
+          }
+        }
+        if (selector === 'chosen' && method === 'jira.status') {
+          return {
+            id: 'jira-status',
+            ok: true,
+            _meta: meta,
+            result: {
+              connected: true,
+              viewer: null,
+              sites: [
+                {
+                  id: 'site',
+                  displayName: 'Remote Jira site',
+                  siteUrl: 'https://jira.example.test'
+                }
+              ]
+            }
+          }
+        }
+        return {
+          id: 'fixture-error',
+          ok: false,
+          _meta: meta,
+          error: { code: 'unavailable', message: 'Fixture host is unavailable' }
+        }
+      })
+    },
+    { hosts, statuses }
+  )
+  await quirkyPage.evaluate((hosts) => {
+    const store = window.__store
+    if (!store) {
+      throw new Error('window.__store is not available')
+    }
+    store.setState({ runtimeEnvironments: hosts })
+  }, hosts)
+  await openIntegrationsSettings(quirkyPage)
+  const jira = quirkyPage.locator('[data-settings-section="integrations-jira"]')
+  const linear = quirkyPage.locator('[data-settings-section="integrations-linear"]')
+  const choose = async (name: string) => {
+    await quirkyPage.getByRole('combobox', { name: 'Host', exact: true }).click()
+    await quirkyPage.getByRole('combobox', { name: 'Search hosts…' }).fill(name)
+    await quirkyPage.getByRole('option', { name, exact: true }).click()
+  }
+
+  await expect(jira.getByRole('button', { name: 'Connect Jira', exact: true })).toBeVisible()
+  await expect(linear.getByRole('button', { name: 'Add Linear access', exact: true })).toBeVisible()
+  await choose('Provider fixture server')
+  await expect(jira.getByText('Remote Jira site', { exact: true })).toBeVisible()
+  await expect(linear.getByText('Remote Linear workspace', { exact: true })).toBeVisible()
+  await choose('Unavailable fixture server')
+  await expect(
+    jira.getByText('Could not check this host. Try again.', { exact: true })
+  ).toBeVisible()
+  await expect(
+    linear.getByText('Could not check this host. Try again.', { exact: true })
+  ).toBeVisible()
+  await expect(jira.getByRole('button', { name: /^(Connect Jira|Add Jira site)$/ })).toHaveCount(0)
+  await expect(
+    linear.getByRole('button', { name: /^(Add Linear access|Add workspace access)$/ })
+  ).toHaveCount(0)
 })
