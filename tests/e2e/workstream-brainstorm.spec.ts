@@ -6,6 +6,7 @@ import { sendRequest } from '../../src/cli/runtime/transport'
 import { createStructuredAgentSessionOperationId } from '../../src/shared/structured-agent-session-mutation'
 import { nativeChatScratchFolderFor } from '../../src/main/native-chat/native-chat-scratch-folder'
 import type { BrainstormStep } from '../../src/shared/agent-session-brainstorm/brainstorm-steps'
+import { computeAgentSessionPayloadFingerprint } from '../../src/shared/agent-session-mutation-envelope'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatView } from './helpers/native-chat-view'
 import { expect } from './helpers/quirky-app'
@@ -137,21 +138,34 @@ test('a saved Brainstorm opens its own live read-only card and reads only curren
   await page.getByRole('button', { name: /^Open Brainstorm session$/i }).click()
   const chat = chatView(page)
   await expect(chat.locator('[data-brainstorm-chip]')).toHaveText('Read-only until hand-off')
+  const firstTurn = chat.getByRole('region', { name: 'Turn 1', exact: true })
+  await expect(firstTurn.getByText('Brainstorm: started', { exact: true })).toBeVisible()
+  await expect(firstTurn.getByText('Stub reply.', { exact: true })).toBeVisible()
 
   const callFrom = (session: string, method: string, params: unknown) =>
     sendRequest(readMetadata(userData), method, params, 5_000, {
       orchestrationCompatibilityEvidence: { agentSessionId: session }
     })
-  const brainstorm = (method: 'status' | 'step', fields: object, session = sessionId) =>
-    callFrom(session, `agentSession.brainstorm.${method}`, {
+  const brainstorm = (
+    verb: 'status' | 'step',
+    fields: Record<string, unknown>,
+    session = sessionId
+  ) => {
+    const method = `agentSession.brainstorm.${verb}`
+    return callFrom(session, method, {
       envelope: {
         sessionId: session,
         clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
         expectedRuntimeFence: 1,
-        payloadFingerprint: '0'.repeat(64)
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method,
+          sessionId: session,
+          fields
+        })
       },
       ...fields
     })
+  }
   const inspect = (workspaceKey: string, session = sessionId) =>
     callFrom(session, 'workstream.stageInspect', {
       id,
@@ -195,8 +209,7 @@ test('a saved Brainstorm opens its own live read-only card and reads only curren
     ok: true,
     result: { stepId: '0001' }
   })
-  const card = chat.locator('[data-brainstorm-step="0001"][data-brainstorm-state="open"]')
-  await expect(card.getByText('Choose the export shape', { exact: true })).toBeVisible()
+  const card = chat.getByRole('region', { name: firstStep.title, exact: true })
   await expect(
     card.getByRole('textbox', { name: 'Which columns belong in the export?' })
   ).toBeVisible()

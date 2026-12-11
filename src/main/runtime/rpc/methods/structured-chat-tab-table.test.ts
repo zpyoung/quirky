@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { parseBrainstormEventTurn } from '../../../../shared/agent-session-brainstorm/brainstorm-events'
 import {
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
@@ -11,7 +10,6 @@ import {
   hostTestOperationId
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { resumeHostChat } from '../../../agent-launch/host-chat-launch'
-import { preparePipelineBrainstorm } from '../../../fork-workstreams/pipeline-brainstorm-launch'
 import { seedTestAgentSessionStoreFromNewerBuild } from '../../agent-session-record-store-test-harness'
 import { QuirkyRuntimeRpcServer } from '../../runtime-rpc'
 import { DeviceRegistry } from '../../device-registry'
@@ -64,51 +62,6 @@ it('admits a host-driven conversation resume and publishes its replacement tab i
   const after = await snapshot()
   expect(after.tabs.map((tab) => tab.id)).toContain(SOURCE_TAB)
   expect(after.activeTabId).toBe(before.activeTabId)
-})
-
-it('launches a pipeline brainstorm with journal state and the start event as its first turn', async () => {
-  vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
-    async ({ envelope }) =>
-      hostTestAttachParams(null, {
-        envelope: { ...envelope, expectedRuntimeFence: null, payloadFingerprint: '' }
-      })
-  )
-  host.deps.resolveWorkspacePath = async () => directory
-  const idea = 'Clarify what the checkout tax report should show'
-
-  const { sessionId, start } = await preparePipelineBrainstorm(runtime, {
-    agent: 'codex',
-    worktree: WORKTREE,
-    title: 'Checkout tax · Brainstorm',
-    idea,
-    instructions: 'Ask about mobile.',
-    model: null,
-    effort: null
-  })
-  expect((await host.journalSnapshot(sessionId)).items).not.toContainEqual(
-    expect.objectContaining({ body: expect.objectContaining({ kind: 'brainstorm-state' }) })
-  )
-  await start()
-  await host.brainstorms.idle()
-
-  const { items } = await host.journalSnapshot(sessionId)
-  expect(items.find(({ body }) => body.kind === 'brainstorm-state')?.body).toMatchObject({
-    stage: 'context',
-    title: idea,
-    readOnly: true
-  })
-  const userMessages = items.flatMap(({ body }) =>
-    body.kind === 'message' && body.role === 'user'
-      ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-      : []
-  )
-  expect(userMessages).toHaveLength(1)
-  expect(parseBrainstormEventTurn(userMessages[0] ?? '')).toMatchObject({
-    kind: 'brainstorm-start',
-    payload: { idea, instructions: 'Ask about mobile.' }
-  })
 })
 
 describe('a chat tab across /clear', () => {
