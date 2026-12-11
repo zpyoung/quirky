@@ -28,7 +28,12 @@ import {
   type LocalCommandName,
   type PickerCommandName
 } from './composer-commands'
-import type { ComposerHandle, ComposerProps, ComposerSettings } from './composer-types'
+import type {
+  ComposerHandle,
+  ComposerProps,
+  ComposerSettings,
+  ComposerSubmit
+} from './composer-types'
 import { ImageChip } from './ImageChip'
 import { useFileSearch } from './Mentions'
 import { QueuedList } from './QueuedList'
@@ -112,6 +117,21 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const ime = useImeEnterGestureOwnership()
   const editor = useRef<ComposerEditorHandle>(null)
   const { text, setText, subscribe } = useComposerDraftText(draftScopeKey)
+  const dictatedDraft = useRef<string | null>(null)
+  const markDictated = useCallback((value: string) => {
+    dictatedDraft.current = value
+  }, [])
+  const submitWithOrigin = useCallback<ComposerSubmit>(
+    (value, parts, options) => {
+      const dictated = dictatedDraft.current === value
+      dictatedDraft.current = null
+      if (dictated && options?.intent !== 'steer') {
+        return onSubmit(value, parts, { intent: 'send', dictated: true })
+      }
+      return options ? onSubmit(value, parts, options) : onSubmit(value, parts)
+    },
+    [onSubmit]
+  )
   const initialText = useRef(text)
   const [trigger, setTrigger] = useState<Trigger | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -292,12 +312,18 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     runPickerCommand,
     setTrigger,
     setNotice,
-    onSubmit,
+    onSubmit: submitWithOrigin,
     notice,
     resolveOwner: attachments.resolveAttachmentOwner,
     isComposing: ime.isComposing
   })
-  const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
+  const dictation = useComposerDictation({
+    editor,
+    draftScopeKey,
+    disabled,
+    submit,
+    onInserted: chat ? markDictated : undefined
+  })
 
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
@@ -503,6 +529,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               ref={editor}
               initialValue={initialText.current}
               onChange={(value) => {
+                dictatedDraft.current = null
                 cancelWaiting()
                 setText(value)
                 if (!submitting.current) {

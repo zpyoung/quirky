@@ -7,7 +7,10 @@ import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
 } from '../../../../shared/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
+import type {
+  StructuredAgentSessionSendOutcome,
+  StructuredAgentSessionSent
+} from './structured-agent-session-send-runtime'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
   getStructuredAgentSessionContinuation,
@@ -34,6 +37,7 @@ export type StructuredAgentSessionSendInput = {
   skills?: readonly AgentJournalSkillRef[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
+  onAdmitted?: (sent: StructuredAgentSessionSent) => void
   now?: number
 }
 
@@ -45,6 +49,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'skills'
   | 'queuedAgent'
   | 'options'
+  | 'onAdmitted'
 > & { steer?: true; onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void }
 
 /** Takes the chat's one send slot, drawn as sending; null while another send of the chat is out. */

@@ -1,4 +1,5 @@
 import type { RemoteRuntimeClientError } from './remote-runtime-client-error'
+import type { RemoteRuntimePublicRequestFields } from './remote-runtime-memory-limits'
 import type { RuntimeCapability } from './protocol-version'
 import type { RuntimeRpcResponse } from './runtime-rpc-envelope'
 import type { RemoteRuntimeSocketLivenessOptions } from './remote-runtime-socket-liveness'
@@ -28,6 +29,7 @@ export type RemoteRuntimeTransportSubscriptionCallbacks<TResult = unknown> = {
 export type RemoteRuntimeSubscriptionOptions = RemoteRuntimeSocketLivenessOptions & {
   signal?: AbortSignal
   clientCapabilities?: readonly RuntimeCapability[]
+  publicRequest?: RemoteRuntimePublicRequestFields
   perMessageDeflate?: boolean
   outboundQueue?: RemoteRuntimeOutboundQueueOptions
   outboundMemoryBudget?: RemoteRuntimeOutboundMemoryBudget

@@ -8700,7 +8700,6 @@
           "2576299196": "argumentos",
           "b3914ecbbc": "Desechar",
           "fb09da4345": "Plantilla de comando",
-          "0740d30915": "Comando personalizado",
           "ee0e5c2a48": "Usar agente predeterminado",
           "bf84dea6af": "Usa variables solo cuando quieras que Quirky inyecte contexto. Deja el agente predeterminado para seguir tu preferencia normal de agente.",
           "a79c567194": "Recetas de acciones",
@@ -19618,7 +19617,6 @@
             "confirm": "Activar",
             "description": "Después de cada dictado, Quirky envía el texto a {{agent}} para corregirlo antes de insertarlo.",
             "goesToAgent": "Al destino al que {{agent}} esté configurado para enviar instrucciones en este equipo.",
-            "goesToKnown": "A {{company}}, a través de {{agent}} en este equipo. Se contabiliza en tu plan {{plan}}.",
             "goesToLabel": "Destino",
             "history": "El agente puede conservar la transcripción en su propio historial.",
             "notSent": "Audio, archivos o lo que aparece en pantalla.",
@@ -19644,7 +19642,6 @@
             "save": "Guardar"
           },
           "label": "Corrección con IA",
-          "noAgent": "Ningún agente puede ejecutar la corrección con IA. Elige uno a continuación.",
           "saveFailed": "No se pudo guardar la corrección con IA.",
           "title": "Corrección",
           "recipeDescription": "Corrige la puntuación, los números y las correcciones habladas en el texto dictado."

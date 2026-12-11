@@ -1,5 +1,5 @@
 import type { RpcClient } from '../transport/rpc-client'
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
+import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-errors'
 import {
   settledDesktopDictationWork,
   startMobileDictationDesktopSession
