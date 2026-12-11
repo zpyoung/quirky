@@ -213,10 +213,6 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       },
       { pairingCode: remote.offer.pairingUrl, name: HOST }
     )
-    prepareAvatarBatch(
-      activeProfileDirectory(await electronApp.evaluate(({ app }) => app.getPath('userData'))),
-      environmentId
-    )
     await page.evaluate(async (command) => {
       const store = window.__store?.getState()
       if (!store) {
@@ -229,9 +225,16 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       store.setRightSidebarTab('avatar')
       store.setRightSidebarOpen(true)
     }, buildFakeAgentCommandOverride(claudeStub.command))
+    const avatar = page.getByTestId('avatar-pane')
+    // The transcript renders pass entries made after its first turn, not historical ones.
+    await expect(avatar.getByText('Stub reply.', { exact: true })).toBeVisible({ timeout: 45_000 })
+    prepareAvatarBatch(
+      activeProfileDirectory(await electronApp.evaluate(({ app }) => app.getPath('userData'))),
+      environmentId
+    )
 
     const button = (kind: InboxItem['kind']) =>
-      page.locator(`[data-item-kind="${kind}"]`).getByRole('button', { name: `Open on ${HOST}` })
+      avatar.locator(`[data-item-kind="${kind}"]`).getByRole('button', { name: `Open on ${HOST}` })
     await expect(button('workstream-decision')).toBeVisible({ timeout: 45_000 })
     await button('workstream-decision').click()
     await expect(page.getByTestId('workstream-dashboard')).toContainText(WORKSTREAM_NAME)
