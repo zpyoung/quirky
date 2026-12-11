@@ -26,7 +26,7 @@ export function assertQuirkydMigrationSourceUnchanged(
     destinationEnvironmentId: cutover.destinationEnvironmentId,
     now: () => new Date(cutover.manifest.createdAt)
   })
-  if (frozenSourceDigest(current) !== frozenSourceDigest(cutover.manifest)) {
+  if (frozenSourceDigest(current) !== frozenSourceDigest(cutover.manifest, true)) {
     throw new Error('quirkyd_migration_source_changed')
   }
   if (collectUntransferredDependentBlockers(context.store, cutover.manifest).length > 0) {
@@ -53,7 +53,7 @@ export function assertQuirkydMigrationSourceUnchanged(
  * The manifest minus what the UI rewrites as the user works (tabs, focus, routing): the server
  * gets those as journaled, and a tab reorder mid-conversion must not fail the move.
  */
-function frozenSourceDigest(manifest: QuirkydMigrationManifest): string {
+function frozenSourceDigest(manifest: QuirkydMigrationManifest, asSuspended = false): string {
   const { manifestSha256: _digest, payload, ...rest } = manifest
   const {
     version: _version,
@@ -63,10 +63,20 @@ function frozenSourceDigest(manifest: QuirkydMigrationManifest): string {
     terminalScrollbackSnapshots: _snapshots,
     ...dormant
   } = payload.dormantState ?? {}
+  const schedules = payload.dormantState?.automations
+  const comparable =
+    asSuspended && schedules?.some((row) => row.enabled)
+      ? {
+          ...dormant,
+          automations: schedules.map(({ scheduleLaunchPolicy: _policy, ...row }) =>
+            row.enabled ? { ...row, enabled: false } : row
+          )
+        }
+      : dormant
   // Export omits an empty dormant payload, so UI state alone can make one appear.
-  const empty = Object.values(dormant).every(
+  const empty = Object.values(comparable).every(
     (value) => value === undefined || (Array.isArray(value) && value.length === 0)
   )
-  const frozen = { ...rest, payload: { ...payload, dormantState: empty ? undefined : dormant } }
+  const frozen = { ...rest, payload: { ...payload, dormantState: empty ? undefined : comparable } }
   return createHash('sha256').update(serializeQuirkydMigrationValue(frozen)).digest('hex')
 }

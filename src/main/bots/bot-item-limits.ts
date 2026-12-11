@@ -1,0 +1,91 @@
+import { BOT_ITEM_REWAKE_CAP, BOT_ITEM_TURN_CAP } from '../../shared/bots/bot-limits'
+import {
+  BOT_OPEN_ITEM_STATUSES,
+  type BotDefinition,
+  type BotItem
+} from '../../shared/bots/bot-types'
+import type { BotRuntimeDeps } from './bot-chats'
+import type { BotStore } from './bot-store'
+
+/**
+ * Pauses an item at its turn or wake cap and raises it to the avatar; nothing resumes it on its
+ * own.
+ */
+export async function capBotItem(
+  deps: Pick<BotRuntimeDeps, 'store' | 'avatar'>,
+  bot: BotDefinition,
+  item: BotItem,
+  which: 'turns' | 'rewakes',
+  now: () => number
+): Promise<void> {
+  const limit = which === 'turns' ? BOT_ITEM_TURN_CAP : BOT_ITEM_REWAKE_CAP
+  const reason =
+    which === 'turns'
+      ? `Item #${item.number} used ${limit} turns and paused.`
+      : `Item #${item.number} was woken ${limit} times and paused.`
+  const capped: BotItem = {
+    ...item,
+    status: 'needs-you',
+    cappedAt: now(),
+    question: reason,
+    updatedAt: now()
+  }
+  deps.store.saveItem(capped)
+  deps.store.addActivity(item.id, 'capped', reason)
+  await deps.avatar.raise({
+    bot,
+    item: capped,
+    question: `${bot.name} · Item ${item.number}: ${reason} Resume it with fresh limits, or cancel it?`,
+    options: ['Resume', 'Cancel'],
+    reason: 'cap'
+  })
+}
+
+/**
+ * Zeroes an open, uncapped item's turn and wake counts after a new commit; a capped item stays
+ * capped.
+ */
+export function resetBotItemCounts(
+  store: BotStore,
+  itemId: string,
+  headSha: string,
+  now: () => number
+): void {
+  const item = store.getItem(itemId)
+  if (
+    item === null ||
+    item.cappedAt !== null ||
+    !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
+    (item.turns === 0 && item.rewakes === 0)
+  ) {
+    return
+  }
+  store.saveItem({ ...item, turns: 0, rewakes: 0, updatedAt: now() })
+  store.addActivity(
+    item.id,
+    'status',
+    `New commit ${headSha.slice(0, 7)}; turn and wake counts reset.`
+  )
+}
+
+/**
+ * Clears an open item's cap and counters so it may run again; null when the item is gone or closed.
+ */
+export function resumeBotItem(store: BotStore, itemId: string, now: () => number): BotItem | null {
+  const item = store.getItem(itemId)
+  if (item === null || !BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
+    return null
+  }
+  const resumed: BotItem = {
+    ...item,
+    status: 'working',
+    cappedAt: null,
+    question: null,
+    turns: 0,
+    rewakes: 0,
+    updatedAt: now()
+  }
+  store.saveItem(resumed)
+  store.addActivity(item.id, 'status', 'Resumed with fresh limits')
+  return resumed
+}

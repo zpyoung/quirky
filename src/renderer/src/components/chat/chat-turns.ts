@@ -11,7 +11,7 @@ import { namedSubagents, subagentItemBlock } from '../../../../shared/native-cha
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
-import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
+import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
 
@@ -58,13 +58,7 @@ export type ChatBlock =
   | { type: 'workstream-activity'; entry: ActivityEntry }
   | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
   | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
-  | { type: 'avatar-day'; dayStart: number; recap: AvatarDayRecap }
-  | { type: 'avatar-action'; entry: AvatarLogEntry }
-  | { type: 'avatar-batch'; batchId: string; at: number; itemIds: string[]; items: InboxItem[] }
-  | { type: 'avatar-settled'; entry: AvatarLogEntry; reopened: boolean }
-  | { type: 'avatar-refreshed'; itemId: string; at: number }
-  | { type: 'avatar-rule-suggestion'; rule: AvatarRule }
-  | { type: 'avatar-rule-confirm'; rule: AvatarRule }
+  | AvatarChatBlock
 
 /** What the avatar's log holds between the previous turn and the first turn of a new local day. */
 export type AvatarDayRecap = {

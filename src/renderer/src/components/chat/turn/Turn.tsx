@@ -275,6 +275,7 @@ function BlockView({
     case 'avatar-day':
     case 'avatar-action':
     case 'avatar-batch':
+    case 'avatar-bot-draft':
     case 'avatar-settled':
     case 'avatar-refreshed':
     case 'avatar-rule-suggestion':
@@ -331,6 +332,8 @@ function blockKey(block: ChatBlock, index: number): string {
       return `avatar-log-${block.entry.id}`
     case 'avatar-batch':
       return `avatar-batch-${block.batchId}`
+    case 'avatar-bot-draft':
+      return `avatar-bot-draft-${block.draft.id}`
     case 'avatar-refreshed':
       return `avatar-refreshed-${block.itemId}`
     case 'avatar-rule-suggestion':

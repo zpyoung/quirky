@@ -2,7 +2,9 @@ import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
+import { parseScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import { agentSessionSendSubmission } from '../../../../shared/agent-session-wire'
+import { getBotServices } from '../../../bots/bot-services'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import {
   STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS,
@@ -41,10 +43,13 @@ export async function sendStructuredAgentSessionForClient(
     !result.replayed &&
     hasUserTransportProvenance(context.caller, context.clientKind)
   ) {
-    getWorkstreamWorkerHooks().onClientChatSend?.({
-      sessionId: params.envelope.sessionId,
-      text: messageText(params.body)
-    })
+    const sessionId = params.envelope.sessionId
+    const text = messageText(params.body)
+    getWorkstreamWorkerHooks().onClientChatSend?.({ sessionId, text })
+    getBotServices(context.runtime)?.runtime.recordHomeInstruction(
+      sessionId,
+      parseScreenContextEnvelope(text).rest
+    )
   }
   if (result.ok && context.publicContract === 1) {
     const settled =

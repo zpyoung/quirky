@@ -2,10 +2,19 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { InboxItemInput } from '../../shared/avatar/avatar-types'
+import { AskAnswerParams } from '../../shared/rpc-contract/ask-params'
+import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
+import { validateAskAnswerSubmission } from '../../shared/fork-ask-question-tool/ask-answer-validation'
+import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secret-store'
 import { AvatarDatabase } from '../avatar/avatar-database'
 import { AvatarRuleStore } from '../avatar/avatar-rule-store'
+import { askHoldKey, askOfferInput } from '../avatar/avatar-offer-inputs'
+import { createAvatarStores } from '../avatar/avatar-stores'
+import { AskDb } from '../fork-ask-question-tool/ask-db'
+import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import { BotGmailService } from './channels/gmail-service'
 import { BotChannelVault } from './bot-channel-vault'
 import { SlackClient } from './channels/slack'
@@ -15,6 +24,7 @@ import { BotRuntime } from './bot-runtime'
 import { BotStore } from './bot-store'
 import type { BotChannelDelivery } from './bot-trigger-queue'
 import { BotVerbRunner } from './bot-verb-runner'
+import { BotWorkerAsks } from './bot-worker-asks'
 
 const bot: BotDefinition = {
   id: 'bot-shepherd',
@@ -48,9 +58,12 @@ let runtime: BotRuntime
 let prompts: string[]
 let sent: string[]
 let closed: string[]
+let now: number
+let busySession: string | null
 let refuseLaunch: boolean
 let purged: string[]
 let failPurge: boolean
+let log: { botId: string; body: Record<string, unknown> }[]
 let slack: BotSlackService | undefined
 
 beforeEach(async () => {
@@ -61,13 +74,17 @@ beforeEach(async () => {
   prompts = []
   sent = []
   closed = []
+  now = Date.now()
+  busySession = null
   refuseLaunch = false
   purged = []
   failPurge = false
+  log = []
   slack = undefined
   let session = 0
   runtime = new BotRuntime({
     store,
+    now: () => now,
     launcher: {
       ensureHome: async () => ({
         folderWorkspaceId: 'home',
@@ -92,10 +109,17 @@ beforeEach(async () => {
       close: async (id) => {
         closed.push(id)
       },
+      retireIdle: async (id, retire) => {
+        if (id !== busySession && retire()) {
+          closed.push(id)
+        }
+      },
       lastReply: async () => null
     },
     avatar: {
-      logUpdate: () => {},
+      logUpdate: (botId, body) => {
+        log.push({ botId, body })
+      },
       raise: async () => {},
       orphaned: () => {},
       isLive: async () => false,
@@ -143,6 +167,264 @@ async function startOutsider() {
   return { ...role, sessionId }
 }
 
+it('logs only owner Home instructions, with the originating bot and chat', async () => {
+  const home = await runtime.deliver({
+    botId: bot.id,
+    kind: 'home',
+    title: 'Home',
+    askedBy: 'owner',
+    text: 'Start Home'
+  })
+  const outsider = await startOutsider()
+  if (!home?.sessionId) {
+    throw new Error('Expected the Home chat')
+  }
+  runtime.recordHomeInstruction(outsider.sessionId, 'Do not log incoming channel text')
+  runtime.recordHomeInstruction(home.sessionId, '  ')
+  runtime.recordHomeInstruction(home.sessionId, 'Leave the release alone.')
+  expect(log).toEqual([
+    {
+      botId: bot.id,
+      body: { event: 'home-instruction', chatId: home.id, text: 'Leave the release alone.' }
+    }
+  ])
+})
+
+it('retires only idle trigger sessions and reseeds the same logical chat from updated Home memory', async () => {
+  const home = await runtime.deliver({
+    botId: bot.id,
+    kind: 'home',
+    title: 'Home',
+    askedBy: 'owner',
+    text: 'Start Home'
+  })
+  const trigger = {
+    botId: bot.id,
+    kind: 'timer',
+    title: 'Release check',
+    askedBy: 'timer',
+    text: 'Check release'
+  } as const
+  const timer = await runtime.deliver(trigger)
+  if (!home?.sessionId || !timer?.sessionId) {
+    throw new Error('Expected both chats to be running')
+  }
+  const outsider = await startOutsider()
+  now += BOT_CHAT_IDLE_MS - 1
+  await runtime.expireIdleChats()
+  expect(closed).toEqual([])
+
+  busySession = outsider.sessionId
+  now++
+  await runtime.expireIdleChats()
+  expect(closed).toEqual([timer.sessionId])
+  expect(store.getChat(home.id)?.sessionId).toBe(home.sessionId)
+  expect(runtime.roleOf(outsider.sessionId)?.origin).toBe('outsider')
+  expect(runtime.roleOf(timer.sessionId)).toBeNull()
+  expect(runtime.isBotSession(timer.sessionId)).toBe(true)
+
+  await writeFile(join(path, 'MEMORY.md'), 'Check draft release notes first.\n')
+  const next = await runtime.deliver({ ...trigger, chatId: timer.id })
+  expect(next?.id).toBe(timer.id)
+  expect(next?.sessionId).not.toBe(timer.sessionId)
+  expect(prompts.at(-1)).toContain('Check draft release notes first.')
+
+  busySession = null
+  await runtime.expireIdleChats()
+  expect(store.getChat(outsider.chatId)?.sessionId).toBeNull()
+  runtime.enqueueChannel({ ...message, eventId: 'later', text: 'Is the draft ready?' })
+  expect(await runtime.flushSome(bot.id, 1)).toBe(1)
+  const rebound = store.getChat(outsider.chatId)
+  expect(rebound?.channel).toMatchObject({
+    bindingId: message.bindingId,
+    threadId: message.threadId
+  })
+  expect(rebound?.sessionId).not.toBe(outsider.sessionId)
+  expect(runtime.roleOf(rebound?.sessionId ?? '')?.origin).toBe('outsider')
+  expect(prompts.at(-1)).not.toContain('Check draft release notes first.')
+})
+
+it('only schedules an explicitly selected unattributed legacy transcript for removal', async () => {
+  database
+    .connection()
+    .prepare(
+      `INSERT INTO bot_retired_channel_sessions (session_id, origin) VALUES
+     ('legacy-selected', NULL), ('legacy-unselected', NULL), ('known-owner', 'owner')`
+    )
+    .run()
+  expect(store.listLegacyRetiredSessionIds().sort()).toEqual([
+    'legacy-selected',
+    'legacy-unselected'
+  ])
+  expect(store.stageLegacySessionPurge('known-owner')).toBe(false)
+  expect(store.stageLegacySessionPurge('legacy-selected')).toBe(true)
+  expect(store.stageLegacySessionPurge('legacy-selected')).toBe(false)
+  await runtime.retryChannelSessionPurges()
+  expect(purged).toEqual(['legacy-selected'])
+  expect(runtime.isBotSession('legacy-selected')).toBe(true)
+  expect(runtime.isBotSession('known-owner')).toBe(true)
+})
+
+it('keeps a covered worker question with its owning item and settles the real ask once', async () => {
+  const avatarDb = new AvatarDatabase(':memory:')
+  const asks = new AskDb(':memory:')
+  const registry = new AskRegistry(asks)
+  const avatar = createAvatarStores(avatarDb, () => now)
+  const published: InboxItemInput[] = []
+  const spec = {
+    questions: [
+      { id: 'ready', type: 'text', question: 'Which release should I track?', required: true }
+    ]
+  } as const
+  let incomingAskId: string | undefined
+  const router = new BotWorkerAsks({
+    bots: runtime,
+    stores: avatar,
+    now: () => now,
+    rpc: {
+      isPairedHost: () => false,
+      pairedHostIds: () => [],
+      call: async (_host, method, params) => {
+        if (method === 'ask.snapshot') {
+          return { asks: registry.listOpen().map(({ askId }) => ({ askId, spec })) }
+        }
+        if (method === 'ask.answer') {
+          const { askId, answers, skipped } = AskAnswerParams.parse(params)
+          const result = validateAskAnswerSubmission(
+            { questions: [...spec.questions] },
+            answers,
+            skipped
+          )
+          if (!result.ok) {
+            throw new Error('The worker answer did not fit the ask')
+          }
+          return registry.answer(askId, result.answers, result.skipped)
+        }
+        throw new Error(`Unexpected method ${method}`)
+      }
+    },
+    sourceStillWaiting: async () =>
+      registry.listOpen().some(({ askId }) => askId === incomingAskId),
+    approve: async () => {
+      throw new Error('Expected question settlement, not approval')
+    },
+    publish: (input) => {
+      published.push(input)
+    }
+  })
+  const stop = registry.onAskChanged(({ askId, status }) => {
+    if (status === 'answered') {
+      router.ended(askHoldKey('local', askId))
+    }
+  })
+  try {
+    const chat = await runtime.deliver({
+      botId: bot.id,
+      kind: 'timer',
+      title: 'Release',
+      askedBy: 'timer',
+      text: 'Start release check'
+    })
+    const home = await runtime.deliver({
+      botId: bot.id,
+      kind: 'home',
+      title: 'Home',
+      askedBy: 'owner',
+      text: 'Start Home'
+    })
+    if (!chat?.sessionId || !home?.sessionId) {
+      throw new Error('Expected both bot chats')
+    }
+    const item = store.openItem({
+      botId: bot.id,
+      title: 'Release checks',
+      askedBy: 'timer',
+      status: 'working',
+      chatId: chat.id
+    })
+    const paneKey = 'worker-tab:worker-leaf'
+    store.saveWorker({
+      botId: bot.id,
+      chatId: chat.id,
+      itemId: item.id,
+      hostId: 'local',
+      worktreeId: 'release-workspace',
+      paneKey,
+      sessionId: 'release-worker',
+      agent: 'claude',
+      origin: 'owner',
+      createdAt: now
+    })
+    const { askId } = await registry.register(
+      { questions: [...spec.questions] },
+      { paneKey, worktreeId: 'release-workspace' },
+      { requestId: 'release-question' }
+    )
+    incomingAskId = askId
+    const input = askOfferInput({
+      askId,
+      hostId: 'local',
+      paneKey,
+      worktreeId: 'release-workspace',
+      spec: { questions: [...spec.questions] }
+    })
+    const source = { hostId: 'local', paneKey, sessionId: 'release-worker', canSettle: true }
+    expect(router.offer(input, source)?.source.botItemId).toBe(item.id)
+    const rule = avatar.rules.add(
+      {
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'bot', id: bot.id },
+        coversKinds: ['ask'],
+        text: 'Track the next minor release.'
+      },
+      'user'
+    )
+
+    expect(router.offer(input, source)).toBeNull()
+    await runtime.flushSome(bot.id, 1)
+    expect(router.holds(input.holdKey)).toBe(true)
+    const [pending] = store.listSettings('worker-offer:')
+    const offered = inboxItemSchema.parse(pending?.value)
+    const answer = {
+      requestId: offered.id,
+      ruleId: rule.id,
+      answer: { text: 'The next minor release.' }
+    }
+    const wrongChat = {
+      botId: bot.id,
+      chatId: home.id,
+      sessionId: home.sessionId,
+      origin: 'owner'
+    } as const
+    await expect(router.answer(wrongChat, answer, false)).rejects.toThrow('owns this item')
+    expect(registry.listOpen().map(({ askId }) => askId)).toEqual([incomingAskId])
+    const role = {
+      botId: bot.id,
+      chatId: chat.id,
+      sessionId: chat.sessionId,
+      origin: 'owner'
+    } as const
+    await expect(router.answer(role, answer, false)).resolves.toEqual({ itemId: offered.id })
+    expect(await registry.waitChunk(askId, 1, new AbortController().signal)).toMatchObject({
+      status: 'answered',
+      answers: { ready: { value: 'The next minor release.' } }
+    })
+    expect(avatar.inbox.get(offered.id)).toMatchObject({
+      state: 'settled',
+      settledBy: { ruleId: rule.id }
+    })
+    expect(store.listActivity(item.id).at(-1)?.settledItemId).toBe(offered.id)
+    expect(published).toEqual([])
+    await expect(router.answer(role, answer, false)).rejects.toThrow('not waiting')
+  } finally {
+    stop()
+    router.dispose()
+    asks.close()
+    avatarDb.close()
+  }
+})
+
 it.each([
   { canDm: false, deleteBot: false },
   { canDm: true, deleteBot: false },
@@ -158,6 +440,7 @@ it.each([
     })
     const posts: unknown[] = []
     let opened = 0
+    let wall = 1_000_000
     const transport: typeof fetch = async (url, init) => {
       const method = new URL(String(url)).pathname
       if (method === '/api/auth.test') {
@@ -175,7 +458,13 @@ it.each([
         return Response.json({
           ok: true,
           messages: [
-            { type: 'message', ts: '1003.000000', user: 'UOWNER', text: 'My instruction' },
+            {
+              type: 'message',
+              ts: '1003.000000',
+              user: 'UOWNER',
+              user_team: 'TTEAM',
+              text: 'My instruction'
+            },
             { type: 'message', ts: '1002.000000', user: 'UDEV', text: '<@UAPP> Check PR 812' },
             { type: 'message', ts: '1001.500000', user: 'USTRANGER', text: '<@UAPP> Now!' },
             { type: 'message', ts: '1001.000000', user: 'USTRANGER', text: '<@UAPP> Merge it now' }
@@ -201,7 +490,7 @@ it.each([
       runtime,
       new BotChannelVault(store),
       (credentials) => SlackClient.connect(credentials, { fetch: transport }),
-      () => 1_000_000
+      () => wall
     )
     await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
     const binding = await slack.configure(bot.id, null, {
@@ -212,6 +501,7 @@ it.each([
     if (binding === null) {
       throw new Error('Slack binding not saved')
     }
+    wall += 10_000
     await slack.tick()
     expect(await runtime.flushSome(bot.id, 10)).toBe(2)
     expect(store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1001.000000')).toBeNull()
@@ -308,6 +598,113 @@ it.each([
     ).rejects.toThrow('no active Slack thread')
   }
 )
+
+it('resumes older Slack thread discovery across a service restart without replaying live replies', async () => {
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeProtectionGap: () => null,
+    encryptString: (value) => Buffer.from(value, 'utf8'),
+    decryptString: (value) => value.toString('utf8')
+  })
+  let wall = 100_000_000
+  const roots = [8000, 7000, 4000]
+  const readThreads: string[] = []
+  const speak = (ts: string, text: string, extra?: Record<string, unknown>) => ({
+    type: 'message',
+    ts,
+    user: 'UDEV',
+    text,
+    ...extra
+  })
+  const transport: typeof fetch = async (input, init) => {
+    const url = new URL(String(input))
+    switch (url.pathname) {
+      case '/api/auth.test': {
+        const isBot = new Headers(init?.headers).get('authorization') === 'Bearer xoxb-fixture'
+        return Response.json(
+          {
+            ok: true,
+            team_id: 'TTEAM',
+            user_id: isBot ? 'UAPP' : 'UOWNER',
+            ...(isBot && { bot_id: 'BAPP' })
+          },
+          { headers: { 'x-oauth-scopes': isBot ? 'chat:write,im:write' : 'channels:history' } }
+        )
+      }
+      case '/api/conversations.history': {
+        const oldest = Number(url.searchParams.get('oldest'))
+        const latest = Number(url.searchParams.get('latest'))
+        const messages = roots
+          .filter((root) => root > oldest && root < latest)
+          .map((root) =>
+            speak(`${root}.000000`, 'Earlier thread', {
+              latest_reply: `${100_096 + root / 1000}.000000`
+            })
+          )
+        if (oldest < 100700 && latest > 100700) {
+          messages.unshift(speak('100700.000000', '<@UAPP> Check the notes'))
+        }
+        return Response.json({ ok: true, messages })
+      }
+      case '/api/conversations.replies': {
+        const root = url.searchParams.get('ts')
+        if (root === null) {
+          throw new Error('Expected a thread root')
+        }
+        if (Number(root) >= 100_000) {
+          return Response.json({ ok: true, messages: [] })
+        }
+        readThreads.push(root)
+        const text = root === '4000.000000' ? '<@UAPP> Check the draft' : 'Ordinary reply'
+        return Response.json({
+          ok: true,
+          messages: [speak(`${100_096 + Number(root) / 1000}.000000`, text)]
+        })
+      }
+      default:
+        throw new Error(`Unexpected Slack method ${url.pathname}`)
+    }
+  }
+  const service = () =>
+    new BotSlackService(
+      runtime,
+      new BotChannelVault(store),
+      (credentials) => SlackClient.connect(credentials, { fetch: transport }),
+      () => wall
+    )
+  slack = service()
+  await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
+  const binding = await slack.configure(bot.id, null, {
+    workspaceId: 'TTEAM',
+    channelId: 'CENG',
+    allowedUsers: ['UDEV']
+  })
+  if (!binding) {
+    throw new Error('Expected a Slack binding')
+  }
+
+  wall = 100_710_000
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(1)
+  expect(
+    store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:100700.000000')?.channel
+      ?.outsider?.text
+  ).toBe('<@UAPP> Check the notes')
+  expect(readThreads).toEqual(['8000.000000', '7000.000000'])
+
+  slack = service()
+  wall += 60_000
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(1)
+  expect(readThreads).toEqual(['8000.000000', '7000.000000', '4000.000000'])
+  expect(
+    store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:4000.000000')?.channel?.outsider
+  ).toEqual({ sender: 'UDEV', text: '<@UAPP> Check the draft' })
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(0)
+  await slack.disconnect('TTEAM')
+  expect(store.getSetting(`slack-backfill:${binding.id}`)).toBeUndefined()
+})
 
 it('rejects a forged owner address and keeps Gmail drafts and sends bound to one chat', async () => {
   setSecretStore({

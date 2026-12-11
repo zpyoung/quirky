@@ -8,6 +8,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../shared/agent-session-journal-types'
+import type { AgentMessageSource } from '../../shared/agent-session-message-source'
 import type { AgentSessionStatusEvent } from '../../shared/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import type { StandingRule } from '../../shared/fork-workstreams/workstream-decision-types'
@@ -45,7 +46,7 @@ function contextUsageAt(percentage: number) {
 
 type SendMutation = {
   envelope: { clientOperationId: string }
-  body: { blocks: { type: string; text: string }[] }
+  body: { blocks: { type: string; text: string }[]; from?: AgentMessageSource }
 }
 type SendAnswer = {
   ok: true

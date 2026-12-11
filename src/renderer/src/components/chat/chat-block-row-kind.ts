@@ -17,6 +17,8 @@ export function chatBlockRowKind(block: ChatBlock): {
       return { kind: 'work' }
     case 'ask':
       return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
+    case 'avatar-bot-draft':
+      return { kind: 'pending-ask' }
     case 'plan':
       return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
     case 'brainstorm-step':
