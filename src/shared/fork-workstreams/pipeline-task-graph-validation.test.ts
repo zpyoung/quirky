@@ -48,6 +48,16 @@ describe('validateTaskGraph', () => {
     }
   })
 
+  it.each(['', '   '])('reports a blank task id %j as a missing id', (id) => {
+    const issues = validateTaskGraph([task(id)], members)
+    expect(issues).toEqual([
+      {
+        code: 'missing_field',
+        message: 'Task at index 0 is missing: id.'
+      }
+    ])
+  })
+
   it('reports an unknown member', () => {
     expect(validateTaskGraph([task('a', { memberKey: 'ghost' })], members)).toEqual([
       expect.objectContaining({ taskId: 'a', code: 'unknown_member' })
