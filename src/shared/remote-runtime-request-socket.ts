@@ -147,6 +147,19 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
       const finishResponse = (response: RuntimeRpcResponse<TResult>): void =>
         finish({ ok: true, response })
 
+      function sendFrame(frame: string): void {
+        if (handshake.legacyStatusScopeIsCurrent?.() === false) {
+          finishError(
+            new RemoteRuntimeClientError(
+              'remote_runtime_unavailable',
+              'The remote Quirky runtime encryption policy changed during the legacy status check.'
+            )
+          )
+          return
+        }
+        ws?.send(frame)
+      }
+
       function sendRequestedRpc(): void {
         const request = serializedRequest
         serializedRequest = null
@@ -159,7 +172,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
           )
           return
         }
-        ws?.send(handshake.channel.sealText(request))
+        sendFrame(handshake.channel.sealText(request))
       }
 
       router = new RemoteRuntimeRequestResponseRouter({
@@ -179,7 +192,7 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
               validateStatus(status)
             }
           : undefined,
-        send: (frame) => ws?.send(frame),
+        send: sendFrame,
         sendRequestedRpc,
         refreshTimeout,
         finishError,
@@ -206,7 +219,11 @@ export async function sendRemoteRuntimeRequestOnSocket<TResult>(
       }
 
       function onOpen(): void {
-        ws?.send(handshake.helloText())
+        try {
+          ws?.send(handshake.helloText())
+        } catch (error) {
+          finishError(error instanceof Error ? error : new Error(String(error)))
+        }
       }
 
       function onError(error: Error): void {

@@ -19,6 +19,7 @@ import {
   REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME
 } from '../../shared/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
+import { writeSecureJsonFile } from '../../shared/secure-file'
 import type * as AuthValidation from './rpc/mobile-e2ee-auth-validation'
 import {
   E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
@@ -62,13 +63,18 @@ type TestHost = {
   hellos: ('legacy' | 'base-v2' | 'aes-offer')[]
   capabilities: unknown[]
   requests: string[]
+  readonly framesAfterHello: number
   close: () => Promise<void>
 }
 
 const openHosts: TestHost[] = []
 let userDataPath = ''
 
-async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<TestHost> {
+async function startHost(
+  kind: HostKind,
+  keyPair = nacl.box.keyPair(),
+  beforeLegacyReady?: () => void
+): Promise<TestHost> {
   const publicKeyB64 = Buffer.from(keyPair.publicKey).toString('base64')
   const token =
     kind === 'v2-without-token-capabilities'
@@ -78,6 +84,7 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
   const hellos: TestHost['hellos'] = []
   const capabilities: unknown[] = []
   const requests: string[] = []
+  let framesAfterHello = 0
   const hostCapabilities: string[] = kind.startsWith('current')
     ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY]
     : []
@@ -142,6 +149,11 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
           ws.close(4001, hello.v === 2 ? 'Invalid e2ee_hello v2' : 'Invalid e2ee_hello')
           return
         }
+        if (hello.v !== 2) {
+          beforeLegacyReady?.()
+        }
+      } else {
+        framesAfterHello++
       }
       channel.handleRawMessage(text)
     })
@@ -159,6 +171,9 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     hellos,
     capabilities,
     requests,
+    get framesAfterHello() {
+      return framesAfterHello
+    },
     close: () =>
       new Promise((resolve) => {
         for (const client of server.clients) {
@@ -291,6 +306,71 @@ describe('remote runtime client E2EE framing', () => {
 
     expect(downgraded.requests).toEqual(['status.get over legacy', 'status.ping over legacy'])
     expect(latchedHosts()).toEqual([])
+  })
+
+  it('keeps a witnessed exception after an older write but sends no legacy credential under a held scope', async () => {
+    const approved = await startHost('pre-v2')
+    const held = await startHost('pre-v2')
+    const current = await startHost('current')
+    const file = join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME)
+    const receipt = `${file}.fail-closed`
+    const v1 = {
+      version: 1,
+      hosts: [current.connection.hostPublicKeyB64],
+      failClosed: true,
+      released: []
+    }
+    writeSecureJsonFile(receipt, v1)
+    writeSecureJsonFile(file, v1)
+    await expect(ping(approved)).resolves.toBe('pong')
+    expect(approved.requests).toEqual(['status.get over legacy', 'status.ping over legacy'])
+
+    writeSecureJsonFile(file, { version: 1, hosts: [] })
+    configureRemoteRuntimeE2EEV2HostLatch(null)
+    configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
+    await expect(ping(approved)).resolves.toBe('pong')
+    expect(approved.requests).toEqual([
+      'status.get over legacy',
+      'status.ping over legacy',
+      'status.ping over legacy'
+    ])
+    expect(createRemoteRuntimeClientHandshake(current.connection.hostPublicKeyB64).framing).toBe(
+      'v2'
+    )
+
+    // The historical projection cannot become the authority for a new exception.
+    writeSecureJsonFile(file, { ...v1, released: [held.connection.hostPublicKeyB64] })
+    await expect(ping(held)).rejects.toMatchObject({
+      message: expect.stringContaining('Update Quirky on that host')
+    })
+    expect(held.hellos).toEqual(['base-v2'])
+    expect(held.framesAfterHello).toBe(0)
+    expect(held.authFramings).toEqual([])
+    expect(held.requests).toEqual([])
+    await expect(ping(current)).resolves.toBe('pong')
+    expect(current.authFramings).toEqual(['v2'])
+  })
+
+  it('sends no credential when the authorized status check becomes stale before ready', async () => {
+    const keyPair = nacl.box.keyPair()
+    const current = await startHost('current', keyPair)
+    await expect(ping(current)).resolves.toBe('pong')
+    const downgraded = await startHost('pre-v2', keyPair, () => {
+      writeSecureJsonFile(join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME), {
+        version: 1,
+        hosts: [],
+        failClosed: true,
+        released: [current.connection.hostPublicKeyB64]
+      })
+    })
+
+    await expect(ping(downgraded)).rejects.toMatchObject({
+      message: expect.stringContaining('Update Quirky on that host')
+    })
+    expect(downgraded.hellos).toEqual(['base-v2', 'legacy'])
+    expect(downgraded.framesAfterHello).toBe(0)
+    expect(downgraded.authFramings).toEqual([])
+    expect(downgraded.requests).toEqual([])
   })
 
   it('never sends a request over legacy to a latched host when v2 is refused on the path', async () => {

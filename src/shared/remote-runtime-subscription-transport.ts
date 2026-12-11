@@ -229,7 +229,16 @@ function subscribeOnce<TResult>(
     }
 
     function onOpen(): void {
-      ws?.send(handshake.helloText())
+      try {
+        ws?.send(handshake.helloText())
+      } catch (error) {
+        fail(
+          new RemoteRuntimeClientError(
+            'remote_runtime_unavailable',
+            error instanceof Error ? error.message : String(error)
+          )
+        )
+      }
     }
 
     function onError(error: Error): void {

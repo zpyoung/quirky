@@ -1,7 +1,10 @@
-import { renameSync } from 'node:fs'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { lstatSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { lockSync } from 'proper-lockfile'
+import { z } from 'zod'
 import { readNodeFileSyncWithinLimit } from './node-bounded-file-reader'
-import { writeSecureJsonFile } from './secure-file'
+import { writeDurableSecureJsonFile, writeSecureFile } from './secure-file'
 import type { PairedE2EEV2LatchStore } from './paired-e2ee-framing-policy'
 import {
   emptyE2EEV2LatchState,
@@ -9,20 +12,64 @@ import {
   isE2EEV2HostKey,
   isE2EEV2HostLatched,
   latchE2EEV2Host,
-  mergeE2EEV2LatchState,
   releaseE2EEV2Host,
   type E2EEV2LatchState
 } from './paired-e2ee-v2-latch-state'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
-  /** Only after the host itself, over a channel keyed to its pinned key, shows it predates v2 token auth. */
-  unlatch: (hostPublicKeyB64: string) => void
+  beginLegacyStatusCheck: (hostPublicKeyB64: string) => LegacyStatusCheck | null
+}
+
+type LegacyStatusCheck = {
+  isCurrent: () => boolean
+  release: () => boolean
 }
 
 export const REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME = 'remote-runtime-e2ee-v2-hosts.json'
 // Why no host cap: evicting a latch would let that host fall back to legacy. A file past this
 // limit is unreadable, which fails closed like any other unreadable list.
 const MAX_FILE_BYTES = 1024 * 1024
+
+const hostKeys = z.array(z.custom<string>(isE2EEV2HostKey))
+const legacyList = z
+  .strictObject({
+    version: z.literal(1),
+    hosts: hostKeys,
+    failClosed: z.literal(true).optional(),
+    released: hostKeys.optional()
+  })
+  .refine(({ failClosed, released }) => !!failClosed === !!released)
+const scopeReceipt = z
+  .strictObject({
+    version: z.literal(2),
+    revision: z.uuid(),
+    hosts: hostKeys,
+    failClosed: z.boolean(),
+    released: hostKeys,
+    held: z.boolean()
+  })
+  .refine(({ failClosed, released, held }) =>
+    held ? failClosed && released.length === 0 : failClosed || released.length === 0
+  )
+const receiptFile = z.union([scopeReceipt, legacyList])
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+
+type LatchFile<T> =
+  | { kind: 'absent' }
+  | { kind: 'invalid'; bytes?: Buffer }
+  | { kind: 'present'; data: T }
+
+type Scope = {
+  state: E2EEV2LatchState
+  revision: string | null
+  held: boolean
+}
+
+type ScopeSnapshot = Scope & {
+  needsReceipt: boolean
+  backupPrimary: Buffer | undefined
+  writable: boolean
+}
 
 let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
 
@@ -50,124 +97,260 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  * app and the CLI through the profile directory; a null path keeps the latch in memory only.
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
-  const recoveryPath = filePath ? `${filePath}.fail-closed` : null
-  let state: E2EEV2LatchState | null = null
-  const load = (): E2EEV2LatchState => {
-    const current = state ?? emptyE2EEV2LatchState()
-    const onDisk = readLatchState(filePath, recoveryPath)
-    mergeE2EEV2LatchState(current, onDisk)
-    if (recoveryPath) {
-      const recovery = readLatchState(recoveryPath)
-      mergeE2EEV2LatchState(current, recovery)
-      if (onDisk.failClosed && !recovery.failClosed) {
-        persist(recoveryPath, current)
-      }
-    }
-    state = current
-    return current
-  }
-  return {
-    // Why re-read: the other process (desktop or CLI) may have latched the host since.
-    hydrate: async () => {
-      load()
-    },
-    // Why never null: the file read is synchronous, so the answer is always known.
-    isLatched: (hostPublicKeyB64) => isE2EEV2HostLatched(state ?? load(), hostPublicKeyB64),
-    latch: (hostPublicKeyB64) => {
-      if (latchE2EEV2Host(state ?? load(), hostPublicKeyB64)) {
-        persist(filePath, load(), recoveryPath)
-      }
-    },
-    unlatch: (hostPublicKeyB64) => {
-      const current = load()
-      if (releaseE2EEV2Host(current, hostPublicKeyB64)) {
-        persist(filePath, current, recoveryPath)
-      }
-    }
-  }
-}
-
-function persist(
-  filePath: string | null,
-  state: E2EEV2LatchState,
-  recoveryPath: string | null = null
-): void {
   if (!filePath) {
-    return
-  }
-  try {
-    const data = {
-      version: 1,
-      hosts: [...state.hosts],
-      ...(state.failClosed ? { failClosed: true, released: [...state.released] } : {})
-    }
-    // Older writers keep using the original path and may discard the recovery fields there.
-    if (recoveryPath && state.failClosed) {
-      writeSecureJsonFile(recoveryPath, data)
-    }
-    writeSecureJsonFile(filePath, data)
-  } catch (error) {
-    // The in-memory latch still applies for this process.
-    console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
-  }
-}
-
-function readLatchState(
-  filePath: string | null,
-  recoveryPath: string | null = null
-): E2EEV2LatchState {
-  if (!filePath) {
-    return emptyE2EEV2LatchState()
-  }
-  try {
-    const parsed: unknown = JSON.parse(
-      readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES, {
-        regularFileOnly: true
-      }).buffer.toString('utf8')
-    )
-    if (typeof parsed !== 'object' || parsed === null || !('hosts' in parsed)) {
-      throw new Error('not a host list')
-    }
-    const { hosts } = parsed
-    if (!Array.isArray(hosts)) {
-      throw new Error('not a host list')
-    }
-    const released = 'released' in parsed && Array.isArray(parsed.released) ? parsed.released : []
+    const state = emptyE2EEV2LatchState()
+    let revision = 0
     return {
-      hosts: new Set(hosts.filter(isE2EEV2HostKey)),
-      failClosed: 'failClosed' in parsed && parsed.failClosed === true,
-      released: new Set(released.filter(isE2EEV2HostKey))
+      hydrate: async () => {},
+      isLatched: (key) => isE2EEV2HostLatched(state, key),
+      latch: (key) => {
+        latchE2EEV2Host(state, key)
+        revision++
+      },
+      beginLegacyStatusCheck: (key) => {
+        if (!isE2EEV2HostLatched(state, key)) {
+          return null
+        }
+        const startedAt = revision
+        const isCurrent = (): boolean => startedAt === revision
+        return {
+          isCurrent,
+          release: () => {
+            if (!isCurrent() || !releaseE2EEV2Host(state, key)) {
+              return false
+            }
+            revision++
+            return true
+          }
+        }
+      }
     }
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return emptyE2EEV2LatchState()
+  }
+
+  const receiptPath = `${filePath}.fail-closed`
+  const unsavedPins = new Set<string>()
+  const reconcile = (): Scope => {
+    const snapshot = readScope(filePath, receiptPath)
+    if (!snapshot.needsReceipt) {
+      return snapshot
     }
-    return quarantineUnreadableLatchFile(filePath, recoveryPath, error)
+    return (
+      withReceiptLock(receiptPath, () => reconcileScope(filePath, receiptPath)) ??
+      holdScope(snapshot.state)
+    )
+  }
+  const isCheckCurrent = (scope: Scope, key: string, revision: string): boolean =>
+    !scope.held &&
+    scope.revision === revision &&
+    !unsavedPins.has(key) &&
+    isE2EEV2HostLatched(scope.state, key)
+
+  return {
+    hydrate: async () => {
+      reconcile()
+    },
+    isLatched: (key) => unsavedPins.has(key) || isE2EEV2HostLatched(reconcile().state, key),
+    latch: (key) => {
+      if (
+        withReceiptLock(receiptPath, () => {
+          const scope = reconcileScope(filePath, receiptPath)
+          if (!scope.writable) {
+            return false
+          }
+          if (latchE2EEV2Host(scope.state, key) || !scope.revision) {
+            persistScope(filePath, receiptPath, scope)
+          } else if (!scope.held) {
+            // A new authenticated v2 answer supersedes an in-flight legacy status check.
+            publishReceipt(receiptPath, scope, scope.revision)
+          }
+          return true
+        })
+      ) {
+        unsavedPins.delete(key)
+      } else {
+        unsavedPins.add(key)
+      }
+    },
+    beginLegacyStatusCheck: (key) => {
+      const scope = reconcile()
+      const { revision } = scope
+      if (!revision || !isCheckCurrent(scope, key, revision)) {
+        return null
+      }
+      return {
+        isCurrent: () => isCheckCurrent(reconcile(), key, revision),
+        release: () =>
+          withReceiptLock(receiptPath, () => {
+            const scope = readScope(filePath, receiptPath)
+            if (scope.needsReceipt || !isCheckCurrent(scope, key, revision)) {
+              return false
+            }
+            releaseE2EEV2Host(scope.state, key)
+            persistScope(filePath, receiptPath, scope)
+            return true
+          }) ?? false
+      }
+    }
   }
 }
 
-// Why fail closed: a lost list must not let an on-path party force legacy on a host that spoke v2.
-function quarantineUnreadableLatchFile(
-  filePath: string,
-  recoveryPath: string | null,
-  error: unknown
-): E2EEV2LatchState {
-  const state = failClosedE2EEV2LatchState()
-  console.warn(
-    '[remote-runtime] The E2EE v2 host list is unreadable; every host now needs E2EE v2 until it shows it predates it:',
-    error
+function withReceiptLock<T>(path: string, apply: () => T): T | undefined {
+  try {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    const unlock = lockSync(path, { realpath: false })
+    try {
+      return apply()
+    } finally {
+      unlock()
+    }
+  } catch (error) {
+    console.warn('[remote-runtime] Could not publish the E2EE v2 host scope:', error)
+    return undefined
+  }
+}
+
+function persistScope(filePath: string, receiptPath: string, scope: Scope): void {
+  // A crash on either side of the legacy projection leaves a receipt that grants no exceptions.
+  const pending = publishReceipt(receiptPath, holdScope(scope.state), scope.revision)
+  if (!writeDurableSecureJsonFile(filePath, { version: 1, hosts: [...scope.state.hosts] })) {
+    throw new Error('Could not restrict the E2EE v2 host list')
+  }
+  if (!scope.held) {
+    publishReceipt(receiptPath, scope, pending)
+  }
+}
+
+function publishReceipt(path: string, scope: Scope, expectedRevision = scope.revision): string {
+  const revision = randomUUID()
+  const published = writeDurableSecureJsonFile(
+    path,
+    {
+      version: 2,
+      revision,
+      hosts: [...scope.state.hosts],
+      failClosed: scope.state.failClosed,
+      released: [...scope.state.released],
+      held: scope.held
+    },
+    expectedRevision
+      ? {
+          shouldPublish: () => {
+            const latest = readLatchFile(path, scopeReceipt)
+            return latest.kind === 'present' && latest.data.revision === expectedRevision
+          }
+        }
+      : undefined
   )
-  if (!recoveryPath) {
-    return state
+  if (!published) {
+    throw new Error('Could not publish a restricted, current E2EE v2 host scope receipt')
+  }
+  return revision
+}
+
+function holdScope(state: E2EEV2LatchState): Scope {
+  const held = failClosedE2EEV2LatchState()
+  held.hosts = state.hosts
+  return { state: held, revision: null, held: true }
+}
+
+function reconcileScope(filePath: string, receiptPath: string): ScopeSnapshot {
+  const scope = readScope(filePath, receiptPath)
+  if (scope.needsReceipt) {
+    scope.revision = publishReceipt(receiptPath, scope)
+    if (scope.backupPrimary) {
+      // An older writer does not take this lock. Back up the exact bytes without moving its file.
+      writeSecureFile(
+        `${filePath}.unreadable-${scope.revision}`,
+        scope.backupPrimary.toString('base64'),
+        { durable: true }
+      )
+    }
+  }
+  return scope
+}
+
+function readScope(filePath: string, receiptPath: string): ScopeSnapshot {
+  const primary = readLatchFile(filePath, legacyList)
+  const receipt = readLatchFile(receiptPath, receiptFile)
+  const data = receipt.kind === 'present' ? receipt.data : null
+  const visible = primary.kind === 'present' ? primary.data : null
+  const state = emptyE2EEV2LatchState()
+  for (const key of data?.hosts ?? []) {
+    latchE2EEV2Host(state, key)
+  }
+  for (const key of data?.released ?? []) {
+    if (!state.hosts.has(key)) {
+      state.released.add(key)
+    }
+  }
+  const revision = data?.version === 2 ? data.revision : null
+  state.failClosed = data?.failClosed === true
+  // V1 did not distinguish a committed release from a crash after writing only the sidecar.
+  const unconfirmedLegacyScope = visible?.released
+    ? !state.failClosed ||
+      visible.released.some((key) => !state.released.has(key)) ||
+      new Set(visible.released).size !== state.released.size
+    : data?.version === 1 && state.released.size > 0
+  const held =
+    (data?.version === 2 && data.held) ||
+    receipt.kind === 'invalid' ||
+    primary.kind === 'invalid' ||
+    (primary.kind === 'absent' && data !== null) ||
+    unconfirmedLegacyScope
+
+  let added = false
+  for (const key of visible?.hosts ?? []) {
+    added = latchE2EEV2Host(state, key) || added
+  }
+
+  return {
+    ...(held ? holdScope(state) : { state, held: false }),
+    revision,
+    needsReceipt:
+      receipt.kind !== 'invalid' &&
+      (added ||
+        (!revision && (data !== null || visible !== null || held)) ||
+        (held && !(data?.version === 2 && data.held))),
+    backupPrimary: primary.kind === 'invalid' ? primary.bytes : undefined,
+    writable: receipt.kind !== 'invalid' && primary.kind !== 'invalid'
+  }
+}
+
+function readLatchFile<T>(path: string, schema: z.ZodType<T>): LatchFile<T> {
+  let bytes: Buffer
+  try {
+    const entry = lstatSync(path, { throwIfNoEntry: false })
+    if (!entry) {
+      return { kind: 'absent' }
+    }
+    if (
+      !entry.isFile() ||
+      entry.uid !== process.getuid?.() ||
+      entry.nlink !== 1 ||
+      (entry.mode & 0o022) !== 0
+    ) {
+      return { kind: 'invalid' }
+    }
+    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_FILE_BYTES, {
+      regularFileOnly: true
+    })
+    if (
+      stats.dev !== entry.dev ||
+      stats.ino !== entry.ino ||
+      stats.uid !== entry.uid ||
+      stats.nlink !== 1 ||
+      (stats.mode & 0o022) !== 0
+    ) {
+      return { kind: 'invalid' }
+    }
+    bytes = buffer
+  } catch {
+    return { kind: 'invalid' }
   }
   try {
-    // Keep durable fail-closed evidence before moving the unreadable list out of the way.
-    writeSecureJsonFile(recoveryPath, { version: 1, hosts: [], failClosed: true, released: [] })
-    renameSync(filePath, `${filePath}.unreadable-${Date.now()}`)
+    const result = schema.safeParse(JSON.parse(utf8.decode(bytes)))
+    return result.success ? { kind: 'present', data: result.data } : { kind: 'invalid', bytes }
   } catch {
-    // Still unreadable on the next read, which fails closed again.
-    return state
+    return { kind: 'invalid', bytes }
   }
-  persist(filePath, state)
-  return state
 }

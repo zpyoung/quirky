@@ -48,7 +48,15 @@ export function openRemoteRuntimeWebSocket(
 
   let cleanedUp = false
   const onOpen = (): void => {
-    ws.send(handshake.helloText())
+    try {
+      ws.send(handshake.helloText())
+    } catch (error) {
+      callbacks.onError(
+        ws,
+        remoteRuntimeUnavailableError(error instanceof Error ? error.message : String(error))
+      )
+      return
+    }
     callbacks.onOpen?.(ws)
   }
   const onError = (error: Error): void => {

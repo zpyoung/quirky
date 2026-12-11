@@ -52,6 +52,7 @@ export type RemoteRuntimeClientHandshake = PairedE2EEClientHandshake & {
    */
   v2Refusal: (error: unknown) => 'older-host' | 'latched-host' | 'base-v2' | null
   shouldRedialWithBaseV2: (code: number, reason: string) => boolean
+  legacyStatusScopeIsCurrent?: () => boolean
 }
 
 type HandshakeOptions = {
@@ -61,7 +62,7 @@ type HandshakeOptions = {
   // A legacy hello was refused by a v2-only host. The hint may upgrade this dial, not latch the host.
   requireV2?: boolean
   // Legacy dial to a latched host that only reads its status (see latchedHostPredatesV2Token).
-  latchedHostCheck?: boolean
+  latchedHostCheck?: { isCurrent: () => boolean }
 }
 
 /**
@@ -90,7 +91,9 @@ export function createRemoteRuntimeClientHandshake(
     framing,
     transport: 'direct',
     ...(offeredAes ? { ciphers: ['aes-256-gcm', 'xsalsa20-poly1305'] } : {}),
-    ...(options.latchedHostCheck ? {} : { legacyGate: policy }),
+    legacyGate: options.latchedHostCheck
+      ? { mayUseLegacy: options.latchedHostCheck.isCurrent }
+      : policy,
     v2TokenCapabilities: true,
     parseJson: parseRemoteRuntimeJsonText,
     serializeJson: serializeRemoteRuntimePayload
@@ -106,6 +109,7 @@ export function createRemoteRuntimeClientHandshake(
   }
   return {
     ...handshake,
+    legacyStatusScopeIsCurrent: options.latchedHostCheck?.isCurrent,
     shouldRedialWithBaseV2: (code, reason) =>
       !readyAccepted &&
       ((framing === 'legacy' && isE2EEV2RequiredHelloClose(code, reason)) ||
@@ -232,26 +236,36 @@ async function latchedHostPredatesV2Token(
   hostPublicKeyB64: string,
   dial: FramingDial<unknown>
 ): Promise<boolean> {
+  const store = remoteRuntimeE2EEV2HostLatchStore()
+  const check = store.beginLegacyStatusCheck(hostPublicKeyB64)
+  if (!check) {
+    return false
+  }
+  const isCurrent = (): boolean =>
+    store === remoteRuntimeE2EEV2HostLatchStore() && check.isCurrent()
   let status: RuntimeRpcResponse<RuntimeStatus>
   try {
     // Why status.get only: the check sends nothing worth replaying over legacy framing.
     status = await dial.readStatus(
-      createRemoteRuntimeClientHandshake(hostPublicKeyB64, { latchedHostCheck: true })
+      createRemoteRuntimeClientHandshake(hostPublicKeyB64, { latchedHostCheck: { isCurrent } })
     )
   } catch (error) {
     // A sealed refusal of this device's credential proves the pinned host answered: it was revoked.
-    if (isCredentialRefusal(error)) {
+    if (isCurrent() && isCredentialRefusal(error)) {
       throw error
     }
     return false
   }
   const capabilities = status.ok ? (status.result.capabilities ?? []) : null
-  if (!capabilities || capabilities.includes(E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY)) {
+  if (
+    !capabilities ||
+    capabilities.includes(E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY) ||
+    dial.signal?.aborted ||
+    !isCurrent() ||
+    !check.release()
+  ) {
     return false
   }
-  // The host itself says it predates v2 token auth (it was downgraded): keep it working over legacy.
-  const store = remoteRuntimeE2EEV2HostLatchStore()
-  store.unlatch(hostPublicKeyB64)
   framingPolicyFor(hostPublicKeyB64, store).noteV2HelloRefused()
   return true
 }
