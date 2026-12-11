@@ -33,19 +33,21 @@ export function AvatarSettledRow({
   const verb = useAvatarVerb()
   const itemId = stringField(entry, 'itemId')
   const ruleId = stringField(entry, 'ruleId')
+  const title = stringField(entry, 'title')
   const rule = feed?.rules?.rules.find((candidate) => candidate.id === ruleId)
   const actions = actionsOf(entry)
   return (
     <div data-chat-row="avatar-settled" className="flex min-w-0 flex-col gap-1">
       <div
         role="status"
-        className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
+        className="flex min-w-0 items-start gap-2 text-xs text-chat-foreground-faint"
       >
-        <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-        <span className="min-w-0 truncate">
+        <Check aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-primary" />
+        <span className="min-w-0 [overflow-wrap:anywhere]">
           <b className="font-semibold text-chat-foreground">
             {translate('components.avatar.blocks.settled.title', 'Settled for you')}
           </b>
+          {title ? ` · ${title}` : ''}
           {rule
             ? ` · ${translate('components.avatar.blocks.settled.underRule', 'under “{{rule}}”', { rule: rule.text })}`
             : ''}

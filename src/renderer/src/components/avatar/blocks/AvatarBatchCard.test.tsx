@@ -192,7 +192,12 @@ describe('AvatarRuleSuggestion', () => {
 describe('AvatarSettledRow', () => {
   const SETTLED = logEntry({
     kind: 'settled-for-you',
-    body: { itemId: 'itm_loop', ruleId: 'arule_1', actions: ['reran the flaky test'] }
+    body: {
+      itemId: 'itm_loop',
+      ruleId: 'arule_1',
+      title: 'A check failed on the billing loop',
+      actions: ['reran the flaky test']
+    }
   })
 
   it('shows what the avatar settled for you and reopens it through avatar.reopen (SC-8)', async () => {
@@ -203,7 +208,9 @@ describe('AvatarSettledRow', () => {
       </InAvatarChat>
     )
 
-    expect(screen.getByRole('status')).toHaveTextContent('Settled for you · reran the flaky test')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Settled for you · A check failed on the billing loop · reran the flaky test'
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Reopen' }))
 
     expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(expect.anything(), 'avatar.reopen', {

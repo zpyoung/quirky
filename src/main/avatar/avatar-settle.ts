@@ -1,22 +1,13 @@
 import { z } from 'zod'
-import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
+import { avatarTargetSchema } from '../../shared/avatar/avatar-schema'
+import type { AvatarRuleCondition } from '../../shared/avatar/avatar-floor-lifting'
 import {
-  AVATAR_RULE_CONDITION_VALUES,
-  type AvatarRuleCondition
-} from '../../shared/avatar/avatar-floor-lifting'
-import {
-  ruleLimitSuffix,
-  ruleProposalSuffix,
   scopeNeedsItemHost,
   settleRefusal,
-  settleableKinds,
   type AvatarRuleContext
 } from '../../shared/avatar/avatar-rules'
 import {
-  ACTION_RULE_EFFECT_VALUES,
-  AVATAR_RULE_KIND_VALUES,
   AVATAR_UNSETTLEABLE_KINDS,
-  AVATAR_COVERABLE_KIND_VALUES,
   type ActionRulePattern,
   type AvatarDirective,
   type AvatarRule,
@@ -42,7 +33,9 @@ import {
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from './avatar-item-actions'
+import { titleOf } from './avatar-offer-inputs'
 import { confirmedRuleAction, scopeNarrowsOrEquals } from './avatar-rule-confirmation'
+import { proposeAvatarRule, removeAvatarRuleAfterGate } from './avatar-rule-suggestions'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 import { resolveInboxItemRuleContext } from './avatar-target-resolution'
@@ -89,22 +82,6 @@ const SettleArgs = z.object({
   answer: z.object({ optionId: z.string().optional(), text: z.string().optional() })
 })
 const PassArgs = z.object({ itemIds: z.array(z.string()), summary: z.string().optional() })
-const RuleAddArgs = z.object({
-  text: z.string(),
-  kind: z.enum(AVATAR_RULE_KIND_VALUES),
-  action: z
-    .object({
-      verb: z.string(),
-      effect: z.enum(ACTION_RULE_EFFECT_VALUES),
-      pattern: z.object({ kind: z.enum(['command', 'tool']), value: z.string() }).optional(),
-      condition: z.enum(AVATAR_RULE_CONDITION_VALUES).optional()
-    })
-    .optional(),
-  scope: ruleScopeSchema,
-  itemId: z.string().optional(),
-  coversKinds: z.array(z.enum(AVATAR_COVERABLE_KIND_VALUES)).optional()
-})
-const RuleRemoveArgs = z.object({ ruleId: z.string() })
 const DirectiveArgs = z.object({
   text: z.string(),
   until: z.string().optional(),
@@ -156,9 +133,9 @@ export class AvatarSettlement implements AvatarInHostPort {
         return this.deps.pass(PassArgs.parse(args))
       }
       case 'avatar_rule_add':
-        return this.addRule(RuleAddArgs.parse(args), context.agentReads?.at(-1))
+        return proposeAvatarRule(this.deps.stores, args, context.agentReads?.at(-1))
       case 'avatar_rule_remove':
-        return this.removeRule(RuleRemoveArgs.parse(args).ruleId)
+        return removeAvatarRuleAfterGate(this.deps.stores, args)
       case 'avatar_directive':
         return this.addDirective(DirectiveArgs.parse(args))
       case 'liaison_message': {
@@ -237,7 +214,14 @@ export class AvatarSettlement implements AvatarInHostPort {
     stores.log.append({
       kind: 'settled-for-you',
       target: null,
-      body: { itemId: item.id, ruleId: rule.id, actions, answer: args.answer }
+      body: {
+        itemId: item.id,
+        kind: item.kind,
+        title: titleOf(item.title ?? item.originalText),
+        ruleId: rule.id,
+        actions,
+        answer: args.answer
+      }
     })
     return { item: settled ?? item }
   }
@@ -255,58 +239,6 @@ export class AvatarSettlement implements AvatarInHostPort {
       return 'rule-scope-unresolved'
     }
     return settleRefusal(rule, item, context)
-  }
-
-  private addRule(
-    args: z.infer<typeof RuleAddArgs>,
-    newestAgentRead: string | undefined
-  ): { rule: AvatarRule } {
-    const limits = args.action === undefined ? '' : ruleLimitSuffix(args.action)
-    const rule = this.deps.stores.rules.add(
-      {
-        text: `${args.text}${limits}${ruleProposalSuffix(newestAgentRead)}`,
-        kind: args.kind,
-        action: args.action ?? null,
-        scope: args.scope,
-        coversKinds: args.kind === 'judgment' ? this.proposedCoverage(args) : null
-      },
-      'avatar'
-    )
-    this.deps.stores.log.append({
-      kind: 'action',
-      target: null,
-      body: { verb: 'avatar_rule_add', ruleId: rule.id, state: rule.state }
-    })
-    return { rule }
-  }
-
-  /** The kinds a proposed judgment rule covers: the ones the avatar names, else the kind of the item it came from. */
-  private proposedCoverage(args: z.infer<typeof RuleAddArgs>): AvatarCoverableKind[] | null {
-    let kinds = args.coversKinds
-    if (kinds === undefined && args.itemId !== undefined) {
-      const item = this.deps.stores.inbox.get(args.itemId)
-      if (item === null) {
-        throw new AvatarGateError('avatar_verb_refused', `No item ${args.itemId}.`, {
-          itemId: args.itemId
-        })
-      }
-      kinds = [item.kind]
-    }
-    const covered = settleableKinds(kinds ?? [])
-    return covered.length === 0 ? null : covered
-  }
-
-  private removeRule(ruleId: string): { removed: true } {
-    const removed = this.deps.stores.rules.remove(ruleId)
-    if (removed === null) {
-      throw new AvatarGateError('avatar_verb_refused', `No live rule ${ruleId}.`, { ruleId })
-    }
-    this.deps.stores.log.append({
-      kind: 'action',
-      target: null,
-      body: { verb: 'avatar_rule_remove', ruleId }
-    })
-    return { removed: true }
   }
 
   private addDirective(args: z.infer<typeof DirectiveArgs>): { directive: AvatarDirective } {

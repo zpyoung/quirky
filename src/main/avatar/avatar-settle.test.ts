@@ -186,7 +186,10 @@ const SETTLE_CASES: {
 describe('avatar_settle', () => {
   for (const { item, answer, actions } of SETTLE_CASES) {
     it(`runs the ${item.kind} action locally, marks it settled and releases the hold`, async () => {
-      const saved = save(item)
+      const saved = save({
+        ...item,
+        originalText: '\n  Retry the failing check?\nContext on a second line.'
+      })
       const ruleId = confirmedRule()
       const result = await settlement.run(
         'avatar_settle',
@@ -197,7 +200,18 @@ describe('avatar_settle', () => {
       expect(runner.calls.every((call) => call.hostId === AVATAR_LOCAL_HOST_ID)).toBe(true)
       expect(result).toMatchObject({ item: { state: 'settled', settledBy: { ruleId } } })
       expect(releases).toEqual([{ itemIds: [saved.id], outcome: 'settled' }])
-      expect(stores.log.list().map((entry) => entry.kind)).toEqual(['settled-for-you'])
+      expect(stores.log.list()).toMatchObject([
+        {
+          kind: 'settled-for-you',
+          body: {
+            itemId: saved.id,
+            kind: item.kind,
+            title: 'Retry the failing check?',
+            ruleId,
+            actions
+          }
+        }
+      ])
     })
   }
 
@@ -484,7 +498,10 @@ describe('a claimed item the hold delivers directly while its action is pending'
       blocked: false,
       informational: false,
       holdKey: 'ask:local:ask_1',
-      directNotice: { channel: 'native', request: null }
+      directNotice: {
+        channel: 'native',
+        request: { title: 'A question needs you', body: 'Which database?', notificationId: 'ask_1' }
+      }
     })
     const [held] = hold.items(['held'])
     return { hold, itemId: held?.id ?? '' }

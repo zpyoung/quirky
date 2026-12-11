@@ -25,7 +25,7 @@ function verbatim(text: string): string {
 }
 
 /** The first line of the words an item shows as its title. */
-function titleOf(text: string): string {
+export function titleOf(text: string): string {
   return (text.split('\n').find((line) => line.trim() !== '') ?? text)
     .trim()
     .slice(0, INBOX_ITEM_TITLE_MAX)
