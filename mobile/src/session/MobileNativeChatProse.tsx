@@ -127,6 +127,7 @@ export function Prose({
         textScale={CHAT_PROSE_SCALE * fontScale}
         onOpenFile={onOpenFile}
         onLongPress={onLongPress}
+        expandable
       />
     )
   }

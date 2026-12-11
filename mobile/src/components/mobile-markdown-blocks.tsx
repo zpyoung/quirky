@@ -23,6 +23,7 @@ import { MARKDOWN_TONES, scaledMarkdownText, styles } from './mobile-markdown-st
 import { MarkdownText } from './mobile-markdown-text'
 import { codeFenceClosed, plainText } from './mobile-markdown-tree'
 import { MermaidDiagram } from './pr-sidebar/MermaidDiagram'
+import { MobileMarkdownFullSize } from './MobileMarkdownFullSize'
 
 /** Prose base size — passed to MermaidDiagram fallback mono text. */
 const MERMAID_BASE = 13
@@ -40,6 +41,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   renderImage?: (href: string, alt: string) => ReactNode
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
+  /** Chat prose: code and tables offer a full-size view. */
+  expandable?: boolean
 }
 
 /** How a paragraph draws in the container holding it. */
@@ -56,16 +59,31 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
       <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
     )
   }
-  return (
+  const codeText = [styles.codeText, scaledMarkdownText(styles.codeText, ctx.textScale)]
+  const block = (
     <View key={key} style={styles.codeBlock}>
       {node.lang ? <NativeText style={styles.codeLanguage}>{node.lang}</NativeText> : null}
-      <MarkdownText
-        selectable
-        style={[styles.codeText, scaledMarkdownText(styles.codeText, ctx.textScale)]}
-      >
+      <MarkdownText selectable style={codeText}>
         {node.value}
       </MarkdownText>
     </View>
+  )
+  if (!ctx.expandable || ctx.growing || !codeFenceClosed(node)) {
+    return block
+  }
+  return (
+    <MobileMarkdownFullSize
+      key={key}
+      title={node.lang || 'Code'}
+      copyText={node.value}
+      renderFull={() => (
+        <MarkdownText selectable style={codeText}>
+          {node.value}
+        </MarkdownText>
+      )}
+    >
+      {block}
+    </MobileMarkdownFullSize>
   )
 }
 
@@ -116,29 +134,39 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
   )
   // A table keeps its own dark surface, so its spans keep the default palette.
   const cellCtx = { ...ctx, tone: MARKDOWN_TONES.default }
-  return (
+  const table = (
+    <View style={styles.table}>
+      {rows.map((cells, rowIndex) => (
+        <View key={rowIndex} style={styles.tableRow}>
+          {columnWidths.map((width, cellIndex) => (
+            <MarkdownText
+              key={cellIndex}
+              selectable
+              style={[
+                styles.tableCell,
+                rowIndex === 0 ? styles.tableHeader : null,
+                scaledMarkdownText(styles.tableCell, ctx.textScale),
+                { width: width * ctx.textScale, textAlign: node.align?.[cellIndex] ?? 'left' }
+              ]}
+            >
+              {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
+            </MarkdownText>
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+  const scroller = (
     <ScrollView key={key} horizontal showsHorizontalScrollIndicator={false}>
-      <View style={styles.table}>
-        {rows.map((cells, rowIndex) => (
-          <View key={rowIndex} style={styles.tableRow}>
-            {columnWidths.map((width, cellIndex) => (
-              <MarkdownText
-                key={cellIndex}
-                selectable
-                style={[
-                  styles.tableCell,
-                  rowIndex === 0 ? styles.tableHeader : null,
-                  scaledMarkdownText(styles.tableCell, ctx.textScale),
-                  { width: width * ctx.textScale, textAlign: node.align?.[cellIndex] ?? 'left' }
-                ]}
-              >
-                {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
-              </MarkdownText>
-            ))}
-          </View>
-        ))}
-      </View>
+      {table}
     </ScrollView>
+  )
+  return ctx.expandable && !ctx.growing ? (
+    <MobileMarkdownFullSize key={key} title="Table" renderFull={() => table}>
+      {scroller}
+    </MobileMarkdownFullSize>
+  ) : (
+    scroller
   )
 }
 

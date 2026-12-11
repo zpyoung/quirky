@@ -40,6 +40,8 @@ type Props = {
   growing?: boolean
   /** The surface under the text: `userMessage` inside your own message's bubble. */
   tone?: keyof typeof MARKDOWN_TONES
+  /** Native-chat replies: code blocks and tables offer a full-size view in a modal. */
+  expandable?: boolean
 }
 
 function MobileMarkdownContent({
@@ -53,7 +55,8 @@ function MobileMarkdownContent({
   renderClaim,
   chips,
   growing = false,
-  tone: toneName = 'default'
+  tone: toneName = 'default',
+  expandable = false
 }: Props) {
   useMobileColorScheme()
   // Interactive children own their touches and must forward the row action.
@@ -85,7 +88,8 @@ function MobileMarkdownContent({
     renderImage,
     ...(renderClaim ? { renderClaim } : {}),
     ...(chips ? { chips } : {}),
-    mermaidOccurrences: new Map()
+    mermaidOccurrences: new Map(),
+    expandable
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (
