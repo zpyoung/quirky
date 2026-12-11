@@ -2,10 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
-import type {
-  ClosePreviewMember,
-  Workstream
-} from '../../../src/shared/fork-workstreams/workstream-types'
+import type { Workstream } from '../../../src/shared/fork-workstreams/workstream-types'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
 import type { LiaisonSummaryVersion } from '../../../src/shared/fork-workstreams/liaison-summary-types'
@@ -398,75 +395,24 @@ describe('WorkstreamDashboardScreen', () => {
     expect(shows(rule.text)).toBe(false)
   })
 
-  it('uses the host preview and removes only a selected owned worktree', async () => {
+  it('offers no close action for an active workstream on a mobile-management host', async () => {
     mocks.entries = [entry()]
     const workstream = workstreamRecord()
-    const owned = {
-      hostId: 'local',
-      workspaceKey: 'worktree:repo::/clean',
-      ownership: 'owned',
-      repoIdentity: 'github.com/acme/api',
-      branch: 'clean',
-      addedAt: AT,
-      addedBy: 'orchestrator'
-    } as const
-    const clean: ClosePreviewMember = {
-      member: owned,
-      displayName: 'Owner checkout',
-      repoLabel: 'Owner repository',
-      exists: true,
-      dirtyFileCount: 0,
-      unpushedCommitCount: 0,
-      review: 'merged',
-      preselectRemove: true
-    }
-    const members: ClosePreviewMember[] = [
-      clean,
-      {
-        ...clean,
-        member: { ...owned, workspaceKey: 'worktree:repo::/dirty', branch: 'dirty' },
-        displayName: undefined,
-        repoLabel: undefined,
-        dirtyFileCount: 2,
-        unpushedCommitCount: 'unknown',
-        preselectRemove: false
-      },
-      {
-        ...clean,
-        member: { ...owned, workspaceKey: 'folder:docs', branch: null, ownership: 'attached' },
-        displayName: 'Documentation',
-        repoLabel: undefined
-      }
-    ]
     const requests = vi.mocked(client.sendRequest)
-    requests
-      .mockResolvedValueOnce(rpcSuccess({ workstream, liveWorkerCount: 0 }))
-      .mockResolvedValueOnce(rpcSuccess({ members }))
-      .mockResolvedValueOnce(rpcSuccess({ workstream: { ...workstream, archivedAt: AT } }))
+    requests.mockResolvedValueOnce(rpcSuccess({ workstream, liveWorkerCount: 0 }))
 
     renderScreen(managementCapabilities)
     await act(async () => pressByLabel('Workstream settings'))
-    await act(async () => pressByLabel('Close workstream'))
 
-    expect(shows('Documentation')).toBe(true)
-    expect(shows('Owner checkout')).toBe(true)
-    expect(shows('Owner repository')).toBe(true)
-    expect(shows('Workspace name unavailable')).toBe(true)
-    expect(shows('Repository unavailable')).toBe(true)
-    expect(shows('dirty')).toBe(false)
-    expect(shows('Detach only')).toBe(true)
-    expect(shows('Work may exist only here. Keep this worktree to leave it on disk.')).toBe(true)
-    const attached = tree.root.find(
-      (node) =>
-        isHost(node, 'Pressable') && node.props.accessibilityLabel === 'Remove Documentation'
-    )
-    expect(attached.props.accessibilityState).toEqual({ checked: false, disabled: true })
-    await act(async () => pressByLabel('Remove 1 and close'))
-    expect(requests.mock.calls[2]?.slice(0, 2)).toEqual([
-      'workstream.closeCommit',
-      { id: 'ws_1', removeWorkspaceKeys: [owned.workspaceKey] }
-    ])
-    expect(mocks.onBack).toHaveBeenCalledOnce()
+    expect(shows('Start workers without asking')).toBe(true)
+    expect(
+      tree.root.findAll(
+        (node) =>
+          isHost(node, 'Pressable') &&
+          /close workstream|and close/i.test(node.props.accessibilityLabel)
+      )
+    ).toHaveLength(0)
+    expect(requests.mock.calls.map(([method]) => method)).toEqual(['workstream.get'])
   })
 
   it('shows the status summary and the Ask composer on the Dashboard segment when nothing needs you', () => {

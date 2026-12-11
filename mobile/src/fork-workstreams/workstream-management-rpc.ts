@@ -1,6 +1,4 @@
 import {
-  workstreamCloseCommitResult,
-  workstreamClosePreviewResult,
   workstreamGetResult,
   workstreamRuleAddResult,
   workstreamRuleRemoveResult,
@@ -45,18 +43,4 @@ export const removeWorkstreamRule = defineRpcOperation({
   name: 'workstream.ruleRemove',
   method: 'workstream.ruleRemove',
   read: rpcResultVariant('removed', workstreamRuleRemoveResult.nullable())
-})
-
-export const previewWorkstreamClose = defineRpcOperation({
-  ...required,
-  name: 'workstream.closePreview',
-  method: 'workstream.closePreview',
-  read: rpcResultVariant('preview', workstreamClosePreviewResult)
-})
-
-export const commitWorkstreamClose = defineRpcOperation({
-  ...required,
-  name: 'workstream.closeCommit',
-  method: 'workstream.closeCommit',
-  read: rpcResultVariant('archived-workstream', workstreamCloseCommitResult)
 })

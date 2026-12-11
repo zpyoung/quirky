@@ -20,7 +20,6 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
-import { CloseWorkstreamSheet } from './CloseWorkstreamSheet'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
 import { StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
 import { WorkstreamStatusSummary } from './WorkstreamStatusSummary'
@@ -300,7 +299,6 @@ export function WorkstreamDashboardScreen({
   const [segment, setSegment] = useState<DashboardSegment>('dashboard')
   const [handoffOpen, setHandoffOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [closeOpen, setCloseOpen] = useState(false)
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
@@ -357,7 +355,6 @@ export function WorkstreamDashboardScreen({
           client={client}
           id={workstreamId}
           connected={connected}
-          onOpenClose={() => setCloseOpen(true)}
         />
       ) : !capable ? (
         <View style={styles.centered}>
@@ -454,17 +451,6 @@ export function WorkstreamDashboardScreen({
           ) : null}
         </>
       )}
-      {closeOpen && client && canManage ? (
-        <CloseWorkstreamSheet
-          key={`${hostId}:${workstreamId}`}
-          client={client}
-          id={workstreamId}
-          title={entry?.summary.name ?? title}
-          connected={connected}
-          onDismiss={() => setCloseOpen(false)}
-          onClosed={onBack}
-        />
-      ) : null}
     </View>
   )
 }

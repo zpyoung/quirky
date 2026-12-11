@@ -320,4 +320,4 @@ jobs:
         working-directory: mobile
         run: >-
           pnpm exec vitest run src/fork-workstreams/WorkstreamDashboardScreen.test.tsx
-          -t 'uses the host preview and removes only a selected owned worktree|guides the owner to manual review and saves worker permission and standing rules'
+          -t 'offers no close action for an active workstream on a mobile-management host|guides the owner to manual review and saves worker permission and standing rules'

@@ -36,6 +36,7 @@ import type { OrchestrationSessionCaller } from '../../../orchestration/orchestr
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { getDestructivePreviewer } from '../../destructive-previewers'
+import { RpcDispatcher } from '../../dispatcher'
 import { mapRuntimeError } from '../../errors'
 import '../../public-call-resolvers'
 import { ALL_RPC_METHODS } from '../index'
@@ -322,6 +323,51 @@ describe('workstream RPC calls', () => {
       { workspaceKey: 'folder:docs', ownership: 'attached', addedBy: 'user' }
     ])
   })
+
+  it.each([
+    { client: 'direct', delegated: false },
+    { client: 'delegated', delegated: true }
+  ])(
+    'refuses both legacy close methods for a $client phone at host dispatch',
+    async ({ delegated }) => {
+      const { id } = await createWorkstream({ runtime })
+      const preview = vi
+        .spyOn(service, 'closePreview')
+        .mockRejectedValue(new Error('Unexpected preview'))
+      const commit = vi
+        .spyOn(service, 'closeCommit')
+        .mockRejectedValue(new Error('Unexpected close'))
+      const dispatcher = new RpcDispatcher({ runtime })
+      const requests = [
+        { method: 'workstream.closePreview', params: { id } },
+        { method: 'workstream.closeCommit', params: { id, removeWorkspaceKeys: [] } }
+      ]
+      for (const { method, params } of requests) {
+        const reply = vi.fn<(response: string) => void>()
+        await dispatcher.dispatchStreaming(
+          { id: method, authToken: 'fixture', method, params },
+          reply,
+          {
+            clientKind: 'mobile',
+            pairedDeviceId: 'fixture-phone',
+            callerScope: { kind: 'mobile', delegated }
+          }
+        )
+
+        expect(reply).toHaveBeenCalledOnce()
+        expect(JSON.parse(reply.mock.calls[0]?.[0] ?? 'null')).toMatchObject({
+          id: method,
+          ok: false,
+          error: {
+            code: 'forbidden',
+            message: `Method '${method}' is not available to mobile clients`
+          }
+        })
+      }
+      expect(preview).not.toHaveBeenCalled()
+      expect(commit).not.toHaveBeenCalled()
+    }
+  )
 
   it('refuses an orchestrator that names another workstream in any mutating call, and still lets it read', async () => {
     const own = await createWorkstream({ runtime })

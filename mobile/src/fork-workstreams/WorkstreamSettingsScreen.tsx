@@ -55,13 +55,11 @@ function SettingSwitch({
 export function WorkstreamSettingsScreen({
   client,
   id,
-  connected,
-  onOpenClose
+  connected
 }: {
   client: RpcClient
   id: string
   connected: boolean
-  onOpenClose: () => void
 }) {
   const [record, setRecord] = useState<Workstream | null>(null)
   const [draft, setDraft] = useState('')
@@ -250,17 +248,6 @@ export function WorkstreamSettingsScreen({
               <Text style={[styles.action, !draft.trim() && styles.detail]}>Add</Text>
             </Pressable>
           </View>
-          {!record.oneOff && record.archivedAt === null ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close workstream"
-              disabled={disabled}
-              onPress={onOpenClose}
-              style={styles.close}
-            >
-              <Text style={styles.action}>Close workstream…</Text>
-            </Pressable>
-          ) : null}
         </>
       )}
     </ScrollView>
@@ -289,6 +276,5 @@ const styles = themedStyleSheet(() => ({
     borderColor: colors.borderSubtle,
     borderWidth: 1
   },
-  action: { fontSize: typography.bodySize, color: colors.accent, paddingVertical: spacing.sm },
-  close: { alignSelf: 'flex-start', marginTop: spacing.md }
+  action: { fontSize: typography.bodySize, color: colors.accent, paddingVertical: spacing.sm }
 }))
