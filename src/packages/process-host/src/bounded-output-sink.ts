@@ -7,7 +7,10 @@ type OutputSink = {
   truncated: () => boolean
 }
 
-export function createOutputSink(maxBytes: number, outputCapture: 'head' | 'tail' = 'head'): OutputSink {
+export function createOutputSink(
+  maxBytes: number,
+  outputCapture: 'head' | 'tail' = 'head'
+): OutputSink {
   const tail = outputCapture === 'tail' ? new GrowingByteBuffer() : null
   const head: Buffer[] = []
   let received = 0
@@ -30,7 +33,7 @@ export function createOutputSink(maxBytes: number, outputCapture: 'head' | 'tail
       head.push(bytes.length > room ? bytes.subarray(0, room) : bytes)
     },
     buffer,
-    text: () => tail ? tail.toString() : buffer().toString(),
+    text: () => (tail ? tail.toString() : buffer().toString()),
     truncated: () => received > maxBytes
   }
 }

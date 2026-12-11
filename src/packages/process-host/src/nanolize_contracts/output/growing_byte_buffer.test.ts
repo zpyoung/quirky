@@ -121,24 +121,30 @@ test('retains the newest bytes when the suffix limit changes between appends', (
   expect(buffer.toString()).toBe('r')
 })
 
-test.each([-1, 1.5, 4, Number.NaN])('rejects prefix length %s and still allows a valid read', length => {
-  const buffer = new GrowingByteBuffer()
-  buffer.append(Buffer.from('abc'))
-
-  expectRangeError(() => buffer.takePrefixString(length), 'Prefix length exceeds retained bytes')
-  expect(buffer.toString()).toBe('abc')
-  expectRangeError(() => buffer.discardPrefix(length), 'Prefix length exceeds retained bytes')
-  expect(buffer.takePrefixString(3)).toBe('abc')
-  expect(buffer.byteLength).toBe(0)
-})
-
-test.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
-  'rejects suffix limit %s and still allows a valid append',
-  limit => {
+test.each([-1, 1.5, 4, Number.NaN])(
+  'rejects prefix length %s and still allows a valid read',
+  (length) => {
     const buffer = new GrowingByteBuffer()
     buffer.append(Buffer.from('abc'))
 
-    expectRangeError(() => buffer.retainSuffix(limit), 'Suffix limit must be a non-negative safe integer')
+    expectRangeError(() => buffer.takePrefixString(length), 'Prefix length exceeds retained bytes')
+    expect(buffer.toString()).toBe('abc')
+    expectRangeError(() => buffer.discardPrefix(length), 'Prefix length exceeds retained bytes')
+    expect(buffer.takePrefixString(3)).toBe('abc')
+    expect(buffer.byteLength).toBe(0)
+  }
+)
+
+test.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+  'rejects suffix limit %s and still allows a valid append',
+  (limit) => {
+    const buffer = new GrowingByteBuffer()
+    buffer.append(Buffer.from('abc'))
+
+    expectRangeError(
+      () => buffer.retainSuffix(limit),
+      'Suffix limit must be a non-negative safe integer'
+    )
     expect(buffer.toString()).toBe('abc')
     expectRangeError(
       () => buffer.appendRetainedSuffix(Buffer.from('xyz'), limit),

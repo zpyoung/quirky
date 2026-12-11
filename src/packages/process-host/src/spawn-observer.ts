@@ -10,6 +10,10 @@ export function hasSpawnObserver(): boolean {
   return listener !== null
 }
 
-export function notifySpawnObserver(command: string, args: readonly string[], blockMs: number): void {
+export function notifySpawnObserver(
+  command: string,
+  args: readonly string[],
+  blockMs: number
+): void {
   listener?.(command, args, blockMs)
 }

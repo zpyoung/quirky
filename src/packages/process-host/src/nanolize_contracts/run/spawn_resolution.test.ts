@@ -13,15 +13,18 @@ test('resolves a Windows executable directly with empty argv and three pipes by 
 })
 
 test('preserves a POSIX caller’s launch settings and treats a batch filename literally', () => {
-  const resolved = resolveSpawn({
-    program: 'agent.BAT',
-    args: ['two words', '', 'one\ntwo'],
-    cwd: 'working dir',
-    env: { MODE: 'test' },
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    serialization: 'advanced',
-    detached: false
-  }, 'linux')
+  const resolved = resolveSpawn(
+    {
+      program: 'agent.BAT',
+      args: ['two words', '', 'one\ntwo'],
+      cwd: 'working dir',
+      env: { MODE: 'test' },
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      serialization: 'advanced',
+      detached: false
+    },
+    'linux'
+  )
 
   expect(resolved).toEqual({
     file: 'agent.BAT',
@@ -47,15 +50,20 @@ test('detaches a barrier-managed child on POSIX and preserves the Windows settin
 
 test('builds one verbatim batch command line through the supplied ComSpec', () => {
   const options = { env: { ComSpec: 'custom-cmd.exe' }, windowsVerbatimArguments: false }
-  const resolved = resolveSpawn({
-    ...options,
-    program: String.raw`tools dir\agent.CmD`,
-    args: ['', 'two words', 'a"b', '100%', 'tail\\']
-  }, 'win32')
+  const resolved = resolveSpawn(
+    {
+      ...options,
+      program: String.raw`tools dir\agent.CmD`,
+      args: ['', 'two words', 'a"b', '100%', 'tail\\']
+    },
+    'win32'
+  )
 
   expect(resolved).toEqual({
     file: 'custom-cmd.exe',
-    args: [String.raw`/d /v:off /s /c ""tools dir\agent.CmD" "" "two words" "a""b" "100"^%"" "tail\\""`],
+    args: [
+      String.raw`/d /v:off /s /c ""tools dir\agent.CmD" "" "two words" "a""b" "100"^%"" "tail\\""`
+    ],
     options: {
       env: { ComSpec: 'custom-cmd.exe' },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -64,8 +72,9 @@ test('builds one verbatim batch command line through the supplied ComSpec', () =
       shell: false
     }
   })
-  expect(resolveSpawn({ ...options, program: 'agent.BAT' }, 'win32').args)
-    .toEqual(['/d /v:off /s /c ""agent.BAT""'])
+  expect(resolveSpawn({ ...options, program: 'agent.BAT' }, 'win32').args).toEqual([
+    '/d /v:off /s /c ""agent.BAT""'
+  ])
 })
 
 test.each([
@@ -79,6 +88,9 @@ test.each([
   } catch (error) {
     expect(error).toBeInstanceOf(WindowsCmdLineBreakError)
     expect(error).toHaveProperty('name', 'WindowsCmdLineBreakError')
-    expect(error).toHaveProperty('message', 'cmd.exe cannot receive an argument containing a line break')
+    expect(error).toHaveProperty(
+      'message',
+      'cmd.exe cannot receive an argument containing a line break'
+    )
   }
 })

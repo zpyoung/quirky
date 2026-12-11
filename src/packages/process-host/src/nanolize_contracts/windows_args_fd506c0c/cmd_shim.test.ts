@@ -32,10 +32,12 @@ test('builds the complete shim line for a path and arguments with cmd punctuatio
 })
 
 test('validates both the shim path and every argument before returning a command line', () => {
-  expect(() => buildWindowsCmdShimCommandLine('bad\rpath.cmd', []))
-    .toThrow(ProcessWindowsCmdLineBreakError)
-  expect(() => buildWindowsCmdShimCommandLine('tool.cmd', ['valid', 'bad\narg']))
-    .toThrow(ProcessWindowsCmdLineBreakError)
+  expect(() => buildWindowsCmdShimCommandLine('bad\rpath.cmd', [])).toThrow(
+    ProcessWindowsCmdLineBreakError
+  )
+  expect(() => buildWindowsCmdShimCommandLine('tool.cmd', ['valid', 'bad\narg'])).toThrow(
+    ProcessWindowsCmdLineBreakError
+  )
   expect(buildWindowsCmdShimCommandLine('tool.cmd', [])).toBe('/d /v:off /s /c ""tool.cmd""')
 })
 
@@ -43,8 +45,9 @@ test('rejects CR and LF while accepting an empty list and other whitespace', () 
   expect(validateWindowsCmdArguments([])).toBeUndefined()
   expect(() => validateWindowsCmdArguments(['\r'])).toThrow(WindowsCmdLineBreakError)
   expect(() => validateWindowsCmdArguments(['', 'one\ntwo'])).toThrow(WindowsCmdLineBreakError)
-  expect(validateWindowsCmdArguments(['', 'two words', 'a\tb', 'a\u2028b', '%BIN%']))
-    .toBeUndefined()
+  expect(
+    validateWindowsCmdArguments(['', 'two words', 'a\tb', 'a\u2028b', '%BIN%'])
+  ).toBeUndefined()
 })
 
 test('exposes the line break error type and its diagnostic', () => {
@@ -55,8 +58,9 @@ test('exposes the line break error type and its diagnostic', () => {
   }
   expect(error).toBeInstanceOf(Error)
   expect(error).toMatchObject(diagnostic)
-  expect(() => validateWindowsCmdArguments(['one\r\ntwo']))
-    .toThrow(expect.objectContaining(diagnostic))
+  expect(() => validateWindowsCmdArguments(['one\r\ntwo'])).toThrow(
+    expect.objectContaining(diagnostic)
+  )
 })
 
 test.each([

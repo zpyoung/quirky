@@ -2,36 +2,39 @@ import { expect, test } from 'vitest'
 
 import { cancelProcessAcquisition } from '../../cancel-process-acquisition'
 
-test.each([true, false])('returns the replacement close verdict %s when the connection changes', async (verdict) => {
-  const events: string[] = []
-  let current = {
-    close: async () => {
-      events.push('close original')
-      return true
+test.each([true, false])(
+  'returns the replacement close verdict %s when the connection changes',
+  async (verdict) => {
+    const events: string[] = []
+    let current = {
+      close: async () => {
+        events.push('close original')
+        return true
+      }
     }
-  }
-  let finish!: () => void
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
 
-  const cancellation = cancelProcessAcquisition({
-    cancel: () => events.push('cancel'),
-    connection: () => current,
-    exitProven: () => false,
-    finished
-  })
-  current = {
-    close: async () => {
-      events.push('close replacement')
-      return verdict
+    const cancellation = cancelProcessAcquisition({
+      cancel: () => events.push('cancel'),
+      connection: () => current,
+      exitProven: () => false,
+      finished
+    })
+    current = {
+      close: async () => {
+        events.push('close replacement')
+        return verdict
+      }
     }
-  }
-  finish()
+    finish()
 
-  await expect(cancellation).resolves.toBe(verdict)
-  expect(events).toEqual(['cancel', 'close original', 'close replacement'])
-})
+    await expect(cancellation).resolves.toBe(verdict)
+    expect(events).toEqual(['cancel', 'close original', 'close replacement'])
+  }
+)
 
 test('closes an unchanged connection only once', async () => {
   const events: string[] = []
@@ -80,34 +83,37 @@ test('returns false when the initial connection cannot close, even if acquisitio
 test.each([
   { proven: false, result: false, eventsAfterFinish: ['close late connection'] },
   { proven: true, result: true, eventsAfterFinish: [] }
-])('handles a late connection when exit proof is $proven', async ({ proven, result, eventsAfterFinish }) => {
-  const events: string[] = []
-  const lateConnection = {
-    close: async () => {
-      events.push('close late connection')
-      return false
+])(
+  'handles a late connection when exit proof is $proven',
+  async ({ proven, result, eventsAfterFinish }) => {
+    const events: string[] = []
+    const lateConnection = {
+      close: async () => {
+        events.push('close late connection')
+        return false
+      }
     }
+    let current: typeof lateConnection | null = null
+    let exitAlreadyProven = false
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+
+    const cancellation = cancelProcessAcquisition({
+      cancel: () => events.push('cancel'),
+      connection: () => current,
+      exitProven: () => exitAlreadyProven,
+      finished
+    })
+    current = lateConnection
+    exitAlreadyProven = proven
+    finish()
+
+    await expect(cancellation).resolves.toBe(result)
+    expect(events).toEqual(['cancel', ...eventsAfterFinish])
   }
-  let current: typeof lateConnection | null = null
-  let exitAlreadyProven = false
-  let finish!: () => void
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
-
-  const cancellation = cancelProcessAcquisition({
-    cancel: () => events.push('cancel'),
-    connection: () => current,
-    exitProven: () => exitAlreadyProven,
-    finished
-  })
-  current = lateConnection
-  exitAlreadyProven = proven
-  finish()
-
-  await expect(cancellation).resolves.toBe(result)
-  expect(events).toEqual(['cancel', ...eventsAfterFinish])
-})
+)
 
 test('cancels successfully when no connection exists', async () => {
   let cancellations = 0

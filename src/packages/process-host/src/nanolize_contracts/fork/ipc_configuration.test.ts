@@ -36,7 +36,12 @@ test('preserves fork arguments and stream settings and leaves IPC disconnected a
       stdio: ['ignore', 'pipe', 'ignore', 'ipc']
     })
     expect(second.spawnargs).toEqual([
-      execPath, '--no-warnings', 'entry with spaces.cjs', '', 'two words', '--literal'
+      execPath,
+      '--no-warnings',
+      'entry with spaces.cjs',
+      '',
+      'two words',
+      '--literal'
     ])
     expect(second.stdin).toBeNull()
     expect(second.stdout).toBeInstanceOf(Readable)

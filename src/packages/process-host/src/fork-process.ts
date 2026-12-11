@@ -15,7 +15,13 @@ export type ForkSpec = {
 
 export function forkProcess(spec: ForkSpec): SpawnedProcess {
   const { modulePath, args, cwd, env, detached, stdio, execPath, execArgv, serialization } = spec
-  const options: ForkOptions & { windowsHide: boolean } = { cwd, env, detached, stdio, windowsHide: true }
+  const options: ForkOptions & { windowsHide: boolean } = {
+    cwd,
+    env,
+    detached,
+    stdio,
+    windowsHide: true
+  }
   if (execPath) options.execPath = execPath
   if (execArgv) options.execArgv = [...execArgv]
   if (serialization) options.serialization = serialization

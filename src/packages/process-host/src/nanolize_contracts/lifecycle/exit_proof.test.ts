@@ -21,7 +21,10 @@ test('shares a pending verdict, retries an unproven exit, and keeps a proven ver
   const concurrent = proof.run(unusedProbe)
   resolveFirst('still running')
 
-  await expect(Promise.all([first, concurrent])).resolves.toEqual(['still running', 'still running'])
+  await expect(Promise.all([first, concurrent])).resolves.toEqual([
+    'still running',
+    'still running'
+  ])
   await expect(
     proof.run(async () => {
       attempts.push('retry')

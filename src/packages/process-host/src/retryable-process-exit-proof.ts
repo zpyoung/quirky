@@ -10,7 +10,7 @@ export class RetryableProcessExitProof<Result> {
     const retry = () => {
       if (this.latest === proof) this.latest = undefined
     }
-    void proof.then(result => {
+    void proof.then((result) => {
       if (!this.isProven(result)) retry()
     }, retry)
     return proof

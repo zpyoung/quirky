@@ -62,7 +62,7 @@ export class WindowsCmdLineBreakError extends Error {
 }
 
 export function validateWindowsCmdArguments(values: readonly string[]): void {
-  if (values.some(value => /[\r\n]/.test(value))) throw new WindowsCmdLineBreakError()
+  if (values.some((value) => /[\r\n]/.test(value))) throw new WindowsCmdLineBreakError()
 }
 
 export function buildWindowsCmdShimCommandLine(program: string, args: readonly string[]): string {

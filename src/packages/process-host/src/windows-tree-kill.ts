@@ -14,10 +14,12 @@ export type WindowsTreeKill = {
 }
 
 type TaskkillLauncher = (rootPid: number) => ChildProcess
-const systemLauncher: TaskkillLauncher = pid => spawn(
-  windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'],
-  { stdio: 'ignore', windowsHide: true, shell: false }
-)
+const systemLauncher: TaskkillLauncher = (pid) =>
+  spawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
+    stdio: 'ignore',
+    windowsHide: true,
+    shell: false
+  })
 
 let launch = systemLauncher
 const jobs = new WeakMap<ChildProcess, WindowsTreeKill>()
@@ -31,18 +33,26 @@ export function trackedWindowsTreeKill(child: ChildProcess): WindowsTreeKill | u
   if (job?.verdict() !== 'unverifiable') return job
 }
 
-export function inFlightWindowsTreeKill(child: ChildProcess): Promise<SettledWindowsTreeKillVerdict> | undefined {
+export function inFlightWindowsTreeKill(
+  child: ChildProcess
+): Promise<SettledWindowsTreeKillVerdict> | undefined {
   const job = jobs.get(child)
   if (job?.verdict() === 'live') return job.settled
 }
 
-export function startWindowsTreeKill(child: ChildProcess, rootPid: number, killRoot: () => void): WindowsTreeKill {
+export function startWindowsTreeKill(
+  child: ChildProcess,
+  rootPid: number,
+  killRoot: () => void
+): WindowsTreeKill {
   const existing = trackedWindowsTreeKill(child)
   if (existing) return existing
 
   let state: WindowsTreeKillVerdict = 'live'
   let complete!: (value: SettledWindowsTreeKillVerdict) => void
-  const settled = new Promise<SettledWindowsTreeKillVerdict>(resolve => { complete = resolve })
+  const settled = new Promise<SettledWindowsTreeKillVerdict>((resolve) => {
+    complete = resolve
+  })
   const job = { verdict: () => state, settled }
   jobs.set(child, job)
 
@@ -76,18 +86,21 @@ export function startWindowsTreeKill(child: ChildProcess, rootPid: number, killR
     return job
   }
   killer.once('error', () => finish(false))
-  killer.once('close', code => finish(code === 0))
+  killer.once('close', (code) => finish(code === 0))
   deadline = unrefTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS)
   child.once('exit', onExit)
   if (childProcessHasExited(child)) onExit()
   return job
 }
 
-export function waitForWindowsTreeKill(kill: WindowsTreeKill, waitMs = WINDOWS_TASKKILL_WAIT_MS): Promise<boolean> {
+export function waitForWindowsTreeKill(
+  kill: WindowsTreeKill,
+  waitMs = WINDOWS_TASKKILL_WAIT_MS
+): Promise<boolean> {
   if (kill.verdict() !== 'live') return Promise.resolve(kill.verdict() === 'exited')
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const timeout = unrefTimeout(() => resolve(false), waitMs)
-    void kill.settled.then(result => {
+    void kill.settled.then((result) => {
       clearTimeout(timeout)
       resolve(result === 'exited')
     })

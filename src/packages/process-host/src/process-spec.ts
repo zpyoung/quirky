@@ -1,4 +1,9 @@
-import type { ChildProcess, ChildProcessWithoutNullStreams, SpawnOptions, StdioOptions } from 'node:child_process'
+import type {
+  ChildProcess,
+  ChildProcessWithoutNullStreams,
+  SpawnOptions,
+  StdioOptions
+} from 'node:child_process'
 
 export type ChildProcessHandle = ChildProcess
 export type SpawnedProcess = ChildProcess

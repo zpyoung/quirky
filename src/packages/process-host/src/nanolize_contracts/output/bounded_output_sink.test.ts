@@ -91,19 +91,22 @@ test('tail capture counts the encoded bytes in a string write', () => {
   expect(sink.truncated()).toBe(true)
 })
 
-test.each(['head', 'tail'] as const)('%s capture with a zero-byte cap flags only nonempty output', mode => {
-  const sink = createOutputSink(0, mode)
+test.each(['head', 'tail'] as const)(
+  '%s capture with a zero-byte cap flags only nonempty output',
+  (mode) => {
+    const sink = createOutputSink(0, mode)
 
-  sink.write('')
-  expect(sink.text()).toBe('')
-  expect(sink.truncated()).toBe(false)
+    sink.write('')
+    expect(sink.text()).toBe('')
+    expect(sink.truncated()).toBe(false)
 
-  sink.write(Buffer.from([0]))
-  sink.write(Buffer.alloc(0))
-  expect(sink.buffer()).toEqual(Buffer.alloc(0))
-  expect(sink.text()).toBe('')
-  expect(sink.truncated()).toBe(true)
-})
+    sink.write(Buffer.from([0]))
+    sink.write(Buffer.alloc(0))
+    expect(sink.buffer()).toEqual(Buffer.alloc(0))
+    expect(sink.text()).toBe('')
+    expect(sink.truncated()).toBe(true)
+  }
+)
 
 test('tail capture accepts the largest safe byte cap and rejects the next value', () => {
   const sink = createOutputSink(Number.MAX_SAFE_INTEGER, 'tail')
@@ -116,7 +119,8 @@ test('tail capture accepts the largest safe byte cap and rejects the next value'
   expect(() => createOutputSink(Number.MAX_SAFE_INTEGER + 1, 'tail').write('a')).toThrow(
     expect.toSatisfy(
       (error: unknown) =>
-        error instanceof RangeError && error.message === 'Retained suffix limit must be a non-negative safe integer'
+        error instanceof RangeError &&
+        error.message === 'Retained suffix limit must be a non-negative safe integer'
     )
   )
 })

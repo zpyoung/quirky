@@ -142,7 +142,10 @@ test.skipIf(process.platform !== 'win32')(
 
       expect(resolveWindowsCmdShim(shim, env)).toEqual({ program: firstNode, prefixArgs: [script] })
       rmSync(firstNode)
-      expect(resolveWindowsCmdShim(shim, env)).toEqual({ program: secondNode, prefixArgs: [script] })
+      expect(resolveWindowsCmdShim(shim, env)).toEqual({
+        program: secondNode,
+        prefixArgs: [script]
+      })
       rmSync(secondNode)
       expect(resolveWindowsCmdShim(shim, env)).toBeNull()
     })

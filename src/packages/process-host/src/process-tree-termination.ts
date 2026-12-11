@@ -1,7 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { childProcessHasExited, killRoot, unrefTimeout } from './child-state'
 import { admitProcessTreeKill } from './process-tree-kill-gate'
-import { startWindowsTreeKill, trackedWindowsTreeKill, waitForWindowsTreeKill } from './windows-tree-kill'
+import {
+  startWindowsTreeKill,
+  trackedWindowsTreeKill,
+  waitForWindowsTreeKill
+} from './windows-tree-kill'
 
 export { childProcessHasExited } from './child-state'
 
@@ -31,7 +35,10 @@ export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals):
 
   const scope = windows ? 'win-taskkill-tree' : 'posix-process-group'
   // Windows can reuse the root PID once the child exits.
-  if ((windows && childProcessHasExited(child)) || !admitProcessTreeKill({ pid, site: 'run-process-tree', scope })) {
+  if (
+    (windows && childProcessHasExited(child)) ||
+    !admitProcessTreeKill({ pid, site: 'run-process-tree', scope })
+  ) {
     killRoot(child, signal)
     return Promise.resolve(false)
   }
@@ -48,7 +55,7 @@ export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals):
 }
 
 export async function forceTerminateProcessTree(child: ChildProcess): Promise<boolean> {
-  if (!await signalProcessTree(child, 'SIGKILL')) return false
+  if (!(await signalProcessTree(child, 'SIGKILL'))) return false
   const pid = child.pid
   if (process.platform === 'win32' || !pid) return true
 
@@ -60,16 +67,18 @@ export async function waitForPosixProcessGroupQuiescence(pid: number, ps = 'ps')
   do {
     if ((await probeGroup(pid, ps)) ?? !groupExists(pid)) return true
     if (Date.now() >= deadline) return false
-    await new Promise(resolve => setTimeout(resolve, 25))
+    await new Promise((resolve) => setTimeout(resolve, 25))
   } while (true)
 }
 
 function probeGroup(pid: number, ps: string): Promise<boolean | null> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     let probe: ChildProcess
     try {
       probe = spawn(ps, ['-axo', 'pgid=,state='], {
-        stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: false
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true,
+        shell: false
       })
     } catch {
       resolve(null)
@@ -97,12 +106,12 @@ function probeGroup(pid: number, ps: string): Promise<boolean | null> {
     })
     probe.stdout?.on('error', () => {})
     probe.once('error', () => finish(null))
-    probe.once('close', code => {
+    probe.once('close', (code) => {
       if (code !== 0 || overflow) {
         finish(null)
         return
       }
-      const alive = output.split('\n').some(line => {
+      const alive = output.split('\n').some((line) => {
         const fields = line.trim().match(/^(\d+)\s+(\S+)/)
         return fields && Number(fields[1]) === pid && !fields[2].startsWith('Z')
       })

@@ -9,7 +9,9 @@ test('an already aborted run reports cancellation before attempting to launch', 
   let terminations = 0
   const spec = {
     program: '',
-    onChildTerminated: () => { terminations += 1 }
+    onChildTerminated: () => {
+      terminations += 1
+    }
   }
 
   const result = await runProcess({ ...spec, signal: AbortSignal.abort() })
@@ -35,10 +37,14 @@ test('a missing executable produces a launch error on all three interfaces', asy
     expect(error).toHaveProperty('code', 'ENOENT')
 
     let terminations = 0
-    await expect(runProcess({
-      program,
-      onChildTerminated: () => { terminations += 1 }
-    })).rejects.toHaveProperty('code', 'ENOENT')
+    await expect(
+      runProcess({
+        program,
+        onChildTerminated: () => {
+          terminations += 1
+        }
+      })
+    ).rejects.toHaveProperty('code', 'ENOENT')
     expect(terminations).toBe(1)
 
     expect(() => runProcessSync({ program })).toThrow(expect.objectContaining({ code: 'ENOENT' }))
