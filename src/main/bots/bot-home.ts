@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BOTS_HOME_DIRECTORY } from '../../shared/avatar/avatar-home-paths'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
@@ -13,6 +14,7 @@ import { BOT_MEMORY_SEED } from '../../shared/bots/bot-memory-lines'
 import { withFiledLines } from '../../shared/bots/bot-tidy-up'
 import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
 import type { AvatarHomeRuntime } from '../avatar/avatar-home'
+import { createKeyedPromiseQueue } from '../keyed-promise-queue'
 
 export const BOTS_GROUP_NAME = 'Bots'
 
@@ -50,28 +52,118 @@ async function writeWhole(path: string, content: string): Promise<void> {
   await rename(temp, path)
 }
 
-function soulText(bot: BotDefinition): string {
+/** SOUL.md as Quirky writes it: a `# <name>` heading, then the instructions. */
+export function soulText(bot: Pick<BotDefinition, 'name' | 'instructions'>): string {
   return `# ${bot.name}\n\n${bot.instructions.trim()}\n`
+}
+
+/** The instructions a SOUL.md file says, without its heading. A heading edit is never a change. */
+export function parseSoul(file: string): { instructions: string } {
+  const lines = file.replace(/\r\n/g, '\n').split('\n')
+  if (/^# .*$/.test(lines[0] ?? '')) {
+    lines.shift()
+    if ((lines[0] ?? '').trim() === '') {
+      lines.shift()
+    }
+  }
+  return { instructions: lines.join('\n').trim() }
+}
+
+export function soulHash(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex')
+}
+
+/** The hash of the SOUL.md text Quirky last wrote, kept outside the home so an edit can't move it. */
+export type BotSoulMarker = {
+  get(botId: string): string | null
+  set(botId: string, hash: string): void
+}
+
+export type BotSoulFile = { text: string; hash: string; mtimeMs: number }
+
+export function botSoulPath(folderPath: string): string {
+  return join(folderPath, 'SOUL.md')
+}
+
+export async function readSoul(folderPath: string): Promise<BotSoulFile | null> {
+  const path = botSoulPath(folderPath)
+  const text = await readOptional(path)
+  if (text === null) {
+    return null
+  }
+  const { mtimeMs } = await stat(path).catch(() => ({ mtimeMs: Date.now() }))
+  return { text, hash: soulHash(text), mtimeMs }
+}
+
+/**
+ * True when SOUL.md holds an edit that waits for you: Quirky wrote a version it knows, the file
+ * changed since, and it says something other than the bot's instructions.
+ */
+export function soulIsPending(
+  file: Pick<BotSoulFile, 'text' | 'hash'> | null,
+  marker: string | null,
+  bot: Pick<BotDefinition, 'instructions'>
+): boolean {
+  return (
+    file !== null &&
+    marker !== null &&
+    file.hash !== marker &&
+    parseSoul(file.text).instructions !== bot.instructions.trim()
+  )
+}
+
+/** Runs `body` after every earlier SOUL.md write for this home, so checks and writes never interleave. */
+export const withSoulLock = createKeyedPromiseQueue()
+
+/** Writes SOUL.md through the same atomic path Quirky uses for every home file. */
+export function writeSoul(folderPath: string, text: string): Promise<void> {
+  return writeWhole(botSoulPath(folderPath), text)
+}
+
+/**
+ * Brings SOUL.md to the bot's instructions and records what Quirky wrote, unless the file holds an
+ * edit that waits for you. A file that already says what the bot says is reclaimed, so an applied
+ * edit lands canonically and a stale marker is repaired. Without a marker port every start rewrites.
+ */
+async function syncSoul(
+  folderPath: string,
+  bot: BotDefinition,
+  marker: BotSoulMarker | undefined
+): Promise<void> {
+  const soul = soulText(bot)
+  if (marker === undefined) {
+    if ((await readOptional(botSoulPath(folderPath))) !== soul) {
+      await writeSoul(folderPath, soul)
+    }
+    return
+  }
+  await withSoulLock(folderPath, async () => {
+    const file = await readSoul(folderPath)
+    if (soulIsPending(file, marker.get(bot.id), bot)) {
+      return
+    }
+    if (file?.text !== soul) {
+      await writeSoul(folderPath, soul)
+    }
+    marker.set(bot.id, soulHash(soul))
+  })
 }
 
 /**
  * Finds or creates the bot's home folder, its files and its folder workspace under the hidden
- * Bots group. SOUL.md follows the confirmed definition; MEMORY.md is seeded once and never
- * overwritten here. Safe to call on every start.
+ * Bots group. SOUL.md follows the confirmed definition except while it holds an edit you haven't
+ * applied; MEMORY.md is seeded once and never overwritten here. Safe to call on every start.
  */
 export async function ensureBotHome(
   runtime: AvatarHomeRuntime,
   profileDirectory: string,
-  bot: BotDefinition
+  bot: BotDefinition,
+  soulMarker?: BotSoulMarker
 ): Promise<BotHome> {
   const parentPath = botHomesParent(profileDirectory)
   const folderPath = botHomePath(profileDirectory, bot.id)
   await mkdir(join(folderPath, 'memory', 'journal'), { recursive: true })
-  const soulPath = join(folderPath, 'SOUL.md')
-  const soul = soulText(bot)
-  if ((await readOptional(soulPath)) !== soul) {
-    await writeWhole(soulPath, soul)
-  }
+  await syncSoul(folderPath, bot, soulMarker)
   const memoryPath = join(folderPath, 'MEMORY.md')
   if ((await readOptional(memoryPath)) === null) {
     await writeFile(memoryPath, BOT_MEMORY_SEED, { encoding: 'utf8', flag: 'wx' }).catch(

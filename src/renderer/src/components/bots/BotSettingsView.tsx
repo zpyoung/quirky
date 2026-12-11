@@ -2,9 +2,11 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
+import { BotChannelsSettings } from './BotChannelsSettings'
 import { BotGmailSettings } from './BotGmailSettings'
 import { BotReviewSettings } from './BotReviewSettings'
 import { BotSlackSettings } from './BotSlackSettings'
+import { BotSoulChange } from './BotSoulChange'
 import {
   clearBotSchedule,
   confirmBotSchedule,
@@ -28,7 +30,12 @@ function Group(props: {
   )
 }
 
-/** A bot's settings and channel access, editable by its owner. */
+/**
+ * A bot's settings and channel access, editable by its owner: the channels it wakes on, schedule
+ * (yours to confirm), soul and memory with the last tidy-ups and Undo, review, Slack and Gmail
+ * access, and delete. A channel switch here is yours. An edit to SOUL.md waits here until you apply
+ * or discard it, so you confirm every word.
+ */
 export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JSX.Element {
   const { bot } = detail
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -59,6 +66,9 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           )}
         </p>
       </Group>
+      <Group title={translate('components.avatar.bots.channels', 'Channels')}>
+        <BotChannelsSettings bot={bot} />
+      </Group>
       <Group
         title={translate('components.avatar.bots.schedule', 'Schedule')}
         testId="bot-settings-schedule"
@@ -84,10 +94,25 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           </div>
         )}
       </Group>
-      <Group title={translate('components.avatar.bots.soul', 'Soul')}>
+      <Group title={translate('components.avatar.bots.soul', 'Soul')} testId="bot-settings-soul">
         <pre className="max-h-48 overflow-y-auto scrollbar-sleek whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-2xs">
           {bot.instructions}
         </pre>
+        {detail.soulPath == null ? null : (
+          <p className="text-muted-foreground">
+            {translate(
+              'components.avatar.bots.soulPathHint',
+              'Edit in {{path}}; changes wait here for you.',
+              { path: detail.soulPath }
+            )}
+          </p>
+        )}
+        <BotSoulChange
+          key={bot.id}
+          botId={bot.id}
+          botName={bot.name}
+          pending={detail.soulPending ?? null}
+        />
       </Group>
       <Group
         title={translate('components.avatar.bots.memory', 'Memory')}
