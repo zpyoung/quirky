@@ -202,6 +202,9 @@ test('keeps the desktop Retry actionable after the toast lifetime and retires ea
   }
   await page.clock.fastForward(30_000)
   await page.keyboard.press('Alt+KeyT')
+  await expect(page.locator('[data-sonner-toaster][data-y-position="top"]')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(failure).toBeFocused()
   const close = failure.getByRole('button', { name: 'Close toast', exact: true })
   await page.keyboard.press('Tab')
   await expect(close).toBeFocused()
