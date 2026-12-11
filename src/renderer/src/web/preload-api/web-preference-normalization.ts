@@ -3,7 +3,11 @@ import {
   isAgentChatPermissionMode,
   normalizeAgentNativeChatPermissionModes
 } from '../../../../shared/agent-chat-permission-mode'
-import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat-appearance-settings'
+import {
+  normalizeNativeChatAppearanceSettings,
+  resolveNativeChatWorkDetail,
+  type NativeChatWorkDetail
+} from '../../../../shared/native-chat-appearance-settings'
 import { normalizeAutoRenameBranchFromWorkDefaultOn } from '../../../../shared/auto-rename-branch-from-work-settings'
 import {
   getDefaultSettings,
@@ -237,4 +241,31 @@ export function runtimeChatPermissionSetting(
         }
       : {})
   }
+}
+
+/** The host's Work detail when it stores one this build knows; null for an older host. */
+export function runtimeWorkDetail(settings: Partial<GlobalSettings>): NativeChatWorkDetail | null {
+  const value: unknown = Object(settings).nativeChatWorkDetail
+  return value === 'compact' || value === 'detailed' ? value : null
+}
+
+/** Folds the host's Work detail into the local chat appearance, keeping every other key. */
+export function withRuntimeWorkDetail(
+  local: GlobalSettings['nativeChatAppearance'],
+  workDetail: NativeChatWorkDetail
+): GlobalSettings['nativeChatAppearance'] {
+  return normalizeNativeChatAppearanceSettings({ ...local, workDetail })
+}
+
+/** The Work detail patch for the paired host: sent only to a host that confirmed it stores the
+ *  setting, and only when the update changes the value that host holds. */
+export function runtimeWorkDetailUpdate(
+  updates: Partial<GlobalSettings>,
+  confirmed: NativeChatWorkDetail | null
+): { nativeChatWorkDetail?: NativeChatWorkDetail } {
+  if (confirmed === null || !Object.hasOwn(updates, 'nativeChatAppearance')) {
+    return {}
+  }
+  const next = resolveNativeChatWorkDetail(updates.nativeChatAppearance)
+  return next === confirmed ? {} : { nativeChatWorkDetail: next }
 }

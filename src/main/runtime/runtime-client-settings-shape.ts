@@ -5,6 +5,7 @@ import type { HostOwnedSettings } from '../../shared/host-owned-settings'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { WorkspaceCleanupRules } from '../../shared/workspace-cleanup-policy'
 import type { SourceControlAiActionDefaults } from '../../shared/source-control-ai-actions'
+import type { NativeChatWorkDetail } from '../../shared/native-chat-appearance-settings'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -50,6 +51,9 @@ export type RuntimeClientSettings = Pick<
     workspaceCleanupPolicy: WorkspaceCleanupRules
     /** Always set by hosts that sweep chat history; older hosts omit it. */
     deleteAgentTranscriptsWithWorkspace?: boolean
+    /** How settled work runs start in this host's chats. Always set by hosts that store it; older
+     *  hosts omit it, so clients keep their local default and never write it to them. */
+    nativeChatWorkDetail?: NativeChatWorkDetail
     /** Older clients still read these; none is persisted or accepted as an update. */
     experimentalNativeChat?: boolean
     openAgentTabsInChatByDefault?: boolean
@@ -99,4 +103,6 @@ export type RuntimeClientSettingsUpdate = Pick<
   Partial<HostOwnedSettings> & {
     /** `null` clears it, so the host picks the first runnable engine. */
     newChatEngine?: GlobalSettings['newChatEngine'] | null
+    /** Merged into the stored chat appearance; every other appearance key stays as saved. */
+    nativeChatWorkDetail?: NativeChatWorkDetail
   }

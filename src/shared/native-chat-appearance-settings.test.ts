@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
-  resolveNativeChatAppearanceSettings
+  resolveNativeChatAppearanceSettings,
+  resolveNativeChatWorkDetail
 } from './native-chat-appearance-settings'
 
 describe('native chat appearance normalization', () => {
@@ -126,5 +127,26 @@ describe('chat contrast and terminal interface normalization', () => {
     for (const contrast of [Number.NaN, Number.POSITIVE_INFINITY, '150', null]) {
       expect(normalizeNativeChatAppearanceSettings({ contrast })).toBeUndefined()
     }
+  })
+})
+
+describe('Work detail', () => {
+  it('reads absent or unknown values as compact', () => {
+    expect(resolveNativeChatWorkDetail(undefined)).toBe('compact')
+    expect(resolveNativeChatWorkDetail({})).toBe('compact')
+    expect(resolveNativeChatWorkDetail({ workDetail: 'verbose' })).toBe('compact')
+    expect(resolveNativeChatWorkDetail({ workDetail: 'detailed' })).toBe('detailed')
+  })
+
+  it('stores only the non-default choice and keeps sibling keys it does not know', () => {
+    expect(normalizeNativeChatAppearanceSettings({ workDetail: 'compact' })).toBeUndefined()
+    expect(normalizeNativeChatAppearanceSettings({ workDetail: 'verbose' })).toBeUndefined()
+    expect(
+      normalizeNativeChatAppearanceSettings({
+        workDetail: 'detailed',
+        fontSize: 16,
+        futureSetting: 'keep'
+      })
+    ).toEqual({ futureSetting: 'keep', fontSize: 16, workDetail: 'detailed' })
   })
 })

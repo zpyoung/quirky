@@ -63,3 +63,18 @@ describe('settings.update for the native chat share switches', () => {
     ).toHaveLength(2000)
   })
 })
+
+describe('settings.update for Work detail', () => {
+  it('accepts either choice and nothing else', () => {
+    expect(SettingsUpdate.parse({ nativeChatWorkDetail: 'detailed' })).toEqual({
+      nativeChatWorkDetail: 'detailed'
+    })
+    expect(SettingsUpdate.safeParse({ nativeChatWorkDetail: 'verbose' }).success).toBe(false)
+  })
+
+  it('refuses the stored appearance blob, so a client cannot replace display keys wholesale', () => {
+    expect(
+      SettingsUpdate.safeParse({ nativeChatAppearance: { workDetail: 'detailed' } }).success
+    ).toBe(false)
+  })
+})

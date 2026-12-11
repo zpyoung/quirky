@@ -70,6 +70,7 @@ export function ChatSettingsSection({
             <SettingsGroup id="chat-appearance" title={appearanceTitle} bodyClassName="py-4">
               <AppearanceChatSection
                 settings={settings}
+                hostScope={hostScope}
                 updateSettings={updateSettings}
                 forceVisiblePrimary={matchesSettingsSearch(query, [
                   { title },

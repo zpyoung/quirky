@@ -11,7 +11,11 @@ export type NativeChatAppearanceSettings = {
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
+  /** How settled work runs start; absent = compact. */
+  workDetail?: NativeChatWorkDetail
 }
+
+export type NativeChatWorkDetail = 'compact' | 'detailed'
 
 export type NativeChatGlobalSettings = {
   nativeChatAppearance?: NativeChatAppearanceSettings
@@ -24,6 +28,22 @@ export type NativeChatGlobalSettings = {
 export const DEFAULT_NATIVE_CHAT_FONT_SIZE = 14
 export const DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE = 12
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
+export const DEFAULT_NATIVE_CHAT_WORK_DETAIL: NativeChatWorkDetail = 'compact'
+
+const KNOWN_APPEARANCE_KEYS = [
+  'fontSize',
+  'codeFontSize',
+  'width',
+  'contrast',
+  'matchTerminalInterface',
+  'workDetail'
+]
+
+function withoutKnownAppearanceKeys(value: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => !KNOWN_APPEARANCE_KEYS.includes(key))
+  )
+}
 
 function normalizeSize(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -49,18 +69,15 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const detailed = 'workDetail' in value && value.workDetail === 'detailed'
   const normalized: NativeChatAppearanceSettings = {
-    ...Object.fromEntries(
-      Object.entries(value).filter(
-        ([key]) =>
-          !['fontSize', 'codeFontSize', 'width', 'contrast', 'matchTerminalInterface'].includes(key)
-      )
-    ),
+    ...withoutKnownAppearanceKeys(value),
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(width ? { width } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
-    ...(matchTerminalInterface ? { matchTerminalInterface } : {})
+    ...(matchTerminalInterface ? { matchTerminalInterface } : {}),
+    ...(detailed ? { workDetail: 'detailed' as const } : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
 }
@@ -74,19 +91,23 @@ export function resolveNativeChatAppearanceSettings(
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     width: normalized?.width ?? 'comfortable',
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
-    matchTerminalInterface: normalized?.matchTerminalInterface ?? false
+    matchTerminalInterface: normalized?.matchTerminalInterface ?? false,
+    workDetail: normalized?.workDetail ?? DEFAULT_NATIVE_CHAT_WORK_DETAIL
   }
+}
+
+/** How settled work runs start; anything but an explicit `detailed` reads as compact. */
+export function resolveNativeChatWorkDetail(settings: unknown): NativeChatWorkDetail {
+  return settings &&
+    typeof settings === 'object' &&
+    'workDetail' in settings &&
+    settings.workDetail === 'detailed'
+    ? 'detailed'
+    : DEFAULT_NATIVE_CHAT_WORK_DETAIL
 }
 
 export function resetNativeChatAppearanceSettings(
   appearance: NativeChatAppearanceSettings | undefined
 ): NativeChatAppearanceSettings | undefined {
-  return normalizeNativeChatAppearanceSettings(
-    Object.fromEntries(
-      Object.entries(appearance ?? {}).filter(
-        ([key]) =>
-          !['fontSize', 'codeFontSize', 'width', 'contrast', 'matchTerminalInterface'].includes(key)
-      )
-    )
-  )
+  return normalizeNativeChatAppearanceSettings(withoutKnownAppearanceKeys(appearance ?? {}))
 }

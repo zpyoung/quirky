@@ -221,6 +221,20 @@ describe('chat appearance settings controls', () => {
     expect(screen.getByRole('radio', { name: 'Wide' }).getAttribute('aria-checked')).toBe('true')
   })
 
+  it('saves Work detail for this app without touching the display settings', async () => {
+    const settings = { ...getDefaultSettings('/tmp'), nativeChatAppearance: { fontSize: 18 } }
+    const updateSettings = persistInMock(settings)
+    render(<AppearanceChatSection settings={settings} updateSettings={updateSettings} />)
+    expect(screen.getByRole('radio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Detailed' }))
+    await waitFor(() =>
+      expect(mocks.state.settings?.nativeChatAppearance).toEqual({
+        fontSize: 18,
+        workDetail: 'detailed'
+      })
+    )
+  })
+
   const terminalTooltip =
     'Matching your terminal interface. Turn off Match terminal interface to change this.'
   const controlledControls = [

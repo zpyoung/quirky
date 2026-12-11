@@ -72,6 +72,18 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      workDetail: {
+        targetSectionId: 'chat-work-detail',
+        title: translate('settings.appearance.chat.workDetail', 'Work detail'),
+        description: translate(
+          'settings.appearance.chat.workDetailDescription',
+          'How finished work starts. Compact folds successful steps; Detailed lists every step. Failed steps always show.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat'),
+          ...getChatWorkDetailOptions().map((option) => option.label)
+        ]
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),
@@ -117,5 +129,15 @@ export function getChatWidthOptions() {
     },
     { value: 'wide', label: translate('settings.appearance.chat.wide', 'Wide') },
     { value: 'full', label: translate('settings.appearance.chat.full', 'Full') }
+  ] as const
+}
+
+export function getChatWorkDetailOptions() {
+  return [
+    { value: 'compact', label: translate('settings.appearance.chat.workDetailCompact', 'Compact') },
+    {
+      value: 'detailed',
+      label: translate('settings.appearance.chat.workDetailDetailed', 'Detailed')
+    }
   ] as const
 }
