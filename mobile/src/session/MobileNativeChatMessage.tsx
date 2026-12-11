@@ -275,7 +275,7 @@ function MobileNativeChatMessageImpl({
       <MobileNativeChatTaskCard
         card={taskCard}
         roster={taskRoster}
-        open={subagentGroupsOpen?.has(taskCard.key) === true}
+        folded={subagentGroupsOpen?.has(taskCard.key) === true}
         onToggle={onToggleSubagentGroup}
       />
     ) : null

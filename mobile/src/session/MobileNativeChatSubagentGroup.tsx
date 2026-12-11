@@ -268,13 +268,14 @@ function TaskEntry({ task }: { task: NativeChatTaskRow }) {
 export function MobileNativeChatTaskCard({
   card,
   roster,
-  open,
+  folded,
   onToggle
 }: {
   card: NativeChatTaskCard
   roster: NativeChatTaskRoster
-  /** Held by the transcript, keyed by the card, so a recycled list row keeps it. */
-  open: boolean
+  /** Whether the reader folded the card. Held by the transcript, keyed by the card, so a
+   *  recycled list row keeps it. */
+  folded: boolean
   onToggle?: (key: string) => void
 }): React.JSX.Element | null {
   useMobileColorScheme()
@@ -284,8 +285,7 @@ export function MobileNativeChatTaskCard({
   }
   const headline = nativeChatTaskCardHeadlineEnglish(summary)
   const tasks = card.taskIds.flatMap((id) => roster.tasks.get(id) ?? [])
-  // a lone task, or a card still running, shows its rows unless the reader folded it
-  const shown = open !== (tasks.length === 1 || summary.running > 0)
+  const shown = !folded
   return (
     <View testID="task-card" style={styles.group}>
       <Pressable

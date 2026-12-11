@@ -37,3 +37,30 @@ describe('a background task on its card', () => {
     )
   })
 })
+
+describe('a task card once every task settles (SC-12)', () => {
+  it('keeps each task row with its final state until the reader folds it', () => {
+    const env: ChatTaskRosterEnv = {
+      roster: buildNativeChatTaskRoster({
+        sightings: ['lint', 'build'].map((label) => ({
+          id: `task-${label}`,
+          kind: 'task' as const,
+          taskKind: 'command' as const,
+          label,
+          state: 'done' as const,
+          turnKey: 'turn-1'
+        }))
+      }),
+      select: vi.fn()
+    }
+    const { container } = render(
+      <ChatTaskRosterContext.Provider value={env}>
+        <AgentsCard agentIds={[]} roster={new Map()} turnKey="turn-1" />
+      </ChatTaskRosterContext.Provider>
+    )
+    const doneRows = () => container.querySelectorAll('li[data-task-state="done"]').length
+    expect(doneRows()).toBe(2)
+    fireEvent.click(screen.getByRole('button', { name: /Tasks/, expanded: true }))
+    expect(doneRows()).toBe(0)
+  })
+})

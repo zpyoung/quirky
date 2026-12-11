@@ -68,8 +68,7 @@ describe('selecting a task on its card (SC-12)', () => {
         createElement(
           MobileNativeChatTaskSelectContext.Provider,
           { value: select },
-          // a running card shows its rows unless the reader folded it
-          createElement(MobileNativeChatTaskCard, { card, roster, open: false })
+          createElement(MobileNativeChatTaskCard, { card, roster, folded: false })
         )
       )
     )
@@ -102,6 +101,36 @@ describe('selecting a task on its card (SC-12)', () => {
     expect(rows(mounted).map((row) => row.props.accessibilityLabel)).not.toContainEqual(
       expect.stringMatching(/^lint, /)
     )
+  })
+})
+
+describe('a task card once every task settles (SC-12)', () => {
+  it('keeps each task row with its final state until the reader folds it', () => {
+    const done = [finished, { ...command, state: 'done' as const }]
+    const roster: NativeChatTaskRoster = {
+      tasks: new Map(done.map((task) => [task.id, task])),
+      cards: new Map(),
+      order: done.map((task) => task.id),
+      spawnCallIds: new Set()
+    }
+    const card: NativeChatTaskCard = {
+      key: 'card-1',
+      turnKey: 'turn-1',
+      taskIds: done.map((task) => task.id)
+    }
+    const entries = (folded: boolean) => {
+      let mounted = create(createElement('View'))
+      act(() => {
+        mounted = create(createElement(MobileNativeChatTaskCard, { card, roster, folded }))
+      })
+      const found = mounted.root.findAll(
+        (node) => String(node.type) === 'View' && node.props.testID === 'task-card-entry'
+      ).length
+      act(() => mounted.unmount())
+      return found
+    }
+    expect(entries(false)).toBe(2)
+    expect(entries(true)).toBe(0)
   })
 })
 

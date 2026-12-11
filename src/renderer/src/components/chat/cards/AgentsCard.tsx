@@ -129,8 +129,8 @@ function cardHeadline(summary: NativeChatTaskCardSummary): string {
 }
 
 /** The subagents and background tasks one turn started, where it started them: a headline with
- *  progress and what needs you, then a row per task in the order each was first seen. Open while
- *  any task runs; each row shows the roster's state, which outlives the live roster. */
+ *  progress and what needs you, then a row per task in the order each was first seen. Open until
+ *  the reader folds it, so the final states stay in view once every task settles. */
 function TaskCard({
   card,
   tasks,
@@ -145,8 +145,7 @@ function TaskCard({
   watch?: AgentsCardWatch
 }): React.JSX.Element {
   const summary = nativeChatTaskCardSummary(tasks.roster, card)
-  const [chosen, setOpen] = useState<boolean | null>(null)
-  const open = chosen ?? (summary.running > 0 || card.taskIds.length === 1)
+  const [open, setOpen] = useState(true)
   const listId = useId()
   const cardRef = useWatchedCard(watch, open ? agentIds : NONE)
   const context = useContext(ChatSubagentDetailsContext)
