@@ -56,18 +56,33 @@ export async function createReservedBrowserClientPage(
   let lifecycleClaim: BrowserRouteGuestLifecycleClaim | null = null
   let mountAttempted = false
   let guestBound = false
+  let stage:
+    | 'retain_route'
+    | 'retire_superseded'
+    | 'select_renderer'
+    | 'prepare_session'
+    | 'mount_guest'
+    | 'claim_lifecycle'
+    | 'register_guest'
+    | 'grant_navigation'
+    | 'bind_guest'
+    | 'restore_history'
+    | 'publish_page' = 'retain_route'
   try {
     route = await dependencies.retainNetworkRoute(event.command.executionHostKey, signal)
     if (route.key !== event.command.executionHostKey) {
       throw new BrowserClientPageCommandError('browser_client_page_execution_host_stale')
     }
+    stage = 'retire_superseded'
     // The started route proves this generation is current, so any page still holding an older key
     // for the same host owns a fenced tunnel and the partition's previous proxy endpoint.
     await dependencies.retireSupersededExecutionHostPages(route)
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
+    stage = 'select_renderer'
     renderer = dependencies.selectRenderer()
     assertCurrentBrowserClientPageRenderer(renderer)
+    stage = 'prepare_session'
     routeSession = await dependencies.routeSessions.preparePage({
       ...(event.command.profile ? { profileMetadata: event.command.profile } : {}),
       identity: {
@@ -97,6 +112,7 @@ export async function createReservedBrowserClientPage(
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
     assertCurrentBrowserClientPageRenderer(renderer)
+    stage = 'mount_guest'
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
     const mounted = await renderer.mountPage(
@@ -110,6 +126,7 @@ export async function createReservedBrowserClientPage(
       rendererWebContentsId: renderer.rendererWebContentsId,
       webContentsId: mounted.webContentsId
     }
+    stage = 'claim_lifecycle'
     lifecycleClaim = dependencies.routeWebContents.claimGuestLifecycle(registration)
     if (!lifecycleClaim) {
       throw new BrowserClientPageCommandError('browser_client_page_guest_observation_failed')
@@ -117,12 +134,15 @@ export async function createReservedBrowserClientPage(
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
     assertCurrentBrowserClientPageRenderer(renderer)
+    stage = 'register_guest'
     if (!dependencies.routeWebContents.registerGuest(registration)) {
       throw new BrowserClientPageCommandError('browser_client_page_guest_registration_failed')
     }
+    stage = 'grant_navigation'
     if (!dependencies.routeWebContents.grantNavigation(registration)) {
       throw new BrowserClientPageCommandError('browser_client_page_navigation_grant_failed')
     }
+    stage = 'bind_guest'
     // Before the first navigation: a download can start on it, and an unbound page cannot own one.
     dependencies.guestBinding.bind({
       registration,
@@ -130,6 +150,7 @@ export async function createReservedBrowserClientPage(
     })
     guestBound = true
     if (restore) {
+      stage = 'restore_history'
       if (
         !(await dependencies.routeWebContents.restoreGuestHistory?.(
           lifecycleClaim,
@@ -142,6 +163,7 @@ export async function createReservedBrowserClientPage(
       assertAvailable()
       assertCurrentBrowserClientPageRenderer(renderer)
     }
+    stage = 'publish_page'
     assertAvailable()
     const retainedPage = {
       generation: event.pageHostGeneration,
@@ -159,6 +181,25 @@ export async function createReservedBrowserClientPage(
     commit(retainedPage)
     return retainedPage
   } catch (error) {
+    if (process.env.QUIRKY_E2E_BROWSER_PAGE_BOOTSTRAP === '1') {
+      const code = error instanceof Error ? error.message : undefined
+      const result =
+        code === 'browser_client_page_renderer_unavailable' ||
+        code === 'browser_client_page_renderer_attach_timeout' ||
+        code === 'browser_client_page_renderer_operation_failed' ||
+        code === 'browser_client_page_renderer_reply_invalid' ||
+        code === 'browser_client_page_renderer_request_timeout' ||
+        code === 'browser_client_page_renderer_subscriber_timeout' ||
+        code === 'browser_route_partition_proxy_verification_failed' ||
+        code === 'browser_route_partition_profile_unavailable' ||
+        code === 'browser_route_partition_binding_conflict' ||
+        code === 'browser_route_partition_binding_store_invalid' ||
+        code === 'browser_client_network_route_authority_mismatch' ||
+        code === 'browser_client_page_command_aborted'
+          ? code
+          : 'unclassified'
+      console.warn('[e2e-browser-page-bootstrap]', stage, result)
+    }
     if (guestBound && registration) {
       dependencies.guestBinding.release(registration)
     }

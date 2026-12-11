@@ -293,7 +293,8 @@ async function runClientHostedBrowserJourney(args: {
     client = await launchPairedElectronClient(
       args.offer,
       args.testInfo,
-      `STA-4150 ${args.topology} client-hosted browser`
+      `STA-4150 ${args.topology} client-hosted browser`,
+      { extraEnv: { QUIRKY_E2E_BROWSER_PAGE_BOOTSTRAP: '1' } }
     )
     forwardRendererConsole(client.page, args.testInfo)
     const worktreeId = await findPairedWorktreeId(client.page, args.repoPath)
