@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/runtime-client-target'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/runtime-host-contact-regained'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 
@@ -12,8 +13,9 @@ const READ_TIMEOUT_MS = 5_000
 
 /**
  * How settled runs open by default in a chat: this app's own setting for its own chats, and the
- * serving host's for a server's chats, read when the chat opens or the pairing changes. A host
- * that predates the setting, or one that cannot be read, leaves this app's choice in place.
+ * serving host's for a server's chats, read when the chat opens, the pairing changes or contact
+ * with the host returns. A host that predates the setting leaves this app's choice in place; a
+ * read that fails keeps the host's last value, or this app's choice when none was read.
  */
 export function useChatWorkDetail(target: RuntimeClientTarget): NativeChatWorkDetail {
   const local = useAppStore((state) =>
@@ -32,6 +34,15 @@ export function useChatWorkDetail(target: RuntimeClientTarget): NativeChatWorkDe
     value: NativeChatWorkDetail | null
   } | null>(null)
   const readKey = `${environmentId ?? ''}:${pairingRevision ?? ''}`
+  const [contact, setContact] = useState(0)
+  useEffect(() => {
+    if (environmentId === null) {
+      return undefined
+    }
+    return subscribeRuntimeHostContactRegained(environmentId, () =>
+      setContact((count) => count + 1)
+    )
+  }, [environmentId])
   useEffect(() => {
     if (environmentId === null) {
       return
@@ -61,10 +72,12 @@ export function useChatWorkDetail(target: RuntimeClientTarget): NativeChatWorkDe
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setRemote({ key: readKey, value: null })
+          setRemote((current) =>
+            current?.key === readKey ? current : { key: readKey, value: null }
+          )
         }
       })
     return () => controller.abort()
-  }, [environmentId, pairingRevision, readKey])
+  }, [contact, environmentId, pairingRevision, readKey])
   return (remote?.key === readKey ? remote.value : null) ?? local
 }
