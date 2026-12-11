@@ -39,8 +39,8 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * Quirky Issues puts the measured bundle at 9,728,061 budgeted bytes. Round up to the next
- * 32 KiB boundary, leaving 4,035 bytes of headroom without changing the asset-size ceiling.
+ * Quirky Issues puts the measured bundle at 9,716,874 budgeted bytes. Round up to the next
+ * 32 KiB boundary, leaving 15,222 bytes of headroom without changing the asset-size ceiling.
  */
 export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 288 * 1024
 

@@ -10,7 +10,8 @@ test('pastes a screenshot and attaches a file when filing an issue', async ({
   await waitForSessionReady(page)
   await waitForActiveWorktree(page)
   await page.getByRole('button', { name: 'Issues', exact: true }).first().click()
-  await page.getByRole('button', { name: 'New issue', exact: true }).first().click()
+  const issuesPanel = page.getByRole('region', { name: 'Issues', exact: true })
+  await issuesPanel.getByRole('button', { name: 'New issue', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'New issue' })
   const title = 'Review the attached evidence'
   await dialog.getByRole('textbox', { name: 'Issue title' }).fill(title)
@@ -31,6 +32,7 @@ test('pastes a screenshot and attaches a file when filing an issue', async ({
   await expect(dialog.getByText('notes.txt', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   await expect(dialog).toBeHidden()
+  await issuesPanel.getByRole('button', { name: 'Open in the Issues page', exact: true }).click()
   await page.getByRole('button', { name: /^Backlog\b/ }).click()
   await page.getByText(title, { exact: true }).click()
   const attachments = page.getByRole('region', { name: 'Attachments', exact: true })
