@@ -306,8 +306,8 @@ describe('openReviewStage criteria', () => {
     expect(brief).toContain('LOGIC-SPEC-TEXT')
     expect(brief).toContain('TECH-SPEC-TEXT')
     expect(brief).toContain('FIX-HANDOFF-NOTE')
-    expect(reviewState()?.rounds.at(0)).toMatchObject({ rangeBase: HEAD })
-    expect(brief).toContain(`git diff ${HEAD}..${HEAD}`)
+    expect(reviewState()?.rounds.at(0)).toMatchObject({ rangeBase: MERGE_BASE })
+    expect(brief).toContain(`git diff ${MERGE_BASE}..${HEAD}`)
   })
 
   it('falls back when the published contracts file cannot be read', async () => {
