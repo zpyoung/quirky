@@ -70,9 +70,10 @@ test('a paired desktop renders a host plugin and relays calls and pushes over it
         await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts')
         const panel = client.page.frameLocator('iframe[title="Local App Sample"]')
         await expect(panel.getByRole('heading', { name: 'Local App Sample' })).toBeVisible()
+        await expect(panel.locator('#tick')).toContainText('id ')
+        await expect(panel.locator('#status')).toContainText('"startedAt"')
         await panel.getByRole('button', { name: 'Ping worker' }).click()
         await expect(panel.locator('#pong')).toContainText('worker replied')
-        await expect(panel.locator('#tick')).toContainText('id ')
         await host.client.call('plugins.setEnabled', { pluginKey, enabled: false })
         await expect(iframe).toHaveCount(0)
       } finally {

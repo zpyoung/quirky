@@ -43,9 +43,9 @@ test('writes an agent config only after consent and leaves user entries on withd
     if (!added.ok) {
       throw new Error(added.error.code)
     }
-    state.openSettingsTarget({ pane: 'general', sectionId: 'mcp-servers', repoId: null })
     state.openSettingsPage()
   })
+  await page.getByRole('button', { name: 'MCP Servers', exact: true }).click()
   const toggle = page.getByRole('switch', { name: 'Enable file delivery for Cursor' })
   await expect(toggle).not.toBeChecked()
   await toggle.click()

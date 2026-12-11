@@ -75,6 +75,7 @@ test('a saved MCP header authenticates the compiled CLI bridge without leaking o
           params: {
             config: {
               name: 'bridge-fixture',
+              transport: 'http',
               url,
               headers: [{ key: 'X-Test-Auth', value: credential }]
             }
