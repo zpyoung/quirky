@@ -3,7 +3,6 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
-  useRef,
   useState,
   type RefObject,
   type SyntheticEvent
@@ -70,7 +69,7 @@ export function useChatFindStepTexts(
   words: ChatFindStepWords
 ): { steps: readonly ChatFindStepText[]; revision: number } {
   const [textOf] = useState(() => createChatFindStepTextCache(words))
-  const held = useRef<{ steps: readonly ChatFindStepText[]; revision: number }>({
+  const [held, setHeld] = useState<{ steps: readonly ChatFindStepText[]; revision: number }>({
     steps: [],
     revision: 0
   })
@@ -78,14 +77,15 @@ export function useChatFindStepTexts(
     const text = textOf(key, sources.get(key), loadedOutputs.get(key))
     return text ? [text] : []
   })
-  const previous = held.current
   if (
-    steps.length !== previous.steps.length ||
-    steps.some((step, index) => step !== previous.steps[index])
+    steps.length !== held.steps.length ||
+    steps.some((step, index) => step !== held.steps[index])
   ) {
-    held.current = { steps, revision: previous.revision + 1 }
+    const next = { steps, revision: held.revision + 1 }
+    setHeld(next)
+    return next
   }
-  return held.current
+  return held
 }
 
 const ChatFindStepKeyContext = createContext<string | null>(null)
@@ -94,17 +94,25 @@ const ChatFindStepKeyContext = createContext<string | null>(null)
 export const ChatFindStepKeyProvider = ChatFindStepKeyContext.Provider
 
 /**
- * A step's own `<details>` disclosure that find can open while it shows a match inside. The
- * reader's toggle wins: toggling while find holds it open keeps the reader's choice after find
- * moves on. Outside a work run step this is a plain disclosure.
+ * A step's own `<details>` disclosure that find can open while it shows a match inside. It starts
+ * open when `autoOpen` holds and opens again whenever `autoOpen` turns true, as when a visible
+ * step fails. The reader's toggle wins: toggling while find holds it open keeps the reader's
+ * choice after find moves on. Outside a work run step this is a plain disclosure.
  */
 export function useChatFindStepDisclosure(
-  initialOpen: boolean,
+  autoOpen: boolean,
   stepKey?: string
 ): { open: boolean; onToggle: (event: SyntheticEvent<HTMLDetailsElement>) => void } {
   const contextKey = useContext(ChatFindStepKeyContext)
   const revealAt = useChatWorkRunStepReveal(stepKey ?? contextKey)
-  const [open, setOpen] = useState(initialOpen)
+  const [open, setOpen] = useState(autoOpen)
+  const [autoOpenSeen, setAutoOpenSeen] = useState(autoOpen)
+  if (autoOpen !== autoOpenSeen) {
+    setAutoOpenSeen(autoOpen)
+    if (autoOpen) {
+      setOpen(true)
+    }
+  }
   const [yieldedAt, setYieldedAt] = useState<number | null>(null)
   const revealed = revealAt !== null && revealAt !== yieldedAt
   const shown = open || revealed

@@ -126,6 +126,33 @@ describe('WorkRun', () => {
     expect(open[0]).toHaveAttribute('data-step-failed', 'true')
   })
 
+  it('opens a visible step on its output when it fails after it was drawn', () => {
+    const user = row('u1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'go' }]
+    })
+    const call = (state: 'running' | 'failed'): AgentJournalRenderItem => ({
+      itemId: 'c1',
+      revision: state === 'running' ? 1 : 2,
+      sequence: user.sequence + 1,
+      observedAt: user.observedAt + 1_000,
+      body: {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'echo c1' },
+        callId: 'c1',
+        state,
+        ...(state === 'failed' ? { exitCode: 1 } : {})
+      }
+    })
+    const { rerender } = render(<Runs items={[user, call('running')]} workDetail="detailed" live />)
+    expect(drawnSteps()[0]?.querySelector('details')).not.toHaveAttribute('open')
+    rerender(<Runs items={[user, call('failed')]} workDetail="detailed" live />)
+    expect(drawnSteps()[0]).toHaveAttribute('data-step-failed', 'true')
+    expect(drawnSteps()[0]?.querySelector('details')).toHaveAttribute('open')
+  })
+
   it('keeps a run the reader opened while live open once the turn settles', () => {
     const items = sc5Items().filter(
       (item) => item.body.kind !== 'tool-call' || item.itemId !== 'c6'
