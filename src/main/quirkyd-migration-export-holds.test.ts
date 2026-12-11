@@ -9,6 +9,8 @@ import {
 } from './terminal-scrollback-snapshots'
 import { extractSessionOwnersForTransfer } from './quirky-profiles/profile-session-owner-transfer'
 import type { SleepingAgentSessionRecord } from '../shared/agent-session-resume'
+import { getDefaultWorkspaceSession } from '../shared/constants'
+import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
 
 const roots: string[] = []
 afterEach(() => {
