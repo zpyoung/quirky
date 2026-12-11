@@ -52,6 +52,14 @@ export function BackgroundTasksPanel(props: {
   const childRowContext = useStructuredSessionChildRowContext(props.paneKey)
   const tasks = useChatTaskRosterEnv()
   const strip = tasks ? nativeChatTaskStrip(tasks.roster) : null
+  const revealed = tasks?.revealed ?? null
+  const [openedFor, setOpenedFor] = useState(revealed)
+  if (revealed !== openedFor) {
+    setOpenedFor(revealed)
+    if (revealed) {
+      setExpanded({ sessionId: props.sessionId, expanded: true })
+    }
+  }
   // inside a chat the roster decides: the strip goes once nothing runs, unless unlisted work does
   const show = tasks
     ? strip !== null || props.backgroundTasks.incomplete
@@ -107,6 +115,7 @@ export function BackgroundTasksPanel(props: {
       {show ? (
         <BackgroundTasksStrip
           {...(tasks && strip ? { roster: { strip, onSelect: tasks.select } } : {})}
+          revealed={revealed}
           isVisible={props.isVisible}
           tasks={props.backgroundTasks.tasks}
           settledTasks={props.backgroundTasks.settledTasks}

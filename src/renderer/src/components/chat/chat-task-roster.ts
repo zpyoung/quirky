@@ -14,11 +14,18 @@ import type { StructuredAgentSubagentRoster } from '../../../../shared/structure
 import type { StructuredPromptItem } from '../native-chat/use-structured-agent-session'
 import type { ChatTurn } from './chat-turns'
 
+/** A selected background task, whose row the strip above the composer opens to. Each selection
+ *  is a new object, so selecting the same task again opens it again. */
+export type ChatTaskReveal = { taskId: string }
+
 /** The chat's task roster, and what selecting one of its tasks does. */
 export type ChatTaskRosterEnv = {
   roster: NativeChatTaskRoster
-  /** Opens the task's pending prompt when it waits on one, else its detail. */
+  /** Opens the task's pending prompt when it waits on one, else its detail: a subagent's sheet,
+   *  or a background task's row in the strip above the composer. */
   select: (task: NativeChatTaskRow, opener: HTMLElement) => void
+  /** The background task the reader last selected, for the strip to open to. */
+  revealed?: ChatTaskReveal | null
 }
 
 export const ChatTaskRosterContext = createContext<ChatTaskRosterEnv | null>(null)

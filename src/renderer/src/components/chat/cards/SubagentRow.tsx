@@ -14,6 +14,7 @@ import type {
   NativeChatSubagentState
 } from '../../../../../shared/native-chat-types'
 import {
+  isNativeChatTaskActive,
   NATIVE_CHAT_TASK_COPY,
   type NativeChatTaskRow,
   type NativeChatTaskState
@@ -181,7 +182,7 @@ export function SubagentRow({
 }
 
 /** A background task the turn started, on its card: its kind, its name and its state. Selecting
- *  one that waits on a prompt opens the prompt. */
+ *  one opens the prompt it waits on, else its row in the strip above the composer while it runs. */
 export function TaskRow({
   task,
   onSelect
@@ -207,7 +208,7 @@ export function TaskRow({
   )
   return (
     <li data-task-state={task.state}>
-      {onSelect && task.promptId !== undefined ? (
+      {onSelect && (task.promptId !== undefined || isNativeChatTaskActive(task.state)) ? (
         <button
           type="button"
           className={cn(ROW, ROW_BUTTON)}

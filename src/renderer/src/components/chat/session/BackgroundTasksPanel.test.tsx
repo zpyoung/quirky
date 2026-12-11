@@ -124,4 +124,46 @@ describe('BackgroundTasksPanel', () => {
     )
     expect(document.querySelector('[data-native-chat-background-tasks]')).toBeNull()
   })
+
+  it("opens the strip at a background task selected on its card and focuses that task's row", () => {
+    const roster = buildNativeChatTaskRoster({
+      sightings: [
+        {
+          id: 'task-1',
+          kind: 'task',
+          taskKind: 'command',
+          label: 'pnpm build',
+          state: 'needs-you',
+          turnKey: 'turn-1'
+        }
+      ]
+    })
+    const panel = (revealed: ChatTaskRosterEnv['revealed']) => (
+      <ChatTaskRosterContext.Provider value={{ roster, select: vi.fn(), revealed }}>
+        <BackgroundTasksPanel
+          sessionId="session-1"
+          paneKey="pane-1"
+          isVisible
+          backgroundTasks={structuredSessionBackgroundTasksView(
+            {
+              state: 'monitoring',
+              supportsTaskStop: true,
+              tasks: [
+                { id: 'task-0', kind: 'command', description: 'pnpm lint', state: 'working' },
+                { id: 'task-1', kind: 'command', description: 'pnpm build', state: 'waiting' }
+              ]
+            },
+            null
+          )}
+          stopBackgroundTask={vi.fn(async () => null)}
+        />
+      </ChatTaskRosterContext.Provider>
+    )
+    const { rerender } = render(panel(null))
+    expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument()
+
+    rerender(panel({ taskId: 'task-1' }))
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(document.activeElement).toHaveAttribute('data-background-task-id', 'task-1')
+  })
 })

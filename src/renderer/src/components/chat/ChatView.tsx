@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
@@ -36,6 +44,7 @@ import {
   ChatTaskRosterContext,
   focusChatPrompt,
   useChatTaskRoster,
+  type ChatTaskReveal,
   type ChatTaskRosterEnv
 } from './chat-task-roster'
 import { ChatQuestionBand } from './turn/AskRow'
@@ -327,6 +336,7 @@ export function ChatView({
     [hasTaskStrip, taskRoster]
   )
   const openSubagent = subagents.context.open
+  const [revealedTask, setRevealedTask] = useState<ChatTaskReveal | null>(null)
   const taskRosterEnv = useMemo<ChatTaskRosterEnv>(
     () => ({
       roster: taskRoster,
@@ -337,10 +347,13 @@ export function ChatView({
         }
         if (task.kind === 'agent') {
           openSubagent(task.id, opener)
+        } else {
+          setRevealedTask({ taskId: task.id })
         }
-      }
+      },
+      revealed: revealedTask
     }),
-    [openSubagent, taskRoster]
+    [openSubagent, revealedTask, taskRoster]
   )
 
   const agentsRunning = useMemo(() => {

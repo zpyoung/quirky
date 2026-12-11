@@ -42,6 +42,7 @@ import {
   buildBackgroundTaskGroups
 } from '@/components/native-chat/background-task-roster'
 import { sayBackgroundTaskTranslated as say } from '@/components/native-chat/background-task-words-text'
+import type { ChatTaskReveal } from '../chat-task-roster'
 
 /** Border-box width at the live root font size; no viewport media query, so a
  *  narrow split pane on a wide monitor behaves like a narrow window. */
@@ -91,6 +92,20 @@ function kindIconTone(kind: AgentSessionBackgroundTask['kind'], dimmed: boolean)
   return dimmed ? `${tone}/40` : tone
 }
 
+/** Scrolls the open list to a background task's row, by the provider id the task roster names it
+ *  by, and focuses it. False when the list does not hold it. */
+function focusBackgroundTaskRow(list: HTMLElement, taskId: string): boolean {
+  const row = [...list.querySelectorAll<HTMLElement>('[data-background-task-id]')].find(
+    (element) => element.dataset.backgroundTaskId === taskId
+  )
+  if (!row) {
+    return false
+  }
+  row.scrollIntoView({ block: 'nearest' })
+  row.focus({ preventScroll: true })
+  return true
+}
+
 function BackgroundTaskRow(props: {
   row: AgentChildRowModel
   now: number
@@ -104,7 +119,11 @@ function BackgroundTaskRow(props: {
   const stopId = backgroundTaskRowStopId(row, props.supportsTaskStop)
   return (
     <>
-      <li className="flex h-6 min-w-0 items-center gap-2 text-foreground">
+      <li
+        data-background-task-id={row.providerId ?? row.id}
+        tabIndex={-1}
+        className="flex h-6 min-w-0 items-center gap-2 rounded-md text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${kindIconTone(row.kind, false)}`} />
         {/* Every attention state states its reason on the row; `unverifiable` is never dropped. */}
         <AgentChildRowContent
@@ -260,10 +279,22 @@ export function BackgroundTasksStrip(props: {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   onStop: (taskId?: string) => void
+  /** The background task the reader selected on its card: the open list focuses its row once. */
+  revealed?: ChatTaskReveal | null
 }): React.JSX.Element {
   const expanded = props.expanded
   const taskListId = useId()
   const stripRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const focusedReveal = useRef<ChatTaskReveal | null>(null)
+  const revealed = props.revealed ?? null
+  useEffect(() => {
+    const list = listRef.current
+    if (revealed && revealed !== focusedReveal.current && expanded && list) {
+      focusedReveal.current = revealed
+      focusBackgroundTaskRow(list, revealed.taskId)
+    }
+  }, [revealed, expanded])
   const narrow = useNarrowStrip(stripRef)
   // The 1 Hz elapsed tick must not re-group, re-sort and re-translate the whole roster.
   const groups: BackgroundTaskGroup[] = useMemo(
@@ -347,6 +378,7 @@ export function BackgroundTasksStrip(props: {
           </div>
           {expanded ? (
             <div
+              ref={listRef}
               id={taskListId}
               className="scrollbar-sleek max-h-40 overflow-y-auto border-t border-border px-3 py-2"
             >
