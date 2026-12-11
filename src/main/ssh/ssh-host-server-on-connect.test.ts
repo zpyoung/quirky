@@ -95,7 +95,7 @@ describe('which server an SSH host runs on connect', () => {
     expect(d.abandonDeploy).not.toHaveBeenCalled()
   })
 
-  it('keeps the relay while relay terminals are live or unproven', async () => {
+  it('leaves a host unserved while unbridged relay terminals are live or unproven', async () => {
     for (const verdict of ['live', 'unverifiable'] as const) {
       const d = deps({ relayTerminals: async () => ({ verdict, count: 2 }) })
       await expect(resolveHostServerOnConnect(target, d)).resolves.toEqual({
@@ -174,7 +174,7 @@ describe('which server an SSH host runs on connect', () => {
     })
   })
 
-  it('falls back to the relay ladder for good when quirkyd cannot run, and remembers why', async () => {
+  it('reports an unsupported host as unserved and remembers why', async () => {
     const d = deps({
       isEmptyHost: () => true,
       deploy: async () => {
@@ -203,7 +203,7 @@ describe('which server an SSH host runs on connect', () => {
       reason: 'quirkyd_unavailable'
     })
     expect(preflight.recordUnavailable).toHaveBeenCalledWith(target, 'native_preflight')
-    // The conversion fenced the host first; that fence must go before the relay serves it.
+    // The conversion fenced the host first; release the fence before reporting the refusal.
     expect(preflight.abandonConversion).toHaveBeenCalledWith(target)
 
     const remembered = deps({ recordedUnavailable: () => 'unsupported_host' })
@@ -213,7 +213,7 @@ describe('which server an SSH host runs on connect', () => {
     expect(remembered.convert).not.toHaveBeenCalled()
   })
 
-  it('keeps a host an older build changed on the relay, and still connects when retaining fails', async () => {
+  it('refuses a host changed by an older build and connects when only retaining the source fails', async () => {
     const changed = deps({ managedEnvironmentId: () => 'env-1' })
     await expect(
       resolveHostServerOnConnect(

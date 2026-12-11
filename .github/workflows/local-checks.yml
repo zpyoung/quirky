@@ -282,7 +282,7 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/ssh/ssh-host-server-on-connect.test.ts
-          -t 'keeps a host connected for the bridge when only its relay terminals stop the link|never keeps a host connected for the bridge on any other refusal or a held move|keeps the relay while relay terminals are live or unproven|retries a transient failure on the next connect'
+          -t 'keeps a host connected for the bridge when only its relay terminals stop the link|never keeps a host connected for the bridge on any other refusal or a held move|leaves a host unserved while unbridged relay terminals are live or unproven|retries a transient failure on the next connect|reports an unsupported host as unserved and remembers why|refuses a host changed by an older build and connects when only retaining the source fails'
       - name: Check named source and fixtures
         shell: bash
         run: |
@@ -291,6 +291,7 @@ jobs:
           files=(
             src/main/ssh/ssh-host-server-on-connect.ts
             src/main/ssh/ssh-host-server-setup-outcome.ts
+            src/main/ssh/ssh-host-server-on-connect.test.ts
             src/main/ipc/ssh/ssh-managed-setup-outcome.test.ts
             src/renderer/src/components/settings/SshTargetCard.test.tsx
           )

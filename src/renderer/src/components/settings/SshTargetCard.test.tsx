@@ -129,8 +129,8 @@ describe('an SSH host its managed server does not serve', () => {
       'true'
     )
     expect(row.getAllByText(message)).toHaveLength(1)
-    expect(row.getByRole('button', { name: 'Connect', exact: true })).toBeEnabled()
-    expect(row.queryByRole('button', { name: 'Disconnect', exact: true })).toBeNull()
+    expect(row.getByRole('button', { name: 'Connect' })).toBeEnabled()
+    expect(row.queryByRole('button', { name: 'Disconnect' })).toBeNull()
     expect(container.textContent).not.toMatch(/using the relay|falling back/i)
     expect(row.queryByText(detail)).toBeNull()
 
