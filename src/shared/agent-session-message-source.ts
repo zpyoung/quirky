@@ -50,6 +50,9 @@ export type AgentMentionPingMessage = Readonly<{
   origin: 'user' | 'agent'
   /** The sender's handle, as it was when sent. */
   handle: string
+  /** The actual sender journal, not the address at the root of its /clear lineage. */
+  senderSessionId?: QuirkySessionId
+  senderEpoch?: string
 }>
 
 /** What Quirky delivers for other agents, one shape per message kind. */
@@ -105,7 +108,9 @@ const pingSchema = z.object({
   replyTo: z.string().min(1).nullable(),
   hop: z.number().int().nonnegative(),
   origin: z.enum(['user', 'agent']),
-  handle: z.string().min(1)
+  handle: z.string().min(1),
+  senderSessionId: quirkySessionIdSchema.optional().catch(undefined),
+  senderEpoch: z.string().min(1).optional().catch(undefined)
 })
 
 const senderSchema = z.object({

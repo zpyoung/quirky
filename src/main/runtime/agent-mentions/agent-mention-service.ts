@@ -19,6 +19,7 @@ import {
   outgoingMentionItemIdentity,
   type AgentJournalMentionItem,
   type AgentMentionItemDelivery,
+  type AgentMentionStructuredDelivery,
   type AgentMentionPeer
 } from '../../../shared/agent-session-mention-item'
 import type { AgentMessageSource } from '../../../shared/agent-session-message-source'
@@ -54,22 +55,25 @@ export type AgentMentionRenameInput =
 
 export type AgentMentionTurnDelivery = Exclude<AgentMentionDelivery, 'shown'>
 
+type AgentMentionStructuredAnswer = {
+  delivery: AgentMentionTurnDelivery
+  reference?: AgentMentionStructuredDelivery
+}
+
 /** Progress of a ping the target has not yet acknowledged. */
 export type AgentMentionHeldFate = AgentMentionItemDelivery
 
 /** What the send path needs of the agent-session host and the terminal source. */
 export type AgentMentionHostPort = {
   /**
-   * Sends a turn into a structured chat; throws `AgentMentionError` when nothing was handed over.
-   * `onSettled` reports delivery changes for a queued or pending send, including a returned card.
+   * Sends a turn into a structured chat; a held receipt can be observed after the item is written.
    */
   sendTurn(input: {
     sessionId: string
     body: AgentJournalMessageItem
     pingId: string
     callerKey: string
-    onSettled?: (fate: AgentMentionHeldFate) => void
-  }): Promise<AgentMentionTurnDelivery>
+  }): Promise<AgentMentionStructuredAnswer>
   /** After a `pending` answer, `onSettled` is called at most once, when the held ping settles. */
   sendTerminal(input: {
     terminalHandle: string
@@ -132,7 +136,14 @@ function senderSource(
         name: `@${from.handle}`
       }
     ],
-    orchestration: { message: 'ping', ...ping, handle: from.handle }
+    orchestration: {
+      message: 'ping',
+      ...ping,
+      handle: from.handle,
+      ...(from.liveSessionId && isQuirkySessionId(from.liveSessionId)
+        ? { senderSessionId: from.liveSessionId }
+        : {})
+    }
   }
 }
 
@@ -212,9 +223,9 @@ export class AgentMentionService {
       held.fate = fate
       held.rewrite?.(fate)
     }
-    const delivery: AgentMentionDelivery =
+    const answer =
       answering?.origin === 'user'
-        ? await this.showReply({ to, from, pingId, replyTo, text, hop })
+        ? { delivery: await this.showReply({ to, from, pingId, replyTo, text, hop }) }
         : await this.deliverTurn({
             to,
             from,
@@ -226,6 +237,7 @@ export class AgentMentionService {
             origin,
             onSettled
           })
+    const { delivery } = answer
     this.guard.recordDelivered({ pingId, from: fromKey, to: toKey, origin, hop })
     if (from.liveSessionId) {
       const senderSessionId = from.liveSessionId
@@ -237,7 +249,10 @@ export class AgentMentionService {
         origin,
         peer: peerOf(to),
         text,
-        hop
+        hop,
+        ...('reference' in answer && answer.reference
+          ? { structuredDelivery: answer.reference }
+          : {})
       }
       const write = (status: AgentMentionItemDelivery | null): Promise<void> =>
         this.deps.host
@@ -321,7 +336,7 @@ export class AgentMentionService {
     hop: number
     origin: AgentMentionOrigin
     onSettled: (fate: AgentMentionHeldFate) => void
-  }): Promise<AgentMentionTurnDelivery> {
+  }): Promise<AgentMentionStructuredAnswer> {
     const turnText = formatAgentMentionTurn({
       cliCommand: this.deps.cliCommand?.() ?? 'quirky',
       sender: {
@@ -336,12 +351,14 @@ export class AgentMentionService {
       text: ping.text
     })
     if (ping.to.kind === 'terminal' && ping.to.terminalHandle) {
-      return this.deps.host.sendTerminal({
-        terminalHandle: ping.to.terminalHandle,
-        text: turnText,
-        pingId: ping.pingId,
-        onSettled: ping.onSettled
-      })
+      return {
+        delivery: await this.deps.host.sendTerminal({
+          terminalHandle: ping.to.terminalHandle,
+          text: turnText,
+          pingId: ping.pingId,
+          onSettled: ping.onSettled
+        })
+      }
     }
     if (!ping.to.liveSessionId) {
       throw new AgentMentionError(CODES.targetUnreachable, `@${ping.to.handle} cannot be reached.`)
@@ -350,7 +367,6 @@ export class AgentMentionService {
       sessionId: ping.to.liveSessionId,
       pingId: ping.pingId,
       callerKey: `trusted-local:agent-mention:${ping.fromKey}`,
-      onSettled: ping.onSettled,
       body: {
         kind: 'message',
         role: 'user',

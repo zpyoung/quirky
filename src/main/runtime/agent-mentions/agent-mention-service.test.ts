@@ -22,8 +22,7 @@ let minted = 0
 /** Stands in for the agent-session host: what each chat was sent as a turn, and what it shows. */
 function recordingHost(
   options: {
-    turnDelivery?: 'accepted' | 'queued'
-    /** Settles the held ping before the send answers, as a fast drain can. */
+    /** Settles the held ping before the send answers, as a fast terminal write can. */
     settleBeforeAnswer?: AgentMentionHeldFate
   } = {}
 ) {
@@ -31,17 +30,19 @@ function recordingHost(
   const shown: { sessionId: string; body: AgentJournalMentionItem }[] = []
   const held: ((fate: AgentMentionHeldFate) => void)[] = []
   const port: AgentMentionHostPort = {
-    sendTurn: async ({ sessionId, body, onSettled }) => {
+    sendTurn: async ({ sessionId, body }) => {
       turns.push({ sessionId, body })
+      return { delivery: 'accepted' }
+    },
+    sendTerminal: async ({ onSettled }) => {
       if (onSettled) {
         held.push(onSettled)
       }
       if (options.settleBeforeAnswer) {
         onSettled?.(options.settleBeforeAnswer)
       }
-      return options.turnDelivery ?? 'accepted'
+      return 'pending'
     },
-    sendTerminal: async () => 'accepted',
     writeMention: async (sessionId, body) => {
       shown.push({ sessionId, body })
     },
@@ -67,7 +68,13 @@ async function setup(
   options: { guard?: AgentMentionLoopGuard; host?: ReturnType<typeof recordingHost> } = {}
 ) {
   const store = mentionTestStore([chatRecord(ALPHA), chatRecord(NEON, { provider: 'codex' })])
-  const directory = mentionTestDirectory(store)
+  const directory = mentionTestDirectory(store, {
+    list: () => [
+      { terminalHandle: 'term_recipient', agent: 'codex', name: null, workspaceId: null }
+    ],
+    deliver: async () => 'pending'
+  })
+  await directory.rename({ terminalHandle: 'term_recipient', handle: 'receiver' })
   await directory.rename({ sessionId: ALPHA, handle: 'alpha' })
   await directory.rename({ sessionId: NEON, handle: 'neon' })
   const host = options.host ?? recordingHost()
@@ -227,32 +234,32 @@ describe('AgentMentionService', () => {
 
   it.each([
     ['delivered when its turn takes it', 'accepted'],
-    ['not delivered once deleted from the queue', 'undelivered']
-  ] as const)("revises the sender's queued ping as %s, in place", async (_case, fate) => {
-    const host = recordingHost({ turnDelivery: 'queued' })
+    ['not delivered once dropped', 'undelivered']
+  ] as const)("revises the sender's held terminal ping as %s, in place", async (_case, fate) => {
+    const host = recordingHost()
     const { service } = await setup({ host })
     const ping = await service.send({
       sender: { kind: 'user', sessionId: ALPHA },
-      to: '@neon',
+      to: '@receiver',
       text: 'after your turn'
     })
-    expect(ping.delivery).toBe('queued')
+    expect(ping.delivery).toBe('pending')
 
     host.held[0]?.(fate)
     await vi.waitFor(() => expect(outgoingStatuses(host, ping.pingId)).toHaveLength(2))
 
     expect(outgoingStatuses(host, ping.pingId)).toEqual([
-      { sessionId: ALPHA, delivery: 'queued' },
+      { sessionId: ALPHA, delivery: 'pending' },
       { sessionId: ALPHA, delivery: fate }
     ])
   })
 
   it('writes the settled status first when the ping settles before the send answers', async () => {
-    const host = recordingHost({ turnDelivery: 'queued', settleBeforeAnswer: 'accepted' })
+    const host = recordingHost({ settleBeforeAnswer: 'accepted' })
     const { service } = await setup({ host })
     const ping = await service.send({
       sender: { kind: 'user', sessionId: ALPHA },
-      to: '@neon',
+      to: '@receiver',
       text: 'quick one'
     })
 

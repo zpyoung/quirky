@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
 } from '../../../shared/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import {
   outgoingMentionItemIdentity,
   type AgentJournalMentionItem,
-  type AgentMentionItemDelivery
+  type AgentMentionItemDelivery,
+  type AgentMentionStructuredDelivery
 } from '../../../shared/agent-session-mention-item'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import { readJournalSessionEpoch } from '../../native-chat/agent-session-journal/journal-row-table'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-host'
-import { writeStructuredAgentSessionMention } from '../../native-chat/agent-session-wire/structured-agent-session-mentions'
+import { structuredAgentSessionConversationFence } from '../../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import { resolveLineageRunningSession } from '../orchestration/structured-session-lineage'
 import {
   AgentMentionDeliveryWatches,
@@ -20,9 +23,7 @@ import {
 export const terminalMentionDeliveryOwner = randomUUID()
 const watchesByHost = new WeakMap<StructuredAgentSessionHost, AgentMentionDeliveryWatches>()
 
-export function agentMentionDeliveryWatches(
-  host: StructuredAgentSessionHost
-): AgentMentionDeliveryWatches {
+function watchesFor(host: StructuredAgentSessionHost): AgentMentionDeliveryWatches {
   let watches = watchesByHost.get(host)
   if (!watches) {
     watches = new AgentMentionDeliveryWatches()
@@ -31,74 +32,127 @@ export function agentMentionDeliveryWatches(
   return watches
 }
 
-function writeDelivery(
+function logFailure(host: StructuredAgentSessionHost, error: unknown): void {
+  host.deps.logger.warn('Could not observe ping delivery', { scope: 'agent-mention', error })
+}
+
+function reviseDelivery(
   host: StructuredAgentSessionHost,
-  sessionId: string,
-  body: AgentJournalMentionItem,
-  delivery: AgentMentionItemDelivery
-): Promise<void> {
-  return host.conversationJournal(sessionId).then((journal) =>
-    writeStructuredAgentSessionMention({
-      store: host.deps.store,
-      sessionId,
-      journal,
-      identity: outgoingMentionItemIdentity(body.pingId),
-      body: { ...body, delivery }
-    })
+  senderId: string,
+  journal: AgentSessionJournal,
+  pingId: string,
+  delivery: AgentMentionItemDelivery,
+  matches: (body: AgentJournalMentionItem) => boolean
+) {
+  const identity = outgoingMentionItemIdentity(pingId)
+  const key = agentJournalItemKey(identity)
+  return journal.appendResolvedItem(
+    () => {
+      const body = journal.itemBody(key)
+      if (
+        host.deps.store.readOnly ||
+        body?.kind !== 'mention' ||
+        body.direction !== 'outgoing' ||
+        body.pingId !== pingId ||
+        body.delivery === delivery ||
+        (body.delivery !== 'queued' &&
+          body.delivery !== 'pending' &&
+          body.delivery !== 'unknown') ||
+        !matches(body)
+      ) {
+        return null
+      }
+      return { identity, body: { ...body, delivery } }
+    },
+    {
+      fence: structuredAgentSessionConversationFence(host.deps.store, senderId),
+      turnScope: journal.item(key)?.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
+    }
   )
 }
 
-async function updateSender(
+export function observeStructuredMentionDelivery(
   host: StructuredAgentSessionHost,
-  originSessionId: string,
-  targetSessionId: string,
+  senderId: string,
   pingId: string,
-  delivery: AgentMentionItemDelivery
-): Promise<void> {
-  const { store } = host.deps
-  const key = agentJournalItemKey(outgoingMentionItemIdentity(pingId))
-  for (const sessionId of resolveLineageRunningSession(store, originSessionId).lineage) {
-    const body = await host.readItemBody(sessionId, key)
-    if (body?.kind !== 'mention' || body.direction !== 'outgoing') {
-      continue
-    }
-    if (
-      body.delivery !== delivery &&
-      body.peer.sessionId &&
-      resolveLineageRunningSession(store, body.peer.sessionId).lineage.includes(targetSessionId)
-    ) {
-      await writeDelivery(host, sessionId, body, delivery)
-    }
+  reference: AgentMentionStructuredDelivery,
+  target?: AgentSessionJournal
+): void {
+  if (target && target.epoch !== reference.targetEpoch) {
     return
+  }
+  const watches = watchesFor(host)
+  const { sessionId, kind, id, senderEpoch, targetEpoch } = reference
+  const { store, journalDatabase } = host.deps
+  let previous = Promise.resolve()
+  watches.watch(host.queued.observeDelivery, sessionId, reference, undefined, (delivery) => {
+    previous = previous
+      .then(async () => {
+        if (
+          watchesByHost.get(host) !== watches ||
+          !store.getRecord(senderId) ||
+          readJournalSessionEpoch(journalDatabase.db, senderId) !== senderEpoch
+        ) {
+          return
+        }
+        const journal = await host.conversationJournal(senderId)
+        await reviseDelivery(host, senderId, journal, pingId, delivery, (body) => {
+          const bound = body.structuredDelivery
+          return (
+            watchesByHost.get(host) === watches &&
+            bound?.sessionId === sessionId &&
+            bound.kind === kind &&
+            bound.id === id &&
+            bound.targetEpoch === targetEpoch &&
+            bound.senderEpoch === senderEpoch &&
+            journal.epoch === senderEpoch &&
+            readJournalSessionEpoch(journalDatabase.db, senderId) === senderEpoch &&
+            readJournalSessionEpoch(journalDatabase.db, sessionId) === targetEpoch &&
+            body.peer.sessionId !== null &&
+            body.peer.terminalHandle === null &&
+            resolveLineageRunningSession(store, body.peer.sessionId).lineage.includes(sessionId)
+          )
+        })
+      })
+      .catch((error: unknown) => logFailure(host, error))
+  })
+  if (target) {
+    watches.refresh(sessionId, target)
   }
 }
 
 export function installAgentMentionDeliveryRecovery(host: StructuredAgentSessionHost): () => void {
-  const watches = agentMentionDeliveryWatches(host)
-  const logFailure = (error: unknown) =>
-    host.deps.logger.warn('Could not restore ping delivery status', {
-      scope: 'agent-mention',
-      error
-    })
-  return host.queued.observeOpen((sessionId, journal) => {
-    if (host.deps.store.readOnly) {
+  const watches = watchesFor(host)
+  const stop = host.queued.observeOpen((sessionId, journal) => {
+    const { store } = host.deps
+    if (store.readOnly) {
       return
     }
-    const recover = (body: AgentJournalMessageItem, reference: AgentMentionDeliveryReference) => {
+    const recover = (
+      body: AgentJournalMessageItem,
+      kind: AgentMentionDeliveryReference['kind'],
+      id: string
+    ) => {
       const ping = body.from?.orchestration
-      const sender = body.from?.senders[0]?.party.quirkySessionId
-      if (ping?.message !== 'ping' || !sender) {
+      const senders = body.from?.senders
+      const root = senders?.length === 1 ? senders[0]?.party.quirkySessionId : null
+      if (ping?.message !== 'ping' || !root || !ping.senderSessionId || !ping.senderEpoch) {
         return
       }
-      let previous = Promise.resolve()
-      watches.watch(host.queued.observeDelivery, sessionId, reference, undefined, (delivery) => {
-        previous = previous
-          .then(() => updateSender(host, sender, sessionId, ping.pingId, delivery))
-          .catch(logFailure)
+      const sender = resolveLineageRunningSession(store, root)
+      if (sender.kind !== 'here' || !sender.lineage.includes(ping.senderSessionId)) {
+        return
+      }
+      observeStructuredMentionDelivery(host, ping.senderSessionId, ping.pingId, {
+        sessionId,
+        targetEpoch: journal.epoch,
+        senderEpoch: ping.senderEpoch,
+        kind,
+        id
       })
     }
     for (const card of journal.queuedMessages.list()) {
-      recover(card.body, { kind: 'card', id: card.messageId })
+      recover(card.body, 'card', card.messageId)
     }
     journal.visitItems((itemId, _sequence, body) => {
       if (
@@ -110,7 +164,7 @@ export function installAgentMentionDeliveryRecovery(host: StructuredAgentSession
         if (identity?.provider === 'quirky' && 'clientMessageId' in identity) {
           const submission = journal.submission(identity.clientMessageId)
           if (submission && !submission.queuedMessageId) {
-            recover(body, { kind: 'submission', id: identity.clientMessageId })
+            recover(body, 'submission', identity.clientMessageId)
           }
         }
       } else if (
@@ -120,10 +174,28 @@ export function installAgentMentionDeliveryRecovery(host: StructuredAgentSession
         body.peer.terminalHandle &&
         body.terminalDeliveryOwner !== terminalMentionDeliveryOwner
       ) {
-        // The old process's held queue is gone. A crash could have landed an unrecorded write.
-        void writeDelivery(host, sessionId, body, 'unknown').catch(logFailure)
+        // A crash could have landed an unrecorded terminal write; there is no durable receipt.
+        const epoch = journal.epoch
+        void reviseDelivery(
+          host,
+          sessionId,
+          journal,
+          body.pingId,
+          'unknown',
+          (current) =>
+            watchesByHost.get(host) === watches &&
+            journal.epoch === epoch &&
+            current.delivery === 'pending' &&
+            current.peer.terminalHandle === body.peer.terminalHandle &&
+            current.terminalDeliveryOwner === body.terminalDeliveryOwner
+        ).catch((error: unknown) => logFailure(host, error))
       }
     })
     watches.refresh(sessionId, journal)
   })
+  return () => {
+    stop()
+    watches.clear()
+    watchesByHost.delete(host)
+  }
 }

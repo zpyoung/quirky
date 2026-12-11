@@ -7,10 +7,10 @@ import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mentio
 import {
   incomingMentionItemIdentity,
   outgoingMentionItemIdentity,
-  type AgentJournalMentionItem
+  type AgentJournalMentionItem,
+  type AgentMentionStructuredDelivery
 } from '../../../shared/agent-session-mention-item'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-host'
 import {
   StructuredAgentSessionMentionWriteRefused,
   writeStructuredAgentSessionMention
@@ -24,17 +24,16 @@ import { resolveLineageRunningSession } from '../orchestration/structured-sessio
 import { AgentMentionDirectory } from './agent-mention-directory'
 import { AgentMentionError } from './agent-mention-error'
 import {
-  type AgentMentionHeldFate,
   AgentMentionService,
   type AgentMentionHostPort,
   type AgentMentionTurnDelivery
 } from './agent-mention-service'
 import { agentMentionTerminalSource } from './agent-mention-terminal-source'
-import type { AgentMentionDeliveryReference } from './agent-mention-delivery-watch'
 import {
-  agentMentionDeliveryWatches,
+  observeStructuredMentionDelivery,
   terminalMentionDeliveryOwner
 } from './agent-mention-delivery-recovery'
+import { readJournalSessionEpoch } from '../../native-chat/agent-session-journal/journal-row-table'
 import { rewriteAgentMentionRecipient } from './agent-mention-recipient'
 import { terminalMentionHandleStore } from './terminal-mention-handle-store'
 import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
@@ -63,42 +62,40 @@ function mentionIdentity(body: AgentJournalMentionItem) {
     : outgoingMentionItemIdentity(body.pingId)
 }
 
-function observeStructuredDelivery(
-  host: StructuredAgentSessionHost,
-  sessionId: string,
-  reference: AgentMentionDeliveryReference,
-  initial: 'queued' | 'pending',
-  report: ((fate: AgentMentionHeldFate) => void) | undefined
-): void {
-  if (report) {
-    const watches = agentMentionDeliveryWatches(host)
-    watches.watch(host.queued.observeDelivery, sessionId, reference, initial, report)
-    void host
-      .conversationJournal(sessionId)
-      .then((journal) => watches.refresh(sessionId, journal))
-      .catch((error: unknown) =>
-        host.deps.logger.warn('Could not observe ping delivery', { scope: 'agent-mention', error })
-      )
-  }
-}
-
 function createAgentMentionHostPort(): AgentMentionHostPort {
   return {
-    async sendTurn({
-      sessionId,
-      body,
-      pingId,
-      callerKey,
-      onSettled
-    }): Promise<AgentMentionTurnDelivery> {
+    async sendTurn({ sessionId, body, pingId, callerKey }) {
       const host = requireHost()
+      const db = host.deps.journalDatabase.db
+      const from = body.from
+      const origin = from?.orchestration
+      const senderEpoch =
+        origin?.message === 'ping' && origin.senderSessionId
+          ? (await host.conversationJournal(origin.senderSessionId)).epoch
+          : null
+      const initialTargetEpoch = readJournalSessionEpoch(db, sessionId)
+      const held = (
+        delivery: 'queued' | 'pending',
+        kind: AgentMentionStructuredDelivery['kind'],
+        id: string
+      ) => {
+        const targetEpoch = readJournalSessionEpoch(db, sessionId)
+        return senderEpoch &&
+          targetEpoch &&
+          (!initialTargetEpoch || targetEpoch === initialTargetEpoch)
+          ? { delivery, reference: { sessionId, senderEpoch, targetEpoch, kind, id } }
+          : { delivery }
+      }
       const outcome = await sendAgentTurn({
         kind: 'structured-session',
         host,
         sessionId,
         callerKey,
         turn: {
-          body,
+          body:
+            from && origin?.message === 'ping' && senderEpoch
+              ? { ...body, from: { ...from, orchestration: { ...origin, senderEpoch } } }
+              : body,
           // as a person's message is: a busy chat holds it as a queued card
           delivery: 'queue',
           operationId: agentMentionOperationId(pingId),
@@ -111,33 +108,24 @@ function createAgentMentionHostPort(): AgentMentionHostPort {
             CODES.undelivered,
             `The ping was refused: ${outcome.refusal.message}`
           )
-        case 'queued': {
-          const { messageId, state } = outcome.queued
-          const initial = state === 'dispatched' ? 'pending' : 'queued'
-          observeStructuredDelivery(
-            host,
-            sessionId,
-            { kind: 'card', id: messageId },
-            initial,
-            onSettled
+        case 'queued':
+          return held(
+            outcome.queued.state === 'dispatched' ? 'pending' : 'queued',
+            'card',
+            outcome.queued.messageId
           )
-          return initial
-        }
         case 'sent': {
           const state = outcome.submission?.dispatchState
           if (state === 'rejected') {
             throw new AgentMentionError(CODES.undelivered, 'The chat rejected the ping.')
           }
-          if (state !== 'accepted') {
-            observeStructuredDelivery(
-              host,
-              sessionId,
-              { kind: 'submission', id: outcome.clientMessageId },
-              'pending',
-              onSettled
-            )
+          if (state === 'accepted') {
+            return { delivery: 'accepted' }
           }
-          return state === 'accepted' ? 'accepted' : 'pending'
+          const cardId = outcome.submission?.queuedMessageId
+          return cardId
+            ? held('pending', 'card', cardId)
+            : held('pending', 'submission', outcome.clientMessageId)
         }
       }
     },
@@ -163,16 +151,25 @@ function createAgentMentionHostPort(): AgentMentionHostPort {
     async writeMention(sessionId, body) {
       try {
         const host = requireHost()
+        const journal = await host.conversationJournal(sessionId)
+        const reference = body.structuredDelivery
+        if (reference && reference.senderEpoch !== journal.epoch) {
+          return
+        }
         await writeStructuredAgentSessionMention({
           store: host.deps.store,
           sessionId,
-          journal: await host.conversationJournal(sessionId),
+          journal,
           identity: mentionIdentity(body),
           body:
             body.delivery === 'pending' && body.peer.terminalHandle
               ? { ...body, terminalDeliveryOwner: terminalMentionDeliveryOwner }
               : body
         })
+        if (reference) {
+          const target = await host.conversationJournal(reference.sessionId)
+          observeStructuredMentionDelivery(host, sessionId, body.pingId, reference, target)
+        }
       } catch (error) {
         if (error instanceof StructuredAgentSessionMentionWriteRefused) {
           throw new AgentMentionError(CODES.undelivered, error.message)

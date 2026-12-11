@@ -23,14 +23,17 @@ import {
 import { rotateStructuredAgentSessionHostInstanceForTests } from './structured-agent-session-queued-pause'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_SESSION as DEFAULT_SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
   hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
 } from './structured-agent-session-host-test-data'
-import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
+import {
+  closeTestJournalHostDatabase,
+  openTestJournalHostDatabase
+} from '../agent-session-journal/journal-host-database-test-support'
 import { createStructuredAgentSessionLogger } from './structured-agent-session-logger'
 import {
   createQueuedRigProvider,
@@ -64,12 +67,18 @@ export async function createQueuedMessageTestRig(
     /** How the host probes a recorded owner; absent answers indeterminate. */
     probeOwner?: StructuredAgentSessionHostDeps['probeOwner']
     queuedHarnessSwitch?: StructuredAgentSessionHostDeps['queuedHarnessSwitch']
+    sessionId?: string
   } = {}
 ) {
+  const SESSION = options.sessionId ?? DEFAULT_SESSION
   const root = await mkdtemp(join(tmpdir(), 'quirky-queued-messages-'))
   resetHostTestOperationIds()
-  const store = await openTestAgentSessionRecordStore(root)
-  const provider = createQueuedRigProvider(store, options, () => host)
+  let store = await openTestAgentSessionRecordStore(root)
+  const provider = createQueuedRigProvider(
+    { getRecord: (id) => store.getRecord(id) },
+    options,
+    () => host
+  )
   const { dispatch, compact, cancelTurn, closeSession, setOption } = provider
   const makeHost = () =>
     new StructuredAgentSessionHost({
@@ -87,10 +96,19 @@ export async function createQueuedMessageTestRig(
       ...(options.recoveryCapsule ? { recoveryCapsule: new AgentSessionRecoveryCapsule(root) } : {})
     })
   let host = makeHost()
-  const firstAttach = hostTestAttachParams(
-    null,
-    options.location ? { location: options.location } : {}
-  )
+  const firstAttach = hostTestAttachParams(null, {
+    ...(options.location ? { location: options.location } : {}),
+    ...(options.sessionId
+      ? {
+          envelope: {
+            sessionId: SESSION,
+            clientOperationId: hostTestOperationId(),
+            expectedRuntimeFence: null,
+            payloadFingerprint: ''
+          }
+        }
+      : {})
+  })
   expect(await host.attach(QUEUED_RIG_CALLER, firstAttach)).toMatchObject({ ok: true })
 
   function envelope(
@@ -236,7 +254,14 @@ export async function createQueuedMessageTestRig(
 
   /** A host-process restart: the app quits (its own teardown runs) and a new host opens the same
    *  state. A quit writes no close's Stop event, so a person's Stop pause survives it. */
-  async function restartHostProcess(): Promise<void> {
+  async function restartHostProcess(options?: { reopenDatabase: true }): Promise<void> {
+    if (options?.reopenDatabase) {
+      await host.flushAllStreamedEvents()
+      closeTestJournalHostDatabase(root)
+      store = await openTestAgentSessionRecordStore(root)
+      crashRestartHostProcess()
+      return
+    }
     await quitRestartHostProcess()
   }
 
@@ -292,7 +317,9 @@ export async function createQueuedMessageTestRig(
 
   return {
     root,
-    store,
+    get store() {
+      return store
+    },
     get host() {
       return host
     },

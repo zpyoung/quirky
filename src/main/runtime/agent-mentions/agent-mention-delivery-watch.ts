@@ -9,7 +9,10 @@ export type AgentMentionDeliveryQueueRow = Pick<
 
 export type AgentMentionDeliveryJournal = {
   queuedMessages: { list(): readonly AgentMentionDeliveryQueueRow[] }
-  submission(id: string): Pick<AgentJournalSubmission, 'dispatchState'> | undefined
+  epoch: string
+  submission(
+    id: string
+  ): Pick<AgentJournalSubmission, 'dispatchState' | 'queuedMessageId'> | undefined
 }
 
 export type AgentMentionDeliveryObserver = (
@@ -21,7 +24,11 @@ export type AgentMentionDeliveryObserverSource = (
   observer: AgentMentionDeliveryObserver
 ) => () => void
 
-export type AgentMentionDeliveryReference = { kind: 'card' | 'submission'; id: string }
+export type AgentMentionDeliveryReference = {
+  kind: 'card' | 'submission'
+  id: string
+  targetEpoch: string
+}
 
 type Watch = {
   expiresAt: number
@@ -58,7 +65,7 @@ export class AgentMentionDeliveryWatches {
     }
     const now = this.deps.now?.() ?? Date.now()
     this.expire(now)
-    const key = `${reference.kind}:${reference.id}`
+    const key = `${reference.targetEpoch}:${reference.kind}:${reference.id}`
     if (this.bySession.get(sessionId)?.has(key)) {
       return
     }
@@ -91,7 +98,11 @@ export class AgentMentionDeliveryWatches {
     }
     let cardsById: Map<string, AgentMentionDeliveryQueueRow> | undefined
     for (const [key, watch] of watches) {
-      const { id, kind } = watch.reference
+      const { id, kind, targetEpoch } = watch.reference
+      if (journal.epoch !== targetEpoch) {
+        this.remove(sessionId, key)
+        continue
+      }
       let state: AgentMentionItemDelivery | undefined
       if (kind === 'card') {
         cardsById ??= new Map(journal.queuedMessages.list().map((row) => [row.messageId, row]))
@@ -101,18 +112,17 @@ export class AgentMentionDeliveryWatches {
         } else if (card?.state === 'waiting' || card?.state === 'returned') {
           state = 'queued'
         } else if (card?.state === 'dispatched' && card.consumedAs) {
-          const disposition = journal.submission(card.consumedAs)?.dispatchState
-          // A rejected submission can return to the queue. Only withdrawal proves it is gone.
-          state =
-            disposition === 'accepted'
-              ? 'accepted'
-              : disposition === 'unknown'
-                ? 'unknown'
-                : 'pending'
+          const handoff = journal.submission(card.consumedAs)
+          if (handoff?.queuedMessageId === id) {
+            // A rejected handoff can return; only the card's withdrawal proves it's gone.
+            state = handoff.dispatchState === 'rejected' ? 'pending' : handoff.dispatchState
+          }
         }
       } else {
-        const disposition = journal.submission(id)?.dispatchState
-        state = disposition === 'rejected' ? 'undelivered' : disposition
+        const direct = journal.submission(id)
+        if (direct && !direct.queuedMessageId) {
+          state = direct.dispatchState === 'rejected' ? 'undelivered' : direct.dispatchState
+        }
       }
       if (state !== undefined && state !== watch.status) {
         watch.status = state
@@ -163,7 +173,7 @@ export class AgentMentionDeliveryWatches {
     }
   }
 
-  private clear(): void {
+  clear(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
     this.bySession.clear()

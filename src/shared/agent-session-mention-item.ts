@@ -36,6 +36,8 @@ export type AgentJournalMentionItem = {
   hop: number
   /** Outgoing only. The host rewrites it in place as the ping's fate changes. */
   delivery?: AgentMentionItemDelivery
+  /** The exact journal records that can settle an outgoing structured ping. */
+  structuredDelivery?: AgentMentionStructuredDelivery
   /** Only on a held PTY ping: its in-memory queue belongs to this host process. */
   terminalDeliveryOwner?: string
 }
@@ -49,6 +51,16 @@ export type AgentMentionItemDelivery =
   | Exclude<AgentMentionDelivery, 'shown'>
   | 'undelivered'
   | 'unknown'
+
+const StructuredDeliverySchema = z.object({
+  sessionId: z.string().min(1),
+  targetEpoch: z.string().min(1),
+  senderEpoch: z.string().min(1),
+  kind: z.enum(['card', 'submission']),
+  id: z.string().min(1)
+})
+
+export type AgentMentionStructuredDelivery = z.infer<typeof StructuredDeliverySchema>
 
 const PeerSchema = z.object({
   handle: z.string().min(1),
@@ -69,7 +81,8 @@ export const AGENT_JOURNAL_MENTION_ITEM_ARM = z.object({
   hop: z.number().int().nonnegative(),
   // open, so a status a newer host adds never makes the whole item unreadable
   delivery: z.string().min(1).optional(),
-  terminalDeliveryOwner: z.string().min(1).optional()
+  terminalDeliveryOwner: z.string().min(1).optional(),
+  structuredDelivery: StructuredDeliverySchema.optional().catch(undefined)
 })
 
 export function outgoingMentionItemIdentity(pingId: string): AgentJournalItemIdentity {
