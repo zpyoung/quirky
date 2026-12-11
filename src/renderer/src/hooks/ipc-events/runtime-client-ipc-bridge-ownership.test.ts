@@ -479,6 +479,7 @@ it("lists a profile created on the host once the host announces it, without touc
 
 it('invalidates only the owning pane and discards a marker from the retired pairing', async () => {
   const h = createHarness()
+  useAppStore.setState({ fetchHostWorkspaceStatuses: vi.fn().mockResolvedValue(undefined) })
   const owner = useAppStore.getState().runtimeEnvironments[0]!
   replaceRuntimeEnvironmentRevisions([{ ...owner, pairingRevision: 1 }])
   const selected = vi.fn()

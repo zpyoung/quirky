@@ -1,4 +1,5 @@
 name: Local check contracts
+run-name: Owned Settings verification (${{ github.sha }})
 on:
   push:
     branches: [zpyoung/overnight-remote-hosts]
