@@ -19,6 +19,16 @@ import {
   type MobileNativeChatRunPlan
 } from './use-mobile-native-chat-transcript-rows'
 import { openMarkerRowIds } from './mobile-native-chat-consult-items'
+import type {
+  NativeChatTaskCard,
+  NativeChatTaskPrompt,
+  NativeChatTaskReport,
+  NativeChatTaskRoster
+} from '../../../src/shared/native-chat-task-roster'
+import {
+  mobileNativeChatTaskPlacement,
+  NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT
+} from './mobile-native-chat-task-roster'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
 import { nativeChatRowsInDrawOrder } from '../../../src/shared/native-chat-turn-grouping'
 import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
@@ -65,6 +75,10 @@ export type MobileNativeChatTurnRow = {
    *  toggle re-renders roster rows alone. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup: (groupId: string) => void
+  /** Set only on a row that names a task: the chat's task roster, whose card draws its tasks. */
+  taskRoster?: NativeChatTaskRoster
+  /** Set on the row a turn's task card draws on. */
+  taskCard?: NativeChatTaskCard
   /** A long message of yours the reader opened; held here so scrolling it away keeps it open. */
   userMessageOpen: boolean
   onToggleUserMessage: (messageId: string) => void
@@ -117,6 +131,8 @@ export function useMobileNativeChatTurnDisclosure({
   promptPending = false,
   receipts,
   skillUseIds,
+  taskLive,
+  taskPrompts,
   scopeKey
 }: {
   messages: readonly NativeChatMessage[]
@@ -141,6 +157,10 @@ export function useMobileNativeChatTurnDisclosure({
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   /** Rows that record a skill running, by row id: steps of the run around them. */
   skillUseIds?: ReadonlySet<string>
+  /** The background tasks the host holds now, for the task cards. */
+  taskLive?: readonly NativeChatTaskReport[]
+  /** Open prompts by the task that asked, in queue order. */
+  taskPrompts?: readonly NativeChatTaskPrompt[]
   /** Host/worktree/tab identity for timing and disclosure isolation. */
   scopeKey: string
 }): {
@@ -243,6 +263,13 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const runningTurnKey = enabled && active?.workedSeconds === null ? activeTurnKey : undefined
   const openMarkers = useMemo(() => openMarkerRowIds(turnJournal?.items), [turnJournal?.items])
+  const tasks = useMemo(
+    () =>
+      enabled
+        ? mobileNativeChatTaskPlacement({ rows, turnKeys, live: taskLive, prompts: taskPrompts })
+        : NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT,
+    [enabled, rows, turnKeys, taskLive, taskPrompts]
+  )
   const { turnPlans, trailingRunIndex, workRuns, stamps } = useMobileNativeChatTranscriptRows({
     enabled,
     rows,
@@ -255,6 +282,7 @@ export function useMobileNativeChatTurnDisclosure({
     liveReasoningId,
     openMarkers,
     scopeKey,
+    hiddenTaskRows: tasks.hidden,
     ...(skillUseIds ? { skillUseIds } : {})
   })
   const liveFooter = useMemo(
@@ -315,6 +343,13 @@ export function useMobileNativeChatTurnDisclosure({
           ? { subagentGroupsOpen: openSubagentGroups }
           : {}),
         onToggleSubagentGroup: toggleSubagentGroup,
+        ...(tasks.taskRows.has(message.id)
+          ? {
+              taskRoster: tasks.roster,
+              subagentGroupsOpen: openSubagentGroups,
+              ...(tasks.cards.has(message.id) ? { taskCard: tasks.cards.get(message.id) } : {})
+            }
+          : {}),
         userMessageOpen: message.role === 'user' && openUserMessages.has(message.id),
         onToggleUserMessage: toggleUserMessage
       }
@@ -337,6 +372,7 @@ export function useMobileNativeChatTurnDisclosure({
       toggleReasoning,
       openSubagentGroups,
       toggleSubagentGroup,
+      tasks,
       isWorking,
       openUserMessages,
       toggleUserMessage

@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/agent-session-approval-subject'
 import {
   NATIVE_CHAT_RECEIPT_COPY,
+  nativeChatApprovalSubject,
   nativeChatReceiptChoices
 } from '../../../../../shared/native-chat-resolution-receipt'
 import { nativeChatApprovalDecision } from '../../../../../shared/native-chat-work-run-steps'
@@ -272,7 +273,7 @@ function ApprovalReceipt({ item }: { item: RenderItemOf<'approval'> }): React.JS
               'text-chat-foreground-faint',
               chosen?.label ?? translate('components.chat.turn.askAnswered', 'Answered')
             ]
-  const subject = body.detail ?? body.displayName ?? body.title
+  const subject = nativeChatApprovalSubject(body)
   const outcome = receiptOutcome(body.resolution)
   return (
     <div

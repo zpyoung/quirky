@@ -15,6 +15,10 @@ import { MobileChatInterruptedContinue } from './MobileChatInterruptedContinue'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
+import {
+  mobileNativeChatLiveTaskReports,
+  mobileNativeChatTaskStrip
+} from './mobile-native-chat-task-roster'
 import { useMobileNativeChatFoldReuse } from './mobile-native-chat-fold-reuse'
 import { MobileNativeChatSuggestion } from './MobileNativeChatSuggestion'
 import type { MobileNativeChatImageAttachments } from './use-mobile-native-chat-image-attachments'
@@ -158,6 +162,17 @@ export function MobileNativeChatOverlay({
     controller.nativeChatStreamScopeKey,
     controller.nativeChatStreamLive
   )
+  const backgroundView = controller.nativeChatBackgroundTasks?.view ?? null
+  const taskLive = useMemo(() => mobileNativeChatLiveTaskReports(backgroundView), [backgroundView])
+  const taskStrip = useMemo(
+    () =>
+      mobileNativeChatTaskStrip({
+        messages: folded,
+        live: taskLive,
+        prompts: controller.nativeChatTaskPrompts
+      }),
+    [folded, taskLive, controller.nativeChatTaskPrompts]
+  )
   const queued = controller.nativeChatQueued
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
@@ -176,7 +191,8 @@ export function MobileNativeChatOverlay({
       // The indicator's `stopping` is the display status, decided once in the session hook.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true
     },
-    backgroundTasks: controller.nativeChatBackgroundTasks
+    backgroundTasks: controller.nativeChatBackgroundTasks,
+    taskStrip
   })
   const hasForkActions =
     fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession
@@ -463,6 +479,8 @@ export function MobileNativeChatOverlay({
                           })}
                       turnJournal={controller.nativeChatTurnJournal}
                       receipts={controller.nativeChatReceipts}
+                      taskLive={taskLive}
+                      taskPrompts={controller.nativeChatTaskPrompts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
                       onStop={controller.handleNativeChatStop}

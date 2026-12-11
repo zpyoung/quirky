@@ -27,6 +27,9 @@ import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-sn
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
+
+const NO_TASK_PROMPTS: readonly NativeChatTaskPrompt[] = []
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
@@ -437,6 +440,9 @@ export function useMobileNativeChatController(args: {
     nativeChatSettledTurns: activeChatStructured ? structuredNativeChat.settledTurns : null,
     nativeChatTurnJournal: activeChatStructured ? structuredNativeChat.turnJournal : null,
     nativeChatReceipts: activeChatStructured ? structuredNativeChat.receipts : null,
+    nativeChatTaskPrompts: activeChatStructured
+      ? structuredNativeChat.taskPrompts
+      : NO_TASK_PROMPTS,
     nativeChatActionablePromptIds: structuredNativeChat.actionablePromptIds,
     // Only the structured lane names a refusal's cause; the bridge lane's starved ones drop none.
     nativeChatCommandRefusalCauses: structuredNativeChat.commandRefusalCauses,

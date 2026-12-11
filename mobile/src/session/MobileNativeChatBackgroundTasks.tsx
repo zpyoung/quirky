@@ -12,10 +12,16 @@ import {
   Activity,
   Bot,
   ChevronDown,
+  CircleAlert,
   CircleHelp,
   SquareTerminal,
   Workflow
 } from 'lucide-react-native'
+import {
+  NATIVE_CHAT_TASK_COPY,
+  nativeChatTaskStripEnglish,
+  type NativeChatTaskStrip
+} from '../../../src/shared/native-chat-task-roster'
 import type { AgentChildRowModel } from '../../../src/shared/agent-child-row-model'
 import type { AgentSessionBackgroundTask } from '../../../src/shared/agent-session-wire'
 import { sayBackgroundTaskEnglish as say } from '../../../src/shared/background-task-copy'
@@ -150,12 +156,20 @@ function TaskRow({
  *  and the same shared grouping, header and Stop rules. Mounted per conversation, so its open and
  *  stopping state outlive the moment a sequential fan-out's roster empties between children. */
 function MobileNativeChatBackgroundTasksImpl({
-  tasks
+  tasks,
+  roster
 }: {
   tasks: MobileStructuredBackgroundTasks
+  /** The chat's task roster across turns, which the strip counts: null once nothing runs.
+   *  Absent, the host's background tasks alone decide. */
+  roster?: NativeChatTaskStrip | null
 }): React.JSX.Element | null {
   useMobileColorScheme()
   const { view, rowContext } = tasks
+  // the roster decides: the strip goes once nothing runs, unless unlisted work does
+  const show = roster === undefined ? view.show : roster !== null || view.incomplete
+  const rosterWords = roster ? nativeChatTaskStripEnglish(roster) : null
+  const rosterAgents = roster ? roster.runningTasks.filter((task) => task.kind === 'agent') : []
   const [expanded, setExpanded] = useState(false)
   // Before the first layout, the window less the strip's own margins, so it opens in its final form.
   const [narrow, setNarrow] = useState(
@@ -169,8 +183,8 @@ function MobileNativeChatBackgroundTasksImpl({
         : buildBackgroundTaskGroups(view.tasks, view.settledTasks, say),
     [view.children, view.tasks, view.settledTasks, rowContext]
   )
-  const now = useNow(1_000, view.show && backgroundTasksStripTicks(groups, expanded))
-  if (!view.show) {
+  const now = useNow(1_000, show && backgroundTasksStripTicks(groups, expanded))
+  if (!show) {
     return null
   }
   // Elapsed anchors are host-stamped; read them on the host's clock, as the turn bar's start is.
@@ -187,40 +201,83 @@ function MobileNativeChatBackgroundTasksImpl({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded }}
-          accessibilityLabel={backgroundTasksHeaderText(header)}
+          accessibilityLabel={
+            rosterWords
+              ? [rosterWords.running, ...(rosterWords.needsYou ? [rosterWords.needsYou] : [])].join(
+                  ', '
+                )
+              : backgroundTasksHeaderText(header)
+          }
           hitSlop={spacing.xs}
           style={({ pressed }) => [styles.header, pressed && styles.pressed]}
           onPress={() => setExpanded(!expanded)}
         >
-          <View style={styles.headerText}>
-            {header.segments.map((segment, index) => {
-              return (
-                <View key={segment.kind ?? 'total'} style={styles.segment}>
-                  {index > 0 ? <Text style={styles.separator}>·</Text> : null}
-                  {segment.kind ? (
-                    // The turn owns the voice: same icons, dimmed until it ends.
-                    <View style={view.isMonitoring ? undefined : styles.dimmed}>
-                      <KindIcon kind={segment.kind} size={12} />
-                    </View>
-                  ) : null}
-                  <Text style={styles.segmentText} numberOfLines={1} ellipsizeMode="tail">
-                    {segment.text}
+          {roster && rosterWords ? (
+            <View style={styles.headerText}>
+              <Text style={styles.segmentText} numberOfLines={1} ellipsizeMode="tail">
+                {rosterWords.running}
+              </Text>
+              {rosterWords.needsYou ? (
+                <View style={styles.segment}>
+                  <Text style={styles.separator}>·</Text>
+                  <CircleAlert size={12} color={colors.statusAmber} strokeWidth={2} />
+                  <Text style={styles.needsYou} numberOfLines={1}>
+                    {rosterWords.needsYou}
                   </Text>
                 </View>
-              )
-            })}
-            {header.detail ? (
-              <Text style={styles.detail} numberOfLines={1} ellipsizeMode="tail">
-                {header.segments.length > 0 ? `— ${header.detail}` : header.detail}
-              </Text>
-            ) : null}
-          </View>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.headerText}>
+              {header.segments.map((segment, index) => {
+                return (
+                  <View key={segment.kind ?? 'total'} style={styles.segment}>
+                    {index > 0 ? <Text style={styles.separator}>·</Text> : null}
+                    {segment.kind ? (
+                      // The turn owns the voice: same icons, dimmed until it ends.
+                      <View style={view.isMonitoring ? undefined : styles.dimmed}>
+                        <KindIcon kind={segment.kind} size={12} />
+                      </View>
+                    ) : null}
+                    <Text style={styles.segmentText} numberOfLines={1} ellipsizeMode="tail">
+                      {segment.text}
+                    </Text>
+                  </View>
+                )
+              })}
+              {header.detail ? (
+                <Text style={styles.detail} numberOfLines={1} ellipsizeMode="tail">
+                  {header.segments.length > 0 ? `— ${header.detail}` : header.detail}
+                </Text>
+              ) : null}
+            </View>
+          )}
           <View style={expanded ? styles.caretOpen : undefined}>
             <ChevronDown size={14} color={colors.textMuted} strokeWidth={2} />
           </View>
         </Pressable>
         {expanded ? (
           <ScrollView style={styles.body} nestedScrollEnabled>
+            {rosterAgents.length > 0 ? (
+              <View style={styles.group}>
+                <Text style={styles.groupLabel}>{backgroundTaskGroupLabel('agent', say)}</Text>
+                {rosterAgents.map((task) => (
+                  <View key={task.id} testID="background-task-roster-row" style={styles.row}>
+                    {task.state === 'needs-you' ? (
+                      <CircleAlert size={14} color={colors.statusAmber} strokeWidth={2} />
+                    ) : (
+                      <KindIcon kind="agent" size={14} />
+                    )}
+                    <Text style={styles.rowText} numberOfLines={1} ellipsizeMode="tail">
+                      <Text style={styles.lead}>{task.label}</Text>
+                      <Text
+                        style={styles.trail}
+                      >{` · ${NATIVE_CHAT_TASK_COPY.state[task.state]}`}</Text>
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {groups.length > 0 ? (
               groups.map((group) => (
                 <View key={group.kind} style={styles.group}>
@@ -238,7 +295,7 @@ function MobileNativeChatBackgroundTasksImpl({
                   ))}
                 </View>
               ))
-            ) : (
+            ) : rosterAgents.length > 0 ? null : (
               <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
             )}
             {view.incomplete && groups.length > 0 ? (
@@ -322,6 +379,11 @@ const styles = themedStyleSheet(() => ({
   detail: {
     flexShrink: 1,
     color: colors.textMuted,
+    fontSize: typography.metaSize
+  },
+  needsYou: {
+    flexShrink: 0,
+    color: colors.statusAmber,
     fontSize: typography.metaSize
   },
   dimmed: {

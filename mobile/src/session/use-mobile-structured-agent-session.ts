@@ -61,6 +61,8 @@ import {
 import { useMobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import { useMobileChatRewind } from './use-mobile-chat-rewind'
 import { useMobileInterruptedContinue } from './use-mobile-interrupted-continue'
+import { isActionableStructuredAgentSessionPrompt } from '../../../src/shared/structured-agent-session-live-turn'
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -338,6 +340,18 @@ export function useMobileStructuredAgentSession(
     const prompts = { items, currentRequests, actionablePromptIds }
     return [actionableStructuredApproval(prompts), actionableStructuredQuestion(prompts)] as const
   }, [items, currentRequests, actionablePromptIds])
+  const taskPrompts = useMemo(
+    () =>
+      items.flatMap((item): NativeChatTaskPrompt[] =>
+        (item.body.kind === 'approval' || item.body.kind === 'question') &&
+        item.body.resolution.state === 'pending' &&
+        item.agentId !== undefined &&
+        isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
+          ? [{ promptId: item.itemId, taskId: item.agentId }]
+          : []
+      ),
+    [items, actionablePromptIds]
+  )
   const usageLimitContinuation = useMobileUsageLimitContinuation({
     client,
     sessionId,
@@ -484,6 +498,7 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? pendingStructuredPromptIdentity(stateRef.current)),
     receipts: structuredQuestionTranscript(transcriptItems).receipts,
     actionablePromptIds: state.actionablePromptIds,
+    taskPrompts,
     permission: projectStructuredPermission(approvalPrompt),
     question: projectStructuredQuestion(questionPrompt, groupedDraft),
     respondPermission,

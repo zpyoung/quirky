@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalQuestionItem } from './agent-session-journal-types'
-import { nativeChatReceiptChoices } from './native-chat-resolution-receipt'
+import {
+  nativeChatApprovalSubject,
+  nativeChatReceiptChoices
+} from './native-chat-resolution-receipt'
 
 const options = [
   { id: 'library', label: 'Library only' },
@@ -60,5 +63,24 @@ describe('nativeChatReceiptChoices', () => {
   it('flags an answer naming an option the prompt never offered', () => {
     const body = question({ answers: [{ questionId: 'q1', optionIds: ['gone'] }] })
     expect(nativeChatReceiptChoices(body)[0]?.unreadable).toBe(true)
+  })
+})
+
+describe('nativeChatApprovalSubject', () => {
+  const approval = { title: 'Allow Bash?', displayName: 'Bash', description: 'Write a file' }
+
+  it('names the command a tool input holds (SC-13)', () => {
+    const detail = '{\n  "command": "pnpm vitest run src/main/native-chat/shared-skills"\n}'
+    expect(nativeChatApprovalSubject({ ...approval, detail })).toBe(
+      'pnpm vitest run src/main/native-chat/shared-skills'
+    )
+  })
+
+  it('keeps a one-line detail and falls back past a multi-line one', () => {
+    expect(nativeChatApprovalSubject({ ...approval, detail: 'rm -rf dist' })).toBe('rm -rf dist')
+    expect(nativeChatApprovalSubject({ ...approval, detail: 'line one\nline two' })).toBe(
+      'Write a file'
+    )
+    expect(nativeChatApprovalSubject({ title: 'Allow Bash?', detail: null })).toBe('Allow Bash?')
   })
 })

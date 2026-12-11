@@ -88,6 +88,8 @@ type PlanContext = {
   hasReceipt: boolean
   receipt: NativeChatResolvedPrompt | undefined
   isSkillUse: boolean
+  /** A row holding only tasks that a card drawn on another row lists. */
+  hiddenTaskRow: boolean
   turnEnded: boolean
   liveReasoningId: string | undefined
   steps: Map<string, NativeChatWorkRunStep>
@@ -121,8 +123,17 @@ function rowEntries(message: NativeChatMessage, context: PlanContext): NativeCha
     })
     return [entry]
   }
-  if (context.hasReceipt) {
-    return [at(undefined, 'card')]
+  if (context.receipt) {
+    // an open prompt waits above the composer; an answered question is its own bubble
+    return [
+      {
+        ...at(undefined, context.receipt.kind),
+        answered: context.receipt.resolution.state !== 'pending'
+      }
+    ]
+  }
+  if (context.hasReceipt || context.hiddenTaskRow) {
+    return [at(undefined, context.hiddenTaskRow ? 'invisible' : 'card')]
   }
   if (message.role === 'user') {
     return [at(undefined, 'prose')]
@@ -223,12 +234,14 @@ function mobileNativeChatTranscriptPlan({
   completedByTurn,
   liveReasoningId,
   scopeKey,
-  skillUseIds
+  skillUseIds,
+  hiddenTaskRows
 }: TranscriptRows & {
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   liveReasoningId: string | undefined
   scopeKey: string
   skillUseIds: ReadonlySet<string>
+  hiddenTaskRows: ReadonlySet<string>
 }): MobileNativeChatTranscriptPlan {
   const rowOf = new Map<string, number>()
   const entries: NativeChatTranscriptEntry[] = []
@@ -253,6 +266,7 @@ function mobileNativeChatTranscriptPlan({
       hasReceipt: receipt !== undefined,
       receipt,
       isSkillUse: skillUseIds.has(message.id),
+      hiddenTaskRow: hiddenTaskRows.has(message.id),
       turnEnded: status?.workedSeconds !== undefined && status.workedSeconds !== null,
       liveReasoningId,
       steps,
@@ -339,6 +353,7 @@ const NO_PLAN: MobileNativeChatTranscriptPlan = {
   stamps: new Map()
 }
 const NO_SKILL_USES: ReadonlySet<string> = new Set()
+const NO_HIDDEN_ROWS: ReadonlySet<string> = new Set()
 
 /** What a turn's footer needs beyond the turn's timing: how it ended, and the answer to copy. */
 export type MobileNativeChatTurnFooter = {
@@ -412,9 +427,11 @@ function mobileNativeChatTurnPlans({
   promptPending,
   liveReasoningId,
   workRuns,
-  openMarkers
+  openMarkers,
+  hiddenTaskRows
 }: TranscriptRows & {
   openMarkers: ReadonlySet<string>
+  hiddenTaskRows: ReadonlySet<string>
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   runningTurnKey: string | undefined
   isWorking: boolean
@@ -428,9 +445,13 @@ function mobileNativeChatTurnPlans({
     if (turnKey === undefined) {
       continue
     }
-    const hasReceipt = receipts?.has(message.id) === true
+    const receipt = receipts?.get(message.id)
+    const hasReceipt = receipt !== undefined
     const turn = turns.get(turnKey) ?? { entries: [], lastRow: index }
     turns.set(turnKey, turn)
+    if (receipt?.resolution.state === 'pending' || hiddenTaskRows.has(message.id)) {
+      continue
+    }
     if (message.role === 'user' || workRuns.joined.has(index)) {
       turn.lastRow = index
       continue
@@ -514,9 +535,12 @@ export function useMobileNativeChatTranscriptRows({
   liveReasoningId,
   openMarkers,
   scopeKey = '',
-  skillUseIds = NO_SKILL_USES
+  skillUseIds = NO_SKILL_USES,
+  hiddenTaskRows = NO_HIDDEN_ROWS
 }: TranscriptRows & {
   enabled: boolean
+  /** Rows holding only tasks whose card draws on another row: they draw nothing. */
+  hiddenTaskRows?: ReadonlySet<string>
   /** The chat's identity, which scopes its step keys. */
   scopeKey?: string
   /** Rows that record a skill running, by row id: steps of the run around them. */
@@ -557,10 +581,21 @@ export function useMobileNativeChatTranscriptRows({
             completedByTurn,
             liveReasoningId,
             scopeKey,
-            skillUseIds
+            skillUseIds,
+            hiddenTaskRows
           })
         : NO_PLAN,
-    [completedByTurn, enabled, liveReasoningId, receipts, rows, scopeKey, skillUseIds, turnKeys]
+    [
+      completedByTurn,
+      enabled,
+      hiddenTaskRows,
+      liveReasoningId,
+      receipts,
+      rows,
+      scopeKey,
+      skillUseIds,
+      turnKeys
+    ]
   )
   const turnPlans = useMemo(
     () =>
@@ -575,12 +610,14 @@ export function useMobileNativeChatTranscriptRows({
             promptPending,
             liveReasoningId,
             workRuns,
-            openMarkers
+            openMarkers,
+            hiddenTaskRows
           })
         : NO_TURN_PLANS,
     [
       completedByTurn,
       enabled,
+      hiddenTaskRows,
       isWorking,
       liveReasoningId,
       openMarkers,

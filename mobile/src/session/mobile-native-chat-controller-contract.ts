@@ -1,4 +1,5 @@
 import type { NativeChatWorkDetail } from '../../../src/shared/native-chat-appearance-settings'
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
@@ -76,6 +77,8 @@ export type MobileNativeChatController = {
   /** Structured lane: the journal that places each transcript row in its turn. */
   nativeChatTurnJournal: NativeChatTurnJournal | null
   nativeChatReceipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  /** Structured lane: open prompts a subagent asked, by that subagent, in queue order. */
+  nativeChatTaskPrompts: readonly NativeChatTaskPrompt[]
   nativeChatActionablePromptIds: readonly string[] | undefined
   /** What a refused command's line stands on. */
   nativeChatCommandRefusalCauses: MobileNativeChatCommandRefusalCauses

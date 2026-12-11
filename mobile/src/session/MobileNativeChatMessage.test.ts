@@ -164,21 +164,24 @@ describe('MobileNativeChatMessage', () => {
   const words = (node: ReactTestInstance): string[] =>
     node.children.flatMap((child) => (typeof child === 'string' ? [child] : words(child)))
 
-  it('draws an answered approval and question as their receipts', () => {
+  it('draws an answered approval as its step and a question as a bubble with the pick checked', () => {
     const { messages, receipts } = structuredQuestionTranscript(ANSWERED_PROMPT_ITEMS)
     const drawn = messages.flatMap((message) => {
       const receipt = receipts.get(message.id)
       return receipt ? [words(render(message, { receipt }).root).join('')] : []
     })
-    // Each ends with when it was answered, in the device's own clock.
+    // The question ends with when it was answered, in the device's own clock.
     expect(drawn).toEqual([
+      'Allowed·echo receipt-check > receipt.txt',
       expect.stringMatching(
-        /^Bash\{[\s\S]*echo receipt-check[\s\S]*\}AllowResolved · Answered on desktop-renderer\d{1,2}:\d{2}(\s[AP]M)?$/
-      ),
-      expect.stringMatching(
-        /^Asked: Do you prefer tea or coffee\?CoffeeResolved · Answered on desktop-renderer\d{1,2}:\d{2}(\s[AP]M)?$/
+        /^Do you prefer tea or coffee\?1\.Tea2\.CoffeeAnswered on desktop-renderer\d{1,2}:\d{2}(\s[AP]M)?$/
       )
     ])
+    const question = messages.find((message) => receipts.get(message.id)?.kind === 'question')!
+    const tree = render(question, { receipt: receipts.get(question.id) })
+    expect(words(tree.root.findByProps({ testID: 'native-chat-receipt-picked' })).join('')).toBe(
+      '2.Coffee'
+    )
   })
 
   it('zooms a receipt with the chat, as its words were before it became a receipt', () => {
@@ -193,24 +196,27 @@ describe('MobileNativeChatMessage', () => {
             .style
         ].flat()
       ).fontSize
-    expect(sizeOf('Asked:')).toBe(typography.bodySize * 1.5)
-    expect(sizeOf('Coffee')).toBe(typography.metaSize * 1.5)
-    expect(tree.root.find((node) => String(node.type) === 'MessageSquareMore').props.size).toBe(
-      15 * 1.5
-    )
+    expect(sizeOf('Do you prefer tea or coffee?')).toBe(typography.bodySize * 1.5)
+    expect(sizeOf('Coffee')).toBe(typography.bodySize * 1.5)
+    expect(tree.root.find((node) => String(node.type) === 'Check').props.size).toBe(14 * 1.5)
     const time = tree.root.find(
       (node) => String(node.type) === 'Text' && node.props.accessibilityLabel
     )
     expect(Object.assign({}, ...[time.props.style].flat()).fontSize).toBe(typography.metaSize * 1.5)
   })
 
-  it("lists a group's questions once nobody can answer them here, as desktop does", () => {
+  it('keeps a cancelled group cancelled with nothing picked, and draws no open prompt inline', () => {
     const group = (state: 'pending' | 'cancelled'): NativeChatResolvedPrompt => ({
       kind: 'question',
       question: '2 grouped questions from Claude',
       options: [],
       questions: [
-        { id: 'q1', question: 'Which targets?', multiSelect: true, options: [] },
+        {
+          id: 'q1',
+          question: 'Which targets?',
+          multiSelect: true,
+          options: [{ id: 'web', label: 'Web' }]
+        },
         { id: 'q2', question: 'Proceed?', multiSelect: false, options: [] }
       ],
       resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: null }
@@ -222,46 +228,11 @@ describe('MobileNativeChatMessage', () => {
       timestamp: 1,
       source: 'transcript'
     }
-    expect(words(render(row, { receipt: group('cancelled') }).root).join('')).toBe(
-      'Asked: 2 questions1. Which targets?2. Proceed?Cancelled'
-    )
-    expect(words(render(row, { receipt: group('pending'), awaiting: false }).root).join('')).toBe(
-      'Asked: 2 questions1. Which targets?2. Proceed?'
-    )
-    // While the host waits, the answer card shows them.
-    expect(words(render(row, { receipt: group('pending') }).root).join('')).toBe(
-      'Awaiting user input: 2 questions'
-    )
-  })
-
-  it('draws a pending question the host no longer waits on as asked, as desktop does', () => {
-    // The same journal, with the agent ended before the question was answered.
-    const { messages, receipts } = structuredQuestionTranscript(
-      ANSWERED_PROMPT_ITEMS.map((item) =>
-        item.body.kind === 'question'
-          ? {
-              ...item,
-              body: {
-                ...item.body,
-                resolution: {
-                  state: 'pending',
-                  selectedOptionId: null,
-                  resolvedBy: null,
-                  resolvedAt: null
-                }
-              }
-            }
-          : item
-      )
-    )
-    const row = messages.find((message) => receipts.get(message.id)?.kind === 'question')!
-    const receipt = receipts.get(row.id)
-    expect(words(render(row, { receipt }).root).join('')).toBe(
-      'Awaiting user input: Do you prefer tea or coffee?'
-    )
-    expect(words(render(row, { receipt, awaiting: false }).root).join('')).toBe(
-      'Asked: Do you prefer tea or coffee?'
-    )
+    const cancelled = render(row, { receipt: group('cancelled') })
+    expect(words(cancelled.root).join('')).toBe('Which targets?1.WebProceed?Cancelled')
+    expect(cancelled.root.findAllByProps({ testID: 'native-chat-receipt-picked' })).toHaveLength(0)
+    expect(words(render(row, { receipt: group('pending'), awaiting: false }).root)).toEqual([])
+    expect(words(render(row, { receipt: group('pending') }).root)).toEqual([])
   })
 
   it('shows when your message and the reply were written, beside copy, zoomed with the chat, as desktop does', () => {

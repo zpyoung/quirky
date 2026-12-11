@@ -1,6 +1,6 @@
 import { useContext } from 'react'
 import { Pressable, Text, View, type ViewStyle } from 'react-native'
-import { Bot, ChevronRight } from 'lucide-react-native'
+import { Bot, ChevronRight, CircleAlert } from 'lucide-react-native'
 import {
   formatSubagentTokens,
   nativeChatSubagentGroupHeader,
@@ -15,6 +15,15 @@ import type {
   NativeChatSubagentGroupBlock,
   NativeChatSubagentState
 } from '../../../src/shared/native-chat-types'
+import {
+  NATIVE_CHAT_TASK_COPY,
+  nativeChatTaskCardHeadlineEnglish,
+  nativeChatTaskCardSummary,
+  type NativeChatTaskCard,
+  type NativeChatTaskRoster,
+  type NativeChatTaskRow,
+  type NativeChatTaskState
+} from '../../../src/shared/native-chat-task-roster'
 import { useNow } from '../hooks/use-now'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -53,10 +62,18 @@ function Elapsed({
   return <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000))}</>
 }
 
-function SubagentEntry({ agent }: { agent: NativeChatSubagentEntry }) {
+function SubagentEntry({
+  agent,
+  task
+}: {
+  agent: NativeChatSubagentEntry
+  /** Its task-roster row: a subagent waiting on a prompt needs you. */
+  task?: NativeChatTaskRow
+}) {
   useMobileColorScheme()
   const details = useContext(MobileNativeChatSubagentDetailsContext)
   const state = normalizeSubagentState(agent.state)
+  const needsYou = task?.state === 'needs-you'
   const { model, role, tool, reply } = nativeChatSubagentPreview(agent, details?.get(agent.id))
   const facts = [role, model].filter(Boolean).join(' · ')
   const hint = tool ?? reply
@@ -64,12 +81,18 @@ function SubagentEntry({ agent }: { agent: NativeChatSubagentEntry }) {
   return (
     <View testID="subagent-group-entry" style={styles.entry}>
       <View style={styles.entryHeading}>
-        <View style={[styles.dot, stateDotStyle(state)]} />
+        {needsYou ? (
+          <CircleAlert size={12} color={colors.statusAmber} strokeWidth={2} />
+        ) : (
+          <View style={[styles.dot, stateDotStyle(state)]} />
+        )}
         <Text style={[styles.entryLabel, state === 'idle' && styles.entryLabelIdle]}>
           {agent.label}
         </Text>
-        <Text style={styles.entryState}>
-          {subagentStateLabel(state, 1, 1, say)}
+        <Text style={[styles.entryState, needsYou && { color: colors.statusAmber }]}>
+          {task && (needsYou || task.state === 'merged')
+            ? NATIVE_CHAT_TASK_COPY.state[task.state]
+            : subagentStateLabel(state, 1, 1, say)}
           {agent.tokens !== undefined ? ` · ${formatSubagentTokens(agent.tokens)}` : null}
           {agent.startedAt !== undefined && end !== undefined ? (
             <>
@@ -166,6 +189,129 @@ export function MobileNativeChatSubagentGroup({
       ) : null}
     </View>
   )
+}
+
+function taskStateColor(state: NativeChatTaskState): string {
+  switch (state) {
+    case 'working':
+      return colors.textPrimary
+    case 'needs-you':
+      return colors.statusAmber
+    case 'failed':
+      return colors.statusRed
+    case 'done':
+    case 'merged':
+      return colors.statusGreen
+    case 'idle':
+    case 'stopped':
+    case 'unverifiable':
+      return colors.textMuted
+  }
+}
+
+/** A background task's row on its card: its name and the roster's state. */
+function TaskEntry({ task }: { task: NativeChatTaskRow }) {
+  useMobileColorScheme()
+  return (
+    <View testID="task-card-entry" style={styles.entry}>
+      <View style={styles.entryHeading}>
+        {task.state === 'needs-you' ? (
+          <CircleAlert size={12} color={colors.statusAmber} strokeWidth={2} />
+        ) : (
+          <View style={[styles.dot, { backgroundColor: taskStateColor(task.state) }]} />
+        )}
+        <Text style={styles.entryLabel}>{task.label}</Text>
+        <Text style={[styles.entryState, { color: taskStateColor(task.state) }]}>
+          {NATIVE_CHAT_TASK_COPY.state[task.state]}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+/**
+ * Desktop parity: `AgentsCard` with the chat's task roster. The subagents and background tasks one
+ * turn started, on the row where it started them: progress and what needs you, then a row per task
+ * in the order each was first seen, with the roster's state, which outlives the live roster.
+ */
+export function MobileNativeChatTaskCard({
+  card,
+  roster,
+  open,
+  onToggle
+}: {
+  card: NativeChatTaskCard
+  roster: NativeChatTaskRoster
+  /** Held by the transcript, keyed by the card, so a recycled list row keeps it. */
+  open: boolean
+  onToggle?: (key: string) => void
+}): React.JSX.Element | null {
+  useMobileColorScheme()
+  const summary = nativeChatTaskCardSummary(roster, card)
+  if (summary.total === 0) {
+    return null
+  }
+  const headline = nativeChatTaskCardHeadlineEnglish(summary)
+  const tasks = card.taskIds.flatMap((id) => roster.tasks.get(id) ?? [])
+  // a lone task, or a card still running, shows its rows unless the reader folded it
+  const shown = open !== (tasks.length === 1 || summary.running > 0)
+  return (
+    <View testID="task-card" style={styles.group}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: shown }}
+        accessibilityLabel={`Tasks · ${headline}`}
+        hitSlop={6}
+        style={({ pressed }) => [styles.header, pressed && styles.pressed]}
+        onPress={() => onToggle?.(card.key)}
+      >
+        <Bot size={14} color={colors.textMuted} strokeWidth={2} />
+        <Text style={[styles.headline, summary.running > 0 && styles.headlineWorking]}>Tasks</Text>
+        <Text style={styles.verdict}>{headline}</Text>
+        <View style={shown ? styles.caretOpen : undefined}>
+          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+        </View>
+      </Pressable>
+      {shown ? (
+        <View style={styles.expandedEntries}>
+          {tasks.map((task) =>
+            task.kind === 'task' ? (
+              <TaskEntry key={task.id} task={task} />
+            ) : (
+              <SubagentEntry
+                key={task.id}
+                agent={{
+                  id: task.id,
+                  label: task.label,
+                  state: subagentStateOf(task),
+                  ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt }),
+                  ...(task.settledAt === undefined ? {} : { settledAt: task.settledAt })
+                }}
+                task={task}
+              />
+            )
+          )}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+/** The subagent state its own row's dot and clock read, from the roster's state. */
+function subagentStateOf(task: NativeChatTaskRow): NativeChatSubagentState {
+  switch (task.state) {
+    case 'working':
+    case 'needs-you':
+      return 'working'
+    case 'done':
+    case 'merged':
+      return 'completed'
+    case 'idle':
+    case 'failed':
+    case 'stopped':
+    case 'unverifiable':
+      return task.state
+  }
 }
 
 const styles = themedStyleSheet(() => ({

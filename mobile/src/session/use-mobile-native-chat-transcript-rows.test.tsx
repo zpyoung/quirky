@@ -339,6 +339,27 @@ describe('work run steps on the phone, as desktop plans them', () => {
     expect(plan?.steps[0]).toMatchObject({ kind: 'tool', observedAt: 2_000 })
   })
 
+  it('keeps an open question out of the stream and ends the run at an answered one (SC-14)', () => {
+    const asked = (state: 'pending' | 'resolved'): NativeChatResolvedPrompt => ({
+      kind: 'question',
+      question: 'What should unified skills mean?',
+      options: [{ id: 'picker', label: 'Library and picker' }],
+      resolution: {
+        state,
+        selectedOptionId: state === 'resolved' ? 'picker' : null,
+        resolvedBy: null,
+        resolvedAt: state === 'resolved' ? 5_000 : null
+      }
+    })
+    const messages = [userMessage('u1'), toolRow('c1'), systemRow('q1'), toolRow('c2')]
+    const runOf = (receipt: NativeChatResolvedPrompt) =>
+      resolve({ messages, receipts: new Map([['q1', receipt]]) }).map(
+        (row) => row.workRun?.map((member: NativeChatMessage) => member.id) ?? null
+      )
+    expect(runOf(asked('pending'))).toEqual([null, ['c1', 'c2'], null, null])
+    expect(runOf(asked('resolved'))).toEqual([null, ['c1'], null, ['c2']])
+  })
+
   it('draws a skill use and an answered approval inside the run, as steps', () => {
     const approval: NativeChatResolvedPrompt = {
       kind: 'approval',

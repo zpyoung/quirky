@@ -57,6 +57,42 @@ export function nativeChatReceiptAnswers(
   return [{ question: null, answer: option?.label ?? null }]
 }
 
+/** What an approval asked to do, in one line: the command its detail names, else a one-line
+ *  detail, else its description, display name or title. */
+export function nativeChatApprovalSubject(
+  body: Pick<AgentJournalApprovalItem, 'detail' | 'description' | 'displayName' | 'title'>
+): string {
+  const detail = body.detail?.trim()
+  if (detail) {
+    const command = commandIn(detail)
+    if (command !== null) {
+      return command
+    }
+    if (!detail.includes('\n')) {
+      return detail
+    }
+  }
+  return body.description ?? body.displayName ?? body.title
+}
+
+function commandIn(detail: string): string | null {
+  if (!detail.startsWith('{')) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(detail)
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      'command' in parsed &&
+      typeof parsed.command === 'string' &&
+      parsed.command.trim() !== ''
+      ? parsed.command
+      : null
+  } catch {
+    return null
+  }
+}
+
 /** One question of an answered or cancelled question prompt, as its receipt bubble lists it. */
 export type NativeChatReceiptChoice = {
   /** The question's id within its prompt. */

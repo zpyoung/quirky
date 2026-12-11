@@ -46,7 +46,15 @@ import {
   nativeChatAskRunSubject
 } from '../../../src/shared/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
-import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
+import {
+  MobileNativeChatSubagentGroup,
+  MobileNativeChatTaskCard
+} from './MobileNativeChatSubagentGroup'
+import type {
+  NativeChatTaskCard,
+  NativeChatTaskRoster
+} from '../../../src/shared/native-chat-task-roster'
+import { mobileNativeChatBlocksBesideTasks } from './mobile-native-chat-task-roster'
 import { ToolRun } from './MobileNativeChatToolRun'
 import type { MobileNativeChatRunPlan } from './use-mobile-native-chat-transcript-rows'
 import type { MobileNativeChatRunAsideRows } from './mobile-native-chat-tool-run-props'
@@ -103,6 +111,8 @@ function MobileNativeChatMessageImpl({
   consultRow,
   subagentGroupsOpen,
   onToggleSubagentGroup,
+  taskRoster,
+  taskCard,
   userMessageOpen,
   onToggleUserMessage
 }: {
@@ -162,6 +172,10 @@ function MobileNativeChatMessageImpl({
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup?: (groupId: string) => void
+  /** Set on a row that names a task: its roster blocks and task sentences draw only through the
+   *  turn's card, which `taskCard` puts on this row. */
+  taskRoster?: NativeChatTaskRoster
+  taskCard?: NativeChatTaskCard
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
 }): React.JSX.Element {
@@ -243,9 +257,19 @@ function MobileNativeChatMessageImpl({
   ])
   // A roster draws as its group row, which replaces its frozen sentence. A thought heading a
   // run draws inside the run, so its words are not this row's prose.
-  const drawnProse = isReasoning
+  const ownProse = isReasoning
     ? []
     : withoutSubagentGroupTwins(agentMessageProse(prose, message.from))
+  const drawnProse = taskRoster ? mobileNativeChatBlocksBesideTasks(ownProse) : ownProse
+  const card =
+    taskRoster && taskCard ? (
+      <MobileNativeChatTaskCard
+        card={taskCard}
+        roster={taskRoster}
+        open={subagentGroupsOpen?.has(taskCard.key) === true}
+        onToggle={onToggleSubagentGroup}
+      />
+    ) : null
   // The agent did not write a system row: its words draw as a notice or a faint aside.
   const isSystem = message.role === 'system'
   const showToolRun = tools.length > 0
@@ -294,7 +318,12 @@ function MobileNativeChatMessageImpl({
         }
       />
     ) : null
-  if (joinsWorkRun) {
+  // an open prompt waits above the composer, and a task another row's card lists draws there
+  if (
+    joinsWorkRun ||
+    receipt?.resolution.state === 'pending' ||
+    (taskRoster && !taskCard && drawnProse.length === 0 && tools.length === 0 && asks.length === 0)
+  ) {
     return (
       <>
         {stampRow}
@@ -411,7 +440,7 @@ function MobileNativeChatMessageImpl({
           styles.content,
           isUser && styles.userBubble,
           attribution !== null && styles.agentMessage,
-          isSystem && !consultRow && !skillUse && !mention && styles.notice
+          isSystem && !consultRow && !skillUse && !mention && !card && styles.notice
         ]}
       >
         {attribution !== null ? (
@@ -437,12 +466,17 @@ function MobileNativeChatMessageImpl({
             onLongPress={onLongPress}
           />
         ) : isSystem ? (
-          <MobileNativeChatNoticeRow
-            blocks={drawnProse}
-            fontScale={fontScale}
-            onOpenFile={onOpenFile}
-            onLongPress={onLongPress}
-          />
+          <>
+            {drawnProse.length > 0 || !card ? (
+              <MobileNativeChatNoticeRow
+                blocks={drawnProse}
+                fontScale={fontScale}
+                onOpenFile={onOpenFile}
+                onLongPress={onLongPress}
+              />
+            ) : null}
+            {card}
+          </>
         ) : null}
         {isUser ? (
           // As desktop: the pictures, then the words, folded by desktop's rule on the same text.
@@ -471,6 +505,7 @@ function MobileNativeChatMessageImpl({
               : {})}
           >
             {pacedProse}
+            {card}
           </View>
         )}
         {isUser ? null : showFull}

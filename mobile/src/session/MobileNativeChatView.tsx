@@ -27,6 +27,10 @@ import type {
 } from '../../../src/shared/native-chat-turn-status'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import type {
+  NativeChatTaskPrompt,
+  NativeChatTaskReport
+} from '../../../src/shared/native-chat-task-roster'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-native-chat-view-styles'
@@ -105,6 +109,10 @@ type Props = ComposerTrayProps & {
   /** Structured lane: the journal that places each row in its turn. */
   turnJournal?: NativeChatTurnJournal | null
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  /** Structured lane: the background tasks the host holds now, for the task cards. */
+  taskLive?: readonly NativeChatTaskReport[]
+  /** Structured lane: open prompts a subagent asked, by that subagent. */
+  taskPrompts?: readonly NativeChatTaskPrompt[]
   actionablePromptIds?: readonly string[]
   /** Interrupt a provider turn (Stop takes the composer's Send slot). */
   onStop?: () => void
@@ -215,6 +223,8 @@ export function MobileNativeChatView({
   settledTurns,
   turnJournal = null,
   receipts = null,
+  taskLive,
+  taskPrompts,
   actionablePromptIds,
   onStop,
   streaming,
@@ -360,6 +370,8 @@ export function MobileNativeChatView({
     promptPending,
     receipts,
     skillUseIds,
+    taskLive,
+    taskPrompts,
     scopeKey: sendSurfaceId
   })
 
