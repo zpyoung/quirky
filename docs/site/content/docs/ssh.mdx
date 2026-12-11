@@ -37,6 +37,12 @@ When creating a worktree, choose an SSH target instead of Local. Quirky will:
 
 On the first connect, Quirky installs itself on the host over your own SSH connection; Settings lists these under **Quirky on your SSH hosts**. Your code and files stay where they are. Only Quirky's list of projects, tabs and terminals moves to the host.
 
+### Shared home directories
+
+If two SSH hosts share a home directory and were cloned with the same machine ID, give the clone its own Quirky server data. Set a unique `QUIRKY_MACHINE_NAME` in the environment of non-interactive SSH connections to the clone, then reconnect. Don't set the same value on both hosts in a shared shell startup file.
+
+Use 1–128 letters, digits, dots, underscores, or hyphens, starting with a letter or digit. Leave the original host unchanged. The clone starts with a separate Quirky profile; the existing profile, repositories, and workspace files are not moved.
+
 ## Advanced connection options
 
 Open **Settings → SSH**, edit a target, and expand **Advanced Connection** when the host needs a proxy, jump host, or SSH multiplexing override. Quirky enables **Reuse SSH connection for faster setup** by default, which uses OpenSSH connection reuse on macOS and Linux so setup commands do not each pay a fresh SSH handshake. Turn it off only for hosts whose SSH policy rejects multiplexed sessions.

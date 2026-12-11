@@ -80,6 +80,7 @@ export type QuirkydMachineHomeProbe = {
   }[]
   /** Keys that already have a machine home under `~/.quirky-remote/hosts/`. */
   machineHomeKeys: readonly string[]
+  machineName?: string
   /** An quirkyd was already activated from the login home. */
   loginHomeInstalled: boolean
   /** The login home sits on a local disk, so no other machine can have run that quirkyd. */
@@ -124,7 +125,8 @@ export function quirkydMachineHomeProbeCommand(host: RemoteHostPlatform): string
     `[ -e ${activation} ] && echo ${INSTALLED}; echo ${SECTION};`,
     // macOS `stat -f` takes a format, not a filesystem; its df source still names the device.
     host.os === 'darwin' ? '' : `stat -f -c %T "$HOME" 2>/dev/null; echo ${SECTION};`,
-    `df -P "$HOME" 2>/dev/null | tail -n 1; true`
+    `df -P "$HOME" 2>/dev/null | tail -n 1; echo ${SECTION};`,
+    'if [ "${QUIRKY_MACHINE_NAME+x}" = x ]; then printf "name:%s\\n" "$QUIRKY_MACHINE_NAME"; else echo unset; fi'
   ].join(' ')
 }
 
@@ -133,12 +135,14 @@ export function parseQuirkydMachineHomeProbe(
   host: RemoteHostPlatform
 ): QuirkydMachineHomeProbe {
   const sections = output.split(new RegExp(`^${SECTION}$`, 'mu'))
-  if (sections.length !== (host.os === 'darwin' ? 8 : 9)) {
+  const baseSectionCount = host.os === 'darwin' ? 8 : 9
+  if (sections.length !== baseSectionCount && sections.length !== baseSectionCount + 1) {
     throw new Error('quirkyd machine-home probe returned no verifiable answer')
   }
   const [homeRaw, machineRaw, hostnameRaw, claimRaw, ownersRaw, homesRaw, installedRaw] = sections
   const filesystemType = host.os === 'darwin' ? '' : sections[7].trim()
-  const dfSource = sections.at(-1)?.trim().split(/\s+/u)[0] ?? ''
+  const dfSource = sections[baseSectionCount - 1]?.trim().split(/\s+/u)[0] ?? ''
+  const machineName = parseMachineName(sections[baseSectionCount])
   const loginHome = normalizeRemoteHome(homeRaw, host)
   if (!validateRemoteHome(loginHome, host)) {
     throw new Error(`Remote home is not a valid path: ${loginHome.slice(0, 100)}`)
@@ -156,11 +160,29 @@ export function parseQuirkydMachineHomeProbe(
       .map((name) => name.trim())
       .filter((name) => /^[a-f0-9]{16}$/u.test(name)),
     loginHomeInstalled: installedRaw.trim() === INSTALLED,
+    ...(machineName ? { machineName } : {}),
     // Without a filesystem type, only a device path is evidence of a local disk.
     homeOnLocalDisk: filesystemType
       ? LOCAL_FILESYSTEM_TYPES.has(filesystemType)
       : dfSource.startsWith('/dev/')
   }
+}
+
+function parseMachineName(raw: string | undefined): string | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  const line = raw.replace(/^\r?\n|\r?\n$/gu, '')
+  if (line === 'unset') {
+    return undefined
+  }
+  const name = line.startsWith('name:') ? line.slice(5) : ''
+  if (name.includes('\n') || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u.test(name)) {
+    throw new Error(
+      'QUIRKY_MACHINE_NAME must be 1–128 letters, digits, dots, underscores or hyphens, starting with a letter or digit.'
+    )
+  }
+  return name
 }
 
 /**
@@ -276,6 +298,13 @@ export function decideQuirkydMachineHome(
   probe: QuirkydMachineHomeProbe,
   host: RemoteHostPlatform
 ): QuirkydMachineHomeDecision {
+  if (probe.machineName) {
+    const machineKey = createHash('sha256')
+      .update(`configured-name:${probe.machineName}`)
+      .digest('hex')
+      .slice(0, 16)
+    return { kind: 'machine-home', machineKey }
+  }
   const { identity, claim } = probe
   if (!identity) {
     return { kind: 'login-home' }

@@ -543,6 +543,29 @@ describe('acquireQuirkydInstanceLock', () => {
     })
   })
 
+  it('does not claim a shared profile using a cloned ID as proof that the other boot ended', () => {
+    const root = makeRoot()
+    const lockPath = join(root, QUIRKYD_LOCK_FILE_NAME)
+    const owner = persistedRecord({ machineIdentity: 'machine-a', bootId: 'other-boot' })
+    writeFileSync(lockPath, JSON.stringify(owner))
+    const newBoot = () => ({ linuxStartTicks: '1', bootId: 'this-boot' })
+    expect(() =>
+      acquireQuirkydInstanceLock(
+        root,
+        hooks({
+          dataRootIsOnLocalDisk: () => false,
+          incarnation: newBoot
+        })
+      )
+    ).toThrow(expect.objectContaining({ code: 'quirkyd_instance_lock_holder_unverifiable' }))
+    expect(readQuirkydInstanceLockRecord(lockPath)).toEqual(owner)
+
+    const local = acquireQuirkydInstanceLock(root, hooks({ incarnation: newBoot }))
+    expect(local.record.bootId).toBe('this-boot')
+    expect(local.record.nonce).not.toBe(owner.nonce)
+    local.release()
+  })
+
   it('never lets a confirmed reclaim take a lock another machine id holds', () => {
     const root = makeRoot()
     const lockPath = join(root, QUIRKYD_LOCK_FILE_NAME)

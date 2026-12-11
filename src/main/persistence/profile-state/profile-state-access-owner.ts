@@ -14,6 +14,7 @@ import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { bestEffortFsyncDirectorySync, fsyncFileSync } from '../../../shared/secure-file'
 import { renameFileWithWindowsRetry } from '../../codex-accounts/fs-utils'
+import { quirkydDataRootIsOnLocalDisk } from '../../quirkyd/quirkyd-data-root-locality'
 import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
@@ -132,7 +133,7 @@ function readOwner(path: string): AccessOwner | undefined {
   throw new ProfileStateAccessError(`Profile state ownership is malformed: ${path}`)
 }
 
-function ownerExited(owner: AccessOwner): boolean {
+function ownerExited(owner: AccessOwner, ownerDirectory: string): boolean {
   const currentBoot = profileStateAccessBootIdentity()
   const currentMachine = profileStateAccessMachineIdentity()
   const sameBoot = Boolean(owner.bootIdentity && owner.bootIdentity === currentBoot)
@@ -154,7 +155,7 @@ function ownerExited(owner: AccessOwner): boolean {
     currentBoot &&
     owner.bootIdentity !== currentBoot
   ) {
-    return true
+    return quirkydDataRootIsOnLocalDisk(ownerDirectory)
   }
   // Windows/WSL and Linux PID namespaces cannot establish each other's process absence.
   if (
@@ -234,7 +235,7 @@ export function reclaimExitedOwner(path: string): void {
     if (owner === undefined) {
       continue
     }
-    if (owner.token !== token || !ownerExited(owner)) {
+    if (owner.token !== token || !ownerExited(owner, path)) {
       throw new ProfileStateAccessError(
         `Profile state is in use or its owner is unverifiable: ${path}. Stop Quirky and quirkyd on every host using this profile, then retry. If this remains, verify PID ${owner.pid} on ${owner.host} has exited before removing its owner entry ${join(path, entry)}.`
       )

@@ -496,6 +496,37 @@ function probe(host: Host, overrides: Partial<Probe> = {}): Probe {
 }
 
 describe('decideQuirkydMachineHome', () => {
+  it('selects separate managed homes for explicit names without changing an unnamed install', () => {
+    const section = '\n__QUIRKY_MACHINE_HOME_SECTION__\n'
+    const output = [
+      '/Users/shared',
+      '',
+      'node',
+      'ABSENT',
+      '',
+      '',
+      'INSTALLED',
+      'filer:/export'
+    ].join(section)
+    const original = decideQuirkydMachineHome(parseQuirkydMachineHomeProbe(output, darwin), darwin)
+    const named = (name: string) =>
+      decideQuirkydMachineHome(
+        parseQuirkydMachineHomeProbe(`${output}${section}name:${name}\n`, darwin),
+        darwin
+      )
+    const first = named('clone-1')
+    expect(first).toMatchObject({
+      kind: 'machine-home',
+      machineKey: expect.stringMatching(/^[a-f0-9]{16}$/u)
+    })
+    expect(named('clone-1')).toEqual(first)
+    expect(named('clone-2')).not.toEqual(first)
+    expect(original).toEqual({ kind: 'login-home' })
+    for (const invalid of ['', '../clone', 'clone\nsecond-line']) {
+      expect(() => named(invalid)).toThrow('QUIRKY_MACHINE_NAME must be')
+    }
+  })
+
   it('keys Linux by machine-id alone, so a rename keeps the key', () => {
     const a = quirkydMachineIdentity(linux, 'a'.repeat(32), 'node-a')
     expect(a?.key).toMatch(/^[a-f0-9]{16}$/)

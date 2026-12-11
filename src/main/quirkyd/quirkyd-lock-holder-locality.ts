@@ -1,6 +1,9 @@
 /** Whether a quirkyd lock or peer record was written on this machine, where its PID means something. */
 import process from 'node:process'
-import { profileStateAccessMachineIdentity } from '../persistence/profile-state/profile-state-access-identity'
+import {
+  profileStateAccessBootIdentity,
+  profileStateAccessMachineIdentity
+} from '../persistence/profile-state/profile-state-access-identity'
 import { readQuirkydProcessIncarnation } from './quirkyd-process-start-time'
 import { QuirkydInstanceLockError } from './quirkyd-data-root-privacy'
 import {
@@ -9,8 +12,8 @@ import {
 } from '../../shared/quirkyd-stale-lock-reclaim'
 
 /**
- * Same machine: the same machine identity, or (records without one) the same kernel boot. A record
- * that names neither is local only when no other machine can reach the data root.
+ * Same boot or same machine on a local disk means its PID can be inspected here. On a shared
+ * filesystem a different boot with the same machine ID can belong to a live clone.
  */
 export function quirkydLockHolderLocality(
   holder: QuirkydPeerMachine,
@@ -18,7 +21,13 @@ export function quirkydLockHolderLocality(
   dataRootIsOnLocalDisk: () => boolean
 ): 'local' | 'foreign' | 'unknown' {
   if (holder.machineIdentity && self.machineIdentity) {
-    return holder.machineIdentity === self.machineIdentity ? 'local' : 'foreign'
+    if (holder.machineIdentity !== self.machineIdentity) {
+      return 'foreign'
+    }
+    if (holder.bootId && self.bootId && holder.bootId !== self.bootId && !dataRootIsOnLocalDisk()) {
+      return 'unknown'
+    }
+    return 'local'
   }
   if (holder.bootId && holder.bootId === self.bootId) {
     return 'local'
@@ -30,7 +39,8 @@ export type QuirkydPeerMachine = { machineIdentity?: string; bootId?: string }
 
 export function currentQuirkydPeerMachine(): QuirkydPeerMachine {
   const machineIdentity = profileStateAccessMachineIdentity()
-  const bootId = readQuirkydProcessIncarnation(process.pid)?.bootId
+  const bootId =
+    readQuirkydProcessIncarnation(process.pid)?.bootId ?? profileStateAccessBootIdentity()
   return { ...(machineIdentity ? { machineIdentity } : {}), ...(bootId ? { bootId } : {}) }
 }
 

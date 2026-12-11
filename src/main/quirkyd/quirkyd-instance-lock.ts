@@ -44,7 +44,10 @@ import {
   type QuirkydDataRootPrivacyHooks
 } from './quirkyd-data-root-privacy'
 import { hasErrorCode, isProcessAlive } from '../daemon/daemon-process-inspection'
-import { profileStateAccessMachineIdentity } from '../persistence/profile-state/profile-state-access-identity'
+import {
+  profileStateAccessBootIdentity,
+  profileStateAccessMachineIdentity
+} from '../persistence/profile-state/profile-state-access-identity'
 import { quirkydDataRootIsOnLocalDisk } from './quirkyd-data-root-locality'
 import type { QuirkydReclaimHintRuntime } from '../../shared/quirkyd-stale-lock-reclaim'
 import {
@@ -196,10 +199,14 @@ export function acquireQuirkydInstanceLock(
 
   const lockPath = join(dataRoot, QUIRKYD_LOCK_FILE_NAME)
   const machineIdentity = (hooks.machineIdentity ?? profileStateAccessMachineIdentity)()
+  const incarnation = readIncarnation(process.pid)
+  const bootId =
+    incarnation?.bootId ?? (hooks.incarnation ? null : profileStateAccessBootIdentity())
   const record: QuirkydLockRecord = {
     pid: process.pid,
     startedAtMs: readStartedAt(process.pid),
-    ...readIncarnation(process.pid),
+    ...incarnation,
+    ...(bootId ? { bootId } : {}),
     identity,
     version: (hooks.version ?? (() => process.env.QUIRKY_VERSION ?? 'unknown'))(),
     acquiredAt: (hooks.now ?? (() => new Date()))().toISOString(),
