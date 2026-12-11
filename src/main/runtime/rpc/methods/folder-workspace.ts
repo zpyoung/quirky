@@ -10,11 +10,12 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
-  FolderWorkspaceCreate,
+  DirectFolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
   FolderWorkspaceUpdate
 } from '../../../../shared/rpc-contract/folder-workspace-params'
+import { runWorkspaceCreateOperation } from './workspace-create-operation'
 
 export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
@@ -28,13 +29,24 @@ export const FOLDER_WORKSPACE_METHODS = [
   defineMethod({
     name: 'folderWorkspace.create',
     permission: 'workspace',
-    params: FolderWorkspaceCreate,
-    handler: async (params, context) => ({
-      folderWorkspace: await context.runtime.createFolderWorkspace({
-        ...params,
-        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
+    params: DirectFolderWorkspaceCreate,
+    handler: async (params, context) =>
+      runWorkspaceCreateOperation(context, 'folderWorkspace.create', params, async () => {
+        const { operationId: _operationId, ...input } = params
+        return {
+          folderWorkspace: await context.runtime.createFolderWorkspace({
+            ...input,
+            creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
+          })
+        }
       })
-    })
+  }),
+  defineMethod({
+    name: 'folderWorkspace.createReplay',
+    permission: 'workspace',
+    params: DirectFolderWorkspaceCreate,
+    handler: async (params, context) =>
+      runWorkspaceCreateOperation(context, 'folderWorkspace.create', params)
   }),
   defineMethod({
     name: 'folderWorkspace.update',

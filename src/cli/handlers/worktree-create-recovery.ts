@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeWorktreeCreateResult } from '../../shared/runtime-types'
+import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
 import { RuntimeClientError, type RuntimeClient } from '../runtime-client'
 
 export async function requestWorktreeCreate(
@@ -8,9 +9,9 @@ export async function requestWorktreeCreate(
   retryRequest: string | undefined
 ) {
   const method = retryRequest ? 'worktree.createReplay' : 'worktree.create'
-  const clientMutationId = retryRequest ?? randomUUID()
+  const operationId = retryRequest ?? createStructuredAgentSessionOperationId(randomUUID)
   try {
-    return await client.call<RuntimeWorktreeCreateResult>(method, { ...create, clientMutationId })
+    return await client.call<RuntimeWorktreeCreateResult>(method, { ...create, operationId })
   } catch (error) {
     if (!(error instanceof RuntimeClientError)) {
       throw error
@@ -27,8 +28,8 @@ export async function requestWorktreeCreate(
     if (['runtime_timeout', 'runtime_unavailable', 'operation_unknown'].includes(error.code)) {
       throw new RuntimeClientError(
         error.code,
-        `${error.message} The workspace may already exist. Repeat the original command on the same host with --retry-request ${clientMutationId}; this only looks up the first request.`,
-        { clientMutationId }
+        `${error.message} The workspace may already exist. Repeat the original command from the same directory on the same host with --retry-request ${operationId}; this only looks up the first request.`,
+        { operationId }
       )
     }
     throw error

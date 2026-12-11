@@ -158,6 +158,10 @@ export const WorktreeCreate = z
     }
   })
 
+export const DirectWorktreeCreate = WorktreeCreate.safeExtend({
+  operationId: z.string().min(1).max(128).optional()
+})
+
 export const WorktreePrefetchCreateBase = z.object({
   repo: z
     .unknown()

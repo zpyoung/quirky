@@ -24,6 +24,7 @@ on:
             regressions,
             macos-contracts,
             workspace-setup-grants,
+            workspace-create-retry,
             codex-history-reference-index,
             workspace-removal-identity,
             workspace-volume-identity,
@@ -174,6 +175,58 @@ jobs:
           src/main/ipc/runtime-environments/runtime-environment-support-routing.test.ts
           src/main/runtime/rpc/methods/repo.test.ts
           src/renderer/src/store/slices/repos-project-mutations.test.ts
+
+  workspace-create-retry:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-create-retry'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Verify durable workspace creation and affected CLI and RPC callers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/runtime/rpc/methods/workspace-create-operation.test.ts
+          src/main/runtime/rpc/methods/worktree.test.ts
+          src/main/runtime/rpc/methods/worktree-create-navigation.test.ts
+          src/main/runtime/rpc/methods/worktree-catalog-version-stamp.test.ts
+          src/main/runtime/rpc/methods/repo.test.ts
+          src/main/runtime/rpc/methods/agent-launch-replay.test.ts
+          src/main/runtime/runtime-worktree-create-repo-host.test.ts
+          src/main/runtime/rpc/public-method-coverage.test.ts
+          src/cli/runtime/runtime-source-fence.test.ts
+          src/cli/runtime/websocket-transport.test.ts
+          src/cli/index-worktree-create-target.test.ts
+          src/cli/index-worktree-create-linear.test.ts
+          src/cli/index-worktree-create-parent.test.ts
+          src/cli/index-worktree-create-repo-host.test.ts
+          src/cli/index-worktree-create-host-scoped-repo.test.ts
+          src/cli/index-worktree-create-agent.test.ts
+          src/cli/index-reference.test.ts
+          src/cli/index-reference-jira.test.ts
+          src/cli/index-worktree-gitlab-links.test.ts
+      - name: Typecheck the admitted create and transport boundaries
+        env:
+          RAYON_NUM_THREADS: '2'
+          TSRS_FAST: '0'
+        run: >-
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
+          src/main/runtime/agent-session-operation-admission.ts
+          src/main/runtime/agent-session-record-store.ts
+          src/main/runtime/rpc/methods/workspace-create-operation.ts
+          src/main/runtime/rpc/methods/workspace-create-operation.test.ts
+          src/main/runtime/rpc/methods/worktree.ts
+          src/main/runtime/rpc/methods/folder-workspace.ts
+          src/shared/agent-session-operation-ledger.ts
+          src/cli/handlers/worktree-create-recovery.ts
+          src/cli/runtime/local-runtime-send.ts
+          src/cli/runtime/remote-runtime-compat-gate.ts
 
   codex-history-reference-index:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'codex-history-reference-index'

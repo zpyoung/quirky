@@ -152,7 +152,7 @@ describe('quirky cli worktree awareness', () => {
 
     expect(callMock).toHaveBeenCalledTimes(1)
     expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',
@@ -201,7 +201,7 @@ describe('quirky cli worktree awareness', () => {
 
     expect(callMock).toHaveBeenCalledTimes(1)
     expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',
@@ -271,7 +271,7 @@ describe('quirky cli worktree awareness', () => {
 
       expect(callMock).toHaveBeenCalledTimes(1)
       expect(callMock).toHaveBeenCalledWith('worktree.create', {
-        clientMutationId: expect.any(String),
+        operationId: expect.any(String),
         repo: 'id:repo-1',
         name: 'child',
         displayName: 'child',
@@ -318,7 +318,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',
@@ -366,7 +366,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',
@@ -430,7 +430,7 @@ describe('quirky cli worktree awareness', () => {
       )
 
       expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-        clientMutationId: expect.any(String),
+        operationId: expect.any(String),
         repo: 'id:repo-1',
         name: 'child',
         displayName: 'child',
@@ -581,7 +581,7 @@ describe('quirky cli worktree awareness', () => {
 
     const output = String(logSpy.mock.calls[0][0])
     expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',
@@ -626,7 +626,7 @@ describe('quirky cli worktree awareness', () => {
 
     expect(callMock).toHaveBeenCalledTimes(1)
     expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',

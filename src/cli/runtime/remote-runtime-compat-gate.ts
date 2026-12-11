@@ -58,7 +58,7 @@ export class RemoteRuntimeCompatGate {
           throw new RuntimeRpcFailureError(response)
         }
         if (setupCapability) {
-          assertWorkspaceSetupCapability(response, setupCapability)
+          assertWorkspaceSetupCapability(response, setupCapability, args.method)
         }
         this.noteVerifiedStatus(response.result)
         if (this.environmentSelector) {

@@ -244,10 +244,12 @@ export type ClaimAfterAdmission = (decision: AgentSessionOperationDecision) => b
  *  `claimAgentSessionOperationInto`, with one durable write instead of two. */
 export function admitAndClaimAgentSessionOperationInto(
   state: { operations: Map<string, AgentSessionOperationRow> },
-  args: AgentSessionOperationAdmission,
+  args: AgentSessionOperationAcceptance,
   claimAfter: ClaimAfterAdmission
 ): { decision: AgentSessionOperationDecision; claim: AgentSessionOperationClaim | null } {
-  const decision = admitAgentSessionOperationInto(state, args)
+  const decision = args.operationIdScope
+    ? admitAgentSessionGlobalOperationInto(state, args)
+    : admitAgentSessionOperationInto(state, args)
   return {
     decision,
     claim: claimAfter(decision) ? claimAgentSessionOperationInto(state, args) : null

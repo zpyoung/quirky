@@ -27,6 +27,10 @@ import {
 } from '../../shared/protocol-version'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
 import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../shared/terminal-quick-command-capabilities'
+import {
+  WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY
+} from '../../shared/worktree-runtime-capabilities'
 
 vi.mock('./launch', () => ({
   launchQuirkyApp: vi.fn()
@@ -303,6 +307,38 @@ describe('CLI remote WebSocket transport', () => {
     expect(runtime.connectionCount()).toBe(1)
     expect(runtime.authFrames).toHaveLength(1)
     expect(runtime.requestMethods).toEqual(['status.get', 'repo.list'])
+  })
+
+  it.each([
+    { capability: 'worktree.create-replay.v1', sendsReplay: false },
+    { capability: WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY, sendsReplay: true }
+  ])('fences paired create recovery at $capability', async ({ capability, sendsReplay }) => {
+    const runtime = await startTestRuntime('runtime-create-replay', {
+      capabilities: [WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY, capability]
+    })
+    servers.push(runtime)
+    const client = new RuntimeClient(
+      '/tmp/unused',
+      5_000,
+      encodePairingOffer({
+        v: 2,
+        endpoint: runtime.endpoint,
+        deviceToken: runtime.deviceToken,
+        publicKeyB64: runtime.publicKeyB64
+      })
+    )
+    await expect(client.call('repo.list')).rejects.toMatchObject({ code: 'method_not_found' })
+    const params = { repo: 'id:repo', operationId: `${Date.now()}-${'0'.repeat(32)}` }
+    await expect(client.call('worktree.createReplay', params)).rejects.toMatchObject({
+      code: sendsReplay ? 'method_not_found' : 'incompatible_runtime'
+    })
+    expect(runtime.requestMethods).toEqual([
+      'status.get',
+      'repo.list',
+      'status.get',
+      ...(sendsReplay ? ['worktree.createReplay'] : [])
+    ])
+    expect(runtime.connectionCount()).toBe(2)
   })
 
   it('blocks orchestration mutations when a remote runtime lacks the contract capability', async () => {

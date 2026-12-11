@@ -44,6 +44,10 @@ export const FolderWorkspaceCreate = z
   })
   .superRefine(assertLinkedTaskSourceContextMatch)
 
+export const DirectFolderWorkspaceCreate = FolderWorkspaceCreate.safeExtend({
+  operationId: z.string().min(1).max(128).optional()
+})
+
 export const FolderWorkspaceUpdate = z.object({
   folderWorkspaceId: requiredString('Missing folder workspace id'),
   updates: z

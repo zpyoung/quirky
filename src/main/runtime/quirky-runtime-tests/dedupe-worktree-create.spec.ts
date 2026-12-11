@@ -31,19 +31,6 @@ describe('QuirkyRuntimeService.dedupeWorktreeCreate', () => {
     expect(retried).toEqual(first)
   })
 
-  it('looks up a named receipt without creating anything for a missing or changed request', async () => {
-    const runtime = new QuirkyRuntimeService(store)
-    const create = Promise.resolve({ worktree: { id: 'existing' } })
-    expect(runtime.replayWorktreeCreate('plan', 'request')).toBeUndefined()
-    void runtime.dedupeWorktreeCreate('plan', 'request', () => create)
-
-    await expect(runtime.replayWorktreeCreate('plan', 'request')).resolves.toEqual({
-      worktree: { id: 'existing' }
-    })
-    expect(runtime.replayWorktreeCreate('changed-plan', 'request')).toBeUndefined()
-    expect(runtime.replayWorktreeCreate('plan', 'different-request')).toBeUndefined()
-  })
-
   it('expires settled successes after the reconnect window', async () => {
     vi.useFakeTimers()
     try {

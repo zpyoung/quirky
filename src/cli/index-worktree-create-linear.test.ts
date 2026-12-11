@@ -85,7 +85,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'feature',
       displayName: 'feature',
@@ -138,7 +138,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(callMock).toHaveBeenCalledWith('worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'feature',
       displayName: 'feature',

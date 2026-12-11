@@ -7,6 +7,7 @@ import { createAgentSessionConversationReceipts } from './agent-session-conversa
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
   agentSessionOperationKey,
+  findAgentSessionGlobalOperationRow,
   type AgentSessionOperationDecision,
   type AgentSessionOperationRow
 } from '../../shared/agent-session-operation-ledger'
@@ -344,6 +345,9 @@ export class AgentSessionRecordStore {
     args: AgentSessionOperationAdmission
   ): Promise<AgentSessionOperationDecision> =>
     this.transact((draft) => admitAgentSessionGlobalOperationInto(draft, args))
+
+  findGlobalOperation = (operationId: string, now: number): AgentSessionOperationRow | undefined =>
+    findAgentSessionGlobalOperationRow(this.state.operations, operationId, now)
 
   admitMutationOperation = (args: AgentSessionMutationOperationAdmission) =>
     this.transact((draft) => admitAgentSessionMutationOperation(draft, args))

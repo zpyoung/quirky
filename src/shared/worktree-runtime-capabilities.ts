@@ -21,7 +21,7 @@ export const FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY =
 // status.worktreeCreateIdempotency carries the optional host retention policy.
 export const WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
   'worktree.create-idempotency.v1' as const
-export const WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY = 'worktree.create-replay.v1' as const
+export const WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY = 'worktree.create-replay.v2' as const
 export const WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY =
   'worktree.cli-setup-approval.v1' as const
 export const WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY = 'worktree.branch-intent.v1' as const

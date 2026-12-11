@@ -11,7 +11,10 @@ import {
 } from '../../shared/runtime-source-env'
 import { RuntimeClient, RuntimeClientError } from '../runtime-client'
 import { resolveFencedRuntimeSource } from './runtime-source-fence'
-import { WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/worktree-runtime-capabilities'
+import {
+  WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY
+} from '../../shared/worktree-runtime-capabilities'
 
 const SOURCE_A = '11111111-1111-4111-8111-111111111111'
 const SOURCE_B = '22222222-2222-4222-8222-222222222222'
@@ -196,27 +199,47 @@ describe('RuntimeClient runtime-source fence', () => {
     }
   )
 
-  it('creates on a current local host and keeps receipt-only replay available on old hosts', async () => {
+  it('preflights durable creation and receipt lookup on the same host', async () => {
     const runtime = await startRuntime({
       runtimeId: 'current-cli-host',
-      capabilities: [WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY]
+      capabilities: [
+        WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY,
+        WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY
+      ]
     })
     launchedBy(SOURCE_A, 'current-cli-host')
-    const params = { repo: 'id:repo', setupDecision: 'skip' }
-    await new RuntimeClient(runtime.userDataPath, 2_000, null, null, 'quirky').call(
+    const params = {
+      repo: 'id:repo',
+      setupDecision: 'skip',
+      operationId: `${Date.now()}-0123456789abcdef0123456789abcdef`
+    }
+    const client = new RuntimeClient(runtime.userDataPath, 2_000, null, null, 'quirky')
+    await client.call('worktree.create', params)
+    await client.call('worktree.createReplay', params)
+    expect(runtime.methods).toEqual([
+      'status.get',
       'worktree.create',
-      params
-    )
-    expect(runtime.methods).toEqual(['status.get', 'worktree.create'])
-
-    const old = await startRuntime({ runtimeId: 'old-cli-host' })
-    launchedBy(SOURCE_A, 'old-cli-host')
-    await new RuntimeClient(old.userDataPath, 2_000, null, null, 'quirky').call(
-      'worktree.createReplay',
-      params
-    )
-    expect(old.methods).toEqual(['worktree.createReplay'])
+      'status.get',
+      'worktree.createReplay'
+    ])
   })
+
+  it.each([
+    { capabilities: [] },
+    { capabilities: ['worktree.create-replay.v1'] },
+    { capabilities: [WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY] }
+  ])(
+    'does not send a durable create or retry to an older or unverified host ($capabilities)',
+    async ({ capabilities }) => {
+      const old = await startRuntime({ runtimeId: 'old-cli-host', capabilities })
+      launchedBy(SOURCE_A, 'old-cli-host')
+      const client = new RuntimeClient(old.userDataPath, 2_000, null, null, 'quirky')
+      const params = { repo: 'id:repo', operationId: `${Date.now()}-${'0'.repeat(32)}` }
+      await expectRefusal(client.call('worktree.create', params), 'incompatible_runtime')
+      await expectRefusal(client.call('worktree.createReplay', params), 'incompatible_runtime')
+      expect(old.methods).toEqual(['status.get', 'status.get'])
+    }
+  )
 
   it('still fences a terminal whose CLI fell back to the platform default profile', () => {
     const stamp = { sourceId: SOURCE_A, incarnation: 'runtime-a', profilePath: '/profiles/custom' }

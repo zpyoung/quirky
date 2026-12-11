@@ -44,6 +44,7 @@ import { main } from './index'
 import { buildWorktree, okFixture, queueFixtures, worktreeListFixture } from './test-fixtures'
 import { pairRuntimeEnvironment, useWorktreeAwarenessEnvironment } from './index-test-harness'
 import { RuntimeRpcFailureError } from './runtime-client'
+import { RuntimeClientError } from './runtime/types'
 
 function buildSetup(overrides: {
   id: string
@@ -91,7 +92,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'feature',
       displayName: 'feature',
@@ -111,7 +112,7 @@ describe('quirky cli worktree awareness', () => {
   })
 
   it('uses the host lookup instead of creating again when given a retry request', async () => {
-    const request = '81696559-a95c-4e79-be50-87c6141cea85'
+    const request = `${Date.now()}-81696559a95c4e79be5087c6141cea85`
     queueFixtures(
       callMock,
       okFixture('req_replay', {
@@ -141,9 +142,44 @@ describe('quirky cli worktree awareness', () => {
       expect.objectContaining({
         repo: 'id:repo-1',
         name: 'feature',
-        clientMutationId: request
+        operationId: request
       })
     )
+  })
+
+  it('gives a lost create one replay-only recovery path with the original payload', async () => {
+    const priorExitCode = process.exitCode
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const args = [
+      'worktree',
+      'create',
+      '--repo',
+      'id:repo-1',
+      '--name',
+      'feature',
+      '--no-parent',
+      '--setup',
+      'skip',
+      '--json'
+    ]
+    callMock.mockRejectedValueOnce(new RuntimeClientError('runtime_timeout', 'lost response'))
+    try {
+      await main(args, '/tmp/repo')
+      const first = callMock.mock.calls[0]?.[1]
+      const output = log.mock.calls.flat().join('\n')
+      expect(first?.operationId).toMatch(/^\d{13}-[a-f0-9]{32}$/)
+      expect(output).toContain(`--retry-request ${first.operationId}`)
+
+      callMock.mockRejectedValueOnce(new RuntimeClientError('method_not_found', 'old host'))
+      await main([...args, '--retry-request', first.operationId], '/tmp/repo')
+      expect(callMock.mock.calls).toEqual([
+        ['worktree.create', first],
+        ['worktree.createReplay', first]
+      ])
+      expect(log.mock.calls.flat().join('\n')).toContain('Inspect the workspace list')
+    } finally {
+      process.exitCode = priorExitCode
+    }
   })
 
   it('resolves project and host flags to the matching repo for worktree.create', async () => {
@@ -205,7 +241,7 @@ describe('quirky cli worktree awareness', () => {
     expect(runtimeClientConstructorMock).toHaveBeenCalledWith(null, 'gpu')
     expect(callMock).toHaveBeenNthCalledWith(1, 'projectHostSetup.list')
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-gpu',
       repoHostId: 'runtime:gpu',
       name: 'feature',
@@ -609,7 +645,7 @@ describe('quirky cli worktree awareness', () => {
 
     expect(callMock).toHaveBeenCalledTimes(2)
     expect(callMock).toHaveBeenNthCalledWith(2, 'worktree.create', {
-      clientMutationId: expect.any(String),
+      operationId: expect.any(String),
       repo: 'id:repo-1',
       name: 'child',
       displayName: 'child',

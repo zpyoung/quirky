@@ -230,10 +230,6 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     }, drop)
     return created
   }
-
-  replayWorktreeCreate(target: string, clientMutationId: string): Promise<unknown> | undefined {
-    return this.worktreeCreateByMutationId.get(worktreeCreateMutationKey(target, clientMutationId))
-  }
 }
 
 function worktreeCreateMutationKey(

@@ -57,7 +57,7 @@ export async function attemptLocalRuntimeSend<TResult>(
         undefined,
         request.timeoutMs
       )
-      assertWorkspaceSetupCapability(status, setupCapability)
+      assertWorkspaceSetupCapability(status, setupCapability, method)
     }
     const response = await sendRequest<TResult>(
       metadata,

@@ -434,7 +434,7 @@ import {
 } from './files-terminal-artifact-params'
 import { ReviewedFolderArchiveRemoval } from './folder-archive-review'
 import {
-  FolderWorkspaceCreate,
+  DirectFolderWorkspaceCreate,
   FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
   FolderWorkspaceUpdate
@@ -943,7 +943,7 @@ import {
   WorkspacePortScanParams
 } from './workspace-ports-params'
 import { SetCollapsedParams } from './workspace-view-collapse-params'
-import { WorktreeCreate, WorktreePrefetchCreateBase } from './worktree-create-params'
+import { DirectWorktreeCreate, WorktreePrefetchCreateBase } from './worktree-create-params'
 import {
   WorktreeActivate,
   WorktreeDetectedListParams,
@@ -1405,7 +1405,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.writeBase64Chunk': FileWriteBase64Chunk,
   'files.writeIfUnchanged': FileWriteIfUnchanged,
   'files.writeTerminalArtifact': TerminalArtifactFileWrite,
-  'folderWorkspace.create': FolderWorkspaceCreate,
+  'folderWorkspace.create': DirectFolderWorkspaceCreate,
+  'folderWorkspace.createReplay': DirectFolderWorkspaceCreate,
   'folderWorkspace.delete': FolderWorkspaceDelete,
   'folderWorkspace.getPathStatus': FolderWorkspacePathStatus,
   'folderWorkspace.list': null,
@@ -2013,8 +2014,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'workstream.updateSettings': workstreamUpdateSettingsParams,
   'worktree.activate': WorktreeActivate,
   'worktree.adoptProvisionedRoot': WorktreeAdoptProvisionedRoot,
-  'worktree.create': WorktreeCreate,
-  'worktree.createReplay': WorktreeCreate,
+  'worktree.create': DirectWorktreeCreate,
+  'worktree.createReplay': DirectWorktreeCreate,
   'worktree.detectedList': WorktreeDetectedListParams,
   'worktree.firstWorkBranchName': WorktreeFirstWorkBranchName,
   'worktree.forceDeleteBranch': WorktreeForceDeleteBranch,

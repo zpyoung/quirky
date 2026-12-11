@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import type { z } from 'zod'
 import {
   finishAutomationWorkspaceProvenanceRequest,
   releaseAutomationWorkspaceProvenanceRequest,
@@ -19,7 +19,7 @@ import { resolvePairedCallerHostId } from './paired-caller-host-id'
 import { resolveRuntimeNavigationTarget } from '../../../../shared/runtime-navigation'
 import { resolveRpcWorkspaceCreatorProvenance } from '../workspace-creator-context'
 import {
-  WorktreeCreate,
+  DirectWorktreeCreate,
   WorktreePrefetchCreateBase
 } from '../../../../shared/rpc-contract/worktree-create-params'
 import {
@@ -40,19 +40,53 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../worktree-removal-marker-projection'
 import { mobileWorktreeRemovalConfirmation } from './mobile-worktree-removal-confirmation'
-import { PublicRpcError } from '../public-rpc-error'
+import { runWorkspaceCreateOperation } from './workspace-create-operation'
 
-function worktreeCreateReplayTarget(
-  params: { cliProvenanceRequest?: unknown },
-  context: RpcContext
-): string | undefined {
-  if (!params.cliProvenanceRequest || !context.caller) {
-    return undefined
+async function createWorktree(params: z.infer<typeof DirectWorktreeCreate>, context: RpcContext) {
+  const { runtime } = context
+  const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
+  const automationProvenance = resolveAutomationWorkspaceProvenance({
+    authority: runtime,
+    repoSelector: params.repo,
+    repo,
+    request: params.automationProvenanceRequest
+  })
+  try {
+    const result = await createWorktreeWithStartupAgent(
+      runtime,
+      buildManagedWorktreeCreateArgs(
+        params,
+        {
+          automationProvenance,
+          cliProvenance: buildCliWorkspaceProvenance(params.cliProvenanceRequest, {
+            startupAgent: params.startupAgent ?? params.createdWithAgent,
+            createdAt: Date.now()
+          }),
+          creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
+        },
+        { ...context, resolvedRepo: repo }
+      )
+    )
+    finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
+    const workstreamMembership = await registerOrchestratorCreatedWorktree({
+      context,
+      params,
+      repo,
+      worktree: result.worktree
+    })
+    // The create notification has advanced the generation to the catalog containing this row.
+    return {
+      ...result,
+      catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
+      ...(workstreamMembership ? { workstreamMembership } : {}),
+      ...(params.startupAgent && result.startupTerminal?.handle
+        ? { agentTerminalHandle: result.startupTerminal.handle }
+        : {})
+    }
+  } catch (error) {
+    releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
+    throw error
   }
-  const digest = createHash('sha256')
-    .update(JSON.stringify([context.caller, params]))
-    .digest('hex')
-  return `worktree.create:${digest}`
 }
 
 export const WORKTREE_METHODS = [
@@ -126,88 +160,22 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.create',
     permission: 'workspace',
-    params: WorktreeCreate,
+    params: DirectWorktreeCreate,
     handler: async (params, context) =>
-      // Why: a mobile create interrupted by a connection migration is retried with
-      // the same clientMutationId; dedupe so the host returns the in-flight/created
-      // worktree instead of spawning a duplicate.
-      context.runtime.dedupeWorktreeCreate(
-        (params.clientMutationId && worktreeCreateReplayTarget(params, context)) || params,
-        params.clientMutationId,
-        async () => {
-          const { runtime } = context
-          const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
-          const automationProvenance = resolveAutomationWorkspaceProvenance({
-            authority: runtime,
-            repoSelector: params.repo,
-            repo,
-            request: params.automationProvenanceRequest
-          })
-          // Why: provenance tokens are reserved before creation so retries can recover,
-          // but failed create attempts must release the reservation for a safe retry.
-          try {
-            const result = await createWorktreeWithStartupAgent(
-              runtime,
-              buildManagedWorktreeCreateArgs(
-                params,
-                {
-                  automationProvenance,
-                  cliProvenance: buildCliWorkspaceProvenance(params.cliProvenanceRequest, {
-                    startupAgent: params.startupAgent ?? params.createdWithAgent,
-                    createdAt: Date.now()
-                  }),
-                  creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
-                },
-                { ...context, resolvedRepo: repo }
-              )
-            )
-            finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-            const workstreamMembership = await registerOrchestratorCreatedWorktree({
-              context,
-              params,
-              repo,
-              worktree: result.worktree
-            })
-            // Why stamped here: the create's change notification has bumped the generation, so this
-            // names the catalog that contains the new worktree.
-            const stamped = {
-              ...result,
-              catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
-              ...(workstreamMembership ? { workstreamMembership } : {})
-            }
-            // Why: agent callers need a stable dispatch target without traversing
-            // terminal-list layout duplicates after creating the worktree.
-            return params.startupAgent && result.startupTerminal?.handle
-              ? { ...stamped, agentTerminalHandle: result.startupTerminal.handle }
-              : stamped
-          } catch (error) {
-            releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-            throw error
-          }
-        }
-      )
+      params.operationId
+        ? runWorkspaceCreateOperation(context, 'worktree.create', params, () =>
+            createWorktree(params, context)
+          )
+        : context.runtime.dedupeWorktreeCreate(params, params.clientMutationId, () =>
+            createWorktree(params, context)
+          )
   }),
   defineMethod({
     name: 'worktree.createReplay',
     permission: 'workspace',
-    params: WorktreeCreate,
-    handler: async (params, context) => {
-      const target = worktreeCreateReplayTarget(params, context)
-      const prior =
-        target && params.clientMutationId
-          ? context.runtime.replayWorktreeCreate(target, params.clientMutationId)
-          : undefined
-      if (!prior) {
-        throw new PublicRpcError(
-          'conflict',
-          'worktree_create_receipt_unavailable',
-          [],
-          {},
-          'This host has no matching create receipt. Inspect the workspace list before creating anything again.'
-        )
-      }
-      return prior
-    }
+    params: DirectWorktreeCreate,
+    handler: async (params, context) =>
+      runWorkspaceCreateOperation(context, 'worktree.create', params)
   }),
   WORKTREE_PROVISIONED_ROOT_METHOD,
   defineMethod({

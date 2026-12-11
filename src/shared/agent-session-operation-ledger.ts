@@ -1,3 +1,5 @@
+import type { FolderWorkspace } from './folder-workspace-types'
+import type { CreateWorktreeResult } from './worktree/create-types'
 import type {
   AgentSessionAnyRefusalDetails,
   AgentSessionRefusalDetailsByCode
@@ -31,6 +33,11 @@ import {
   type AgentSessionConversationCommandResult
 } from './agent-session-conversation-command'
 
+export type WorkspaceCreateReceipt = {
+  'worktree.create'?: CreateWorktreeResult & { agentTerminalHandle?: string }
+  'folderWorkspace.create'?: { folderWorkspace: FolderWorkspace }
+}
+
 export type AgentSessionOperationOutcome =
   | { status: 'pending' }
   | {
@@ -56,6 +63,7 @@ export type AgentSessionOperationOutcome =
        * the value is read instead, where a payload we cannot read costs one replay.
        */
       launch?: unknown
+      workspaceCreate?: WorkspaceCreateReceipt
     }
   | {
       status: 'failed'
