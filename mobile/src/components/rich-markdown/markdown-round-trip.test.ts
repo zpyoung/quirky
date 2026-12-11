@@ -77,6 +77,17 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
+  it('keeps web links and relative images without activating app-specific schemes', () => {
+    const { editor } = surface(
+      '[Guide](https://example.com) ![Diagram](./diagram.png) [Other](example-app:open)'
+    )
+    expect(Array.from(editor.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual([
+      'https://example.com'
+    ])
+    expect(editor.querySelector('img')?.getAttribute('src')).toBe('./diagram.png')
+    expect(editor.textContent).toContain('[Other](example-app:open)')
+  })
+
   it('writes spaces outside marks and does not style spaced asterisks as emphasis', () => {
     const { scope, editor } = surface('')
     editor.innerHTML = '<p><b>hello </b>world and<i> more</i></p>'
