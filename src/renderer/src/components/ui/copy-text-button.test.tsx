@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { CheckRunCopyButton } from './CheckRunCopyButton'
+import { CopyTextButton } from './copy-text-button'
 
 const writeClipboardText = vi.fn<(text: string) => Promise<void>>()
 
@@ -21,12 +21,12 @@ beforeEach(() => {
 function renderCopyButton(text: string): void {
   render(
     <TooltipProvider>
-      <CheckRunCopyButton text={text} label="Copy annotations" />
+      <CopyTextButton text={text} label="Copy annotations" />
     </TooltipProvider>
   )
 }
 
-describe('CheckRunCopyButton', () => {
+describe('CopyTextButton', () => {
   it('copies the card text and shows copied feedback', async () => {
     renderCopyButton('src/main.ts:10\nBuild failed')
 

@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import type { PRCheckJob, PRCheckStep } from '../../../../shared/github/check-types'
 import { resolveStepOutcome, summarizeJobSteps, type StepOutcome } from './check-job-step-status'
 import { formatJobsForClipboard } from './check-run-clipboard-text'
-import { CheckRunCopyButton } from './CheckRunCopyButton'
+import { CopyTextButton } from '@/components/ui/copy-text-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -216,7 +216,7 @@ export function CheckRunJobs({
             ? translate('auto.components.editor.CheckRunDetailsPanel.066fedd446', 'Failed jobs')
             : translate('auto.components.editor.CheckRunDetailsPanel.49731703ea', 'Jobs')}
         </div>
-        <CheckRunCopyButton
+        <CopyTextButton
           text={clipboardText}
           label={translate('auto.components.editor.CheckRunJobs.copy', 'Copy jobs')}
         />

@@ -6,7 +6,7 @@ import {
   isFolderWorkspacePathError
 } from '@/lib/folder-workspace-path-status'
 import { Button } from '@/components/ui/button'
-import { CheckRunCopyButton } from '../editor/CheckRunCopyButton'
+import { CopyTextButton } from '@/components/ui/copy-text-button'
 import {
   hasClientEnvironmentFooter,
   stripClientEnvironmentFooter
@@ -427,7 +427,7 @@ export function TerminalErrorToast({
           </Button>
         ) : null}
         <span style={{ display: 'flex', alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
-          <CheckRunCopyButton
+          <CopyTextButton
             text={copyText}
             label={translate(
               'auto.components.terminal.pane.TerminalErrorToast.copyErrorDetails',

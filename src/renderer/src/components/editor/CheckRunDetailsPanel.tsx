@@ -10,7 +10,7 @@ import { useCheckRunDetailsFixWithAI } from './check-run-details-fix-with-ai'
 import { formatCheckRunOutputForClipboard } from './check-run-clipboard-text'
 import { CheckRunAnnotations } from './CheckRunAnnotations'
 import { CheckRunJobs } from './CheckRunJobs'
-import { CheckRunCopyButton } from './CheckRunCopyButton'
+import { CopyTextButton } from '@/components/ui/copy-text-button'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { useCheckDetailsReadingPosition } from './use-check-details-reading-position'
 
@@ -347,7 +347,7 @@ export function CheckRunDetailsPanel({
                         'Output'
                       )}
                     </div>
-                    <CheckRunCopyButton
+                    <CopyTextButton
                       text={outputClipboardText}
                       label={translate(
                         'auto.components.editor.CheckRunDetailsPanel.copyOutput',

@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { PRCheckAnnotation } from '../../../../shared/github/check-types'
 import { getOpenableAnnotationLine, openAnnotationLocation } from './check-annotation-open'
 import { formatAnnotationsForClipboard } from './check-run-clipboard-text'
-import { CheckRunCopyButton } from './CheckRunCopyButton'
+import { CopyTextButton } from '@/components/ui/copy-text-button'
 
 export function CheckRunAnnotations({
   annotations,
@@ -35,7 +35,7 @@ export function CheckRunAnnotations({
         <div className="text-sm font-medium">
           {translate('auto.components.editor.CheckRunDetailsPanel.f2fe8a4e8f', 'Annotations')}
         </div>
-        <CheckRunCopyButton
+        <CopyTextButton
           text={clipboardText}
           label={translate('auto.components.editor.CheckRunAnnotations.copy', 'Copy annotations')}
         />
