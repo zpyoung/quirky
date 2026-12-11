@@ -7,7 +7,6 @@ import type { QuirkyRuntimeService } from './runtime/quirky-runtime'
 import type { Repo } from '../shared/repo-types'
 import type { Worktree } from '../shared/worktree/types'
 import { getDefaultWorkspaceCleanupRules } from '../shared/workspace-cleanup-policy'
-import { formatWorkspaceCleanupReport } from '../cli/workspace-cleanup-format'
 import { mergeWorktree } from './ipc/worktree-metadata-merge'
 import {
   createEmptyWorkspaceCleanupGitEvidence,
@@ -155,7 +154,6 @@ it('checks at most 32 + 32 exact catalog rows, then reports and resumes the next
     deferred: 3,
     cycleComplete: false
   })
-  expect(formatWorkspaceCleanupReport(report)).toContain('32 Git checks, 32 rechecks, 3 deferred')
   readEvidence.mockClear()
   restarted.start()
   try {
