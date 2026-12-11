@@ -163,9 +163,6 @@ export function assertNewPageCommand(
       )
     }
   }
-  if (page.createFailed) {
-    throw new Error('browser_host_command_dependency_failed')
-  }
 }
 
 export function recordNewPageCommand(

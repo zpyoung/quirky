@@ -176,6 +176,38 @@ describe('browser reconciliation command ordering', () => {
     }
   )
 
+  it.each([true, false])(
+    'lets cleanup reach the exact failed generation (queued: %s)',
+    async (queued) => {
+      const handler = vi
+        .fn()
+        .mockResolvedValueOnce({ status: 'failed', errorCode: 'bootstrap_failed' })
+        .mockResolvedValueOnce({ status: 'completed' })
+      const dispatcher = new BrowserClientHostCommandDispatcher({ authority, handler })
+      const bootstrap = event({
+        type: 'restorePage',
+        browserProfileId: 'profile-a',
+        executionHostKey: 'host-key-a'
+      })
+      const sent = dispatcher.dispatch(bootstrap)
+      if (!queued) {
+        await sent
+      }
+      const close = event(
+        {
+          type: 'closePage',
+          targetAuthority: { ...authority, pageHostGeneration: bootstrap.pageHostGeneration }
+        },
+        { pageHostGeneration: bootstrap.pageHostGeneration, commandSequence: 2 }
+      )
+      await expect(dispatcher.dispatch(close)).resolves.toEqual({ status: 'completed' })
+      expect(handler.mock.calls.map(([envelope]) => envelope.command.type)).toEqual([
+        'restorePage',
+        'closePage'
+      ])
+    }
+  )
+
   it('makes an exact close terminal while allowing navigate after reclaim', async () => {
     const dispatcher = new BrowserClientHostCommandDispatcher({
       authority,

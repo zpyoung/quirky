@@ -199,9 +199,15 @@ describe('BrowserClientHostCommandDispatcher', () => {
       status: 'failed',
       errorCode: 'browser_host_command_dependency_failed'
     })
-    expect(() => dispatcher.dispatch(command(3, 'navigate-b', 'navigate'))).toThrow(
-      'browser_host_command_dependency_failed'
-    )
+    const late = command(3, 'navigate-b', 'navigate')
+    await expect(dispatcher.dispatch(late)).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'browser_host_command_dependency_failed'
+    })
+    await expect(dispatcher.dispatch(late)).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'browser_host_command_dependency_failed'
+    })
     expect(handler).toHaveBeenCalledOnce()
   })
 

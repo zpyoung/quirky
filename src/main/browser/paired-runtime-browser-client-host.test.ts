@@ -125,6 +125,47 @@ describe('PairedRuntimeBrowserClientHost', () => {
     await host.close()
   })
 
+  it('keeps the paired lease alive when a pending operation follows a failed page bootstrap', async () => {
+    const { callbacks, close, sendRequest } = subscribeHost()
+    const onError = vi.fn()
+    const handler = vi.fn((event: BrowserClientHostCommandEvent): BrowserClientHostCommandResult =>
+      event.browserPageId === 'page-a'
+        ? { status: 'failed', errorCode: 'browser_client_page_renderer_unavailable' }
+        : { status: 'completed' }
+    )
+    const host = createHost(handler, onError)
+    const startup = host.start()
+    await vi.waitFor(() => expect(callbacks.current).toBeDefined())
+    callbacks.current!.onResponse(readyResponse())
+    await startup
+    const create = commandResponse()
+    callbacks.current!.onResponse(create)
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledTimes(1))
+    callbacks.current!.onResponse({
+      ...create,
+      result: {
+        ...create.result,
+        commandSequence: 2,
+        commandId: 'navigate-a',
+        command: { type: 'navigate', url: 'https://example.test/' }
+      }
+    })
+    callbacks.current!.onResponse({
+      ...create,
+      result: {
+        ...create.result,
+        browserPageId: 'page-b',
+        pageHostGeneration: 2,
+        commandId: 'create-b'
+      }
+    })
+    await vi.waitFor(() => expect(sendRequest).toHaveBeenCalledTimes(3))
+    expect(handler.mock.calls.map(([event]) => event.browserPageId)).toEqual(['page-a', 'page-b'])
+    expect(onError).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+    await host.close()
+  })
+
   it('closes transport first and aborts every owned page handler', async () => {
     const { callbacks, close } = subscribeHost()
     const order: string[] = []

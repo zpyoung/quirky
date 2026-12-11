@@ -106,6 +106,9 @@ export class BrowserClientHostCommandDispatcher {
     page.queue.push(record)
     page.nextSequence += 1
     this.activeCommands += 1
+    if (page.createFailed && acceptedCommand.command.type !== 'closePage') {
+      this.cancelPage(page, 'browser_host_command_dependency_failed', true)
+    }
     this.schedulePage(page)
     return record.promise
   }
@@ -254,8 +257,8 @@ export class BrowserClientHostCommandDispatcher {
     record.controller = undefined
     record.handlerPromise = undefined
     this.removeActiveRecord(page, record)
-    if (isBrowserClientPageBootstrapCommand(record.event.command) && !page.created) {
-      this.cancelPage(page, 'browser_host_command_dependency_failed')
+    if (isBrowserClientPageBootstrapCommand(record.event.command) && page.createFailed) {
+      this.cancelPage(page, 'browser_host_command_dependency_failed', true)
     }
     if (page.retiring && page.queue.length === 0) {
       this.finishRetirement(page)
@@ -278,8 +281,11 @@ export class BrowserClientHostCommandDispatcher {
     this.resolveClosedSettlement()
   }
 
-  private cancelPage(page: PageState, errorCode: string): void {
+  private cancelPage(page: PageState, errorCode: string, preserveClose = false): void {
     for (const record of page.queue.slice()) {
+      if (preserveClose && record.event.command.type === 'closePage') {
+        continue
+      }
       if (record.status === 'running') {
         record.status = 'cancelling'
         record.controller?.abort()
