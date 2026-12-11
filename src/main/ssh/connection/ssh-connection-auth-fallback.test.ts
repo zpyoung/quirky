@@ -146,7 +146,7 @@ describe('SshConnection', () => {
       // The agent-first attempt defers ~/.ssh/id_ed25519, so its ladder ends at the agent:
       // answering the host's password challenge there would preempt the key that authenticates.
       expect(
-        walkInitialAuthLadder(clientInstances[0].lastConnectConfig, [
+        await walkInitialAuthLadder(clientInstances[0].lastConnectConfig, [
           'publickey',
           'keyboard-interactive'
         ])
@@ -194,10 +194,9 @@ describe('SshConnection', () => {
       const connected = conn.connect()
       await created
       await settle()
-      expect(walkInitialAuthLadder(clientInstances[0].lastConnectConfig, hostMethods)).toEqual([
-        'none',
-        'agent'
-      ])
+      expect(
+        await walkInitialAuthLadder(clientInstances[0].lastConnectConfig, hostMethods)
+      ).toEqual(['none', 'agent'])
       const keyRetryCreated = nextSshClientCreation()
       emitSshEvent('error', new Error('All configured authentication methods failed'))
       await keyRetryCreated
@@ -213,10 +212,9 @@ describe('SshConnection', () => {
 
       const { connected } = await failAgentFirstAttempt(conn)
       // The host disconnects after the rejected key, before the retry reaches keyboard-interactive.
-      expect(walkInitialAuthLadder(clientInstances[1].lastConnectConfig, hostMethods, 2)).toEqual([
-        'none',
-        'publickey'
-      ])
+      expect(
+        await walkInitialAuthLadder(clientInstances[1].lastConnectConfig, hostMethods, 2)
+      ).toEqual(['none', 'publickey'])
       const challengeCreated = nextSshClientCreation()
       emitSshEvent('error', new Error('Received disconnect: Too many authentication failures'))
       await challengeCreated
@@ -226,7 +224,7 @@ describe('SshConnection', () => {
       const challengeConfig = clientInstances[2].lastConnectConfig
       expect(challengeConfig).not.toHaveProperty('agent')
       expect(challengeConfig).not.toHaveProperty('privateKey')
-      expect(walkInitialAuthLadder(challengeConfig, hostMethods)).toEqual([
+      expect(await walkInitialAuthLadder(challengeConfig, hostMethods)).toEqual([
         'none',
         'keyboard-interactive'
       ])
@@ -239,11 +237,9 @@ describe('SshConnection', () => {
       const conn = new SshConnection(createTarget(), createCallbacks({ onCredentialRequest }))
 
       const { connected } = await failAgentFirstAttempt(conn)
-      expect(walkInitialAuthLadder(clientInstances[1].lastConnectConfig, hostMethods)).toEqual([
-        'none',
-        'publickey',
-        'keyboard-interactive'
-      ])
+      expect(
+        await walkInitialAuthLadder(clientInstances[1].lastConnectConfig, hostMethods)
+      ).toEqual(['none', 'publickey', 'keyboard-interactive'])
       emitSshEvent('error', new Error('All configured authentication methods failed'))
 
       await expect(connected).rejects.toThrow('All configured authentication methods failed')

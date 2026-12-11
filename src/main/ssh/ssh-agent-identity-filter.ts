@@ -7,7 +7,7 @@ import type {
   SigningRequestOptions
 } from 'ssh2'
 import { resolveSshConfigHomePath } from './config/ssh-config-path-expansion'
-import { readSshIdentityFileSync } from './ssh-identity-file-read'
+import { readSshIdentityFile } from './ssh-identity-file-read'
 import { loadSsh2 } from './ssh2-module-load'
 
 type AgentPublicKey = ParsedKey | Buffer | string | PublicKeyEntry
@@ -72,8 +72,8 @@ function defineIdentityFilteredAgent() {
 
 let IdentityFilteredAgent: ReturnType<typeof defineIdentityFilteredAgent> | null = null
 
-function parseIdentityKeyFile(filePath: string): ParsedKey | undefined {
-  const { contents } = readSshIdentityFileSync(filePath)
+async function parseIdentityKeyFile(filePath: string): Promise<ParsedKey | undefined> {
+  const { contents } = await readSshIdentityFile(filePath)
   if (!contents) {
     return undefined
   }
@@ -89,11 +89,13 @@ function parseIdentityKeyFile(filePath: string): ParsedKey | undefined {
   }
 }
 
-function readIdentityKeys(paths: string[]): ParsedKey[] {
+async function readIdentityKeys(paths: string[]): Promise<ParsedKey[]> {
   const keys: ParsedKey[] = []
   for (const path of paths) {
     const identityPath = resolveSshConfigHomePath(path)
-    const key = parseIdentityKeyFile(`${identityPath}.pub`) ?? parseIdentityKeyFile(identityPath)
+    const key =
+      (await parseIdentityKeyFile(`${identityPath}.pub`)) ??
+      (await parseIdentityKeyFile(identityPath))
     if (key) {
       keys.push(key)
     }
@@ -101,11 +103,11 @@ function readIdentityKeys(paths: string[]): ParsedKey[] {
   return keys
 }
 
-export function createIdentityFilteredAgent(
+export async function createIdentityFilteredAgent(
   agentSocket: string,
   identityFilePaths: string[]
-): BaseAgent | undefined {
-  const identityKeys = readIdentityKeys(identityFilePaths)
+): Promise<BaseAgent | undefined> {
+  const identityKeys = await readIdentityKeys(identityFilePaths)
   if (identityKeys.length === 0) {
     return undefined
   }

@@ -221,16 +221,16 @@ function makeResolved(port: number, identityFile: string[]): SshResolvedConfig {
 }
 
 /** Drives ssh2 the way SshConnection does: one credential per keyboard-interactive prompt. */
-function connectWithQuirkyConfig(
+async function connectWithQuirkyConfig(
   target: SshTarget,
   resolved: SshResolvedConfig | null,
   password: string | undefined,
   answers: string[],
   buildOptions: BuildConnectConfigOptions = { includeAgent: false, includePrivateKey: true },
   agent?: BaseAgent
-): { ready: Promise<void>; prompts: string[] } {
+): Promise<{ ready: Promise<void>; prompts: string[] }> {
   const prompts: string[] = []
-  const config = buildConnectConfig(target, resolved, buildOptions)
+  const config = await buildConnectConfig(target, resolved, buildOptions)
   if (agent) {
     config.agent = agent
   }
@@ -280,9 +280,12 @@ describe('multi-stage SSH authentication', () => {
   it('answers a keyboard-interactive stage that follows a password partial success', async () => {
     const server = await startMultiFactorServer(['password', 'keyboard-interactive'])
     try {
-      const { ready, prompts } = connectWithQuirkyConfig(makeTarget(server.port), null, PASSWORD, [
-        PASSCODE
-      ])
+      const { ready, prompts } = await connectWithQuirkyConfig(
+        makeTarget(server.port),
+        null,
+        PASSWORD,
+        [PASSCODE]
+      )
 
       await expect(ready).resolves.toBeUndefined()
       expect(prompts).toEqual(['Duo passcode:'])
@@ -294,10 +297,12 @@ describe('multi-stage SSH authentication', () => {
   it('answers a second keyboard-interactive stage after the first partially succeeds', async () => {
     const server = await startMultiFactorServer(['keyboard-interactive', 'keyboard-interactive'])
     try {
-      const { ready, prompts } = connectWithQuirkyConfig(makeTarget(server.port), null, undefined, [
-        PASSCODE,
-        PASSCODE
-      ])
+      const { ready, prompts } = await connectWithQuirkyConfig(
+        makeTarget(server.port),
+        null,
+        undefined,
+        [PASSCODE, PASSCODE]
+      )
 
       await expect(ready).resolves.toBeUndefined()
       expect(prompts).toEqual(['Duo passcode:', 'Duo passcode:'])
@@ -310,7 +315,7 @@ describe('multi-stage SSH authentication', () => {
     const server = await startMultiFactorServer(['password', 'keyboard-interactive'])
     try {
       const target = makeTarget(server.port, { source: 'ssh-config', configHost: 'hpc' })
-      const { ready } = connectWithQuirkyConfig(
+      const { ready } = await connectWithQuirkyConfig(
         target,
         makeResolved(server.port, keyPaths),
         PASSWORD,
@@ -343,7 +348,7 @@ describe('multi-stage SSH authentication', () => {
       parseFixtureKey(generatePrivateKey())
     )
     try {
-      const { ready, prompts } = connectWithQuirkyConfig(
+      const { ready, prompts } = await connectWithQuirkyConfig(
         makeTarget(server.port, { identityAgent: join(tempDir, 'agent.sock') }),
         null,
         undefined,
@@ -378,7 +383,7 @@ describe('multi-stage SSH authentication', () => {
       )
       try {
         const target = makeTarget(server.port, { identityAgent: join(tempDir, 'agent.sock') })
-        const agentFirst = connectWithQuirkyConfig(
+        const agentFirst = await connectWithQuirkyConfig(
           target,
           null,
           undefined,
@@ -391,7 +396,7 @@ describe('multi-stage SSH authentication', () => {
         )
         expect(agentFirst.prompts).toEqual([])
 
-        const keyRetry = connectWithQuirkyConfig(target, null, undefined, [PASSCODE])
+        const keyRetry = await connectWithQuirkyConfig(target, null, undefined, [PASSCODE])
         await expect(keyRetry.ready).resolves.toBeUndefined()
         expect(keyRetry.prompts).toEqual([])
       } finally {
@@ -402,7 +407,7 @@ describe('multi-stage SSH authentication', () => {
     it('answers the second factor after the agent key partially succeeds', async () => {
       const server = await startMultiFactorServer(['publickey', 'keyboard-interactive'])
       try {
-        const { ready, prompts } = connectWithQuirkyConfig(
+        const { ready, prompts } = await connectWithQuirkyConfig(
           makeTarget(server.port, { identityAgent: join(tempDir, 'agent.sock') }),
           null,
           undefined,
@@ -426,7 +431,7 @@ describe('multi-stage SSH authentication', () => {
         'keyboard-interactive'
       ])
       try {
-        const { ready, prompts } = connectWithQuirkyConfig(
+        const { ready, prompts } = await connectWithQuirkyConfig(
           makeTarget(server.port, { identityAgent: join(tempDir, 'agent.sock') }),
           null,
           undefined,

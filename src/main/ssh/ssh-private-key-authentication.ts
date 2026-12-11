@@ -48,7 +48,7 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean } = {}
+  options: { deferKeyboardInteractive?: () => Promise<boolean> } = {}
 ): void {
   const firstKey = keys[0]
   if (firstKey) {
@@ -99,11 +99,24 @@ export function configurePrivateKeyAuthentication(
       Array.isArray(authsLeft) &&
       authsLeft.includes('keyboard-interactive') &&
       authsLeft.includes('publickey') &&
-      options.deferKeyboardInteractive?.()
+      options.deferKeyboardInteractive
     ) {
-      deferredKeyboardInteractive.add(config)
-      attempt = queue.shift()
+      void options.deferKeyboardInteractive().then((defer) => {
+        if (defer) {
+          deferredKeyboardInteractive.add(config)
+          attempt = queue.shift()
+        }
+        offerAttempt(attempt, next)
+      })
+      return
     }
+    offerAttempt(attempt, next)
+  }
+
+  function offerAttempt(
+    attempt: AuthenticationType | AnyAuthMethod | undefined,
+    next: NextAuthHandler
+  ): void {
     if (attempt === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)
     }

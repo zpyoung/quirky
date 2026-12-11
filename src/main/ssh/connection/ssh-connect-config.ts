@@ -26,11 +26,11 @@ export type BuildConnectConfigOptions = {
 // Why: ssh2 tries privateKey before agent, but parses encrypted privateKey
 // values before any agent auth can run. Keep unencrypted explicit keys first
 // while deferring encrypted keys until the post-agent passphrase path.
-export function buildConnectConfig(
+export async function buildConnectConfig(
   target: SshTarget,
   resolved: SshResolvedConfig | null,
   options: BuildConnectConfigOptions = {}
-): ConnectConfig {
+): Promise<ConnectConfig> {
   const effectiveHost = resolveEffectiveHost(target, resolved)
   const effectivePort = resolveEffectivePort(target, resolved)
   const effectiveUser =
@@ -52,7 +52,9 @@ export function buildConnectConfig(
 
   const shouldIncludeAgent = !options.keyboardInteractiveOnly && (options.includeAgent ?? true)
   const agentSocket = shouldIncludeAgent ? resolveAgentSocket(target, resolved) : undefined
-  const agent = agentSocket ? resolveAgentConfigValue(agentSocket, target, resolved) : undefined
+  const agent = agentSocket
+    ? await resolveAgentConfigValue(agentSocket, target, resolved)
+    : undefined
 
   if (agent) {
     config.agent = agent
@@ -65,9 +67,9 @@ export function buildConnectConfig(
   const keys = options.keyboardInteractiveOnly
     ? []
     : (options.includePrivateKey ?? !agent)
-      ? resolvePrivateKeys(target, resolved, options.skippedIdentityFiles)
-      : resolveUnencryptedExplicitPrivateKeys(target, resolved, options.skippedIdentityFiles)
-  let deferralDecision: boolean | undefined
+      ? await resolvePrivateKeys(target, resolved, options.skippedIdentityFiles)
+      : await resolveUnencryptedExplicitPrivateKeys(target, resolved, options.skippedIdentityFiles)
+  let deferralDecision: Promise<boolean> | undefined
   configurePrivateKeyAuthentication(
     config as ConnectConfig,
     keys,
@@ -83,14 +85,11 @@ export function buildConnectConfig(
       // would read them anyway, never on an agent login that needs no file.
       deferKeyboardInteractive:
         keys.length === 0 && !options.keyboardInteractiveOnly
-          ? () => {
-              if (deferralDecision === undefined) {
-                const deferredKeys = resolvePrivateKeys(target, resolved)
-                deferralDecision =
+          ? () =>
+              (deferralDecision ??= resolvePrivateKeys(target, resolved).then(
+                (deferredKeys) =>
                   deferredKeys.length === 1 && isUnencryptedPrivateKey(deferredKeys[0].contents)
-              }
-              return deferralDecision
-            }
+              ))
           : undefined
     }
   )

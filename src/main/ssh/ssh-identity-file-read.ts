@@ -1,7 +1,6 @@
 import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
-  readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
 } from '../../shared/node-bounded-file-reader'
 import { MAX_SSH_IDENTITY_FILE_BYTES } from './ssh-security-key-identity'
@@ -13,17 +12,6 @@ const READ_OPTIONS = { regularFileOnly: true }
 
 // Why one reader: identity paths come from user config, so a FIFO or device must never block the
 // main process and an oversized file must never be loaded whole.
-export function readSshIdentityFileSync(filePath: string): SshIdentityFileRead {
-  try {
-    return {
-      contents: readNodeFileSyncWithinLimit(filePath, MAX_SSH_IDENTITY_FILE_BYTES, READ_OPTIONS)
-        .buffer
-    }
-  } catch (error) {
-    return { contents: null, problem: describeIdentityFileProblem(error) }
-  }
-}
-
 export async function readSshIdentityFile(filePath: string): Promise<SshIdentityFileRead> {
   try {
     const read = await readNodeFileWithinLimit(filePath, MAX_SSH_IDENTITY_FILE_BYTES, READ_OPTIONS)

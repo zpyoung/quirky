@@ -14,14 +14,10 @@ vi.mock('os', () => ({
   tmpdir: () => '/tmp'
 }))
 
-const mockExistsSync = vi.fn().mockReturnValue(false)
 const mockReadFileSync = vi.fn()
 
-vi.mock('fs', () => ({
-  existsSync: (...args: unknown[]) => mockExistsSync(...args)
-}))
 vi.mock('./ssh-identity-file-read', () => ({
-  readSshIdentityFileSync: (path: string) => {
+  readSshIdentityFile: async (path: string) => {
     try {
       return { contents: mockReadFileSync(path) ?? null, problem: null }
     } catch (error) {
@@ -102,8 +98,6 @@ function partialSuccessAuth(
 describe('ordered SSH private-key authentication', () => {
   beforeEach(() => {
     vi.stubEnv('SSH_AUTH_SOCK', '')
-    mockExistsSync.mockReset()
-    mockExistsSync.mockReturnValue(false)
     mockReadFileSync.mockReset()
     mockReadFileSync.mockImplementation((path: unknown) => Buffer.from(String(path)))
   })
@@ -113,8 +107,8 @@ describe('ordered SSH private-key authentication', () => {
     vi.unstubAllEnvs()
   })
 
-  it('offers every fresh ssh -G IdentityFile in order and ignores the imported snapshot', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved(), {
+  it('offers every fresh ssh -G IdentityFile in order and ignores the imported snapshot', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved(), {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -133,9 +127,9 @@ describe('ordered SSH private-key authentication', () => {
     expect(mockReadFileSync).not.toHaveBeenCalledWith('/keys/stale-imported')
   })
 
-  it('still offers the ssh-agent when no readable key precedes it', () => {
+  it('still offers the ssh-agent when no readable key precedes it', async () => {
     vi.stubEnv('SSH_AUTH_SOCK', '/tmp/agent.sock')
-    const config = buildConnectConfig(makeTarget({ identityFile: undefined }), null)
+    const config = await buildConnectConfig(makeTarget({ identityFile: undefined }), null)
 
     expect(nextAuth(config, true)).toMatchObject({ type: 'none' })
     // The queued agent observes signing for the challenge deferral; ssh2 still reads the socket.
@@ -144,8 +138,8 @@ describe('ordered SSH private-key authentication', () => {
     expect(nextAuth(config, false)).toBe('keyboard-interactive')
   })
 
-  it('keeps explicit manual keys and unresolved imported keys as singular overrides', () => {
-    const manual = buildConnectConfig(
+  it('keeps explicit manual keys and unresolved imported keys as singular overrides', async () => {
+    const manual = await buildConnectConfig(
       makeTarget({
         source: 'manual',
         configHost: 'manual.example.com',
@@ -155,7 +149,7 @@ describe('ordered SSH private-key authentication', () => {
       makeResolved(),
       { includeAgent: false, includePrivateKey: true }
     )
-    const unresolvedImport = buildConnectConfig(makeTarget(), null, {
+    const unresolvedImport = await buildConnectConfig(makeTarget(), null, {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -172,8 +166,8 @@ describe('ordered SSH private-key authentication', () => {
     expect(nextAuth(manual, false)).toBe('keyboard-interactive')
   })
 
-  it('re-offers keyboard-interactive for each partial-success MFA stage', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved(), {
+  it('re-offers keyboard-interactive for each partial-success MFA stage', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved(), {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -186,12 +180,12 @@ describe('ordered SSH private-key authentication', () => {
     expect(partialSuccessAuth(config, ['keyboard-interactive'])).toBe('keyboard-interactive')
   })
 
-  it('keeps the password challenge on an agent attempt that carries a key, because no key retry follows it', () => {
+  it('keeps the password challenge on an agent attempt that carries a key, because no key retry follows it', async () => {
     vi.stubEnv('SSH_AUTH_SOCK', '/tmp/agent.sock')
     // Real key bytes, so '/keys/explicit' counts as unencrypted and IdentitiesOnly builds its agent.
     const keyBytes = Buffer.from(utils.generateKeyPairSync('ecdsa', { bits: 256 }).private)
     mockReadFileSync.mockReturnValue(keyBytes)
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({
         identityFile: [join('/home/testuser', '.ssh', 'id_ed25519'), '/keys/explicit']
@@ -200,7 +194,7 @@ describe('ordered SSH private-key authentication', () => {
 
     // The password retry reuses this config, so holding the challenge back here would leave a
     // keyboard-interactive password host with no attempt that ever offers it.
-    expect(walkInitialAuthLadder(config, ['publickey', 'keyboard-interactive'])).toEqual([
+    expect(await walkInitialAuthLadder(config, ['publickey', 'keyboard-interactive'])).toEqual([
       'none',
       'publickey',
       'agent',
@@ -208,8 +202,8 @@ describe('ordered SSH private-key authentication', () => {
     ])
   })
 
-  it('stops re-offering methods the host no longer accepts after a partial success', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved(), {
+  it('stops re-offering methods the host no longer accepts after a partial success', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved(), {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -219,8 +213,8 @@ describe('ordered SSH private-key authentication', () => {
     expect(nextAuth(config, false)).toBe(false)
   })
 
-  it('bounds the number of partial-success stages it will answer', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved(), {
+  it('bounds the number of partial-success stages it will answer', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved(), {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -232,8 +226,8 @@ describe('ordered SSH private-key authentication', () => {
     expect(partialSuccessAuth(config, ['keyboard-interactive'])).toBe(false)
   })
 
-  it('offers every resolved key for a manually owned config-picker target', () => {
-    const config = buildConnectConfig(
+  it('offers every resolved key for a manually owned config-picker target', async () => {
+    const config = await buildConnectConfig(
       makeTarget({
         source: 'manual',
         configHost: 'prod',
@@ -255,8 +249,8 @@ describe('ordered SSH private-key authentication', () => {
     })
   })
 
-  it('resets ordered authentication for credential retries without extra key reads', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved(), {
+  it('resets ordered authentication for credential retries without extra key reads', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved(), {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -276,7 +270,7 @@ describe('ordered SSH private-key authentication', () => {
     expect(mockReadFileSync).toHaveBeenCalledTimes(readsAfterResolution)
   })
 
-  it('keeps encrypted-key prompts tied to the matching fresh identity path', () => {
+  it('keeps encrypted-key prompts tied to the matching fresh identity path', async () => {
     vi.spyOn(utils, 'parseKey').mockImplementation((key) => {
       if (
         Buffer.from(key as Buffer)
@@ -287,7 +281,7 @@ describe('ordered SSH private-key authentication', () => {
       }
       return { isPrivateKey: () => true } as ParsedKey
     })
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({ identityFile: ['/keys/first', '/keys/encrypted-second'] }),
       { includeAgent: false, includePrivateKey: true }

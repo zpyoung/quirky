@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('./ssh-identity-file-read', () => ({
-  readSshIdentityFileSync: (path: string) => {
+  readSshIdentityFile: async (path: string) => {
     try {
       return { contents: mocks.readFileSync(path) ?? null, problem: null }
     } catch (error) {
@@ -71,7 +71,7 @@ describe('createIdentityFilteredAgent', () => {
       sign: vi.fn()
     })
 
-    const agent = createIdentityFilteredAgent('/tmp/agent.sock', ['~/.ssh/work_key'])
+    const agent = await createIdentityFilteredAgent('/tmp/agent.sock', ['~/.ssh/work_key'])
     const identities = await new Promise<unknown[]>((resolve, reject) => {
       agent?.getIdentities((error, keys) => {
         if (error) {
@@ -95,7 +95,7 @@ describe('createIdentityFilteredAgent', () => {
       sign: vi.fn()
     })
 
-    const agent = createIdentityFilteredAgent('/tmp/agent.sock', ['~\\.ssh\\work_key'])
+    const agent = await createIdentityFilteredAgent('/tmp/agent.sock', ['~\\.ssh\\work_key'])
     const identities = await new Promise<unknown[]>((resolve, reject) => {
       agent?.getIdentities((error, keys) => {
         if (error) {
@@ -122,7 +122,9 @@ describe('createIdentityFilteredAgent', () => {
       sign: vi.fn()
     })
 
-    const agent = createIdentityFilteredAgent('/tmp/agent.sock', ['/home/testuser/.ssh/work_key'])
+    const agent = await createIdentityFilteredAgent('/tmp/agent.sock', [
+      '/home/testuser/.ssh/work_key'
+    ])
     const identities = await new Promise<unknown[]>((resolve, reject) => {
       agent?.getIdentities((error, keys) => {
         if (error) {
@@ -136,15 +138,17 @@ describe('createIdentityFilteredAgent', () => {
     expect(identities).toEqual([allowedEntry])
   })
 
-  it('does not create a broad agent when configured identity keys cannot be parsed', () => {
+  it('does not create a broad agent when configured identity keys cannot be parsed', async () => {
     mocks.readFileSync.mockReturnValue('not-a-key')
     mocks.parseKey.mockReturnValue(new Error('parse failed'))
 
-    expect(createIdentityFilteredAgent('/tmp/agent.sock', ['~/.ssh/work_key'])).toBeUndefined()
+    await expect(
+      createIdentityFilteredAgent('/tmp/agent.sock', ['~/.ssh/work_key'])
+    ).resolves.toBeUndefined()
     expect(mocks.createAgent).not.toHaveBeenCalled()
   })
 
-  it('delegates signing to the underlying agent', () => {
+  it('delegates signing to the underlying agent', async () => {
     const allowedKey = makeKey('allowed')
     const sign = vi.fn()
     const options = { hash: 'sha256' as const }
@@ -156,7 +160,7 @@ describe('createIdentityFilteredAgent', () => {
       sign
     })
 
-    const agent = createIdentityFilteredAgent('/tmp/agent.sock', ['~/.ssh/work_key'])
+    const agent = await createIdentityFilteredAgent('/tmp/agent.sock', ['~/.ssh/work_key'])
     const data = Buffer.from('payload')
     agent?.sign(allowedKey as never, data, options, callback)
 

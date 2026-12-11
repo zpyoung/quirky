@@ -21,11 +21,11 @@ export function createTarget(overrides?: Partial<SshTarget>): SshTarget {
  * Walks an attempt's initial auth ladder against a host that keeps listing `hostMethods`, stopping
  * after `maxAttempts` methods as a host that disconnects at its MaxAuthTries would.
  */
-export function walkInitialAuthLadder(
+export async function walkInitialAuthLadder(
   config: unknown,
   hostMethods: AuthenticationType[],
   maxAttempts = Number.POSITIVE_INFINITY
-): string[] {
+): Promise<string[]> {
   const authHandler =
     typeof config === 'object' && config !== null && 'authHandler' in config
       ? config.authHandler
@@ -40,17 +40,14 @@ export function walkInitialAuthLadder(
     next: (attempt: AuthenticationType | AnyAuthMethod | false) => void
   ) => void
   const walked: (AuthenticationType | AnyAuthMethod)[] = []
-  let exhausted = false
-  let firstCall = true
-  while (!exhausted && walked.length < maxAttempts) {
-    handler(firstCall ? null : hostMethods, false, (attempt) => {
-      if (attempt === false) {
-        exhausted = true
-      } else {
-        walked.push(attempt)
-      }
-    })
-    firstCall = false
+  while (walked.length < maxAttempts) {
+    const { promise, resolve } = Promise.withResolvers<AuthenticationType | AnyAuthMethod | false>()
+    handler(walked.length === 0 ? null : hostMethods, false, resolve)
+    const attempt = await promise
+    if (attempt === false) {
+      break
+    }
+    walked.push(attempt)
   }
   return walked.map((attempt) => (typeof attempt === 'string' ? attempt : attempt.type))
 }

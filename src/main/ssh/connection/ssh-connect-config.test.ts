@@ -6,7 +6,6 @@ vi.mock('os', () => ({
   homedir: () => '/home/testuser'
 }))
 
-const mockExistsSync = vi.fn().mockReturnValue(false)
 const mockReadFileSync = vi.fn()
 const TEST_HOME = '/home/testuser'
 
@@ -14,13 +13,10 @@ function testHomePath(...parts: string[]): string {
   return join(TEST_HOME, ...parts)
 }
 
-vi.mock('fs', () => ({
-  existsSync: (...args: unknown[]) => mockExistsSync(...args)
-}))
 vi.mock('../ssh-identity-file-read', () => ({
-  readSshIdentityFileSync: (path: string) => {
+  readSshIdentityFile: async (path: string) => {
     try {
-      return { contents: mockReadFileSync(path) ?? null, problem: null }
+      return { contents: (await mockReadFileSync(path)) ?? null, problem: null }
     } catch (error) {
       return { contents: null, problem: String(error) }
     }
@@ -38,37 +34,25 @@ import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 
 describe('findDefaultKeyFile', () => {
   beforeEach(() => {
-    mockExistsSync.mockReset()
-    mockExistsSync.mockReturnValue(false)
     mockReadFileSync.mockReset()
   })
 
-  it('returns undefined when no default keys exist', () => {
-    expect(findDefaultKeyFile()).toBeUndefined()
+  it('returns undefined when no default keys exist', async () => {
+    await expect(findDefaultKeyFile()).resolves.toBeUndefined()
   })
 
-  it('returns the first existing key file', () => {
-    mockExistsSync.mockImplementation((path: unknown) => {
-      return path === testHomePath('.ssh', 'id_ed25519')
-    })
+  it('returns the first existing key file', async () => {
     mockReadFileSync.mockReturnValue(Buffer.from('key-contents'))
-
-    const result = findDefaultKeyFile()
-    expect(result).toBeDefined()
-    expect(result!.path).toBe('~/.ssh/id_ed25519')
-    expect(result!.contents).toEqual(Buffer.from('key-contents'))
+    await expect(findDefaultKeyFile()).resolves.toEqual({
+      path: '~/.ssh/id_ed25519',
+      contents: Buffer.from('key-contents')
+    })
+    expect(mockReadFileSync).toHaveBeenCalledExactlyOnceWith(testHomePath('.ssh', 'id_ed25519'))
   })
 
-  it('probes regular and FIDO2 keys in stable default order', () => {
-    const checkedPaths: string[] = []
-    mockExistsSync.mockImplementation((path: unknown) => {
-      checkedPaths.push(String(path))
-      return false
-    })
-
-    findDefaultKeyFile()
-
-    expect(checkedPaths).toEqual([
+  it('probes regular keys in stable default order', async () => {
+    await expect(findDefaultKeyFile()).resolves.toBeUndefined()
+    expect(mockReadFileSync.mock.calls.flat()).toEqual([
       testHomePath('.ssh', 'id_ed25519'),
       testHomePath('.ssh', 'id_rsa'),
       testHomePath('.ssh', 'id_ecdsa'),
@@ -77,48 +61,28 @@ describe('findDefaultKeyFile', () => {
     ])
   })
 
-  it('keeps a regular default ahead of a malformed FIDO2 default', () => {
-    mockExistsSync.mockImplementation((path: unknown) => {
-      return (
-        path === testHomePath('.ssh', 'id_rsa') || path === testHomePath('.ssh', 'id_ed25519_sk')
-      )
-    })
-    mockReadFileSync.mockImplementation((path: unknown) => {
-      if (String(path) === testHomePath('.ssh', 'id_ed25519_sk')) {
-        throw new Error('malformed FIDO2 key')
-      }
-      return Buffer.from('rsa-key')
-    })
+  it('leaves FIDO2 defaults out of the ssh2 private-key fallback', async () => {
+    const fidoKeyPath = testHomePath('.ssh', 'id_ed25519_sk')
+    mockReadFileSync.mockImplementation((path: string) =>
+      path === fidoKeyPath ? Buffer.from('FIDO2 identity bytes') : null
+    )
 
-    expect(findDefaultKeyFile()).toEqual({
-      path: '~/.ssh/id_rsa',
-      contents: Buffer.from('rsa-key')
-    })
+    await expect(findDefaultKeyFile()).resolves.toBeUndefined()
+    expect(mockReadFileSync).not.toHaveBeenCalledWith(fidoKeyPath)
   })
 
-  it('leaves FIDO2 defaults out of the ssh2 private-key fallback', () => {
-    mockExistsSync.mockImplementation((path: unknown) => {
-      return path === testHomePath('.ssh', 'id_ed25519_sk')
-    })
-
-    expect(findDefaultKeyFile()).toBeUndefined()
-    expect(mockReadFileSync).not.toHaveBeenCalled()
-  })
-
-  it('skips unreadable key files and tries next', () => {
-    mockExistsSync.mockImplementation((path: unknown) => {
-      return path === testHomePath('.ssh', 'id_ed25519') || path === testHomePath('.ssh', 'id_rsa')
-    })
-    mockReadFileSync.mockImplementation((path: unknown) => {
-      if (String(path) === testHomePath('.ssh', 'id_ed25519')) {
+  it('skips unreadable key files and tries next', async () => {
+    mockReadFileSync.mockImplementation((path: string) => {
+      if (path === testHomePath('.ssh', 'id_ed25519')) {
         throw new Error('permission denied')
       }
       return Buffer.from('rsa-key')
     })
 
-    const result = findDefaultKeyFile()
-    expect(result).toBeDefined()
-    expect(result!.path).toBe('~/.ssh/id_rsa')
+    await expect(findDefaultKeyFile()).resolves.toEqual({
+      path: '~/.ssh/id_rsa',
+      contents: Buffer.from('rsa-key')
+    })
   })
 })
 
@@ -162,8 +126,6 @@ describe('buildConnectConfig', () => {
   const originalEnv = process.env.SSH_AUTH_SOCK
 
   beforeEach(() => {
-    mockExistsSync.mockReset()
-    mockExistsSync.mockReturnValue(false)
     mockReadFileSync.mockReset()
     process.env.SSH_AUTH_SOCK = '/tmp/agent.sock'
   })
@@ -177,15 +139,15 @@ describe('buildConnectConfig', () => {
     }
   })
 
-  it('uses target host/port/username', () => {
-    const config = buildConnectConfig(makeTarget(), null)
+  it('uses target host/port/username', async () => {
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.host).toBe('example.com')
     expect(config.port).toBe(22)
     expect(config.username).toBe('deploy')
   })
 
-  it('falls back to resolved config when target fields are empty', () => {
-    const config = buildConnectConfig(
+  it('falls back to resolved config when target fields are empty', async () => {
+    const config = await buildConnectConfig(
       makeTarget({ host: '', port: 0, username: '' }),
       makeResolved({ hostname: '10.0.0.1', port: 2222, user: 'admin' })
     )
@@ -194,8 +156,8 @@ describe('buildConnectConfig', () => {
     expect(config.username).toBe('admin')
   })
 
-  it('uses ssh -G HostName when a config-host target still points at its alias', () => {
-    const config = buildConnectConfig(
+  it('uses ssh -G HostName when a config-host target still points at its alias', async () => {
+    const config = await buildConnectConfig(
       makeTarget({ label: 'workbox', configHost: 'workbox', host: 'workbox' }),
       makeResolved({ hostname: 'workbox.internal' })
     )
@@ -203,8 +165,8 @@ describe('buildConnectConfig', () => {
     expect(config.host).toBe('workbox.internal')
   })
 
-  it('uses ssh -G Port when a config-host target still has the default port', () => {
-    const config = buildConnectConfig(
+  it('uses ssh -G Port when a config-host target still has the default port', async () => {
+    const config = await buildConnectConfig(
       makeTarget({ configHost: 'workbox', host: 'workbox', port: 22 }),
       makeResolved({ port: 2202 })
     )
@@ -212,8 +174,8 @@ describe('buildConnectConfig', () => {
     expect(config.port).toBe(2202)
   })
 
-  it('keeps explicit non-default target ports ahead of ssh -G Port', () => {
-    const config = buildConnectConfig(
+  it('keeps explicit non-default target ports ahead of ssh -G Port', async () => {
+    const config = await buildConnectConfig(
       makeTarget({ configHost: 'workbox', host: 'workbox', port: 2022 }),
       makeResolved({ port: 2202 })
     )
@@ -221,8 +183,8 @@ describe('buildConnectConfig', () => {
     expect(config.port).toBe(2022)
   })
 
-  it('uses fresh OpenSSH endpoint authority for imported config targets', () => {
-    const config = buildConnectConfig(
+  it('uses fresh OpenSSH endpoint authority for imported config targets', async () => {
+    const config = await buildConnectConfig(
       makeTarget({
         source: 'ssh-config',
         configHost: 'workbox',
@@ -242,8 +204,8 @@ describe('buildConnectConfig', () => {
     expect(config.username).toBe('current-user')
   })
 
-  it('keeps imported endpoint fields as the fallback when ssh -G is unavailable', () => {
-    const config = buildConnectConfig(
+  it('keeps imported endpoint fields as the fallback when ssh -G is unavailable', async () => {
+    const config = await buildConnectConfig(
       makeTarget({
         source: 'ssh-config',
         configHost: 'workbox',
@@ -259,39 +221,39 @@ describe('buildConnectConfig', () => {
     expect(config.username).toBe('fallback-user')
   })
 
-  it('sets readyTimeout to CONNECT_TIMEOUT_MS', () => {
-    const config = buildConnectConfig(makeTarget(), null)
+  it('sets readyTimeout to CONNECT_TIMEOUT_MS', async () => {
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.readyTimeout).toBe(30_000)
   })
 
-  it('sets keepaliveInterval to 15s', () => {
-    const config = buildConnectConfig(makeTarget(), null)
+  it('sets keepaliveInterval to 15s', async () => {
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.keepaliveInterval).toBe(15_000)
   })
 
-  it('enables keyboard-interactive auth so MFA challenges can be answered', () => {
-    const config = buildConnectConfig(makeTarget(), null)
+  it('enables keyboard-interactive auth so MFA challenges can be answered', async () => {
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.tryKeyboard).toBe(true)
   })
 
-  it('uses agent auth when no explicit key and SSH_AUTH_SOCK is set', () => {
-    const config = buildConnectConfig(makeTarget(), null)
+  it('uses agent auth when no explicit key and SSH_AUTH_SOCK is set', async () => {
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.agent).toBe('/tmp/agent.sock')
   })
 
-  it('enables agent forwarding when OpenSSH config requests it and an agent is available', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved({ forwardAgent: true }))
+  it('enables agent forwarding when OpenSSH config requests it and an agent is available', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved({ forwardAgent: true }))
 
     expect(config.agent).toBe('/tmp/agent.sock')
     expect(config.agentForward).toBe(true)
   })
 
-  it('does not enable agent forwarding without a usable agent', () => {
+  it('does not enable agent forwarding without a usable agent', async () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     delete process.env.SSH_AUTH_SOCK
 
     try {
-      const config = buildConnectConfig(makeTarget(), makeResolved({ forwardAgent: true }))
+      const config = await buildConnectConfig(makeTarget(), makeResolved({ forwardAgent: true }))
       expect(config.agent).toBeUndefined()
       expect(config.agentForward).toBeUndefined()
     } finally {
@@ -299,24 +261,24 @@ describe('buildConnectConfig', () => {
     }
   })
 
-  it('uses configured IdentityAgent before SSH_AUTH_SOCK', () => {
-    const config = buildConnectConfig(
+  it('uses configured IdentityAgent before SSH_AUTH_SOCK', async () => {
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({ identityAgent: '/tmp/one-password.sock' })
     )
     expect(config.agent).toBe('/tmp/one-password.sock')
   })
 
-  it('prefers ssh -G resolved IdentityAgent for config-host targets', () => {
-    const config = buildConnectConfig(
+  it('prefers ssh -G resolved IdentityAgent for config-host targets', async () => {
+    const config = await buildConnectConfig(
       makeTarget({ configHost: 'work', identityAgent: '%d/.1password/agent.sock' }),
       makeResolved({ identityAgent: testHomePath('.1password', 'agent.sock') })
     )
     expect(config.agent).toBe(testHomePath('.1password', 'agent.sock'))
   })
 
-  it('allows IdentityAgent none to disable agent auth', () => {
-    const config = buildConnectConfig(makeTarget(), makeResolved({ identityAgent: 'none' }))
+  it('allows IdentityAgent none to disable agent auth', async () => {
+    const config = await buildConnectConfig(makeTarget(), makeResolved({ identityAgent: 'none' }))
     expect(config.agent).toBeUndefined()
   })
 
@@ -340,14 +302,14 @@ describe('buildConnectConfig', () => {
     }
   })
 
-  it('wraps agent auth with IdentityFile filtering when IdentitiesOnly is enabled', () => {
+  it('wraps agent auth with IdentityFile filtering when IdentitiesOnly is enabled', async () => {
     mockReadFileSync.mockImplementation((path: unknown) => {
       if (String(path) === '/home/user/.ssh/work_key.pub') {
         return 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILI4wa2zRZoB26D015dsafYmu3jDCI7rh26bFXZrUiAp test-key'
       }
       throw new Error('unexpected read')
     })
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({ identityFile: ['/home/user/.ssh/work_key'], identitiesOnly: true })
     )
@@ -358,14 +320,14 @@ describe('buildConnectConfig', () => {
     expect(mockReadFileSync).toHaveBeenCalledWith('/home/user/.ssh/work_key.pub')
   })
 
-  it('applies a manual target IdentitiesOnly setting when ssh -G reports it off', () => {
+  it('applies a manual target IdentitiesOnly setting when ssh -G reports it off', async () => {
     mockReadFileSync.mockImplementation((path: unknown) => {
       if (String(path) === '/home/user/.ssh/work_key.pub') {
         return 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILI4wa2zRZoB26D015dsafYmu3jDCI7rh26bFXZrUiAp test-key'
       }
       throw new Error('unexpected read')
     })
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget({
         source: 'manual',
         identitiesOnly: true,
@@ -378,9 +340,9 @@ describe('buildConnectConfig', () => {
     expect(config.privateKey).toBeUndefined()
   })
 
-  it('does not offer broad agent auth when IdentitiesOnly keys cannot be parsed', () => {
+  it('does not offer broad agent auth when IdentitiesOnly keys cannot be parsed', async () => {
     mockReadFileSync.mockReturnValue(Buffer.from('not-a-key'))
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({ identityFile: ['/home/user/.ssh/work_key'], identitiesOnly: true })
     )
@@ -389,34 +351,40 @@ describe('buildConnectConfig', () => {
     expect(config.privateKey).toEqual(Buffer.from('not-a-key'))
   })
 
-  it('includes unencrypted target.identityFile auth when an agent is available', () => {
+  it('includes unencrypted target.identityFile auth when an agent is available', async () => {
     vi.spyOn(utils, 'parseKey').mockReturnValue({
       isPrivateKey: () => true
     } as ParsedKey)
     mockReadFileSync.mockReturnValue(Buffer.from('key'))
-    const config = buildConnectConfig(makeTarget({ identityFile: '/home/user/.ssh/custom' }), null)
+    const config = await buildConnectConfig(
+      makeTarget({ identityFile: '/home/user/.ssh/custom' }),
+      null
+    )
     expect(config.agent).toBe('/tmp/agent.sock')
     expect(config.privateKey).toEqual(Buffer.from('key'))
     expect(mockReadFileSync).toHaveBeenCalledWith('/home/user/.ssh/custom')
   })
 
-  it('defers encrypted target.identityFile auth when an agent is available', () => {
+  it('defers encrypted target.identityFile auth when an agent is available', async () => {
     vi.spyOn(utils, 'parseKey').mockReturnValue(
       new Error('Encrypted private OpenSSH key detected, but no passphrase given')
     )
     mockReadFileSync.mockReturnValue(Buffer.from('encrypted-key'))
-    const config = buildConnectConfig(makeTarget({ identityFile: '/home/user/.ssh/custom' }), null)
+    const config = await buildConnectConfig(
+      makeTarget({ identityFile: '/home/user/.ssh/custom' }),
+      null
+    )
     expect(config.agent).toBe('/tmp/agent.sock')
     expect(config.privateKey).toBeUndefined()
     expect(mockReadFileSync).toHaveBeenCalledWith('/home/user/.ssh/custom')
   })
 
-  it('uses keyFile auth when target.identityFile is set and no agent is available', () => {
+  it('uses keyFile auth when target.identityFile is set and no agent is available', async () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     delete process.env.SSH_AUTH_SOCK
     mockReadFileSync.mockReturnValue(Buffer.from('key'))
     try {
-      const config = buildConnectConfig(
+      const config = await buildConnectConfig(
         makeTarget({ identityFile: '/home/user/.ssh/custom' }),
         null
       )
@@ -427,9 +395,9 @@ describe('buildConnectConfig', () => {
     }
   })
 
-  it('uses fresh OpenSSH IdentityFile authority for imported config targets', () => {
+  it('uses fresh OpenSSH IdentityFile authority for imported config targets', async () => {
     mockReadFileSync.mockImplementation((path: unknown) => Buffer.from(String(path)))
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget({
         source: 'ssh-config',
         configHost: 'workbox',
@@ -443,9 +411,9 @@ describe('buildConnectConfig', () => {
     expect(mockReadFileSync).toHaveBeenCalledWith('/home/user/.ssh/current')
   })
 
-  it('expands Windows-style target.identityFile before reading private key', () => {
+  it('expands Windows-style target.identityFile before reading private key', async () => {
     mockReadFileSync.mockReturnValue(Buffer.from('key'))
-    const config = buildConnectConfig(makeTarget({ identityFile: '~\\.ssh\\custom' }), null, {
+    const config = await buildConnectConfig(makeTarget({ identityFile: '~\\.ssh\\custom' }), null, {
       includeAgent: false,
       includePrivateKey: true
     })
@@ -453,12 +421,12 @@ describe('buildConnectConfig', () => {
     expect(mockReadFileSync).toHaveBeenCalledWith(testHomePath('.ssh', 'custom'))
   })
 
-  it('includes unencrypted resolved identityFile auth when an agent is available', () => {
+  it('includes unencrypted resolved identityFile auth when an agent is available', async () => {
     vi.spyOn(utils, 'parseKey').mockReturnValue({
       isPrivateKey: () => true
     } as ParsedKey)
     mockReadFileSync.mockReturnValue(Buffer.from('custom-key'))
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({ identityFile: ['/home/user/.ssh/work_key'] })
     )
@@ -466,9 +434,9 @@ describe('buildConnectConfig', () => {
     expect(config.privateKey).toEqual(Buffer.from('custom-key'))
   })
 
-  it('defers a default-path resolved identityFile to the no-agent retry', () => {
+  it('defers a default-path resolved identityFile to the no-agent retry', async () => {
     mockReadFileSync.mockReturnValue(UNENCRYPTED_KEY)
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({ identityFile: [testHomePath('.ssh', 'id_ed25519')] })
     )
@@ -476,71 +444,61 @@ describe('buildConnectConfig', () => {
     // No privateKey, so ssh2 cannot parse (and demand a passphrase for) the key before the agent
     // has been tried, and no password challenge, so the deferred key is reached before any dialog.
     expect(config.privateKey).toBeUndefined()
-    expect(walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual(['none', 'agent'])
+    expect(await walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual(['none', 'agent'])
   })
 
-  it('defers an existing default key file to the no-agent retry', () => {
-    mockExistsSync.mockImplementation(
-      (p: unknown) => String(p) === testHomePath('.ssh', 'id_ed25519')
-    )
+  it('defers an existing default key file to the no-agent retry', async () => {
     mockReadFileSync.mockReturnValue(UNENCRYPTED_KEY)
-    const config = buildConnectConfig(makeTarget(), null)
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.agent).toBe('/tmp/agent.sock')
     expect(config.privateKey).toBeUndefined()
-    expect(walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual(['none', 'agent'])
+    expect(await walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual(['none', 'agent'])
     // A host that does not list it can only demand it as a second factor, after the agent key
     // partially succeeds; ssh2 reports that with the stale pre-agent list, so it stays offered.
-    expect(walkInitialAuthLadder(config, ['publickey'])).toEqual([
+    expect(await walkInitialAuthLadder(config, ['publickey'])).toEqual([
       'none',
       'agent',
       'keyboard-interactive'
     ])
   })
 
-  it('reads a deferred default key only once the agent-first attempt reaches the challenge', () => {
+  it('reads a deferred default key only once the agent-first attempt reaches the challenge', async () => {
     const defaultKeyPath = testHomePath('.ssh', 'id_ed25519')
-    mockExistsSync.mockImplementation((p: unknown) => String(p) === defaultKeyPath)
     mockReadFileSync.mockReturnValue(UNENCRYPTED_KEY)
-    const config = buildConnectConfig(makeTarget(), null)
+    const config = await buildConnectConfig(makeTarget(), null)
     // A FIFO or slow mount there must not block an agent login that never needs the file.
     expect(mockReadFileSync).not.toHaveBeenCalledWith(defaultKeyPath)
-    expect(walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual(['none', 'agent'])
+    expect(await walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual(['none', 'agent'])
     expect(mockReadFileSync).toHaveBeenCalledWith(defaultKeyPath)
   })
 
-  it('keeps the challenge when several keys wait, which could spend the retry auth budget', () => {
+  it('keeps the challenge when several keys wait, which could spend the retry auth budget', async () => {
     mockReadFileSync.mockReturnValue(UNENCRYPTED_KEY)
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget(),
       makeResolved({
         identityFile: [testHomePath('.ssh', 'id_ed25519'), testHomePath('.ssh', 'id_ecdsa')]
       })
     )
     expect(config.privateKey).toBeUndefined()
-    expect(walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual([
+    expect(await walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual([
       'none',
       'agent',
       'keyboard-interactive'
     ])
   })
 
-  it('keeps the challenge on a keyboard-interactive-only host, where the deferred key cannot help', () => {
-    mockExistsSync.mockImplementation(
-      (p: unknown) => String(p) === testHomePath('.ssh', 'id_ed25519')
-    )
+  it('keeps the challenge on a keyboard-interactive-only host, where the deferred key cannot help', async () => {
     mockReadFileSync.mockReturnValue(UNENCRYPTED_KEY)
-    const config = buildConnectConfig(makeTarget(), null)
-    expect(walkInitialAuthLadder(config, ['keyboard-interactive'])).toEqual([
+    const config = await buildConnectConfig(makeTarget(), null)
+    expect(await walkInitialAuthLadder(config, ['keyboard-interactive'])).toEqual([
       'none',
       'agent',
       'keyboard-interactive'
     ])
   })
 
-  it('keeps the challenge when a deferred key file does not parse as a private key', () => {
-    mockExistsSync.mockImplementation(
-      (p: unknown) => String(p) === testHomePath('.ssh', 'id_ed25519')
-    )
+  it('keeps the challenge when a deferred key file does not parse as a private key', async () => {
     // ssh2 connect() throws on either before any auth, so the retry could never log in.
     const unusableKeys = [
       Buffer.from('not a private key'),
@@ -548,8 +506,8 @@ describe('buildConnectConfig', () => {
     ]
     for (const contents of unusableKeys) {
       mockReadFileSync.mockReturnValue(contents)
-      const config = buildConnectConfig(makeTarget(), null)
-      expect(walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual([
+      const config = await buildConnectConfig(makeTarget(), null)
+      expect(await walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual([
         'none',
         'agent',
         'keyboard-interactive'
@@ -557,26 +515,23 @@ describe('buildConnectConfig', () => {
     }
   })
 
-  it('offers the keyboard-interactive challenge when the agent defers no key', () => {
-    const config = buildConnectConfig(makeTarget(), null)
+  it('offers the keyboard-interactive challenge when the agent defers no key', async () => {
+    const config = await buildConnectConfig(makeTarget(), null)
     expect(config.agent).toBe('/tmp/agent.sock')
     expect(config.privateKey).toBeUndefined()
-    expect(walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual([
+    expect(await walkInitialAuthLadder(config, PASSWORD_HOST_METHODS)).toEqual([
       'none',
       'agent',
       'keyboard-interactive'
     ])
   })
 
-  it('provides fallback key when no agent is available', () => {
+  it('provides fallback key when no agent is available', async () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     delete process.env.SSH_AUTH_SOCK
-    mockExistsSync.mockImplementation(
-      (p: unknown) => String(p) === testHomePath('.ssh', 'id_ed25519')
-    )
     mockReadFileSync.mockReturnValue(Buffer.from('fallback'))
     try {
-      const config = buildConnectConfig(makeTarget(), null)
+      const config = await buildConnectConfig(makeTarget(), null)
       expect(config.agent).toBeUndefined()
       expect(config.privateKey).toEqual(Buffer.from('fallback'))
     } finally {
@@ -584,9 +539,9 @@ describe('buildConnectConfig', () => {
     }
   })
 
-  it('can force private key inclusion for the post-agent fallback path', () => {
+  it('can force private key inclusion for the post-agent fallback path', async () => {
     mockReadFileSync.mockReturnValue(Buffer.from('key'))
-    const config = buildConnectConfig(
+    const config = await buildConnectConfig(
       makeTarget({ identityFile: '/home/user/.ssh/custom' }),
       null,
       { includeAgent: false, includePrivateKey: true }

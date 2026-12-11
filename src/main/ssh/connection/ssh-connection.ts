@@ -659,7 +659,10 @@ export class SshConnection {
     // Why: a synchronous spawn throw bypasses the probe's catch, so clear system-transport state here or exec/sftp keep routing through the failed transport.
     this.resetSystemTransport()
 
-    const config = buildConnectConfig(this.target, resolved, { skippedIdentityFiles })
+    const config = await buildConnectConfig(this.target, resolved, { skippedIdentityFiles })
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      throw createCancelledConnectAttemptError()
+    }
 
     // Why: ssh2 doesn't support ProxyCommand/ProxyJump natively; spawn the resolved proxy and pipe its stdin/stdout as config.sock.
     const effectiveProxy = resolveEffectiveProxy(this.target, resolved)
@@ -747,11 +750,14 @@ export class SshConnection {
 
       // Why: ssh2 parses encrypted privateKey before agent auth; when an agent exists, let it try first and fall back to direct key parsing only if it fails.
       if (isAgentFallbackError(authError) && config.agent && !config.privateKey) {
-        const keyConfig = buildConnectConfig(this.target, resolved, {
+        const keyConfig = await buildConnectConfig(this.target, resolved, {
           includeAgent: false,
           includePrivateKey: true,
           skippedIdentityFiles
         })
+        if (!this.isCurrentConnectAttempt(connectGeneration)) {
+          throw err
+        }
         // Why: if the agent path failed, password/passphrase retries must not reuse the same agent-only config.
         credentialRetryConfig = keyConfig
         if (this.cachedPassphrase) {
@@ -805,9 +811,12 @@ export class SshConnection {
               didDeferKeyboardInteractive(config) &&
               !didOfferKeyboardInteractive(keyConfig)
             ) {
-              const challengeConfig = buildConnectConfig(this.target, resolved, {
+              const challengeConfig = await buildConnectConfig(this.target, resolved, {
                 keyboardInteractiveOnly: true
               })
+              if (!this.isCurrentConnectAttempt(connectGeneration)) {
+                throw err
+              }
               this.respawnProxy(challengeConfig, effectiveProxy, connectGeneration)
               try {
                 await this.doSsh2Connect(challengeConfig, connectGeneration)
