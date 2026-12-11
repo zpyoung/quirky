@@ -144,6 +144,11 @@ function startTurn(frame) {
     return
   }
   const prompt = JSON.stringify(frame.message ?? '')
+  const historySize = prompt.match(/Fixture history rows: (\d+)/u)
+  if (historySize) {
+    writeHistoryTurn(Number(historySize[1]))
+    return
+  }
   turnTimer = setTimeout(
     () => {
       turnTimer = null
@@ -275,17 +280,6 @@ function startTurn(frame) {
           compact_metadata: { trigger: 'auto', pre_tokens: 150_000, post_tokens: 12_000 }
         })
       }
-      const historySize = prompt.match(/Fixture history rows: (\d+)/u)
-      if (historySize) {
-        for (let i = 1; i <= Number(historySize[1]); i += 1) {
-          writeAssistant(`Fixture history line ${i}.`)
-        }
-        finishTurn('Fixture history tail.')
-        return
-      }
-      if (prompt.includes('Render paired fixture tools')) {
-        writePairedTools()
-      }
       finishTurn('Stub reply.')
       if (promptSuggestions && prompt.includes('Show the next-message suggestion')) {
         write({
@@ -300,9 +294,25 @@ function startTurn(frame) {
   )
 }
 
-function writePairedTools() {
-  const alpha = randomUUID()
-  const beta = randomUUID()
+function writeHistoryTurn(size) {
+  const earlier = randomUUID()
+  const first = randomUUID()
+  const second = randomUUID()
+  writeToolCalls([{ id: earlier, description: 'Earlier invocation' }])
+  for (let i = 1; i <= size; i += 1) {
+    writeAssistant(`Fixture history line ${i}.`)
+  }
+  writeToolCalls([
+    { id: first, description: 'First retained invocation' },
+    { id: second, description: 'Second retained invocation' }
+  ])
+  writeToolResult(second, 'Second retained result failed.', true)
+  writeToolResult(first, 'First retained result completed.', false)
+  writeToolResult(earlier, 'Earlier result completed last.', false)
+  finishTurn('Fixture history tail.')
+}
+
+function writeToolCalls(calls) {
   write({
     type: 'assistant',
     uuid: randomUUID(),
@@ -312,12 +322,17 @@ function writePairedTools() {
       id: randomUUID(),
       role: 'assistant',
       model: 'claude-fake',
-      content: [
-        { type: 'tool_use', id: alpha, name: 'Bash', input: { command: 'echo alpha' } },
-        { type: 'tool_use', id: beta, name: 'Bash', input: { command: 'echo beta' } }
-      ]
+      content: calls.map(({ id, description }) => ({
+        type: 'tool_use',
+        id,
+        name: 'Bash',
+        input: { command: 'printf history-fixture', description }
+      }))
     }
   })
+}
+
+function writeToolResult(id, content, isError) {
   write({
     type: 'user',
     uuid: randomUUID(),
@@ -325,10 +340,7 @@ function writePairedTools() {
     parent_tool_use_id: null,
     message: {
       role: 'user',
-      content: [
-        { type: 'tool_result', tool_use_id: beta, content: 'Beta fixture failed.', is_error: true },
-        { type: 'tool_result', tool_use_id: alpha, content: 'Alpha fixture completed.' }
-      ]
+      content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }]
     }
   })
 }

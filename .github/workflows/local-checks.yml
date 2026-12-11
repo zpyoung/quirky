@@ -26,6 +26,7 @@ on:
             native-chat-downgrade,
             native-chat-relay-cursor,
             native-chat-attachments,
+            native-chat-history,
             native-chat-rewind-buffer,
             e2e-types,
             lint-ratchets,
@@ -284,6 +285,52 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: '["tests/e2e/native-chat-media.spec.ts"]'
+
+  native-chat-history:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-history'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check the history qualification fixtures
+        shell: bash
+        run: |
+          files=(
+            tests/e2e/fixtures/structured-claude-stub.cjs
+            tests/e2e/native-chat-history.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify journal history and its consumers
+        shell: bash
+        run: |
+          git log -1 --format='history source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/runtime/rpc/methods/structured-agent-session-at-rest.test.ts \
+            src/shared/structured-agent-session-reducer.test.ts \
+            src/renderer/src/components/native-chat/structured-agent-session-read-transport.test.ts \
+            src/renderer/src/components/native-chat/use-structured-agent-session-read.test.tsx \
+            src/renderer/src/components/chat/chat-turns.test.ts
+
+  native-chat-history-renderer:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-history'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: '["tests/e2e/native-chat-history.spec.ts"]'
 
   native-chat-rewind-buffer:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-rewind-buffer'
