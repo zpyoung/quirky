@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 
 vi.mock('../install/quirkyd-remote-context', () => ({
-  resolveQuirkydRemoteContext: vi.fn(async () => ({
-    connection: {},
-    host: executionHost,
-    remoteHome: '/home/u',
-    userDataDir: '/home/u/.quirky'
-  }))
+  resolveQuirkydRemoteContext: vi.fn(
+    async (
+      _target: QuirkydManagedServingInput['target'],
+      hostConnection: QuirkydManagedServingInput['connection']
+    ) => ({
+      connection: hostConnection,
+      host: executionHost,
+      quirkydHome: '/home/u',
+      userDataDir
+    })
+  )
 }))
 vi.mock('./quirkyd-managed-wake', () => ({ wakeStoppedManagedQuirkyd: vi.fn() }))
 vi.mock('../activation/quirkyd-activation-record-store', () => ({
@@ -46,14 +51,21 @@ import { forgetManagedQuirkydAutomaticFailures } from './quirkyd-managed-tunnel'
 const listener = { starting: vi.fn(), settled: vi.fn() }
 let generation = 1
 let executionHost = getRemoteHostPlatform('linux-x64')
+let userDataDir = '/home/u/.quirky'
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the transport generation is read; the remote context is mocked.
 const connection = { getConnectGeneration: () => generation } as never
 
-function input(): QuirkydManagedServingInput {
+function input(host = 1): QuirkydManagedServingInput {
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the id is read.
-    environment: { id: 'env-1' } as never,
-    target: { id: 'ssh-1', label: 'Box', host: 'box', port: 22, username: 'me' },
+    environment: { id: `env-${host}` } as never,
+    target: {
+      id: `ssh-${host}`,
+      label: host === 1 ? 'Box' : 'Other Mac',
+      host: `box-${host}`,
+      port: 22,
+      username: 'me'
+    },
     connection,
     remotePort: 6768,
     probe: vi.fn(async () => false)
@@ -85,9 +97,31 @@ function startsReporting(previousUnexpectedExit: unknown): void {
 }
 
 // A fresh transport each time, as a reconnect after each crash would give.
-async function findStopped() {
+async function findStopped(host = 1) {
   generation += 1
-  return ensureManagedQuirkydServing(input())
+  return ensureManagedQuirkydServing(input(host))
+}
+
+const MAC_MACHINE = '"IOPlatformUUID" = "A1234567-1234-1234-1234-123456789ABC"'
+const MAC_BOOT_A = 'A0000000-0000-4000-A000-000000000001'
+const MAC_BOOT_B = 'B0000000-0000-4000-A000-000000000002'
+const MAC_BEFORE = `${MAC_BOOT_A}\nnode-1\n${MAC_MACHINE}\n1000\n2000\n501\n`
+const MAC_AFTER = `${MAC_BOOT_B}\nnode-1\n${MAC_MACHINE}\n3000\n3100\n501\n`
+
+function macBootOutput(before = MAC_BEFORE) {
+  executionHost = getRemoteHostPlatform('darwin-arm64')
+  const exec = vi.mocked(execQuirkydRemote)
+  exec.mockImplementation(async (_slot, command) =>
+    command.includes('kern.bootsessionuuid') && command.includes('/usr/bin/id -u') ? before : ''
+  )
+  return exec
+}
+
+async function brakeMac(host = 1) {
+  startsReporting(CRASHED)
+  for (let i = 0; i < 3; i++) {
+    expect(await findStopped(host)).toMatchObject({ state: 'started' })
+  }
 }
 
 const CRASHED = { pid: 4242, version: '1.2.3', acquiredAt: '2026-11-04T10:00:00.000Z' }
@@ -100,6 +134,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   launches = 0
   executionHost = getRemoteHostPlatform('linux-x64')
+  userDataDir = '/home/u/.quirky'
   // Drop one-shot answers a test left unread.
   vi.mocked(execQuirkydRemote)
     .mockReset()
@@ -108,6 +143,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ state: 'present', raw: '{}' })
   getManagedQuirkydCrashLoopBrake().forget('env-1')
+  getManagedQuirkydCrashLoopBrake().forget('env-2')
   setManagedQuirkydStartListener(listener)
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -249,28 +285,121 @@ describe('a managed quirkyd that keeps exiting unexpectedly', () => {
     }
   )
 
-  it('wakes a macOS host only after fresh boot evidence from the same machine', async () => {
-    executionHost = getRemoteHostPlatform('darwin-arm64')
-    const machine = '"IOPlatformUUID" = "A1234567-1234-1234-1234-123456789ABC"'
-    const otherMachine = '"IOPlatformUUID" = "B1234567-1234-1234-1234-123456789ABC"'
-    let output = `boot-a\nnode-1\n${machine}\n1000\n2000\n`
-    vi.mocked(execQuirkydRemote).mockImplementation(async (_slot, command) =>
-      command.includes('/proc/') ? '' : output
+  it('releases one macOS host once and counts the first queued wakes on the new boot', async () => {
+    const exec = macBootOutput()
+    await brakeMac()
+    await brakeMac(2)
+    exec.mockResolvedValue(MAC_AFTER)
+
+    expect(launches).toBe(6)
+    const outcomes = await Promise.all([findStopped(), findStopped(), findStopped(), findStopped()])
+    expect(outcomes.map(({ state }) => state)).toEqual([
+      'started',
+      'started',
+      'started',
+      'unverifiable'
+    ])
+    expect(launches).toBe(9)
+    expect(listener.settled).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ssh-1' }),
+      'env-1',
+      outcomes[0]
     )
+    exec.mockResolvedValue(MAC_BEFORE)
+    const otherHost = await findStopped(2)
+    expect(otherHost).toMatchObject({
+      state: 'unverifiable',
+      detail: expect.stringContaining('Quirky stopped restarting its server on Other Mac')
+    })
+    expect(listener.settled).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'ssh-2' }),
+      'env-2',
+      otherHost
+    )
+    expect(launches).toBe(9)
+  })
+
+  it.each([
+    [
+      'same boot written in a different case',
+      MAC_AFTER.replace(MAC_BOOT_B, MAC_BOOT_A.toLowerCase())
+    ],
+    ['unknown proof', ''],
+    ['malformed boot UUID', MAC_AFTER.replace(MAC_BOOT_B, 'boot-b')],
+    ['nil boot UUID', MAC_AFTER.replace(MAC_BOOT_B, '00000000-0000-0000-0000-000000000000')],
+    ['malformed hardware record', MAC_AFTER.replace(MAC_MACHINE, `${MAC_MACHINE} extra`)],
+    ['foreign machine', MAC_AFTER.replace('A1234567', 'B1234567')],
+    ['foreign account', MAC_AFTER.replace('\n501\n', '\n502\n')],
+    ['missing account', MAC_AFTER.replace('\n501\n', '\n')],
+    ['older boot', MAC_AFTER.replace('\n3000\n', '\n1500\n')],
+    ['boot not proven later than the latch', MAC_AFTER.replace('\n3000\n', '\n2000\n')],
+    ['boot later than the host clock', MAC_AFTER.replace('\n3000\n', '\n3200\n')]
+  ])('keeps the macOS host braked on %s', async (_case, output) => {
+    const exec = macBootOutput()
+    await brakeMac()
+    // A different owner could be looking in a shared home without this run's lock.
+    vi.mocked(readBoundedQuirkydRemoteRecord).mockResolvedValue({ state: 'absent' })
+    exec.mockResolvedValue(output)
+
+    const serving = await findStopped()
+    expect(serving).toMatchObject({
+      state: 'unverifiable',
+      detail: expect.stringContaining('Quirky stopped restarting its server on Box')
+    })
+    expect(listener.settled).toHaveBeenLastCalledWith(expect.anything(), 'env-1', serving)
+    expect(launches).toBe(3)
+  })
+
+  it('releases a macOS brake from failed starts only after a verified boot read', async () => {
+    const exec = macBootOutput()
     stoppedSlotLaunches(async () => {
       throw new QuirkydLaunchReadinessError('rejected', 'quirkyd did not become ready')
     })
     for (let i = 0; i < 3; i++) {
-      await findStopped()
+      expect(await findStopped()).toEqual({
+        state: 'unverifiable',
+        detail: 'quirkyd did not become ready'
+      })
     }
     startsReporting(null)
+    exec.mockRejectedValueOnce(new Error('host boot probe failed'))
+    expect(await findStopped()).toMatchObject({
+      state: 'unverifiable',
+      detail: expect.stringContaining('Quirky stopped restarting its server on Box')
+    })
+    expect(launches).toBe(3)
 
-    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
-    output = `boot-b\nnode-1\n${otherMachine}\n3000\n3100\n`
-    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
-    output = `boot-b\nnode-1\n${machine}\n3000\n3100\n`
+    exec.mockResolvedValue(MAC_AFTER)
     expect(await findStopped()).toMatchObject({ state: 'started' })
     expect(launches).toBe(4)
+  })
+
+  it('requires an original macOS boot witness and still allows explicit Connect', async () => {
+    const exec = macBootOutput('')
+    await brakeMac()
+    exec.mockResolvedValue(MAC_AFTER)
+    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
+
+    forgetManagedQuirkydAutomaticFailures('/unused-user-data', 'env-1')
+    startsReporting(null)
+    expect(await findStopped()).toMatchObject({ state: 'started' })
+    expect(launches).toBe(4)
+  })
+
+  it('does not clear a macOS brake from a different data root or a reply across reconnect', async () => {
+    const exec = macBootOutput()
+    await brakeMac()
+    exec.mockResolvedValue(MAC_AFTER)
+    userDataDir = '/home/u/other-profile'
+    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
+    userDataDir = '/home/u/.quirky'
+    exec.mockImplementationOnce(async () => {
+      generation += 1
+      return MAC_AFTER
+    })
+    expect(await findStopped()).toMatchObject({ state: 'unverifiable' })
+    expect(launches).toBe(3)
+    expect(await findStopped()).toMatchObject({ state: 'started' })
   })
 
   // A lock from before the loop (or from another machine) says nothing about this machine's boot.

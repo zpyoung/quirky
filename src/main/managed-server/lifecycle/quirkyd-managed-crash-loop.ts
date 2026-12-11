@@ -1,4 +1,4 @@
-// Stop waking a managed quirkyd that keeps dying; an explicit Connect re-arms automatic starts.
+// Stop waking a managed quirkyd that keeps dying until its latch is cleared.
 import { QuirkydUnexpectedExitSchema } from '../../../shared/quirkyd-unexpected-exit'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime-client-error'
 import type { QuirkydHealth } from '../../quirkyd/quirkyd-health'
@@ -22,7 +22,7 @@ import { wakeStoppedManagedQuirkyd } from './quirkyd-managed-wake'
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
 export const FAILED_RUN_WINDOW_MS = 10 * 60_000
 
-/** Counts starts that failed and runs the next quirkyd proved ended uncleanly; holds until reconnect. */
+/** Counts failed starts and runs that the next quirkyd proved ended uncleanly. */
 export class ManagedQuirkydCrashLoopBrake {
   private readonly failures: ManagedQuirkydEventWindow
   /** Engaged hosts, with the reason once read from the host. */
@@ -118,6 +118,11 @@ export class ManagedQuirkydCrashLoopBrake {
   }
 
   forget(environmentId: string): void {
+    this.release(environmentId)
+    this.resets.set(environmentId, this.resetEpoch(environmentId) + 1)
+  }
+
+  release(environmentId: string): void {
     this.failures.forget(environmentId)
     this.engagedHosts.delete(environmentId)
     this.countedFailedStarts.delete(environmentId)
@@ -125,7 +130,6 @@ export class ManagedQuirkydCrashLoopBrake {
     this.lastFailedStart.delete(environmentId)
     this.latchedBoot.delete(environmentId)
     this.engagedAt.delete(environmentId)
-    this.resets.set(environmentId, this.resetEpoch(environmentId) + 1)
   }
 
   private record(environmentId: string): void {
@@ -140,7 +144,13 @@ export class ManagedQuirkydCrashLoopBrake {
 }
 
 /** Seconds come from the host's own clock, so desktop clock skew never enters the comparison. */
-type MachineBoot = { bootId: string; machine: string; bootedAt: number; readAt: number }
+type MachineBoot = {
+  bootId: string
+  machine: string
+  bootedAt: number
+  readAt: number
+  darwinOwner: string | null
+}
 
 const brake = new ManagedQuirkydCrashLoopBrake()
 
@@ -196,10 +206,14 @@ async function wakeUnlessEngaged(
   slot: ManagedQuirkydSlot,
   onStarting?: () => void
 ): Promise<BrakedWake> {
-  if (brake.engaged(environmentId) && (await latchedRunEndedWithoutCrash(environmentId, slot))) {
-    brake.forget(environmentId)
-    // This wake starts the fresh budget, so it must count.
-    epoch = brake.resetEpoch(environmentId)
+  if (
+    epoch === brake.resetEpoch(environmentId) &&
+    brake.engaged(environmentId) &&
+    (await latchedRunEndedWithoutCrash(environmentId, slot)) &&
+    epoch === brake.resetEpoch(environmentId)
+  ) {
+    // Unlike explicit Connect, this reset must count wakes already queued on the new boot.
+    brake.release(environmentId)
   }
   try {
     // The brake refuses only a new launch, at the decision itself; live servers are reported as they are.
@@ -220,45 +234,88 @@ async function wakeUnlessEngaged(
     if ((wake.outcome === 'fenced' || wake.outcome === 'recovery-refused') && wake.launchFailure) {
       brake.noteFailedStart(environmentId, epoch, wake.launchFailure)
     }
-    await recordLatchedBoot(environmentId, slot)
+    await recordLatchedBoot(environmentId, epoch, slot)
     return wake
   } catch (error) {
     // A host-policy refusal is not counted: nothing ran, and its own message says what to change.
     if (isQuirkydLaunchFailure(error)) {
       brake.noteFailedStart(environmentId, epoch, error)
-      await recordLatchedBoot(environmentId, slot)
+      await recordLatchedBoot(environmentId, epoch, slot)
     }
     throw error
   }
 }
 
 /** Taken as the brake engages, so a later boot of the same machine proves the loop's runs ended. */
-async function recordLatchedBoot(environmentId: string, slot: ManagedQuirkydSlot): Promise<void> {
-  if (brake.engaged(environmentId) && brake.latchedBootOf(environmentId) === undefined) {
-    brake.setLatchedBoot(environmentId, await readMachineBoot(slot))
+async function recordLatchedBoot(
+  environmentId: string,
+  epoch: number,
+  slot: ManagedQuirkydSlot
+): Promise<void> {
+  if (
+    epoch === brake.resetEpoch(environmentId) &&
+    brake.engaged(environmentId) &&
+    brake.latchedBootOf(environmentId) === undefined
+  ) {
+    const boot = await readMachineBoot(slot)
+    if (epoch === brake.resetEpoch(environmentId)) {
+      brake.setLatchedBoot(environmentId, boot)
+    }
   }
 }
 
 async function readMachineBoot(slot: ManagedQuirkydSlot): Promise<MachineBoot | null> {
   const darwin = slot.host.os === 'darwin'
+  const generation = darwin ? slot.conn.getConnectGeneration() : null
   try {
     const output = await execQuirkydRemote(
       slot,
       darwin ? DARWIN_MACHINE_BOOT_COMMAND : MACHINE_BOOT_COMMAND
     )
     const lines = output.trim().split('\n')
-    const [bootId, hostname, machineRaw, bootedAt, readAt] = lines.map((line) => line.trim())
-    const machineId = darwin ? parseDarwinPlatformUuid(machineRaw ?? '') : machineRaw
+    const [session, hostname, machineRaw, bootedAt, readAt, uid] = lines.map((line) => line.trim())
+    let bootId = session
+    let machineId = machineRaw
+    let darwinOwner: string | null = null
+    if (darwin) {
+      if (
+        lines.length !== 6 ||
+        generation !== slot.conn.getConnectGeneration() ||
+        !session ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(session) ||
+        /^[0-]+$/u.test(session) ||
+        !hostname ||
+        !/^[\x21-\x7e]{1,255}$/u.test(hostname) ||
+        !machineRaw ||
+        !/^[| \t]*"IOPlatformUUID"[ \t]*=[ \t]*"[^"]+"$/u.test(machineRaw) ||
+        !uid ||
+        !/^(?:0|[1-9]\d{0,9})$/u.test(uid) ||
+        Number(uid) >= 0xffffffff
+      ) {
+        return null
+      }
+      bootId = session.toLowerCase()
+      machineId = parseDarwinPlatformUuid(machineRaw) ?? ''
+      darwinOwner = `${uid}\n${slot.userDataDir}`
+    } else if (lines.length !== 5) {
+      return null
+    }
     const booted = bootedAt && /^\d+$/u.test(bootedAt) ? Number(bootedAt) : Number.NaN
     const read = readAt && /^\d+$/u.test(readAt) ? Number(readAt) : Number.NaN
-    return lines.length === 5 &&
-      bootId &&
+    return bootId &&
       hostname &&
       machineId &&
       Number.isSafeInteger(booted) &&
       Number.isSafeInteger(read) &&
-      booted <= read
-      ? { bootId, machine: `${hostname}\n${machineId}`, bootedAt: booted, readAt: read }
+      booted <= read &&
+      (!darwin || booted > 0)
+      ? {
+          bootId,
+          machine: `${hostname}\n${machineId}`,
+          bootedAt: booted,
+          readAt: read,
+          darwinOwner
+        }
       : null
   } catch {
     return null
@@ -270,9 +327,10 @@ const MACHINE_BOOT_COMMAND =
   "awk '/^btime /{print $2}' /proc/stat && date +%s; } 2>/dev/null || :"
 
 const DARWIN_MACHINE_BOOT_COMMAND =
-  '{ /usr/sbin/sysctl -n kern.bootsessionuuid && uname -n && ' +
-  '/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice | grep IOPlatformUUID && ' +
-  "/usr/sbin/sysctl -n kern.boottime | sed -n 's/^.*{ sec = \\([0-9][0-9]*\\),.*$/\\1/p' && date +%s; } 2>/dev/null || :"
+  '{ /usr/sbin/sysctl -n kern.bootsessionuuid && /usr/bin/uname -n && ' +
+  `/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice | /usr/bin/grep '"IOPlatformUUID"' && ` +
+  "LC_ALL=C /usr/sbin/sysctl -n kern.boottime | /usr/bin/sed -n 's/^{ sec = \\([0-9][0-9]*\\),.*$/\\1/p' && " +
+  '/bin/date +%s && /usr/bin/id -u; } 2>/dev/null || :'
 
 /**
  * A served run releases quirkyd.lock on a clean exit. A reboot ends every run, but only a new boot of
@@ -289,13 +347,15 @@ async function latchedRunEndedWithoutCrash(
     if (
       current &&
       current.machine === latched.machine &&
+      current.darwinOwner === latched.darwinOwner &&
       current.bootId !== latched.bootId &&
       current.bootedAt > latched.readAt
     ) {
       return true
     }
   }
-  if (!brake.latchedOnServingRunOf(environmentId)) {
+  // A missing lock in a macOS home could be on a different machine or under a different owner.
+  if (slot.host.os === 'darwin' || !brake.latchedOnServingRunOf(environmentId)) {
     return false
   }
   try {
