@@ -28,7 +28,7 @@ describe('nativeChatWorkRunDisclosure', () => {
         workDetail: 'compact',
         override: undefined
       })
-    ).toEqual({ expanded: false, visible: ['6'], omitted: 7, current: null })
+    ).toEqual({ expanded: false, visible: ['6'], omitted: 7, current: [] })
   })
 
   it('opens every step in Detailed', () => {
@@ -64,7 +64,37 @@ describe('nativeChatWorkRunDisclosure', () => {
       visible: ['t'],
       current: 't'
     })
-    expect(live([command('1'), command('2')])).toMatchObject({ visible: [], current: null })
+    expect(live([command('1'), command('2')])).toMatchObject({ visible: [], current: [] })
+  })
+
+  it('keeps a long command in view while a parallel read that finished first closes the run', () => {
+    const bash: NativeChatWorkRunStep = {
+      key: 'bash',
+      kind: 'tool',
+      name: 'Bash',
+      input: {},
+      outcome: 'running'
+    }
+    const read: NativeChatWorkRunStep = {
+      key: 'read',
+      kind: 'tool',
+      name: 'Read',
+      input: {},
+      outcome: 'completed'
+    }
+    const grep: NativeChatWorkRunStep = { ...bash, key: 'grep', name: 'Grep' }
+    const view = (steps: NativeChatWorkRunStep[]) =>
+      nativeChatWorkRunDisclosure({ steps, live: true, workDetail: 'compact', override: undefined })
+    expect(view([bash, read])).toEqual({
+      expanded: false,
+      visible: ['bash'],
+      omitted: 1,
+      current: ['bash']
+    })
+    expect(view([bash, read, grep])).toMatchObject({
+      visible: ['bash', 'grep'],
+      current: ['bash', 'grep']
+    })
   })
 })
 

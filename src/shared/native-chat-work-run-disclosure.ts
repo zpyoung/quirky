@@ -15,14 +15,15 @@ export type NativeChatWorkRunDisclosure = {
   visible: string[]
   /** Members left out of `visible`; when some steps show, "Show N more steps" reveals these. */
   omitted: number
-  /** A live run's step in progress, which it shows even while folded. */
-  current: string | null
+  /** A live run's steps in progress, in source order, which it shows even while folded. */
+  current: string[]
 }
 
 /**
  * A run's disclosure. A manual choice wins through settlement and Work detail changes. Without
- * one, a live run shows only its latest step still in progress; a settled run follows Work
- * detail: Compact folds, Detailed opens. Failed steps show however the run is folded.
+ * one, a live run shows only its steps still in progress, so parallel calls each stay in view; a
+ * settled run follows Work detail: Compact folds, Detailed opens. Failed steps show however the
+ * run is folded.
  */
 export function nativeChatWorkRunDisclosure({
   steps,
@@ -36,14 +37,16 @@ export function nativeChatWorkRunDisclosure({
   /** The reader's own open (true) or closed (false) choice for this run, if any. */
   override: boolean | undefined
 }): NativeChatWorkRunDisclosure {
-  const latest = steps.at(-1)
-  const current = live && latest && nativeChatWorkRunStepRunning(latest) ? latest.key : null
+  const current = live
+    ? steps.flatMap((step) => (nativeChatWorkRunStepRunning(step) ? [step.key] : []))
+    : []
   const expanded = override ?? (!live && workDetail === 'detailed')
   if (expanded) {
     return { expanded, visible: steps.map((step) => step.key), omitted: 0, current }
   }
+  const running = new Set(current)
   const visible = steps.flatMap((step) =>
-    nativeChatWorkRunStepFailed(step) || step.key === current ? [step.key] : []
+    nativeChatWorkRunStepFailed(step) || running.has(step.key) ? [step.key] : []
   )
   return { expanded, visible, omitted: steps.length - visible.length, current }
 }
