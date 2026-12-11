@@ -67,7 +67,8 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
       await window.__store?.getState().updateSettings({
         agentCmdOverrides: { claude: agentCommand },
         disabledTuiAgents: [],
-        terminalHiddenViewParking: false
+        terminalHiddenViewParking: false,
+        orchestrationCoordinatorWorkerApprovals: true
       })
     }, buildFakeAgentCommandOverride(command))
   await override(claudeStub.command)
