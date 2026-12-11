@@ -235,7 +235,26 @@ const prCommentSchema = z
     side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
     line: prCount('line'),
     startLine: prCount('startLine'),
-    isBot: prFlag('isBot')
+    isBot: prFlag('isBot'),
+    anchor: salvagedOptional(
+      'anchor',
+      z.object({
+        commit: z.string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/i),
+        side: z.enum(['LEFT', 'RIGHT']),
+        startLine: z.number().int().positive(),
+        line: z.number().int().positive(),
+        rows: z
+          .array(
+            z.object({
+              before: z.number().int().nonnegative().nullable(),
+              after: z.number().int().nonnegative().nullable(),
+              text: z.string().max(512),
+              kind: z.enum(['removed', 'added', 'context'])
+            })
+          )
+          .max(160)
+      })
+    )
   })
   .transform((comment): PRComment => ({
     id: comment.id,
@@ -253,6 +272,7 @@ const prCommentSchema = z
     line: comment.line,
     startLine: comment.startLine,
     ...(comment.side ? { side: comment.side } : {}),
+    ...(comment.anchor ? { anchor: comment.anchor } : {}),
     isBot: comment.isBot
   }))
 

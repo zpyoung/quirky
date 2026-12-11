@@ -13,6 +13,7 @@ import { canEditComment, isResolvableComment } from '../../session/pr-comment-ac
 import { ConfirmModal } from '../ConfirmModal'
 import { CommentMarkdown } from './CommentMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
+import { PRCommentDiffAnchor } from './PRCommentDiffAnchor'
 import { formatPrCommentRelativeTime } from '../../../../src/shared/pr-comment-time'
 import { prCommentsStyles as styles } from './pr-comments-styles'
 
@@ -70,11 +71,13 @@ function Reactions({ reactions }: { reactions?: GitHubReaction[] }) {
 export const PRCommentCard = memo(function PRCommentCard({
   comment,
   isReply = false,
+  showAnchor = false,
   actions,
   now
 }: {
   comment: PRComment
   isReply?: boolean
+  showAnchor?: boolean
   actions?: PRCommentCardActions
   now: number
 }) {
@@ -173,6 +176,9 @@ export const PRCommentCard = memo(function PRCommentCard({
       ) : (
         <View style={styles.body}>
           <CommentMarkdown content={comment.body} />
+          {showAnchor && comment.path && comment.anchor ? (
+            <PRCommentDiffAnchor path={comment.path} anchor={comment.anchor} />
+          ) : null}
           <Reactions reactions={comment.reactions} />
         </View>
       )}
