@@ -34,7 +34,8 @@ on:
             terminal-quick-command-policy,
             terminal-rpc-record,
             terminal-rpc-replay,
-            terminal-watch-runtime
+            terminal-watch-runtime,
+            terminal-worker-foreground-readiness
           ]
         default: contracts
 permissions:
@@ -365,6 +366,30 @@ jobs:
         run: >-
           cargo test --locked --manifest-path quirky-terminal-host/Cargo.toml --bin quirky-terminal-host
           write_receipt_tests::framed_stdio_write_receipt_reports_whole_admission_in_fifo_order -- --exact
+
+  terminal-worker-foreground-readiness:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-worker-foreground-readiness'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Verify exact worker foreground admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=src/main/runtime/rpc/methods/orchestration/worker/worker-foreground-readiness.test.ts
+          scratch="$(mktemp -d "$RUNNER_TEMP/worker-foreground.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose "$fixture"
 
   terminal-clipboard-per-gesture:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-clipboard-per-gesture'
