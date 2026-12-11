@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from './daemon-endpoint-ownership'
+import { takeLastDaemonExit } from './daemon-exit-record'
 import { launchDaemonChild } from './daemon-launched-child'
 import type { DaemonChildSpawnOptions } from './daemon-launched-child-spawn'
 
@@ -80,6 +81,13 @@ describe('launchDaemonChild identity', () => {
       bootId: 'boot-a',
       launchNonce: 'nonce-a'
     })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      child.emit('exit', null, 'SIGABRT')
+      expect(takeLastDaemonExit()).toMatchObject({ pid: 9999, code: null, signal: 'SIGABRT' })
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('rejects a readiness message that carries no self-reported PID', async () => {

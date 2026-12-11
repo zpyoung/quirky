@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { isDurableDaemonScopeSupported } from './daemon-cgroup-scope'
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from './daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from './daemon-hello-protocol'
+import { watchLaunchedDaemonExit } from './daemon-exit-record'
 import {
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
@@ -177,6 +178,7 @@ async function launchDaemonChildAttempt(
         settled = true
         // Why: daemon is detached after readiness; detach startup listeners so the launch promise closure isn't retained.
         cleanupStartupListeners()
+        watchLaunchedDaemonExit(child, readyIdentity.pid)
         // Why: release IPC/stderr and unref so Electron can exit without waiting; the daemon keeps running detached.
         releaseStderr()
         child.disconnect()
