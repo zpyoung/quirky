@@ -14,7 +14,7 @@ type MockState = {
 }
 
 const mocks = vi.hoisted((): MockState => ({
-  data: { available: false, state: null, rules: null, log: [], thread: null },
+  data: { available: false, state: null, rules: { kind: 'pending' }, log: [], thread: null },
   confirmAvatarRule: vi.fn(async () => undefined),
   removeAvatarRule: vi.fn(async () => undefined),
   runWorkstreamMutation: vi.fn(async () => undefined)
@@ -81,46 +81,49 @@ beforeEach(() => {
     log: [],
     thread: null,
     rules: {
-      projectScopeNames: { 'project-payments': 'Payments infrastructure' },
-      rules: [
-        avatarRule(),
-        avatarRule({
-          id: 'arule_2',
-          text: 'Restart failed loops without asking',
-          kind: 'judgment',
-          action: null,
-          scope: { kind: 'global', id: null },
-          state: 'proposed',
-          createdBy: 'avatar',
-          confirmedAt: null,
-          createdAt: Date.UTC(2026, 11, 4, 12)
-        }),
-        avatarRule({
-          id: 'arule_3',
-          text: 'Answer test-flake questions with a rerun',
-          kind: 'judgment',
-          action: null,
-          coversKinds: ['ask', 'failed'],
-          scope: { kind: 'project', id: 'project-payments' },
-          createdAt: Date.UTC(2026, 11, 3, 12)
-        }),
-        avatarRule({ id: 'arule_gone', text: 'Removed rule', state: 'removed' })
-      ],
-      workstreamRules: [
-        {
-          workstreamId: 'ws1',
-          rules: [
-            {
-              id: 'rule_1',
-              text: 'No new dependencies without asking',
-              createdBy: 'user',
-              fromDecisionId: null,
-              createdAt: '2026-12-02T12:00:00.000Z',
-              removedAt: null
-            }
-          ]
-        }
-      ]
+      kind: 'ready',
+      result: {
+        projectScopeNames: { 'project-payments': 'Payments infrastructure' },
+        rules: [
+          avatarRule(),
+          avatarRule({
+            id: 'arule_2',
+            text: 'Restart failed loops without asking',
+            kind: 'judgment',
+            action: null,
+            scope: { kind: 'global', id: null },
+            state: 'proposed',
+            createdBy: 'avatar',
+            confirmedAt: null,
+            createdAt: Date.UTC(2026, 11, 4, 12)
+          }),
+          avatarRule({
+            id: 'arule_3',
+            text: 'Answer test-flake questions with a rerun',
+            kind: 'judgment',
+            action: null,
+            coversKinds: ['ask', 'failed'],
+            scope: { kind: 'project', id: 'project-payments' },
+            createdAt: Date.UTC(2026, 11, 3, 12)
+          }),
+          avatarRule({ id: 'arule_gone', text: 'Removed rule', state: 'removed' })
+        ],
+        workstreamRules: [
+          {
+            workstreamId: 'ws1',
+            rules: [
+              {
+                id: 'rule_1',
+                text: 'No new dependencies without asking',
+                createdBy: 'user',
+                fromDecisionId: null,
+                createdAt: '2026-12-02T12:00:00.000Z',
+                removedAt: null
+              }
+            ]
+          }
+        ]
+      }
     }
   }
   mocks.confirmAvatarRule.mockClear()
@@ -179,10 +182,10 @@ describe('AvatarRulesView', () => {
 
   it('labels an older owner’s project scope as unavailable despite a sidebar ID match', () => {
     const rules = mocks.data.rules
-    if (rules === null) {
+    if (rules.kind !== 'ready') {
       throw new Error('Expected rules')
     }
-    delete rules.projectScopeNames
+    delete rules.result.projectScopeNames
     render()
     const scope = rowWith('Answer test-flake questions').querySelector(
       '[data-testid="avatar-rule-scope"]'
@@ -210,35 +213,38 @@ describe('AvatarRulesView', () => {
     mocks.data = {
       ...mocks.data,
       rules: {
-        workstreamRules: [],
-        rules: [
-          avatarRule({
-            id: 'arule_cmd',
-            text: 'Approve pnpm test runs',
-            createdAt: Date.UTC(2026, 11, 1, 12),
-            action: {
-              verb: 'approval.respond',
-              effect: 'allowFloor',
-              pattern: { kind: 'command', value: 'pnpm test', scriptDigest: 'sha256:abc' }
-            }
-          }),
-          avatarRule({
-            id: 'arule_tool',
-            text: 'Approve web search',
-            createdAt: Date.UTC(2026, 11, 2, 12),
-            action: {
-              verb: 'approval.respond',
-              effect: 'allowFloor',
-              pattern: { kind: 'tool', value: 'WebSearch' }
-            }
-          }),
-          avatarRule({
-            id: 'arule_rm',
-            text: 'Remove merged worktrees',
-            createdAt: Date.UTC(2026, 11, 3, 12),
-            action: { verb: 'worktree.rm', effect: 'allowFloor', condition: 'merged' }
-          })
-        ]
+        kind: 'ready',
+        result: {
+          workstreamRules: [],
+          rules: [
+            avatarRule({
+              id: 'arule_cmd',
+              text: 'Approve pnpm test runs',
+              createdAt: Date.UTC(2026, 11, 1, 12),
+              action: {
+                verb: 'approval.respond',
+                effect: 'allowFloor',
+                pattern: { kind: 'command', value: 'pnpm test', scriptDigest: 'sha256:abc' }
+              }
+            }),
+            avatarRule({
+              id: 'arule_tool',
+              text: 'Approve web search',
+              createdAt: Date.UTC(2026, 11, 2, 12),
+              action: {
+                verb: 'approval.respond',
+                effect: 'allowFloor',
+                pattern: { kind: 'tool', value: 'WebSearch' }
+              }
+            }),
+            avatarRule({
+              id: 'arule_rm',
+              text: 'Remove merged worktrees',
+              createdAt: Date.UTC(2026, 11, 3, 12),
+              action: { verb: 'worktree.rm', effect: 'allowFloor', condition: 'merged' }
+            })
+          ]
+        }
       }
     }
     render()
@@ -287,10 +293,10 @@ describe('AvatarRulesView', () => {
 
   it('confirms a judgment proposal with only the kinds left enabled', () => {
     const { rules } = mocks.data
-    if (rules === null) {
+    if (rules.kind !== 'ready') {
       throw new Error('Expected a rule proposal')
     }
-    rules.rules = rules.rules.map((rule) =>
+    rules.result.rules = rules.result.rules.map((rule) =>
       rule.id === 'arule_2' ? { ...rule, coversKinds: ['ask', 'failed'] } : rule
     )
     render()
@@ -317,7 +323,10 @@ describe('AvatarRulesView', () => {
   })
 
   it('shows the empty state above the fixed floor when there are no rules', () => {
-    mocks.data = { ...mocks.data, rules: { rules: [], workstreamRules: [] } }
+    mocks.data = {
+      ...mocks.data,
+      rules: { kind: 'ready', result: { rules: [], workstreamRules: [] } }
+    }
     render()
 
     expect(rows()).toHaveLength(0)

@@ -216,6 +216,8 @@
         "floorTitle": "항상 직접 확인하는 항목 (고정)",
         "gmailRecipient": "확인 없이 Gmail 답장을 보낼 수 있는 주소는 {{recipient}}뿐입니다",
         "holdsOnScriptChange": "스크립트가 바뀌면 보류",
+        "loadFailed": "규칙을 불러올 수 없습니다. Quirky가 자동으로 다시 시도합니다.",
+        "loading": "규칙을 불러오는 중…",
         "neverUnmerged": "병합되지 않은 작업은 절대 삭제하지 않음",
         "patternCommand": "{{command}} 승인",
         "proposed": "제안됨",
@@ -228,6 +230,7 @@
         "shownWithLiaison": "아바타와 연락 담당에게 표시",
         "suggested": "{{day}}에 제안됨",
         "title": "규칙",
+        "unavailable": "이 연결에서는 규칙을 사용할 수 없습니다.",
         "youSaid": "{{day}}에 직접 지정",
         "scopeBot": "봇: {{name}}"
       },

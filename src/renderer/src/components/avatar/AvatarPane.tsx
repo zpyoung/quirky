@@ -124,7 +124,8 @@ function DisabledComposer(): React.JSX.Element {
  * the screen-context chip, and the down banner with direct items when it isn't running.
  */
 export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): React.JSX.Element {
-  const { state, rules, log, thread, runtimeId } = useAvatarState({ detail: true })
+  const { state, rules: rulesRead, log, thread, runtimeId } = useAvatarState({ detail: true })
+  const rules = rulesRead.kind === 'ready' ? rulesRead.result : null
   useBotsAvailable(sidebarOpen)
   const botDrafts = useBotsStore((state) => state.list?.drafts)
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)

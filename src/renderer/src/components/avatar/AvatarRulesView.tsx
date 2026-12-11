@@ -235,10 +235,35 @@ function WorkstreamRuleItem({
   )
 }
 
+function RulesCatalog({ result }: { result: AvatarRulesResult }): React.JSX.Element {
+  const rows = avatarRuleRows(result)
+  return rows.length === 0 ? (
+    <p data-testid="avatar-rules-empty" className="text-sm text-muted-foreground">
+      {translate(
+        'components.avatar.rules.empty',
+        'No rules yet. Tell the avatar "from now on…" or "always ask before…" and it shows up here.'
+      )}
+    </p>
+  ) : (
+    <ul className="flex flex-col">
+      {rows.map((row) =>
+        row.source === 'avatar' ? (
+          <AvatarRuleItem
+            key={row.rule.id}
+            rule={row.rule}
+            projectScopeNames={result.projectScopeNames}
+          />
+        ) : (
+          <WorkstreamRuleItem key={`${row.workstreamId}:${row.rule.id}`} row={row} />
+        )
+      )}
+    </ul>
+  )
+}
+
 /** Every standing rule the avatar and your liaisons follow, with Confirm and Remove, above the fixed floor. */
 export default function AvatarRulesView(): React.JSX.Element {
-  const { rules } = useAvatarState({ detail: true })
-  const rows = avatarRuleRows(rules)
+  const { rules, runtimeId, state } = useAvatarState({ detail: true })
   const back = (): void => {
     useAppStore.getState().setActiveView('terminal')
     openAvatarTab()
@@ -264,27 +289,29 @@ export default function AvatarRulesView(): React.JSX.Element {
             )}
           </p>
         </div>
-        {rows.length === 0 ? (
-          <p data-testid="avatar-rules-empty" className="text-sm text-muted-foreground">
+        {rules.kind === 'pending' ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {translate('components.avatar.rules.loading', 'Loading rules…')}
+          </p>
+        ) : rules.kind === 'unsupported' ? (
+          <p role="status" className="text-sm text-muted-foreground">
             {translate(
-              'components.avatar.rules.empty',
-              'No rules yet. Tell the avatar "from now on…" or "always ask before…" and it shows up here.'
+              'components.avatar.rules.unavailable',
+              'Rules aren’t available on this connection.'
+            )}
+          </p>
+        ) : rules.kind === 'failed' ? (
+          <p role="alert" className="text-sm text-destructive">
+            {translate(
+              'components.avatar.rules.loadFailed',
+              'Couldn’t load rules. Quirky will retry automatically.'
             )}
           </p>
         ) : (
-          <ul className="flex flex-col">
-            {rows.map((row) =>
-              row.source === 'avatar' ? (
-                <AvatarRuleItem
-                  key={row.rule.id}
-                  rule={row.rule}
-                  projectScopeNames={rules?.projectScopeNames}
-                />
-              ) : (
-                <WorkstreamRuleItem key={`${row.workstreamId}:${row.rule.id}`} row={row} />
-              )
-            )}
-          </ul>
+          <RulesCatalog
+            key={JSON.stringify([runtimeId, state?.session.sessionId])}
+            result={rules.result}
+          />
         )}
         <section
           data-testid="avatar-rules-floor"

@@ -216,6 +216,8 @@
         "floorTitle": "总是交给你（固定）",
         "gmailRecipient": "只有回复 {{recipient}} 时才无需确认即可发送 Gmail 邮件",
         "holdsOnScriptChange": "脚本变更时暂停",
+        "loadFailed": "无法加载规则。Quirky 会自动重试。",
+        "loading": "正在加载规则…",
         "neverUnmerged": "绝不删除未合并的工作",
         "patternCommand": "批准 {{command}}",
         "proposed": "建议中",
@@ -228,6 +230,7 @@
         "shownWithLiaison": "展示给化身和联络员",
         "suggested": "{{day}} 提出的建议",
         "title": "规则",
+        "unavailable": "当前连接无法查看规则。",
         "youSaid": "你在 {{day}} 说的",
         "scopeBot": "机器人：{{name}}"
       },

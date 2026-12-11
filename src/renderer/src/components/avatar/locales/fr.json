@@ -216,6 +216,8 @@
         "floorTitle": "Vous revient toujours (fixe)",
         "gmailRecipient": "Envoyer des réponses Gmail sans demander uniquement à {{recipient}}",
         "holdsOnScriptChange": "Retenu si le script change",
+        "loadFailed": "Impossible de charger les règles. Quirky réessaiera automatiquement.",
+        "loading": "Chargement des règles…",
         "neverUnmerged": "Ne supprime jamais de travail non fusionné",
         "patternCommand": "approuver {{command}}",
         "proposed": "Proposée",
@@ -228,6 +230,7 @@
         "shownWithLiaison": "Montrée à l’avatar et à l’agent de liaison",
         "suggested": "Suggérée le {{day}}",
         "title": "Règles",
+        "unavailable": "Les règles ne sont pas disponibles sur cette connexion.",
         "youSaid": "Vous l’avez dit le {{day}}",
         "scopeBot": "bot : {{name}}"
       },

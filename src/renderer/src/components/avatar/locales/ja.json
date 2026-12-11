@@ -216,6 +216,8 @@
         "floorTitle": "常にあなたに届くもの (固定)",
         "gmailRecipient": "確認なしで Gmail の返信を送れる宛先は {{recipient}} のみ",
         "holdsOnScriptChange": "スクリプトが変わると保留",
+        "loadFailed": "ルールを読み込めませんでした。Quirky が自動的に再試行します。",
+        "loading": "ルールを読み込み中…",
         "neverUnmerged": "未マージの作業は削除しません",
         "patternCommand": "{{command}} を承認",
         "proposed": "提案",
@@ -228,6 +230,7 @@
         "shownWithLiaison": "アバターとリエゾンに表示",
         "suggested": "{{day}} に提案",
         "title": "ルール",
+        "unavailable": "この接続ではルールを利用できません。",
         "youSaid": "{{day}} にあなたが指定",
         "scopeBot": "ボット: {{name}}"
       },

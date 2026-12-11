@@ -14,7 +14,7 @@ type MockState = {
 }
 
 const mocks = vi.hoisted((): MockState => ({
-  data: { available: false, state: null, rules: null, log: [], thread: null },
+  data: { available: false, state: null, rules: { kind: 'pending' }, log: [], thread: null },
   setRightSidebarTab: vi.fn(),
   setRightSidebarOpen: vi.fn()
 }))
@@ -49,7 +49,13 @@ function segment(): HTMLButtonElement | null {
 }
 
 beforeEach(() => {
-  mocks.data = { available: true, state: avatarState(), rules: null, log: [], thread: null }
+  mocks.data = {
+    available: true,
+    state: avatarState(),
+    rules: { kind: 'pending' },
+    log: [],
+    thread: null
+  }
   mocks.setRightSidebarTab.mockClear()
   mocks.setRightSidebarOpen.mockClear()
   container = document.createElement('div')

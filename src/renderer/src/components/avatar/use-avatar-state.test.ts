@@ -71,7 +71,10 @@ it('leaves the feed unchanged on equal polls, then adopts only changed sections'
     await act(refreshAvatarState)
     const changed = useAvatarDesktopStore.getState()
     expect(changed.state?.items[0]?.state).toBe('batched')
-    expect(changed.rules?.rules[0]?.state).toBe('removed')
+    expect(changed.rules).toMatchObject({
+      kind: 'ready',
+      result: { rules: [{ state: 'removed' }] }
+    })
     expect(changed.log).toBe(first.log)
     expect(changed.thread).toBe(first.thread)
 
@@ -150,15 +153,27 @@ it('does not retain an earlier owner or failed sections as current data', async 
 
     detailRuntime = 'runtime-3'
     await act(refreshAvatarState)
-    expect(pane.result.current).toMatchObject({ state: null, thread: null, rules: null, log: [] })
+    expect(pane.result.current).toMatchObject({
+      state: null,
+      thread: null,
+      rules: { kind: 'pending' },
+      log: []
+    })
 
     stateRuntime = detailRuntime
     await act(refreshAvatarState)
-    expect(pane.result.current.rules?.rules[0]?.text).toBe('Rule on runtime-3')
+    expect(pane.result.current.rules).toMatchObject({
+      kind: 'ready',
+      result: { rules: [{ text: 'Rule on runtime-3' }] }
+    })
 
     refuseDetails = true
     await act(refreshAvatarState)
-    expect(pane.result.current).toMatchObject({ thread: { sessionId }, rules: null, log: [] })
+    expect(pane.result.current).toMatchObject({
+      thread: { sessionId },
+      rules: { kind: 'failed' },
+      log: []
+    })
     refuseDetails = false
     await act(refreshAvatarState)
     expect(pane.result.current.log[0]?.body.verb).toBe('runtime-3')
@@ -166,7 +181,11 @@ it('does not retain an earlier owner or failed sections as current data', async 
     sessionId = 'replacement-session'
     refuseDetails = true
     await act(refreshAvatarState)
-    expect(pane.result.current).toMatchObject({ thread: { sessionId }, rules: null, log: [] })
+    expect(pane.result.current).toMatchObject({
+      thread: { sessionId },
+      rules: { kind: 'failed' },
+      log: []
+    })
 
     stateError = 'runtime_unavailable'
     await act(refreshAvatarState)
@@ -174,7 +193,7 @@ it('does not retain an earlier owner or failed sections as current data', async 
       available: true,
       state: null,
       thread: null,
-      rules: null,
+      rules: { kind: 'failed' },
       log: []
     })
     stateError = 'forbidden'

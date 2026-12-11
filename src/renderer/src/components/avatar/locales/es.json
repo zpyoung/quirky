@@ -216,6 +216,8 @@
         "floorTitle": "Siempre te llega a ti (fijo)",
         "gmailRecipient": "Enviar respuestas de Gmail sin preguntar solo a {{recipient}}",
         "holdsOnScriptChange": "Se retiene si el script cambia",
+        "loadFailed": "No se pudieron cargar las reglas. Quirky volverá a intentarlo automáticamente.",
+        "loading": "Cargando reglas…",
         "neverUnmerged": "Nunca elimina trabajo sin fusionar",
         "patternCommand": "aprobar {{command}}",
         "proposed": "Propuesta",
@@ -228,6 +230,7 @@
         "shownWithLiaison": "Se muestra al avatar y al enlace",
         "suggested": "Sugerida el {{day}}",
         "title": "Reglas",
+        "unavailable": "Las reglas no están disponibles en esta conexión.",
         "youSaid": "Lo dijiste el {{day}}",
         "scopeBot": "bot: {{name}}"
       },

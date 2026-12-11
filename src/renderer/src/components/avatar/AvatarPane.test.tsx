@@ -28,7 +28,7 @@ type MockState = {
 
 const mocks = vi.hoisted((): MockState => ({
   state: {},
-  data: { available: false, state: null, rules: null, log: [], thread: null },
+  data: { available: false, state: null, rules: { kind: 'pending' }, log: [], thread: null },
   chats: [],
   // the chat mock draws the transcript's empty state only when a test says it has no turns
   chatHasTurns: true,
@@ -133,7 +133,13 @@ function lastChatProps(): ChatProps {
 
 beforeEach(() => {
   mocks.state = baseStore()
-  mocks.data = { available: true, state: avatarState(), rules: null, log: [], thread: THREAD }
+  mocks.data = {
+    available: true,
+    state: avatarState(),
+    rules: { kind: 'pending' },
+    log: [],
+    thread: THREAD
+  }
   mocks.chatHasTurns = true
   mocks.chats = []
   mocks.setAvatarEnabled.mockClear()
@@ -180,26 +186,29 @@ describe('AvatarPane', () => {
     mocks.data = {
       ...mocks.data,
       rules: {
-        rules: [
-          avatarRule(),
-          avatarRule({ id: 'arule_suggested', state: 'proposed', createdBy: 'avatar' }),
-          avatarRule({ id: 'arule_gone', state: 'removed' })
-        ],
-        workstreamRules: [
-          {
-            workstreamId: 'ws1',
-            rules: [
-              {
-                id: 'rule_1',
-                text: 'No new dependencies without asking',
-                createdBy: 'user',
-                fromDecisionId: null,
-                createdAt: '2026-12-02T12:00:00.000Z',
-                removedAt: null
-              }
-            ]
-          }
-        ]
+        kind: 'ready',
+        result: {
+          rules: [
+            avatarRule(),
+            avatarRule({ id: 'arule_suggested', state: 'proposed', createdBy: 'avatar' }),
+            avatarRule({ id: 'arule_gone', state: 'removed' })
+          ],
+          workstreamRules: [
+            {
+              workstreamId: 'ws1',
+              rules: [
+                {
+                  id: 'rule_1',
+                  text: 'No new dependencies without asking',
+                  createdBy: 'user',
+                  fromDecisionId: null,
+                  createdAt: '2026-12-02T12:00:00.000Z',
+                  removedAt: null
+                }
+              ]
+            }
+          ]
+        }
       }
     }
     render()

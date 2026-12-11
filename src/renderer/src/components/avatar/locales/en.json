@@ -219,6 +219,8 @@
         "floorTitle": "Always comes to you (fixed)",
         "gmailRecipient": "Send Gmail replies without asking only to {{recipient}}",
         "holdsOnScriptChange": "Holds if the script changes",
+        "loadFailed": "Couldn’t load rules. Quirky will retry automatically.",
+        "loading": "Loading rules…",
         "neverUnmerged": "Never removes unmerged work",
         "patternCommand": "approve {{command}}",
         "proposed": "Proposed",
@@ -232,6 +234,7 @@
         "shownWithLiaison": "Shown to the avatar and liaison",
         "suggested": "Suggested {{day}}",
         "title": "Rules",
+        "unavailable": "Rules aren’t available on this connection.",
         "youSaid": "You said this {{day}}",
         "scopeBot": "bot: {{name}}"
       },

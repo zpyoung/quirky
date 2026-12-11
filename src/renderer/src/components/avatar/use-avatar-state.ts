@@ -13,7 +13,7 @@ import type {
   AvatarStateResult,
   AvatarThreadResult
 } from '../../../../shared/rpc-contract/avatar-params'
-import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
+import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
 import type { z } from 'zod'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
@@ -24,12 +24,22 @@ import {
 const LOCAL = { kind: 'local' } as const
 export const AVATAR_POLL_MS = 5_000
 
+type AvatarRulesRead =
+  | { kind: 'pending' }
+  | { kind: 'unsupported' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; result: AvatarRulesResult }
+
+const RULES_PENDING = { kind: 'pending' } as const
+const RULES_UNSUPPORTED = { kind: 'unsupported' } as const
+const RULES_FAILED = { kind: 'failed' } as const
+
 /** What the desktop knows about the avatar on this machine's host. */
 export type AvatarDesktopData = {
   /** The local host advertises `avatar.v1`. False until it has said so. */
   available: boolean
   state: AvatarStateResult | null
-  rules: AvatarRulesResult | null
+  rules: AvatarRulesRead
   /** The newest entries of `avatar.log`, oldest first. */
   log: AvatarLogEntry[]
   /** The avatar's chat; null while it has none, such as when it is down. */
@@ -42,7 +52,7 @@ const EMPTY: AvatarDesktopSnapshot = {
   runtimeId: null,
   available: false,
   state: null,
-  rules: null,
+  rules: RULES_PENDING,
   log: [],
   thread: null
 }
@@ -51,6 +61,7 @@ export const useAvatarDesktopStore = create<AvatarDesktopSnapshot>(() => EMPTY)
 
 let stateReaders = 0
 let detailReaders = 0
+let detailRevision = 0
 let timer: ReturnType<typeof setInterval> | null = null
 let stopCapabilityWatch: (() => void) | null = null
 let inFlight: Promise<void> | null = null
@@ -67,12 +78,28 @@ async function readAvatar<T>(
   }
 }
 
-function clearSnapshot(available: boolean): void {
+function clearSnapshot(available: boolean, rules: AvatarRulesRead): void {
   useAvatarDesktopStore.setState((current) =>
-    current.runtimeId === null && current.available === available
+    current.runtimeId === null && current.available === available && current.rules === rules
       ? current
-      : { ...EMPTY, available }
+      : { ...EMPTY, available, rules }
   )
+}
+
+function rulesReadFailure(reply: RuntimeRpcFailure | null) {
+  const code = reply?.error.code
+  if (
+    code === 'method_not_found' ||
+    code === 'forbidden' ||
+    code === 'unauthorized' ||
+    code === 'caller_not_allowed'
+  ) {
+    return RULES_UNSUPPORTED
+  }
+  const reason = reply?.error.data
+  return code === 'unavailable' && record(reason) && reason.reason === 'avatar_disabled'
+    ? RULES_UNSUPPORTED
+    : RULES_FAILED
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -101,17 +128,13 @@ function sameSnapshot(before: unknown, after: unknown): boolean {
 async function poll(): Promise<void> {
   const capabilities = await ensureLocalRuntimeCapabilities()
   if (capabilities?.includes(AVATAR_RUNTIME_CAPABILITY) !== true) {
-    clearSnapshot(false)
+    clearSnapshot(false, capabilities === null ? RULES_FAILED : RULES_UNSUPPORTED)
     return
   }
   const reply = await readAvatar<AvatarStateResult>('avatar.state', {})
   if (!reply?.ok) {
-    const code = reply?.error.code
-    clearSnapshot(
-      code !== 'method_not_found' &&
-        code !== 'forbidden' &&
-        useAvatarDesktopStore.getState().available
-    )
+    const failure = rulesReadFailure(reply)
+    clearSnapshot(failure.kind === 'failed' && useAvatarDesktopStore.getState().available, failure)
     return
   }
 
@@ -120,7 +143,17 @@ async function poll(): Promise<void> {
     _meta: { runtimeId }
   } = reply
   const { sessionId, status } = state.session
-  const details =
+  const current = useAvatarDesktopStore.getState()
+  if (
+    detailReaders !== 0 &&
+    current.runtimeId !== null &&
+    (current.runtimeId !== runtimeId || current.state?.session.sessionId !== sessionId)
+  ) {
+    clearSnapshot(true, RULES_PENDING)
+  }
+
+  const revision = detailRevision
+  const readDetails =
     detailReaders === 0
       ? null
       : await Promise.all([
@@ -130,15 +163,15 @@ async function poll(): Promise<void> {
             ? null
             : readAvatar<AvatarThreadResult>('avatar.thread', {})
         ])
+  const details = revision === detailRevision ? readDetails : null
   if (
     details?.some((part) => part?._meta?.runtimeId != null && part._meta.runtimeId !== runtimeId)
   ) {
-    clearSnapshot(true)
+    clearSnapshot(true, RULES_PENDING)
     return
   }
 
   const [rulesRead, logRead, threadRead] = details ?? []
-  const rules = rulesRead?.ok ? rulesRead.result : null
   const log = logRead?.ok ? logRead.result.entries : EMPTY.log
   const thread =
     threadRead?.ok && threadRead.result.sessionId === sessionId ? threadRead.result : null
@@ -148,12 +181,19 @@ async function poll(): Promise<void> {
       current.runtimeId === runtimeId &&
       current.state?.session.sessionId === sessionId &&
       (details === null || sameSnapshot(current.thread, thread))
+    let rules: AvatarRulesRead = sameOwner ? current.rules : RULES_PENDING
+    if (details !== null) {
+      if (!rulesRead?.ok) {
+        rules = rulesReadFailure(rulesRead ?? null)
+      } else if (rules.kind !== 'ready' || !sameSnapshot(rules.result, rulesRead.result)) {
+        rules = { kind: 'ready', result: rulesRead.result }
+      }
+    }
     if (!sameOwner) {
       return { available: true, runtimeId, state, rules, log, thread }
     }
 
     const nextState = sameSnapshot(current.state, state) ? current.state : state
-    const nextRules = details === null || sameSnapshot(current.rules, rules) ? current.rules : rules
     // The owner appends log rows; the bounded sequence of IDs identifies the window.
     const nextLog =
       details === null ||
@@ -161,9 +201,9 @@ async function poll(): Promise<void> {
         log.every((entry, i) => entry.id === current.log[i]?.id))
         ? current.log
         : log
-    return current.state === nextState && current.rules === nextRules && current.log === nextLog
+    return current.state === nextState && current.rules === rules && current.log === nextLog
       ? current
-      : { state: nextState, rules: nextRules, log: nextLog }
+      : { state: nextState, rules, log: nextLog }
   })
 }
 
@@ -186,6 +226,12 @@ function retain(detail: boolean): () => void {
   return () => {
     stateReaders -= 1
     detailReaders -= detail ? 1 : 0
+    if (detail && detailReaders === 0) {
+      detailRevision += 1
+      useAvatarDesktopStore.setState((current) =>
+        current.rules === RULES_PENDING ? current : { rules: RULES_PENDING }
+      )
+    }
     if (stateReaders === 0 && timer !== null) {
       clearInterval(timer)
       timer = null

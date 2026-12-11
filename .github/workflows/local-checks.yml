@@ -6,6 +6,8 @@ on:
       - .github/workflows/local-checks.yml
       - src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
       - src/renderer/src/components/avatar/AvatarPane.tsx
+      - src/renderer/src/components/avatar/AvatarRulesView.availability.test.tsx
+      - src/renderer/src/components/avatar/AvatarRulesView.tsx
       - src/renderer/src/components/avatar/use-avatar-state.test.ts
       - src/renderer/src/components/avatar/use-avatar-state.ts
   pull_request:
@@ -357,24 +359,33 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/install-node-dependencies
-      - name: Check Avatar polling through the chat transcript
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check Avatar polling through the chat transcript and Rules
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
           src/renderer/src/components/avatar/AvatarPane.test.tsx
+          src/renderer/src/components/avatar/AvatarRulesView.availability.test.tsx
           src/renderer/src/components/avatar/AvatarRulesView.test.tsx
           src/renderer/src/components/avatar/AvatarStatusSegment.test.tsx
           src/renderer/src/components/avatar/use-avatar-state.test.ts
           src/renderer/src/components/avatar/blocks/avatar-block-feed.test.ts
           src/renderer/src/components/chat/turn/Turn.attribution.test.tsx
-      - run: pnpm run build:packages
-      - name: Typecheck Avatar owner polling and transcript fixture
+          src/main/runtime/rpc/methods/avatar.test.ts
+      - name: Typecheck Avatar owner polling and rendered surfaces
         run: >-
           pnpm typecheck:files --
           src/renderer/src/components/avatar/use-avatar-state.ts
           src/renderer/src/components/avatar/use-avatar-state.test.ts
           src/renderer/src/components/avatar/AvatarPane.tsx
           src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
+          src/renderer/src/components/avatar/AvatarPane.test.tsx
+          src/renderer/src/components/avatar/AvatarRulesView.tsx
+          src/renderer/src/components/avatar/AvatarRulesView.availability.test.tsx
+          src/renderer/src/components/avatar/AvatarRulesView.test.tsx
+          src/renderer/src/components/avatar/AvatarStatusSegment.test.tsx
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
