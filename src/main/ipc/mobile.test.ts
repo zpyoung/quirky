@@ -864,8 +864,12 @@ describe('runtime pairing bind host', () => {
       try {
         await server.start()
         const endpoint = server.getWebSocketEndpoint()
-        const port = wsTransportOf(server)?.resolvedPort
-        if (!port || endpoint !== `ws://127.0.0.1:${port}`) {
+        const transport = wsTransportOf(server)
+        if (!transport || transport.resolvedHost !== '127.0.0.1') {
+          throw new Error('expected loopback fixture bind')
+        }
+        const port = transport.resolvedPort
+        if (endpoint !== `ws://127.0.0.1:${port}`) {
           throw new Error('expected loopback fixture listener')
         }
         registerMobileHandlers(server)
@@ -921,9 +925,7 @@ describe('runtime pairing bind host', () => {
         expect(loopbackStatus).not.toHaveProperty('result.directAddresses')
 
         // Model the advertisement view of an already-wide listener, not the socket or admission.
-        const advertised = vi
-          .spyOn(server, 'getWebSocketEndpoint')
-          .mockReturnValue(`ws://0.0.0.0:${port}`)
+        const advertised = vi.spyOn(transport, 'resolvedHost', 'get').mockReturnValue('0.0.0.0')
         try {
           await expect(status(automatic)).resolves.toMatchObject({
             ok: true,
@@ -948,7 +950,7 @@ describe('runtime pairing bind host', () => {
           advertised.mockRestore()
         }
         expect(widen).toHaveBeenCalledTimes(3)
-        expect(wsTransportOf(server)?.resolvedHost).toBe('127.0.0.1')
+        expect(transport.resolvedHost).toBe('127.0.0.1')
       } finally {
         await server.stop()
         rmSync(userDataPath, { recursive: true, force: true })

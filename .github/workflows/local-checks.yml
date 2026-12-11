@@ -290,8 +290,8 @@ jobs:
         run: |
           git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
           test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          pnpm lint:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
-          pnpm typecheck:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
+          pnpm lint:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
+          pnpm typecheck:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
 
   direct-endpoint-mobile-transport:
     if: github.event_name == 'push'

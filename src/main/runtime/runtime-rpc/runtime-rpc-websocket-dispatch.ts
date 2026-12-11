@@ -188,10 +188,13 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       request.method === 'status.get' &&
       device.scope === 'mobile' &&
       device.followDirectAddress === true &&
+      wsTransport &&
       authenticatedSocket?.transport.transport === 'direct' &&
       authenticatedSocket.transcriptHashB64 &&
       authenticatedSocket.clientCapabilities.includes(MOBILE_DIRECT_ADDRESS_CAPABILITY)
-        ? await readMobileDirectAddresses(this.getWebSocketEndpoint()).catch(() => undefined)
+        ? await readMobileDirectAddresses(wsTransport.resolvedHost, wsTransport.resolvedPort).catch(
+            () => undefined
+          )
         : undefined
     const replyForRequest =
       request.method === 'status.get'

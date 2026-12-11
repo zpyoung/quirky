@@ -4,20 +4,17 @@ import { getPairingNetworkInterfaces } from '../pairing-network-interfaces'
 import { formatWsEndpoint, WS_BIND_HOST_ALL_INTERFACES } from './runtime-rpc-pairing-types'
 
 export async function readMobileDirectAddresses(
-  listenerEndpoint: string | null
+  bindHost: string | null,
+  port: number
 ): Promise<string[] | undefined> {
-  if (process.platform !== 'darwin' || !listenerEndpoint) {
+  if (process.platform !== 'darwin' || bindHost !== WS_BIND_HOST_ALL_INTERFACES) {
     return undefined
   }
-  const listener = new URL(listenerEndpoint)
-  if (listener.hostname !== WS_BIND_HOST_ALL_INTERFACES || !listener.port) {
-    return undefined
-  }
-  const interfaces = await getPairingNetworkInterfaces(listener.hostname)
+  const interfaces = await getPairingNetworkInterfaces(bindHost)
   const endpoints = new Set<string>()
   for (const { address, name, hasDefaultRoute } of interfaces) {
     if (!isVirtualBridgeInterface(name, hasDefaultRoute)) {
-      const endpoint = formatWsEndpoint(address, Number(listener.port))
+      const endpoint = formatWsEndpoint(address, port)
       if (canFollowMobileDirectAddress(endpoint)) {
         endpoints.add(endpoint)
       }
