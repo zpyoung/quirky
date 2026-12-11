@@ -76,14 +76,17 @@ export const PLUGIN_METHODS = [
     handler: async (params, context, emit) => {
       const service = requirePluginService()
       await service.whenReady()
+      bindRpcPanelOwner(service, context)
       await new Promise<void>((resolve) => {
         const stop = service.panelPush.subscribe((push) => {
           if (push.pluginKey === params.pluginKey) {
             emit({ type: 'push', push })
           }
         })
+        const stopChanges = service.onChanged(() => emit({ type: 'changed' }))
         const finish = (): void => {
           stop()
+          stopChanges()
           context.signal?.removeEventListener('abort', finish)
           resolve()
         }
@@ -91,6 +94,7 @@ export const PLUGIN_METHODS = [
           finish()
         } else {
           context.signal?.addEventListener('abort', finish, { once: true })
+          emit({ type: 'ready' })
         }
       })
     }

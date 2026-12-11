@@ -7,6 +7,7 @@ import { REMOTE_SERVER_UPDATE_CAPABILITY } from './remote-server-update'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from './ssh-target-management'
 
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
+export const PLUGIN_RUNTIME_PANELS_CAPABILITY = 'plugins.runtime-panels.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
 export const MANAGED_SERVER_RUNTIME_CAPABILITY = 'managedServer.v1' as const
 // Why: clients offer "Resume automatic restores" only on hosts that can clear a recorded pause.
@@ -20,6 +21,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   'runtime.status.compat.v1',
   'runtime.environments.v1',
   REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY,
+  PLUGIN_RUNTIME_PANELS_CAPABILITY,
   RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY,
   REMOTE_SERVER_UPDATE_CAPABILITY,
   MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,

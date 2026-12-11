@@ -77,9 +77,12 @@ describe('plugins.panelPushSubscribe', () => {
   it('delivers pushes for the subscribed plugin and unsubscribes on abort', async () => {
     let listener: ((push: unknown) => void) | null = null
     const stop = vi.fn()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subscribe handler only touches whenReady and panelPush.subscribe.
+    const stopChanges = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture implements the subscriptions and session binding used by the handler.
     setPluginServiceForRpc({
       whenReady: vi.fn().mockResolvedValue(undefined),
+      panels: { bindOwnerSignal: vi.fn() },
+      onChanged: () => stopChanges,
       panelPush: {
         subscribe: vi.fn((next: (push: unknown) => void) => {
           listener = next
@@ -108,8 +111,8 @@ describe('plugins.panelPushSubscribe', () => {
     abort.abort()
     await done
 
-    expect(emit).toHaveBeenCalledTimes(1)
-    expect(emit).toHaveBeenCalledWith({ type: 'push', push: mine })
+    expect(emit.mock.calls).toEqual([[{ type: 'ready' }], [{ type: 'push', push: mine }]])
     expect(stop).toHaveBeenCalledTimes(1)
+    expect(stopChanges).toHaveBeenCalledOnce()
   })
 })
