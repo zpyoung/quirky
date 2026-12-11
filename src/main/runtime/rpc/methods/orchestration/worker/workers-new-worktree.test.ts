@@ -352,6 +352,7 @@ describe('orchestration new-worktree workers', () => {
         displayNameKind: 'user',
         comment: 'Created for a supervised audit',
         setupDecision: 'skip',
+        unattendedWorkerSetup: true,
         runHooks: false,
         lineage: expect.objectContaining({ noParent: true, parentWorktree: undefined })
       })

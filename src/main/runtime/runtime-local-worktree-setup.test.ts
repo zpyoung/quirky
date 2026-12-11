@@ -3,14 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import { getDefaultRepoHookSettings } from '../../shared/constants'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
+import type { PersistedTrustedQuirkyHooks } from '../../shared/quirky-yaml-hook-types'
 
 const setupCommand = 'pnpm install'
 const approvedSetupHash = createHash('sha256').update(setupCommand).digest('hex')
 
 const runResolvedHook = vi.hoisted(() => vi.fn())
+const loadHooks = vi.hoisted(() => vi.fn())
 
 vi.mock('../hooks', () => ({
-  loadHooks: () => ({ scripts: { setup: setupCommand } }),
+  loadHooks,
   runResolvedHook
 }))
 
@@ -26,7 +28,11 @@ const askRepo: Repo = {
 }
 
 function prepare(
-  request: Pick<RuntimeManagedWorktreeCreateArgs, 'setupDecision' | 'approvedSetupHash'> = {}
+  request: Pick<
+    RuntimeManagedWorktreeCreateArgs,
+    'setupDecision' | 'approvedSetupHash' | 'unattendedWorkerSetup'
+  > = {},
+  trusted?: PersistedTrustedQuirkyHooks
 ) {
   return prepareRuntimeLocalWorktreeSetup({
     request: { repoSelector: 'repo-1', name: 'app', ...request },
@@ -35,13 +41,15 @@ function prepare(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings are read only by the setup runner, which this in-process path never builds.
     settings: {} as never,
     runtimeTarget: undefined,
-    shouldUseSetupRunner: false
+    shouldUseSetupRunner: false,
+    trusted
   })
 }
 
 describe('runtime create setup for a hook the new branch added', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    loadHooks.mockReturnValue({ scripts: { setup: setupCommand } })
     runResolvedHook.mockResolvedValue({ success: true, output: '' })
   })
 
@@ -60,6 +68,25 @@ describe('runtime create setup for a hook the new branch added', () => {
     expect(result.warning).toContain('unapproved commands')
     expect(runResolvedHook).not.toHaveBeenCalled()
   })
+
+  it.each(['run', 'inherit', 'skip'] as const)(
+    'does not use worktree approval preferences for unattended setup=%s',
+    async (setupDecision) => {
+      const tabs = [{ title: 'Docs', command: 'echo docs' }, { title: 'Shell' }]
+      loadHooks.mockReturnValue({ scripts: { setup: setupCommand }, defaultTabs: tabs })
+      const result = await prepare(
+        { setupDecision, unattendedWorkerSetup: true },
+        { [askRepo.id]: { all: { approvedAt: 1 } } }
+      )
+
+      expect(result).toMatchObject({
+        effectiveDecision: 'skip',
+        shouldRunSetup: false,
+        defaultTabs: { tabs: [{ title: 'Shell' }], runCommands: false }
+      })
+      expect(runResolvedHook).not.toHaveBeenCalled()
+    }
+  )
 
   it('returns the changed commands for review without running them', async () => {
     const oldHash = createHash('sha256').update('npm install').digest('hex')

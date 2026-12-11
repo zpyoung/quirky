@@ -199,6 +199,7 @@ export type CreateWorktreeResult = {
   setup?: WorktreeSetupLaunch
   setupReceipt?: {
     requested: 'run' | 'skip' | 'inherit'
+    effectiveDecision?: SetupDecision
     hookFound: boolean
     startupPolicy: 'start-immediately' | 'wait-for-setup'
     state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'

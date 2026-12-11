@@ -55,11 +55,12 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   const yamlHooks = loadHooks(worktreePath)
   const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
   const requested = resolveRuntimeSetupDecision(request)
+  const approvedSetupHash = request.unattendedWorkerSetup ? undefined : request.approvedSetupHash
   const setupTrustMismatch = checkCreatedWorktreeSetupTrust(
     repo,
     yamlHooks,
     requested,
-    request.approvedSetupHash
+    approvedSetupHash
   )
   const approved =
     !setupTrustMismatch &&
@@ -67,11 +68,12 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
       sharedSetupIsApproved({
         repo,
         yaml: yamlHooks,
-        contentHash: request.approvedSetupHash,
-        trusted: args.trusted,
+        contentHash: approvedSetupHash,
+        trusted: request.unattendedWorkerSetup ? undefined : args.trusted,
         explicit:
-          request.runHooks ||
-          (request.cliProvenance?.kind === 'created-by-cli' && requested === 'run')
+          !request.unattendedWorkerSetup &&
+          (request.runHooks ||
+            (request.cliProvenance?.kind === 'created-by-cli' && requested === 'run'))
       }))
   const effectiveDecision = approved ? requested : 'skip'
   if (!approved) {
@@ -82,12 +84,18 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   try {
     const launch = getDefaultTabsLaunch(yamlHooks, repo, effectiveDecision)
     // Approving the branch's commands opens the command tabs later.
-    defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
+    defaultTabs =
+      setupTrustMismatch || (request.unattendedWorkerSetup && !launch?.runCommands)
+        ? defaultTabsWithoutCommands(launch)
+        : launch
   } catch (error) {
     console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
     defaultTabs = yamlHooks?.defaultTabs
       ? { tabs: yamlHooks.defaultTabs, runCommands: false }
       : undefined
+    if (request.unattendedWorkerSetup) {
+      defaultTabs = defaultTabsWithoutCommands(defaultTabs)
+    }
   }
   let shouldRunSetup = false
   if (hooks?.scripts.setup) {

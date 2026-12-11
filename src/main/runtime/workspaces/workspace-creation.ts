@@ -280,6 +280,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
         ? {
             setupReceipt: {
               requested: effectiveDecision,
+              ...(args.unattendedWorkerSetup ? { effectiveDecision } : {}),
               hookFound,
               startupPolicy: setup?.waitForAgentStartup
                 ? ('wait-for-setup' as const)

@@ -148,16 +148,18 @@ export async function createRuntimeFolderWorktree(args: {
     runInProcess:
       !deps.ptySpawnAvailable &&
       (request.runHooks === true || request.cliProvenance?.kind === 'created-by-cli'),
-    approval: {
-      explicit:
-        request.runHooks === true ||
-        (request.cliProvenance?.kind === 'created-by-cli' && request.setupDecision === 'run'),
-      contentHash: request.approvedSetupHash,
-      trusted: savedApprovals,
-      uniqueRepoId: Boolean(
-        savedApprovals && deps.store.getRepos().filter((row) => row.id === repo.id).length === 1
-      )
-    }
+    approval: request.unattendedWorkerSetup
+      ? {}
+      : {
+          explicit:
+            request.runHooks === true ||
+            (request.cliProvenance?.kind === 'created-by-cli' && request.setupDecision === 'run'),
+          contentHash: request.approvedSetupHash,
+          trusted: savedApprovals,
+          uniqueRepoId: Boolean(
+            savedApprovals && deps.store.getRepos().filter((row) => row.id === repo.id).length === 1
+          )
+        }
   })
   const shouldActivate = request.activate === true || request.runHooks === true
   let warning = prepared.warning
