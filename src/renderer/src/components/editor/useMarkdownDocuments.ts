@@ -17,10 +17,8 @@ import {
   resolveMarkdownDocLink
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
-import {
-  getMarkdownDocumentRelativePaths,
-  requestSharedMarkdownDocumentList
-} from './markdown-document-list-request'
+import { requestSharedMarkdownDocumentList } from './markdown-document-list-request'
+import { getMarkdownDocumentRelativePaths } from './markdown-document-relative-paths'
 import { findRestoredEditorWorkspaceRuntimeOwner } from './restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,

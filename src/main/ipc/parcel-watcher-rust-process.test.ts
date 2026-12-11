@@ -7,13 +7,15 @@ import { acknowledgeWatcherSubscribe, FakeWatcherChild } from './parcel-watcher-
 import type { HostToWatcherMessage } from './parcel-watcher-process-protocol'
 import type { RustWatcherPing } from './rust-watcher-protocol'
 
-const { spawnMock, forkMock, accessMock, isPackaged, isBunCompiledExecutable } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  forkMock: vi.fn(),
-  accessMock: vi.fn(),
-  isPackaged: vi.fn(() => false),
-  isBunCompiledExecutable: vi.fn(() => false)
-}))
+const { spawnMock, forkMock, accessMock, hasAppEnvironment, isPackaged, isBunCompiledExecutable } =
+  vi.hoisted(() => ({
+    spawnMock: vi.fn(),
+    forkMock: vi.fn(),
+    accessMock: vi.fn(),
+    hasAppEnvironment: vi.fn(() => true),
+    isPackaged: vi.fn(() => false),
+    isBunCompiledExecutable: vi.fn(() => false)
+  }))
 vi.mock('@quirky/process-host', () => ({ spawnProcess: spawnMock }))
 vi.mock('node:child_process', () => ({ fork: forkMock }))
 vi.mock('node:fs/promises', () => ({ access: accessMock }))
@@ -22,8 +24,11 @@ vi.mock('../../shared/bun-compiled-executable', async (importOriginal) => ({
   isBunCompiledExecutable
 }))
 vi.mock('../../shared/app-environment', () => ({
-  hasAppEnvironment: () => true,
+  hasAppEnvironment,
   getAppEnvironment: () => ({ isPackaged, getAppPath: () => '/standalone' })
+}))
+vi.mock('../quirkyd/quirkyd-app-paths', () => ({
+  resolveQuirkydInstallRoot: () => '/standalone'
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>()
@@ -91,6 +96,7 @@ let supervisor: WatcherProcessSupervisor
 
 beforeEach(() => {
   vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  hasAppEnvironment.mockReturnValue(true)
   isPackaged.mockReturnValue(false)
   isBunCompiledExecutable.mockReturnValue(false)
   vi.stubEnv('QUIRKY_SIDECAR_BIN', '/bundle/quirky-sidecar')
@@ -183,7 +189,7 @@ describe('native watcher supervision', () => {
 
   it('keeps replaying onto bundled Rust after crashes in the standalone runtime', async () => {
     isBunCompiledExecutable.mockReturnValue(true)
-    isPackaged.mockReturnValue(true)
+    hasAppEnvironment.mockReturnValue(false)
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('QUIRKY_USE_RUST_WATCHER', '0')
     accessMock.mockResolvedValue(undefined)

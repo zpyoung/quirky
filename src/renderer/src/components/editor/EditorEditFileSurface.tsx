@@ -101,8 +101,11 @@ export function EditorEditFileSurface({
   handleSave: (content: string) => Promise<boolean>
   reloadContent: (file: OpenFile) => void
 }): React.JSX.Element {
+  const canHavePdfDraft =
+    activeFile.isDirty &&
+    (fileContent?.mimeType === 'application/pdf' || /\.pdf$/i.test(activeFile.filePath))
   const hasRetainedPdf = useAppStore(
-    (state) => editorBufferOf(state, activeFile).pdfForm?.fields != null
+    (state) => canHavePdfDraft && editorBufferOf(state, activeFile).pdfForm?.fields != null
   )
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />

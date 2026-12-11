@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { link, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   renameMock,
@@ -88,6 +89,8 @@ describe('RuntimeFileCommands', () => {
       const artifactPath = await tempFile('result.txt', initial)
       const { commands } = createRuntimeFileCommands({ path: '/repo' })
       resolveAuthorizedPathMock.mockImplementation(async (p: string) => p)
+      const { rename } = await vi.importActual<typeof FsPromises>('fs/promises')
+      renameMock.mockImplementationOnce(rename)
       const target = absoluteFileTarget(await resolveTerminalArtifactPath(commands, artifactPath))
       const page = (offset: number, length: number) =>
         commands.readTerminalArtifactChunk(

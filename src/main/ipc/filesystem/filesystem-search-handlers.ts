@@ -1,4 +1,4 @@
-import { ipcMain as defaultIpcMain } from 'electron'
+import { ipcMain } from 'electron'
 import { listQuickOpenFiles } from '../filesystem-list-files'
 import {
   isFileNameFilterQueryTooLarge,
@@ -6,13 +6,9 @@ import {
 } from '../../../shared/file-name-filter-tokens'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
 import { registerFilesystemContentSearchHandler } from './filesystem-content-search-handler'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
-export function registerFilesystemSearchHandlers(
-  context: FilesystemHandlerContext,
-  ipcMain: IpcHandleRegistrar = defaultIpcMain
-): void {
-  registerFilesystemContentSearchHandler(context, ipcMain)
+export function registerFilesystemSearchHandlers(context: FilesystemHandlerContext): void {
+  registerFilesystemContentSearchHandler(context)
   const { store } = context
   const { listFilesCancellations } = context
   ipcMain.handle(
