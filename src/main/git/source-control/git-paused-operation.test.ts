@@ -57,6 +57,63 @@ it('continues the same rebase only after the remaining conflicts are staged', as
   })
 })
 
+it('offers an explicit skip for an empty replay and rejects it if the checkout becomes dirty', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    expect(() => git(['rebase', '--apply', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'rebase') {
+      throw new Error('Expected a paused rebase')
+    }
+    git(['checkout', '--ours', '--', 'file.txt'])
+    git(['add', '--', 'file.txt'])
+    const outcome = await updateGitPausedOperation(repo, {
+      action: 'continue',
+      operation,
+      reportOutcome: true
+    })
+    if (outcome?.kind !== 'empty-replay') {
+      throw new Error('Expected an empty replay')
+    }
+    const skip = {
+      action: 'skip-empty-rebase',
+      operation: outcome.operation,
+      replayOid: outcome.replayOid
+    } as const
+    await writeFile(join(repo, 'file.txt'), 'new working edit\n')
+    await expect(updateGitPausedOperation(repo, skip)).rejects.toThrow('operation changed')
+    expect(await readFile(join(repo, 'file.txt'), 'utf8')).toBe('new working edit\n')
+    await writeFile(join(repo, 'file.txt'), 'incoming\n')
+    await updateGitPausedOperation(repo, skip)
+    expect(await readGitPausedOperation(repo)).toBeNull()
+    expect(git(['rev-parse', 'HEAD'])).toBe(git(['rev-parse', 'incoming']))
+  })
+})
+
+it('reports restored autostash conflicts after the rebase is no longer paused', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    git(['checkout', 'incoming'])
+    await writeFile(join(repo, 'draft.txt'), 'incoming draft\n')
+    git(['add', '--', 'draft.txt'])
+    git(['commit', '-qm', 'add upstream draft'])
+    git(['checkout', 'topic'])
+    await writeFile(join(repo, 'draft.txt'), 'topic draft\n')
+    git(['add', '--', 'draft.txt'])
+    expect(() => git(['rebase', '--merge', '--autostash', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'rebase') {
+      throw new Error('Expected a paused rebase')
+    }
+    await writeFile(join(repo, 'file.txt'), 'resolved\n')
+    git(['add', '--', 'file.txt'])
+    await expect(
+      updateGitPausedOperation(repo, { action: 'continue', operation, reportOutcome: true })
+    ).resolves.toMatchObject({ kind: 'autostash-conflict' })
+    expect(await readGitPausedOperation(repo)).toBeNull()
+    expect(git(['diff', '--name-only', '--diff-filter=U'])).toBe('draft.txt')
+    expect(git(['show', 'stash@{0}:draft.txt'])).toBe('topic draft')
+  })
+})
+
 it('marks an exact working file resolved and completes the same merge', async () => {
   await withDivergedRepo(async (repo, git) => {
     expect(() => git(['merge', 'incoming'])).toThrow()
