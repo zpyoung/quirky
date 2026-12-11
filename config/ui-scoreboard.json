@@ -31,6 +31,13 @@
       "runId": 48884397198,
       "specs": ["tests/e2e/native-chat-fork-history.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-interface-locales",
+      "sourceSha": "362b896dc1bd2efb66d991fab110025ae04c54d7",
+      "runId": 48895537846,
+      "specs": ["tests/e2e/native-chat-undo-rewind.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
