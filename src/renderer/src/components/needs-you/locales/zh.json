@@ -132,7 +132,8 @@
       "answerer": {
         "you": "你 · {{surface}}",
         "avatar": "化身",
-        "rule": "化身 · 规则"
+        "rule": "化身 · 规则",
+        "namedRule": "化身 · {{rule}}"
       },
       "host": {
         "thisComputer": "这台电脑"

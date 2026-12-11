@@ -132,7 +132,8 @@
       "answerer": {
         "you": "Vous · {{surface}}",
         "avatar": "Avatar",
-        "rule": "Avatar · règle"
+        "rule": "Avatar · règle",
+        "namedRule": "Avatar · {{rule}}"
       },
       "host": {
         "thisComputer": "Cet ordinateur"

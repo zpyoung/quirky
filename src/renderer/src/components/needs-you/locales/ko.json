@@ -132,7 +132,8 @@
       "answerer": {
         "you": "나 · {{surface}}",
         "avatar": "아바타",
-        "rule": "아바타 · 규칙"
+        "rule": "아바타 · 규칙",
+        "namedRule": "아바타 · {{rule}}"
       },
       "host": {
         "thisComputer": "이 컴퓨터"

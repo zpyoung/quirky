@@ -71,6 +71,11 @@ async function readOrNull<T>(method: string, params: object): Promise<T | null> 
   }
 }
 
+/** Reads the Rules view's catalog through this renderer's existing local transport. */
+export function readLocalAvatarRules(): Promise<AvatarRulesResult | null> {
+  return readOrNull<AvatarRulesResult>('avatar.rules', {})
+}
+
 async function poll(): Promise<void> {
   const capabilities = await ensureLocalRuntimeCapabilities()
   const available = capabilities?.includes(AVATAR_RUNTIME_CAPABILITY) === true
@@ -95,7 +100,7 @@ async function poll(): Promise<void> {
     return
   }
   const [rules, log, thread] = await Promise.all([
-    readOrNull<AvatarRulesResult>('avatar.rules', {}),
+    readLocalAvatarRules(),
     readOrNull<{ entries: AvatarLogEntry[] }>('avatar.log', { limit: AVATAR_LOG_READ_LIMIT_MAX }),
     state.session.status === 'down'
       ? Promise.resolve(null)

@@ -57,7 +57,6 @@ function RecentRow({
               variant="secondary"
               data-needs-you-answerer=""
               className="h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
-              title={entry.ruleLabel ?? undefined}
             >
               {outcome.chip}
             </Badge>
@@ -70,7 +69,7 @@ function RecentRow({
 
 /** The last 7 days of answered, settled, withdrawn and cleared items, grouped by day. */
 export function NeedsYouRecent(): React.JSX.Element {
-  const { entries, loaded } = useNeedsYouRecent()
+  const { entries, loaded } = useNeedsYouRecent({ includeRuleLabels: true })
   const now = useNow(60_000)
   if (entries.length === 0) {
     return (
