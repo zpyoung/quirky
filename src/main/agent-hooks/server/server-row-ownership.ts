@@ -47,6 +47,15 @@ function semanticRowsEqual(
   if (!before || !after) {
     return false
   }
+  // A cached Claude dialogue can become actionable without changing its reported payload.
+  if (
+    before.payload.claudeElicitationPending &&
+    after.payload.claudeElicitationPending &&
+    (before.observation?.kind !== after.observation?.kind ||
+      before.observation?.origin !== after.observation?.origin)
+  ) {
+    return false
+  }
   return structuralValuesEqualIgnoringUndefined(semanticRow(before), semanticRow(after))
 }
 

@@ -146,6 +146,7 @@ describe('Claude MCP elicitation in Needs You', () => {
     expect(h.row()).toHaveProperty('claudeElicitationPending', true)
 
     h.server.ingestRemote(event, 'fixture-ssh')
+    expect(h.row()?.observation).toMatchObject({ origin: 'hook', kind: 'transition' })
     expect(h.snapshot()).toMatchObject([DIALOGUE])
 
     h.server.clearStatusEntriesForConnection('fixture-ssh')

@@ -107,10 +107,12 @@ jobs:
           src/main/needs-you/sources/claude-elicitation.test.ts
           src/main/needs-you/sources/permission.test.ts
           src/main/agent-hooks/server-claude-permission-batch-release.test.ts
+          src/main/agent-hooks/server/server-row-ownership.test.ts
           src/main/runtime/quirky-runtime-terminal-agent-phone-push.test.ts
       - name: Lint and typecheck the named Needs You files
         run: |
           files=(
+            src/main/agent-hooks/server/server-row-ownership.ts
             src/main/needs-you/sources/claude-elicitation.test.ts
             src/main/needs-you/sources/permission.ts
             src/main/needs-you/sources/permission.test.ts
