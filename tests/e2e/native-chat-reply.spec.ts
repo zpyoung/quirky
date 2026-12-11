@@ -46,6 +46,7 @@ test('replies to a finished response without replacing the typed draft', async (
   await composer.click()
   await page.keyboard.type('What did you mean?')
   const source = reply.locator('xpath=ancestor::*[@data-chat-reply-item][1]')
+  const sourceItemId = await source.getAttribute('data-chat-reply-item')
   await source.hover()
   await source.getByRole('button', { name: 'Reply to message' }).click()
   await expect(chat.getByText('Replying to Claude', { exact: true })).toBeVisible()
@@ -60,5 +61,11 @@ test('replies to a finished response without replacing the typed draft', async (
   const quoteBox = await quote.boundingBox()
   const sentBox = await sent.boundingBox()
   expect(quoteBox && sentBox && quoteBox.y + quoteBox.height <= sentBox.y).toBe(true)
+  // the reply action shows only on hover or focus; once the pointer and focus leave, it rests hidden.
+  const replyAction = chat
+    .locator(`[data-chat-reply-item="${sourceItemId}"]`)
+    .getByRole('button', { name: 'Reply to message' })
+  await expect(replyAction).not.toBeFocused()
+  await expect(replyAction.locator('xpath=..')).toHaveCSS('opacity', '0')
   await captureChatScreenshot(page, testInfo, 'reply-quote-above-bubble')
 })
