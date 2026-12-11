@@ -98,9 +98,14 @@ async function permission({ id, agentId }) {
   }, 25)
   try {
     const replies = await post('PermissionRequest', tool)
+    record(`reply-${id}`, replies)
+    const deadline = Date.now() + 15_000
+    while (!existsSync(join(dir, `finish-${id}`)) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
     await post('Stop', { prompt_id })
     ready()
-    record(`reply-${id}`, replies)
+    record(`finished-${id}`, true)
   } finally {
     clearInterval(withdraw)
   }

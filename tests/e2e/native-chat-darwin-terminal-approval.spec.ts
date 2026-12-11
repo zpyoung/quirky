@@ -81,21 +81,19 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   mkdirSync(dirname(executable))
   writeFileSync(
     executable,
-    `#!/bin/sh\nexec ${[process.execPath, fixture, dir].map(shellQuote).join(' ')} "$@"\n`,
+    `#!/bin/sh\nif [ -t 0 ] && [ -t 1 ]; then\n  exec ${[process.execPath, fixture, dir].map(shellQuote).join(' ')} "$@"\nfi\nexec ${shellQuote(claudeStub.command)} "$@"\n`,
     { mode: 0o755 }
   )
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
-  const override = (command: string) =>
-    page.evaluate(async (agentCommand) => {
-      await window.__store?.getState().updateSettings({
-        agentCmdOverrides: { claude: agentCommand },
-        disabledTuiAgents: [],
-        terminalHiddenViewParking: false,
-        orchestrationCoordinatorWorkerApprovals: true
-      })
-    }, buildFakeAgentCommandOverride(command))
-  await override(claudeStub.command)
+  await page.evaluate(async (agentCommand) => {
+    await window.__store?.getState().updateSettings({
+      agentCmdOverrides: { claude: agentCommand },
+      disabledTuiAgents: [],
+      terminalHiddenViewParking: false,
+      orchestrationCoordinatorWorkerApprovals: true
+    })
+  }, buildFakeAgentCommandOverride(executable))
   const coordinator = await createChatOnHost(page, worktreeId)
   const unrelated = await createChatOnHost(page, worktreeId)
   const tab = async (id: string) => {
@@ -145,7 +143,6 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
     )
   ).toMatchObject({ ok: true })
   await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
-  await override(executable)
 
   const metadata = readMetadata(await electronApp.evaluate(({ app }) => app.getPath('userData')))
   const local = <T>(method: string, params: object, caller?: string, timeout = 15_000) =>
@@ -208,10 +205,13 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
     }
     return readJson(join(dir, file))
   }
-  const expectReply = (id: string, replies: unknown) =>
-    expect
+  const expectReply = async (id: string, replies: unknown) => {
+    await expect
       .poll(() => readFixture(`reply-${id}`), { message: `installed hook stdout for ${id}` })
       .toEqual(replies)
+    writeFileSync(join(dir, `finish-${id}`), '')
+    await expect.poll(() => readFixture(`finished-${id}`)).toBe(true)
+  }
   const noKeys = (id: string) =>
     expect(existsSync(join(dir, `keystrokes-${id}`)), `PTY received bytes during ${id}`).toBe(false)
   const list = async (sessionId: string) => {
@@ -230,7 +230,47 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   }
   const band = chat.locator('[data-worker-approvals]')
   const card = band.getByRole('group', { name: 'Allow Bash?' })
-  const current = async (id: string, dispatchId: string) => {
+  const readScreen = (handle: string) =>
+    result<{ terminal: RuntimeTerminalRead }>('terminal.read', {
+      terminal: handle,
+      screen: true,
+      limit: 20
+    })
+  const current = async (
+    id: string,
+    { dispatchId, handle }: { dispatchId: string; handle: string }
+  ) => {
+    await expect
+      .poll(
+        async () => {
+          const approval = (await list(coordinator)).find((row) => row.dispatchId === dispatchId)
+          if (!approval) {
+            const { terminal } = await readScreen(handle)
+            const hooks = await page.evaluate(async () =>
+              (await window.api.agentStatus.getSnapshot()).map(
+                ({ state, toolName, providerSession, tabId }) => ({
+                  state,
+                  toolName,
+                  sessionId: providerSession?.id,
+                  tabId
+                })
+              )
+            )
+            return {
+              held: false,
+              reply: readFixture(`reply-${id}`),
+              screen: terminal.source,
+              permissionRows: terminal.tail.filter((line) =>
+                /1\. Yes|2\. No|Esc to cancel/.test(line)
+              ),
+              hooks
+            }
+          }
+          return { held: true, approval }
+        },
+        { message: `host exposes the live in-flight callback for ${id}` }
+      )
+      .toMatchObject({ held: true })
     await expect(card).toContainText(`printf ${id}`)
     const [approval] = await list(coordinator)
     if (!approval) {
@@ -291,12 +331,8 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   expect(tty).toMatch(/^(?:tty)?s\d+$/)
   await coordinatorTab.click()
   request(APPROVAL_CASE)
-  const firstApproval = await current(APPROVAL_CASE, first.dispatchId)
-  const screen = await result<{ terminal: RuntimeTerminalRead }>('terminal.read', {
-    terminal: first.handle,
-    screen: true,
-    limit: 20
-  })
+  const firstApproval = await current(APPROVAL_CASE, first)
+  const screen = await readScreen(first.handle)
   expect(screen.terminal).toMatchObject({
     status: 'running',
     source: 'screen',
@@ -311,7 +347,7 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
     await local('orchestration.approvalRespond', answerParams(firstApproval), coordinator)
   ).toMatchObject({ ok: false })
   await coordinatorTab.click()
-  await current(APPROVAL_CASE, first.dispatchId)
+  await current(APPROVAL_CASE, first)
   await expect(band.getByRole('button', { name: 'Allow for this session' })).toHaveCount(0)
   const bandBounds = await band.boundingBox()
   const composerBounds = await composer.boundingBox()
@@ -327,7 +363,7 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   noKeys(APPROVAL_CASE)
 
   request(DENY_CASE)
-  const secondApproval = await current(DENY_CASE, first.dispatchId)
+  const secondApproval = await current(DENY_CASE, first)
   expect(secondApproval.promptId).not.toBe(firstApproval.promptId)
   expect(await answer(answerParams(firstApproval))).toMatchObject({ ok: false })
   expect(
@@ -354,7 +390,7 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   noKeys(DENY_CASE)
 
   request(WITHDRAW_CASE)
-  const withdrawn = await current(WITHDRAW_CASE, first.dispatchId)
+  const withdrawn = await current(WITHDRAW_CASE, first)
   writeFileSync(join(dir, `withdraw-${WITHDRAW_CASE}`), '')
   await expectReply(WITHDRAW_CASE, [{}, {}])
   await expect(card).toHaveCount(0)
@@ -362,7 +398,7 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   noKeys(WITHDRAW_CASE)
 
   request(ABANDON_CASE)
-  const abandoned = await current(ABANDON_CASE, first.dispatchId)
+  const abandoned = await current(ABANDON_CASE, first)
   await result('orchestration.workerAbandon', { dispatch: first.dispatchId }, coordinator)
   await expectReply(ABANDON_CASE, [{}, {}])
   await expect(card).toHaveCount(0)
@@ -380,7 +416,7 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
   expect(readFixture('pty-identity')).toEqual(identity)
   await coordinatorTab.click()
   request(REUSE_CASE)
-  const liveReuse = await current(REUSE_CASE, reused.dispatchId)
+  const liveReuse = await current(REUSE_CASE, reused)
   expect(await answer({ ...answerParams(liveReuse), prompt: abandoned.promptId })).toMatchObject({
     ok: false
   })
