@@ -13,8 +13,8 @@
     },
     {
       "id": "native-chat-header-rewind",
-      "sourceSha": "cf2c24677167384236a6031a5af114a57a6fc82b",
-      "runId": 48861782299,
+      "sourceSha": "a5d4beebd163833c6b559e1daca827da2bad2198",
+      "runId": 48868804953,
       "specs": ["tests/e2e/native-chat-undo-rewind.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
