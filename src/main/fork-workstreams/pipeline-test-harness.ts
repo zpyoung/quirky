@@ -11,6 +11,7 @@ import type {
 import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { EnabledAgentDescriptor } from '../../shared/fork-workstreams/pipeline-stage-rules'
+import { defaultReadGitHead } from './pipeline-git-readers'
 import { MemberGateLease, type ResolvedLocalWorkspace } from './pipeline-gate-runner'
 import { defaultReadGitDirty } from './pipeline-stage-helpers'
 import { WorkstreamDecisions, type DecisionNotice } from './workstream-decisions'
@@ -42,6 +43,7 @@ export {
 export type HarnessOptions = {
   members?: Member[]
   pipelines?: Record<string, PipelineLibraryEntry>
+  useRealGitHead?: boolean
   enabledAgents?: EnabledAgentDescriptor[]
   missingSkills?: Set<string>
   unsharedSkills?: Set<string>
@@ -346,7 +348,9 @@ export function createHarness(opts: HarnessOptions = {}) {
     ...(opts.useRealLockedTests
       ? { userDataDir: tempRoot }
       : { readLockedTestSha: async () => 'sha256_locked_test' }),
-    readGitHead: async (dir) => gitHeads.get(dir) ?? null,
+    readGitHead: opts.useRealGitHead
+      ? defaultReadGitHead
+      : async (dir) => gitHeads.get(dir) ?? null,
     readGitDirty: async (dir) => gitDirty.get(dir) ?? defaultReadGitDirty(dir),
     isMemberBusy: (key) => busyMembers.has(key),
     readTreeFingerprint: async (dir) => treeFingerprints.get(dir) ?? null,

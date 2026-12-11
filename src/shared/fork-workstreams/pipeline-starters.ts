@@ -23,7 +23,16 @@ const LEGACY_FEATURE_IMPLEMENT_YAML = `    prompt: Implement the approved tech s
       timeoutSeconds: 600
       attempts: 3`
 
-function featureStarterYaml(implementation: string): string {
+const FEATURE_TECH_SPEC_YAML = `    prompt: |
+      For work: Write tech.md from logic.md covering architecture, contracts, and test strategy.
+      For fix: Revise tech.md to address the review findings.
+      For work or fix in Git: Commit tech.md and any related changes before requesting review.
+      For check: Review the spec without editing it, then record your verdict.`
+
+const LEGACY_FEATURE_TECH_SPEC_YAML =
+  '    prompt: Write tech.md from logic.md covering architecture, contracts, and test strategy.'
+
+function featureStarterYaml(implementation: string, techSpec: string): string {
   return `# Standard feature delivery pipeline
 id: feature
 name: Feature
@@ -61,7 +70,7 @@ stages:
   - id: tech-spec
     name: Tech spec
     skill: null
-    prompt: Write tech.md from logic.md covering architecture, contracts, and test strategy.
+${techSpec}
     interactive: false
     cast: null
     continueSession: false
@@ -210,8 +219,14 @@ ${implementation}
 `
 }
 
-export const FEATURE_STARTER_YAML = featureStarterYaml(FEATURE_IMPLEMENT_REVIEW_YAML)
-export const LEGACY_FEATURE_STARTER_YAML = featureStarterYaml(LEGACY_FEATURE_IMPLEMENT_YAML)
+export const FEATURE_STARTER_YAML = featureStarterYaml(
+  FEATURE_IMPLEMENT_REVIEW_YAML,
+  FEATURE_TECH_SPEC_YAML
+)
+export const LEGACY_FEATURE_STARTER_YAML = featureStarterYaml(
+  LEGACY_FEATURE_IMPLEMENT_YAML,
+  LEGACY_FEATURE_TECH_SPEC_YAML
+)
 
 export const BUG_FIX_STARTER_YAML = `# Standard bug-fix pipeline
 id: bug-fix

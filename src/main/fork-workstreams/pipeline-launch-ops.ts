@@ -14,7 +14,7 @@ import type {
   StageSessionBinding,
   WorkstreamStageLaunchParams
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
-import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   assertOrchestrator,
   collectMemberFingerprints,
@@ -27,7 +27,7 @@ import {
   roundStartKey,
   type PipelineRuntimeContext
 } from './pipeline-context'
-import { isLocalHostId } from './pipeline-git-readers'
+import { isLocalHostId, isRemoteTreeFingerprintDirty } from './pipeline-git-readers'
 import { planRoundAndRelaunch } from './pipeline-round-launch-plan'
 import {
   fileCastOrSkillFailureDecision,
@@ -40,8 +40,47 @@ import {
   resolveStageInputsContext,
   type PipelineCaller
 } from './pipeline-stage-helpers'
-import { authorFamilies } from './workstream-authorship'
+import { authorFamilies, isAuthor } from './workstream-authorship'
 import { workstreamError } from './workstream-escalation-port'
+
+async function preflightCheck(
+  ctx: PipelineRuntimeContext,
+  workstream: Workstream,
+  members: readonly Member[],
+  scoped: boolean
+): Promise<Record<string, string>> {
+  const heads: Record<string, string> = {}
+  for (const member of members) {
+    let head: string | null | undefined
+    let dirty: boolean
+    if (isLocalHostId(member.hostId, workstream.ownerHostId)) {
+      const workspace = await ctx.deps.resolveLocalWorkspace(member.workspaceKey)
+      if (workspace?.kind !== 'git') {
+        continue
+      }
+      head = await ctx.readGitHead(workspace.path)
+      dirty = (await ctx.readGitDirty(workspace.path)) === true
+    } else {
+      const peer = await ctx.deps
+        .readPeerMemberState?.(member.hostId, member.workspaceKey)
+        .catch(() => null)
+      head = peer?.head
+      // A workstream-wide local check has no peer verdict; only a scoped peer check uses this fence.
+      dirty = scoped && peer != null && isRemoteTreeFingerprintDirty(peer.treeFingerprint)
+    }
+    if (dirty) {
+      throw workstreamError(
+        'member_commit_first',
+        `Cannot launch a reviewer: ${member.workspaceKey} on ${member.hostId} has uncommitted changes. Resume the author in that workspace or ask the owner to handle the changes. Commit the intended changes and leave the worktree clean, then retry the check.`,
+        { memberKey: member.workspaceKey, hostId: member.hostId }
+      )
+    }
+    if (head) {
+      heads[member.workspaceKey] = head
+    }
+  }
+  return heads
+}
 
 export async function launchSession(
   ctx: PipelineRuntimeContext,
@@ -143,6 +182,12 @@ async function launchStageSession(
 
   const reviewMembers = member ? [member] : workstream.members
   const reviewMemberKeys = reviewMembers.map((m) => m.workspaceKey)
+  const checkHeads =
+    role === 'check' ? await preflightCheck(ctx, workstream, reviewMembers, member !== null) : null
+  const checkFingerprints =
+    role === 'check' && roundPlan.targetRound !== null
+      ? await collectMemberFingerprints(ctx, workstream, reviewMembers)
+      : null
 
   // No-progress (unchanged tree fingerprint) check at the start of round > 1
   if (
@@ -155,7 +200,8 @@ async function launchStageSession(
   ) {
     const prevRound = state.rounds.find((record) => record.round === roundPlan.targetRound! - 1)
     if (prevRound) {
-      const currentFingerprints = await collectMemberFingerprints(ctx, workstream, reviewMembers)
+      const currentFingerprints =
+        checkFingerprints ?? (await collectMemberFingerprints(ctx, workstream, reviewMembers))
       const checkedKeys = Object.keys(currentFingerprints)
       const unchanged =
         checkedKeys.length > 0 &&
@@ -279,7 +325,12 @@ async function launchStageSession(
       agent: castResult.agent,
       model: castResult.model
     })
-    if (candidate && (await ctx.deps.isSessionAlive(candidate.sessionId))) {
+    if (
+      candidate &&
+      (await ctx.deps.isSessionAlive(candidate.sessionId)) &&
+      (role !== 'check' ||
+        canContinueAsChecker(ctx.deps.workstreams.get(workstreamId).workstream, candidate))
+    ) {
       const turnResult = await ctx.deps.sendTurn(candidate.sessionId, brief)
       if (turnResult.ok) {
         continuedCandidate = candidate
@@ -310,13 +361,15 @@ async function launchStageSession(
   let updated!: Workstream
   try {
     const fingerprints =
-      roundPlan.targetRound !== null
+      checkFingerprints ??
+      (roundPlan.targetRound !== null
         ? await collectMemberFingerprints(ctx, workstream, reviewMembers)
-        : {}
+        : {})
     const memberHeads =
-      roundPlan.targetRound !== null || role === 'check'
+      checkHeads ??
+      (roundPlan.targetRound !== null
         ? await readHeadsForMembers(ctx, workstream, reviewMembers)
-        : {}
+        : {})
     const at = new Date(ctx.now()).toISOString()
     newBinding = {
       sessionId: launchedSessionId,
@@ -434,4 +487,15 @@ async function launchStageSession(
   )
 
   return { ok: true, workstream: updated, binding: newBinding }
+}
+
+function canContinueAsChecker(workstream: Workstream, candidate: StageSessionBinding): boolean {
+  return (
+    !isAuthor(workstream, candidate.sessionId) &&
+    !Object.values(workstream.pipelineRun?.stages ?? {}).some((state) =>
+      state.sessions.some(
+        (binding) => binding.sessionId === candidate.sessionId && binding.taintedAsAuthor
+      )
+    )
+  )
 }

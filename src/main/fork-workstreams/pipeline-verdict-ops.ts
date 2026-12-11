@@ -230,7 +230,7 @@ export async function recordVerdict(
       )
       throw workstreamError(
         'verdict_from_author',
-        `Session ${caller.agentSessionId} is an author and cannot record a reviewer verdict.`
+        `Session ${caller.agentSessionId} is an author and cannot record a reviewer verdict. Ask the orchestrator to close this check and relaunch a fresh one for the same stage and workspace.`
       )
     }
   }
@@ -260,7 +260,7 @@ export async function recordVerdict(
           sessionId: targetBinding.sessionId,
           isRoundStage: stage.rounds !== null,
           activitySummary: `Verdict from ${caller.agentSessionId} refused: dirty working tree on ${member.workspaceKey}`,
-          errorMessage: `Session ${caller.agentSessionId} has uncommitted changes in ${member.workspaceKey} and cannot record a reviewer verdict.`
+          errorMessage: `The check cannot record a verdict while ${member.workspaceKey} has uncommitted changes. Have the author leave a clean commit, then ask the orchestrator to close this checker and relaunch a fresh check for the same workspace.`
         })
       }
       const checkLaunchHead = ctx.checkStartHeadBySession.get(targetBinding.sessionId)?.[
@@ -297,7 +297,7 @@ export async function recordVerdict(
             sessionId: targetBinding.sessionId,
             isRoundStage: stage.rounds !== null,
             activitySummary: `Verdict from ${caller.agentSessionId} refused: HEAD moved on ${member.workspaceKey} (${baselineHead.slice(0, 8)} -> ${currentHead.slice(0, 8)})`,
-            errorMessage: `Session ${caller.agentSessionId} moved HEAD in ${member.workspaceKey} and cannot record a reviewer verdict.`
+            errorMessage: `HEAD moved in ${member.workspaceKey} after the check started. Once the author's commit is ready and the worktree is clean, ask the orchestrator to close this checker and relaunch a fresh check for the same workspace.`
           })
         }
       }
