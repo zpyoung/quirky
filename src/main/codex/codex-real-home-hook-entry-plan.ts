@@ -108,8 +108,8 @@ export function planRealHomeCodexHookEntries(args: {
         definition.hooks.some(
           (hook) =>
             typeof hook?.command === 'string' &&
-            hook.command.startsWith(': quirky-agent-hook-form=') &&
-            readCodexHookCommandForm(hook.command, command) > CODEX_HOOK_COMMAND_FORM
+            readCodexHookCommandForm(hook.command, command) > CODEX_HOOK_COMMAND_FORM &&
+            (hook.command.startsWith(': quirky-agent-hook-form=') || isQuirkyCommand(hook.command))
         )
     )
     const handlers = hasNewerForm ? [] : findQuirkyHandlers(current, isQuirkyCommand)

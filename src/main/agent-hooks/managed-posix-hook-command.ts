@@ -129,7 +129,9 @@ export function isOwnedManagedPosixHookCommand(
     return true
   }
   const runtimeScript =
-    forms === 'all' ? /\/agent-hooks\/([A-Za-z0-9_-]+)\.sh"/.exec(text)?.[1] : undefined
+    forms === 'all' && /^(?:if \[ -[nz] |: quirky-agent-hook-form=)/.test(text)
+      ? /\/agent-hooks\/([A-Za-z0-9_-]+)\.sh"/.exec(text)?.[1]
+      : undefined
   if (runtimeScript && names.includes(`${runtimeScript}.sh`)) {
     const path = `"\${HOME-}/.quirky/agent-hooks/${runtimeScript}.sh"`
     const legacyPath = `"$HOME/.quirky/agent-hooks/${runtimeScript}.sh"`

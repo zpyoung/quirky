@@ -98,6 +98,9 @@ export function createManagedCommandMatcher(
     if (!WINDOWS_COMPAT_HOOK_COMMAND.test(normalized)) {
       return false
     }
+    if (text.startsWith("& '") && isOwnedManagedPosixHookCommand(text.slice(2), scriptNames)) {
+      return true
+    }
     const decoded = decodePowerShellEncodedCommand(text)?.replaceAll('\\', '/')
     if (decoded && isSiblingAppHookCommand(decoded)) {
       return false
