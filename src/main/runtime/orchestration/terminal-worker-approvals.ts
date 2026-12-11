@@ -6,6 +6,7 @@ import {
   type AgentProcessIdentity
 } from '../../../shared/agent-process-presence'
 import { probeAgentProcessPresence } from '../../../shared/agent-process-presence-probe'
+import { isAskUserQuestionTool } from '../../../shared/agent-question-answered-intent'
 import type { RuntimeTerminalRead } from '../../../shared/runtime-terminal-contracts'
 import type {
   ClaudePermissionDecision,
@@ -84,11 +85,14 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     const process = event.agentPresence?.process
     const { toolName, interactivePrompt } = event.payload
     const tool = toolName?.trim()
+    const toolKind = tool?.replaceAll(/[^a-z]/gi, '').toLowerCase()
     if (
       !this.deps.isEnabled() ||
       event.hookEventName !== 'PermissionRequest' ||
       !tool ||
-      /^(askuserquestion|enterplanmode|exitplanmode)$/i.test(tool.replace(/[^a-z]/gi, '')) ||
+      isAskUserQuestionTool(toolKind) ||
+      toolKind === 'enterplanmode' ||
+      toolKind === 'exitplanmode' ||
       // PermissionRequest carries a display summary too; other interactive prompts stay with Claude.
       (interactivePrompt !== undefined &&
         interactivePrompt !== deriveInteractivePrompt(toolName, toolInput, event.hookEventName)) ||

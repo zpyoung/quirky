@@ -176,12 +176,11 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
       {
         from,
         run: run.id,
-        agent: 'claude',
         worktree: `id:${worktreeId}`,
         spec: 'Review the local fixture, without running a tool',
         keepOpen: true,
         timeoutMs: 25_000,
-        ...(terminal ? { terminal } : {})
+        ...(terminal ? { terminal } : { agent: 'claude' })
       },
       coordinator,
       45_000

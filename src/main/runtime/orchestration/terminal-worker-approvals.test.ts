@@ -240,6 +240,11 @@ describe('Claude terminal worker permission requests', () => {
           false
         )
       }
+      const questionInput = { questions: [{ question: 'Continue?', options: [{ label: 'Yes' }] }] }
+      const question = event()
+      question.payload.toolName = 'request_user_input'
+      question.payload.interactivePrompt = JSON.stringify(questionInput)
+      expect(approvals.admit(question, open, questionInput)).toBe(false)
       for (const interactivePrompt of [
         '{"questions":[{"question":"Continue?","options":[{"label":"Yes"}]}]}',
         '{"approval":{"tool":"Edit","summary":"another-file.txt"}}'
