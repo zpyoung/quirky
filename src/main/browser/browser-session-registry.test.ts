@@ -61,6 +61,8 @@ import {
   ensureManagedBrowserProfile
 } from './browser-managed-session-profiles'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
+import { ExtensionNetworkSession } from './extensions/declarative-net-request/network-session'
 import {
   clearBrowserGuestUserAgentDemand,
   setBrowserGuestUserAgentDemand
@@ -607,11 +609,13 @@ describe('BrowserSessionRegistry', () => {
 
   describe('installBrowserSessionUserAgentPolicy', () => {
     function install(
-      needsRewrite = false
+      needsRewrite = false,
+      onSession?: (session: Electron.Session) => void
     ): (details: unknown, callback: ReturnType<typeof vi.fn>) => void {
       const onBeforeSendHeaders = vi.fn()
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on this stub.
       const session = { webRequest: { onBeforeSendHeaders } } as unknown as Electron.Session
+      onSession?.(session)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: demand tracking reads only this stub's session.
       const guest = { session } as Electron.WebContents
       if (needsRewrite) {
@@ -651,6 +655,23 @@ describe('BrowserSessionRegistry', () => {
         'sec-ch-ua': 'browser-owned',
         Cookie: 'abc=123'
       })
+    })
+
+    it('cancels exactly once when a request-header decision throws', () => {
+      const listener = install(false, (session) => {
+        const network = new ExtensionNetworkSession(
+          session,
+          () => true,
+          () => true
+        )
+        vi.spyOn(network, 'requestHeaders').mockImplementation(() => {
+          throw new Error('Header rule could not be decided')
+        })
+        extensionNetworkSessions.set(session, network)
+      })
+      const callback = vi.fn()
+      listener({ url: 'https://example.test/', requestHeaders: {} }, callback)
+      expect(callback.mock.calls).toEqual([[{ cancel: true }]])
     })
 
     it("presents Electron's own UA on Google auth hosts and keeps its client hints", () => {

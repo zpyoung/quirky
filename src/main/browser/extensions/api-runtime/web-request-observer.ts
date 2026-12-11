@@ -60,7 +60,13 @@ function updateResponseHooks(session: object, request: ExtensionResponseHooks, h
   }
   request.onHeadersReceived(filter, (details, callback) => {
     reportExtensionWebRequest(session, 'webRequest.onHeadersReceived', details)
-    callback(hooks.decideHeaders?.(details) ?? {})
+    let response: Electron.HeadersReceivedResponse
+    try {
+      response = hooks.decideHeaders?.(details) ?? {}
+    } catch {
+      response = { cancel: true }
+    }
+    callback(response)
   })
   request.onCompleted(filter, (details) => {
     hooks.finished?.(details.id)

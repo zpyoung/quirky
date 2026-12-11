@@ -15,7 +15,14 @@ function answerWhenProxyReady(
 ): void {
   const readiness = getProxySessionApplicationReadiness(session)
   if (readiness === true) {
-    callback(shouldBlock?.(details) ? { cancel: true } : (onAllowed?.(details) ?? {}))
+    let response: Electron.CallbackResponse
+    try {
+      response = shouldBlock?.(details) ? { cancel: true } : (onAllowed?.(details) ?? {})
+    } catch {
+      // A rule decision that did not finish cannot authorize sending this request.
+      response = { cancel: true }
+    }
+    callback(response)
   } else if (readiness === false) {
     callback({ cancel: true })
   } else {
@@ -37,7 +44,11 @@ export function installElectronProxyRequestGuard(
   onAllowed?: AllowedRequestResponse
 ): void {
   session.webRequest.onBeforeRequest((details, callback) => {
-    onRequest?.(details)
+    try {
+      onRequest?.(details)
+    } catch {
+      // A failed observer must not bypass the proxy or certificate check.
+    }
     answerWhenProxyReady(session, details, callback, shouldBlock, onAllowed)
   })
 }

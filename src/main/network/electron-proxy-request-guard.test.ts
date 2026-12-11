@@ -177,6 +177,19 @@ describe('default-session proxy request guard', () => {
     expect(onAllowed).not.toHaveBeenCalled()
   })
 
+  it('cancels exactly once if the extension decision throws after proxy readiness', async () => {
+    const { proxySession, request } = createSession()
+    await applyProxySettingsToSession(proxySession, { httpProxyUrl: '' }, { env: {} })
+    const onAllowed = (): never => {
+      throw new Error('Request rule could not be decided')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only reads the stub's webRequest and proxy methods.
+    installElectronProxyRequestGuard(proxySession as never, undefined, undefined, onAllowed)
+    const callback = vi.fn()
+    request(callback)
+    expect(callback.mock.calls).toEqual([[{ cancel: true }]])
+  })
+
   it('cancels session requests after permanent retirement without a WebContents', async () => {
     const { proxySession, request } = createSession()
     resetSessionProxyApplicationForTests(proxySession)

@@ -78,59 +78,68 @@ export function installBrowserSessionUserAgentPolicy(
   const googleAuthUa = googleAuthUserAgent()
   const { mode, userAgent: processUa } = getBrowserProcessUserAgentIdentity()
   let rewriteUserAgent = false
+  const requestHeaders = (
+    details: Electron.OnBeforeSendHeadersListenerDetails
+  ): Record<string, string> => {
+    const googleAuth = shouldUseGoogleAuthIdentity(
+      details.url,
+      details.referrer ?? '',
+      details.resourceType ?? ''
+    )
+    const headers = googleAuth
+      ? details.requestHeaders
+      : (extensionNetworkSessions.get(sess)?.requestHeaders(details) ?? details.requestHeaders)
+    if (!rewriteUserAgent) {
+      return headers
+    }
+    const requestUserAgent = currentUserAgent(headers)
+    let effectiveUserAgent: string | undefined
+    try {
+      effectiveUserAgent = details.webContents?.getUserAgent()
+    } catch {
+      // The request can race guest teardown; the header and manager state still provide a fallback.
+    }
+    if (googleAuth) {
+      // Chromium's own hints match the Electron UA; hints under any other UA came from an override.
+      if (requestUserAgent !== googleAuthUa && requestUserAgent !== processUa) {
+        stripClientHints(headers)
+      }
+      setUserAgentHeader(headers, googleAuthUa)
+      return headers
+    }
+    const identity = resolveRequestUserAgent?.({
+      session: sess,
+      url: details.url,
+      referrer: details.referrer,
+      resourceType: details.resourceType,
+      webContentsId: details.webContentsId,
+      currentUserAgent: requestUserAgent,
+      effectiveUserAgent
+    })
+    if (identity) {
+      setUserAgentHeader(headers, identity.userAgent)
+      if (identity.kind === 'mobile') {
+        applyUserAgentMetadataHeaders(headers, identity.userAgentMetadata)
+      }
+    }
+    const outgoingUserAgent = currentUserAgent(headers)
+    if (outgoingUserAgent) {
+      setUserAgentHeader(headers, teamsRequestUserAgent(details.url, outgoingUserAgent))
+    }
+    return headers
+  }
   const listen = (): void =>
     sess.webRequest.onBeforeSendHeaders(
       { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
       (details, callback) => {
         reportExtensionWebRequest(sess, 'webRequest.onBeforeSendHeaders', details)
-        const googleAuth = shouldUseGoogleAuthIdentity(
-          details.url,
-          details.referrer ?? '',
-          details.resourceType ?? ''
-        )
-        const headers = googleAuth
-          ? details.requestHeaders
-          : (extensionNetworkSessions.get(sess)?.requestHeaders(details) ?? details.requestHeaders)
-        if (!rewriteUserAgent) {
-          callback({ requestHeaders: headers })
-          return
-        }
-        const requestUserAgent = currentUserAgent(headers)
-        let effectiveUserAgent: string | undefined
+        let response: Electron.BeforeSendResponse
         try {
-          effectiveUserAgent = details.webContents?.getUserAgent()
+          response = { requestHeaders: requestHeaders(details) }
         } catch {
-          // The request can race guest teardown; the header and manager state still provide a fallback.
+          response = { cancel: true }
         }
-        if (googleAuth) {
-          // Chromium's own hints match the Electron UA; hints under any other UA came from an override.
-          if (requestUserAgent !== googleAuthUa && requestUserAgent !== processUa) {
-            stripClientHints(headers)
-          }
-          setUserAgentHeader(headers, googleAuthUa)
-          callback({ requestHeaders: headers })
-          return
-        }
-        const identity = resolveRequestUserAgent?.({
-          session: sess,
-          url: details.url,
-          referrer: details.referrer,
-          resourceType: details.resourceType,
-          webContentsId: details.webContentsId,
-          currentUserAgent: requestUserAgent,
-          effectiveUserAgent
-        })
-        if (identity) {
-          setUserAgentHeader(headers, identity.userAgent)
-          if (identity.kind === 'mobile') {
-            applyUserAgentMetadataHeaders(headers, identity.userAgentMetadata)
-          }
-        }
-        const outgoingUserAgent = currentUserAgent(headers)
-        if (outgoingUserAgent) {
-          setUserAgentHeader(headers, teamsRequestUserAgent(details.url, outgoingUserAgent))
-        }
-        callback({ requestHeaders: headers })
+        callback(response)
       }
     )
   let listening = false
