@@ -11,7 +11,7 @@ import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/
 
 const CALLER = { callerKey: 'host:workstream-pipeline-brainstorm' }
 
-export async function launchPipelineBrainstorm(
+export async function preparePipelineBrainstorm(
   runtime: QuirkyRuntimeService,
   args: {
     agent: StructuredAgentId
@@ -22,7 +22,7 @@ export async function launchPipelineBrainstorm(
     model: string | null
     effort: string | null
   }
-): Promise<{ sessionId: string }> {
+): Promise<{ sessionId: string; start: () => Promise<void> }> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {
@@ -52,19 +52,23 @@ export async function launchPipelineBrainstorm(
     throw new Error(created.refusal.message)
   }
   await host.deps.store.setConversationName(sessionId, args.title).catch(() => undefined)
-  try {
-    const started = await host.brainstorms.start(sessionId, {
-      idea: args.idea,
-      instructions:
-        args.instructions.length <= BRAINSTORM_INSTRUCTIONS_MAX_LENGTH ? args.instructions : ''
-    })
-    if (!started.ok) {
-      throw new Error(`Could not start the brainstorm: ${started.reason}`)
+  return {
+    sessionId,
+    start: async () => {
+      try {
+        const started = await host.brainstorms.start(sessionId, {
+          idea: args.idea,
+          instructions:
+            args.instructions.length <= BRAINSTORM_INSTRUCTIONS_MAX_LENGTH ? args.instructions : ''
+        })
+        if (!started.ok) {
+          throw new Error(`Could not start the brainstorm: ${started.reason}`)
+        }
+      } catch (error) {
+        await host.setSessionTabVisibility(sessionId, false)
+        await host.close(sessionId, 'user-close')
+        throw error
+      }
     }
-  } catch (error) {
-    await host.setSessionTabVisibility(sessionId, false)
-    await host.close(sessionId, 'user-close')
-    throw error
   }
-  return { sessionId }
 }

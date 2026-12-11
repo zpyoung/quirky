@@ -43,7 +43,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
-import { launchPipelineBrainstorm } from './pipeline-brainstorm-launch'
+import { preparePipelineBrainstorm } from './pipeline-brainstorm-launch'
 import type { ObservedStageSession, PendingPromptInfo } from './pipeline-monitor'
 import { readAgentRows } from './workstream-agent-rows'
 import type { WorkstreamAuthorship } from './workstream-authorship'
@@ -214,7 +214,7 @@ export function createStageWorkerLauncher(
     }
 
     if (args.interactive && args.surface === 'chat' && args.stage.skill === 'brainstorming') {
-      return launchPipelineBrainstorm(runtime, {
+      return preparePipelineBrainstorm(runtime, {
         agent: args.agent,
         worktree: selectorFor(targetKey),
         title: `${args.workstream.name} · ${args.stage.name}`,

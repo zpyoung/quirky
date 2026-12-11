@@ -15,6 +15,10 @@ import {
   workstreamStageSkipRequestParams,
   workstreamStageVerdictParams
 } from '../../shared/fork-workstreams/workstream-rpc-contract'
+import {
+  workstreamStageInspectParams,
+  type WorkstreamStageInspectResult
+} from '../../shared/fork-workstreams/workstream-stage-inspection-contract'
 import type { WorkstreamMutationResult } from '../../shared/fork-workstreams/workstream-types'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import type { CommandHandler, HandlerContext } from '../dispatch'
@@ -137,6 +141,56 @@ export const WORKSTREAM_STAGE_HANDLERS: Record<string, CommandHandler> = {
       params
     )
     printResult(response, context.json, formatStageShow)
+  },
+  'workstream stage inspect': async (context) => {
+    const id = getRequiredStringFlag(context.flags, 'id')
+    const member = getOptionalStringFlag(context.flags, 'member')
+    const directory = getOptionalStringFlag(context.flags, 'directory')
+    const file = getOptionalStringFlag(context.flags, 'file')
+    if (
+      (file !== undefined && directory !== undefined) ||
+      (!member && (file !== undefined || directory !== undefined))
+    ) {
+      throw invalid('Use --file or --directory with --member, not both.')
+    }
+    const params = parseParams(
+      workstreamStageInspectParams,
+      member === undefined
+        ? { id, operation: 'members' }
+        : file === undefined
+          ? { id, member, operation: 'directory', path: directory ?? '' }
+          : { id, member, operation: 'file', path: file }
+    )
+    const response = await context.client
+      .call<WorkstreamStageInspectResult>('workstream.stageInspect', params)
+      .catch((error: unknown) => {
+        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This workstream host does not support stage member inspection.'
+          )
+        }
+        throw error
+      })
+    printResult(response, context.json, (result) => {
+      switch (result.kind) {
+        case 'members':
+          return result.members.length === 0
+            ? 'No members on this workstream’s owner host.'
+            : result.members
+                .map(({ workspaceKey, branch }) =>
+                  branch ? `${workspaceKey} (${branch})` : workspaceKey
+                )
+                .join('\n')
+        case 'directory':
+          return [
+            ...result.entries.map(({ name, kind }) => (kind === 'directory' ? `${name}/` : name)),
+            ...(result.truncated ? ['Directory listing truncated.'] : [])
+          ].join('\n')
+        case 'file':
+          return result.content
+      }
+    })
   },
   'workstream stage launch': async (context) => {
     const params = parseParams(workstreamStageLaunchParams, {

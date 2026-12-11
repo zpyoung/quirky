@@ -15,6 +15,7 @@ export type StageBriefInput = {
   previousHandoff: string | null
   extraBrief?: string | null
   readOnlyPaths?: readonly string[]
+  memberInspectionWorkstreamId?: string
 }
 
 export function buildStageBrief(input: StageBriefInput): string {
@@ -58,6 +59,15 @@ export function buildStageBrief(input: StageBriefInput): string {
     for (const path of input.readOnlyPaths) {
       lines.push(`- ${quoteAsData(path)}`)
     }
+  }
+
+  if (input.memberInspectionWorkstreamId) {
+    const command = `quirky workstream stage inspect --id ${input.memberInspectionWorkstreamId}`
+    lines.push(
+      `Inspect member workspaces read-only: run \`${command} --json\` to list them.`,
+      'Pass `--member <workspaceKey>` to list files and directories; add `--directory <relativePath>` or `--file <relativePath>` for a specific path.',
+      'Use this command rather than adding shell or provider access to member workspaces.'
+    )
   }
 
   if (input.previousHandoff !== null) {

@@ -145,6 +145,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'workstream rule rm',
       'workstream list',
       'workstream stage show',
+      'workstream stage inspect',
       'workstream stage launch',
       'workstream stage advance',
       'workstream stage skip',

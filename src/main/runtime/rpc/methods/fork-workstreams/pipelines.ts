@@ -17,11 +17,13 @@ import {
   workstreamStageSkipRequestParams,
   workstreamStageVerdictParams
 } from '../../../../../shared/fork-workstreams/workstream-rpc-contract'
+import { workstreamStageInspectParams } from '../../../../../shared/fork-workstreams/workstream-stage-inspection-contract'
 import type {
   StageAdvanceResult,
   StageLaunchResult
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
 import type { PipelineGateRunner } from '../../../../fork-workstreams/pipeline-gate-runner'
+import { inspectStageMembers } from '../../../../fork-workstreams/pipeline-member-inspection'
 import type { PipelineMonitor } from '../../../../fork-workstreams/pipeline-monitor'
 import type { PipelineStore } from '../../../../fork-workstreams/pipeline-store'
 import type { PipelineCaller } from '../../../../fork-workstreams/pipeline-stage-helpers'
@@ -29,6 +31,7 @@ import { workstreamError } from '../../../../fork-workstreams/workstream-escalat
 import type { WorkstreamPipelines } from '../../../../fork-workstreams/workstream-pipelines'
 import type { RuntimeConstructionServices } from '../../../construction/runtime-construction-services'
 import { defineMethod, type RpcContext } from '../../core'
+import { resolveBoundaryCaller } from '../../orchestration-session-caller'
 import { PublicRpcError } from '../../public-rpc-error'
 import { hasUserTransportProvenance } from '../../user-transport-provenance'
 import { resolveWorkstreamCaller } from './workstream-rpc-caller'
@@ -298,6 +301,41 @@ export const PIPELINE_METHODS = [
       const result = await pipelines.requestSkip(params.id, params, caller)
       noteOrchestratorActivity(context.runtime, monitor, result.workstream.id, caller)
       return { ...result, workstream: projectWorkstreamForWire(result.workstream) }
+    }
+  }),
+  defineMethod({
+    name: 'workstream.stageInspect',
+    permission: 'workspace',
+    params: workstreamStageInspectParams,
+    handler: async (params, context) => {
+      const { runtime, caller, pairedDeviceId, orchestrationCompatibilityEvidence } = context
+      if (
+        caller?.kind !== 'local-cli' ||
+        pairedDeviceId !== undefined ||
+        !orchestrationCompatibilityEvidence?.agentSessionId
+      ) {
+        throw workstreamError(
+          'caller_not_allowed',
+          'Member inspection runs inside the owner-host brainstorm chat.'
+        )
+      }
+      const verified = await resolveBoundaryCaller(
+        runtime,
+        {
+          id: 'workstream-stage-inspect',
+          authToken: '',
+          method: 'workstream.stageInspect',
+          params,
+          orchestrationCompatibilityEvidence
+        },
+        undefined
+      )
+      return inspectStageMembers(
+        runtime,
+        () => requireWorkstreamService(runtime).get(params.id).workstream,
+        params,
+        verified
+      )
     }
   }),
   defineMethod({

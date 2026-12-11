@@ -64,6 +64,29 @@ describe('WorkstreamPipelines', () => {
     ).rejects.toMatchObject({ reason: 'pipeline_invalid' })
   })
 
+  it('binds the interactive chat before its first turn and clears the binding if start fails', async () => {
+    const h = createHarness({
+      startInteractiveWorker: async (sessionId) => {
+        const run = h.getWorkstream().pipelineRun
+        expect(run?.currentStageId).toBe('brainstorm')
+        expect(run?.stages.brainstorm?.sessions.map((session) => session.sessionId)).toEqual([
+          sessionId
+        ])
+        throw new Error('Could not start brainstorm')
+      }
+    })
+    cleanups.push(h.cleanup)
+
+    await expect(h.pipelines.apply('ws_1', { pipelineId: 'feature' }, USER_CALLER)).rejects.toThrow(
+      'Could not start brainstorm'
+    )
+    expect(h.getWorkstream().pipelineRun?.stages.brainstorm).toMatchObject({
+      status: 'waiting',
+      sessions: []
+    })
+    expect(h.getWorkstream().activity.some(({ kind }) => kind === 'stage-opened')).toBe(false)
+  })
+
   it('SC-7, SC-8, SC-9: required skip floor, merged/separate handoffApproval, and interactive stage launch + advance', async () => {
     const h = createHarness({
       members: [],
@@ -75,12 +98,11 @@ describe('WorkstreamPipelines', () => {
 
     await h.pipelines.apply('ws_1', { pipelineId: 'feature' }, USER_CALLER)
 
-    // SC-9: Brainstorm (interactive) launched in home folder with anchor repo in additionalDirectories
     const wsAfterApply = h.getWorkstream()
     expect(wsAfterApply.pipelineRun?.currentStageId).toBe('brainstorm')
     expect(wsAfterApply.pipelineRun?.stages.brainstorm?.status).toBe('waiting-on-you')
     expect(h.launchedWorkers[0]?.interactive).toBe(true)
-    expect(h.launchedWorkers[0]?.additionalDirectories).toEqual(['/tmp/anchor-repo'])
+    expect(h.launchedWorkers[0]?.brief).toContain('quirky workstream stage inspect --id ws_1')
 
     // Advance without logic.md -> missing-outputs
     const missingRes = await h.pipelines.requestAdvance('ws_1', {}, USER_CALLER)

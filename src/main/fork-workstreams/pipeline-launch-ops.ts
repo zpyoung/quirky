@@ -353,8 +353,7 @@ export async function launchSession(
           effort: castResult.effort,
           brief,
           readOnly: role === 'check',
-          interactive: false,
-          additionalDirectories: []
+          interactive: false
         })
       ).sessionId
 

@@ -11,7 +11,7 @@ import {
   hostTestOperationId
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { resumeHostChat } from '../../../agent-launch/host-chat-launch'
-import { launchPipelineBrainstorm } from '../../../fork-workstreams/pipeline-brainstorm-launch'
+import { preparePipelineBrainstorm } from '../../../fork-workstreams/pipeline-brainstorm-launch'
 import { seedTestAgentSessionStoreFromNewerBuild } from '../../agent-session-record-store-test-harness'
 import { QuirkyRuntimeRpcServer } from '../../runtime-rpc'
 import { DeviceRegistry } from '../../device-registry'
@@ -78,7 +78,7 @@ it('launches a pipeline brainstorm with journal state and the start event as its
   host.deps.resolveWorkspacePath = async () => directory
   const idea = 'Clarify what the checkout tax report should show'
 
-  const { sessionId } = await launchPipelineBrainstorm(runtime, {
+  const { sessionId, start } = await preparePipelineBrainstorm(runtime, {
     agent: 'codex',
     worktree: WORKTREE,
     title: 'Checkout tax · Brainstorm',
@@ -87,6 +87,10 @@ it('launches a pipeline brainstorm with journal state and the start event as its
     model: null,
     effort: null
   })
+  expect((await host.journalSnapshot(sessionId)).items).not.toContainEqual(
+    expect.objectContaining({ body: expect.objectContaining({ kind: 'brainstorm-state' }) })
+  )
+  await start()
   await host.brainstorms.idle()
 
   const { items } = await host.journalSnapshot(sessionId)

@@ -81,20 +81,25 @@ export async function openStage(
 
   // 2. Interactive stage: Quirky launches native chat in home folder
   if (stage.interactive) {
-    const additionalDirectories: string[] = []
-    if (workstream.members.length > 0) {
+    const nativeBrainstorm = stage.skill === 'brainstorming'
+    const readOnlyPaths: string[] = []
+    if (!nativeBrainstorm && workstream.members.length > 0) {
       for (const member of workstream.members) {
         if (isLocalHostId(member.hostId, workstream.ownerHostId)) {
           const resolved = await ctx.deps.resolveLocalWorkspace(member.workspaceKey)
           if (resolved) {
-            additionalDirectories.push(resolved.path)
+            readOnlyPaths.push(resolved.path)
           }
         }
       }
-    } else if (workstream.anchorRepoId && ctx.deps.resolveAnchorRepoPath) {
+    } else if (
+      workstream.members.length === 0 &&
+      workstream.anchorRepoId &&
+      ctx.deps.resolveAnchorRepoPath
+    ) {
       const anchorPath = await ctx.deps.resolveAnchorRepoPath(workstream.anchorRepoId)
       if (anchorPath) {
-        additionalDirectories.push(anchorPath)
+        readOnlyPaths.push(anchorPath)
       }
     }
 
@@ -164,10 +169,11 @@ export async function openStage(
       resolvedInputs: inputsCtx.resolvedInputs,
       missingInputs: inputsCtx.missingInputs,
       previousHandoff: inputsCtx.previousHandoff,
-      readOnlyPaths: additionalDirectories
+      readOnlyPaths,
+      ...(nativeBrainstorm ? { memberInspectionWorkstreamId: workstreamId } : {})
     })
 
-    const { sessionId } = await ctx.deps.launchWorker({
+    const { sessionId, start } = await ctx.deps.launchWorker({
       workstream,
       stage,
       role: 'work',
@@ -179,8 +185,7 @@ export async function openStage(
       effort: castResult.effort,
       brief,
       readOnly: false,
-      interactive: true,
-      additionalDirectories
+      interactive: true
     })
 
     const at = new Date(ctx.now()).toISOString()
@@ -233,6 +238,33 @@ export async function openStage(
     if (!committed) {
       await ctx.deps.stopSession(sessionId).catch(() => undefined)
       return
+    }
+    try {
+      await start?.()
+    } catch (error) {
+      await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
+        const draftRun = draft.pipelineRun
+        const draftState = draftRun?.stages[stage.id]
+        if (
+          draftRun?.id !== run.id ||
+          draftRun.currentStageId !== stage.id ||
+          draftState?.status !== 'waiting-on-you' ||
+          !draftState.sessions.some(
+            (session) => session.sessionId === sessionId && session.endedAt === null
+          )
+        ) {
+          return
+        }
+        draftRun.currentStageId = run.currentStageId
+        draftRun.stages[stage.id] = state
+        const activityIndex = draft.activity.findLastIndex(
+          (entry) => entry.kind === 'stage-opened' && entry.subject === stage.id && entry.at === at
+        )
+        if (activityIndex !== -1) {
+          draft.activity.splice(activityIndex, 1)
+        }
+      })
+      throw error
     }
     emitSignal(
       ctx,

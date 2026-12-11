@@ -50,6 +50,7 @@ export type HarnessOptions = {
   liaisonEnabled?: boolean
   liaisonState?: 'running' | 'stopped'
   useRealLockedTests?: boolean
+  startInteractiveWorker?: (sessionId: string) => Promise<void>
 }
 
 export function createHarness(opts: HarnessOptions = {}) {
@@ -128,7 +129,6 @@ export function createHarness(opts: HarnessOptions = {}) {
     role: string
     agent: string
     interactive: boolean
-    additionalDirectories: readonly string[]
     brief: string
     readOnly: boolean
     memberKey: string | null
@@ -327,12 +327,12 @@ export function createHarness(opts: HarnessOptions = {}) {
         role: args.role,
         agent: args.agent,
         interactive: args.interactive,
-        additionalDirectories: args.additionalDirectories,
         brief: args.brief,
         readOnly: args.readOnly,
         memberKey: args.member?.workspaceKey ?? null
       })
-      return { sessionId }
+      const start = args.interactive ? opts.startInteractiveWorker : undefined
+      return start ? { sessionId, start: () => start(sessionId) } : { sessionId }
     },
     sendTurn: async (sessionId, text) => {
       sentTurns.push({ sessionId, text })

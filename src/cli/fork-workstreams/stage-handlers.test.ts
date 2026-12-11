@@ -4,6 +4,7 @@ import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../shared/fork-works
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { HandlerContext } from '../dispatch'
 import { exitCodeFor } from '../public-cli/exit-codes'
+import { RuntimeClientError } from '../runtime/types'
 import { WORKSTREAM_HANDLERS } from './handlers'
 
 const callMock = vi.fn()
@@ -96,7 +97,15 @@ afterEach(() => {
 describe('quirky workstream stage commands', () => {
   const PIPELINE_CAPS = [WORKSTREAMS_RUNTIME_CAPABILITY, WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY]
 
-  it('gates all stage verbs on workstream-pipelines.v1', async () => {
+  it('reports an older owner host without falling back to a different file route', async () => {
+    callMock.mockRejectedValueOnce(new RuntimeClientError('method_not_found', 'Unknown method'))
+    await expect(
+      WORKSTREAM_HANDLERS['workstream stage inspect'](context([['id', 'ws-1']]))
+    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+    expect(callMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('gates pipeline control verbs on workstream-pipelines.v1', async () => {
     const cases: [string, [string, string | boolean][]][] = [
       ['workstream stage show', []],
       [

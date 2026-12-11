@@ -57,6 +57,7 @@ export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'workstream.pipelineApply',
   'workstream.pipelineSwitch',
   'workstream.stageShow',
+  'workstream.stageInspect',
   'workstream.stageLaunch',
   'workstream.stageAdvance',
   'workstream.stageSkipRequest',
@@ -172,7 +173,7 @@ export const WORKSTREAM_ERROR_CODES = [
 
 export type WorkstreamErrorCode = (typeof WORKSTREAM_ERROR_CODES)[number]
 
-const workspaceKeyParam = z.custom<WorkspaceKey>(
+export const workspaceKeyParam = z.custom<WorkspaceKey>(
   (value) => typeof value === 'string' && isWorkspaceKey(value),
   { message: 'invalid workspace key' }
 )

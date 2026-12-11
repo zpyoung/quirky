@@ -87,6 +87,7 @@ import {
   workstreamTodoUpdateParams,
   workstreamUpdateSettingsParams
 } from '../fork-workstreams/workstream-rpc-contract'
+import { workstreamStageInspectParams } from '../fork-workstreams/workstream-stage-inspection-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
@@ -1947,6 +1948,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'workstream.setLiaisonEnabled': workstreamSetLiaisonEnabledParams,
   'workstream.stageAdvance': workstreamStageAdvanceParams,
   'workstream.stageHandoff': workstreamStageHandoffParams,
+  'workstream.stageInspect': workstreamStageInspectParams,
   'workstream.stageLaunch': workstreamStageLaunchParams,
   'workstream.stageShow': workstreamStageShowParams,
   'workstream.stageSkipRequest': workstreamStageSkipRequestParams,

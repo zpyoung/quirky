@@ -228,6 +228,17 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     examples: ['quirky workstream stage show', 'quirky workstream stage show review']
   },
   {
+    path: ['workstream', 'stage', 'inspect'],
+    summary: 'Inspect local members from the active brainstorm chat',
+    usage:
+      'quirky workstream stage inspect --id <workstreamId> [--member <workspaceKey> [--directory <path> | --file <path>]] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'member', 'directory', 'file'],
+    notes: [
+      'Read-only; only works inside the active brainstorm chat on the workstream’s owner host. Paths are relative to the selected member.'
+    ],
+    examples: ['quirky workstream stage inspect --id ws_123 --json']
+  },
+  {
     path: ['workstream', 'stage', 'launch'],
     summary: 'Launch a stage session for a role and optional workspace member',
     usage:
