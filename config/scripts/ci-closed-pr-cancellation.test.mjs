@@ -34,18 +34,13 @@ const run = {
 }
 
 function execute(options = {}) {
-  const request = vi.fn(async (_route, args) => {
-    if (options.requestError) {
-      throw options.requestError
+  const request = vi.fn(async (_route, args) => ({
+    data: {
+      group_name: options.returnedGroup ?? args.concurrency_group_name,
+      group_members: options.members ?? [{ run_id: 42 }]
     }
-    if (args.concurrency_group_name) {
-      return {
-        data: {
-          group_name: options.returnedGroup ?? args.concurrency_group_name,
-          group_members: options.members ?? [{ run_id: 42 }]
-        }
-      }
-    }
+  }))
+  const listGroups = vi.fn(async (_route, args) => {
     const names = args.after ? options.nextGroups : (options.groups ?? [group])
     return {
       data: { concurrency_groups: names.map((group_name) => ({ group_name })) },
@@ -75,7 +70,12 @@ function execute(options = {}) {
   const result = runInNewContext(`(async () => { ${script} })()`, {
     context: { repo },
     github: {
-      request,
+      request: (route, args) => {
+        if (options.requestError) {
+          throw options.requestError
+        }
+        return args.concurrency_group_name ? request(route, args) : listGroups(route, args)
+      },
       rest: {
         pulls: { get: getPR, list: listPRs },
         actions: {
@@ -93,7 +93,18 @@ function execute(options = {}) {
       }
     }
   })
-  return { result, request, getPR, listPRs, getRun, cancel, listCaches, deleteCache, warning }
+  return {
+    result,
+    request,
+    listGroups,
+    getPR,
+    listPRs,
+    getRun,
+    cancel,
+    listCaches,
+    deleteCache,
+    warning
+  }
 }
 
 it('runs privileged cleanup on the trusted schedule without a checkout or PR artifacts', () => {
@@ -102,23 +113,30 @@ it('runs privileged cleanup on the trusted schedule without a checkout or PR art
   expect(workflow.jobs.clean.steps.map((step) => step.uses)).toEqual(['actions/github-script@v8'])
 })
 
-it('cancels the older run even if no replacement for this workflow has started', async () => {
+it('looks up exact PR groups without branch or head-SHA inference', async () => {
   const { result, request, cancel } = execute()
   await result
-  expect(request).toHaveBeenCalledWith(
+  expect(
+    request.mock.calls.every(
+      ([route, args]) =>
+        route === 'GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}' &&
+        args.headers['X-GitHub-Api-Version'] === '2026-03-10'
+    )
+  ).toBe(true)
+  expect(cancel.mock.calls).toEqual([[{ owner: 'owner', repo: 'repo', run_id: 42 }]])
+  expect(request).toHaveBeenCalledExactlyOnceWith(
     'GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}',
     { ...repo, headers: { 'X-GitHub-Api-Version': '2026-03-10' }, concurrency_group_name: group }
   )
-  expect(cancel).toHaveBeenCalledExactlyOnceWith({ ...repo, run_id: 42 })
 })
 
 it('ignores unrelated groups and resumes the server cursor without following its URL', async () => {
-  const { result, request, getPR, cancel } = execute({
+  const { result, listGroups, getPR, cancel } = execute({
     groups: ['pr-checks-123-extra', 'release-123', 'pr-checks-9007199254740992'],
     nextGroups: [group]
   })
   await result
-  expect(request.mock.calls[1][1].after).toBe('next+cursor')
+  expect(listGroups.mock.calls[1][1].after).toBe('next+cursor')
   expect(getPR.mock.calls.map(([args]) => args.pull_number)).toEqual([123, 123])
   expect(cancel).toHaveBeenCalledOnce()
 })
@@ -129,8 +147,8 @@ it('lets a later group go first on the next scheduled pass', async () => {
   await first.result
   const next = execute({ groups, now: now + 5 * 60 * 1000 })
   await next.result
-  expect(first.request.mock.calls[1][1].concurrency_group_name).not.toBe(
-    next.request.mock.calls[1][1].concurrency_group_name
+  expect(first.request.mock.calls[0][1].concurrency_group_name).not.toBe(
+    next.request.mock.calls[0][1].concurrency_group_name
   )
   expect(first.cancel).toHaveBeenCalledOnce()
   expect(next.cancel).toHaveBeenCalledOnce()

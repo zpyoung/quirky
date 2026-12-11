@@ -21,21 +21,6 @@ jobs:
         uses: actions/github-script@v8
         with:
           script: |
-            // A schedule runs trusted default-branch code; never read PR code or artifacts.
-            const repo = context.repo
-            const fullName = `${repo.owner}/${repo.repo}`.toLowerCase()
-            const headers = { 'X-GitHub-Api-Version': '2026-03-10' }
-            const budgetExhausted = Symbol('cleanup API budget exhausted')
-            let remaining
-            const bounded = (request, args) => {
-              if (remaining-- === 0) throw budgetExhausted
-              return request({ ...repo, ...args })
-            }
-            const request = (route, args) =>
-              bounded((params) => github.request(route, params), { ...args, headers })
-            const validId = (value) => Number.isSafeInteger(value) && value > 0
-            const sha = /^[a-f0-9]{40}$/
-            const liveStatuses = new Set(['queued', 'requested', 'waiting', 'pending', 'in_progress'])
             const targets = [
               ['pr-checks', 'pr.yml'],
               ['local-checks', 'local-checks.yml'],
@@ -60,6 +45,21 @@ jobs:
               ['skill-roundtrip-pull_request', 'skill-update-roundtrip.yml'],
               ['ci-cache-warmup', 'ci-cache-warmup.yml']
             ]
+            // A schedule runs trusted default-branch code; never read PR code or artifacts.
+            const repo = context.repo
+            const fullName = `${repo.owner}/${repo.repo}`.toLowerCase()
+            const headers = { 'X-GitHub-Api-Version': '2026-03-10' }
+            const budgetExhausted = Symbol('cleanup API budget exhausted')
+            let remaining
+            const bounded = (request, args) => {
+              if (remaining-- === 0) throw budgetExhausted
+              return request({ ...repo, ...args })
+            }
+            const request = (route, args) =>
+              bounded((params) => github.request(route, params), { ...args, headers })
+            const validId = (value) => Number.isSafeInteger(value) && value > 0
+            const sha = /^[a-f0-9]{40}$/
+            const liveStatuses = new Set(['queued', 'requested', 'waiting', 'pending', 'in_progress'])
             const workflowForGroup = new Map(
               targets.map(([prefix, file, suffix = '']) => [prefix + suffix, `.github/workflows/${file}`])
             )
