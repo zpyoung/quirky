@@ -67,7 +67,7 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   // "Steer" submits beside the running turn, the paused queue's cards too; a card whose own send
   // failed, or a returned one, is sent again.
-  const steers = !returned && !card.paused && !card.command && !card.switchesAgent
+  const steers = !returned && !card.paused && !card.command && !card.switchToAgentLabel
   return (
     <View testID="queued-card-row" style={[styles.card, styles.divided]}>
       <View style={styles.row}>
@@ -100,11 +100,13 @@ function QueuedMessageCardContents({
               accessibilityRole="button"
               accessibilityState={{ disabled: busy || steerHeld }}
               accessibilityLabel={
-                returned
-                  ? 'Send this message again'
-                  : steers
-                    ? 'Submit without interrupting the model'
-                    : 'Send this message'
+                card.switchToAgentLabel
+                  ? `Switch to ${card.switchToAgentLabel} and send`
+                  : returned
+                    ? 'Send this message again'
+                    : steers
+                      ? 'Submit without interrupting the model'
+                      : 'Send this message'
               }
               style={({ pressed }) => [
                 styles.textAction,
@@ -119,7 +121,13 @@ function QueuedMessageCardContents({
               ) : (
                 <Send size={12} color={colors.textPrimary} strokeWidth={2} />
               )}
-              <Text style={styles.actionLabel}>{steers ? 'Steer' : 'Send'}</Text>
+              <Text style={styles.actionLabel}>
+                {card.switchToAgentLabel
+                  ? `Send on ${card.switchToAgentLabel}`
+                  : steers
+                    ? 'Steer'
+                    : 'Send'}
+              </Text>
             </Pressable>
           )}
           <Pressable

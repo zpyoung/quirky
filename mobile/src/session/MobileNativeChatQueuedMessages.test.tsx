@@ -182,13 +182,23 @@ describe('MobileNativeChatQueuedMessages', () => {
     const onSend = vi.fn()
     const mounted = await mount({
       cards: [
-        card({ messageId: 'picked', attribution: 'Codex · gpt-6 · high', switchesAgent: true })
+        card({
+          messageId: 'picked',
+          attribution: 'Codex · gpt-6 · high',
+          switchToAgentLabel: 'Codex'
+        })
       ],
       onSend
     })
-    expect(texts(mounted)).toEqual(['Queued', 1, 'Codex · gpt-6 · high', 'text of picked', 'Send'])
+    expect(texts(mounted)).toEqual([
+      'Queued',
+      1,
+      'Codex · gpt-6 · high',
+      'text of picked',
+      'Send on Codex'
+    ])
     await act(async () =>
-      mounted.root.findByProps({ accessibilityLabel: 'Send this message' }).props.onPress()
+      mounted.root.findByProps({ accessibilityLabel: 'Switch to Codex and send' }).props.onPress()
     )
     expect(onSend).toHaveBeenCalledWith('picked')
   })

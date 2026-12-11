@@ -42,6 +42,8 @@ export type AgentSessionQueuedMessage = {
   body: AgentJournalMessageItem
   agent?: StructuredAgentId
   options?: AgentSessionExecutionOptions
+  /** Binds Send all to this body and its saved harness/options. Older hosts omit it. */
+  selectionFingerprint?: string
   state: 'waiting' | 'returned'
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true

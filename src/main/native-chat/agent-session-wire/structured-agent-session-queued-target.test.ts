@@ -3,7 +3,11 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalApprovalItem
 } from '../../../shared/agent-session-journal-types'
-import { queueBatchSelection } from '../../../shared/agent-session-queue-batch'
+import {
+  queueBatchSelection,
+  queueBatchTargetFingerprint
+} from '../../../shared/agent-session-queue-batch'
+import { agentSessionSendBodyFingerprint } from '../../../shared/structured-agent-session-send-mutation'
 import { SendParams } from '../../../shared/rpc-contract/structured-agent-session-params'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -168,9 +172,38 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
   const backToCodex = await pick('not adjacent to the first group', 'codex', codexOpts)
   await rig.stop()
   await rig.settleAccepted(working, 'stopped')
-  const entries = queueBatchSelection(SESSION, await cards())
+  const queued = await cards()
+  const entries = queueBatchSelection(SESSION, queued)
   if (!entries) {
     throw new Error('missing batch selection')
+  }
+  const firstCard = queued[0]
+  if (!firstCard) {
+    throw new Error('missing first queued card')
+  }
+  for (const staleTarget of [
+    { agent: 'claude' as const, options: codexOpts },
+    { agent: 'codex' as const, options: { ...codexOpts, effort: 'low' } }
+  ]) {
+    const fields = {
+      entries: [
+        {
+          messageId: firstCard.messageId,
+          fingerprint: queueBatchTargetFingerprint(SESSION, {
+            ...staleTarget,
+            messageId: firstCard.messageId,
+            fingerprint: agentSessionSendBodyFingerprint(SESSION, firstCard.body)
+          })
+        },
+        ...entries.slice(1)
+      ]
+    }
+    expect(
+      await rig.host.queuedMessagesSendAll(CALLER, {
+        envelope: rig.envelope(fields, 'agentSession.queuedMessagesSendAll', hostTestOperationId()),
+        ...fields
+      })
+    ).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_invalid' } })
   }
   const batch = { entries }
   const params = {
@@ -188,16 +221,22 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
       handedOverAt: expect.any(Number)
     })
   )
-  expect(rig.dispatch.mock.lastCall?.[0]).toMatchObject({
-    executionOptions: codexOpts,
-    body: {
-      blocks: [
-        { text: 'Queued #1\n\nfirst group a' },
-        { text: '\n\n---\n\nQueued #2\n\nfirst group b' }
-      ]
-    }
-  })
-  await rig.settleAccepted(await rig.handoffId(first), 'first group')
+  const firstDispatchId = await rig.handoffId(first)
+  await eventually(() =>
+    expect(rig.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientMessageId: firstDispatchId,
+        executionOptions: codexOpts,
+        body: expect.objectContaining({
+          blocks: [
+            { text: 'Queued #1\n\nfirst group a' },
+            { text: '\n\n---\n\nQueued #2\n\nfirst group b' }
+          ]
+        })
+      })
+    )
+  )
+  await rig.settleAccepted(firstDispatchId, 'first group')
   await eventually(async () =>
     expect(await rig.handoff(refusedA)).toMatchObject({
       dispatchState: 'pending',
@@ -205,8 +244,16 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
     })
   )
   expect(rig.store.getRecord(SESSION)?.provider).toBe('claude')
-  expect(rig.dispatch.mock.lastCall?.[0].executionOptions).toEqual(CLAUDE_PICK)
-  await rig.settleRejected(await rig.handoffId(refusedA), 'The provider refused this group')
+  const refusedDispatchId = await rig.handoffId(refusedA)
+  await eventually(() =>
+    expect(rig.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientMessageId: refusedDispatchId,
+        executionOptions: CLAUDE_PICK
+      })
+    )
+  )
+  await rig.settleRejected(refusedDispatchId, 'The provider refused this group')
   await eventually(async () =>
     expect(await cards()).toMatchObject([
       { messageId: refusedA, state: 'returned', body: { blocks: [{ text: 'refused group a' }] } },

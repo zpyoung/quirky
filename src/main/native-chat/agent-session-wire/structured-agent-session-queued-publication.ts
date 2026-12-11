@@ -9,6 +9,10 @@ import {
   type AgentSessionQueuedMessagePausedReason,
   type AgentSessionQueuePause
 } from '../../../shared/agent-session-wire'
+import {
+  queueBatchBodyEligible,
+  queueBatchTargetFingerprint
+} from '../../../shared/agent-session-queue-batch'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import {
   queuePauseLiftOnItsWay,
@@ -66,6 +70,9 @@ function computePublishedQueuedMessages(journal: AgentSessionJournal): AgentSess
       state: row.state,
       ...(row.agent ? { agent: row.agent } : {}),
       ...(row.agent && row.options ? { options: row.options } : {}),
+      ...(queueBatchBodyEligible(row.body)
+        ? { selectionFingerprint: queueBatchTargetFingerprint(row.sessionId, row) }
+        : {}),
       ...(held ? { paused: true as const } : {}),
       // The stored reason is a typed marker; an unknown one reads as a plain hold.
       ...(held && isPublishedPausedReason(row.holdReason) ? { pausedReason: row.holdReason } : {}),

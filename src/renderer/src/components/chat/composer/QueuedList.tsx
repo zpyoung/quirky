@@ -251,9 +251,17 @@ export function QueuedList({
                           onClick={() => void queue.steer(card.messageId)}
                         >
                           {steers ? <CornerDownRight /> : <Send />}
-                          {steers && working
-                            ? translate('components.chat.composer.queueSteerNow', 'Steer now')
-                            : translate('components.chat.composer.queueSendNow', 'Send now')}
+                          {card.switchesAgent && card.agent
+                            ? translate(
+                                'components.chat.composer.queueSendOnAgent',
+                                'Switch to {{agent}} and send',
+                                {
+                                  agent: structuredAgentLabel(card.agent)
+                                }
+                              )
+                            : steers && working
+                              ? translate('components.chat.composer.queueSteerNow', 'Steer now')
+                              : translate('components.chat.composer.queueSendNow', 'Send now')}
                         </Button>
                       )}
                       {queue.editCapable && !card.command && !ping ? (

@@ -36,7 +36,7 @@ export type MobileQueuedMessageCard = {
   caption: string | null
   /** "From <name>" on another agent's card; null on the person's. */
   attribution: string | null
-  switchesAgent?: true
+  switchToAgentLabel?: string
   /** A conversation command such as /compact: it never steers into a running turn. */
   command?: true
   /** Another agent's ping: it takes no edit, since its text shows without the wrapper it sends with. */
@@ -161,7 +161,7 @@ export function mobileQueuedMessageCards(
               .join(' · ')
           : agentMessageAttribution('From', source),
       ...(draft.agent && facts.agent && facts.agent !== draft.agent
-        ? { switchesAgent: true as const }
+        ? { switchToAgentLabel: switchItemAgentLabel(draft.agent) }
         : {}),
       ...(ping ? { ping: true as const } : {}),
       ...(draft.body.command !== undefined

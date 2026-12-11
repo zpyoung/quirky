@@ -111,7 +111,13 @@ it('sends the displayed queue as one turn, refusing a stale order and replaying 
   if (!history.ok) {
     throw new Error('expected the stopped chat history')
   }
-  const entries = queueBatchSelection(SESSION, history.page.queuedMessages ?? null)
+  const legacyCards = history.page.queuedMessages?.map(({ messageId, position, state, body }) => ({
+    messageId,
+    position,
+    state,
+    body
+  }))
+  const entries = queueBatchSelection(SESSION, legacyCards ?? null)
   if (!entries) {
     throw new Error('expected a selectable queue')
   }

@@ -1,5 +1,7 @@
 import {
   queueBatchBodyEligible,
+  queueBatchNeedsTargetFingerprint,
+  queueBatchTargetFingerprint,
   type AgentSessionQueueBatchEntry,
   type AgentSessionQueueBatchResult
 } from '../../../shared/agent-session-queue-batch'
@@ -55,7 +57,9 @@ export function sendAllQueuedStructuredAgentMessages(
         rows.some(
           (row, index) =>
             row.messageId !== entries[index]?.messageId ||
-            agentSessionSendBodyFingerprint(ctx.sessionId, row.body) !== entries[index]?.fingerprint
+            (queueBatchTargetFingerprint(ctx.sessionId, row) !== entries[index]?.fingerprint &&
+              (queueBatchNeedsTargetFingerprint(row) ||
+                row.fingerprint !== entries[index]?.fingerprint))
         )
       ) {
         return invalid(CHANGED)

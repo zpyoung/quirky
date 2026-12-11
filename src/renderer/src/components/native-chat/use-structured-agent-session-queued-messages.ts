@@ -8,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session-journal-types'
 import { mapSettledWithConcurrency } from '../../../../shared/map-with-concurrency'
 import {
+  queueBatchNeedsHostUpdate,
   queueBatchSelection,
   type AgentSessionQueueBatchResult
 } from '../../../../shared/agent-session-queue-batch'
@@ -304,7 +305,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       ? {
           sendAll: {
             enabled: canSendAll,
-            needsHostUpdate: sendAllCapability === 'unsupported',
+            needsHostUpdate:
+              sendAllCapability === 'unsupported' || queueBatchNeedsHostUpdate(queuedMessages),
             run: sendAll
           }
         }

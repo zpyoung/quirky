@@ -21371,6 +21371,7 @@
         "queueImageCount": "{{total}} image(s)",
         "queueSteerNow": "Steer now",
         "queueSendNow": "Send now",
+        "queueSendOnAgent": "Switch to {{agent}} and send",
         "queueEditMessage": "Edit queued message",
         "queueDeleteMessage": "Delete queued message",
         "queueEditMessageField": "Edit queued message",

@@ -14,6 +14,7 @@ import type {
 import { agentSessionVisibleFailureFacts } from '../../../src/shared/agent-session-visible-failures'
 import { mapSettledWithConcurrency } from '../../../src/shared/map-with-concurrency'
 import {
+  queueBatchNeedsHostUpdate,
   queueBatchSelection,
   type AgentSessionQueueBatchResult
 } from '../../../src/shared/agent-session-queue-batch'
@@ -275,7 +276,10 @@ export function useMobileStructuredQueuedMessageControls(args: {
   return {
     cards,
     send,
-    sendAllSupported,
+    sendAllSupported:
+      sendAllSupported === true && queueBatchNeedsHostUpdate(queuedMessages)
+        ? false
+        : sendAllSupported,
     sendAll: entries && args.canSendAll && args.enabled && !editor ? sendAll : undefined,
     delete: deleteDraft,
     clear,
