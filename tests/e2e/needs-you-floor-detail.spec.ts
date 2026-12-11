@@ -30,6 +30,7 @@ import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirk
 import { waitForSessionReady } from './helpers/store'
 
 const isolatedEnv = { QUIRKY_TELEMETRY_DISABLED: '1', QUIRKY_DIAGNOSTICS_DISABLED: '1' }
+test.use({ screenshot: 'off', trace: 'off' })
 const FULL = 'Use the indigo label for the sample card?'
 const PARTIAL = 'Use the violet label for the sample card?'
 const LEGACY = 'Use the orange label for the sample card?'
@@ -276,20 +277,28 @@ test('Floor review shows only the current owner’s explicit decision details', 
       const snapshot = await phone.call<NeedsYouSnapshotResult>('needsYou.snapshot')
       expect(snapshot.items.find((item) => item.title === FULL)?.floorDetails).toEqual(FULL_DETAILS)
       expect(JSON.stringify(snapshot)).not.toContain(INTERNAL_OPTION)
-      const stream = await phone.openSocket()
-      stream.send('floor-frames', 'needsYou.subscribe', {})
+      const errors: string[] = []
+      let streamedDetails: FloorReviewDetails | undefined
+      await phone.subscribe<unknown>(
+        'needsYou.subscribe',
+        {},
+        {
+          onResponse: (reply) => {
+            if (!reply.ok) {
+              errors.push(reply.error.message)
+              return
+            }
+            const frame = readNeedsYouFrame(reply.result)
+            if (frame?.type === 'item' && frame.item.title === FULL) {
+              streamedDetails = frame.item.floorDetails
+            }
+          },
+          onError: (error) => errors.push(error.message)
+        }
+      )
       await expect
-        .poll(() =>
-          stream.frames.some((frame) => {
-            const parsed = readNeedsYouFrame(frame.result)
-            return (
-              parsed?.type === 'item' &&
-              parsed.item.title === FULL &&
-              parsed.item.floorDetails?.evidence === FULL_DETAILS.evidence
-            )
-          })
-        )
-        .toBe(true)
+        .poll(() => ({ errors, streamedDetails }))
+        .toEqual({ errors: [], streamedDetails: FULL_DETAILS })
     } finally {
       phone.dispose()
     }
