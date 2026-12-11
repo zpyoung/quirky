@@ -71,14 +71,18 @@ describe('BackgroundTasksPanel', () => {
       turnKey: string,
       state: NativeChatTaskSighting['state']
     ): NativeChatTaskSighting => ({ id, kind: 'agent', label: id, state, turnKey })
+    const environment = (
+      sightings: NativeChatTaskSighting[],
+      waitingOn: string | null
+    ): ChatTaskRosterEnv => ({
+      roster: buildNativeChatTaskRoster({
+        sightings,
+        prompts: waitingOn ? [{ promptId: 'approval-1', taskId: waitingOn }] : []
+      }),
+      select
+    })
     const panel = (sightings: NativeChatTaskSighting[], waitingOn: string | null) => {
-      const env: ChatTaskRosterEnv = {
-        roster: buildNativeChatTaskRoster({
-          sightings,
-          prompts: waitingOn ? [{ promptId: 'approval-1', taskId: waitingOn }] : []
-        }),
-        select
-      }
+      const env = environment(sightings, waitingOn)
       return (
         <ChatTaskRosterContext.Provider value={env}>
           <BackgroundTasksPanel
@@ -138,8 +142,14 @@ describe('BackgroundTasksPanel', () => {
         }
       ]
     })
+    const select = vi.fn()
+    const environment = (revealed: ChatTaskRosterEnv['revealed']): ChatTaskRosterEnv => ({
+      roster,
+      select,
+      revealed
+    })
     const panel = (revealed: ChatTaskRosterEnv['revealed']) => (
-      <ChatTaskRosterContext.Provider value={{ roster, select: vi.fn(), revealed }}>
+      <ChatTaskRosterContext.Provider value={environment(revealed)}>
         <BackgroundTasksPanel
           sessionId="session-1"
           paneKey="pane-1"
