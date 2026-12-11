@@ -1,5 +1,6 @@
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
+import { ISSUES_RPC_METHOD } from '../../../shared/rpc-contract/issues-params'
 
 // Why: a relaying Mac sends `execution-host` calls to the host named by the call's target (itself when
 // local) and keeps `paired-desktop` calls. A route is what allowlists a phone method.
@@ -174,6 +175,14 @@ export const EXECUTION_HOST_METHODS = [
   'hostedReview.createStacked',
   'hostedReview.forBranch',
   'hostedReview.getCreationEligibility',
+  ISSUES_RPC_METHOD.list,
+  ISSUES_RPC_METHOD.get,
+  ISSUES_RPC_METHOD.create,
+  ISSUES_RPC_METHOD.triage,
+  ISSUES_RPC_METHOD.triageSeen,
+  ISSUES_RPC_METHOD.update,
+  ISSUES_RPC_METHOD.relate,
+  ISSUES_RPC_METHOD.undo,
   'linear.resolveCurrentIssue',
   'markdown.readTab',
   'markdown.saveTab',
@@ -185,6 +194,7 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerChatTouch',
   'orchestration.workerAutoClose',
   'orchestration.workerKeepOpen',
+  'project.list',
   'projectGroup.list',
   'repo.add',
   'repo.baseRefDefault',

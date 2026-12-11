@@ -4,15 +4,7 @@ import {
   WORKSPACE_OPTIONS_TITLE
 } from '../worktree/workspace-options-copy'
 import { WorkspaceOptionsCountBadge } from './workspace-options-count-badge'
-import {
-  ChevronLeft,
-  List,
-  PanelLeftClose,
-  Search,
-  SquareTerminal,
-  UserCircle,
-  X
-} from 'lucide-react-native'
+import { ChevronLeft, PanelLeftClose, Search, SquareTerminal, X } from 'lucide-react-native'
 import { StatusDot } from '../components/StatusDot'
 import { classifyConnection, type ConnectionVerdict } from '../transport/connection-health'
 import { colors } from '../theme/mobile-theme'
@@ -221,35 +213,26 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
           <View style={styles.toolbarSpacer} />
           {railActions ? null : (
             <>
-              <Pressable
-                style={styles.searchToggle}
-                onPress={() =>
-                  actions.navigateFromHostList(`/h/${encodeURIComponent(hostId)}/accounts`)
-                }
-                disabled={connState !== 'connected'}
-                accessibilityRole="button"
-                accessibilityLabel="Accounts"
-              >
-                <UserCircle
-                  size={16}
-                  color={connState === 'connected' ? colors.textSecondary : colors.textMuted}
-                />
-              </Pressable>
-
-              <Pressable
-                style={styles.searchToggle}
-                onPress={() =>
-                  actions.navigateFromHostList(`/h/${encodeURIComponent(hostId)}/tasks`)
-                }
-                disabled={connState !== 'connected'}
-                accessibilityRole="button"
-                accessibilityLabel="Tasks"
-              >
-                <List
-                  size={16}
-                  color={connState === 'connected' ? colors.textSecondary : colors.textMuted}
-                />
-              </Pressable>
+              {hostListActions(controller)
+                .filter(
+                  (action) =>
+                    action.id === 'accounts' || action.id === 'tasks' || action.id === 'issues'
+                )
+                .map((action) => (
+                  <Pressable
+                    key={action.id}
+                    style={styles.searchToggle}
+                    onPress={action.onPress}
+                    disabled={action.disabled}
+                    accessibilityRole="button"
+                    accessibilityLabel={action.label}
+                  >
+                    <action.icon
+                      size={16}
+                      color={action.disabled ? colors.textMuted : colors.textSecondary}
+                    />
+                  </Pressable>
+                ))}
 
               <Pressable
                 style={styles.searchToggle}

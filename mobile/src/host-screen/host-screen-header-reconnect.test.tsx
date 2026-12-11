@@ -39,6 +39,7 @@ function controllerWith(forceReconnectHost: ForceReconnect) {
     embedded: false,
     floatingWorkspaceEnabled: false,
     forceReconnectHost,
+    hostCapabilities: [],
     hostId: 'host-a',
     hostDisplay: resolveHostDisplay({ name: 'Desk' }),
     lastConnectedAt: null,

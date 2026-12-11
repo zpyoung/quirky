@@ -1,6 +1,9 @@
 import { useLocalSearchParams } from 'expo-router'
 import { MobileWebShellScreen } from '../../../src/mobile-web-shell/MobileWebShellScreen'
-import { shellScreenRoute } from '../../../src/mobile-web-shell/shell-screen-route'
+import {
+  shellScreenRoute,
+  shellScreenRouteKey
+} from '../../../src/mobile-web-shell/shell-screen-route'
 import { PageRouteUnavailableScreen } from '../../../src/mobile-web-shell/PageRouteUnavailableScreen'
 import { firstParam } from '../../../src/navigation/route-param-reader'
 
@@ -32,13 +35,5 @@ export default function MobileTasksRoute() {
   if (route === null) {
     return <PageRouteUnavailableScreen hostId={hostId} />
   }
-  return (
-    <MobileWebShellScreen
-      // Keyed for the reason every shell route is: a host holds the grants its session opened
-      // with, so a host id change must be a remount rather than a prop update.
-      key={hostId}
-      hostId={hostId}
-      route={route}
-    />
-  )
+  return <MobileWebShellScreen key={shellScreenRouteKey(route)} hostId={hostId} route={route} />
 }

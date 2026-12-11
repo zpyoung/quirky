@@ -79,7 +79,13 @@ afterAll(async () => {
 })
 
 /** A page carrying every signal these cases read: uncaught errors, console errors, script paths. */
-async function openPage({ shellRoute, shellGrants, shellPageRoutes = null } = {}) {
+async function openPage({
+  shellRoute,
+  shellGrants,
+  shellPageRoutes = null,
+  replies,
+  streams
+} = {}) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   // At document start, where the native shell installs the real channel: the entry reads it while
   // its own script runs, so a channel added after `load` would already be too late.
@@ -93,7 +99,9 @@ async function openPage({ shellRoute, shellGrants, shellPageRoutes = null } = {}
     faultGrant,
     // The harness falls back to the fault grant alone, which is the ungranted page.
     grants: shellGrants ?? [faultGrant],
-    pageRoutes: shellPageRoutes
+    pageRoutes: shellPageRoutes,
+    replies,
+    streams
   })
   const errors = []
   const scripts = []
@@ -204,6 +212,64 @@ describeRender('the tasks route in a real browser', () => {
     expect(url).toBe(`${TASKS_ROUTE}?taskSource=linear`)
     expect(opened.errors).toEqual([])
     await opened.page.close()
+  }, 60_000)
+
+  it('browses, triages, and creates Issues in a folder on the paired host', async () => {
+    const existing = {
+      id: 'NTS-1',
+      title: 'Review folder permissions',
+      description: 'Check the workspace settings.',
+      status: 'triage',
+      kind: 'task',
+      priority: 'high',
+      revision: 7
+    }
+    const created = { ...existing, id: 'NTS-2', title: 'Gather launch notes', status: 'backlog' }
+    const opened = await openPage({
+      shellRoute: { pathname: TASKS_ROUTE, params: { taskSource: 'quirky-issues' } },
+      shellGrants: [faultGrant, ...TASKS_GRANTS],
+      shellPageRoutes: PAGE_ROUTE_PATTERNS,
+      streams: ['runtime.clientEvents.subscribe'],
+      replies: {
+        'status.get': { capabilities: ['mobile.issues.v1'] },
+        'project.list': { projects: [] },
+        'folderWorkspace.list': { folderWorkspaces: [{ id: 'notes', name: 'Notes' }] },
+        'issues.list': { issues: [existing] },
+        'issues.triage': {
+          items: [{ issue: existing, stale: false, duplicateHint: [] }],
+          changedByAgents: []
+        },
+        'issues.update': { issue: { ...existing, status: 'todo', revision: 8 } },
+        'issues.triageSeen': { ok: true },
+        'issues.create': { kind: 'created', issue: created },
+        'issues.get': { issue: created, activity: [] }
+      }
+    })
+    const { page } = opened
+    try {
+      await page.goto(`${origin}/`, { waitUntil: 'load' })
+      await waitForRoute(opened, TASKS_ROUTE, 'Quirky Issues')
+      await page.getByRole('button', { name: /Review folder permissions/ }).waitFor()
+      await page.getByRole('radio', { name: 'Triage' }).click()
+      await page.getByRole('button', { name: 'Move to Todo' }).click()
+      await page.waitForFunction(() =>
+        globalThis.__quirkyRenderCheckRequests.some(
+          ({ method, params }) =>
+            method === 'issues.update' &&
+            params.id === 'NTS-1' &&
+            params.ifRevision === 7 &&
+            params.status === 'todo' &&
+            params.target.project === 'folder:notes'
+        )
+      )
+      await page.getByRole('button', { name: 'New issue' }).click()
+      await page.getByRole('textbox', { name: 'Issue title' }).fill('Gather launch notes')
+      await page.getByRole('button', { name: 'Create issue' }).click()
+      await page.getByRole('heading', { name: 'Gather launch notes' }).waitFor()
+      expect(opened.errors).toEqual([])
+    } finally {
+      await page.close()
+    }
   }, 60_000)
 
   it("fetches this route's own chunk on a client-side navigation", async () => {

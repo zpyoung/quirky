@@ -62,6 +62,12 @@ export const RPC_SUBSCRIPTION_SITES: readonly RpcSubscriptionSite[] = [
       wall: 'Wired on a per-host client from `useAllHostClients`, and the runner hands an adapter one client rather than the multi-host context that hook reads.'
     }
   },
+  {
+    file: 'src/issues/use-mobile-issues-query.ts',
+    method: 'runtime.clientEvents.subscribe',
+    release: 'ready-id',
+    coverage: { kind: 'unwritten-scenario' }
+  },
   // The host has no ask-unsubscribe call; it releases the stream when the socket closes, so one
   // stream is kept per client instead of one per screen.
   {

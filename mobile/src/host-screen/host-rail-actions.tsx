@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native'
 import {
   List,
+  ListTodo,
   Plus,
   Search,
   SquareTerminal,
@@ -8,13 +9,14 @@ import {
   X,
   type LucideIcon
 } from 'lucide-react-native'
+import { MOBILE_ISSUES_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-runtime-capabilities'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { colors, spacing } from '../theme/mobile-theme'
 import type { HostScreenController } from './use-host-screen-controller'
 
 type HostListAction = {
-  id: 'accounts' | 'tasks' | 'search' | 'floating' | 'new'
+  id: 'accounts' | 'tasks' | 'issues' | 'search' | 'floating' | 'new'
   label: string
   icon: LucideIcon
   onPress: () => void
@@ -23,7 +25,8 @@ type HostListAction = {
 
 // One list for the sidebar's toolbar row and the side rail, so both offer the same actions.
 export function hostListActions(controller: HostScreenController): HostListAction[] {
-  const { actions, connState, floatingWorkspaceEnabled, hostId, state } = controller
+  const { actions, connState, floatingWorkspaceEnabled, hostCapabilities, hostId, state } =
+    controller
   const offline = connState !== 'connected'
   const hostPath = `/h/${encodeURIComponent(hostId)}`
   return [
@@ -41,6 +44,18 @@ export function hostListActions(controller: HostScreenController): HostListActio
       onPress: () => actions.navigateFromHostList(`${hostPath}/tasks`),
       disabled: offline
     },
+    ...(hostCapabilities.includes(MOBILE_ISSUES_RUNTIME_CAPABILITY)
+      ? [
+          {
+            id: 'issues' as const,
+            label: 'Quirky Issues',
+            icon: ListTodo,
+            onPress: () =>
+              actions.navigateFromHostList(`${hostPath}/tasks?taskSource=quirky-issues`),
+            disabled: offline
+          }
+        ]
+      : []),
     ...(floatingWorkspaceEnabled
       ? [
           {
@@ -107,7 +122,7 @@ export function HostRailActions({
     return (
       <View style={styles.coverRail}>
         <View style={styles.rail}>
-          {pick(all, ['accounts', 'tasks', 'floating']).map((action) => (
+          {pick(all, ['accounts', 'tasks', 'issues', 'floating']).map((action) => (
             <RailIcon key={action.id} action={action} />
           ))}
         </View>
@@ -120,7 +135,7 @@ export function HostRailActions({
   const create = all.find((action) => action.id === 'new')
   return (
     <View style={styles.rail}>
-      {pick(all, ['accounts', 'tasks', 'search', 'floating']).map((action) => (
+      {pick(all, ['accounts', 'tasks', 'issues', 'search', 'floating']).map((action) => (
         <View key={action.id} style={styles.rail}>
           {action.id === 'floating' ? <View style={styles.divider} /> : null}
           <RailIcon action={action} />
