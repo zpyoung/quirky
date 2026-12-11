@@ -1,0 +1,1401 @@
+{
+  "goldenFormatVersion": 6,
+  "operation": "session.terminal-gesture-ordered-input",
+  "family": "session.terminal-gesture-ordered-input",
+  "namedDeltas": [],
+  "values": {
+    "125c1ec64136": {
+      "name": "terminal.openInputSession#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"terminal.openInputSession\",\"params\":{\"terminal\":\"terminal-1\",\"client\":{\"id\":\"device-token-1\",\"type\":\"mobile\"}}}"
+    },
+    "2bd23dd9a2f9": {
+      "name": "terminal.clearBuffer#1",
+      "ordinal": 8,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"terminal.clearBuffer\",\"params\":{\"terminal\":\"terminal-1\"}}"
+    },
+    "45c7eb648a9b": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true
+        }
+      }
+    },
+    "624c3e82dfad": {
+      "bucketTokens": 62,
+      "crash": {
+        "$rpc": "null"
+      },
+      "inFlight": false,
+      "queuedBytes": {
+        "$rpc": "null"
+      },
+      "queuedSequences": {
+        "$rpc": "null"
+      }
+    },
+    "69a4837ff9e5": {
+      "name": "terminal.openInputSession#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.openInputSession"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "terminal": "terminal-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "inputSessionId": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    },
+    "6ac169a584d5": {
+      "name": "terminal.sendOrderedInput#2",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 2,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<65;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "71d54164f23f": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-2",
+          "ok": false
+        }
+      }
+    },
+    "7e0ebd472c7b": {
+      "name": "toast",
+      "ordinal": 9,
+      "value": {
+        "durationMs": {
+          "$rpc": "null"
+        },
+        "message": "Terminal cleared"
+      }
+    },
+    "800993ebbb56": {
+      "name": "terminal.clearBuffer#1",
+      "ordinal": 7,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.clearBuffer"
+        },
+        {
+          "name": "params",
+          "value": {
+            "terminal": "terminal-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "cleared": true
+          }
+        }
+      }
+    },
+    "833cfe1023e9": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "error": "inner refused",
+            "ok": false
+          }
+        }
+      }
+    },
+    "88f4f7124506": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "error": {
+              "message": "inner refused"
+            },
+            "ok": false
+          }
+        }
+      }
+    },
+    "9270aeb7d9c6": {
+      "status": "pending",
+      "startedAt": 0
+    },
+    "97944689999c": {
+      "name": "terminal.openInputSession#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.openInputSession"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "terminal": "terminal-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "9893ade77963": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "inputSettlement": "accepted"
+          }
+        }
+      }
+    },
+    "98ed6f84f67c": {
+      "name": "toast",
+      "ordinal": 11,
+      "value": {
+        "durationMs": {
+          "$rpc": "null"
+        },
+        "message": "Terminal cleared"
+      }
+    },
+    "992a74767f0e": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "$rpc": "null"
+          }
+        }
+      }
+    },
+    "9a0afac28008": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-2",
+          "ok": false
+        }
+      }
+    },
+    "a23f110fb987": {
+      "name": "terminal.sendOrderedInput#2",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 2,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<65;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-3",
+          "ok": true,
+          "result": {
+            "inputSettlement": "accepted"
+          }
+        }
+      }
+    },
+    "ac0aea398137": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "error": "refused"
+          }
+        }
+      }
+    },
+    "afa88571466a": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"terminal.sendOrderedInput\",\"params\":{\"terminal\":\"terminal-1\",\"text\":\"\\u001b[<64;10;5M\",\"enter\":false,\"client\":{\"id\":\"device-token-1\",\"type\":\"mobile\"},\"inputSequence\":{\"sessionId\":\"00000000-0000-4000-8000-000000000001\",\"seq\":1}}}"
+    },
+    "ba34640c3772": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "transport failure",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "bae3bbc2e22d": {
+      "name": "orchestration.workerTerminalUserInput#1",
+      "ordinal": 7,
+      "args": [
+        {
+          "name": "method",
+          "value": "orchestration.workerTerminalUserInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "terminal": "terminal-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "budgetSpansConnect": true,
+            "failWhenDisconnected": true,
+            "timeoutMs": 5000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "reported": true
+          }
+        }
+      }
+    },
+    "bf5f75424571": {
+      "name": "terminal.clearBuffer#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"terminal.clearBuffer\",\"params\":{\"terminal\":\"terminal-1\"}}"
+    },
+    "c74988aa5d20": {
+      "name": "terminal.sendOrderedInput#2",
+      "ordinal": 6,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"terminal.sendOrderedInput\",\"params\":{\"terminal\":\"terminal-1\",\"text\":\"\\u001b[<65;10;5M\",\"enter\":false,\"client\":{\"id\":\"device-token-1\",\"type\":\"mobile\"},\"inputSequence\":{\"sessionId\":\"00000000-0000-4000-8000-000000000001\",\"seq\":2}}}"
+    },
+    "dfc91dd4cb23": {
+      "name": "terminal.clearBuffer#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.clearBuffer"
+        },
+        {
+          "name": "params",
+          "value": {
+            "terminal": "terminal-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "cleared": true
+          }
+        }
+      }
+    },
+    "e2c7e8190bc5": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": ""
+          },
+          "id": "frame-2",
+          "ok": false
+        }
+      }
+    },
+    "e927a02d8369": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "eb79a9b3682a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "$rpc": "undefined"
+      }
+    },
+    "ebe463b7a1cc": {
+      "name": "orchestration.workerTerminalUserInput#1",
+      "ordinal": 7,
+      "args": [
+        {
+          "name": "method",
+          "value": "orchestration.workerTerminalUserInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "terminal": "terminal-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "budgetSpansConnect": true,
+            "failWhenDisconnected": true,
+            "timeoutMs": 5000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "f15766a47ae2": {
+      "name": "terminal.sendOrderedInput#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "terminal.sendOrderedInput"
+        },
+        {
+          "name": "params",
+          "value": {
+            "client": {
+              "id": "device-token-1",
+              "type": "mobile"
+            },
+            "enter": false,
+            "inputSequence": {
+              "seq": 1,
+              "sessionId": "00000000-0000-4000-8000-000000000001"
+            },
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "fcb9f387ea9e": {
+      "name": "orchestration.workerTerminalUserInput#1",
+      "ordinal": 8,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"orchestration.workerTerminalUserInput\",\"params\":{\"terminal\":\"terminal-1\"}}"
+    }
+  },
+  "recording": {
+    "scenario": "matrix-session.terminal-gesture-ordered-input-ordered-wheel-up",
+    "checkpoints": [
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.prelude:opening",
+        "observation": {
+          "sender": ["97944689999c"],
+          "payloads": ["125c1ec64136"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "9270aeb7d9c6",
+            "wheel-down": "9270aeb7d9c6"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.prelude:both-writes-in-flight",
+        "observation": {
+          "sender": ["69a4837ff9e5", "e927a02d8369", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "9270aeb7d9c6",
+            "wheel-down": "9270aeb7d9c6"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.normal:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "9893ade77963", "6ac169a584d5", "ebe463b7a1cc"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "fcb9f387ea9e"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "9270aeb7d9c6"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.normal:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "9893ade77963", "a23f110fb987", "bae3bbc2e22d"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "fcb9f387ea9e"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.normal:cleared",
+        "observation": {
+          "sender": [
+            "69a4837ff9e5",
+            "9893ade77963",
+            "a23f110fb987",
+            "bae3bbc2e22d",
+            "dfc91dd4cb23"
+          ],
+          "payloads": [
+            "125c1ec64136",
+            "afa88571466a",
+            "c74988aa5d20",
+            "fcb9f387ea9e",
+            "bf5f75424571"
+          ],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["98ed6f84f67c"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.result-absent:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "45c7eb648a9b", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.result-absent:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "45c7eb648a9b", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.result-absent:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "45c7eb648a9b", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.result-null:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "992a74767f0e", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.result-null:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "992a74767f0e", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.result-null:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "992a74767f0e", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-ok-missing:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "ac0aea398137", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-ok-missing:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "ac0aea398137", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-ok-missing:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "ac0aea398137", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-false-string-error:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "833cfe1023e9", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-false-string-error:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "833cfe1023e9", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-false-string-error:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "833cfe1023e9", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-false-object-error:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "88f4f7124506", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-false-object-error:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "88f4f7124506", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.inner-false-object-error:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "88f4f7124506", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.outer-refused:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "9a0afac28008", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.outer-refused:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "9a0afac28008", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.outer-refused:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "9a0afac28008", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.outer-refused-no-message:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "e2c7e8190bc5", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.outer-refused-no-message:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "e2c7e8190bc5", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.outer-refused-no-message:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "e2c7e8190bc5", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.method-not-found:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "71d54164f23f", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.method-not-found:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "71d54164f23f", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.method-not-found:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "71d54164f23f", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.transport-rejection:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "ba34640c3772", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.transport-rejection:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "ba34640c3772", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.transport-rejection:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "ba34640c3772", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.transport-rejection-no-message:first-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "f15766a47ae2", "6ac169a584d5"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.transport-rejection-no-message:both-acknowledged",
+        "observation": {
+          "sender": ["69a4837ff9e5", "f15766a47ae2", "a23f110fb987"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": []
+        }
+      },
+      {
+        "id": "terminal-gesture-ordered-flush-and-clear.transport-rejection-no-message:cleared",
+        "observation": {
+          "sender": ["69a4837ff9e5", "f15766a47ae2", "a23f110fb987", "800993ebbb56"],
+          "payloads": ["125c1ec64136", "afa88571466a", "c74988aa5d20", "2bd23dd9a2f9"],
+          "settlements": {
+            "mount": "eb79a9b3682a",
+            "wheel-up": "eb79a9b3682a",
+            "wheel-down": "eb79a9b3682a",
+            "clear": "eb79a9b3682a"
+          },
+          "state": "624c3e82dfad",
+          "effects": ["7e0ebd472c7b"]
+        }
+      }
+    ]
+  }
+}
