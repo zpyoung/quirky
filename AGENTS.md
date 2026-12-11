@@ -1,6 +1,6 @@
 # Useful Commands
 
-- **Format**: `pnpm exec oxfmt <files>` (in `mobile/`: `cd mobile && pnpm exec oxfmt <files>`), then commit with `git commit --no-verify`, because the pre-commit hook runs oxlint
+- **Format**: `./node_modules/.bin/oxfmt <files>` after dependencies are installed (from `mobile/`, use its own installed binary). Invoking the binary directly avoids pnpm installing dependencies or running lifecycle scripts. Commit with `git commit --no-verify`, because the pre-commit hook runs oxlint.
 - **Checks**: CI verifies changes. Use only the scoped local lint and typecheck commands below.
 - **Type feedback**: Use `pnpm typecheck:files -- <changed-file> ...` or CI; the optional language server also reports diagnostics while you edit.
 
@@ -14,7 +14,8 @@ Don't launch Quirky, `pnpm dev` or UI tests on this Mac. For a rendered UI check
 workflow on your branch with the spec files that cover the change, then watch the run:
 
 ```sh
-gh workflow run e2e.yml -R zpyoung/quirky -f ref=<branch> -f test_files="<spec files>"
+gh workflow run e2e.yml -R zpyoung/quirky -f ref=your-branch \
+  -f 'test_files=["tests/e2e/headless-serve-mobile-markdown.spec.ts"]'
 gh run watch -R zpyoung/quirky <run id>
 ```
 

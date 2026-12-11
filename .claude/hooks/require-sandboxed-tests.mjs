@@ -132,12 +132,42 @@ function findLocalVitestRun(command) {
  * ones inside quotes, so a quoted `--reporter="a;b"` cannot manufacture a
  * segment boundary. The `&` of a `2>&1` or `&>` redirection is not a boundary.
  */
+const HERE_DOC = /<<(-)?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-z0-9_]+))(?=[\s;&|()<>]|$)/y
+
+function skipHereDocBodies(command, offset, hereDocs, segments) {
+  for (const [op, stripTabs, singleQuoted, doubleQuoted, unquoted] of hereDocs) {
+    const delimiter = singleQuoted ?? doubleQuoted ?? unquoted
+    for (;;) {
+      const newline = command.indexOf('\n', offset)
+      const end = newline === -1 ? command.length : newline
+      const line = command.slice(offset, end)
+      offset = end + 1
+      if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) {
+        break
+      }
+      // An unquoted delimiter still permits command substitutions in the body.
+      if (unquoted && (line.includes('$(') || line.includes('`'))) {
+        segments.push(...splitSegments(line))
+      }
+      if (newline === -1) {
+        return offset
+      }
+    }
+  }
+  return offset
+}
+
 function splitSegments(command) {
   const segments = []
+  const hereDocs = []
   let current = ''
   let quote = null
   for (let index = 0; index < command.length; index += 1) {
     const character = command[index]
+    if (character === '\\' && quote !== "'" && index + 1 < command.length) {
+      current += character + command[++index]
+      continue
+    }
     if (quote) {
       if (character === quote) {
         quote = null
@@ -149,6 +179,16 @@ function splitSegments(command) {
       quote = character
       current += character
       continue
+    }
+    if (character === '<' && command[index - 1] !== '<') {
+      HERE_DOC.lastIndex = index
+      const match = HERE_DOC.exec(command)
+      if (match) {
+        current += match[0]
+        hereDocs.push(match)
+        index = HERE_DOC.lastIndex - 1
+        continue
+      }
     }
     if (
       character === '&' &&
@@ -169,6 +209,10 @@ function splitSegments(command) {
     ) {
       segments.push(current)
       current = ''
+      if (character === '\n' && hereDocs.length > 0) {
+        index = skipHereDocBodies(command, index + 1, hereDocs, segments) - 1
+        hereDocs.length = 0
+      }
       continue
     }
     current += character
