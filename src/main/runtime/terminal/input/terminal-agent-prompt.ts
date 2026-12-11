@@ -407,7 +407,8 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       }
       return { observation: admitted, fence, child }
     } catch {
-      return
+      // No foreground proof is a refusal to retry, not a failed first write.
+      return undefined
     }
   }
 
