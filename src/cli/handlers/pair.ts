@@ -73,19 +73,28 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       scope: mobile ? 'mobile' : 'runtime',
       address: getOptionalStringFlag(flags, 'address'),
       grantDesktopControl: flags.get('grant-desktop-control') === true,
-      rotate: flags.get('rotate') === true
+      rotate: flags.get('rotate') === true,
+      preserveListener: true
     }
     const ttlSeconds = parsePairingTtlSeconds(getPresentStringFlag(flags, 'ttl'))
     if (ttlSeconds !== undefined) {
       params.ttlSeconds = ttlSeconds
     }
-    console.error(
-      'warning: Pairing can make Quirky listen on all network interfaces and briefly disconnect existing clients.'
-    )
-    const response = await client.call<PairingCreateOfferResult>(
-      PAIRING_CREATE_OFFER_METHOD,
-      params
-    )
+    const response = await client
+      .call<PairingCreateOfferResult>(PAIRING_CREATE_OFFER_METHOD, params)
+      .catch((error: unknown) => {
+        if (
+          error instanceof RuntimeClientError &&
+          (error.code === 'method_not_found' ||
+            (error.code === 'invalid_argument' && error.message.includes('preserveListener')))
+        ) {
+          throw new RuntimeClientError(
+            'capability_unsupported',
+            'This Quirky host cannot guarantee pairing without changing the listener. Update the host or generate the offer in desktop Settings.'
+          )
+        }
+        throw error
+      })
     printResult(response, json, formatPairingOffer)
     if (!response.result.available) {
       process.exitCode = 1

@@ -61,6 +61,7 @@ export type PairingOfferUnavailableReason =
   | 'e2ee_key_unavailable'
   | 'invalid_advertised_endpoint'
   | 'network_exposure_failed'
+  | 'network_pairing_unavailable'
 
 export type PairingOfferUnavailable = {
   available: false
@@ -68,7 +69,7 @@ export type PairingOfferUnavailable = {
   guidance: string
 }
 
-export type MobilePairingOfferAvailable = {
+type PairingOfferAvailable = {
   available: true
   pairingUrl: string
   endpoint: string
@@ -78,7 +79,7 @@ export type MobilePairingOfferAvailable = {
   offerExpiresAt: number | null
 }
 
-export type MobilePairingOffer = PairingOfferUnavailable | MobilePairingOfferAvailable
+export type RuntimePairingOffer = PairingOfferUnavailable | PairingOfferAvailable
 
 export type PairingIdentityInitialization =
   | { ok: true; deviceRegistry: DeviceRegistry; e2eeKeypair: E2EEKeypair }
@@ -95,6 +96,8 @@ export const DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE =
   'The pairing registry is unavailable. Verify that the Quirky data directory is writable.'
 export const E2EE_KEY_UNAVAILABLE_GUIDANCE =
   'The E2EE identity is unavailable. Verify that the Quirky data directory is writable.'
+export const WEBSOCKET_UNAVAILABLE_GUIDANCE =
+  'WebSocket pairing is unavailable. Inspect preceding runtime errors and choose an unused --port if the listener failed.'
 
 // Why: keepalive frames count as socket activity, resetting both idle timers so long-polls outlive the 30s/60s idle caps. See §3.1.
 

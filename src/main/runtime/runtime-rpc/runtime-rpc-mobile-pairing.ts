@@ -1,8 +1,9 @@
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../network-exposure-guidance'
 import { createOwnerPairingOffer } from '../pairing-offer-requests'
+import { resolveAdvertisedPairingEndpoint } from '../pairing-endpoint'
 import type { PairingOffersRpcContext } from '../rpc/core'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
-import { pairingUnavailable, type MobilePairingOffer } from './runtime-rpc-pairing-types'
+import { pairingUnavailable, type RuntimePairingOffer } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
   protected override ownerPairingOffers(): PairingOffersRpcContext {
@@ -30,7 +31,15 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
     rotate?: boolean
     offerTtlMs?: number
     retireUnexchangedTicket?: boolean
-  }): Promise<MobilePairingOffer> {
+  }): Promise<RuntimePairingOffer> {
+    const listener = this.getWebSocketEndpoint()
+    if (listener === null) {
+      return this.createPairingOffer({ ...args, scope: 'mobile' })
+    }
+    const advertised = resolveAdvertisedPairingEndpoint(listener, args.address)
+    if (!advertised.ok) {
+      return pairingUnavailable(advertised.reason, advertised.guidance)
+    }
     // Why: STA-2370 — creating a mobile pairing offer is the user's explicit opt-in to LAN reach, so
     // widen the loopback listener before advertising its LAN endpoint in the QR. If the widen fails the
     // listener stays on loopback, so report unavailable rather than advertise a dead LAN endpoint.

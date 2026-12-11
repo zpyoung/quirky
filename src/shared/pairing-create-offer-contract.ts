@@ -10,6 +10,8 @@ export const PairingCreateOfferParamsSchema = z
     address: z.string().min(1).max(512).optional(),
     grantDesktopControl: z.boolean().optional(),
     rotate: z.boolean().optional(),
+    // Older hosts reject this field before running the handler that could rebind the listener.
+    preserveListener: z.literal(true).optional(),
     // Older hosts reject unknown keys, so the CLI sends this only when --ttl is given.
     ttlSeconds: z
       .number()

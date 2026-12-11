@@ -55,7 +55,12 @@ function registerWithListener(
 ): void {
   registerMobileHandlers(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each stub implements every server member its test's handlers call.
-    { getNetworkExposureBindHost: () => bindHost, ...stub } as never,
+    {
+      getNetworkExposureBindHost: () => bindHost,
+      getWebSocketEndpoint: () => 'ws://127.0.0.1:6768',
+      getPairingListenerEndpoint: () => 'ws://127.0.0.1:6768',
+      ...stub
+    } as never,
     dependencies
   )
 }
@@ -437,7 +442,8 @@ describe('registerMobileHandlers', () => {
     await expect(
       handlers.get('mobile:getRuntimePairingUrl')?.(null, {
         address: '100.64.1.20',
-        rotate: true
+        rotate: true,
+        reach: 'network'
       })
     ).resolves.toEqual({
       available: true,
@@ -487,7 +493,9 @@ describe('registerMobileHandlers', () => {
 
     registerWithListener(rpcServer)
 
-    await expect(handlers.get('mobile:getRuntimePairingUrl')?.(null, {})).resolves.toEqual({
+    await expect(
+      handlers.get('mobile:getRuntimePairingUrl')?.(null, { reach: 'network' })
+    ).resolves.toEqual({
       available: false
     })
     expect(rpcServer.createPairingOffer).not.toHaveBeenCalled()
@@ -551,7 +559,7 @@ describe('registerMobileHandlers', () => {
     }
   )
 
-  it('widens for a loopback address when the caller declares no reach', async () => {
+  it('keeps a loopback link local when the caller declares no reach', async () => {
     const rpcServer = stubRuntimePairingServer('127.0.0.1:6768')
 
     registerWithListener(rpcServer)
@@ -560,12 +568,13 @@ describe('registerMobileHandlers', () => {
       handlers.get('mobile:getRuntimePairingUrl')?.(null, { address: '127.0.0.1', rotate: true })
     ).resolves.toMatchObject({ available: true })
 
-    // Why: only an explicit "This computer only" declines remote reach; an undeclared caller keeps the
-    // pre-STA-2370 opt-in behavior rather than silently minting a link the widen never backed.
-    expect(rpcServer.ensureNetworkExposure).toHaveBeenCalled()
+    expect(rpcServer.ensureNetworkExposure).not.toHaveBeenCalled()
+    expect(rpcServer.createPairingOffer).toHaveBeenCalledWith(
+      expect.objectContaining({ reach: 'this-computer' })
+    )
   })
 
-  it('widens when a this-computer reach carries an off-host address', async () => {
+  it('refuses an off-host address declared this-computer', async () => {
     const rpcServer = stubRuntimePairingServer('192.168.1.5:6768')
 
     registerWithListener(rpcServer)
@@ -576,14 +585,9 @@ describe('registerMobileHandlers', () => {
         rotate: true,
         reach: 'this-computer'
       })
-    ).resolves.toMatchObject({ available: true })
-
-    // Why: the declared reach and the advertised address disagree; honoring the declaration would mint a
-    // LAN link with no LAN listener behind it, so the address it actually publishes wins.
-    expect(rpcServer.ensureNetworkExposure).toHaveBeenCalled()
-    expect(rpcServer.createPairingOffer).toHaveBeenCalledWith(
-      expect.objectContaining({ reach: 'network' })
-    )
+    ).resolves.toEqual({ available: false })
+    expect(rpcServer.ensureNetworkExposure).not.toHaveBeenCalled()
+    expect(rpcServer.createPairingOffer).not.toHaveBeenCalled()
   })
 
   it('reports the runtime pairing url unavailable and mints no offer when the widen fails', async () => {
@@ -597,7 +601,10 @@ describe('registerMobileHandlers', () => {
     registerWithListener(rpcServer)
 
     await expect(
-      handlers.get('mobile:getRuntimePairingUrl')?.(null, { address: '100.64.1.20' })
+      handlers.get('mobile:getRuntimePairingUrl')?.(null, {
+        address: '100.64.1.20',
+        reach: 'network'
+      })
     ).resolves.toEqual({
       available: false,
       reason: 'network_exposure_failed',
@@ -606,6 +613,20 @@ describe('registerMobileHandlers', () => {
 
     expect(ensureNetworkExposure).toHaveBeenCalled()
     expect(createPairingOffer).not.toHaveBeenCalled()
+  })
+
+  it('validates a network pairing address before touching the listener', async () => {
+    const rpcServer = stubRuntimePairingServer('0.0.0.0:6768')
+    registerWithListener(rpcServer)
+    await expect(
+      handlers.get('mobile:getRuntimePairingUrl')?.(null, {
+        address: '0.0.0.0',
+        rotate: true,
+        reach: 'network'
+      })
+    ).resolves.toEqual({ available: false })
+    expect(rpcServer.ensureNetworkExposure).not.toHaveBeenCalled()
+    expect(rpcServer.createPairingOffer).not.toHaveBeenCalled()
   })
 
   it('lists runtime access grants including unused generated links', () => {

@@ -135,17 +135,17 @@ Install Quirky and its bundled CLI on the server, then run:
 </Callout>
 
 ```bash
-quirky serve --pairing-address <server-tailscale-ip-or-hostname>
+quirky serve --bind <server-tailscale-ip> --pairing-address <server-tailscale-ip-or-hostname>
 # Linux
-quirky-ide serve --pairing-address <server-tailscale-ip-or-hostname>
+quirky-ide serve --bind <server-tailscale-ip> --pairing-address <server-tailscale-ip-or-hostname>
 ```
 
 For example:
 
 ```bash
-quirky serve --pairing-address 100.64.1.20
+quirky serve --bind 100.64.1.20 --pairing-address 100.64.1.20
 # Linux
-quirky-ide serve --pairing-address 100.64.1.20
+quirky-ide serve --bind 100.64.1.20 --pairing-address 100.64.1.20
 ```
 
 The command:
@@ -172,9 +172,9 @@ Clients and the server encrypt with E2EE v2 when both support it. Once a client 
 Add `--port 6768` when a firewall, tunnel, or service definition requires a fixed port:
 
 ```bash
-quirky serve --port 6768 --pairing-address 100.64.1.20
+quirky serve --port 6768 --bind 100.64.1.20 --pairing-address 100.64.1.20
 # Linux
-quirky-ide serve --port 6768 --pairing-address 100.64.1.20
+quirky-ide serve --port 6768 --bind 100.64.1.20 --pairing-address 100.64.1.20
 ```
 
 Use `--bind <literal-ip>` to choose the interface that accepts runtime connections. For a server reached through an SSH tunnel or reverse proxy, bind locally; use a Tailscale or LAN IP when the client should connect directly. `--pairing-address` still controls only the address embedded in pairing links. Without `--bind`, the server listens on loopback only. `--mobile-pairing` needs all interfaces, so on its own it binds `0.0.0.0`; don't combine it with a narrower `--bind`.
@@ -183,7 +183,7 @@ Use `--bind <literal-ip>` to choose the interface that accepts runtime connectio
 quirky serve --bind 127.0.0.1 --pairing-address 127.0.0.1
 ```
 
-To pair another client later without restarting a running server (or its service), run `quirky pair` on that machine. It prints an access link, or a QR code and link with `--mobile`.
+To pair another client later, run `quirky pair` on the server. It prints an access link, or a QR code and link with `--mobile`. Pairing does not rebind the listener or disconnect existing sessions. A loopback-only server issues same-computer links; for another device, first choose LAN pairing in desktop Settings or start the server with an explicit network bind. `quirky pair --address` only changes the address in the link.
 
 Use only one host mode at a time. If the Quirky desktop app is already sharing that computer, do not start a second `quirky serve` process for the same setup.
 
@@ -196,7 +196,7 @@ By default, nothing caps how much memory a terminal's processes use, so one runa
 ```bash
 export QUIRKY_TERMINAL_MEMORY_MAX=16G      # memory per terminal, 256M or more
 export QUIRKY_TERMINAL_MEMORY_SWAP_MAX=0   # swap per terminal; 0 means no swap
-quirky-ide serve --pairing-address 100.64.1.20
+quirky-ide serve --bind 100.64.1.20 --pairing-address 100.64.1.20
 ```
 
 - Each terminal already runs in its own systemd user scope. The limits become that scope's `MemoryMax` and `MemorySwapMax`.

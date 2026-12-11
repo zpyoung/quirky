@@ -13,7 +13,8 @@ import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
-  type PairingOfferUnavailable
+  type RuntimePairingOffer,
+  WEBSOCKET_UNAVAILABLE_GUIDANCE
 } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
@@ -50,6 +51,10 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     return ws?.endpoint ?? null
   }
 
+  getPairingListenerEndpoint(): string | null {
+    return this.stopping || this.networkExposurePromise ? null : this.getWebSocketEndpoint()
+  }
+
   createPairingOffer(args: {
     address?: string | null
     followDirectAddress?: boolean
@@ -64,25 +69,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     // Why: absent keeps headless serve's startup offers valid until scanned.
     offerTtlMs?: number
     retireUnexchangedTicket?: boolean
-  }):
-    | PairingOfferUnavailable
-    | {
-        available: true
-        pairingUrl: string
-        endpoint: string
-        deviceId: string
-        webClientUrl: string | null
-        offerExpiresAt: number | null
-      } {
+  }): RuntimePairingOffer {
     if (this.pairingInitializationFailure) {
       return this.pairingInitializationFailure
     }
     const rawEndpoint = this.getWebSocketEndpoint()
     if (!rawEndpoint) {
-      return pairingUnavailable(
-        'websocket_unavailable',
-        'WebSocket pairing is unavailable. Inspect preceding runtime errors and choose an unused --port if the listener failed.'
-      )
+      return pairingUnavailable('websocket_unavailable', WEBSOCKET_UNAVAILABLE_GUIDANCE)
     }
     if (!this.deviceRegistry) {
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)

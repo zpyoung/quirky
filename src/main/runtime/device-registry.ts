@@ -150,7 +150,13 @@ export class DeviceRegistry {
       this.pruneExpiredOffers(live)
     }
     // Why: a pending token is reused only for the same grants, so re-advertising never widens one.
-    const existing = this.getPendingDevice(scope, offerTtlMs, grants, retireUnexchangedTicket)
+    const existing = this.getPendingDevice(
+      scope,
+      offerTtlMs,
+      grants,
+      retireUnexchangedTicket,
+      pairingReach === 'this-computer'
+    )
     if (existing) {
       // Why: the same pending token can be re-advertised at a broader reach; widen it but never narrow it,
       // or a link already handed out for off-host use would stop being served after the next launch.
@@ -240,13 +246,16 @@ export class DeviceRegistry {
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
     grants: readonly RuntimeDeviceGrant[] = [],
-    retireUnexchangedTicket = false
+    retireUnexchangedTicket = false,
+    thisComputerOnly = false
   ): TokenDeviceEntry | null {
     this.adoptExternalEdits({ fresh: true })
     return reusablePairingOffer(
       // Why: a code that must be retired is never handed out as one that stays a permanent token, or vice versa.
       this.listPendingDevices(scope).filter(
-        (d) => (d.retireUnexchangedTicket === true) === retireUnexchangedTicket
+        (d) =>
+          (d.retireUnexchangedTicket === true) === retireUnexchangedTicket &&
+          (!thisComputerOnly || d.pairingReach === 'this-computer')
       ),
       validGrants(grants, scope) ?? [],
       offerTtlMs

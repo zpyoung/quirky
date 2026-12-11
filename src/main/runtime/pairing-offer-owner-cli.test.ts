@@ -1,23 +1,53 @@
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import WebSocket from 'ws'
 import { decodePairingOffer } from '../../shared/pairing'
 import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../shared/pairing-ticket-exchange-capability'
 import { sendRemoteRuntimeRequest } from '../../shared/remote-runtime-client'
 import { DeviceRegistry } from './device-registry'
 import { QuirkyRuntimeService } from './quirky-runtime'
-import { createOwnerPairingOffer, type PairingOfferServer } from './pairing-offer-requests'
+import type { PairingCreateOfferParams } from '../../shared/pairing-create-offer-contract'
+import { createOwnerPairingOffer } from './pairing-offer-requests'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
 import { PAIRING_METHODS } from './rpc/methods/pairing'
 import { STATUS_METHODS } from './rpc/methods/status'
 
-function serverWithRegistry(): QuirkyRuntimeRpcServer {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-owner-pairing-'))
+const profiles: string[] = []
+
+afterEach(() => {
+  for (const path of profiles.splice(0)) {
+    rmSync(path, { recursive: true, force: true })
+  }
+})
+
+function temporaryProfile(): string {
+  const path = mkdtempSync(join(tmpdir(), 'quirky-owner-pairing-'))
+  profiles.push(path)
+  return path
+}
+
+function requestOffer(server: QuirkyRuntimeRpcServer, params: PairingCreateOfferParams) {
+  return server['handleMessage'](
+    JSON.stringify({
+      id: 'req-pair',
+      method: 'pairing.createOffer',
+      authToken: server['authToken'],
+      params
+    })
+  )
+}
+
+function serverWithRegistry(pinnedBindHost?: string): QuirkyRuntimeRpcServer {
+  const userDataPath = temporaryProfile()
   const server = new QuirkyRuntimeRpcServer({
     runtime: new QuirkyRuntimeService(),
     userDataPath,
-    enableWebSocket: false
+    methods: PAIRING_METHODS,
+    enableWebSocket: false,
+    pinnedBindHost
   })
   server['deviceRegistry'] = new DeviceRegistry(userDataPath)
   return server
@@ -116,61 +146,197 @@ describe('pairing.exchangeTicket over WebSocket', () => {
 })
 
 describe('owner pairing offers', () => {
-  function fakeServer(): PairingOfferServer {
-    const available = {
-      available: true as const,
-      pairingUrl: 'quirky://pair#offer',
-      endpoint: 'ws://100.64.1.20:6778',
-      deviceId: 'd1',
-      webClientUrl: null,
-      offerExpiresAt: null
-    }
-    return {
-      getNetworkExposureBindHost: () => '0.0.0.0',
-      ensureNetworkExposure: vi.fn(async () => {}),
-      createPairingOffer: vi.fn(() => available),
-      createMobilePairingOffer: vi.fn(async () => available)
-    }
+  function pairingServer(pinnedBindHost?: string) {
+    const server = serverWithRegistry(pinnedBindHost)
+    vi.spyOn(server, 'getE2EEPublicKey').mockReturnValue(Buffer.alloc(32).toString('base64'))
+    vi.spyOn(server, 'getWebSocketEndpoint').mockImplementation(
+      () => `ws://${server['resolveInitialWebSocketBindHost']()}:6778`
+    )
+    const widen = vi
+      .spyOn(server, 'ensureNetworkExposure')
+      .mockRejectedValue(new Error('unexpected rebind'))
+    return { server, widen }
   }
 
-  it('grants desktop control only when asked, and widens before advertising', async () => {
-    const server = fakeServer()
-    await createOwnerPairingOffer(server, {
-      scope: 'runtime',
-      address: '100.64.1.20',
-      grantDesktopControl: true
+  it.each(['runtime', 'mobile'] as const)(
+    'defaults an older %s caller to loopback and records no restart widening',
+    async (scope) => {
+      const { server, widen } = pairingServer()
+      const reply = await requestOffer(server, { scope })
+      expect(reply).toMatchObject({
+        ok: true,
+        result: { available: true, endpoint: 'ws://127.0.0.1:6778', scope }
+      })
+      const registry = server.getDeviceRegistry()
+      const device = registry?.listDevices()[0]
+      expect(device).toMatchObject({ scope, pairingReach: 'this-computer' })
+      if (!device) {
+        throw new Error('missing paired fixture device')
+      }
+      registry?.updateLastSeen(device.deviceId)
+      expect(server['resolveInitialWebSocketBindHost']()).toBe('127.0.0.1')
+      expect(widen).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['runtime', '100.64.1.20', 'network_pairing_unavailable'],
+    ['mobile', '100.64.1.20', 'network_pairing_unavailable'],
+    ['runtime', 'wss://tunnel.example.test/quirky', 'network_pairing_unavailable'],
+    ['runtime', '127.attacker.example.test', 'network_pairing_unavailable'],
+    ['runtime', 'ws://0.0.0.0:6778', 'invalid_advertised_endpoint'],
+    ['mobile', 'ws://host.example.test:0', 'invalid_advertised_endpoint'],
+    ['runtime', '   ', 'invalid_advertised_endpoint']
+  ] as const)(
+    'refuses %s address %s without touching the listener or grants',
+    async (scope, address, reason) => {
+      const { server, widen } = pairingServer()
+      await expect(requestOffer(server, { scope, address, rotate: true })).resolves.toMatchObject({
+        ok: true,
+        result: { available: false, reason }
+      })
+      expect(server.getDeviceRegistry()?.listDevices()).toEqual([])
+      expect(widen).not.toHaveBeenCalled()
+    }
+  )
+
+  it('uses an explicitly pinned existing network bind without widening it', async () => {
+    const { server, widen } = pairingServer('192.0.2.10')
+    await expect(
+      requestOffer(server, { scope: 'runtime', preserveListener: true, grantDesktopControl: true })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { available: true, endpoint: 'ws://192.0.2.10:6778' }
     })
-    expect(server.ensureNetworkExposure).toHaveBeenCalled()
-    expect(server.createPairingOffer).toHaveBeenCalledWith(
-      expect.objectContaining({ scope: 'runtime', grants: ['desktop-control'], reach: 'network' })
-    )
+    expect(server.getDeviceRegistry()?.listDevices()).toEqual([
+      expect.objectContaining({ pairingReach: 'network', grants: ['desktop-control'] })
+    ])
+    expect(widen).not.toHaveBeenCalled()
   })
 
-  it('reports a failed widening instead of advertising an unreachable address', async () => {
-    const server = fakeServer()
-    server.ensureNetworkExposure = vi.fn(async () => {
-      throw new Error('bind failed')
-    })
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(
-      await createOwnerPairingOffer(server, { scope: 'runtime', address: '100.64.1.20' })
-    ).toMatchObject({ available: false, reason: 'network_exposure_failed' })
-    expect(server.createPairingOffer).not.toHaveBeenCalled()
+  it('does not reissue a pending network credential as a loopback-only offer', async () => {
+    const { server, widen } = pairingServer()
+    const registry = server.getDeviceRegistry()
+    if (!registry) {
+      throw new Error('missing fixture registry')
+    }
+    const pending = registry.getOrCreatePendingDevice(
+      'Unscanned network offer',
+      'runtime',
+      'network',
+      [],
+      3_600_000,
+      true
+    )
+    const local = await createOwnerPairingOffer(server, { scope: 'runtime' })
+    if (!local.available) {
+      throw new Error(local.guidance)
+    }
+    expect(local.deviceId).not.toBe(pending.deviceId)
+    expect(registry.getDevice(pending.deviceId)).toMatchObject({ pairingReach: 'network' })
+    registry.updateLastSeen(local.deviceId)
+    expect(server['resolveInitialWebSocketBindHost']()).toBe('127.0.0.1')
+    expect(widen).not.toHaveBeenCalled()
   })
 
-  it('mints expiring, single-use codes by default and honours --ttl', async () => {
-    const server = fakeServer()
-    await createOwnerPairingOffer(server, { scope: 'runtime', address: '100.64.1.20' })
-    await createOwnerPairingOffer(server, {
-      scope: 'mobile',
-      address: '100.64.1.20',
-      ttlSeconds: 7200
+  it('keeps deliberate desktop mobile LAN opt-in but refuses malformed endpoints first', async () => {
+    const { server, widen } = pairingServer()
+    await expect(
+      server.createMobilePairingOffer({ address: '0.0.0.0', rotate: true })
+    ).resolves.toMatchObject({
+      available: false,
+      reason: 'invalid_advertised_endpoint'
     })
-    expect(server.createPairingOffer).toHaveBeenCalledWith(
-      expect.objectContaining({ offerTtlMs: 60 * 60_000, retireUnexchangedTicket: true })
+    expect(server.getDeviceRegistry()?.listDevices()).toEqual([])
+    expect(widen).not.toHaveBeenCalled()
+    // The explicit UI action owns the existing bind change; no listener is started here.
+    widen.mockImplementation(async () => {
+      vi.spyOn(server, 'getWebSocketEndpoint').mockReturnValue('ws://0.0.0.0:6778')
+    })
+    await expect(server.createMobilePairingOffer({ address: '192.0.2.10' })).resolves.toMatchObject(
+      {
+        available: true,
+        endpoint: 'ws://192.0.2.10:6778'
+      }
     )
-    expect(server.createMobilePairingOffer).toHaveBeenCalledWith(
-      expect.objectContaining({ offerTtlMs: 7_200_000, retireUnexchangedTicket: true })
+    expect(server.getDeviceRegistry()?.listDevices()).toEqual([
+      expect.objectContaining({ scope: 'mobile', pairingReach: 'network' })
+    ])
+    expect(widen).toHaveBeenCalledOnce()
+  })
+
+  it('keeps an authenticated network opt-in and issues an off-host link on its existing listener', async () => {
+    const { server, widen } = pairingServer()
+    const registry = server.getDeviceRegistry()
+    if (!registry) {
+      throw new Error('missing fixture registry')
+    }
+    const incumbent = registry.getOrCreatePendingDevice(
+      'Connected LAN device',
+      'runtime',
+      'network'
     )
+    registry.updateLastSeen(incumbent.deviceId)
+    expect(server['resolveInitialWebSocketBindHost']()).toBe('0.0.0.0')
+
+    await expect(
+      requestOffer(server, { scope: 'runtime', address: '192.0.2.10', ttlSeconds: 7200 })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { available: true, endpoint: 'ws://192.0.2.10:6778' }
+    })
+    expect(registry.listDevices()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ deviceId: incumbent.deviceId, pairingReach: 'network' }),
+        expect.objectContaining({
+          pairingReach: 'network',
+          offerExpiresAt: expect.any(Number),
+          retireUnexchangedTicket: true
+        })
+      ])
+    )
+    expect(widen).not.toHaveBeenCalled()
+  })
+
+  it('keeps an open loopback socket through off-host refusal and local offer rotation', async () => {
+    const server = new QuirkyRuntimeRpcServer({
+      methods: PAIRING_METHODS,
+      runtime: new QuirkyRuntimeService(),
+      userDataPath: temporaryProfile(),
+      enableWebSocket: true,
+      pinnedBindHost: '127.0.0.1',
+      wsPort: 0
+    })
+    const widen = vi
+      .spyOn(server, 'ensureNetworkExposure')
+      .mockRejectedValue(new Error('unexpected rebind'))
+    let socket: WebSocket | undefined
+    try {
+      await server.start()
+      const endpoint = server.getWebSocketEndpoint()
+      if (!endpoint || new URL(endpoint).hostname !== '127.0.0.1') {
+        throw new Error('expected loopback fixture listener')
+      }
+      socket = new WebSocket(endpoint)
+      await once(socket, 'open')
+      await expect(
+        requestOffer(server, { scope: 'runtime', address: '192.0.2.10', rotate: true })
+      ).resolves.toMatchObject({ ok: true, result: { available: false } })
+      expect(server.getDeviceRegistry()?.listDevices()).toEqual([])
+      await expect(
+        createOwnerPairingOffer(server, {
+          scope: 'runtime',
+          address: '127.0.0.1',
+          rotate: true,
+          preserveListener: true
+        })
+      ).resolves.toMatchObject({ available: true, endpoint })
+      expect(server.getWebSocketEndpoint()).toBe(endpoint)
+      expect(socket.readyState).toBe(WebSocket.OPEN)
+      expect(widen).not.toHaveBeenCalled()
+    } finally {
+      socket?.terminate()
+      await server.stop()
+    }
   })
 })
