@@ -9,7 +9,7 @@ vi.mock('../install/quirkyd-remote-context', () => ({
     ) => ({
       connection: hostConnection,
       host: executionHost,
-      quirkydHome: '/home/u',
+      remoteHome: '/home/u',
       userDataDir
     })
   )
