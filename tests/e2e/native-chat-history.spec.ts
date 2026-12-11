@@ -136,6 +136,9 @@ test('prepends older Native Chat history without moving the visible row or reass
   const chat = chatView(page).filter({ visible: true })
   const tail = 'Fixture history tail.'
   const siblingPrompt = 'A different scratch chat'
+  const siblingMessage = chat
+    .locator('[data-chat-row="user"]')
+    .getByText(siblingPrompt, { exact: true })
   await openTab(page, worktreeId, siblingId)
   await sendPrompt(chat, siblingPrompt, 'Stub reply.')
   await openTab(page, worktreeId, sessionId)
@@ -145,7 +148,7 @@ test('prepends older Native Chat history without moving the visible row or reass
   await waitForSessionReady(page)
   await openTab(page, worktreeId, sessionId)
   await expect(chat.getByText(tail, { exact: true })).toBeVisible({ timeout: 30_000 })
-  await expect(chat.getByText(siblingPrompt, { exact: true })).toHaveCount(0)
+  await expect(siblingMessage).toHaveCount(0)
   const activity = chat.locator('details[aria-label="Tool activity"]')
   await expect(activity).toHaveCount(1)
   await expectInvocations(activity, [first, second])
@@ -178,7 +181,7 @@ test('prepends older Native Chat history without moving the visible row or reass
   await capture(page, testInfo, 'native-chat-history-retained-results')
 
   await openTab(page, worktreeId, siblingId)
-  await expect(chat.getByText(siblingPrompt, { exact: true })).toBeVisible()
+  await expect(siblingMessage).toBeVisible()
   await expect(chat.getByText('Stub reply.', { exact: true })).toBeVisible()
   await expect(firstLine).toHaveCount(0)
   await expect(chat.getByText(tail, { exact: true })).toHaveCount(0)
@@ -187,5 +190,5 @@ test('prepends older Native Chat history without moving the visible row or reass
   await capture(page, testInfo, 'native-chat-history-other-chat')
   await openTab(page, worktreeId, sessionId)
   await expect(firstLine).toHaveCount(1)
-  await expect(chat.getByText(siblingPrompt, { exact: true })).toHaveCount(0)
+  await expect(siblingMessage).toHaveCount(0)
 })
