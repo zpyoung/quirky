@@ -50,6 +50,7 @@ import type { MobileChatFork } from './use-mobile-chat-fork'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
 import type { ClipboardReader } from '../platform/clipboard'
+import type { MobileNativeChatTranscriptDecorator } from './MobileNativeChatView'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -89,6 +90,7 @@ type Props = {
   /** Drawn just above the composer, before the queued messages. */
   composerAccessory?: ReactNode
   transcriptHidden?: boolean
+  decorateTranscript?: MobileNativeChatTranscriptDecorator
   /** Leaves out the model and permission pickers, for a chat whose engine and tools are fixed. */
   sessionOptionsHidden?: boolean
   /** Shows why a consult call didn't go through, where a failed send shows. */
@@ -126,6 +128,7 @@ export function MobileNativeChatOverlay({
   keyboardInset,
   composerAccessory,
   transcriptHidden = false,
+  decorateTranscript,
   sessionOptionsHidden = false,
   onConsultError,
   onOpenPeerSession,
@@ -532,6 +535,7 @@ export function MobileNativeChatOverlay({
                       structuredComposer={composer}
                       keyboardInset={keyboardInset}
                       transcriptHidden={transcriptHidden}
+                      decorateTranscript={decorateTranscript}
                       peerSession={controller.nativeChatConsult?.peerSession}
                     />
                   </MobileNativeChatConsultContext.Provider>

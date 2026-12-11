@@ -11,6 +11,7 @@ import { namedSubagents, subagentItemBlock } from '../../../../shared/native-cha
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
+import type { AvatarDayRecap } from '../../../../shared/avatar/avatar-timeline'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
@@ -66,17 +67,6 @@ export type ChatBlock =
   | { type: 'avatar-refreshed'; itemId: string; at: number }
   | { type: 'avatar-rule-suggestion'; rule: AvatarRule }
   | { type: 'avatar-rule-confirm'; rule: AvatarRule }
-
-/** What the avatar's log holds between the previous turn and the first turn of a new local day. */
-export type AvatarDayRecap = {
-  /** Start of the window the counts cover, or null when it reaches back to the first entry. */
-  since: number | null
-  actions: number
-  passed: number
-  settled: number
-  refused: number
-  youActed: number
-}
 
 export type ChatTurn = {
   key: string

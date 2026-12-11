@@ -164,6 +164,8 @@ export function AvatarScreen({
                 items={items}
                 transcriptHidden={cardShowing}
                 keyboardInset={keyboard.height}
+                onOpenRules={onOpenRules}
+                onReopened={avatar.refresh}
               />
             ) : (
               <View style={styles.centered}>

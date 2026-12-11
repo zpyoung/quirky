@@ -79,6 +79,16 @@ const avatarAnswerRun = bindDeferredRpcOperation(
   })
 )
 
+const avatarReopenRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'avatar.reopen-or-skip',
+    method: 'avatar.reopen',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('avatar-reopen', z.looseObject({ item: inboxItemSchema }))
+  })
+)
+
 const avatarRuleConfirmRun = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'avatar.ruleConfirm-or-skip',
@@ -289,4 +299,8 @@ export function removeAvatarRule(client: RpcClient, ruleId: string): Promise<Ava
     () => avatarRuleRemoveRun.request(client, { ruleId }),
     avatarRuleRemoveRun.interpret
   )
+}
+
+export function reopenAvatarItem(client: RpcClient, itemId: string): Promise<AvatarRuleWrite> {
+  return writeRule(() => avatarReopenRun.request(client, { itemId }), avatarReopenRun.interpret)
 }

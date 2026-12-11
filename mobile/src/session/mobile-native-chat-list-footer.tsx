@@ -7,13 +7,15 @@ type MobileNativeChatListRow = { item: NativeChatMessage; index: number }
 export function mobileNativeChatListFooter(
   liveStatus: ReactElement | null,
   waitingRows: readonly MobileNativeChatListRow[],
-  renderRow: (row: MobileNativeChatListRow) => ReactElement
+  renderRow: (row: MobileNativeChatListRow) => ReactElement,
+  transcriptTail?: ReactElement | null
 ): ReactElement | null {
-  if (waitingRows.length === 0) {
+  if (!transcriptTail && waitingRows.length === 0) {
     return liveStatus
   }
   return (
     <>
+      {transcriptTail}
       {liveStatus}
       {waitingRows.map((row) => (
         <Fragment key={row.item.id}>{renderRow(row)}</Fragment>

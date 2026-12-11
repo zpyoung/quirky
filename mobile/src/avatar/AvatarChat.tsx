@@ -26,6 +26,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { avatarClaimTurnIds, sameAvatarClaimTurnIds } from './avatar-claim-turns'
 import { AvatarClaimSourceContext, avatarClaimRender, type AvatarClaimSource } from './AvatarClaim'
+import { useAvatarTimeline } from './AvatarTimeline'
 
 const ignoreToast = (): void => {}
 const ignoreBlur = (): void => {}
@@ -70,7 +71,9 @@ export function AvatarChat({
   screenContext,
   items,
   transcriptHidden,
-  keyboardInset
+  keyboardInset,
+  onOpenRules,
+  onReopened
 }: {
   client: RpcClient | null
   connState: ConnectionState
@@ -85,6 +88,8 @@ export function AvatarChat({
   /** A card stands alone above the composer, as the thread hides under it. */
   transcriptHidden: boolean
   keyboardInset: number
+  onOpenRules: () => void
+  onReopened: () => void
 }) {
   useMobileColorScheme()
   const { sessionId, tabId, worktreeId } = thread
@@ -137,6 +142,7 @@ export function AvatarChat({
     [baseSend]
   )
   const connected = connState === 'connected'
+  const decorateTranscript = useAvatarTimeline({ client, connected, onOpenRules, onReopened })
   const files = useMobileNativeChatFileAttachments({
     client,
     sessionId,
@@ -220,6 +226,7 @@ export function AvatarChat({
           keyboardInset={keyboardInset}
           composerAccessory={chip}
           transcriptHidden={transcriptHidden}
+          decorateTranscript={decorateTranscript}
           sessionOptionsHidden
         />
       </MobileNativeChatClaimContext.Provider>

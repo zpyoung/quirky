@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { AvatarDayRecap } from '../../chat/chat-turns'
+import type { AvatarDayRecap } from '../../../../../shared/avatar/avatar-timeline'
 
 const recapList = new Intl.ListFormat()
 

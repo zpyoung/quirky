@@ -35,7 +35,7 @@ const avatarLogRead = bindDeferredRpcOperation(
 const checkReads = new WeakMap<RpcClient, Map<string, Promise<AvatarCheck | null>>>()
 const logReads = new WeakMap<
   RpcClient,
-  { at: number; entries: Promise<readonly AvatarLogEntry[]> }
+  { at: number; entries: Promise<readonly AvatarLogEntry[] | null> }
 >()
 
 /** The check Quirky recorded under `checkId`, or null when the host has none or can't say. */
@@ -61,25 +61,29 @@ export function readAvatarCheck(client: RpcClient, checkId: string): Promise<Ava
   return read
 }
 
-/** The avatar log entry `id`, from the newest entries; re-read at most once per poll interval. */
-export async function readAvatarLogEntry(
-  client: RpcClient,
-  id: string
-): Promise<AvatarLogEntry | null> {
+/** The newest log entries, shared by timeline rows and the claim chips that cite them. */
+export function readAvatarLog(client: RpcClient): Promise<readonly AvatarLogEntry[] | null> {
   const now = Date.now()
   let cached = logReads.get(client)
-  if (cached === undefined || now - cached.at > AVATAR_REFRESH_MS) {
+  if (cached === undefined || now - cached.at >= AVATAR_REFRESH_MS) {
     const entries = avatarLogRead
       .request(client, { limit: AVATAR_LOG_READ_LIMIT_MAX })
       .then((reply) => {
         const result = readHostMethodReply(reply, avatarLogRead.interpret)
-        return result.kind === 'answered' ? result.value.entries : []
+        return result.kind === 'answered' ? result.value.entries : null
       })
-      .catch(() => [])
+      .catch(() => null)
     cached = { at: now, entries }
     logReads.set(client, cached)
   }
-  return (await cached.entries).find((entry) => entry.id === id) ?? null
+  return cached.entries
+}
+
+export async function readAvatarLogEntry(
+  client: RpcClient,
+  id: string
+): Promise<AvatarLogEntry | null> {
+  return (await readAvatarLog(client))?.find((entry) => entry.id === id) ?? null
 }
 
 /** Drops cached reads; for tests. */

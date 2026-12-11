@@ -1,5 +1,5 @@
 import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
-import { useCallback, useContext, useMemo } from 'react'
+import { useCallback, useContext, useMemo, type ReactElement } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -75,6 +75,11 @@ import type { ClipboardReader } from '../platform/clipboard'
 /** Why the composer input is locked: the transport is disconnected, or the
  *  terminal subscription has not acknowledged its input lease yet. */
 export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting'
+
+export type MobileNativeChatTranscriptDecorator = (rows: readonly NativeChatMessage[]) => {
+  before: ReadonlyMap<string, ReactElement>
+  tail: ReactElement | null
+}
 
 type Props = ComposerTrayProps & {
   /** Raw transcript, only for telling "still loading" from "loaded and empty". */
@@ -189,6 +194,7 @@ type Props = ComposerTrayProps & {
   keyboardInset?: number
   /** Hides the thread, kept mounted, while the composer stays: the avatar's card stands alone. */
   transcriptHidden?: boolean
+  decorateTranscript?: MobileNativeChatTranscriptDecorator
 }
 
 export function MobileNativeChatView({
@@ -260,7 +266,8 @@ export function MobileNativeChatView({
   peerSession = null,
   onOpenFile,
   keyboardInset = 0,
-  transcriptHidden = false
+  transcriptHidden = false,
+  decorateTranscript
 }: Props): React.JSX.Element {
   useMobileColorScheme()
   const insets = useSafeAreaInsets()
@@ -366,7 +373,7 @@ export function MobileNativeChatView({
   )
   const consult = useContext(MobileNativeChatConsultContext)
   const liveDebate = consult && !peerSession ? liveMobileDebateRound(consultRows) : null
-  const renderItem = useMobileNativeChatRowRenderer({
+  const renderRow = useMobileNativeChatRowRenderer({
     rowKeyOf: rowKeys.keyOf,
     runOwners: rowKeys.runOwners,
     taskListPredecessors,
@@ -383,6 +390,26 @@ export function MobileNativeChatView({
     mentions,
     consultRows
   })
+  const decorations = useMemo(
+    () => decorateTranscript?.(turns.listMessages),
+    [decorateTranscript, turns.listMessages]
+  )
+  const renderDecorated = useCallback<typeof renderRow>(
+    (row) => {
+      const before = decorations?.before.get(row.item.id)
+      const rendered = renderRow(row)
+      return before ? (
+        <>
+          {before}
+          {rendered}
+        </>
+      ) : (
+        rendered
+      )
+    },
+    [decorations, renderRow]
+  )
+  const renderItem = decorations ? renderDecorated : renderRow
 
   const liveStatus =
     turns.liveLine || turns.liveFooter ? (
@@ -409,7 +436,12 @@ export function MobileNativeChatView({
   const layoutKey = `${fontScale}`
   const pageHeader = (measuring: boolean) =>
     mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, measuring)
-  const footer = mobileNativeChatListFooter(liveStatus, turns.waitingRows, renderItem)
+  const footer = mobileNativeChatListFooter(
+    liveStatus,
+    turns.waitingRows,
+    renderRow,
+    decorations?.tail
+  )
   const emptyState = mobileNativeChatEmptyState(status, agent ?? null, error)
 
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
