@@ -277,7 +277,18 @@ export async function invokePRMerge(
     const held = pin
     try {
       const probe: CallFrame = { ...frame, dryRun: true }
-      mergeRuleId(svc, probe, context)
+      const after = await mergeRuleContext(svc, probe, pr, role.botId)
+      svc.applyActionRules(probe, after)
+      mergeRuleId(svc, probe, after)
+      if (
+        !reasons.includes('irreversible') &&
+        ruleAddsIrreversible(svc.deps.stores.rules.listActive(), MERGE_RULE_VERB, after)
+      ) {
+        throw new AvatarGateError(
+          'avatar_state_changed',
+          'A rule now marks this merge irreversible.'
+        )
+      }
       pin = await pinBotPRMerge(svc, probe, prs, input)
     } catch (error) {
       if (error instanceof AvatarGateError) {

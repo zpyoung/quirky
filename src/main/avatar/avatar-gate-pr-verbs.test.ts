@@ -414,7 +414,8 @@ describe('a bot merging a PR', () => {
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'project.list', () => ({
       projects: [{ id: 'proj-payments', sourceRepoIds: ['repo-billing'] }]
     }))
-    allowMerge(harness, { kind: 'repo', id: 'repo-billing' })
+    // a narrower allow outranks a broader refuse, so the allow here is global
+    allowMerge(harness, { kind: 'global', id: null })
     harness.stores.rules.add(
       {
         text: 'payments merges are irreversible',
@@ -450,6 +451,30 @@ describe('a bot merging a PR', () => {
     expect((await gateError(merge(harness, {}))).code).toBe('avatar_verb_refused')
     expect(harness.floor.holds).toEqual([])
     expect(world.merged).toEqual([])
+  })
+
+  it('re-reads the rules after a hold, so a refuse added while held stops the merge', async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, {
+      bots: botPort(world, { outsider: { sender: 'U_DEV', text: 'merge 812' } })
+    })
+    mergePreview(harness)
+    allowMerge(harness, { kind: 'bot', id: 'bot_shepherd' })
+    harness.floor.whileHeld = () => {
+      harness.stores.rules.add(
+        {
+          text: 'no merges today',
+          kind: 'action',
+          action: { verb: 'hostedReview.merge', effect: 'refuse' },
+          scope: { kind: 'bot', id: 'bot_shepherd' }
+        },
+        'user'
+      )
+    }
+    expect((await gateError(merge(harness, {}))).code).toBe('avatar_state_changed')
+    expect(harness.rpc.calls.some(({ method }) => method === 'hostedReview.mergePinned')).toBe(
+      false
+    )
   })
 
   it('merges a worktree-less PR pinned to its full head (SC-35)', async () => {

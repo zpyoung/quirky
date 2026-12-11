@@ -25,7 +25,7 @@ function worktree(id: string, overrides: Partial<BotPRWorktree> = {}): BotPRWork
   }
 }
 
-function minePR(number: number): BotPRWorktree['cachedPR'] {
+function minePR(number: number): NonNullable<BotPRWorktree['cachedPR']> {
   return {
     number,
     state: 'open',

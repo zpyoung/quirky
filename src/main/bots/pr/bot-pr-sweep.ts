@@ -51,8 +51,8 @@ export class BotPRSweep {
     return this.running
   }
 
+  /** Records the run only once it read your PRs or hit a rate limit, so a failed start retries next hour. */
   private async run(now: number): Promise<{ ran: boolean; found: number }> {
-    this.deps.setSetting(LAST_RUN_KEY, now)
     const viewer = await this.deps.viewerLogin()
     if (viewer === null) {
       return { ran: true, found: 0 }
@@ -93,6 +93,7 @@ export class BotPRSweep {
       }
       this.deps.warn?.('the PR sweep stopped at a GitHub rate limit; it resumes next hour')
     }
+    this.deps.setSetting(LAST_RUN_KEY, now)
     return { ran: true, found }
   }
 }

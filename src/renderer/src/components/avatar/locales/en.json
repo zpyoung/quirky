@@ -307,8 +307,8 @@
           "planned": "Planned",
           "snoozed": "Snoozed",
           "waiting": "Waiting",
-          "working": "In progress",
-          "watching": "Watching"
+          "watching": "Watching",
+          "working": "In progress"
         },
         "itemHeader": "Item {{number}} · {{status}}",
         "loading": "Loading…",
