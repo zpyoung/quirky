@@ -24,6 +24,13 @@
       "runId": 48858183265,
       "specs": ["tests/e2e/avatar-rule-coverage.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-project-scope-label",
+      "sourceSha": "01d374fb6eff0fe27a2850eed59510bd2db727ba",
+      "runId": 48865855810,
+      "specs": ["tests/e2e/avatar-rule-coverage.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
