@@ -152,7 +152,7 @@ async function awaitMessageTurn(
   }
 ): Promise<SendTurn | null> {
   const deadline = Date.now() + options.budgetMs
-  while (!options.signal?.aborted) {
+  for (;;) {
     const page = await readTailWithin(client, sessionId, deadline - Date.now(), options.signal)
     let turn: SendTurn | null = null
     if (page && options.epoch !== undefined) {
@@ -177,7 +177,6 @@ async function awaitMessageTurn(
     }
     await new Promise<void>((resolve) => setTimeout(resolve, options.intervalMs))
   }
-  return null
 }
 
 export async function awaitMessageTurnId(
