@@ -1,11 +1,6 @@
 name: macOS updater regression tests
 
 on:
-  push:
-    branches: [zpyoung/overnight-security-privacy]
-    paths:
-      - '.github/workflows/macos-updater-tests.yml'
-      - 'tests/e2e/fixtures/profile-state-safe-storage-macos*.ts'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -32,12 +27,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-updater-${{ github.event_name == 'push' && 'profile-storage-' || '' }}${{ github.event.pull_request.number || github.ref }}
+  group: macos-updater-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   updater:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.draft != true)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -71,33 +66,3 @@ jobs:
           src/cli/runtime/mac-packaged-cli.test.ts
           src/main/cli/packaged-cli-assets.test.ts
           src/packages/process-host/src/macos-capture-custody.test.ts
-  profile-storage:
-    if: github.event_name == 'push' && github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy'
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-          # The scoped check compares pinned HEAD against the main merge base.
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: none
-          cache-pnpm-store: 'false'
-          cache-pnpm-verification: 'false'
-      - name: Install the pinned Electron binary
-        run: node config/scripts/install-electron-package-binary.mjs
-      - name: Typecheck the native probe
-        run: >-
-          pnpm typecheck:files --
-          tests/e2e/fixtures/profile-state-safe-storage-macos-runner.ts
-          tests/e2e/fixtures/profile-state-safe-storage-macos.ts
-      - name: Probe isolated native profile storage
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          pnpm exec esbuild tests/e2e/fixtures/profile-state-safe-storage-macos-runner.ts \
-            --bundle --platform=node --format=cjs --packages=external \
-            --outfile="$RUNNER_TEMP/profile-storage-runner.cjs"
-          NODE_PATH="$GITHUB_WORKSPACE/node_modules" node "$RUNNER_TEMP/profile-storage-runner.cjs"

@@ -49,3 +49,11 @@ jobs:
           src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts
           src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
           src/renderer/src/components/settings/OrchestrationPane.test.tsx
+      - name: Exercise bot role and channel ownership boundaries
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-gate-pr-verbs.test.ts
+          src/main/bots/pr/bot-session-access.test.ts
+          src/main/bots/bot-channel-chats.test.ts
+          src/main/bots/channels/gmail-service.test.ts
+          src/main/runtime/rpc/methods/bots.test.ts
