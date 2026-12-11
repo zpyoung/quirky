@@ -50,18 +50,20 @@ it('opens a chat code block full size with its copy action, and back returns foc
   const [button] = expandButton(tree)
   act(() => button!.props.onPress())
 
-  const [modal] = tree.root.findAll((node) => node.type === 'Modal')
-  const [copy] = modal!.findAll((node) => node.type === 'MobileSourceCopyButton')
+  const [modal] = tree.root.findAll((node) => String(node.type) === 'Modal')
+  const [copy] = modal!.findAll((node) => String(node.type) === 'MobileSourceCopyButton')
   expect(copy!.props.text).toBe(CODE)
   // the inline block stays mounted beside the full-size copy
   const codeLines = tree.root.findAll(
-    (node) => node.type === 'Text' && node.props.children === CODE
+    (node) => String(node.type) === 'Text' && node.props.children === CODE
   )
   expect(codeLines).toHaveLength(2)
 
   act(() => modal!.props.onRequestClose())
-  act(() => vi.runAllTimers())
-  expect(tree.root.findAll((node) => node.type === 'Modal')).toHaveLength(0)
+  act(() => {
+    vi.runAllTimers()
+  })
+  expect(tree.root.findAll((node) => String(node.type) === 'Modal')).toHaveLength(0)
   expect(focus).toHaveBeenCalledWith(7)
 })
 
