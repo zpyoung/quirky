@@ -1,4 +1,7 @@
-import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import {
+  agentSessionExecutionLocationsEqual,
+  type AgentSessionRecord
+} from '../../shared/agent-session-record'
 import { agentForksThroughChat } from '../../shared/agent-resume-argv'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionJournalIdentity } from '../../shared/agent-session-journal-types'
@@ -11,6 +14,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { isAiVaultAgent } from './session-list-result-validation'
 import { findResumeOwnership } from './structured-session-ownership'
 import { structuredAgentSessionLaunchPermission } from '../native-chat/agent-session-wire/structured-agent-session-launch-permission'
+import { isConsultPeerRecord } from '../native-chat/consult-peer-session-gate'
 
 /**
  * A fork of a chat's conversation, for an agent whose chat makes the copy: the chat's host copies
@@ -43,18 +47,30 @@ export async function copyStructuredChatRecordConversation(
   if (!host || !copy || !isAiVaultAgent(record.provider)) {
     throw new Error('This chat cannot be copied to a new CLI.')
   }
-  const permissionMode =
-    record.provider === 'codex'
-      ? await structuredAgentSessionLaunchPermission(host.deps, record)
-      : null
+  let codexForkPermissionMode: 'ask' | 'auto' | undefined
+  if (record.provider === 'codex') {
+    const current = host.deps.store.getRecord(record.sessionId)
+    if (
+      !current ||
+      current.provider !== 'codex' ||
+      !agentSessionExecutionLocationsEqual(current.location, record.location) ||
+      agentSessionProviderHandleChainHead(current.providerHandleChain)?.handle.nativeId !==
+        providerSessionId
+    ) {
+      throw new Error('The source Codex conversation changed before it could be copied.')
+    }
+    if (isConsultPeerRecord(current.peerOf)) {
+      throw new Error('A read-only Codex peer cannot be copied into a writable chat.')
+    }
+    const mode = await structuredAgentSessionLaunchPermission(host.deps, current)
+    codexForkPermissionMode = mode === 'auto' ? 'auto' : 'ask'
+  }
   const forkedSession = await copy.call(host.deps.adapter, {
     identity: recordJournalIdentity(record),
     providerSessionId,
     targetSessionId,
     accountHome: record.accountHome,
-    ...(record.provider === 'codex'
-      ? { codexForkPermissionMode: permissionMode === 'auto' ? 'auto' : 'ask' }
-      : {})
+    ...(codexForkPermissionMode ? { codexForkPermissionMode } : {})
   })
   if (
     !forkedSession.sessionId.trim() ||

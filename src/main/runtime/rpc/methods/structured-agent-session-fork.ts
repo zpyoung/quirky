@@ -219,6 +219,9 @@ export async function forkStructuredAgentSession(
       if (!source) {
         return { ok: false, reason: 'failed' }
       }
+      if (source.provider === 'codex' && record.peerOf) {
+        return { ok: false, reason: 'unsupported' }
+      }
       forkAgent = source.provider
       newSessionId = ports.newSessionId(record, forkAgent)
       const seeded = seededFork(

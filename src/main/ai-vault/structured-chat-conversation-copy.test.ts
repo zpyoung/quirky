@@ -45,8 +45,9 @@ describe('host authority for a Codex conversation copy', () => {
   ] as const)('caps the saved %s choice at %s for a new fork', async (permissionMode, ceiling) => {
     const copy = vi.fn(async () => ({ sessionId: 'codex-copy' }))
     const source = installChat(codexProviderHandle('codex-source'), copy)
+    source.permissionMode = permissionMode
     await copyStructuredChatRecordConversation(
-      { ...source, permissionMode },
+      { ...source, permissionMode: 'auto' },
       'codex-source',
       'new-chat'
     )
@@ -57,6 +58,15 @@ describe('host authority for a Codex conversation copy', () => {
         codexForkPermissionMode: ceiling
       })
     )
+  })
+
+  it('does not fork a conversation replaced since the source was read', async () => {
+    const copy = vi.fn(async () => ({ sessionId: 'codex-copy' }))
+    const source = installChat(codexProviderHandle('current-codex-thread'), copy)
+    await expect(
+      copyStructuredChatRecordConversation(source, 'previous-codex-thread', 'new-chat')
+    ).rejects.toThrow('The source Codex conversation changed')
+    expect(copy).not.toHaveBeenCalled()
   })
 })
 
