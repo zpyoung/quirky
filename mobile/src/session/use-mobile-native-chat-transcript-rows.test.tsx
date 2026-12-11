@@ -313,7 +313,7 @@ describe('work run steps on the phone, as desktop plans them', () => {
     act(() => {
       renderer = create(createElement(StepHarness, props))
     })
-    const { disclosure } = renderer!.root.findByType(Result).props
+    const { disclosure }: Parameters<typeof Result>[0] = renderer!.root.findByType(Result).props
     return props.messages.map((message, index) => disclosure.resolveRow(index, message))
   }
 
@@ -379,7 +379,7 @@ describe('work run steps on the phone, as desktop plans them', () => {
     const messages = [
       userMessage('u1'),
       toolRow('c1'),
-      { ...systemRow('approval-1'), agentId: 'task-3', producerKind: 'agent' },
+      { ...systemRow('approval-1'), agentId: 'task-3', producerKind: 'agent' as const },
       toolRow('c2')
     ]
     const resolved = resolve({ messages, receipts: new Map([['approval-1', allowed]]) })
