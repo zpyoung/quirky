@@ -42,6 +42,7 @@ async function claudeLaunchFile(servers: readonly DeliveredMcpServer[]): Promise
 const launchFolder = (): string => join(mcpHostListFolder(), 'launch')
 
 const LAUNCH_FILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const CLAUDE_MANAGED_MCP_CONFIG = '/Library/Application Support/ClaudeCode/managed-mcp.json'
 let pruned = false
 
 /** Once per process, at its first launch with servers: drops launch files no launch rewrote in a week. */
@@ -60,6 +61,17 @@ function pruneOldLaunchFilesOnce(folder: string): void {
       }
     }
   })().catch(() => {})
+}
+
+async function claudeHasManagedMcpConfig(): Promise<boolean> {
+  try {
+    return (await stat(CLAUDE_MANAGED_MCP_CONFIG)).isFile()
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
 }
 
 const ADAPTERS: Record<'claude' | 'codex', Adapter> = {
@@ -116,6 +128,10 @@ async function withAgentMcpServers(
     }
     const servers = await readDeliveredMcpServers({ agent, worktreeId })
     if (servers.length === 0) {
+      return command
+    }
+    // Claude exits on --mcp-config when an exclusive managed MCP file is deployed.
+    if (agent === 'claude' && (await claudeHasManagedMcpConfig())) {
       return command
     }
     const args = await adapter.args(servers)
