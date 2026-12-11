@@ -339,7 +339,9 @@ async function withOwnerTasks(run) {
 
 async function chooseIssuesHost(page, label) {
   await page.getByRole('button', { name: 'Choose Issues host' }).click()
-  await page.getByRole('button', { name: label }).click()
+  const option = page.getByRole('button', { name: label })
+  await option.click()
+  await option.waitFor({ state: 'hidden' })
 }
 
 async function captureOwnerTasks(page, name) {
