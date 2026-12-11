@@ -3,13 +3,7 @@ import type { PRInfo } from '../../../shared/github/pull-request-types'
 import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-request-refresh-types'
 import { readAvatarAgentPresence } from '../../avatar/avatar-agent-presence'
 import { isGatedHomeWorkspace, isGatedSession } from '../../avatar/avatar-session-identity'
-import {
-  getAuthenticatedViewer,
-  getPRForBranchOutcome,
-  getRepoSlug,
-  listWorkItems,
-  mergePR
-} from '../../github/client'
+import { getAuthenticatedViewer, getRepoSlug, mergePR } from '../../github/client'
 import { PR_HEAD_MOVED_MERGE_ERROR } from '../../github/client/merge/merge-pr'
 import { addPRRefreshOutcomeObserver, enqueuePRRefresh } from '../../github/pr-refresh-coordinator'
 import { applyRegisteredRepoToPRRefreshCandidate } from '../../ipc/github-repo-routing'
@@ -20,6 +14,7 @@ import { avatarAgentPresenceDeps } from '../../runtime/rpc/methods/avatar-agent'
 import type { BotRuntime } from '../bot-runtime'
 import { BotPRAccess } from './bot-pr-access'
 import { BotPRChannel } from './bot-pr-channel'
+import { botPRGitHubClient } from './bot-pr-github-client'
 import { BotPRSweep } from './bot-pr-sweep'
 import { botPRSweepGitHub } from './bot-pr-sweep-github'
 import { BotPRViewer } from './bot-pr-viewer'
@@ -66,10 +61,8 @@ export function createBotPRServices(
     slugs.set(repo.path, { at: Date.now(), slug })
     return slug
   }
-  const readPROutcome = (repo: BotPRRepo, number: number) =>
-    getPRForBranchOutcome(repo.path, '', number, repo.connectionId ?? null)
   const readPR = async (repo: BotPRRepo, number: number): Promise<PRInfo | null> => {
-    const outcome = await readPROutcome(repo, number)
+    const outcome = await botPRGitHubClient.readPR(repo, number)
     return outcome.kind === 'found' ? outcome.pr : null
   }
   const installedHost = async () => {
@@ -117,14 +110,7 @@ export function createBotPRServices(
         linkedPRNumber: worktree.linkedPR
       })),
     viewerLogin,
-    ...botPRSweepGitHub(
-      {
-        readPR: readPROutcome,
-        listPRs: (repo, query, page, limit) =>
-          listWorkItems(repo.path, limit, query, page, undefined, repo.connectionId ?? null)
-      },
-      warn
-    ),
+    ...botPRSweepGitHub(botPRGitHubClient, warn),
     ingest: (snapshot: BotPRSnapshot, pr: PRInfo) => channel.ingest(snapshot, pr),
     getSetting: (key) => bots.store.getSetting(key),
     setSetting: (key, value) => bots.store.setSetting(key, value),

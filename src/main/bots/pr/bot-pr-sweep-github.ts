@@ -1,6 +1,7 @@
 import { BOT_PR_SWEEP_MAX_PAGES, BOT_PR_SWEEP_PAGE_SIZE } from '../../../shared/bots/bot-limits'
 import type { PRRefreshOutcome } from '../../../shared/github/pull-request-refresh-types'
 import type { ListWorkItemsResult } from '../../../shared/github/work-item-types'
+import { observeExactLookupRateLimits } from '../../github/client/lookup/exact-lookup-rate-limit-observer'
 import { BotPRSweepRateLimited, type BotPRSweepDeps, type BotSweptPR } from './bot-pr-sweep'
 import type { BotPRRepo } from './bot-pr-worktrees'
 
@@ -24,9 +25,10 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * The sweep's reads over the GitHub client. A rate limit, whether the client throws it or reports
- * it in its result, becomes `BotPRSweepRateLimited` so the sweep stops at the first one. Listing
- * reads up to `BOT_PR_SWEEP_MAX_PAGES` pages, stopping at the first short page.
+ * The sweep's reads over the GitHub client. A rate limit, whether the client throws it, reports
+ * it in its result or hides it behind a successful REST fallback, becomes `BotPRSweepRateLimited`
+ * so the sweep stops at the first one. Listing reads up to `BOT_PR_SWEEP_MAX_PAGES` pages,
+ * stopping at the first short page.
  */
 export function botPRSweepGitHub(
   client: BotPRSweepGitHubClient,
@@ -34,9 +36,14 @@ export function botPRSweepGitHub(
 ): Pick<BotPRSweepDeps, 'readPR' | 'listAuthoredOpenPRs'> {
   return {
     readPR: async (repo, number) => {
-      const outcome = await client.readPR(repo, number)
+      const { value: outcome, rateLimited } = await observeExactLookupRateLimits(() =>
+        client.readPR(repo, number)
+      )
       if (outcome.kind === 'upstream-error' && outcome.errorType === 'rate_limited') {
         throw new BotPRSweepRateLimited(outcome.message)
+      }
+      if (rateLimited) {
+        throw new BotPRSweepRateLimited('GitHub rate-limited the PR read; a fallback answered it.')
       }
       return outcome.kind === 'found' ? outcome.pr : null
     },

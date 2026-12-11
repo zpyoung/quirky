@@ -20,6 +20,7 @@ import { revalidateGitHubRestJson } from '../../github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../rate-limit'
 import { readPullRequestSidebarQuery } from './pull-request-sidebar-query'
 import { readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
+import { noteExactLookupFailure } from './exact-lookup-rate-limit-observer'
 export async function getRestPRByNumber(
   ownerRepo: GitHubApiRepository,
   number: number,
@@ -107,6 +108,7 @@ export async function getPRByNumber(
       executionScope
     )
   } catch (err) {
+    noteExactLookupFailure(err)
     // Why: deleted/edited linked PR metadata falls back to branch discovery; quota/auth/network failures get one cheaper REST exact lookup.
     if (isNotFoundGhError(err)) {
       return null
