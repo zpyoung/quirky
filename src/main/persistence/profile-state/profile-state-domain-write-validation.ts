@@ -5,6 +5,7 @@ import {
 } from './profile-state-document-parts'
 import { hashProfileStateJson } from './profile-state-documents'
 import type { AutomationRunsWritePreparation } from './profile-state-automation-runs'
+import { isProfileStateSessionDelta } from './profile-state-session-delta'
 import type {
   ProfileStateDomainMutation,
   ProfileStateDomainTransaction
@@ -27,7 +28,9 @@ export function validateProfileStateDomainTransaction(
   }
   if (
     !Array.isArray(transaction.replacements) ||
-    (transaction.replacements.length === 0 && transaction.automationRunsAfter === undefined)
+    (transaction.replacements.length === 0 &&
+      !transaction.sessionDeltas?.length &&
+      transaction.automationRunsAfter === undefined)
   ) {
     throw new Error('Profile state domain transaction requires at least one replacement')
   }
@@ -38,6 +41,12 @@ export function validateProfileStateDomainTransaction(
       throw new Error(`Profile state domain transaction repeats domain: ${replacement.domain}`)
     }
     domains.add(replacement.domain)
+  }
+  for (const delta of transaction.sessionDeltas ?? []) {
+    if (!isProfileStateSessionDelta(delta) || transaction.complete || domains.has(delta.domain)) {
+      throw new Error('Invalid or repeated profile state session delta')
+    }
+    domains.add(delta.domain)
   }
   if (transaction.automationRunsAfter !== undefined && domains.has('automationRuns')) {
     throw new Error('Profile state automationRuns delta repeats domain: automationRuns')

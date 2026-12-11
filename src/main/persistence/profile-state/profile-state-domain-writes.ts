@@ -19,6 +19,7 @@ import { isRecord, validateProfileStateDocumentRow } from './profile-state-docum
 import { assertProfileStateDocumentRevision } from './profile-state-revision'
 import {
   createProfileStatePartsTables,
+  partsAuthorityError,
   readProfileStatePartsAuthorities
 } from './profile-state-parts-authority'
 import {
@@ -27,7 +28,16 @@ import {
   writeProfileStateParts,
   type ProfileStatePartIndex
 } from './profile-state-parts-storage'
-import { profileStatePartDepth } from './profile-state-document-parts'
+import {
+  profileStatePartDepth,
+  splitProfileStateDocument,
+  type ProfileStateDocumentPart
+} from './profile-state-document-parts'
+import { readStoredProfileStateDocuments } from './profile-state-stored-documents'
+import {
+  applyProfileStateSessionDelta,
+  type ProfileStateSessionDelta
+} from './profile-state-session-delta'
 import {
   prepareProfileStateDomainMutation,
   validateProfileStateDomainTransaction,
@@ -60,12 +70,11 @@ export type ProfileStateDomainMutation = Omit<ProfileStateDomainReplacement, 'ex
 export type ProfileStateDomainTransaction = {
   expectedRevision: number
   replacements: readonly ProfileStateDomainMutation[]
+  sessionDeltas?: readonly ProfileStateSessionDelta[]
   /** Changed run projection supplied by Store for selective row updates. */
   automationRunsAfter?: readonly unknown[]
   /** A complete replacement must also check split domains an older build removed. */
   complete?: boolean
-  /** Only the live worker defers refreshing copies; offline writers leave them current. */
-  deferLegacyDocumentRefresh?: boolean
 }
 
 export type ProfileStateDomainWriteResult = {
@@ -127,12 +136,52 @@ export function writeProfileStateDomains(
     const authorities = readProfileStatePartsAuthorities(
       db,
       actualRevision,
-      transaction.complete ? undefined : prepared.map(({ domain }) => domain)
+      transaction.complete
+        ? undefined
+        : [
+            ...prepared.map(({ domain }) => domain),
+            ...(transaction.sessionDeltas ?? []).map(({ domain }) => domain)
+          ]
     )
     let partsTables = authorities !== undefined
     const partIndexes = new Map<string, ProfileStatePartIndex>()
 
     const updates: PreparedProfileStateMutation[] = []
+    for (const delta of transaction.sessionDeltas ?? []) {
+      const { domain } = delta
+      const authority = authorities?.get(domain)
+      const previous = new Map<string, ProfileStateDocumentPart>()
+      if (authority) {
+        if (authority.contentHash !== delta.baseHash) {
+          throw partsAuthorityError(domain, 'session delta baseline does not match')
+        }
+        const index = readProfileStatePartIndex(db, authority, (part) =>
+          previous.set(part.key, part)
+        )
+        partIndexes.set(domain, index)
+      } else {
+        // An unchanged first write can acknowledge bytes still stored as a whole row.
+        const [legacy] = readStoredProfileStateDocuments(db, actualRevision, true, [domain])
+        const parts =
+          legacy?.contentHash === delta.baseHash
+            ? splitProfileStateDocument(domain, legacy.payload, legacy.value)
+            : undefined
+        if (!parts) {
+          throw partsAuthorityError(domain, 'session delta baseline does not match')
+        }
+        for (const part of parts) {
+          previous.set(part.key, part)
+        }
+      }
+      if (delta.resultHash !== delta.baseHash) {
+        const payload = applyProfileStateSessionDelta(delta, previous)
+        const mutation = prepareProfileStateDomainMutation({ domain, payload })
+        if (!mutation.parts) {
+          throw partsAuthorityError(domain, 'session delta did not produce canonical parts')
+        }
+        updates.push(mutation)
+      }
+    }
     for (const mutation of prepared) {
       const authority = authorities?.get(mutation.domain)
       if (authority) {
@@ -242,19 +291,13 @@ export function writeProfileStateDomains(
             createProfileStatePartsTables(db)
             partsTables = true
           }
-          const deferCopy = authority !== undefined && transaction.deferLegacyDocumentRefresh
           writeProfileStateParts(
             db,
             { domain, domainVersion, revision: nextRevision, updatedAt, contentHash: payloadHash },
             parts,
             partIndexes.get(domain),
-            deferCopy
-              ? { revision: authority.legacyRevision, contentHash: authority.legacyHash }
-              : { revision: nextRevision, contentHash: payloadHash }
+            { revision: nextRevision, contentHash: payloadHash }
           )
-          if (deferCopy) {
-            continue
-          }
         }
         db.prepare(
           `INSERT INTO profile_state_documents
