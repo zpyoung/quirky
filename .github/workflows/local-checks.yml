@@ -261,6 +261,7 @@ jobs:
           files=(
             src/main/ipc/github-pr-refresh-handlers.ts
             src/main/ipc/github-pr-refresh-routing.test.ts
+            src/main/issues/pr-issue-dormant-reconciliation.test.ts
             src/main/issues/pr-issue-linking-provider.test.ts
             src/main/issues/pr-issue-linking.test.ts
             src/main/issues/pr-issue-linking.ts
@@ -277,6 +278,7 @@ jobs:
             env -i PATH="$PATH" HOME="$scratch_home" CI=true \
             pnpm exec vitest run --config config/vitest.config.ts --project node \
               src/main/ipc/github-pr-refresh-routing.test.ts \
+              src/main/issues/pr-issue-dormant-reconciliation.test.ts \
               src/main/issues/pr-issue-linking.test.ts \
               src/main/issues/pr-issue-linking-provider.test.ts \
               src/main/issues/issues-service.test.ts \
