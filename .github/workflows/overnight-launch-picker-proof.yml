@@ -1,0 +1,29 @@
+name: Overnight agent launch picker proof
+on:
+  push:
+    branches: [zpyoung/overnight-launch-picker-proof]
+    paths: [.github/workflows/overnight-launch-picker-proof.yml]
+permissions:
+  contents: read
+jobs:
+  catalog:
+    name: Scoped catalog and real extraction
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 496e5566b106a4596fffe6353a98a8718c3ce1af
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Verify picker coverage, extraction and shipped catalogs
+        env:
+          QUIRKY_I18N_EXTRACTION_OUTPUT: ${{ runner.temp }}/picker-extraction/{{language}}.json
+        run: |
+          pnpm exec i18next-cli --config config/i18next.config.ts extract --sync-primary --quiet
+          node config/scripts/check-agent-launch-picker-localization.mjs "$RUNNER_TEMP/picker-extraction/en.json"
+  e2e:
+    uses: zpyoung/quirky/.github/workflows/e2e.yml@54dbed318bae5e38fab7931061f491ce15aadfc3
+    with:
+      ref: 496e5566b106a4596fffe6353a98a8718c3ce1af
+      test_files: '["tests/e2e/agent-launch-picker-catalog.spec.ts"]'
