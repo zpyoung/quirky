@@ -33,6 +33,7 @@ jobs:
       - name: Build a private ad-hoc package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          QUIRKY_CI_MAIN_SOURCEMAPS: '1'
         run: |
           pnpm run build:release
           node config/scripts/pinned-node-downloads.mjs darwin-arm64

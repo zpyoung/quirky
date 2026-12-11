@@ -16,6 +16,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
+import { SourceMap } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BACKGROUND_OPEN_ARG } from '../../src/shared/background-open-argv'
@@ -181,8 +182,8 @@ test('retains one native sample for a packaged stall without revealing a window 
       return window.api.crashReports.copyLatestDiagnostics({ reportId: result.report.id })
     })
     expect(copied.ok).toBe(true)
-    const diagnostics = await electron.evaluate(({ BrowserWindow, clipboard }) => {
-      const text = clipboard.readText()
+    const diagnostics = await electron.evaluate(async ({ BrowserWindow, clipboard }) => {
+      const text = await clipboard.readText()
       return {
         includesReport: text.includes('Packaged freeze evidence fixture'),
         includesRawSample:
@@ -204,6 +205,27 @@ test('retains one native sample for a packaged stall without revealing a window 
     })
   })
 })
+
+function describeClosedListenerOwners(origins: readonly string[]): string[] {
+  const maps = new Map<string, SourceMap>()
+  return origins.map((origin) => {
+    const match = /(out\/main\/[\w/-]+\.js):(\d+):(\d+)\)?$/.exec(origin)
+    if (!match) {
+      throw new Error(`Missing packaged bundle location for ${origin}`)
+    }
+    const [, file, line, column] = match
+    let map = maps.get(file)
+    if (!map) {
+      map = new SourceMap(JSON.parse(readFileSync(`${file}.map`, 'utf8')))
+      maps.set(file, map)
+    }
+    const source = map.findEntry(Number(line) - 1, Number(column) - 1)
+    if (!('originalSource' in source)) {
+      throw new Error(`Could not map the closed listener at ${file}:${line}:${column}`)
+    }
+    return `${source.originalSource.replace(/^.*\/src\//, 'src/')}:${source.originalLine + 1}`
+  })
+}
 
 test('attributes startup closed listeners and does not accumulate them on recreation', async () => {
   await withPackagedApp(async ({ electron, openHiddenWindow }) => {
@@ -228,7 +250,10 @@ test('attributes startup closed listeners and does not accumulate them on recrea
     }
     expect(counts[0]?.listeners).toBeGreaterThan(0)
     expect(counts[0]?.origins.length).toBeGreaterThan(0)
-    console.log('Packaged BrowserWindow closed-listener registrations:', counts[0])
+    console.log('Packaged BrowserWindow closed-listener registrations:', {
+      listeners: counts[0]?.listeners,
+      owners: describeClosedListenerOwners(counts[0]?.origins ?? [])
+    })
     expect(counts.slice(1)).toEqual([counts[0], counts[0]])
   })
 })
