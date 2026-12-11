@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
@@ -41,12 +41,20 @@ function harness() {
     cursor: { epoch: 'e1', sequence: 10 },
     items: [reply('r1', 1), reply('r2', 2), reply('r3', 3), reply('r4', 4)]
   }
+  const snapshot = vi.fn(() => journal)
   const positions = createStructuredAgentSessionReadPositions({
     store: memoryStore(),
-    snapshot: async () => journal
+    journal: async () => ({
+      get epoch() {
+        return journal.cursor.epoch
+      },
+      item: (itemId) => journal.items.find((each) => each.itemId === itemId) ?? null,
+      snapshot
+    })
   })
   return {
     positions,
+    snapshot,
     replaceEpoch: (items: AgentJournalRenderItem[]) => {
       journal = { cursor: { epoch: 'e2', sequence: items.length }, items }
     }
@@ -74,6 +82,13 @@ describe('structured agent session read positions', () => {
     const { positions } = harness()
     await positions.markRead('s1', at('r3', 3))
     expect(await positions.markRead('s1', at('r1', 1))).toEqual({ position: at('r3', 3) })
+  })
+
+  // marks arrive on every scroll, so each one checks the one reply rather than copying the journal
+  it('marks a reply read without taking a journal snapshot', async () => {
+    const { positions, snapshot } = harness()
+    expect(await positions.markRead('s1', at('r2', 2))).toEqual({ position: at('r2', 2) })
+    expect(snapshot).not.toHaveBeenCalled()
   })
 
   it('rejects an item the journal does not hold', async () => {

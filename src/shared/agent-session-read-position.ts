@@ -8,11 +8,7 @@ import {
   compareAgentJournalPositions
 } from './agent-session-journal-position'
 import { isRootAgentJournalItem } from './agent-session-journal-producer'
-import type {
-  AgentJournalPosition,
-  AgentJournalRenderItem,
-  AgentJournalSnapshot
-} from './agent-session-journal-types'
+import type { AgentJournalPosition, AgentJournalRenderItem } from './agent-session-journal-types'
 
 // Why: agentSession.readPosition and agentSession.markRead are additive; a client probes this
 // before calling either, so an older host is never sent a method it lacks and draws no line.
@@ -84,17 +80,23 @@ export function liveAgentSessionReadPosition(
   return stored && stored.epoch === liveEpoch ? stored : null
 }
 
+/** The live journal as a write checks it: its epoch and one item by key, with no full snapshot. */
+export type AgentSessionReadPositionJournal = {
+  readonly epoch: string
+  item: (itemId: string) => AgentJournalRenderItem | null
+}
+
 /** The reply the candidate names, as the journal places it; null when the candidate names an
  *  epoch that is not live, an item the journal does not hold, an item that is not a reply, or a
  *  place the journal does not give that item. */
 export function verifiedAgentSessionReadPosition(
-  snapshot: Pick<AgentJournalSnapshot, 'cursor' | 'items'>,
+  journal: AgentSessionReadPositionJournal,
   candidate: AgentSessionReadPosition
 ): AgentSessionReadPosition | null {
-  if (candidate.epoch !== snapshot.cursor.epoch) {
+  if (candidate.epoch !== journal.epoch) {
     return null
   }
-  const item = snapshot.items.find((each) => each.itemId === candidate.itemId)
+  const item = journal.item(candidate.itemId)
   if (!item || !isAgentSessionReplyItem(item)) {
     return null
   }

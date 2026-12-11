@@ -32,8 +32,8 @@ function at(itemId: string, sequence: number, index = 0, epoch = EPOCH): AgentSe
 }
 
 const snapshot = (items: AgentJournalRenderItem[]) => ({
-  cursor: { epoch: EPOCH, sequence: 99 },
-  items
+  epoch: EPOCH,
+  item: (itemId: string) => items.find((each) => each.itemId === itemId) ?? null
 })
 
 describe('verifiedAgentSessionReadPosition', () => {

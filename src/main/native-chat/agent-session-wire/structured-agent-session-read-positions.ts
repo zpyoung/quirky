@@ -3,6 +3,7 @@ import {
   liveAgentSessionReadPosition,
   verifiedAgentSessionReadPosition,
   type AgentSessionMarkReadReply,
+  type AgentSessionReadPositionJournal,
   type AgentSessionReadPosition,
   type AgentSessionReadPositionReply
 } from '../../../shared/agent-session-read-position'
@@ -11,6 +12,12 @@ import {
   AGENT_SESSION_READ_POSITION_OWNER,
   type AgentSessionReadPositionStore
 } from '../agent-session-journal/agent-session-read-position-table'
+
+/** A chat's journal as read positions use it: the whole snapshot to place the unread line, and a
+ *  keyed item lookup so each mark-read checks one reply. */
+export type StructuredAgentSessionReadPositionJournal = AgentSessionReadPositionJournal & {
+  snapshot: () => Pick<AgentJournalSnapshot, 'cursor' | 'items'>
+}
 
 export type StructuredAgentSessionReadPositions = {
   read(sessionId: string): Promise<AgentSessionReadPositionReply>
@@ -27,13 +34,13 @@ export type StructuredAgentSessionReadPositions = {
  */
 export function createStructuredAgentSessionReadPositions(deps: {
   store: AgentSessionReadPositionStore
-  snapshot: (sessionId: string) => Promise<Pick<AgentJournalSnapshot, 'cursor' | 'items'>>
+  journal: (sessionId: string) => Promise<StructuredAgentSessionReadPositionJournal>
   owner?: string
 }): StructuredAgentSessionReadPositions {
   const owner = deps.owner ?? AGENT_SESSION_READ_POSITION_OWNER
   return {
     read: async (sessionId) => {
-      const snapshot = await deps.snapshot(sessionId)
+      const snapshot = (await deps.journal(sessionId)).snapshot()
       const position = liveAgentSessionReadPosition(
         deps.store.read(owner, sessionId),
         snapshot.cursor.epoch
@@ -46,9 +53,9 @@ export function createStructuredAgentSessionReadPositions(deps: {
         : { position: null }
     },
     markRead: async (sessionId, candidate) => {
-      const snapshot = await deps.snapshot(sessionId)
-      const live = snapshot.cursor.epoch
-      const verified = verifiedAgentSessionReadPosition(snapshot, candidate)
+      const journal = await deps.journal(sessionId)
+      const live = journal.epoch
+      const verified = verifiedAgentSessionReadPosition(journal, candidate)
       const stored = verified
         ? deps.store.advance(owner, sessionId, verified)
         : deps.store.read(owner, sessionId)

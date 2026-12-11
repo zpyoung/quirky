@@ -511,7 +511,7 @@ export class StructuredAgentSessionHost {
 
   private readonly readPositions = createStructuredAgentSessionReadPositions({
     store: new AgentSessionReadPositionTable(() => this.deps.journalDatabase),
-    snapshot: (sessionId) => this.journalSnapshot(sessionId)
+    journal: async (sessionId) => (await this.lifetime.conversation(sessionId)).journal
   })
 
   /** The owner's last seen reply in a chat, opening a stored chat at rest to check its epoch. */
