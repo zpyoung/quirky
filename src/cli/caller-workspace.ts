@@ -9,6 +9,7 @@ import { readRuntimeSourceStamp } from '../shared/runtime-source-env'
 import { isSameUserDataPath } from '../shared/serve-user-data-path'
 import { getCallerExecutionHostId } from './caller-host-worktree-selection'
 import { RuntimeClientError, type RuntimeClient } from './runtime-client'
+import { resolveCliStatusCaller } from './runtime/status-caller'
 
 const unavailableCallerCodes = new Set([
   'method_not_found',
@@ -19,6 +20,37 @@ const unavailableCallerCodes = new Set([
   'session_caller_unknown',
   'session_caller_not_live'
 ])
+
+export async function resolveNativeChatCallerWorkspace(
+  client: RuntimeClient
+): Promise<string | undefined> {
+  const profile = readRuntimeSourceStamp(process.env)?.profilePath
+  if (client.isRemote || (profile && !isSameUserDataPath(profile, client.userDataPath))) {
+    return undefined
+  }
+  const caller = await resolveCliStatusCaller(client)
+  if (!caller?.live || !('quirkySessionId' in caller)) {
+    return undefined
+  }
+  if (caller.workspaceId) {
+    return caller.workspaceId
+  }
+  // A previous host authenticates the caller but only reports location on the address read.
+  try {
+    const { result } = await client.call<OrchestrationPartyLocationResult>(
+      'orchestration.partyLocation',
+      {
+        address: caller.quirkySessionId
+      }
+    )
+    return result.location?.kind === 'chat' ? result.location.worktreeId : undefined
+  } catch (error) {
+    if (error instanceof RuntimeClientError && unavailableCallerCodes.has(error.code)) {
+      return undefined
+    }
+    throw error
+  }
+}
 
 export async function resolveLiveCallerWorkspace(client: RuntimeClient) {
   const profile = readRuntimeSourceStamp(process.env)?.profilePath

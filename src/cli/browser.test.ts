@@ -47,6 +47,7 @@ describe('quirky cli browser page targeting', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
     process.exitCode = undefined
   })
@@ -68,6 +69,67 @@ describe('quirky cli browser page targeting', () => {
 
     expect(callMock).toHaveBeenCalledTimes(1)
     expect(callMock).toHaveBeenCalledWith('browser.snapshot', { page: 'page-1' })
+  })
+
+  it.each([
+    { workspaceId: 'repo-1::/work/chat', hostId: 'local', selector: 'id:repo-1::/work/chat' },
+    {
+      workspaceId: 'repo-2::/work/chat',
+      hostId: 'runtime:paired-host',
+      selector: 'id:repo-2::/work/chat'
+    },
+    { workspaceId: 'folder:project-a', hostId: 'local', selector: 'folder:project-a' }
+  ] as const)(
+    'uses the running chat’s $workspaceId outside its workspace directory',
+    async ({ workspaceId, hostId, selector }) => {
+      vi.stubEnv('QUIRKY_AGENT_SESSION_ID', 'claude_5f0c8c1e_3b52_4f43_9d0e_6a3f1c2b7d4e')
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      callMock.mockImplementation(async (method) => {
+        if (method === 'orchestration.callerShow') {
+          return okFixture('caller', {
+            caller: { quirkySessionId: 'quirky_session_id:chat', live: true, workspaceId }
+          })
+        }
+        if (method === 'worktree.list') {
+          return worktreeListFixture([
+            { ...buildWorktree('/work/chat', 'work'), id: workspaceId, hostId }
+          ])
+        }
+        return okFixture('browser', { tabs: [] })
+      })
+      await main(['tab', 'list', '--json'], '/tmp/outside')
+      expect(callMock).toHaveBeenLastCalledWith('browser.tabList', { worktree: selector })
+    }
+  )
+
+  it('uses authenticated party location on older hosts without a caller workspace field', async () => {
+    vi.stubEnv('QUIRKY_AGENT_SESSION_ID', 'claude_5f0c8c1e_3b52_4f43_9d0e_6a3f1c2b7d4e')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const address = 'quirky_session_id:chat'
+    queueFixtures(
+      callMock,
+      okFixture('caller', { caller: { quirkySessionId: address, live: true } }),
+      okFixture('location', { location: { kind: 'chat', worktreeId: 'folder:project-a' } }),
+      okFixture('browser', { tabs: [] })
+    )
+    await main(['tab', 'list', '--json'], '/tmp/outside')
+    expect(callMock).toHaveBeenCalledWith('orchestration.partyLocation', { address })
+    expect(callMock).toHaveBeenLastCalledWith('browser.tabList', { worktree: 'folder:project-a' })
+  })
+
+  it('refuses the browser default for an unknown chat and leaves explicit selectors alone', async () => {
+    vi.stubEnv('QUIRKY_STRUCTURED_SESSION', '1')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await main(['tab', 'list'], '/tmp/outside')
+    expect(error.mock.calls.flat().join(' ')).toContain('could not verify this chat’s workspace')
+    expect(callMock).not.toHaveBeenCalled()
+
+    callMock.mockResolvedValueOnce(okFixture('browser', { tabs: [] }))
+    await main(['tab', 'list', '--worktree', 'folder:project-a', '--json'], '/tmp/outside')
+    expect(callMock).toHaveBeenCalledExactlyOnceWith('browser.tabList', {
+      worktree: 'folder:project-a'
+    })
   })
 
   it('sends snapshot flags to the host and prints delta changes against the last tree', async () => {

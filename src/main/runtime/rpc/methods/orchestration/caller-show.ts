@@ -29,7 +29,8 @@ export const ORCHESTRATION_CALLER_METHODS = [
       caller: orchestrationCaller
         ? {
             quirkySessionId: formatQuirkySessionAddress(orchestrationCaller.quirkySessionId),
-            live: true
+            live: true,
+            workspaceId: orchestrationCaller.workspaceId
           }
         : null
     })

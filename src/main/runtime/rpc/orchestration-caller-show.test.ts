@@ -18,6 +18,7 @@ import {
   SESSION_X,
   SESSION_Y,
   sessionRecord,
+  WORKSPACE_X,
   type SessionCallerHarness
 } from './orchestration-session-caller-test-fixture'
 
@@ -55,7 +56,7 @@ describe('orchestration.callerShow: a session learns its Quirky session ID from 
     )
 
     expect(resultOf(response)).toEqual({
-      caller: { quirkySessionId: ADDRESS_X, live: true }
+      caller: { quirkySessionId: ADDRESS_X, live: true, workspaceId: WORKSPACE_X }
     })
   })
 
@@ -90,7 +91,9 @@ describe('orchestration.callerShow: a session learns its Quirky session ID from 
     )
     const checked = resultOf(await asX('orchestration.check', { all: true, format: true }))
 
-    expect(shown).toEqual({ caller: { quirkySessionId: ADDRESS_Y, live: true } })
+    expect(shown).toEqual({
+      caller: { quirkySessionId: ADDRESS_Y, live: true, workspaceId: WORKSPACE_X }
+    })
     expect(preamble).toContain(`Your coordinator's Quirky session ID is: ${ADDRESS_X}\n`)
     expect(preamble).toContain(`Your Quirky session ID is: ${ADDRESS_Y}\n`)
     expect(preamble).not.toContain(handle)

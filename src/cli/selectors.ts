@@ -11,11 +11,16 @@ import { isLaunchedByAnotherRuntime } from './runtime/runtime-source-fence'
 import { assertLocalCwdWorktreeSelector } from './local-environment-selector'
 import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from './flags'
 import { resolveCopiedTerminalReference } from './copied-tab-reference'
+import { resolveNativeChatCallerWorkspace } from './caller-workspace'
+import { readInjectedAgentSessionId } from '../shared/agent-session-caller-env'
+import { hasStructuredSessionMarker } from '../shared/structured-session-marker'
+import { isFloatingWorkspaceId } from '../shared/floating-workspace-worktree'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
   selectCallerTerminalWorkspace,
   selectEnclosingWorktreeSelectionOnHost,
+  selectRecordedChatWorkspace,
   type HostScopedWorktreeSelection
 } from './caller-host-worktree-selection'
 
@@ -158,8 +163,8 @@ export async function getRequiredWorktreeSelector(
   return await normalizeWorktreeSelectorForCaller(value, cwd, client)
 }
 
-// Why: local browser commands default to the current worktree by auto-resolving
-// from cwd. Remote commands omit worktree so the runtime uses server-side focus.
+// Chat callers name a workspace even when their process is outside it. Other local commands
+// keep their cwd/pane rules; a paired client without a caller keeps server-side focus.
 export async function getBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
@@ -175,6 +180,25 @@ export async function getBrowserWorktreeSelector(
       return await resolveCurrentWorktreeSelector(cwd, client)
     }
     return await normalizeWorktreeSelectorForCaller(value, cwd, client)
+  }
+  if (readInjectedAgentSessionId() || hasStructuredSessionMarker()) {
+    const workspaceId = await resolveNativeChatCallerWorkspace(client)
+    if (workspaceId && !isFloatingWorkspaceId(workspaceId)) {
+      if (workspaceId.startsWith('folder:')) {
+        return workspaceId
+      }
+      const { result } = await client.call<RuntimeWorktreeListResult>('worktree.list', {
+        limit: 10_000
+      })
+      const selector = selectRecordedChatWorkspace(result.worktrees, workspaceId)
+      if (selector) {
+        return selector
+      }
+    }
+    throw new RuntimeClientError(
+      'selector_not_found',
+      'Quirky could not verify this chat’s workspace. Pass --worktree <selector> or target a page explicitly.'
+    )
   }
   if (client.isRemote) {
     return undefined

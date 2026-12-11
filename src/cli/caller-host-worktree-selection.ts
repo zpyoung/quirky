@@ -131,6 +131,29 @@ export function selectWorktreeIdOnHost(
   return match ? toHostScopedSelector(match, catalog) : undefined
 }
 
+export function selectRecordedChatWorkspace(
+  catalog: readonly CatalogRow[],
+  worktreeId: string
+): string | undefined {
+  let onHost: CatalogRow | undefined
+  let hostMatches = 0
+  let matches = 0
+  for (const row of catalog) {
+    if (row.id !== worktreeId) {
+      continue
+    }
+    matches += 1
+    if (isOnCallerHost(row, LOCAL_EXECUTION_HOST_ID)) {
+      onHost = row
+      hostMatches += 1
+    }
+  }
+  if (hostMatches !== 1 || !onHost) {
+    return undefined
+  }
+  return matches === 1 ? `id:${onHost.id}` : onHost.identity && `identity:${onHost.identity.key}`
+}
+
 export function selectCallerTerminalWorkspace(
   catalog: readonly CatalogRow[],
   hostId: ExecutionHostId

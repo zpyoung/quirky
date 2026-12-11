@@ -6,6 +6,8 @@
 export type OrchestrationCallerSession = {
   quirkySessionId: string
   live: boolean
+  /** The live writer’s workspace. Hosts before scoped CLI targeting omit it. */
+  workspaceId?: string
 }
 
 /** The host refused the session this process names, so it cannot act as it right now. */
