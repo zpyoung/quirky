@@ -120,8 +120,8 @@ export const HOSTILE_HOST_CELLS: readonly HostileHostCell[] = [
     id: 'ubuntu2204-noexec-home',
     dockerfile: [
       `FROM ${UBUNTU_22_04}`,
-      'RUN apt-get update' +
-        ' && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-server procps' +
+      'RUN apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update' +
+        ' && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends openssh-server procps' +
         ' && rm -rf /var/lib/apt/lists/*'
     ],
     homeNoexec: true,

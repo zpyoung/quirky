@@ -13,6 +13,7 @@ import { applyRemoveWorktreeSuccessState } from './remove-worktree-store-cleanup
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { deleteWorkspaceChatDrafts } from './removed-worktree-chat-drafts'
 import type { WorktreeStateBeforeRemoval } from './worktree-state-before-removal'
+import { flushRemovedEditorViews } from './removed-workspace-unsaved-files'
 
 /**
  * Renderer-side teardown after the backend removal succeeded.
@@ -92,6 +93,11 @@ export async function tearDownRemovedWorktreeRendererState(args: {
 
   // Why: dispose parked terminal watchers only on explicit deletion; identity migration/remounts must keep buffered PTY state.
   disposeRemovedWorktreeParkedTerminalWatchers(worktreeId, beforeRemoval.terminalPtyIds)
+  const state = get()
+  flushRemovedEditorViews(
+    state,
+    state.openFiles.filter((file) => file.worktreeId === worktreeId).map((file) => file.id)
+  )
   applyRemoveWorktreeSuccessState(set, worktreeId, tabIds, requiredExecutionHostId ?? hostId)
   // Remove the orphaned project for the destroyed SSH target so it can't surface as a dead project in the composer.
   // Why after the row drops: the project purge clears the selection, which must clear with the row.

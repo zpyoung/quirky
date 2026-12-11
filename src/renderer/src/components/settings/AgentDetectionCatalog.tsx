@@ -42,8 +42,13 @@ export function AgentDetectionCatalog({
       )}
 
       {detectedAgents.length > 0 && (
-        <section data-agent-catalog-section="" className="space-y-3">
+        <section data-agent-catalog-section="" data-settings-row="" className="space-y-3">
           <SettingsSubsectionHeader
+            settingKeys={
+              activeServerEnvironmentId === null
+                ? ['disabledTuiAgents', 'agentDefaultArgs', 'agentDefaultEnv']
+                : undefined
+            }
             title={
               <span className="flex flex-wrap items-center gap-2">
                 {translate('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}

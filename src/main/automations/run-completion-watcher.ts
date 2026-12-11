@@ -15,6 +15,7 @@ export type AutomationRunCompletionObservation = {
 
 /** The owning authority's view of a dispatched run's own terminal session. */
 export type AutomationRunTerminalObserver = {
+  subscribeToRunEvidence?: () => () => void
   /** Control handle for the run's terminal, or null once the authority lost it. */
   resolveRunTerminal: (run: AutomationRun) => string | null
   observeCompletion: (
@@ -51,6 +52,7 @@ export class AutomationRunCompletionWatcher {
   private readonly watching = new Map<string, AbortController>()
   private readonly isHostQuitting: () => boolean
   private readonly reconciler: RetainedRunReconciler
+  private stopObserving: (() => void) | undefined
   private disposed = false
 
   constructor(opts: {
@@ -153,6 +155,7 @@ export class AutomationRunCompletionWatcher {
    *  stage the rest — a run is only closed out once the terminal surface has
    *  reported ready and still cannot find it. */
   reconcileRetainedRuns(runs: readonly AutomationRun[]): void {
+    this.stopObserving ??= this.observer.subscribeToRunEvidence?.()
     this.reconciler.reconcile(
       runs.filter(
         (run) =>
@@ -171,6 +174,8 @@ export class AutomationRunCompletionWatcher {
 
   dispose(): void {
     this.disposed = true
+    this.stopObserving?.()
+    this.stopObserving = undefined
     this.reconciler.dispose()
     for (const controller of this.watching.values()) {
       controller.abort()

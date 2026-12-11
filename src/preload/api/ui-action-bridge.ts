@@ -9,7 +9,7 @@ export type UiActionRequest = {
   hostId?: ExecutionHostId
   probeOnly?: boolean
 }
-export type UiActionReply = { requestId: string; claimed: boolean; reason?: string }
+export type UiActionReply = { requestId: string; claimed: boolean; reason?: string; tabId?: string }
 export type UiStateRequest = { requestId: string }
 export type UiStateReply = { requestId: string; state: UiStateSnapshot }
 export type UiFocusChange = {

@@ -88,7 +88,13 @@ export function installSessionReconcileDispose(session: ConnectPanePtySession): 
       session.ptySizeReassertion.request({ fit: false })
     },
     // Why: mobile wake reaches this pane while it's hidden on the desktop, so consume only the armed hibernation wake — no size/foreground reads.
-    wakeHibernatedAgentIfArmed(claimedProviderSessions) {
+    wakeHibernatedAgentIfArmed(claimedProviderSessions, targetPaneKey) {
+      if (
+        targetPaneKey &&
+        session.getSleepingRecordForPane(useAppStore.getState())?.record.paneKey !== targetPaneKey
+      ) {
+        return null
+      }
       if (session.hibernatedWakeInFlightClaimKey) {
         if (claimedProviderSessions?.has(session.hibernatedWakeInFlightClaimKey)) {
           return null

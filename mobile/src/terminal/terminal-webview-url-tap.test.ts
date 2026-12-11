@@ -12,6 +12,13 @@ import {
   resolveTerminalFileUrlTap
 } from './terminal-webview-url-tap'
 
+it('does not open punctuation or prose next to a terminal URL', () => {
+  const url = 'https://example.com/wiki/ジョン・スミス'
+  const line = `（${url}）。`
+  expect(findUrlAtColumn(line, 1)).toBe(url)
+  expect(findUrlAtColumn(line, url.length + 1)).toBeNull()
+})
+
 type FileTapResolverCase = {
   name: string
   uri: string

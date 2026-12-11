@@ -18,15 +18,31 @@ function percentEncodeUtf8Char(char: string): string {
   ).join('')
 }
 
-/** Percent-encode markdown-hostile destination chars without double-encoding `%HH`. */
-export function escapeMarkdownLinkDestination(url: string): string | null {
-  if (!/^https?:\/\//i.test(url)) {
-    return null
-  }
+const ENTITY_SPELLING = /&(?=(?:[a-z][a-z0-9]*|#\d+|#x[\da-f]+);)/gi
 
+export function escapeMarkdownEntitySpellings(value: string, replacement: string): string {
+  return value.replace(ENTITY_SPELLING, replacement)
+}
+
+export function escapeMarkdownLinkDestination(url: string): string | null {
+  return /^https?:\/\//i.test(url) ? encodeDestination(url) : null
+}
+
+export function escapeMarkdownTextLinkDestination(url: string): string | null {
+  if (/^mailto:/i.test(url)) {
+    return url.length > 7 ? encodeDestination(url, true) : null
+  }
+  return escapeMarkdownLinkDestination(url)
+}
+
+/** Percent-encode markdown-hostile destination chars without double-encoding `%HH`. */
+function encodeDestination(url: string, mailto = false): string | null {
   let encoded = ''
   for (let i = 0; i < url.length;) {
     const char = url[i] ?? ''
+    if (mailto && (char.charCodeAt(0) <= 0x20 || char.charCodeAt(0) === 0x7f)) {
+      return null
+    }
     if (char === '%') {
       const hex = url.slice(i + 1, i + 3)
       if (/^[0-9a-fA-F]{2}$/.test(hex)) {
@@ -52,5 +68,5 @@ export function escapeMarkdownLinkDestination(url: string): string | null {
       return null
     }
   }
-  return encoded
+  return escapeMarkdownEntitySpellings(encoded, '&amp;')
 }

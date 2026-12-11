@@ -34,6 +34,8 @@ export const emulatorApi = {
     ipcRenderer.invoke('emulator:videoStreamStart', args),
   stopVideoStream: (args: { streamId: string }): Promise<void> =>
     ipcRenderer.invoke('emulator:videoStreamStop', args),
+  sendScrcpyKeyboard: (args): Promise<boolean> =>
+    ipcRenderer.invoke('emulator:scrcpyKeyboard', args),
   onVideoStreamMeta: (
     callback: (data: {
       streamId: string

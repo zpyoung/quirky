@@ -36,8 +36,20 @@ describe('gitlab RPC methods', () => {
       getRuntimeId: () => 'test-runtime',
       diagnoseGitLabAuth: vi.fn().mockResolvedValue({ glabAvailable: true }),
       getGitLabRateLimit: vi.fn().mockResolvedValue({ ok: true }),
-      listGitLabRepoMRs: vi.fn().mockResolvedValue({ items: [] }),
-      listGitLabRepoWorkItems: vi.fn().mockResolvedValue({ items: [] }),
+      listGitLabRepoMRs: vi.fn().mockResolvedValue({
+        items: [],
+        page: 1,
+        perPage: 25,
+        totalCount: 0,
+        totalPages: 2
+      }),
+      listGitLabRepoWorkItems: vi.fn().mockResolvedValue({
+        items: [],
+        page: 1,
+        perPage: 25,
+        totalCount: 0,
+        totalPages: 2
+      }),
       listGitLabRepoIssues: vi.fn().mockResolvedValue({ items: [] }),
       listGitLabRepoTodos: vi.fn().mockResolvedValue([{ id: 1 }]),
       listGitLabRepoLabels: vi.fn().mockResolvedValue(['bug']),
@@ -63,7 +75,7 @@ describe('gitlab RPC methods', () => {
     await dispatcher.dispatch(
       makeRequest('gitlab.rateLimit', { force: true, host: 'gitlab.example.com' })
     )
-    await dispatcher.dispatch(
+    const mrPage = await dispatcher.dispatch(
       makeRequest('gitlab.listMRs', {
         repo: 'id:repo-1',
         state: 'opened',
@@ -73,7 +85,7 @@ describe('gitlab RPC methods', () => {
         involvement: 'reviewing'
       })
     )
-    await dispatcher.dispatch(
+    const combinedPage = await dispatcher.dispatch(
       makeRequest('gitlab.listWorkItems', {
         repo: 'id:repo-1',
         state: 'opened',
@@ -82,6 +94,12 @@ describe('gitlab RPC methods', () => {
         query: 'bug'
       })
     )
+    for (const response of [mrPage, combinedPage]) {
+      expect(response).toMatchObject({
+        ok: true,
+        result: { page: 1, totalCount: 0, totalPages: 2 }
+      })
+    }
     await dispatcher.dispatch(
       makeRequest('gitlab.listIssues', {
         repo: 'id:repo-1',

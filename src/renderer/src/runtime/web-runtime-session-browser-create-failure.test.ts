@@ -81,6 +81,17 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     resetBrowserTabCreateEnvironment()
   })
 
+  it('does not create a browser on the default server when the source has no owner', async () => {
+    const runtimeCall = vi.fn()
+    stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
+
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: null })
+    ).resolves.toBe(false)
+    expect(runtimeCall).not.toHaveBeenCalled()
+    expect(mocks.createBrowserTab).not.toHaveBeenCalled()
+  })
+
   it('rejects before RPC when the selected runtime does not advertise screencast', async () => {
     mocks.getState.mockReturnValue({
       settings: { activeRuntimeEnvironmentId: ENVIRONMENT_ID },
@@ -116,7 +127,11 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
     await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, url: 'https://example.com/' })
+      createWebRuntimeSessionBrowserTab({
+        worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
+        url: 'https://example.com/'
+      })
     ).rejects.toThrow('did not confirm whether the browser tab was created')
 
     expect(runtimeCall).toHaveBeenCalledOnce()
@@ -157,6 +172,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         url: 'https://example.com/',
         waitForRegistration: true
       })
@@ -208,6 +224,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
 
     const created = createWebRuntimeSessionBrowserTab({
       worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID,
       url: 'https://example.com/slow',
       waitForRegistration: true
     })
@@ -240,7 +257,11 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
       await expect(
-        createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, url: 'https://example.com/' })
+        createWebRuntimeSessionBrowserTab({
+          worktreeId: WORKTREE_ID,
+          environmentId: ENVIRONMENT_ID,
+          url: 'https://example.com/'
+        })
       ).resolves.toBe(false)
 
       expect(runtimeCall).toHaveBeenCalledOnce()
@@ -263,7 +284,9 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       })
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
-    await expect(createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })).resolves.toBe(true)
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
+    ).resolves.toBe(true)
 
     expect(mocks.hasMaterializedWebRuntimeBrowserPage).toHaveBeenCalledWith(
       expect.anything(),
@@ -299,6 +322,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
 
     const creation = createWebRuntimeSessionBrowserTab({
       worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID,
       focusOnCreate: false
     })
     await vi.waitFor(() => expect(publishStoreState).toBeTypeOf('function'))
@@ -337,6 +361,7 @@ describe('createWebRuntimeSessionBrowserTab', () => {
     await expect(
       createWebRuntimeSessionBrowserTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         clientTargetGroupId: 'client-preview-group',
         clientTargetGroupCreated: true
       })
@@ -363,9 +388,9 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       .mockResolvedValueOnce({ id: 'list-after-close', ok: true, result: makeSnapshot() })
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall)
 
-    await expect(createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })).resolves.toBe(
-      false
-    )
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
+    ).resolves.toBe(false)
 
     expect(runtimeCall.mock.calls.map(([request]) => request.method)).toEqual([
       'browser.tabCreate',

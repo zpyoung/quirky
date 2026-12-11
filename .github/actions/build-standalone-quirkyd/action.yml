@@ -10,11 +10,10 @@ runs:
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
         bun-version-file: config/.bun-version
-    - name: Set up Rust
+    - name: Install the pinned Rust toolchain
       shell: bash
-      run: |
-        rustup toolchain install stable --profile minimal
-        rustup default stable
+      working-directory: native
+      run: rustc --version
     - uses: actions/cache@v5
       with:
         path: |
@@ -22,7 +21,7 @@ runs:
           ~/.cargo/registry/cache
           native/quirky-sidecar/target
           native/quirky-terminal-host/target
-        key: rust-quirkyd-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
+        key: rust-quirkyd-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
     - uses: ./.github/actions/build-mobile-web-bundle
     - name: Build standalone quirkyd
       shell: bash

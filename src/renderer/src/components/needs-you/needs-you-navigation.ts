@@ -65,7 +65,17 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
         return true
       }
       return false
-    default:
+    case 'loop-needs-you':
+    case 'loop-paused':
+    case 'loop-cap':
+    case 'ask':
+    case 'failed':
+    case 'finished':
+    case 'reopened':
+    case 'permission':
+    case 'chat-prompt':
+    case 'approval':
+    case 'agent-finished':
       break
   }
   if (openPane(entry, worktreeId)) {

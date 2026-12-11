@@ -42,6 +42,10 @@ export type ProcessSpec = {
   serialization?: NodeSpawnOptions['serialization']
   /** Await tree termination or observed root exit, then settle at the final deadline if unverified. */
   terminationBarrier?: boolean | ProcessTerminationBarrier
+  /** Keep a macOS capture's tree in a group owned by a separately supervised launcher. */
+  macosCaptureCustody?: true
+  /** Start through the system shell's fixed exec handoff; the child keeps the same PID. */
+  macosExecHandoff?: true
   /** Called once when the child exits or tree termination is verified. */
   onChildTerminated?: () => void
   /** Every raw stderr chunk as it arrives, including any past the capture cap. */

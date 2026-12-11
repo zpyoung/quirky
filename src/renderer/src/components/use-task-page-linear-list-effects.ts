@@ -8,7 +8,7 @@ import {
   LINEAR_ISSUE_LIST_MAX
 } from '../../../shared/linear/issue-read-limits'
 import {
-  buildLinearIssueListReadArgs,
+  buildTaskPageLinearReadArgs,
   type LinearIssueListFilterRead,
   shouldForceLinearIssueListRead,
   buildLinearIssueListRequestSignature
@@ -17,12 +17,14 @@ import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../shared/linear/workspace-types'
 import { linearIssueAttributeFilterSignature } from '../../../shared/linear/issue-attribute-filter'
 import { reconcileTaskPageLinearIssuesAfterLandingRefresh } from '@/components/task-page-cache-selectors'
+import { getTaskSourceCacheScope } from '../../../shared/task-source-context'
 import { LINEAR_ITEM_LIMIT, TASK_SEARCH_DEBOUNCE_MS } from './task-page-source-context'
 export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) {
   const {
     setTaskResumeState,
     searchLinearIssues,
     listLinearIssues,
+    providerRuntimeContextKey,
     getCachedLinearIssues,
     linearConnected,
     selectedLinearWorkspaceId,
@@ -144,26 +146,19 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     setLinearError((current) =>
       current && isIntegrationCredentialDecryptionError(current) ? current : null
     )
-    const trimmed = appliedLinearSearch.trim()
     const effectiveLinearIssueLimit = clampLinearIssueListLimit(linearIssueLimit)
-    const searchActive = trimmed.length > 0
-    const listReadArgs = buildLinearIssueListReadArgs({
-      filter: 'all',
-      limit: effectiveLinearIssueLimit,
+    const readArgs = buildTaskPageLinearReadArgs({
+      query: appliedLinearSearch,
+      searchLimit: LINEAR_ITEM_LIMIT,
+      listLimit: effectiveLinearIssueLimit,
       attributeFilter: linearAttributeFilter,
-      searchActive,
-      allowAttributeFilter: selectedLinearWorkspaceId !== 'all'
+      workspaceId: selectedLinearWorkspaceId
     })
-    const readArgs = searchActive
-      ? ({
-          kind: 'search',
-          query: trimmed,
-          limit: LINEAR_ITEM_LIMIT
-        } as const)
-      : listReadArgs
-    const cachedResult = getCachedLinearIssues(readArgs, {
-      sourceContext: linearTaskSourceContext
-    })
+    const readScope = {
+      sourceContext: linearTaskSourceContext,
+      workspaceId: selectedLinearWorkspaceId
+    }
+    const cachedResult = getCachedLinearIssues(readArgs, readScope)
     if (readArgs.kind === 'search') {
       setLinearIssuesHasMore(false)
       if (cachedResult) {
@@ -193,9 +188,18 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
       filter: 'all',
       limit: effectiveLinearIssueLimit,
       attributeFilter: linearAttributeFilter,
-      searchQuery: searchActive ? trimmed : undefined
+      searchQuery: readArgs.kind === 'search' ? readArgs.query : undefined
     })
     const previousRequest = lastLinearRequestRef.current
+    const owner = JSON.stringify([
+      providerRuntimeContextKey,
+      linearTaskSourceContext ? getTaskSourceCacheScope(linearTaskSourceContext) : null,
+      selectedLinearWorkspaceId
+    ])
+    if (!cachedResult && previousRequest?.owner !== owner) {
+      setLinearIssues([])
+      setLinearIssuesHasMore(false)
+    }
     const forceRefresh =
       filterForce ||
       (linearRefreshNonce > 0 &&
@@ -203,7 +207,8 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
         previousRequest?.signature === requestSignature)
     lastLinearRequestRef.current = {
       nonce: linearRefreshNonce,
-      signature: requestSignature
+      signature: requestSignature,
+      owner
     }
     const shouldProbeOnLanding =
       !forceRefresh &&
@@ -222,11 +227,11 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
       readArgs.kind === 'search'
         ? searchLinearIssues(readArgs.query, LINEAR_ITEM_LIMIT, {
             force: forceRefresh || shouldProbeOnLanding,
-            sourceContext: linearTaskSourceContext
+            ...readScope
           })
-        : listLinearIssues(listReadArgs, {
+        : listLinearIssues(readArgs, {
             force: forceRefresh || shouldProbeOnLanding,
-            sourceContext: linearTaskSourceContext
+            ...readScope
           })
     void request
       .then((result) => {
@@ -287,6 +292,7 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     linearMode,
     linearConnected,
     selectedLinearWorkspaceId,
+    providerRuntimeContextKey,
     appliedLinearSearch,
     linearIssueLimit,
     linearRefreshNonce,

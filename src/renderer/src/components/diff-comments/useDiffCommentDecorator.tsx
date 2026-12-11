@@ -75,7 +75,6 @@ export function useDiffCommentDecorator({
   pendingScrollCommentId,
   onPendingScrollConsumed
 }: DecoratorArgs): void {
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
   const activeGroupId = useAppStore((s) =>
     worktreeId ? (s.activeGroupIdByWorktree[worktreeId] ?? worktreeId) : worktreeId
   )
@@ -303,8 +302,7 @@ export function useDiffCommentDecorator({
         formatCommentPrompt,
         resizeZone,
         onDeleteCommentRef,
-        onUpdateCommentRef,
-        clearDeliveredDiffComments
+        onUpdateCommentRef
       })
     }
 
@@ -398,7 +396,6 @@ export function useDiffCommentDecorator({
   }, [
     activeGroupId,
     cancelScrollToZoneFrame,
-    clearDeliveredDiffComments,
     comments,
     editor,
     filePath,

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { DashboardAgentRow } from '@/components/dashboard/useDashboardData'
 import { applyAgentRowLineage } from '@/components/dashboard/agent-row-lineage'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../shared/migration-unsupported-agent-entry'
+import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import {
@@ -111,9 +112,7 @@ export function useWorktreeAgentRows(worktreeId: string, active = true): Dashboa
     if (!active) {
       return EMPTY_AGENT_ROWS
     }
-    // Why: Date.now() is read inside the memo so stale-decay recalculates when
-    // this worktree's freshness signature changes, even without new PTY data.
-    const now = Date.now()
+    const now = getAgentStatusEpochNow(useAppStore.getState().agentStatusEpoch)
     const entries =
       migrationUnsupported.length > 0
         ? [

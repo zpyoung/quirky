@@ -116,6 +116,10 @@ export function findDiffCommentRows(
       ? { twin, hostId, worktrees: rows.filter((candidate) => isTwin(candidate, twin)) }
       : null
   }
+  if (hint.hostId) {
+    const owner = findIndexedWorktreeOwnerForHost(state.worktreesByRepo, worktreeId, hint.hostId)
+    return pickTwin(rows.find((row) => row === owner), hint.hostId)
+  }
   if (rows.every((row) => isTwin(row, twinOf(rows[0])))) {
     // Why the stamp even without a twin: main refuses a host-less write while the repo has twins.
     // The identity too, so a queued save never reads a copy listed after it.

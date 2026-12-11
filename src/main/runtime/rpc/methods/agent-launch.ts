@@ -33,6 +33,10 @@ import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../agent-launch/agent-launch-not-started'
+import { currentBotSession } from '../../../avatar/avatar-gate-bots'
+import { AVATAR_LOCAL_HOST_ID } from '../../../avatar/avatar-rpc-port'
+import { getBotServices } from '../../../bots/bot-services'
+import { recordBotWorkerLaunch } from '../../../bots/bot-worker-launch'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
@@ -124,6 +128,10 @@ async function runAgentLaunch(
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
   const callerNavigationId = agentLaunchCallerNavigationId(intent.target, context)
+  const botSession =
+    context.caller?.kind === 'avatar' && currentBotSession() === context.caller.sessionId
+      ? context.caller.sessionId
+      : null
   const result = await executeAgentLaunch({
     runtime: context.runtime,
     intent,
@@ -139,6 +147,23 @@ async function runAgentLaunch(
     ...(callerRendersLaunchedChat(context, intent.agent) ? {} : { callerRendersStructured: false }),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: (surface) => {
+      if (botSession !== null) {
+        const bots = getBotServices(context.runtime)?.runtime
+        if (bots !== undefined) {
+          try {
+            recordBotWorkerLaunch(
+              bots,
+              botSession,
+              AVATAR_LOCAL_HOST_ID,
+              intent,
+              surface,
+              Date.now()
+            )
+          } catch {
+            console.warn('[bots] Could not attribute a launched worker')
+          }
+        }
+      }
       view.early?.surfacePublished(surface)
       replaySafe?.recordSurface(withPlacement(surface, view))
       if (callerNavigationId !== null && view.presentation !== 'background') {

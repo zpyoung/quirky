@@ -19,6 +19,7 @@ import {
   classifyDispatchRejection,
   DISPATCH_REJECTED_CANCELLED
 } from '../../../shared/structured-agent-session-dispatch-rejection'
+import { bindBotLaunch } from '../../avatar/avatar-launch-binding'
 import { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
@@ -280,6 +281,40 @@ function earlierSubmission(id: string, text: string, handoverRecorded?: true) {
 }
 
 describe('a send is answered at acceptance', () => {
+  it('rejects the recorded review send without handing it over after its enrollment is revoked', async () => {
+    await host.close(SESSION, 'evict')
+    const starting = Promise.withResolvers<void>()
+    const firstGrant = 'review-enrollment-1'
+    let grant = firstGrant
+    bindBotLaunch({
+      profileFor: () => null,
+      isAvatarSession: (sessionId) => sessionId === SESSION,
+      observeInit: () => {},
+      reviewHandoverFence: (sessionId) =>
+        sessionId === SESSION ? () => grant === firstGrant : undefined
+    })
+    try {
+      acquire.mockImplementationOnce(async (input) => {
+        await starting.promise
+        return spawnChild(input)
+      })
+      const id = await accept('review update')
+      grant = 'review-enrollment-2'
+      starting.resolve()
+      await host.waitForSendSettlement(SESSION, id, { budgetMs: 5_000 })
+      const recorded = await submission(id)
+      expect(recorded).toMatchObject({
+        dispatchState: 'rejected',
+        reason: DISPATCH_REJECTED_CANCELLED
+      })
+      expect(recorded).not.toHaveProperty('handedOverAt')
+      expect(dispatch).not.toHaveBeenCalled()
+    } finally {
+      starting.resolve()
+      bindBotLaunch(null)
+    }
+  })
+
   it('answers before the child starts, then an open chat sees the handover and the reply (W2)', async () => {
     await host.close(SESSION, 'evict')
     const starting = Promise.withResolvers<void>()

@@ -1,3 +1,5 @@
+import { isUtf8 } from 'node:buffer'
+import type { GitDiffLegacyEncoding } from '../../../shared/git-diff-legacy-encoding'
 import { readFile, stat } from 'node:fs/promises'
 import { isBinaryBuffer } from '../../../shared/binary-buffer'
 import { isMissingGitBlobPath } from '../../../shared/git-blob-absence'
@@ -16,6 +18,7 @@ export type GitBlobReadResult = {
   content: string
   isBinary: boolean
   exists: boolean
+  legacyEncoding?: Exclude<GitDiffLegacyEncoding, 'off'>
   /**
    * The read did not complete: the blob is neither known-present nor proven
    * absent. Callers must not persist a diff built on one, because the empty side
@@ -172,21 +175,25 @@ async function readGitBlob(
     }
   }
   if (!driver || !(await driver.hasDriver)) {
-    return { ...bufferToBlob(raw, filePath), exists: true }
+    return bufferToBlob(
+      raw,
+      filePath,
+      conversion === 'raw' ? undefined : options.legacyDiffEncoding
+    )
   }
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
       ['cat-file', driver.mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
       readOptions
     )
-    return { ...bufferToBlob(stdout, filePath), exists: true }
+    return bufferToBlob(stdout, filePath, options.legacyDiffEncoding)
   } catch (error) {
     options.signal?.throwIfAborted()
     if (isMaxBufferOverflowError(error)) {
       return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
-    return { ...bufferToBlob(raw, filePath), exists: true }
+    return bufferToBlob(raw, filePath, options.legacyDiffEncoding)
   }
 }
 
@@ -244,7 +251,10 @@ async function listPathEntry(
   }
 }
 
-export async function readWorkingTreeFile(filePath: string): Promise<GitBlobReadResult> {
+export async function readWorkingTreeFile(
+  filePath: string,
+  encoding?: GitDiffLegacyEncoding
+): Promise<GitBlobReadResult> {
   let fileStat
   try {
     fileStat = await stat(filePath)
@@ -262,17 +272,33 @@ export async function readWorkingTreeFile(filePath: string): Promise<GitBlobRead
   }
   try {
     const buffer = await readFile(filePath)
-    return bufferToBlob(buffer, filePath)
+    return bufferToBlob(buffer, filePath, encoding)
   } catch {
     // Why: the file exists but could not be read — a read failure, not a deletion.
     return { content: '', isBinary: false, exists: true, failed: true }
   }
 }
 
-function bufferToBlob(buffer: Buffer, filePath?: string): GitBlobReadResult {
+function bufferToBlob(
+  buffer: Buffer,
+  filePath?: string,
+  encoding?: GitDiffLegacyEncoding
+): GitBlobReadResult {
   const isBinary = isBinaryBuffer(buffer)
   // Return base64 for recognized image formats so the renderer can display them
   const isPreviewableBinary = filePath ? isImageOrPdfPreviewPath(filePath) : false
+  if (!isBinary && !isPreviewableBinary && encoding && encoding !== 'off' && !isUtf8(buffer)) {
+    try {
+      return {
+        content: new TextDecoder(encoding, { fatal: true }).decode(buffer),
+        isBinary: false,
+        exists: true,
+        legacyEncoding: encoding
+      }
+    } catch {
+      return { content: '', isBinary: true, exists: true }
+    }
+  }
   return {
     content: isBinary
       ? isPreviewableBinary

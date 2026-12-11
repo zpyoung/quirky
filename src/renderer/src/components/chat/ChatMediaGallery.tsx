@@ -18,6 +18,7 @@ import {
   type ChatMediaEntry,
   type ChatMediaGallery
 } from './chat-media-gallery-context'
+import { translate } from '@/i18n/i18n'
 
 const PdfViewer = lazy(() => import('@/components/editor/PdfViewer'))
 type OpenMedia = { entries: CapturedChatMedia[]; index: number; opener: HTMLElement }
@@ -126,7 +127,11 @@ export function ChatMediaButton({
       variant="outline"
       size="xs"
       data-chat-media-image={entry.image ? '' : undefined}
-      aria-label={`Preview ${entry.name}`}
+      aria-label={translate(
+        'auto.components.chat.ChatMediaGallery.83bb2d517c',
+        'Preview {{value0}}',
+        { value0: entry.name }
+      )}
       title={entry.name}
       className="max-w-full justify-start"
       onClick={(event) => gallery.open(event.currentTarget, entry)}
@@ -247,14 +252,19 @@ function ChatMediaPreview({
   const controls =
     entry.file && !(result?.kind === 'download' && result.updateRequired) ? (
       <Button type="button" size="xs" variant="ghost" onClick={save} disabled={saving}>
-        {saving ? 'Saving…' : 'Save a copy'}
+        {saving
+          ? translate('auto.components.chat.ChatMediaGallery.6d91ee3876', 'Saving…')
+          : translate('auto.components.chat.ChatMediaGallery.677727a905', 'Save a copy')}
       </Button>
     ) : null
   const fallback = (
     <div className="rounded-md border border-border bg-background p-3 text-sm text-foreground">
       {failure === entry ? (
         <>
-          <p role="alert">Could not load {entry.name}.</p>
+          <p role="alert">
+            {translate('auto.components.chat.ChatMediaGallery.4455f4c4a2', 'Could not load ')}
+            {entry.name}.
+          </p>
           <Button
             type="button"
             size="xs"
@@ -264,13 +274,16 @@ function ChatMediaPreview({
               setRetry(retry + 1)
             }}
           >
-            Retry
+            {translate('auto.components.chat.ChatMediaGallery.2a2fd86a17', 'Retry')}
           </Button>
         </>
       ) : result?.kind === 'download' ? (
         <p>{result.notice}</p>
       ) : (
-        <p role="status">Loading {entry.name}…</p>
+        <p role="status">
+          {translate('auto.components.chat.ChatMediaGallery.934492da1f', 'Loading ')}
+          {entry.name}…
+        </p>
       )}
     </div>
   )
@@ -289,7 +302,8 @@ function ChatMediaPreview({
         fallback={fallback}
         decodeFailure={
           <p role="alert" className="rounded-md bg-background p-3 text-sm text-destructive">
-            Could not display {entry.name}.
+            {translate('auto.components.chat.ChatMediaGallery.9205cc3fca', 'Could not display ')}
+            {entry.name}.
           </p>
         }
         onCloseAutoFocus={restoreFocus}
@@ -311,7 +325,10 @@ function ChatMediaPreview({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label="Previous image"
+                  aria-label={translate(
+                    'auto.components.chat.ChatMediaGallery.dd44733aac',
+                    'Previous image'
+                  )}
                   disabled={index === 0}
                   onClick={() => step(-1)}
                 >
@@ -324,7 +341,10 @@ function ChatMediaPreview({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label="Next image"
+                  aria-label={translate(
+                    'auto.components.chat.ChatMediaGallery.73df7efd0a',
+                    'Next image'
+                  )}
                   disabled={index >= count - 1}
                   onClick={() => step(1)}
                 >
@@ -337,8 +357,14 @@ function ChatMediaPreview({
                 type="button"
                 size="icon-sm"
                 variant="ghost"
-                aria-label="Annotate image"
-                title="Annotate image"
+                aria-label={translate(
+                  'auto.components.chat.ChatMediaGallery.da1750bc47',
+                  'Annotate image'
+                )}
+                title={translate(
+                  'auto.components.chat.ChatMediaGallery.da1750bc47',
+                  'Annotate image'
+                )}
                 onClick={() => setAnnotating(destination)}
               >
                 <Pencil />
@@ -377,13 +403,22 @@ function ChatMediaPreview({
             </pre>
             {result.truncated ? (
               <p className="py-1 text-xs text-muted-foreground">
-                Preview truncated. Save a copy for the full text.
+                {translate(
+                  'auto.components.chat.ChatMediaGallery.26fe3ae91c',
+                  'Preview truncated. Save a copy for the full text.'
+                )}
               </p>
             ) : null}
           </div>
         ) : result?.kind === 'pdf' ? (
           <div className="relative h-[60vh]">
-            <Suspense fallback={<p role="status">Loading PDF…</p>}>
+            <Suspense
+              fallback={
+                <p role="status">
+                  {translate('auto.components.chat.ChatMediaGallery.8c0525ccd8', 'Loading PDF…')}
+                </p>
+              }
+            >
               <PdfViewer content={result.content} filePath={entry.name} />
             </Suspense>
           </div>

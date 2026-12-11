@@ -15,13 +15,10 @@ export type MobileDictationAwayTarget =
 
 // The draft keeps the words (never sent); a terminal gets them typed in, never Enter. False when they did not land.
 export async function insertMobileDictationAway(
-  owner: {
-    readonly client: RpcClient | null
-    readonly target: MobileDictationAwayTarget
-  },
+  target: MobileDictationAwayTarget,
+  client: RpcClient | null,
   text: string
 ): Promise<boolean> {
-  const { target } = owner
   if (target?.field === 'chat') {
     editMobileNativeChatDraft(
       target.scope,
@@ -29,12 +26,12 @@ export async function insertMobileDictationAway(
     )
     return true
   }
-  if (target?.field !== 'live' || !owner.client) {
+  if (target?.field !== 'live' || !client) {
     return false
   }
   try {
     const reply = await terminalInputSend.request(
-      owner.client,
+      client,
       buildTerminalSendParams({
         terminal: target.handle,
         text,

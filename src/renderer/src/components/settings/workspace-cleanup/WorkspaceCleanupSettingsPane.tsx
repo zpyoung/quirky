@@ -333,6 +333,7 @@ export function WorkspaceCleanupSettingsPane({
     showAutomatic ? (
       <WorkspaceCleanupAutomaticSection
         key="automatic"
+        local={owner.kind === 'local'}
         anyRuleOn={anyRuleOn}
         report={report}
         readAt={hostReport.state === 'ready' ? hostReport.readAt : 0}

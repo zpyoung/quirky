@@ -1,6 +1,5 @@
 import { UnsealedCredentialNotice } from './UnsealedCredentialNotice'
 import { useState } from 'react'
-import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { LinearApiKeyDialog } from '@/components/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
@@ -16,11 +15,25 @@ import { defaultScopeHost } from '@/lib/default-creation-host'
 import { ProviderHostScopeControl } from './ProviderHostScopeControl'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { translate } from '@/i18n/i18n'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import {
+  linearDisconnectWorkspace,
+  linearStatusForTarget,
+  linearTestConnection
+} from '@/runtime/runtime-linear-client'
+import { toast } from 'sonner'
+import {
+  isDefaultIntegrationHost,
+  useIntegrationHostConnection
+} from './use-integration-host-connection'
+import { TaskTrackerAccountRow, type TrackerAccountVerification } from './task-tracker-account-row'
 
-type VerificationResult = { state: 'ok' | 'error'; error?: string }
-
-export function LinearIntegrationCard(): React.JSX.Element {
-  const linearStatus = useAppStore((s) => s.linearStatus)
+export function LinearIntegrationCard({
+  target
+}: {
+  target?: RuntimeClientTarget
+}): React.JSX.Element {
+  const defaultStatus = useAppStore((s) => s.linearStatus)
   const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
   const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
   const disconnectLinear = useAppStore((s) => s.disconnectLinear)
@@ -33,18 +46,52 @@ export function LinearIntegrationCard(): React.JSX.Element {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [testingWorkspaceId, setTestingWorkspaceId] = useState<string | null>(null)
   const [testResultByWorkspace, setTestResultByWorkspace] = useState<
-    Record<string, VerificationResult>
+    Record<string, TrackerAccountVerification>
   >({})
 
   const contextMatches = linearStatusContextKey === getProviderRuntimeContextKey(settings)
-  const checking = !contextMatches || !linearStatusChecked
-  const connected = contextMatches && linearStatus.connected
-  const workspaces = linearStatus.workspaces ?? []
-  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
-  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
+  const scoped = useIntegrationHostConnection(target, linearStatusForTarget)
+  const linearStatus = target ? scoped.status : contextMatches ? defaultStatus : null
+  const checking = target ? scoped.loading : !contextMatches || !linearStatusChecked
+  const unavailable = Boolean(target && scoped.failed)
+  const connected = linearStatus?.connected === true
+  const workspaces = linearStatus?.workspaces ?? []
+  const accountScope = useProviderAccountScope(
+    target ?? defaultScopeHost(settings),
+    Boolean(target)
+  )
+
+  const recheck = () => (target ? scoped.refresh() : void checkLinearConnection(true))
+  const refreshAfterMutation = (): void => {
+    if (target) {
+      if (mountedRef.current) {
+        scoped.refresh()
+      }
+      if (isDefaultIntegrationHost(target)) {
+        void checkLinearConnection(true)
+      }
+    }
+  }
 
   const handleDisconnect = async (workspaceId?: string): Promise<void> => {
-    await (workspaceId ? disconnectLinearWorkspace(workspaceId) : disconnectLinear())
+    if (target) {
+      try {
+        await linearDisconnectWorkspace(target, workspaceId)
+        refreshAfterMutation()
+      } catch {
+        if (mountedRef.current) {
+          toast.error(
+            translate(
+              'auto.components.settings.task.tracker.integration.cards.disconnectFailed',
+              'Could not disconnect Linear. Try again.'
+            )
+          )
+        }
+        return
+      }
+    } else {
+      await (workspaceId ? disconnectLinearWorkspace(workspaceId) : disconnectLinear())
+    }
     if (mountedRef.current) {
       setTestResultByWorkspace({})
     }
@@ -59,7 +106,14 @@ export function LinearIntegrationCard(): React.JSX.Element {
       delete next[workspaceId]
       return next
     })
-    const result = await testLinearConnection(workspaceId)
+    let result: { ok: boolean; error?: string }
+    try {
+      result = await (target
+        ? linearTestConnection(target, workspaceId)
+        : testLinearConnection(workspaceId))
+    } catch {
+      result = { ok: false }
+    }
     if (!mountedRef.current) {
       return
     }
@@ -104,13 +158,18 @@ export function LinearIntegrationCard(): React.JSX.Element {
               'auto.components.settings.task.tracker.integration.cards.statusConnected',
               'Connected'
             )
-          : translate(
-              'auto.components.settings.task.tracker.integration.cards.statusNotConnected',
-              'Not connected'
-            )
+          : unavailable
+            ? translate(
+                'auto.components.settings.providerAccountScope.statusUnavailable',
+                'Unavailable'
+              )
+            : translate(
+                'auto.components.settings.task.tracker.integration.cards.statusNotConnected',
+                'Not connected'
+              )
       }
       actions={
-        !checking ? (
+        !checking && !unavailable ? (
           <Button
             variant={connected ? 'outline' : 'default'}
             size="sm"
@@ -130,9 +189,9 @@ export function LinearIntegrationCard(): React.JSX.Element {
       }
     >
       <IntegrationCardDetails>
-        <ProviderAccountScopeRow scope={accountScope} />
+        <ProviderAccountScopeRow scope={accountScope} showSettingsShortcut={!target} />
         <UnsealedCredentialNotice
-          protection={linearStatus.credentialProtection ?? null}
+          protection={linearStatus?.credentialProtection ?? null}
           credentialName={translate(
             'auto.components.settings.task.tracker.integration.cards.linearTokenName',
             'Your Linear API token'
@@ -140,70 +199,17 @@ export function LinearIntegrationCard(): React.JSX.Element {
         />
         {connected ? (
           <div className="space-y-2">
-            {workspaces.map((workspace) => {
-              const testResult = testResultByWorkspace[workspace.id]
-              const testing = testingWorkspaceId === workspace.id
-              return (
-                <div key={workspace.id} className={subordinateRowClass}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {workspace.organizationName}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {workspace.displayName}
-                      {workspace.email ? ` · ${workspace.email}` : ''}
-                    </p>
-                  </div>
-                  {testResult?.state === 'ok' ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
-                      <CheckCircle2 className="size-3.5" />
-                      {translate(
-                        'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
-                        'Verified'
-                      )}
-                    </span>
-                  ) : null}
-                  {testResult?.state === 'error' ? (
-                    <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
-                      <AlertCircle className="size-3.5 shrink-0" />
-                      <span className="truncate">{testResult.error}</span>
-                    </span>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleTest(workspace.id)}
-                    disabled={testing}
-                  >
-                    {testing ? (
-                      <>
-                        <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
-                        {translate(
-                          'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
-                          'Testing...'
-                        )}
-                      </>
-                    ) : (
-                      translate(
-                        'auto.components.settings.task.tracker.integration.cards.c24e56c532',
-                        'Test'
-                      )
-                    )}
-                  </Button>
-                  <button
-                    onClick={() => void handleDisconnect(workspace.id)}
-                    aria-label={translate(
-                      'auto.components.settings.task.tracker.integration.cards.dd3529015d',
-                      'Disconnect {{value0}}',
-                      { value0: workspace.organizationName }
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive"
-                  >
-                    <Unlink className="size-3.5" />
-                  </button>
-                </div>
-              )
-            })}
+            {workspaces.map((workspace) => (
+              <TaskTrackerAccountRow
+                key={workspace.id}
+                name={workspace.organizationName}
+                subtitle={`${workspace.displayName}${workspace.email ? ` · ${workspace.email}` : ''}`}
+                verification={testResultByWorkspace[workspace.id]}
+                testing={testingWorkspaceId === workspace.id}
+                onTest={() => void handleTest(workspace.id)}
+                onDisconnect={() => void handleDisconnect(workspace.id)}
+              />
+            ))}
             <p className="text-[11px] text-muted-foreground/70">
               {translate(
                 'auto.components.settings.task.tracker.integration.cards.6224fe9d34',
@@ -214,12 +220,17 @@ export function LinearIntegrationCard(): React.JSX.Element {
         ) : !checking ? (
           <>
             <p className="text-xs text-muted-foreground">
-              {translate(
-                'auto.components.settings.task.tracker.integration.cards.cef18762a2',
-                'Add access with a Personal API key from your Linear settings. Full-access keys can see every team the key owner can reach.'
-              )}
+              {unavailable
+                ? translate(
+                    'auto.components.settings.providerAccountScope.statusLookupFailed',
+                    'Could not check this host. Try again.'
+                  )
+                : translate(
+                    'auto.components.settings.task.tracker.integration.cards.cef18762a2',
+                    'Add access with a Personal API key from your Linear settings. Full-access keys can see every team the key owner can reach.'
+                  )}
             </p>
-            <Button variant="ghost" size="sm" onClick={() => void checkLinearConnection(true)}>
+            <Button variant="ghost" size="sm" onClick={recheck}>
               {translate(
                 'auto.components.settings.task.tracker.integration.cards.c90f2ef419',
                 'Re-check'
@@ -227,14 +238,24 @@ export function LinearIntegrationCard(): React.JSX.Element {
             </Button>
           </>
         ) : null}
-        <LinearAgentSkillInstallCta settings={settings} />
+        {target?.kind !== 'environment' ? (
+          <LinearAgentSkillInstallCta
+            settings={
+              target && settings ? { ...settings, activeRuntimeEnvironmentId: null } : settings
+            }
+          />
+        ) : null}
       </IntegrationCardDetails>
 
       <LinearApiKeyDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         connectLabel="Add Linear access"
-        onConnected={() => setTestResultByWorkspace({})}
+        target={target}
+        onConnected={() => {
+          setTestResultByWorkspace({})
+          refreshAfterMutation()
+        }}
         overlayClassName="z-[110]"
         contentClassName="z-[120]"
       />
@@ -242,7 +263,13 @@ export function LinearIntegrationCard(): React.JSX.Element {
   )
 }
 
-function ProviderAccountScopeRow({ scope }: { scope: ProviderHostScope }) {
+function ProviderAccountScopeRow({
+  scope,
+  showSettingsShortcut
+}: {
+  scope: ProviderHostScope
+  showSettingsShortcut: boolean
+}) {
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
   return (
@@ -252,6 +279,7 @@ function ProviderAccountScopeRow({ scope }: { scope: ProviderHostScope }) {
         'Account scope'
       )}
       scope={scope}
+      showSettingsShortcut={showSettingsShortcut}
       className={subordinateRowClass}
     />
   )

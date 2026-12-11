@@ -119,6 +119,7 @@ export const ASK_METHODS = [
       }
       const attribution = await resolveAskAttribution(params, runtime)
       const { registry, roster } = runtime.getAskServices()
+      const sourceSessionId = orchestrationCaller?.sessionId ?? undefined
 
       const forced = resolveForcedHandoff(runtime, {
         handle: attribution.dispatchLookupHandle,
@@ -135,7 +136,7 @@ export const ASK_METHODS = [
       if (attribution.paneKey && roster.hasCapableOwner(attribution.paneKey)) {
         return registry.register(
           validation.spec,
-          { paneKey: attribution.paneKey, worktreeId: attribution.worktreeId },
+          { paneKey: attribution.paneKey, worktreeId: attribution.worktreeId, sourceSessionId },
           { requestId: params.requestId, timeoutMs: params.timeoutMs }
         )
       }
@@ -153,7 +154,7 @@ export const ASK_METHODS = [
       if (orchestrationCaller && roster.hasGlobalAskSurface()) {
         return registry.register(
           validation.spec,
-          { paneKey: null, worktreeId: orchestrationCaller.workspaceId },
+          { paneKey: null, worktreeId: orchestrationCaller.workspaceId, sourceSessionId },
           { requestId: params.requestId, timeoutMs: params.timeoutMs }
         )
       }

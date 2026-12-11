@@ -1,3 +1,4 @@
+import type { GitHubAttachmentImageUrls } from './attachment-images'
 import type { ClassifiedError } from '../classified-error'
 import type { ExecutionHostId } from '../execution-host'
 import type { PRCheckDetail } from './check-types'
@@ -73,6 +74,7 @@ export type GitHubWorkItemDetails = {
   // repoId. The renderer stamps it when routing the details through the store.
   item: Omit<GitHubWorkItem, 'repoId'>
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   comments: PRComment[]
   /** Issue-only provider activity such as assignment, references, project moves, and state changes. */
   timelineItems?: GitHubIssueTimelineItem[]

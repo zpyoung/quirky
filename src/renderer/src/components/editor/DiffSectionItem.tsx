@@ -1,3 +1,4 @@
+import { LegacyDiffPreviewNotice } from './LegacyDiffPreviewNotice'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
@@ -69,7 +70,9 @@ export function DiffSectionItem({
     [allDiffComments, section.path]
   )
   const language = detectLanguage(section.path)
-  const isEditable = section.area === 'unstaged'
+  const legacyEncoding =
+    section.diffResult?.kind === 'text' ? section.diffResult.legacyEncoding : undefined
+  const isEditable = section.area === 'unstaged' && !legacyEncoding
   const modelPathBase = useMemo(
     () =>
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
@@ -324,6 +327,9 @@ export function DiffSectionItem({
           onOverwrite={() => void handleSectionSaveRef.current(index, 'overwrite')}
         />
       )}
+      {!section.collapsed && legacyEncoding ? (
+        <LegacyDiffPreviewNotice encoding={legacyEncoding} />
+      ) : null}
       {!section.collapsed && (
         <DiffSectionBody
           section={section}

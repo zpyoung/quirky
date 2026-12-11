@@ -72,6 +72,9 @@ export function startPullRequestLookup(args: {
   const request = (async () => {
     try {
       const runtimeRepo = getRuntimeRepoTarget(get(), { repoId, repoPath }, requestTarget)
+      if (requestTarget.kind === 'environment' && !runtimeRepo) {
+        return null
+      }
       const candidateWorktree = options?.worktreeId
         ? findWorktreeById(get(), options.worktreeId)
         : null
@@ -129,6 +132,7 @@ export function startPullRequestLookup(args: {
               : await window.api.gh.prForBranch({
                   repoPath,
                   repoId,
+                  ...(repo ? { repoOwnerExecutionHostId: getRepoExecutionHostId(repo) } : {}),
                   branch,
                   linkedPRNumber,
                   ...(linkedPRUrl ? { linkedPRUrl } : {}),

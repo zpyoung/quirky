@@ -38,6 +38,7 @@ function reportIdentity(state: AppState): string {
     rightSidebarShowsPullRequestData(state),
     state.sshConnectedGeneration,
     state.prVisibleRefreshGeneration,
+    state.settings?.reviewRefreshFloorMinutes,
     visibleReviewWorktreeIdsForState(state).map((id) => {
       const worktree = findWorktreeById(state, id)
       if (!worktree) {
@@ -139,7 +140,8 @@ export function refreshForegroundVisibleReview(state: AppState): void {
       state: candidate.cachedPRState,
       checksStatus: candidate.cachedChecksStatus,
       hasReview: candidate.cachedHasPR,
-      selected: true
+      selected: true,
+      floorMinutes: candidate.refreshFloorMinutes
     }) ?? REVIEW_REFRESH_COOLDOWN_MS
   if (
     candidate.cachedFetchedAt == null ||

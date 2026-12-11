@@ -1,7 +1,7 @@
 import { translate } from '../i18n/mobile-i18n'
 import { isCurrentMobileDictationStart } from './mobile-dictation-session-state'
 import { sendAcrossConnectionMove } from './mobile-dictation-audio-chunk'
-import { dictationSessionLostMessage } from '../dictation/mobile-dictation-setup'
+import { dictationSessionLostMessage } from '../dictation/mobile-dictation-errors'
 import {
   dictationSessionCancel,
   dictationSessionFinish,

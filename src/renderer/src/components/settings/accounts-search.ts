@@ -76,7 +76,10 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.CodexHistoryDiskUsage.title', 'Codex history size'),
     targetSectionId: 'accounts-codex',
-    keywords: ['disk usage', 'storage']
+    keywords: [
+      translate('auto.components.settings.accounts.search.813af62f3b', 'disk usage'),
+      translate('auto.components.settings.accounts.search.8676087cd5', 'storage')
+    ]
   }
 ])
 

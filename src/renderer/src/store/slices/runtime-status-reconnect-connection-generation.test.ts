@@ -56,17 +56,18 @@ function makeSnapshot(
 
 /** The mirror-subscription effect dependencies, rebuilt from the slice's current state. */
 function mirrorKeys(store: Store): ReturnType<typeof buildRuntimeSessionMirrorEnvironmentKeys> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the builder takes the whole app state; only the fields below reach the mirror-target scan.
   return buildRuntimeSessionMirrorEnvironmentKeys({
-    activeRuntimeEnvironmentId: ENVIRONMENT_ID,
+    activeWorktreeId: 'folder:mirror',
+    activeWorkspaceExecutionHostId: `runtime:${ENVIRONMENT_ID}`,
     repos: [],
     worktreesByRepo: {},
     detectedWorktreesByRepo: {},
+    folderWorkspaces: [],
     projectGroups: [],
     restoredRuntimeHostIdByWorkspaceSessionKey: {},
     runtimeEnvironments: store.getState().runtimeEnvironments,
     runtimeStatusByEnvironmentId: store.getState().runtimeStatusByEnvironmentId
-  } as Parameters<typeof buildRuntimeSessionMirrorEnvironmentKeys>[0])
+  })
 }
 
 function seedEnvironment(store: Store): void {

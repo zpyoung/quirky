@@ -1,10 +1,13 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
+import {
+  diffCommentChangesBetween,
+  type DiffCommentChanges
+} from '../../../src/shared/diff-comment-changes'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import type { ConnectionState } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
-import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
-import { sessionWorktreeNotesWrite } from './mobile-session-write-operations'
+import { saveMobileWorktreeNotes } from './mobile-session-write-operations'
 import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
 import {
@@ -64,18 +67,16 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   const { openSheet, openSheetWhenIdle, closeSheet } = sheets
 
   const persistMetadata = useCallback(
-    async (comments: readonly DiffComment[], reviewState: MobileDiffReviewState) => {
+    async (changes: DiffCommentChanges, reviewState?: MobileDiffReviewState) => {
       if (!client || connState !== 'connected') {
         throw new Error('Waiting for desktop...')
       }
-      const response = await sessionWorktreeNotesWrite.request(client, {
-        worktree: `id:${worktreeId}`,
-        diffComments: [...comments],
-        mobileDiffReview: reviewState
-      })
-      interpretOrThrowRefusalMessage(
-        () => sessionWorktreeNotesWrite.interpret(response),
-        'Failed to save review state'
+      await saveMobileWorktreeNotes(
+        client,
+        worktreeId,
+        changes,
+        'Failed to save review state',
+        reviewState
       )
     },
     [client, connState, worktreeId]
@@ -91,14 +92,18 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   const saveCommentsAndReviewState = useCallback(
     async (comments: DiffComment[], reviewState: MobileDiffReviewState) => {
       const previous = screenState
+      if (previous.kind !== 'ready') {
+        return
+      }
       updateReadyState((state) => ({ ...state, comments, reviewState }))
       try {
-        await persistMetadata(comments, reviewState)
+        await persistMetadata(
+          diffCommentChangesBetween(previous.comments, comments),
+          reviewState === previous.reviewState ? undefined : reviewState
+        )
         triggerSuccess()
       } catch (err) {
-        if (previous.kind === 'ready') {
-          setScreenState(previous)
-        }
+        setScreenState(previous)
         triggerError()
         setActionError(err instanceof Error ? err.message : 'Failed to save review')
         throw err

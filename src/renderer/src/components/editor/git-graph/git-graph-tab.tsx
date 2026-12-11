@@ -185,7 +185,12 @@ function GitGraphHistory({
                     {commit.displayId}
                   </span>
                   {row.kind === 'HEAD' && (
-                    <span className="shrink-0 font-mono text-primary">HEAD</span>
+                    <span className="shrink-0 font-mono text-primary">
+                      {translate(
+                        'auto.components.editor.git.graph.git.graph.tab.2801e310e4',
+                        'HEAD'
+                      )}
+                    </span>
                   )}
                   {commit.references?.map((ref) => (
                     <span

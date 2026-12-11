@@ -12,6 +12,7 @@ import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 import type { NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
+import { translate } from '@/i18n/i18n'
 
 export function NewAgentLaunchMenu({
   worktreeId,
@@ -42,7 +43,7 @@ export function NewAgentLaunchMenu({
     <DropdownMenuSub open={open} onOpenChange={setOpen}>
       <DropdownMenuSubTrigger disabled={disabled}>
         <Bot className="size-4" />
-        New agent
+        {translate('auto.components.tab.bar.NewAgentLaunchMenu.4677813597', 'New agent')}
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent

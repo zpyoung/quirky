@@ -15,6 +15,7 @@ export async function getRuntimeGitDiff(
     compareAgainstHead?: boolean
     oldPath?: string
     signal?: AbortSignal
+    legacyTextPreview?: true
   }
 ): Promise<GitDiffResult> {
   const { signal, ...diffArgs } = args

@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
+import { normalizePRHeadSha } from '../../../src/shared/github/pull-request-head-sha'
 import {
   View,
   Pressable,
@@ -23,6 +24,8 @@ import {
 export function renderMobileTasksItemActions(model: ConnectionPresentationModel) {
   const {
     actionItem,
+    client,
+    detailPayload,
     copiedLinkKey,
     copyTaskLink,
     copyTextToClipboard,
@@ -33,11 +36,21 @@ export function renderMobileTasksItemActions(model: ConnectionPresentationModel)
     setMergeMethodTaskItem,
     setPendingHostedStateChange,
     setWorkspaceRepoPickerItem,
+    tasksSupportState,
     workspaceRepos
   } = model
   if (!actionItem) {
     return null
   }
+  const canFenceMerge =
+    tasksSupportState.kind === 'supported' &&
+    tasksSupportState.client === client &&
+    tasksSupportState.githubMergeHeadFencing === true
+  const gitLabMergeWarning = !canFenceMerge
+    ? 'Update the workspace host to merge safely.'
+    : detailPayload?.provider !== 'gitlab' || !normalizePRHeadSha(detailPayload.headSha)
+      ? 'Refresh to load the merge request head before merging.'
+      : null
   return (
     <View style={styles.actionGroup}>
       <Pressable
@@ -181,7 +194,7 @@ export function renderMobileTasksItemActions(model: ConnectionPresentationModel)
           <View style={styles.actionSeparator} />
           <Pressable
             style={styles.actionRow}
-            disabled={mutatingStatus}
+            disabled={mutatingStatus || gitLabMergeWarning !== null}
             onPress={() =>
               setMergeMethodTaskItem(actionItem as Extract<TaskItem, { provider: 'gitlab' }>)
             }
@@ -189,6 +202,9 @@ export function renderMobileTasksItemActions(model: ConnectionPresentationModel)
             <GitBranch size={16} color={colors.textPrimary} />
             <Text style={styles.actionText}>Merge merge request</Text>
           </Pressable>
+          {gitLabMergeWarning ? (
+            <Text style={styles.emptyInlineText}>{gitLabMergeWarning}</Text>
+          ) : null}
         </>
       ) : null}
 

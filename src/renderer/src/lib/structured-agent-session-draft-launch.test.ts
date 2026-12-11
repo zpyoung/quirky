@@ -121,7 +121,7 @@ describe('the first send of a draft chat', () => {
     ).toBe(true)
 
     expect(order).toEqual(['stage', 'release'])
-    expect(mocks.stagePrompt).toHaveBeenCalledWith('session-1', 'review PR #742')
+    expect(mocks.stagePrompt.mock.calls[0]?.slice(0, 2)).toEqual(['session-1', 'review PR #742'])
     expect(mocks.releaseGate).toHaveBeenCalledWith('session-1')
   })
 

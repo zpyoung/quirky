@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   isRemoteHeadRef,
   normalizeHostedReviewBaseRef,
+  encodeHostedReviewBaseBranch,
+  requiresExactHostedReviewBaseCapability,
   normalizeHostedReviewHeadRef
 } from './hosted-review-refs'
 
@@ -16,6 +18,16 @@ describe('hosted review ref normalization', () => {
   it('strips common remote prefixes from base refs', () => {
     expect(normalizeHostedReviewBaseRef('origin/main')).toBe('main')
     expect(normalizeHostedReviewBaseRef('refs/remotes/upstream/release/1.0')).toBe('release/1.0')
+  })
+
+  it('keeps the literal branch name when qualification removes the ambiguity', () => {
+    expect(normalizeHostedReviewBaseRef('refs/remotes/upstream/origin/main')).toBe('origin/main')
+    const base = encodeHostedReviewBaseBranch('origin/main')
+    expect(normalizeHostedReviewBaseRef(base)).toBe('origin/main')
+    expect(requiresExactHostedReviewBaseCapability(base)).toBe(true)
+    expect(requiresExactHostedReviewBaseCapability(encodeHostedReviewBaseBranch('release/1'))).toBe(
+      false
+    )
   })
 })
 

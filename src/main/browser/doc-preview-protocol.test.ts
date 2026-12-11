@@ -108,7 +108,7 @@ describe('handleDocPreviewRequest', () => {
     expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(await response.text()).toBe('<h1>hi</h1>')
-    expect(mocks.readDocPreviewFile).toHaveBeenCalledWith(grant, 'index.html')
+    expect(mocks.readDocPreviewFile).toHaveBeenCalledWith(grant, 'index.html', expect.any(Request))
   })
 
   it('falls back to the granted entry document for a root request', async () => {
@@ -116,7 +116,7 @@ describe('handleDocPreviewRequest', () => {
 
     await handleDocPreviewRequest(new Request(`quirky-preview://${grant.id}/`))
 
-    expect(mocks.readDocPreviewFile).toHaveBeenCalledWith(grant, 'index.html')
+    expect(mocks.readDocPreviewFile).toHaveBeenCalledWith(grant, 'index.html', expect.any(Request))
   })
 
   it('decodes percent-encoded segments before resolving', async () => {
@@ -124,7 +124,32 @@ describe('handleDocPreviewRequest', () => {
 
     await handleDocPreviewRequest(new Request(buildDocPreviewUrl(grant.id, 'a b/c#d.html')))
 
-    expect(mocks.readDocPreviewFile).toHaveBeenCalledWith(grant, 'a b/c#d.html')
+    expect(mocks.readDocPreviewFile).toHaveBeenCalledWith(
+      grant,
+      'a b/c#d.html',
+      expect.any(Request)
+    )
+  })
+
+  it('streams a requested media range and keeps the isolated preview headers', async () => {
+    const grant = mintGrant()
+    const file = new TextEncoder().encode('0123456789')
+    mocks.readDocPreviewFile.mockResolvedValue({
+      ok: true,
+      contentType: 'video/mp4',
+      media: {
+        size: file.byteLength,
+        read: async (offset: number, length: number) => file.subarray(offset, offset + length),
+        close: async () => {}
+      }
+    })
+    const response = await handleDocPreviewRequest(
+      new Request(buildDocPreviewUrl(grant.id, 'clip.mp4'), { headers: { range: 'bytes=4-6' } })
+    )
+    expect(response.status).toBe(206)
+    expect(response.headers.get('Content-Range')).toBe('bytes 4-6/10')
+    expect(response.headers.get('Content-Security-Policy')).toContain("connect-src 'self'")
+    expect(await response.text()).toBe('456')
   })
 
   it('404s an unknown grant without reading anything', async () => {

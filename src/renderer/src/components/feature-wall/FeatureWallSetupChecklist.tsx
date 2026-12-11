@@ -199,7 +199,10 @@ function DefaultAgentAction(): React.JSX.Element {
       <AgentLaunchPicker
         value={{ agent: selectedAgent }}
         hideMode
-        ariaLabel="Default agent"
+        ariaLabel={translate(
+          'auto.components.feature.wall.FeatureWallSetupChecklist.63eeed349f',
+          'Default agent'
+        )}
         onValueChange={({ agent, overrides }) => {
           if (isTuiAgent(agent)) {
             const modelDefault = normalizeAgentLaunchDefault(overrides)

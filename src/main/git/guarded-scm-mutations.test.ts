@@ -41,6 +41,32 @@ it('leaves the branch and file untouched when Git itself could carry an uncommit
   })
 })
 
+it('refuses a clean checkout switch while its workspace has an active agent', async () => {
+  await withCheckout(async (cwd, git) => {
+    const oid = git(['rev-parse', 'HEAD'])
+    let agentWorking = true
+    const switchBranch = () =>
+      switchGitScmBranch(
+        cwd,
+        'topic',
+        'local',
+        {
+          assertCheckoutIdle: async () => {
+            if (agentWorking) {
+              throw new Error('The workspace agent is working')
+            }
+          }
+        },
+        { ref: 'refs/heads/main', oid }
+      )
+    await expect(switchBranch()).rejects.toThrow('agent is working')
+    expect(git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/main')
+    agentWorking = false
+    await switchBranch()
+    expect(git(['symbolic-ref', 'HEAD'])).toBe('refs/heads/topic')
+  })
+})
+
 it('creates a branch at the same commit while keeping the index and working edits intact', async () => {
   await withCheckout(async (cwd, git) => {
     const oid = git(['rev-parse', 'HEAD'])

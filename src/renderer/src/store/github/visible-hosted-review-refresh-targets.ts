@@ -147,7 +147,8 @@ export function getVisibleHostedReviewRefreshTargets(
         state: review?.state,
         checksStatus: usePR ? prEntry.data?.checksStatus : hostedEntry?.data?.status,
         hasReview: review ? true : fetchedAt !== null ? false : null,
-        selected
+        selected,
+        floorMinutes: candidate.refreshFloorMinutes
       }),
       refresh: async (force = true) => {
         const before = getState()

@@ -13,6 +13,7 @@ import {
 import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../checks-panel-pr-refresh-breadcrumb'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
 
 export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput) {
@@ -209,6 +210,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
         refreshedPR = await fetchPRForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           worktreeId: activeWorktreeId ?? undefined,
           linkedPRNumber: linkedPR,
           fallbackPRNumber: fallbackGitHubPRNumber,
@@ -255,7 +257,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
           branch,
           refreshedPR.headSha,
           refreshedPR.prRepo,
-          { force: true, repoId: repo.id }
+          { force: true, repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
         ).then(
           (result) => {
             if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
@@ -284,6 +286,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
         const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
           force: true,
           repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           prRepo: refreshedPR.prRepo
         }).then(
           (result) => {

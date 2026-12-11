@@ -15,6 +15,7 @@ import type { ChecksPanelComposerState } from './use-checks-panel-composer-state
 import { fetchGitLabMRDetailsForChecks, gitLabMRCommentsToPRComments } from './gitlab-review-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { GitLabProjectRef } from '../../../../../shared/gitlab-types'
 
@@ -111,7 +112,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           {
             force,
             throwOnError: true,
-            repoId: repo.id
+            repoId: repo.id,
+            repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
           }
         )
         if (!isCurrentAsyncResult(requestKey)) {
@@ -135,9 +137,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           return
         }
         console.warn('Failed to fetch PR checks:', err)
-        setChecksError(
-          checksPanelLoadErrorMessage(err, forgeOwnerHostIdForWorkspace(repo, activeWorktree))
-        )
+        setChecksError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
         policyRef.current.fail()
         pollIntervalRef.current = Math.min(Math.max(60_000, pollIntervalRef.current * 2), 900_000)
       } finally {
@@ -248,10 +248,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         }
         console.warn('Failed to fetch GitLab MR checks:', err)
         // Why: one MR details read carries both the pipeline and the discussion.
-        const message = checksPanelLoadErrorMessage(
-          err,
-          forgeOwnerHostIdForWorkspace(repo, activeWorktree)
-        )
+        const message = checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo))
         setChecksError(message)
         setCommentsError(message)
         policyRef.current.fail()

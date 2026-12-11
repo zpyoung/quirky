@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { app, ipcMain as defaultIpcMain } from 'electron'
 import { isAbsolute } from 'node:path'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES,
@@ -14,8 +14,11 @@ import {
 } from './runtime-environments/runtime-environment-manual-disconnect'
 import { callRuntimeEnvironment } from './runtime-environments/runtime-environment-transport-routing'
 import { streamExternalFileSlices } from './runtime-upload-file-stream'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
-export function registerBrowserViewerFileUpload(): void {
+export function registerBrowserViewerFileUpload(
+  ipcMain: IpcHandleRegistrar = defaultIpcMain
+): void {
   ipcMain.handle(
     'fs:uploadBrowserViewerFile',
     async (event, args: BrowserViewerFileUploadRequest): Promise<void> => {

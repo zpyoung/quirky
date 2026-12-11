@@ -104,6 +104,7 @@ export class BotScheduler {
       budget = await this.checkBack(budget)
       budget = await this.runSchedules(budget)
       await this.flushQueues(budget)
+      await this.deps.runtime.expireIdleChats()
       this.tidyUps()
       void this.deps.runtime
         .retryChannelSessionPurges()

@@ -15,7 +15,25 @@ export function hasMaterializedWebRuntimeBrowserPage(
   remotePageId: string,
   expectedGroupId?: string
 ): boolean {
-  return (state.browserTabsByWorktree[worktreeId] ?? []).some((workspace) => {
+  return (
+    findMaterializedWebRuntimeBrowserTab(
+      state,
+      environmentId,
+      worktreeId,
+      remotePageId,
+      expectedGroupId
+    ) !== undefined
+  )
+}
+
+export function findMaterializedWebRuntimeBrowserTab(
+  state: BrowserMaterializationState,
+  environmentId: string,
+  worktreeId: string,
+  remotePageId: string,
+  expectedGroupId?: string
+) {
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
     const hasRemotePage = (state.browserPagesByWorkspace[workspace.id] ?? []).some((page) => {
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
       // Why: a staged handle is this client's own optimistic guess, not proof the host published
@@ -27,13 +45,17 @@ export function hasMaterializedWebRuntimeBrowserPage(
       )
     })
     if (!hasRemotePage) {
-      return false
+      continue
     }
-    return (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-      (tab) =>
-        tab.contentType === 'browser' &&
-        tab.entityId === workspace.id &&
-        (!expectedGroupId || tab.groupId === expectedGroupId)
+    const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
+      (candidate) =>
+        candidate.contentType === 'browser' &&
+        candidate.entityId === workspace.id &&
+        (!expectedGroupId || candidate.groupId === expectedGroupId)
     )
-  })
+    if (tab) {
+      return tab
+    }
+  }
+  return undefined
 }

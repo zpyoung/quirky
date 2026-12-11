@@ -78,6 +78,11 @@ export type QuirkydMigrationDormantRetirementNamespace = {
   registry: RetiredNameRegistry
 }
 
+export type QuirkydMigrationAutomation = Automation & {
+  /** Non-secret source launch preset, required for a definition the destination will enable. */
+  scheduleLaunchPolicy?: string
+}
+
 export type QuirkydMigrationDormantStatePayload = {
   version: 1
   worktreeMeta: QuirkydMigrationDormantWorktreeMeta[]
@@ -88,7 +93,7 @@ export type QuirkydMigrationDormantStatePayload = {
   retiredWorktreeNamespaces: QuirkydMigrationDormantRetirementNamespace[]
   workspaceSession?: WorkspaceSessionState
   terminalScrollbackSnapshots?: QuirkydMigrationTerminalScrollbackSnapshot[]
-  automations?: Automation[]
+  automations?: QuirkydMigrationAutomation[]
   automationRuns?: AutomationRun[]
   /** Client-owned durable intent projected to the destination authority. */
   clientState?: QuirkydMigrationClientStatePayload
@@ -159,6 +164,10 @@ export type QuirkydMigrationCatalogReferenceAbortResult = QuirkydMigrationCatalo
   state: 'absent' | 'committed'
   aborted: boolean
   durableAbsent?: true
+}
+
+export function migrationCarriesEnabledSchedules(manifest: QuirkydMigrationManifest): boolean {
+  return manifest.payload.dormantState?.automations?.some((entry) => entry.enabled) === true
 }
 
 export function quirkydMigrationManifestHashInput(

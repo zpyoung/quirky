@@ -176,7 +176,8 @@ export const JIRA_METHODS = [
         title: params.title.trim(),
         description: params.description?.trim() || undefined,
         customFields: params.customFields,
-        userFieldKeys: params.userFieldKeys
+        userFieldKeys: params.userFieldKeys,
+        ...(params.textareaFieldKeys ? { textareaFieldKeys: params.textareaFieldKeys } : {})
       })
   }),
   defineMethod({

@@ -44,7 +44,7 @@ export type ClaudeUserMessageQueue = {
 /** The rejection an abandoned frame carries when nothing else has named a cause yet. */
 const UNCONFIRMED_FRAME_MESSAGE = 'claude stream-json input ended before confirming the frame write'
 
-export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
+export function createClaudeUserMessageQueue(canHandOver?: () => boolean): ClaudeUserMessageQueue {
   const queued: QueuedMessage[] = []
   // The frame the SDK has taken but not yet acknowledged. It is out of `queued`,
   // so it is unreachable from anywhere else and would otherwise never settle.
@@ -69,19 +69,22 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
       if (next) {
         inFlight = next
         handedOff = false
-        if (next.beforeDispatch) {
-          try {
+        try {
+          if (next.beforeDispatch) {
             await next.beforeDispatch()
-          } catch (error) {
-            inFlight = null
-            next.reject(error instanceof Error ? error : new Error('claude dispatch refused'))
-            continue
           }
           if (failure) {
-            inFlight = null
-            next.reject(claudeUnwrittenUserMessageError(failure))
-            continue
+            throw claudeUnwrittenUserMessageError(failure)
           }
+          if (canHandOver?.() === false) {
+            throw claudeUnwrittenUserMessageError(
+              new Error('The review enrollment is no longer active.')
+            )
+          }
+        } catch (error) {
+          inFlight = null
+          next.reject(error instanceof Error ? error : new Error('claude dispatch refused'))
+          continue
         }
         let written = false
         try {
