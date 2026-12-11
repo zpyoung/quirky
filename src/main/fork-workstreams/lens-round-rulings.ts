@@ -43,6 +43,15 @@ export type FixPacketDispatchPlan = {
 }
 
 const ACTIVE_PACKET_STATUSES: ReadonlySet<string> = new Set(['pending', 'running', 'accepted'])
+const FAILED_PACKET_STATUSES: ReadonlySet<string> = new Set(['stopped', 'dropped', 'superseded'])
+
+function coveredFindingIds(
+  packets: readonly { findingIds: string[]; record: TaskRunRecord }[]
+): string[] {
+  return packets
+    .filter((packet) => !FAILED_PACKET_STATUSES.has(packet.record.status))
+    .flatMap((packet) => packet.findingIds)
+}
 
 function pendingRecord(): TaskRunRecord {
   return {
@@ -163,15 +172,16 @@ type PacketAcceptanceInput = {
 
 /**
  * Refuses packets that leave an accepted finding uncovered or doubly covered, reuse a packet id, or
- * touch files that active packets or held locks already own. Run against the current round state
+ * touch files that active packets or held locks already own. A finding whose packets all ended
+ * stopped, dropped or superseded needs a new packet; those packet ids stay reserved. Run against the current round state
  * both before and inside the store, so a concurrent submission cannot slip past the first check.
  */
 function assertPacketsAcceptable(input: PacketAcceptanceInput): void {
   const { workstream, stageId, state, round, packets } = input
   const roundIds = new Set(reportedFindingIds(round))
-  const packetedHere = new Set(round.fixPackets.flatMap((packet) => packet.findingIds))
+  const packetedHere = new Set(coveredFindingIds(round.fixPackets))
   const packetedAnywhere = new Set(
-    listRounds(state).flatMap((owner) => owner.round.fixPackets.flatMap((p) => p.findingIds))
+    listRounds(state).flatMap((owner) => coveredFindingIds(owner.round.fixPackets))
   )
   const needed = (workstream.rulingsLedger ?? [])
     .filter((entry) => {
