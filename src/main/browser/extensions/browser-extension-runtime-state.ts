@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
+import { compareBrowserExtensionVersions } from '../../../shared/browser-extensions'
 import type {
   ExtensionWorkerApiHost,
   ExtensionProtocolSession
