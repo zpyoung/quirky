@@ -80,7 +80,7 @@ describe('skipping a Codex async question', () => {
   it('only advances the owning host’s question queue after an accepted remote key', async () => {
     const runtime = new QuirkyRuntimeService()
     const terminal = 'test-terminal'
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(PANE)
+    const binding = vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(PANE)
     const write = vi.spyOn(runtime, 'sendTerminal')
     await agentHookServer.start({ env: 'production' })
     try {
@@ -102,6 +102,12 @@ describe('skipping a Codex async question', () => {
       )
 
       write.mockResolvedValue({ handle: terminal, accepted: true, bytesWritten: 1 })
+      binding.mockReturnValueOnce(PANE).mockReturnValueOnce(null)
+      await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
+      expect(agentHookServer.getStatusSnapshotForPane(PANE)[0]?.interactivePrompt).toContain(
+        'Which database?'
+      )
+
       await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
       const waiting = agentHookServer.getStatusSnapshotForPane(PANE)[0]
       expect(waiting?.state).toBe('waiting')
