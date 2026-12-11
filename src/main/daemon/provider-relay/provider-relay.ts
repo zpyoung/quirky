@@ -124,6 +124,7 @@ export class ProviderRelay {
       this.confirmExit()
     })
     void options.exitProof?.groupSwept.then(() => this.confirmExit())
+    void options.exitProof?.groupReplacement?.then(() => this.confirmExit())
   }
 
   get live(): boolean {

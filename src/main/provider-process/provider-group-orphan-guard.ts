@@ -15,7 +15,7 @@ const SECOND_BOUNDARY_MARGIN_MS = 50
 /** A provider group proven ours while its supervisor still parented the leader. */
 export type ProviderGroupIdentity = { pgid: number; startedAt: string }
 
-export type ProviderGroupSweepVerdict = 'absent' | 'killed' | 'refused'
+export type ProviderGroupSweepVerdict = 'absent' | 'replaced' | 'killed' | 'refused'
 
 export type ProviderGroupGuardDeps = {
   site: string
@@ -45,6 +45,20 @@ function defaultSignalGroup(pgid: number, signal: NodeJS.Signals | 0): void {
   process.kill(-pgid, signal)
 }
 
+/** A different process leading the same group ID proves that the original group ended. */
+export function isProviderGroupReplacement(
+  identity: ProviderGroupIdentity,
+  leader: ProcessRowRead
+): boolean {
+  return (
+    leader !== null &&
+    leader !== 'unverifiable' &&
+    leader.pid === identity.pgid &&
+    leader.pgid === identity.pgid &&
+    leader.startedAt !== identity.startedAt
+  )
+}
+
 /** SIGKILLs a surviving provider group, never one whose leader pid now names another process. */
 export async function sweepOrphanedProviderGroup(
   identity: ProviderGroupIdentity,
@@ -61,12 +75,10 @@ export async function sweepOrphanedProviderGroup(
   // Only a leader that re-proves its recorded identity names our group; a leaderless group has
   // nothing to prove it by, so its survivors are left alone. The recorded start predates its
   // read's second, so a later reuse cannot share it.
-  if (
-    !leader ||
-    leader === 'unverifiable' ||
-    leader.pgid !== identity.pgid ||
-    leader.startedAt !== identity.startedAt
-  ) {
+  if (isProviderGroupReplacement(identity, leader)) {
+    return 'replaced'
+  }
+  if (!leader || leader === 'unverifiable' || leader.pgid !== identity.pgid) {
     return 'refused'
   }
   try {

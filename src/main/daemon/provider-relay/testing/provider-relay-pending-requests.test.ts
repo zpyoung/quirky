@@ -39,16 +39,21 @@ describe('provider relay pending requests', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('keeps the relay and its tail until the exited supervisor’s provider group is gone', async () => {
+  it.each(['sweep', 'replacement'] as const)('waits for group exit proof: %s', async (proof) => {
     const { managed, stdout, exit } = fakeManaged()
     const sweep = Promise.withResolvers<void>()
+    const replacement = Promise.withResolvers<void>()
     let groupGone = false
     const relay = new ProviderRelay({
       relayId: 'r-group',
       chatKey: 'chat',
       exclusiveSessionId: 'session-1',
       managed,
-      exitProof: { groupSwept: sweep.promise, groupGone: () => groupGone },
+      exitProof: {
+        groupSwept: sweep.promise,
+        groupReplacement: replacement.promise,
+        groupGone: () => groupGone
+      },
       spoolPath: join(dir, 'r-group.ndjson'),
       onSettled: () => {},
       onDetached: () => {}
@@ -74,17 +79,23 @@ describe('provider relay pending requests', () => {
           payload: { seq: 1, line: 'final output' }
         }
       ])
+      if (proof === 'replacement') {
+        sweep.resolve()
+        await tick()
+        expect(relay.live).toBe(true)
+      }
       groupGone = true
-      sweep.resolve()
+      const confirmed = proof === 'sweep' ? sweep : replacement
+      confirmed.resolve()
       await tick()
-      expect(relay.info().exit).toEqual({ code: 0, signal: null })
-      expect(relay.blocksNewProvider('session-1')).toBe(false)
       expect(frames[1]).toEqual({
         type: 'event',
         event: 'relayExit',
         sessionId: 'r-group',
         payload: { code: 0, signal: null }
       })
+      expect(relay.info().exit).toEqual({ code: 0, signal: null })
+      expect(relay.blocksNewProvider('session-1')).toBe(false)
       await relay.close()
       expect(frames).toHaveLength(2)
     } finally {

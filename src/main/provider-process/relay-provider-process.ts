@@ -6,13 +6,20 @@ import {
   type ProviderProcessExit
 } from './managed-provider-process'
 import { supervisedProviderSpawnFailure } from './provider-spawn-failure-report'
+import {
+  isProviderGroupReplacement,
+  type ProviderGroupIdentity
+} from './provider-group-orphan-guard'
+import { readPosixProcessRow } from './provider-process-row-read'
 
 const PROVIDER_RELAY_START_TIMEOUT_MS = 10_000
+const PROVIDER_GROUP_RECHECK_INTERVAL_MS = 2_000
 
 type RelayProviderOutcome = { pid: number } | { spawnError: { code: string; message: string } }
 
 export type RelayProviderExitProof = {
   groupSwept: Promise<void>
+  groupReplacement?: Promise<void>
   groupGone: (root: ProviderProcessExit) => boolean
 }
 
@@ -27,12 +34,25 @@ export function spawnRelayProviderProcess(
 } {
   const started = Promise.withResolvers<RelayProviderOutcome>()
   const swept = Promise.withResolvers<void>()
+  const replacement = Promise.withResolvers<void>()
   let sweepFinished = false
   let pgid: number | undefined
+  let group: ProviderGroupIdentity | undefined
+  let groupRetired = false
+  let recheckAfter = 0
   let publication: Promise<string | null> | undefined
-  const completeSweep = (): void => {
+  const completeSweep = (retired = false): void => {
     sweepFinished = true
+    groupRetired ||= retired
     swept.resolve()
+  }
+  const retireGroup = (identity: ProviderGroupIdentity, knownGone: boolean): void => {
+    if (knownGone) {
+      completeSweep(true)
+    }
+    void publication
+      ?.then((path) => (path ? journal.retire(path, identity, knownGone) : false))
+      .then(completeSweep, () => completeSweep())
   }
   const fail = (error: unknown): void => {
     const code =
@@ -49,10 +69,12 @@ export function spawnRelayProviderProcess(
       onReported: (pid) => {
         pgid = pid
       },
-      onProven: (group) => {
-        publication = journal.publish(group).then(
+      onProven: (identity) => {
+        // The report alone has no start marker; only the supervisor's proof can distinguish reuse.
+        group = identity
+        publication = journal.publish(identity).then(
           (path) => {
-            started.resolve({ pid: group.pgid })
+            started.resolve({ pid: identity.pgid })
             return path
           },
           (error: unknown) => {
@@ -63,10 +85,8 @@ export function spawnRelayProviderProcess(
       },
       onSwept: (verdict) => {
         const pid = pgid
-        if (pid !== undefined && publication && (verdict === 'absent' || verdict === 'killed')) {
-          void publication
-            .then((path) => (path ? journal.retire(path, pid) : undefined))
-            .then(completeSweep, completeSweep)
+        if (group && verdict !== 'refused' && verdict !== 'unproven') {
+          retireGroup(group, verdict !== 'killed')
           return
         }
         if (pid !== undefined && !publication) {
@@ -94,13 +114,27 @@ export function spawnRelayProviderProcess(
   return {
     managed,
     exitProof: {
+      groupReplacement: replacement.promise,
       groupSwept: swept.promise,
       groupGone: (root) => {
         if (root.processless) {
           return true
         }
         if (pgid !== undefined) {
-          return providerProcessAbsent(-pgid)
+          if (groupRetired || providerProcessAbsent(-pgid)) {
+            return true
+          }
+          const proven = group
+          if (proven && sweepFinished && performance.now() >= recheckAfter) {
+            recheckAfter = performance.now() + PROVIDER_GROUP_RECHECK_INTERVAL_MS
+            void readPosixProcessRow(proven.pgid).then((leader) => {
+              if (isProviderGroupReplacement(proven, leader)) {
+                retireGroup(proven, true)
+                replacement.resolve()
+              }
+            })
+          }
+          return false
         }
         return (
           sweepFinished && supervisedProviderSpawnFailure(root.code, managed.stderrTail()) !== null

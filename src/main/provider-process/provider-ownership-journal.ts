@@ -8,6 +8,7 @@ import {
   profileStateAccessMachineIdentity
 } from '../persistence/profile-state/profile-state-access-identity'
 import {
+  isProviderGroupReplacement,
   sweepOrphanedProviderGroup,
   type ProviderGroupIdentity
 } from './provider-group-orphan-guard'
@@ -127,15 +128,19 @@ export class ProviderOwnershipJournal {
     }
   }
 
-  async retire(path: string, pgid: number): Promise<void> {
+  async retire(path: string, group: ProviderGroupIdentity, knownGone = false): Promise<boolean> {
     const deadline = performance.now() + PROVIDER_GROUP_REAP_TIMEOUT_MS
-    while (!providerProcessAbsent(-pgid)) {
+    while (!knownGone && !providerProcessAbsent(-group.pgid)) {
       if (performance.now() >= deadline) {
-        return
+        if (!isProviderGroupReplacement(group, await readPosixProcessRow(group.pgid))) {
+          return false
+        }
+        break
       }
       await delay(25, undefined, { ref: false })
     }
     await unlink(path).catch(() => {})
+    return true
   }
 
   private async recover(): Promise<void> {
@@ -172,7 +177,7 @@ export class ProviderOwnershipJournal {
         supervised: true
       })
       if (verdict !== 'refused') {
-        await this.retire(path, record.group.pgid)
+        await this.retire(path, record.group, verdict !== 'killed')
       }
     }
   }

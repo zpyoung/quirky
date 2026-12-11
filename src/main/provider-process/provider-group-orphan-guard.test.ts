@@ -69,7 +69,6 @@ describe('sweepOrphanedProviderGroup', () => {
   })
 
   it.each<[string, ProcessRowRead]>([
-    ['a reused pid with another start time', row({ startedAt: 'Mon Oct 19 11:00:00 2026' })],
     ['a reused pid leading another group', row({ pgid: 99 })],
     ['a failed process read', 'unverifiable']
   ])('refuses %s', async (_label, leader) => {
@@ -83,6 +82,19 @@ describe('sweepOrphanedProviderGroup', () => {
       })
     ).resolves.toBe('refused')
     expect(signalGroup).not.toHaveBeenCalledWith(4242, 'SIGKILL')
+  })
+
+  it('recognizes a replaced group without signalling its new leader', async () => {
+    const signalGroup = vi.fn()
+    await expect(
+      sweepOrphanedProviderGroup(identity, {
+        site: 'test',
+        supervised: true,
+        signalGroup,
+        readProcessRow: async () => row({ startedAt: 'Mon Oct 19 11:00:00 2026' })
+      })
+    ).resolves.toBe('replaced')
+    expect(signalGroup.mock.calls).toEqual([[identity.pgid, 0]])
   })
 
   it('refuses a group this user cannot signal', async () => {
