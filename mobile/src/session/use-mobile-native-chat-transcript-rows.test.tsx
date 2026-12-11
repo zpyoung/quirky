@@ -236,7 +236,8 @@ describe('how the structured lane draws its rows, as desktop does', () => {
           })
         )
       })
-      const { disclosure } = renderer!.root.findByType(Result).props
+      const disclosure: ReturnType<typeof useMobileNativeChatTurnDisclosure> =
+        renderer!.root.findByType(Result).props.disclosure
       expect(disclosure.listMessages.map(({ id }) => id)).toEqual([
         'u1',
         'tool',
@@ -296,7 +297,8 @@ describe('how the structured lane draws its rows, as desktop does', () => {
         })
       )
     })
-    const { disclosure } = renderer!.root.findByType(Result).props
+    const disclosure: ReturnType<typeof useMobileNativeChatTurnDisclosure> =
+      renderer!.root.findByType(Result).props.disclosure
     expect(disclosure.listMessages.map(({ id }) => id)).toEqual(['reply'])
     expect(disclosure.resolveRow(0, messages[0]!)).toMatchObject({
       activeTurnIsWorking: false,
