@@ -226,6 +226,21 @@ describe('ws outbound backpressure queue', () => {
     expect(h.sent).toEqual(['12345678'])
   })
 
+  it('drains uncanceled interactive frames before parked bulk in FIFO order per lane', () => {
+    const h = createHarness()
+    h.setBuffered(101)
+    h.queue.enqueue('bulk-1')
+    h.queue.enqueue('interactive-1', 'high')
+    const canceled = h.queue.enqueueCancelable('canceled', 'high')
+    h.queue.enqueue('bulk-2')
+    h.queue.enqueue('interactive-2', 'high')
+    expect(canceled.cancel()).toBe(true)
+    expect(h.sent).toEqual([])
+    h.setBuffered(0)
+    h.runTimer()
+    expect(h.sent).toEqual(['interactive-1', 'interactive-2', 'bulk-1', 'bulk-2'])
+  })
+
   it('cannot cancel a frame after it has reached the wire', () => {
     const h = createHarness()
     const direct = h.queue.enqueueCancelable('direct')

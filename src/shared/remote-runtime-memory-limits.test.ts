@@ -6,7 +6,7 @@ import {
   measureRemoteRuntimeSubscriptionParams,
   REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES,
-  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES,
   REMOTE_RUNTIME_MAX_SUBSCRIPTION_PARAM_BYTES,
   serializeRemoteRuntimePayload
@@ -56,15 +56,15 @@ describe('remote runtime memory limits', () => {
     ).toThrow(`exceed ${REMOTE_RUNTIME_MAX_SUBSCRIPTION_PARAM_BYTES} bytes`)
   })
 
-  it('accepts an exact outbound binary frame and rejects the next byte', () => {
+  it('accepts the largest binary payload that can fit in a sealed frame', () => {
     expect(
       isRemoteRuntimeBinaryFrameWithinLimit(
-        new Uint8Array(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES)
+        new Uint8Array(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES)
       )
     ).toBe(true)
     expect(
       isRemoteRuntimeBinaryFrameWithinLimit(
-        new Uint8Array(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES + 1)
+        new Uint8Array(REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES + 1)
       )
     ).toBe(false)
   })

@@ -296,6 +296,35 @@ describe('E2EEChannel v2', () => {
     expect(ctx.ws.sent[3]!.options).toEqual({ binary: true })
   })
 
+  it('sends v2 status ahead of queued output on a congested socket without skipping counters', () => {
+    const ctx = setup()
+    const { schedule } = startV2(ctx)
+    authenticate(ctx, schedule)
+    ctx.ws.bufferedAmount = 600 * 1024
+    ctx.channel.onMessage((_request, reply, binaryReply) => {
+      const { id } = JSON.parse(_request)
+      if (id === 'bulk') {
+        binaryReply(new Uint8Array([1, 2]))
+      } else {
+        reply('ready')
+      }
+    })
+    ctx.channel.handleRawMessage(
+      clientText('{"id":"bulk","method":"terminal.subscribe"}', schedule, 1n)
+    )
+    ctx.channel.handleRawMessage(clientText('{"id":"probe","method":"status.get"}', schedule, 2n))
+    expect(ctx.ws.sent).toHaveLength(2)
+
+    ctx.ws.bufferedAmount = 0
+    vi.runOnlyPendingTimers()
+    expect(
+      new TextDecoder().decode(openServerFrame(ctx.ws.sent[2]!.data, 'text', schedule, 1n)!)
+    ).toBe('ready')
+    expect(openServerFrame(ctx.ws.sent[3]!.data, 'binary', schedule, 2n)).toEqual(
+      new Uint8Array([1, 2])
+    )
+  })
+
   it('drops a backlogged lossy binary reply without spending a counter, then sends once drained', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)

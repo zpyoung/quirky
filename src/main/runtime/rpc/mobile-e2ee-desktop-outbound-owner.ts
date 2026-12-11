@@ -1,5 +1,8 @@
 import type { WebSocket } from 'ws'
-import type { WsOutboundBackpressureQueue } from '../../../shared/ws-outbound-backpressure-queue'
+import type {
+  WsOutboundBackpressureQueue,
+  WsOutboundQueuePriority
+} from '../../../shared/ws-outbound-backpressure-queue'
 import { createLegacyMobileE2EEReplyQueue } from './mobile-e2ee-outbound-admission'
 import { encryptBytes } from '../../../shared/e2ee-crypto'
 import {
@@ -20,7 +23,7 @@ import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
   private readonly socketMemory: MobileE2EEOutboundSocketMemory | null
-  // Why: one queue for text and binary, so a binary frame can neither overtake parked text nor drop silently.
+  // V2 assigns counters when each lane is drained, not when replies are admitted.
   private legacyQueue: WsOutboundBackpressureQueue<string | Buffer> | null = null
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
 
@@ -67,7 +70,8 @@ export class MobileE2EEDesktopOutboundOwner {
   enqueueV2(
     plain: DesktopMobileE2EEV2OutboundItem,
     session: DesktopMobileE2EEV2Session,
-    options?: RpcBinarySendOptions
+    options?: RpcBinarySendOptions,
+    priority?: WsOutboundQueuePriority
   ): boolean | 'backlogged' {
     if (!this.socketMemory) {
       this.onOverflow()
@@ -81,13 +85,17 @@ export class MobileE2EEDesktopOutboundOwner {
       socketMemory: this.socketMemory,
       onOverflow: this.onOverflow
     })
-    if (
-      options?.dropWhenBacklogged &&
-      !this.v2Queue.isIdle(desktopMobileE2EEV2OutboundItemBytes(item))
-    ) {
-      return 'backlogged'
+    if (options?.dropWhenBacklogged) {
+      const bytes = desktopMobileE2EEV2OutboundItemBytes(item)
+      if (!Number.isFinite(bytes)) {
+        this.onOverflow()
+        return false
+      }
+      if (!this.v2Queue.isIdle(bytes)) {
+        return 'backlogged'
+      }
     }
-    return this.v2Queue.enqueue(item)
+    return this.v2Queue.enqueue(item, priority)
   }
 
   private legacy(): WsOutboundBackpressureQueue<string | Buffer> | null {

@@ -29,10 +29,31 @@ import type {
   RpcBinarySender
 } from './rpc-binary-sender'
 import type { RuntimeCapability } from '../../../shared/protocol-version'
+import { classifyJsonRpcPrefix } from '../../../shared/json-rpc-record-prefix'
+import type { WsOutboundQueuePriority } from '../../../shared/ws-outbound-backpressure-queue'
 import type { DevicePrincipal } from '../device-principal'
 
 const HANDSHAKE_TIMEOUT_MS = 10_000
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
+const INTERACTIVE_REPLY_METHODS = {
+  'status.get': true,
+  'agentSession.send': true,
+  'agentSession.cancel': true,
+  'agentSession.continueInterrupted': true,
+  'agentSession.respondToApproval': true,
+  'agentSession.respondToQuestion': true,
+  'agentSession.queuedMessageSend': true,
+  'agentSession.queuedMessageDelete': true,
+  'agentSession.queuedMessageMove': true,
+  'agentSession.queuedMessageUpdate': true,
+  'agentSession.queuedMessageEditHold': true,
+  'agentSession.queuedMessagesResume': true,
+  'agentSession.queuedMessagesSendAll': true,
+  'agentSession.liveTextShown': true,
+  'terminal.send': true,
+  'terminal.ackOutput': true,
+  'terminal.focus': true
+}
 
 export type E2EEChannelOptions = {
   serverSecretKey: Uint8Array
@@ -307,17 +328,30 @@ export class E2EEChannel {
       },
       onAuth: (plaintext) => this.handleAuth(plaintext),
       onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
-      onText: (plaintext) =>
-        this.messageHandler?.(
+      onText: (plaintext) => {
+        if (!this.messageHandler) {
+          return
+        }
+        const envelope = classifyJsonRpcPrefix(plaintext.slice(0, 512))
+        const priority =
+          'method' in envelope && Object.hasOwn(INTERACTIVE_REPLY_METHODS, envelope.method)
+            ? 'high'
+            : 'normal'
+        this.messageHandler(
           plaintext,
-          (response) => this.enqueueV2({ kind: 'text', plaintext: response }),
+          (response) => this.enqueueV2({ kind: 'text', plaintext: response }, undefined, priority),
           (response, options) => this.enqueueV2({ kind: 'binary', plaintext: response }, options)
-        ),
+        )
+      },
       onProtocolError: () => this.onError(4001, 'Invalid binary message before authentication')
     })
   }
 
-  private enqueueV2(item: V2OutboundItem, options?: RpcBinarySendOptions): RpcBinarySendResult {
+  private enqueueV2(
+    item: V2OutboundItem,
+    options?: RpcBinarySendOptions,
+    priority?: WsOutboundQueuePriority
+  ): RpcBinarySendResult {
     if (!this.v2Session || this.ws.readyState !== this.ws.OPEN) {
       return false
     }
@@ -325,7 +359,7 @@ export class E2EEChannel {
       this.closeForOutboundBudget()
       return false
     }
-    return this.outbound.enqueueV2(item, this.v2Session, options)
+    return this.outbound.enqueueV2(item, this.v2Session, options, priority)
   }
 
   // Why: this close kills the whole remote session, whether a producer emitted something too big
@@ -336,7 +370,7 @@ export class E2EEChannel {
 
   private sendEncryptedControl(message: unknown): void {
     if (this.v2Session) {
-      this.enqueueV2({ kind: 'text', plaintext: JSON.stringify(message) })
+      this.enqueueV2({ kind: 'text', plaintext: JSON.stringify(message) }, undefined, 'high')
     } else if (this.ws.readyState === this.ws.OPEN && this.sharedKey) {
       const frame = encrypt(JSON.stringify(message), this.sharedKey)
       this.outbound.sendLegacyFrame(frame)

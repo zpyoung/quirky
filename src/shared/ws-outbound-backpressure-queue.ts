@@ -1,14 +1,5 @@
-// Why: both the server reply path (e2ee-channel) and the client send path
-// (remote-runtime-client) write to a ws with no backpressure handling. A fast
-// producer over a slow link balloons ws.bufferedAmount / RSS without bound, or
-// (binary path) silently drops frames. This queue holds outbound frames in
-// order while bufferedAmount is over a soft cap and flushes as it drains, so no
-// frame is dropped or reordered. It only signals overflow when a hard byte
-// bound is exceeded (the link is effectively dead), letting the caller force a
-// clean reconnect/resync instead of growing memory without limit.
-//
-// Generic over the frame type so it serves both the text reply path (encrypted
-// base64 strings) and the binary send path (Uint8Array frames).
+// Keep frames in bounded in-memory lanes until the native socket buffer drains.
+// Overflow closes the connection for resync rather than dropping frames silently.
 
 /** Which hard bound tripped, plus the backlog held when it did. */
 export type WsOutboundOverflowEvidence = {
@@ -57,11 +48,13 @@ export type WsOutboundBackpressureQueueOptions<TFrame> = {
   clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
 }
 
+export type WsOutboundQueuePriority = 'high' | 'normal'
+
 export type WsOutboundBackpressureQueue<TFrame> = {
-  /** Queue-or-send a frame. Preserves order across all prior frames. */
-  enqueue: (frame: TFrame) => boolean
+  /** Queue-or-send a frame, preserving order within its priority lane. */
+  enqueue: (frame: TFrame, priority?: WsOutboundQueuePriority) => boolean
   /** Queue-or-send a frame and allow its owner to cancel it before wire delivery. */
-  enqueueCancelable: (frame: TFrame) => WsOutboundEnqueueResult
+  enqueueCancelable: (frame: TFrame, priority?: WsOutboundQueuePriority) => WsOutboundEnqueueResult
   /** True when nothing is parked and the wire has room, so enqueue would send this size directly. */
   isIdle: (frameBytes: number) => boolean
   /** Bytes currently held (not yet handed to the wire). */
@@ -117,8 +110,9 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     retained: boolean
   }
 
-  const queue: (QueueEntry | undefined)[] = []
-  let queueHead = 0
+  type Lane = { entries: (QueueEntry | undefined)[]; head: number; count: number }
+  const normal: Lane = { entries: [], head: 0, count: 0 }
+  let high: Lane | undefined
   let queued = 0
   let queuedFrames = 0
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -132,17 +126,25 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     }
   }
 
-  const dropBacklog = (): void => {
-    while (queueHead < queue.length) {
-      const entry = queue[queueHead++]
+  const clearLane = (lane: Lane): void => {
+    for (let index = lane.head; index < lane.entries.length; index++) {
+      const entry = lane.entries[index]
       if (entry?.retained) {
         entry.retained = false
         entry.frame = null
         entry.releaseQueuedBytes()
       }
     }
-    queue.length = 0
-    queueHead = 0
+    lane.entries.length = 0
+    lane.head = 0
+    lane.count = 0
+  }
+
+  const dropBacklog = (): void => {
+    clearLane(normal)
+    if (high) {
+      clearLane(high)
+    }
     queued = 0
     queuedFrames = 0
     stopTimer()
@@ -176,16 +178,19 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     }
   }
 
-  const advanceQueueHead = (): void => {
-    while (queueHead < queue.length && !queue[queueHead]?.retained) {
-      queueHead += 1
+  const compactLane = (lane: Lane): void => {
+    if (lane.count === 0) {
+      lane.entries.length = 0
+      lane.head = 0
+      return
     }
-  }
-
-  const resetDrainedQueue = (): void => {
-    queue.length = 0
-    queueHead = 0
-    stopTimer()
+    while (!lane.entries[lane.head]) {
+      lane.head += 1
+    }
+    if (lane.head >= QUEUE_COMPACTION_HEAD_THRESHOLD) {
+      lane.entries.splice(0, lane.head)
+      lane.head = 0
+    }
   }
 
   const releaseEntry = (entry: QueueEntry): boolean => {
@@ -200,17 +205,18 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     return true
   }
 
-  const cancelEntry = (entry: QueueEntry): boolean => {
+  const cancelEntry = (entry: QueueEntry, lane: Lane): boolean => {
     if (!releaseEntry(entry)) {
       return false
     }
-    const index = queue.indexOf(entry, queueHead)
-    if (index !== -1) {
-      queue[index] = undefined
+    lane.entries[lane.entries.indexOf(entry, lane.head)] = undefined
+    while (lane.entries.length > lane.head && !lane.entries.at(-1)) {
+      lane.entries.pop()
     }
-    advanceQueueHead()
+    lane.count -= 1
+    compactLane(lane)
     if (queuedFrames === 0) {
-      resetDrainedQueue()
+      stopTimer()
     }
     return true
   }
@@ -227,45 +233,43 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       dropBacklog()
       return
     }
-    advanceQueueHead()
     let drainedFrames = 0
-    while (
-      queuedFrames > 0 &&
-      drainedFrames < maxDrainFramesPerTurn &&
-      bufferedAmount() <= softCapBytes &&
-      (options.canSend?.(queue[queueHead]!.bytes, true) ?? true)
-    ) {
-      const entry = queue[queueHead++]!
-      queue[queueHead - 1] = undefined
+    while (!disposed && !overflowed && queuedFrames > 0 && drainedFrames < maxDrainFramesPerTurn) {
+      if (bufferedAmount() > softCapBytes) {
+        break
+      }
+      const lane = high?.count ? high : normal
+      const entry = lane.entries[lane.head]!
+      if (options.canSend?.(entry.bytes, true) === false) {
+        break
+      }
+      lane.entries[lane.head++] = undefined
+      lane.count -= 1
       const frame = entry.frame!
       releaseEntry(entry)
-      advanceQueueHead()
-      if (queueHead >= QUEUE_COMPACTION_HEAD_THRESHOLD) {
-        queue.splice(0, queueHead)
-        queueHead = 0
-      }
+      compactLane(lane)
       if (!sendFrame(frame)) {
         return
       }
       drainedFrames += 1
     }
-    if (queuedFrames > 0) {
-      const nextDrainDelay = drainedFrames >= maxDrainFramesPerTurn ? 0 : drainPollMs
-      timer = setTimer(drain, nextDrainDelay)
-    } else {
-      // Why: resetting the drained array keeps enqueue/drain O(1) per frame;
-      // repeated Array.shift() would make recovery from a large backlog O(n²).
-      resetDrainedQueue()
+    if (!disposed && !overflowed && queuedFrames > 0 && timer === null) {
+      timer = setTimer(drain, drainedFrames >= maxDrainFramesPerTurn ? 0 : drainPollMs)
+    } else if (queuedFrames === 0) {
+      stopTimer()
     }
   }
 
-  const isIdle = (bytes: number): boolean =>
-    queuedFrames === 0 &&
+  const canSendImmediately = (bytes: number): boolean =>
     options.isWritable() &&
     bufferedAmount() <= softCapBytes &&
     (options.canSend?.(bytes, false) ?? true)
+  const isIdle = (bytes: number): boolean => queuedFrames === 0 && canSendImmediately(bytes)
 
-  const enqueueCancelable = (frame: TFrame): WsOutboundEnqueueResult => {
+  const enqueueCancelable = (
+    frame: TFrame,
+    priority: WsOutboundQueuePriority = 'normal'
+  ): WsOutboundEnqueueResult => {
     if (disposed || overflowed) {
       return { accepted: false, queued: false, cancel: () => false }
     }
@@ -274,8 +278,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       failOverflow('maxFrameBytes')
       return { accepted: false, queued: false, cancel: () => false }
     }
-    // Fast path: nothing parked and the wire is under the cap — send directly.
-    if (isIdle(bytes)) {
+    if ((priority === 'high' ? !high?.count : queuedFrames === 0) && canSendImmediately(bytes)) {
       return {
         accepted: sendFrame(frame),
         queued: false,
@@ -293,7 +296,9 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       releaseQueuedBytes: queuedBytesClaim ?? (() => undefined),
       retained: true
     }
-    queue.push(entry)
+    const lane = priority === 'high' ? (high ??= { entries: [], head: 0, count: 0 }) : normal
+    lane.entries.push(entry)
+    lane.count += 1
     queued += bytes
     queuedFrames += 1
     if (queued > maxQueuedBytes || queuedFrames > maxQueuedFrames) {
@@ -306,13 +311,13 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     return {
       accepted: true,
       queued: true,
-      cancel: () => cancelEntry(entry)
+      cancel: () => cancelEntry(entry, lane)
     }
   }
 
   return {
-    enqueue(frame: TFrame): boolean {
-      return enqueueCancelable(frame).accepted
+    enqueue(frame, priority): boolean {
+      return enqueueCancelable(frame, priority).accepted
     },
     enqueueCancelable,
     isIdle,
@@ -320,7 +325,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     evidence: () => ({
       queuedBytes: queued,
       queuedFrames,
-      storageSlots: queue.length
+      storageSlots: normal.entries.length + (high?.entries.length ?? 0)
     }),
     dispose(): void {
       disposed = true

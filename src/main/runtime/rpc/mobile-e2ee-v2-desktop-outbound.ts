@@ -12,6 +12,12 @@ import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
+import {
+  REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
+} from '../../../shared/remote-runtime-memory-limits'
+
+const V2_SOCKET_SOFT_CAP_BYTES = 512 * 1024
 
 export type DesktopMobileE2EEV2OutboundItem =
   | { kind: 'text'; plaintext: string }
@@ -24,7 +30,16 @@ export function desktopMobileE2EEV2OutboundItemBytes(
     item.kind === 'text'
       ? mobileE2EETextPayloadAdmissionBytes(item.plaintext)
       : mobileE2EEBinaryPayloadAdmissionBytes(item.plaintext)
-  return Number.isFinite(bytes) ? bytes + 82 : bytes
+  if (!Number.isFinite(bytes)) {
+    return bytes
+  }
+  const sealedBytes = bytes + REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES
+  if (item.kind === 'text') {
+    return Math.ceil(sealedBytes / 3) * 4
+  }
+  return sealedBytes <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
+    ? sealedBytes
+    : Number.POSITIVE_INFINITY
 }
 
 export function createDesktopMobileE2EEV2OutboundQueue(args: {
@@ -41,7 +56,10 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
       if (item.kind === 'text') {
         args.ws.send(args.session.sealText(item.plaintext))
       } else {
-        args.ws.send(Buffer.from(args.session.sealBinary(item.plaintext)), { binary: true })
+        const sealed = args.session.sealBinary(item.plaintext)
+        args.ws.send(Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength), {
+          binary: true
+        })
       }
     },
     byteLengthOf: desktopMobileE2EEV2OutboundItemBytes,
@@ -49,6 +67,7 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
     isWritable: () => args.ws.readyState === args.ws.OPEN,
     canSend: (bytes) => args.socketMemory.canSend(bytes),
     claimQueuedBytes: (bytes) => args.memoryBudget.claimQueuedBytes(bytes),
+    softCapBytes: V2_SOCKET_SOFT_CAP_BYTES,
     onOverflow: args.onOverflow
   })
 }
