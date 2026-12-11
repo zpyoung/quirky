@@ -51,7 +51,9 @@ export function usePullRequestDetails(args: {
       repoId: effectiveRepoId,
       issueSourcePreference,
       sourceCacheScope:
-        sourceContext?.provider === 'github' ? getTaskSourceCacheScope(sourceContext) : null,
+        sourceContext?.provider === 'github'
+          ? getTaskSourceCacheScope(sourceContext)
+          : workItem.repoHostId,
       type: workItem.type,
       number: workItem.number
     })
@@ -145,6 +147,8 @@ export function usePullRequestDetails(args: {
       const inflight = lookupGitHubWorkItemDetailsForSource({
         repoPath: repoPath ?? '',
         repoId: effectiveRepoId,
+        repoOwnerExecutionHostId:
+          sourceContext?.provider === 'github' ? undefined : workItem.repoHostId,
         sourceContext,
         number: workItem.number,
         type: workItem.type,
