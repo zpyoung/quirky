@@ -19,6 +19,7 @@ import type {
   PipelineStarterKind
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
+import { upgradeLegacyFeatureImplementation } from './pipeline-feature-implementation'
 import { workstreamError } from './workstream-escalation-port'
 import { fileErrorCode } from './workstream-folder'
 
@@ -284,14 +285,24 @@ export class PipelineStore {
       const id = dirent.name.slice(0, -'.yaml'.length)
       const filePath = join(dir, dirent.name)
       try {
-        const [rawYaml, fileStat] = await Promise.all([readFile(filePath, 'utf8'), stat(filePath)])
-        const parsed = parsePipelineYaml(id, rawYaml)
+        const [storedYaml, fileStat] = await Promise.all([
+          readFile(filePath, 'utf8'),
+          stat(filePath)
+        ])
+        const parsed = parsePipelineYaml(id, storedYaml)
+        const definition =
+          parsed.definition && upgradeLegacyFeatureImplementation(parsed.definition)
+        // Don't overwrite a YAML file on read; an editor may be saving a custom gate concurrently.
+        const rawYaml =
+          definition && definition !== parsed.definition
+            ? applyPipelinePatchToYaml(storedYaml, definition)
+            : storedYaml
         entries.push({
           id,
           filePath,
           rawYaml,
-          valid: parsed.definition !== null && parsed.issues.length === 0,
-          definition: parsed.definition,
+          valid: definition !== null && parsed.issues.length === 0,
+          definition,
           issues: parsed.issues,
           updatedAt: fileStat.mtime.toISOString()
         })
@@ -315,14 +326,18 @@ export class PipelineStore {
       })
     }
 
+    const definition = upgradeLegacyFeatureImplementation(parsed.definition)
+    const effectiveYaml =
+      definition === parsed.definition ? rawYaml : applyPipelinePatchToYaml(rawYaml, definition)
+
     const existing = await this.readAllEntries()
     const filePath = this.pathFor(id)
     const candidate: PipelineLibraryEntry = {
       id,
       filePath,
-      rawYaml,
+      rawYaml: effectiveYaml,
       valid: true,
-      definition: parsed.definition,
+      definition,
       issues: [],
       updatedAt: this.now().toISOString()
     }
@@ -337,7 +352,7 @@ export class PipelineStore {
       })
     }
 
-    await writeFileAtomic(filePath, rawYaml)
+    await writeFileAtomic(filePath, effectiveYaml)
     const writtenStat = await stat(filePath)
     const result: PipelineLibraryEntry = {
       ...validated,

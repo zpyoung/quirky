@@ -1,7 +1,30 @@
 import { parseDocument } from 'yaml'
 import type { PipelineStarterKind } from './workstream-pipeline-types'
 
-export const FEATURE_STARTER_YAML = `# Standard feature delivery pipeline
+const FEATURE_IMPLEMENT_REVIEW_YAML = `    prompt: |
+      Implement the approved tech spec. Add tests and commit where applicable.
+      Follow the workspace's verification policy. Report the scoped checks you ran and their results,
+      or say what was not run and why. Include CI links and the revision checked when available.
+    interactive: false
+    cast: null
+    continueSession: false
+    gate:
+      kind: approval`
+
+// Keep the previous stock definition recognizable for saved templates and run snapshots.
+const LEGACY_FEATURE_IMPLEMENT_YAML = `    prompt: Implement the approved tech spec with tests and commit your changes.
+    interactive: false
+    cast: null
+    continueSession: false
+    gate:
+      kind: evidence
+      check: tests-pass
+      command: pnpm test
+      timeoutSeconds: 600
+      attempts: 3`
+
+function featureStarterYaml(implementation: string): string {
+  return `# Standard feature delivery pipeline
 id: feature
 name: Feature
 description: Brainstorm, tech spec, implement, simplify, review, and open a draft PR.
@@ -67,16 +90,7 @@ stages:
   - id: implement
     name: Implement
     skill: null
-    prompt: Implement the approved tech spec with tests and commit your changes.
-    interactive: false
-    cast: null
-    continueSession: false
-    gate:
-      kind: evidence
-      check: tests-pass
-      command: pnpm test
-      timeoutSeconds: 600
-      attempts: 3
+${implementation}
     rounds: null
     inputs:
       - stageId: tech-spec
@@ -194,6 +208,10 @@ stages:
       noProgressMinutes: 15
       relaunches: 2
 `
+}
+
+export const FEATURE_STARTER_YAML = featureStarterYaml(FEATURE_IMPLEMENT_REVIEW_YAML)
+export const LEGACY_FEATURE_STARTER_YAML = featureStarterYaml(LEGACY_FEATURE_IMPLEMENT_YAML)
 
 export const BUG_FIX_STARTER_YAML = `# Standard bug-fix pipeline
 id: bug-fix

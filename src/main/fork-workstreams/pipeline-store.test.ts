@@ -11,7 +11,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
-import { FEATURE_STARTER_YAML } from '../../shared/fork-workstreams/pipeline-starters'
+import {
+  FEATURE_STARTER_YAML,
+  LEGACY_FEATURE_STARTER_YAML
+} from '../../shared/fork-workstreams/pipeline-starters'
 import { PipelineStore, pipelinesRootForWorkspaceDir } from './pipeline-store'
 
 describe('PipelineStore', () => {
@@ -69,6 +72,60 @@ describe('PipelineStore', () => {
     } finally {
       restartedStore.stop()
     }
+  })
+
+  it('upgrades persisted stock and renamed Feature starters without writing on read', async () => {
+    await store.list()
+    const featurePath = join(store.pipelinesDir(), 'feature.yaml')
+    const legacyCopy = LEGACY_FEATURE_STARTER_YAML.replace('id: feature', 'id: release-feature')
+      .replace('name: Feature', 'name: Release Feature')
+      .replace('defaultFor:\n  - task', 'defaultFor: []')
+    writeFileSync(featurePath, LEGACY_FEATURE_STARTER_YAML, 'utf8')
+    writeFileSync(join(store.pipelinesDir(), 'release-feature.yaml'), legacyCopy, 'utf8')
+
+    const entries = await store.list()
+    for (const id of ['feature', 'release-feature']) {
+      const entry = entries.find((candidate) => candidate.id === id)
+      expect(entry?.definition?.stages.find((stage) => stage.id === 'implement')?.gate).toEqual({
+        kind: 'approval'
+      })
+      expect(entry?.rawYaml).not.toContain('command: pnpm test')
+    }
+    expect((await store.get('release-feature')).definition?.name).toBe('Release Feature')
+    expect(readFileSync(featurePath, 'utf8')).toBe(LEGACY_FEATURE_STARTER_YAML)
+
+    await store.saveYaml('feature', LEGACY_FEATURE_STARTER_YAML)
+    expect(readFileSync(featurePath, 'utf8')).not.toContain('command: pnpm test')
+  })
+
+  it('keeps a customized Feature evidence gate as configured, including its command', async () => {
+    await store.list()
+    const customized = LEGACY_FEATURE_STARTER_YAML.replace(
+      'command: pnpm test',
+      'command: pnpm test -- src/feature.test.ts'
+    )
+    const path = join(store.pipelinesDir(), 'feature.yaml')
+    writeFileSync(path, customized, 'utf8')
+    const entry = await store.get('feature')
+    expect(entry.definition?.stages.find((stage) => stage.id === 'implement')?.gate).toMatchObject({
+      kind: 'evidence',
+      command: 'pnpm test -- src/feature.test.ts'
+    })
+    expect(entry.rawYaml).toBe(customized)
+    expect((await store.saveYaml('feature', customized)).rawYaml).toBe(customized)
+  })
+
+  it('creates new Feature copies with approval instead of a shell gate', async () => {
+    await store.list()
+    const entry = await store.createFromStarter({
+      id: 'feature-copy',
+      name: 'Feature copy',
+      starter: 'feature'
+    })
+    expect(entry.definition?.stages.find((stage) => stage.id === 'implement')?.gate).toEqual({
+      kind: 'approval'
+    })
+    expect(readFileSync(entry.filePath, 'utf8')).not.toContain('command: pnpm test')
   })
 
   it('keeps invalid yaml files readable with valid: false and pinned issues alongside valid ones', async () => {

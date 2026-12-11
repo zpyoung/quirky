@@ -12,7 +12,10 @@ import type {
   StageStatus,
   WorkstreamStageAdvanceParams
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
-import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
+import type {
+  Decision,
+  DecisionFloor
+} from '../../shared/fork-workstreams/workstream-decision-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   emitSignal,
@@ -20,6 +23,7 @@ import {
   resolveWorkstreamIdForCaller,
   type PipelineRuntimeContext
 } from './pipeline-context'
+import { needsFeatureImplementationReview } from './pipeline-feature-implementation'
 import {
   buildLockedTestMetadata,
   evaluateReviewerGate,
@@ -39,11 +43,13 @@ async function fileApprovalAndWait(
   input: {
     kind: StageDecisionKind
     question: string
+    floor?: DecisionFloor
     degradedFrom: StageDecisionDegradedReason[]
     memberKeys: string[]
   }
 ): Promise<Decision> {
   const { decision } = await ctx.deps.decisions.fileForPipeline(workstreamId, {
+    ...(input.floor ? { floor: input.floor } : {}),
     question: input.question,
     options: optionsForStageDecision(input.kind),
     stage: {
@@ -416,16 +422,20 @@ export async function requestAdvance(
       return await finishStageGatePassed(ctx, workstreamId, stage)
     }
 
-    if (stage.gate.kind === 'approval') {
-      const question = buildStageDecisionQuestion({
-        kind: 'stage-approval',
-        stage,
-        state,
-        mergedHandoff: stage.handoffApproval
-      })
+    const implementationReview = needsFeatureImplementationReview(run.definition, stage)
+    if (stage.gate.kind === 'approval' || implementationReview) {
+      const question = implementationReview
+        ? 'Approve Implement after reviewing its handoff and verification evidence? Quirky did not run or verify tests for this gate.'
+        : buildStageDecisionQuestion({
+            kind: 'stage-approval',
+            stage,
+            state,
+            mergedHandoff: stage.handoffApproval
+          })
       const decision = await fileApprovalAndWait(ctx, workstreamId, run.id, stage, state, {
         kind: 'stage-approval',
         question,
+        ...(implementationReview ? { floor: 'required-stage' } : {}),
         degradedFrom: [],
         memberKeys: workstream.members.map((m) => m.workspaceKey)
       })
