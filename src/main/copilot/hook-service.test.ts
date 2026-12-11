@@ -254,6 +254,28 @@ describe('CopilotHookService', () => {
     expect(hooks.UserPromptSubmit).toHaveLength(2)
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'removes the installed hook while retaining a user command that runs it conditionally',
+    () => {
+      const service = new CopilotHookService()
+      expect(service.install().state).toBe('installed')
+      const configPath = join(copilotHome, 'hooks', 'quirky.json')
+      const config = readHooksJson(configPath)
+      const current = config?.hooks?.Stop?.[0]?.bash
+      if (typeof current !== 'string') {
+        throw new Error('Expected the installed POSIX Stop command')
+      }
+      const userHook = { type: 'command', bash: `my-guard && ${current}` }
+      writeFileSync(
+        configPath,
+        JSON.stringify({ ...config, hooks: { Stop: [userHook, { bash: current }] } })
+      )
+
+      expect(service.remove()).toMatchObject({ state: 'not_installed', managedHooksPresent: false })
+      expect(readConfig().hooks).toEqual({ Stop: [userHook] })
+    }
+  )
+
   it('reports partial when stale managed hooks only exist under retired events', () => {
     const configPath = join(copilotHome, 'hooks', 'quirky.json')
     mkdirSync(join(copilotHome, 'hooks'), { recursive: true })

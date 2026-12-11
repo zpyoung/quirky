@@ -1,13 +1,12 @@
 import { join } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
-import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import {
   buildManagedCommandHook,
-  wrapPosixHookCommand,
-  hookDefinitionHasManagedCommand,
-  removeManagedCommands
+  MANAGED_HOOK_TIMEOUT_SECONDS
 } from '../agent-hooks/installer-utils'
+import { isOwnedManagedPosixHookCommand } from '../agent-hooks/managed-posix-hook-command'
+import { isSiblingAppHookCommand } from '../agent-hooks/sibling-app-hook-commands'
 import {
   isPlainObject,
   parseHooksJsonText,
@@ -42,42 +41,61 @@ export type DroidHooksFile = {
   raw: string | null
 }
 
-function readStandaloneHookPath(token: string): string | null {
-  if (token.startsWith("'") && token.endsWith("'")) {
-    const path = token.slice(1, -1).replaceAll("'\\''", "'")
-    return quotePosixShell(path) === token ? path : null
-  }
-  if (/^"[^"$`\\\r\n]+"$/.test(token)) {
-    return token.slice(1, -1)
-  }
-  return /^[A-Za-z0-9_./:@\\-]+$/.test(token) ? token : null
-}
+const DROID_HOOK_SCRIPT_NAMES = ['droid-hook.sh', 'droid-hook.cmd', 'droid-hook.ps1'] as const
 
-function matchesDroidManagedHook(command: string | undefined, managedCommand: string): boolean {
-  const text = command?.trim()
-  if (!text) {
-    return false
-  }
-  if (text === managedCommand) {
-    return true
-  }
-  const wrapperPath = /; then \/bin\/sh (.+?); (?:else |fi$)/.exec(text)?.[1]
-  const token = wrapperPath ?? text.replace(/^\/bin\/sh +/, '')
-  const path = readStandaloneHookPath(token)
+function isManagedDroidHandler(
+  hook: unknown,
+  managedCommand: string,
+  includeLegacy: boolean
+): boolean {
   if (
-    !path ||
-    !/^(?:\/|[A-Za-z]:\/).*\/agent-hooks\/droid-hook\.(?:sh|cmd|ps1)$/.test(
-      path.replaceAll('\\', '/')
-    )
+    !isPlainObject(hook) ||
+    hook.type !== 'command' ||
+    typeof hook.command !== 'string' ||
+    (Object.hasOwn(hook, 'timeout') && hook.timeout !== MANAGED_HOOK_TIMEOUT_SECONDS) ||
+    Object.keys(hook).some((key) => key !== 'type' && key !== 'command' && key !== 'timeout')
   ) {
     return false
   }
-  // A user command can mention the script; only complete launchers are managed.
   return (
-    wrapperPath === undefined ||
-    text === wrapPosixHookCommand(path) ||
-    text === `if [ -x ${token} ]; then /bin/sh ${token}; fi`
+    hook.command === managedCommand ||
+    (includeLegacy &&
+      !isSiblingAppHookCommand(hook.command.replaceAll('\\', '/')) &&
+      isOwnedManagedPosixHookCommand(hook.command.trim(), DROID_HOOK_SCRIPT_NAMES, 'standard'))
   )
+}
+
+export function hasManagedDroidHookEvent(
+  definitions: unknown,
+  managedCommand: string,
+  includeLegacy: boolean
+): boolean {
+  return (
+    Array.isArray(definitions) &&
+    definitions.some(
+      (definition) =>
+        isPlainObject(definition) &&
+        Array.isArray(definition.hooks) &&
+        definition.hooks.some((hook) => isManagedDroidHandler(hook, managedCommand, includeLegacy))
+    )
+  )
+}
+
+function removeManagedDroidHandlers(definition: unknown, managedCommand: string): unknown[] {
+  if (!isPlainObject(definition) || !Array.isArray(definition.hooks)) {
+    return [definition]
+  }
+  const hooks = definition.hooks.filter(
+    (hook) => !isManagedDroidHandler(hook, managedCommand, true)
+  )
+  if (hooks.length === definition.hooks.length) {
+    return [definition]
+  }
+  // A user-authored group may still carry routing or other data even after its last handler goes.
+  const isGeneratedGroup = Object.keys(definition).every(
+    (key) => key === 'hooks' || (key === 'matcher' && definition.matcher === '*')
+  )
+  return hooks.length > 0 || !isGeneratedGroup ? [{ ...definition, hooks }] : []
 }
 
 /**
@@ -97,14 +115,14 @@ export function nextDroidHookEvents(
     return null
   }
   const current: DroidHookEvents = isPlainObject(events) ? events : {}
-  const isManagedCommand = (command: string | undefined): boolean =>
-    matchesDroidManagedHook(command, managedCommand)
   const next: DroidHookEvents = { ...current }
   for (const [eventName, definitions] of Object.entries(current)) {
     if (!Array.isArray(definitions)) {
       continue
     }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
+    const cleaned = definitions.flatMap((definition) =>
+      removeManagedDroidHandlers(definition, managedCommand)
+    )
     if (file === 'settings' && cleaned.length === 0 && definitions.length > 0) {
       delete next[eventName]
     } else {
@@ -128,14 +146,8 @@ export function hasManagedDroidHooks(events: unknown, managedCommand: string): b
   if (!isPlainObject(events)) {
     return false
   }
-  const isManagedCommand = (command: string | undefined): boolean =>
-    matchesDroidManagedHook(command, managedCommand)
-  return Object.values(events).some(
-    (definitions) =>
-      Array.isArray(definitions) &&
-      definitions.some((definition) =>
-        hookDefinitionHasManagedCommand(definition, isManagedCommand)
-      )
+  return Object.values(events).some((definitions) =>
+    hasManagedDroidHookEvent(definitions, managedCommand, true)
   )
 }
 

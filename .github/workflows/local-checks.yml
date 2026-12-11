@@ -24,6 +24,7 @@ on:
             regressions,
             macos-contracts,
             last-good-shell-snapshot,
+            droid-hook-ownership,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -187,6 +188,35 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/runtime/structured-agent-shell-environment.test.ts
+
+  droid-hook-ownership:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'droid-hook-ownership'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check hook persistence and command ownership without executing hooks
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/droid/droid-hook-config-files.test.ts \
+            src/main/droid/hook-service.test.ts \
+            src/main/kimi/kimi-hook-config-toml.test.ts \
+            src/main/kimi/hook-service.test.ts \
+            src/main/kiro/hook-service.test.ts \
+            src/main/agent-hooks/sibling-app-hook-commands.test.ts \
+            src/main/codex/codex-hook-command-form.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/agent-hooks/installer-utils.test.ts \
+            -t 'createManagedCommandMatcher|removeManagedCommands|hookDefinitionHasManagedCommand'
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/copilot/hook-service.test.ts \
+            -t 'removes the installed hook|preserves user-authored hooks|reports partial when stale managed'
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/cursor/hook-service.test.ts \
+            -t 'installs Cursor Agent hooks|preserves user-authored Cursor hook entries'
 
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'

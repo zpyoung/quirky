@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { AgentHookSource } from '../../shared/agent-hook-relay'
+import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../rolling-file-backup'
 import { renameOverLockedTarget } from './locked-executable-rename'
@@ -20,6 +21,7 @@ import {
   WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
 } from './windows-native-hook-executable'
 import { isSiblingAppHookCommand } from './sibling-app-hook-commands'
+import { isOwnedManagedPosixHookCommand } from './managed-posix-hook-command'
 import { isPlainObject } from './hooks-json-read'
 
 export type HookCommandConfig = {
@@ -70,33 +72,39 @@ export {
   type HooksJsonSnapshot
 } from './hooks-json-read'
 
-// Why: match by script file name, not exact command, so a fresh install sweeps stale entries from old/parallel installs.
+const WINDOWS_COMPAT_HOOK_COMMAND =
+  /^(?:[A-Z]:\/|['"][A-Z]:\/|& '[A-Z]:\/|\$scriptPath = Join-Path \$env:USERPROFILE |(?:if defined QUIRKY_PANE_KEY )?(?:powershell|pwsh|cmd)(?:\.exe)? )/i
+
 export function createManagedCommandMatcher(
   scriptFileName: string
 ): (command: string | undefined) => boolean {
   const scriptStem = scriptFileName.replace(/\.(?:cmd|ps1|sh)$/, '')
-  // Why: installs use .cmd/.ps1 (Windows) or .sh (SSH/POSIX); match all so a platform switch still sweeps stale hooks.
-  const needles = [
-    `agent-hooks/${scriptFileName}`,
-    `agent-hooks/${scriptStem}.cmd`,
-    `agent-hooks/${scriptStem}.ps1`,
-    `agent-hooks/${scriptStem}.sh`
-  ]
-  // The shared native hook names its agent in the first argument: `quirky-agent-hook.exe claude`.
+  const scriptNames = [scriptFileName, `${scriptStem}.cmd`, `${scriptStem}.ps1`, `${scriptStem}.sh`]
+  const windowsNeedles = [`agent-hooks/${scriptStem}.cmd`, `agent-hooks/${scriptStem}.ps1`]
   const nativeHook = `agent-hooks/${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME} ${getWindowsNativeHookAgent(scriptFileName)} `
   return (command) => {
-    if (!command) {
+    if (typeof command !== 'string') {
       return false
     }
-    const decodedCommand = decodePowerShellEncodedCommand(command)
-    const searchText = decodedCommand ? `${command}\n${decodedCommand}` : command
-    const normalizedCommand = searchText.replaceAll('\\', '/')
-    if (isSiblingAppHookCommand(normalizedCommand)) {
+    const text = command.trim()
+    const normalized = text.replaceAll('\\', '/')
+    if (!text || isSiblingAppHookCommand(normalized)) {
+      return false
+    }
+    if (isOwnedManagedPosixHookCommand(text, scriptNames)) {
+      return true
+    }
+    // Retain the existing Windows launcher compatibility lane, not the POSIX substring fallback.
+    if (!WINDOWS_COMPAT_HOOK_COMMAND.test(normalized)) {
+      return false
+    }
+    const decoded = decodePowerShellEncodedCommand(text)?.replaceAll('\\', '/')
+    if (decoded && isSiblingAppHookCommand(decoded)) {
       return false
     }
     return (
-      needles.some((needle) => normalizedCommand.includes(needle)) ||
-      normalizedCommand.split('\n').some((line) => `${line} `.includes(nativeHook))
+      windowsNeedles.some((needle) => normalized.includes(needle) || decoded?.includes(needle)) ||
+      `${normalized} `.includes(nativeHook)
     )
   }
 }
@@ -187,7 +195,9 @@ export function removeManagedCommands(
       return [definition]
     }
     const directCommandKeys = ['command', 'bash', 'powershell'] as const
-    const directManagedKeys = directCommandKeys.filter((key) => isManagedCommand(definition[key]))
+    const directManagedKeys = directCommandKeys.filter(
+      (key) => typeof definition[key] === 'string' && isManagedCommand(definition[key])
+    )
     const hasNestedHooks = Array.isArray(definition.hooks)
     const hasManagedNestedHook =
       hasNestedHooks &&
@@ -225,11 +235,33 @@ export function removeManagedCommands(
 }
 
 function hookHasManagedCommand(hook: HookCommandConfig, matches: (value?: string) => boolean) {
-  if (!isPlainObject(hook)) {
+  if (!isPlainObject(hook) || typeof hook.command !== 'string') {
     return false
   }
-  const args = Array.isArray(hook.args) ? hook.args : []
-  return matches(hook.command) || args.some((arg) => typeof arg === 'string' && matches(arg))
+  const { args } = hook
+  if (args === undefined || (Array.isArray(args) && args.length === 0)) {
+    return matches(hook.command)
+  }
+  if (!Array.isArray(args) || !args.every((arg) => typeof arg === 'string')) {
+    return false
+  }
+  const executable = hook.command.replaceAll('\\', '/')
+  if (executable === '/bin/sh' || executable === 'sh' || executable === 'bash') {
+    if (args.length === 1 && args[0].startsWith('/')) {
+      return matches(quotePosixShell(args[0]))
+    }
+    return args.length === 2 && args[0] === '-c' && matches(args[1])
+  }
+  // The retired exec-form registration used conhost --headless cmd.exe /d /c <script>.
+  return (
+    /^(?:[A-Z]:\/(?:[^/]+\/)+System32\/)?conhost\.exe$/i.test(executable) &&
+    args.length === 5 &&
+    args[0] === '--headless' &&
+    /^(?:[A-Z]:\/(?:[^/]+\/)+System32\/)?cmd\.exe$/i.test(args[1].replaceAll('\\', '/')) &&
+    args[2] === '/d' &&
+    args[3] === '/c' &&
+    matches(args[4])
+  )
 }
 
 export function hookDefinitionHasManagedCommand(
@@ -238,9 +270,9 @@ export function hookDefinitionHasManagedCommand(
 ): boolean {
   return (
     isPlainObject(definition) &&
-    (isManagedCommand(definition.command) ||
-      isManagedCommand(definition.bash) ||
-      isManagedCommand(definition.powershell) ||
+    ([definition.command, definition.bash, definition.powershell].some(
+      (value) => typeof value === 'string' && isManagedCommand(value)
+    ) ||
       (Array.isArray(definition.hooks) &&
         definition.hooks.some((hook) => hookHasManagedCommand(hook, isManagedCommand))))
   )

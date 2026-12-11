@@ -249,7 +249,7 @@ describe('writeHooksJson', () => {
 describe('createManagedCommandMatcher', () => {
   const match = createManagedCommandMatcher('claude-hook.sh')
 
-  it('matches commands containing the agent-hooks/<scriptFileName> path', () => {
+  it('matches standalone invocations from historical agent-hooks directories', () => {
     expect(
       match('/bin/sh "/Users/alice/Library/Application Support/Quirky/agent-hooks/claude-hook.sh"')
     ).toBe(true)
@@ -273,6 +273,19 @@ describe('createManagedCommandMatcher', () => {
 
   it('does not match hooks for a different agent', () => {
     expect(match('/bin/sh "/path/agent-hooks/gemini-hook.sh"')).toBe(false)
+  })
+
+  it('rejects shell commands that only mention the hook or extend its launcher', () => {
+    const script = '/old/.quirky/agent-hooks/claude-hook.sh'
+    const wrapped = wrapPosixHookCommand(script)
+    for (const input of [
+      `printf '%s' '${script}'`,
+      `${script}.custom`,
+      `${wrapped}; my-hook`,
+      `if [ -x '${script}' ]; then /bin/sh '${script}'; else my-hook; fi`
+    ]) {
+      expect(match(input)).toBe(false)
+    }
   })
 
   it('matches the guarded launcher form so wrapped commands sweep correctly', () => {
@@ -387,6 +400,20 @@ describe('removeManagedCommands', () => {
     expect(cleaned).toEqual([{ hooks: [{ type: 'command', command: 'echo keep me' }] }])
   })
 
+  it('does not remove a hook when another program takes the managed path as an argument', () => {
+    const kept = {
+      type: 'command' as const,
+      command: 'node',
+      args: ['wrapper.js', '/old/.quirky/agent-hooks/copilot-hook.sh']
+    }
+    const managed = {
+      type: 'command' as const,
+      command: '/bin/sh',
+      args: ['/old/.quirky/agent-hooks/copilot-hook.sh']
+    }
+    expect(removeManagedCommands([{ hooks: [kept, managed] }], match)).toEqual([{ hooks: [kept] }])
+  })
+
   it('preserves user hooks with malformed args fields', () => {
     const definitions = [
       {
@@ -439,7 +466,13 @@ describe('hookDefinitionHasManagedCommand', () => {
             {
               type: 'command',
               command: 'C:\\Windows\\System32\\conhost.exe',
-              args: ['--headless', 'C:\\Users\\alice\\.quirky\\agent-hooks\\copilot-hook.cmd']
+              args: [
+                '--headless',
+                'C:\\Windows\\System32\\cmd.exe',
+                '/d',
+                '/c',
+                'C:\\Users\\alice\\.quirky\\agent-hooks\\copilot-hook.cmd'
+              ]
             }
           ]
         },

@@ -12,6 +12,7 @@ vi.mock('node:os', async () => {
 })
 
 import { isPlainObject } from '../agent-hooks/hooks-json-read'
+import { wrapPosixHookCommand } from '../agent-hooks/posix-hook-command'
 import { droidHookService } from './hook-service'
 import { localDiskSftp } from '../agent-hooks/local-disk-sftp.test-fixture'
 
@@ -128,6 +129,91 @@ describe('Droid managed hooks', () => {
     expect(readJson(settingsPath)).toEqual({ hooks: { Stop: [composite] } })
     expect(readJson(hooksPath)).toEqual({ Stop: [composite] })
   })
+
+  it('does not rewrite or back up files when only user and uncertain hooks are present', () => {
+    const script = join(home, '.quirky', 'agent-hooks', 'droid-hook.sh')
+    const command = wrapPosixHookCommand(script)
+    const userHooks = {
+      Stop: [
+        {
+          hooks: [
+            { type: 'command', command: `${command}; my-post-hook` },
+            { type: 'command', command: `printf '%s' '${script}'` },
+            { type: 'command', command: `${script}.custom` },
+            { type: 'command', command: 'node', args: ['my-wrapper', script] },
+            { type: 'command', command, args: [] },
+            { type: 'command', command, timeout: 2 },
+            { type: 'command', command, statusMessage: 'user-customized' },
+            { type: 'different', command },
+            { type: 'command', command: 42 },
+            { type: 'command', command: '/elsewhere/.orca/agent-hooks/droid-hook.sh' }
+          ]
+        },
+        { command, matcher: 'Bash', metadata: { user: true } }
+      ]
+    }
+    const settings = `\ufeff${JSON.stringify({ hooks: userHooks }, null, '\t')}\r\n`
+    const hooks = ` ${JSON.stringify(userHooks)} \n\n`
+    writeFileSync(settingsPath, settings)
+    writeFileSync(hooksPath, hooks)
+
+    expect(droidHookService.getStatus().managedHooksPresent).toBe(false)
+    expect(droidHookService.remove()).toMatchObject({
+      state: 'not_installed',
+      managedHooksPresent: false
+    })
+    expect(readFileSync(settingsPath, 'utf-8')).toBe(settings)
+    expect(readFileSync(hooksPath, 'utf-8')).toBe(hooks)
+    expect(existsSync(`${settingsPath}.bak`)).toBe(false)
+    expect(existsSync(`${hooksPath}.bak`)).toBe(false)
+  })
+
+  it.each(['hooks.json', 'hooks/hooks.json'] as const)(
+    'removes owned entries once in %s without losing adjacent values or touching settings bytes',
+    (relativePath) => {
+      const target = join(factoryDir, relativePath)
+      mkdirSync(join(factoryDir, 'hooks'))
+      const command = wrapPosixHookCommand(join(home, '.quirky', 'agent-hooks', 'droid-hook.sh'))
+      const stale = wrapPosixHookCommand("/old/QA ] && O'Brien; then /agent-hooks/droid-hook.sh")
+      const user = { type: 'command', command: `my-prefix && ${command}` }
+      const group = { matcher: 'Bash', routing: { target: 'user' } }
+      const settings = '{ "hooks" : { "Stop": [] }, "model": "mine" }\r\n'
+      const original = ` ${JSON.stringify({
+        Stop: [
+          { ...group, hooks: [{ type: 'command', command, timeout: 10 }, user] },
+          { hooks: [{ type: 'command', command: stale }] }
+        ],
+        showHookOutput: false
+      })}\n`
+      writeFileSync(settingsPath, settings)
+      writeFileSync(target, original)
+
+      expect(droidHookService.getStatus()).toMatchObject({
+        state: 'partial',
+        managedHooksPresent: true,
+        additionalConfigPaths: [target]
+      })
+      expect(droidHookService.remove()).toMatchObject({
+        state: 'not_installed',
+        managedHooksPresent: false
+      })
+      expect(readJson(target)).toEqual({
+        Stop: [{ ...group, hooks: [user] }],
+        showHookOutput: false
+      })
+      expect(readFileSync(`${target}.bak`, 'utf-8')).toBe(original)
+      expect(readFileSync(settingsPath, 'utf-8')).toBe(settings)
+      expect(existsSync(`${settingsPath}.bak`)).toBe(false)
+      if (target !== hooksPath) {
+        expect(existsSync(hooksPath)).toBe(false)
+      }
+
+      const saved = readFileSync(target, 'utf-8')
+      droidHookService.remove()
+      expect(readFileSync(target, 'utf-8')).toBe(saved)
+      expect(readFileSync(`${target}.bak`, 'utf-8')).toBe(original)
+    }
+  )
 
   it('keeps every hook in settings.json when hooks.json is absent', () => {
     writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: USER_GUARD } }))

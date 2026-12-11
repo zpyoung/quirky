@@ -25,9 +25,9 @@ import {
   buildWindowsHookEnvironmentGuardLines,
   buildWindowsHookStdinDrainEpilogue
 } from '../agent-hooks/hook-stdin-contract'
-import { readManagedHookEventsFromJson } from '../agent-hooks/managed-hooks-json-events'
 import {
   DROID_EVENTS,
+  hasManagedDroidHookEvent,
   hasManagedDroidHooks,
   readDroidHooksFile,
   readDroidHooksFileRemote,
@@ -180,13 +180,9 @@ function buildStatus(
     ...(isPlainObject(settings.hooks) ? settings.hooks : {}),
     ...hooksFile.events
   }
-  const eventNames = DROID_EVENTS.map((event) => event.eventName)
-  const present = readManagedHookEventsFromJson(
-    { hooks: effective },
-    eventNames,
-    (hookCommand) => hookCommand === command
+  const missing = DROID_EVENTS.map(({ eventName }) => eventName).filter(
+    (eventName) => !hasManagedDroidHookEvent(effective[eventName], command, false)
   )
-  const missing = eventNames.filter((eventName) => !present.has(eventName))
   const presentCount = DROID_EVENTS.length - missing.length
   const hooksFileHasManagedHooks = hasManagedDroidHooks(hooksFile.events, command)
   const settingsHasManagedHooks = hasManagedDroidHooks(settings.hooks, command)

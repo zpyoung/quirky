@@ -79,7 +79,6 @@ function matchManagedHookTable(
   if (keysFollowGap(lines, cursor)) {
     return null
   }
-  // Raw (still-escaped) literal; createManagedCommandMatcher normalizes separators itself.
   const command = readTomlString(pairs.get('command'))
   if (!isManagedCommand(command)) {
     return null
@@ -102,7 +101,16 @@ function keysFollowGap(lines: readonly string[], from: number): boolean {
 
 // Basic or literal TOML string, ignoring any inline comment after it.
 function readTomlString(value: string | undefined): string | undefined {
-  return value?.match(/^"((?:[^"\\]|\\.)*)"/)?.[1] ?? value?.match(/^'([^']*)'/)?.[1]
+  const quoted = value?.match(/^"(?:[^"\\]|\\.)*"(?=\s*(?:#|$))/)?.[0]
+  if (quoted !== undefined) {
+    try {
+      const decoded: unknown = JSON.parse(quoted)
+      return typeof decoded === 'string' ? decoded : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return value?.match(/^'([^']*)'(?=\s*(?:#|$))/)?.[1]
 }
 
 // Ownership keys on the command, so an event Quirky cannot parse must still
