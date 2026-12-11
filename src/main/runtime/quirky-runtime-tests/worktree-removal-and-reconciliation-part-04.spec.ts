@@ -256,12 +256,7 @@ describe('QuirkyRuntimeService', () => {
       throw new DirtyWorktreeRemovalError(dirty)
     })
 
-    await expect(remove({ force: true })).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument' }
-    })
-    expect(assertWorktreeCleanForRemoval).not.toHaveBeenCalled()
-    const original = tokenFrom(await remove(), dirty)
+    const original = tokenFrom(await remove({ force: true }), dirty)
     const force = { force: true, dirtyConfirmationToken: original }
     await expect(remove(force, 'phone-2')).resolves.toMatchObject({ ok: false })
     await expect(remove({ ...force, runHooks: false })).resolves.toMatchObject({ ok: false })
@@ -298,36 +293,40 @@ describe('QuirkyRuntimeService', () => {
     expect(removeWorktree).toHaveBeenCalledTimes(1)
   })
 
-  it('removes a clean phone worktree without force or a second confirmation', async () => {
-    const runtime = createWorktreeRemovalRuntime()
-    const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
-    vi.mocked(getEffectiveHooks).mockReturnValue(null)
+  it.each([undefined, true])(
+    'removes a clean phone worktree with no token (force: %s)',
+    async (force) => {
+      const runtime = createWorktreeRemovalRuntime()
+      const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+      vi.mocked(getEffectiveHooks).mockReturnValue(null)
 
-    await expect(
-      dispatcher.dispatch(
-        {
-          id: 'rm',
-          authToken: 'token',
-          method: 'worktree.rm',
-          params: {
-            worktree: `id:${TEST_WORKTREE_ID}`,
-            hostId: 'local',
-            runHooks: true,
-            approvedArchiveHash: '',
-            waitForBackgroundRemoval: true
-          }
-        },
-        { clientKind: 'mobile', pairedDeviceId: 'phone-1' }
+      await expect(
+        dispatcher.dispatch(
+          {
+            id: 'rm',
+            authToken: 'token',
+            method: 'worktree.rm',
+            params: {
+              worktree: `id:${TEST_WORKTREE_ID}`,
+              hostId: 'local',
+              ...(force ? { force } : {}),
+              runHooks: true,
+              approvedArchiveHash: '',
+              waitForBackgroundRemoval: true
+            }
+          },
+          { clientKind: 'mobile', pairedDeviceId: 'phone-1' }
+        )
+      ).resolves.toMatchObject({ ok: true, result: { removed: true } })
+      expect(assertWorktreeCleanForRemoval).toHaveBeenCalledWith(TEST_WORKTREE_PATH, false)
+      expect(removeWorktree).toHaveBeenCalledWith(
+        TEST_REPO_PATH,
+        TEST_WORKTREE_PATH,
+        false,
+        expect.anything()
       )
-    ).resolves.toMatchObject({ ok: true, result: { removed: true } })
-    expect(assertWorktreeCleanForRemoval).toHaveBeenCalledWith(TEST_WORKTREE_PATH, false)
-    expect(removeWorktree).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      TEST_WORKTREE_PATH,
-      false,
-      expect.anything()
-    )
-  })
+    }
+  )
 
   it('fails locked dirty-force deletes before hooks, link cleanup, or PTY teardown', async () => {
     const repo = { ...store.getRepos()[0], symlinkPaths: ['node_modules'] }

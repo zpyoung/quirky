@@ -113,11 +113,14 @@ async function pasteLinearUrl(page: Page, input: ReturnType<Page['locator']>): P
   await page.keyboard.press(pasteChord())
 }
 
-async function openJumpPalette(electronApp: ElectronApplication): Promise<void> {
+async function openJumpPalette(electronApp: ElectronApplication, page: Page): Promise<void> {
   // Headless Playwright keys bypass Electron's before-input-event shortcut path.
-  await electronApp.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('ui:toggleWorktreePalette')
-  })
+  const window = await electronApp.browserWindow(page)
+  try {
+    await window.evaluate((owner) => owner.webContents.send('ui:toggleWorktreePalette'))
+  } finally {
+    await window.dispose()
+  }
 }
 
 test.describe('Linear URL workspace entry', () => {
@@ -207,7 +210,7 @@ test.describe('Linear URL workspace entry', () => {
     electronApp,
     quirkyPage
   }, testInfo) => {
-    await openJumpPalette(electronApp)
+    await openJumpPalette(electronApp, quirkyPage)
     const palette = quirkyPage.getByRole('dialog', { name: 'Jump to...' })
     const input = palette.getByPlaceholder(
       'Search chats, terminals, worktrees, settings, and actions...'

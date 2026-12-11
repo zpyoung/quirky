@@ -42,7 +42,8 @@ export function mobileWorktreeRemovalConfirmation(
     params.approvedFolderArchiveHash
   ])
   let review: MobileWorktreeRemovalReview = {}
-  if (params.force) {
+  // Older phones always sent force. Without a token, still run the ordinary clean-only preflight.
+  if (params.force && params.dirtyConfirmationToken !== undefined) {
     const offer = device ? offers.get(device) : undefined
     if (
       !device ||

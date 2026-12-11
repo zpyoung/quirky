@@ -8,6 +8,7 @@ function sidebarHeaderActions(page: Page) {
 
 export async function openSidebarProjectDialog(page: Page): Promise<void> {
   await sidebarHeaderActions(page).getByRole('button', { name: 'Add project', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Choose host…', exact: true }).click()
   await expect(page.getByRole('dialog', { name: /Add a project/i })).toBeVisible()
 }
 

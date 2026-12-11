@@ -69,12 +69,12 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 
 4. **SC-4: Save a view, change it, revert**
    - **Given** All is showing with Filter › Tags › release-2.4 and Group by Project
-   - **When** you pick Save as new, name it "Release 2.4" and keep Show as a tab on, then add Filter › Status › In review, then pick Revert
-   - **Then** ✓ a starred Release 2.4 tab appears and becomes active, and All returns to its saved state; ✓ adding the status filter puts a dot on the tab and the filter line offers Save, Save as new and Revert; ✓ Revert restores the saved filter, grouping and sort and clears the dot
+   - **When** you pick Save as new, name it "Release 2.4" and keep Show as a tab on, then turn on Filter › Hide › Sleeping and pick Revert
+   - **Then** ✓ a starred Release 2.4 tab appears and becomes active, and All returns to its saved state; ✓ hiding sleeping worktrees puts a dot on the tab and the filter line offers Save, Save as new and Revert; ✓ Revert restores the saved filter, grouping and sort and clears the dot
    - **Data before:** **Views**: All, Needs you; **This window**: showing All with unsaved changes; **Other window**: showing Needs you; **Phone**: showing All
    - **Walkthrough:**
      1. You save "Release 2.4". It joins the shared view list.
-     2. You add the status filter. The tab gets a dot.
+     2. You turn on Hide › Sleeping. The tab gets a dot.
      3. You pick Revert.
    - **Data after:** **Views**: ✓ All, Needs you, Release 2.4 (starred); **This window**: ✓ showing Release 2.4, no dot; **Other window**: ✓ still on Needs you, with Release 2.4 in its strip; **Phone**: ✓ still on All, with Release 2.4 in Workspace options
 
@@ -148,10 +148,10 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
     - **Then** ✓ the header reads Projects, then bell, Display, Filter, new group and +; ✓ every option from today's menu is in Display or Filter; ✓ Group by gains Tag; ✓ Filter gains Tags and Hide › Archived; ✓ Filter carries a count of active filters, hidden at zero
     - **Menus:**
 
-      | Menu    | Holds                                                                                                                                                                                                       |
-      | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-      | Display | Group by, Sort by, Project order, Card layout (Detailed, Compact, Auto), Properties, Show (Hosts, Projects), Save as view…                                                                                  |
-      | Filter  | Tags, Groups, Projects, Status, Activity window, Hide (sleeping, default branch, automation-created, CLI-created, other clients, detached HEAD, archived, completed reviews, passing checks), Clear filters |
+      | Menu    | Holds                                                                                                                                                                                       |
+      | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+      | Display | Group by, Sort by, Project order, Card layout (Detailed, Compact, Auto), Properties, Show (Hosts, Projects), Save as view…                                                                  |
+      | Filter  | Tags, Projects, Activity window, Hide (sleeping, default branch, automation-created, CLI-created, other clients, detached HEAD, archived, completed reviews, passing checks), Clear filters |
 
 14. **SC-14: Tag chips fold before the name is cut off**
     - **Given** retry-queue has urgent, release-2.4, flaky-ci and needs-design, in a compact card about 260px wide
@@ -202,7 +202,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 20. **SC-20: Cleanup footer**
     - **Given** old-experiment was archived 9 days ago with nothing unpushed, spike-auth has been idle 34 days and is clean, and release-notes was archived 10 days ago with 2 unpushed commits
     - **When** the sidebar renders
-    - **Then** ✓ the footer reads "2 worktrees can be deleted · Review"; ✓ Review opens today's Clean up workspaces dialog; ✓ reasons read as sentences ("Archived 9 days ago, nothing unpushed", "Idle 34 days, clean", "Has 2 unpushed commits"); ✓ release-notes is listed but can't be selected; ✓ with nothing to clean, the footer is hidden
+    - **Then** ✓ the footer reads "2 worktrees can be deleted · Review"; ✓ Review opens today's Clean up workspaces dialog; ✓ reasons read as sentences ("Archived 9 days ago, nothing unpushed", "Idle 34 days, clean", "Has 2 unpushed commits"); ✓ release-notes is excluded from the footer count but can be selected in the dialog and requires explicit confirmation; ✓ with nothing to clean, the footer is hidden
 
 21. **SC-21: Port blocks**
     - **Given** a new worktree payments-v2 is created on the local Mac, and an existing worktree docs-refresh predates the update
@@ -408,6 +408,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 **Status:** Approved 2026-12-02 on the companion.
 
 **Amendments:**
+
 - 2026-12-02, tech-spec survey: a terminal bell does set the unread flag today. Owner chose to keep bell unread as is and exclude it from Needs you (SC-10, Interaction).
 - 2026-12-02, tech-spec survey: All's saved state was ambiguous. Owner chose: Display changes on All persist as today, only filters are unsaved changes (The model, SC-2, Interaction).
 - 2026-12-02, tech-spec survey: older hosts already accept the archived flag. Owner chose: Archive on an older host hides the row everywhere without sleeping it (SC-24, Reach).
