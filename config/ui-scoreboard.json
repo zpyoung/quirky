@@ -13,8 +13,8 @@
     },
     {
       "id": "multi-question-ask-review",
-      "sourceSha": "57ede751808574e157dfb8216a05422a4c8c1a1a",
-      "runId": 48809838888,
+      "sourceSha": "ec8b7b999c11f81197366d3a0d9698c54e552092",
+      "runId": 48813619890,
       "specs": ["tests/e2e/ask-card.spec.ts", "tests/e2e/native-chat-phone-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }

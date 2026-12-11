@@ -418,9 +418,8 @@ describeRender(
 
     it('reviews and submits all four mobile ask answers or one deliberate skip', async () => {
       for (const deliberateSkip of [false, true]) {
-        const { page, errors, requestedHosts } = await openRoute(
+        const { page, errors, requestedHosts } = await openPage(
           SESSION_ROUTE,
-          'Terminal',
           {
             'status.get': {
               protocolVersion: 9,
@@ -434,6 +433,8 @@ describeRender(
           { streams: ['ask.subscribe'] }
         )
         try {
+          page.setDefaultTimeout(10_000)
+          await page.goto(`${origin}/`, { waitUntil: 'load' })
           const askId = deliberateSkip ? 'ask_mobile_skip' : 'ask_mobile_complete'
           await showAsk(page, askId, {})
           const notes = page.getByPlaceholder('Type your answer', { exact: true })
