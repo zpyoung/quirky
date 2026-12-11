@@ -198,6 +198,14 @@ export function ReviewChecksBadge({
     )
   }
 
+  if (status === 'cancelled') {
+    return (
+      <MetadataStatusBadge label={label} className="border-border bg-muted text-muted-foreground">
+        <CircleX />
+      </MetadataStatusBadge>
+    )
+  }
+
   return (
     <MetadataStatusBadge
       label={label}

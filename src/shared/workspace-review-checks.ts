@@ -1,5 +1,5 @@
 import type { CheckStatus, ProviderCheckSummary } from './github/pull-request-types'
-import { resolveProviderCheckState } from './provider-check-summary'
+import { getProviderChecksOutcome, resolveProviderCheckState } from './provider-check-summary'
 import type { WorkspaceAttachment } from './worktree/types'
 import {
   getWorkspaceAttachmentKey,
@@ -9,11 +9,17 @@ import {
 
 export type WorkspaceReviewCheckDetails = {
   stale?: boolean
-  review?: { provider: string; number: number; url?: string; status?: CheckStatus }
+  review?: {
+    provider: string
+    number: number
+    url?: string
+    status?: CheckStatus | 'cancelled'
+    checksSummary?: ProviderCheckSummary
+  }
 }
 
 export type WorkspaceReviewChecksSummary = Omit<ProviderCheckSummary, 'state'> & {
-  state: ProviderCheckSummary['state'] | 'unknown'
+  state: ProviderCheckSummary['state'] | 'cancelled' | 'unknown'
   known: number
   unknown: number
   stale: number
@@ -54,11 +60,17 @@ export function summarizeWorkspaceReviewChecks(
     if (detail?.stale) {
       summary.stale += 1
     }
-    if (review.status === 'failure') {
+    const status =
+      review.status === 'cancelled'
+        ? 'cancelled'
+        : getProviderChecksOutcome(review.checksSummary, review.status)
+    if (status === 'cancelled') {
+      summary.cancelled = (summary.cancelled ?? 0) + 1
+    } else if (status === 'failure') {
       summary.failed += 1
-    } else if (review.status === 'pending') {
+    } else if (status === 'pending') {
       summary.pending += 1
-    } else if (review.status === 'success') {
+    } else if (status === 'success') {
       summary.passed += 1
     } else {
       summary.neutral += 1
@@ -69,6 +81,8 @@ export function summarizeWorkspaceReviewChecks(
   summary.state =
     state !== 'failure' && state !== 'pending' && (summary.unknown > 0 || summary.stale > 0)
       ? 'unknown'
-      : state
+      : state !== 'failure' && state !== 'pending' && summary.cancelled
+        ? 'cancelled'
+        : state
   return summary
 }

@@ -12,6 +12,9 @@ import { derivePRRefreshData } from './client/lookup/branch-lookup-derived-data'
 import { _resetPRStackSummaryCacheForTests } from './client/lookup/pr-stack-summary-cache'
 import { _resetMergeQueueCacheForTests } from './client/detect/repository-merge-metadata-cache'
 import { readPullRequestSidebarQuery } from './client/lookup/pull-request-sidebar-query'
+import { hydrateBranchLookupWithExactPR } from './client/lookup/pr-branch-lookup'
+import { summarizePRCheckRollup } from '../../shared/pr-check-status'
+import { getProviderChecksOutcome } from '../../shared/provider-check-summary'
 import { deriveCheckStatus } from './mappers'
 
 const repository = { owner: 'acme', repo: 'widgets', host: 'github.com' }
@@ -183,7 +186,7 @@ describe('sidebar PR query', () => {
     expect(exec.mock.calls[2][0]).toContain('repos/acme/widgets/pulls/42')
   })
 
-  it('keeps capability hydration on the PR base before attaching its stack summary', async () => {
+  it('uses the stack base merge rules for a linked PR', async () => {
     exec
       .mockResolvedValueOnce(
         response({
@@ -193,22 +196,41 @@ describe('sidebar PR query', () => {
           stackEntry: { position: 2 }
         })
       )
-      .mockResolvedValueOnce({
+      .mockImplementationOnce(async (args: string[]) => ({
         stdout: JSON.stringify({
           data: {
-            repository: { autoMergeAllowed: true, mergeQueue: null, ref: { rules: { nodes: [] } } }
+            repository: {
+              autoMergeAllowed: true,
+              mergeCommitAllowed: true,
+              squashMergeAllowed: true,
+              mergeQueue: null,
+              ref: {
+                rules: {
+                  nodes: [
+                    {
+                      type: 'PULL_REQUEST',
+                      parameters: {
+                        allowedMergeMethods: args.includes('branch=release')
+                          ? ['SQUASH']
+                          : ['MERGE']
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           }
         })
-      })
+      }))
     await expect(
       getPRByNumber(repository, 42, options, 'local:host', undefined, { includeStackSummary: true })
     ).resolves.toMatchObject({
-      autoMergeAllowed: true,
+      mergeMethodSettings: {
+        allowedMethods: { merge: false, rebase: false, squash: true },
+        defaultMethod: 'squash'
+      },
       stack: { baseRefName: 'release', position: 2 }
     })
-    expect(exec).toHaveBeenCalledTimes(2)
-    expect(exec.mock.calls[1][0]).toContain('branch=main')
-    expect(exec.mock.calls[1][0]).not.toContain('branch=release')
   })
 
   it('reads linked PR metadata and confirms no stack with one request through the refresh pipeline', async () => {
@@ -290,6 +312,45 @@ describe('sidebar PR query', () => {
     })
     expect(exec).toHaveBeenCalledTimes(1)
   })
+
+  it.each([true, false])(
+    'renders branch fallback cancellations only for the same head (%s)',
+    async (sameHead) => {
+      const cancelled = { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'CANCELLED' }
+      exec.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'view') {
+          throw new Error('Exact view unavailable')
+        }
+        return response({
+          number: fields.number,
+          commits: commits([cancelled], undefined, sameHead ? fields.headRefOid : 'c'.repeat(40))
+        })
+      })
+      const data = await hydrateBranchLookupWithExactPR(
+        repository,
+        {
+          number: fields.number,
+          title: fields.title,
+          url: fields.url,
+          state: 'OPEN',
+          checksUnavailable: true,
+          statusCheckRollup: [cancelled],
+          headRefOid: fields.headRefOid,
+          mergeable: 'UNKNOWN',
+          updatedAt: fields.updatedAt
+        },
+        options,
+        'local:host'
+      )
+      const presentation = getProviderChecksOutcome(
+        data?.checksUnavailable === false
+          ? summarizePRCheckRollup(data.statusCheckRollup)
+          : undefined,
+        'failure'
+      )
+      expect(presentation).toBe(sameHead ? 'cancelled' : 'failure')
+    }
+  )
 
   it('keeps a failure beyond the first 100 checks and reuses the first page', async () => {
     const failingCheck = { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }

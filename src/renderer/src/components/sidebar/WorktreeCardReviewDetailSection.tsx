@@ -15,7 +15,7 @@ import {
 } from './WorktreeCardDetailSection'
 import { DetailHeader, MetadataActionIcon } from './WorktreeCardMetadataControls'
 import { ReviewChecksBadge, ReviewStateBadge } from './WorktreeCardMetadataStatusBadges'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { getProviderName, getReviewLabel, ReviewIcon } from './worktree-review-helpers'
 import { HostedReviewUnlinkMenuItem } from '@/components/HostedReviewUnlinkMenuItem'
 
@@ -173,7 +173,7 @@ export function WorktreeCardReviewDetailSection({
         {(review.state || (review.status && review.status !== 'neutral')) && (
           <div className="flex flex-wrap gap-1">
             <ReviewStateBadge state={review.state} label={reviewLabel} />
-            <ReviewChecksBadge status={review.status} />
+            <ReviewChecksBadge status={getCardReviewChecksStatus(review)} />
           </div>
         )}
       </WorktreeCardDetailSectionContent>

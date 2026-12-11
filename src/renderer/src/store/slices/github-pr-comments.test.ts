@@ -131,6 +131,7 @@ describe('createGitHubSlice.fetchPRComments', () => {
     expect(mockApi.gh.prComments).toHaveBeenCalledWith({
       repoPath,
       repoId,
+      repoOwnerExecutionHostId: 'local',
       prNumber: 12,
       prRepo: { owner: 'Acme', repo: 'Widgets' },
       noCache: true,

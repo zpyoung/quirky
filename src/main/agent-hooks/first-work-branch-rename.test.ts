@@ -44,6 +44,7 @@ import {
   FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT,
   maybeAutoRenameBranchOnFirstWork,
   resetFirstWorkBranchRenameState,
+  retryFirstWorkBranchName,
   type FirstWorkBranchRenameDeps
 } from './first-work-branch-rename'
 import {
@@ -182,7 +183,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
         expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
       } else {
         expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-          ['branch', '-m', 'you/fix-auth'],
+          ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
           expect.anything()
         )
       }
@@ -246,11 +247,65 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     expect(setRenameError).toHaveBeenCalledWith(workspaceId, null)
   })
 
+  it('retries a failed Git rename without running the name generator twice', async () => {
+    const respond = gitResponder({ currentBranch: 'you/Nautilus', hasUpstream: false })
+    let failed = false
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'branch' && args[1] === '-m' && !failed) {
+        failed = true
+        throw new Error('Branch already exists')
+      }
+      return respond(args)
+    })
+    const { deps, setRenameError } = makeDeps()
+    await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
+    expect(setRenameError).toHaveBeenCalledWith(
+      WORKTREE_ID,
+      expect.stringContaining('Could not rename')
+    )
+    await expect(
+      retryFirstWorkBranchName(WORKTREE_ID, 'you/Nautilus', 'retry', deps)
+    ).resolves.toBe(true)
+    expect(generateBranchNameMock).toHaveBeenCalledTimes(1)
+    expect(setRenameError).toHaveBeenLastCalledWith(WORKTREE_ID, null)
+  })
+
+  it('regenerates from the first work only while the generated branch remains unpublished', async () => {
+    const { deps, setDisplayName } = makeDeps()
+    await maybeAutoRenameBranchOnFirstWork(
+      workingEvent({ prompt: 'Fix auth from original task' }),
+      deps
+    )
+    gitExecFileAsyncMock.mockImplementation(
+      gitResponder({ currentBranch: 'you/fix-auth', hasUpstream: false })
+    )
+    generateBranchNameMock.mockResolvedValueOnce({ success: true, slug: 'secure-login' })
+    await expect(
+      retryFirstWorkBranchName(WORKTREE_ID, 'you/fix-auth', 'regenerate', deps)
+    ).resolves.toBe(true)
+    expect(generateBranchNameMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        firstPrompt: 'Fix auth from original task',
+        previousBranchName: 'you/fix-auth'
+      }),
+      expect.anything(),
+      expect.anything()
+    )
+    expect(setDisplayName).toHaveBeenLastCalledWith(WORKTREE_ID, 'Secure login')
+    gitExecFileAsyncMock.mockImplementation(
+      gitResponder({ currentBranch: 'you/secure-login', hasUpstream: true })
+    )
+    await expect(
+      retryFirstWorkBranchName(WORKTREE_ID, 'you/secure-login', 'regenerate', deps)
+    ).resolves.toBe(false)
+    expect(generateBranchNameMock).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps incidental work-item markers from overriding the generated display name', async () => {
     const { deps, onRenamed, setDisplayName } = makeDeps()
     await maybeAutoRenameBranchOnFirstWork(workingEvent({ prompt: 'Fix auth from note #1' }), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(resolveTextGenerationParamsMock).toHaveBeenCalledWith(
@@ -273,7 +328,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, onRenamed, setDisplayName } = makeDeps({ renameWorktreeFolder: undefined })
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(setDisplayName).toHaveBeenCalledWith(WORKTREE_ID, 'Fix auth')
@@ -296,7 +351,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     })
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(setDisplayName).toHaveBeenCalledWith(WORKTREE_ID, 'Fix auth')
@@ -311,7 +366,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, setDisplayName } = makeDeps()
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/worktree-spinner'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/worktree-spinner'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(setDisplayName).toHaveBeenCalledWith(WORKTREE_ID, 'Worktree spinner')
@@ -324,7 +379,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, onRenamed, setRenameError } = makeDeps()
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
-      ['branch', '-m', expect.anything()],
+      expect.arrayContaining(['branch', '-m']),
       expect.anything()
     )
     expect(onRenamed).not.toHaveBeenCalled()
@@ -336,7 +391,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, setDisplayName } = makeDeps({ getCurrentDisplayName: () => 'My cool feature' })
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(setDisplayName).not.toHaveBeenCalled()
@@ -350,7 +405,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps } = makeDeps({ resolveWorktreeIdForTab: () => instanceId })
     await maybeAutoRenameBranchOnFirstWork(workingEvent({ worktreeId: undefined }), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
   })
@@ -486,7 +541,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
 
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(onRenamed).toHaveBeenCalledWith(REPO_ID)
@@ -600,7 +655,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     gitExecFileAsyncMock.mockImplementation(plainResponder)
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     expect(setRenameError).toHaveBeenLastCalledWith(WORKTREE_ID, null)
@@ -624,7 +679,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, setDisplayName, renameWorktreeFolder } = makeDeps()
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth-2'],
+      ['branch', '-m', '--', 'you/Nautilus', 'you/fix-auth-2'],
       expect.objectContaining({ cwd: '/repo/wt' })
     )
     // Display name and folder must follow the resolved (suffixed) leaf, not the
@@ -654,7 +709,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, onRenamed } = makeDeps()
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      expect.arrayContaining(['branch', '-m']),
       expect.anything()
     )
     expect(onRenamed).not.toHaveBeenCalled()
@@ -681,7 +736,7 @@ describe('maybeAutoRenameBranchOnFirstWork', () => {
     const { deps, onRenamed } = makeDeps()
     await maybeAutoRenameBranchOnFirstWork(workingEvent(), deps)
     expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(
-      ['branch', '-m', 'you/fix-auth'],
+      expect.arrayContaining(['branch', '-m']),
       expect.anything()
     )
     expect(onRenamed).not.toHaveBeenCalled()

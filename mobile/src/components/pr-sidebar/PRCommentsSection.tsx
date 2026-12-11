@@ -136,7 +136,11 @@ export function PRCommentsSection({
             Could not load description. Tap refresh to try again.
           </Text>
         ) : body.trim() ? (
-          <CommentMarkdown content={body} variant="document" />
+          <CommentMarkdown
+            content={body}
+            variant="document"
+            attachmentImageUrls={details?.attachmentImageUrls}
+          />
         ) : (
           <Text style={styles.noDescription}>No description provided.</Text>
         )}
@@ -197,6 +201,7 @@ export function PRCommentsSection({
                       <CommentGroupView
                         key={getPRCommentGroupId(group)}
                         group={group}
+                        showAnchor
                         actions={cardActions}
                         now={now}
                       />
@@ -239,18 +244,26 @@ export function PRCommentsSection({
 export function CommentGroupView({
   group,
   actions,
-  now
+  now,
+  showAnchor = false
 }: {
   group: PRCommentGroup
   actions?: PRCommentCardActions
   now: number
+  showAnchor?: boolean
 }) {
   useMobileColorScheme()
   const [expanded, setExpanded] = useState(false)
   const cards =
     group.kind === 'thread'
       ? [
-          <PRCommentCard key={group.root.id} comment={group.root} actions={actions} now={now} />,
+          <PRCommentCard
+            key={group.root.id}
+            comment={group.root}
+            actions={actions}
+            now={now}
+            showAnchor={showAnchor}
+          />,
           ...group.replies.map((reply) => (
             <PRCommentCard key={reply.id} comment={reply} isReply actions={actions} now={now} />
           ))

@@ -8,6 +8,7 @@ import { formatRelativeTime } from '@/components/github/work-item-state-presenta
 import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import { translate } from '@/i18n/i18n'
+import type { GitHubAttachmentImageUrls } from '../../../../../shared/github/attachment-images'
 
 export function ConversationTabDescription({
   item,
@@ -19,6 +20,7 @@ export function ConversationTabDescription({
   bodySaving,
   bodyChanged,
   body,
+  attachmentImageUrls,
   resolvedBodyDraft,
   markdownGitHubRepo,
   setBodyDraft,
@@ -34,6 +36,7 @@ export function ConversationTabDescription({
   bodySaving: boolean
   bodyChanged: boolean
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   resolvedBodyDraft: string
   markdownGitHubRepo: GitHubOwnerRepo | null
   setBodyDraft: (value: string) => void
@@ -125,6 +128,7 @@ export function ConversationTabDescription({
         ) : body.trim() ? (
           <CommentMarkdown
             content={body}
+            attachmentImageUrls={attachmentImageUrls}
             variant="document"
             githubRepo={markdownGitHubRepo}
             className="min-w-0 max-w-full overflow-hidden break-words text-[14px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"

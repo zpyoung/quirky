@@ -98,6 +98,7 @@ export type GitStatusResult = {
   // Kept separate so older hosts/clients remain compatible with omitted totals.
   branchLineTotalUnavailable?: string
   sourceControlAiEnabled?: boolean
+  legacyTextPreview?: true
   // Git's message when the status read failed; entries are then empty and prove nothing about the tree.
   readError?: string
 }

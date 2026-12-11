@@ -5,13 +5,15 @@ import { join } from 'node:path'
 import {
   GIT_PAUSED_OPERATION_ERRORS as errors,
   type GitPausedOperation,
-  type GitPausedOperationAction
+  type GitPausedOperationAction,
+  type GitPausedOperationOutcome
 } from '../../../shared/git-paused-operation'
 import { runWithGitOperationLock } from '../../../shared/git-operation-lock'
 import type { GitExecOptions } from '../command-runner/git-exec-options'
 import { offlineGitEnv } from '../command-runner/git-process-env'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git-runtime-options'
 import { gitExecFileAsync } from '../runner'
+import { extractExecError } from '../exec-error'
 import { gitReportedPath, literalPathspec } from './git-pathspec'
 import { runWithGitReadCacheInvalidation } from './git-read-cache-invalidation'
 import { resolveGitDir } from './resolve-git-dir'
@@ -98,14 +100,41 @@ async function confirmUneditedWorkingFile(
   return file
 }
 
+async function readRebaseReplayOid(options: GitExecOptions): Promise<string | null> {
+  try {
+    const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', 'REBASE_HEAD'], options)
+    const oid = stdout.trim()
+    return /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(oid) ? oid : null
+  } catch {
+    return null
+  }
+}
+
+async function rebaseFinishedWithUnmergedIndex(
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  gitOptions: GitExecOptions
+): Promise<boolean> {
+  if (await readGitPausedOperation(worktreePath, options)) {
+    return false
+  }
+  const { stdout } = await gitExecFileAsync(
+    ['diff', '--name-only', '--diff-filter=U', '-z'],
+    gitOptions
+  )
+  return stdout.length > 0
+}
+
 export async function updateGitPausedOperation(
   worktreePath: string,
   request: GitPausedOperationAction,
   options: GitRuntimeOptions = {}
-): Promise<void> {
+): Promise<GitPausedOperationOutcome | void> {
   const gitDir = await resolveGitDir(worktreePath, options)
   return runWithGitOperationLock(gitDir, options.signal, () =>
-    runWithGitReadCacheInvalidation(() => applyPausedOperation(worktreePath, request, options))
+    runWithGitReadCacheInvalidation(() =>
+      applyPausedOperation(worktreePath, request, options, gitDir)
+    )
   )
 }
 
@@ -138,8 +167,9 @@ async function assertNoNewConflictMarkers(
 async function applyPausedOperation(
   worktreePath: string,
   request: GitPausedOperationAction,
-  options: GitRuntimeOptions
-): Promise<void> {
+  options: GitRuntimeOptions,
+  gitDir: string
+): Promise<GitPausedOperationOutcome | void> {
   const gitOptions = gitOptionsForWorktree(worktreePath, {
     ...options,
     admissionTier: 'interactive'
@@ -152,6 +182,25 @@ async function applyPausedOperation(
   }
   const writeOptions = { ...gitOptions, terminationBarrier: true }
   if (!('path' in request)) {
+    const rebase = request.operation.kind === 'rebase'
+    if (request.action === 'skip-empty-rebase') {
+      const [replayOid, tree] = await Promise.all([
+        readRebaseReplayOid(gitOptions),
+        gitExecFileAsync(
+          [
+            'status',
+            '--porcelain=v1',
+            '-z',
+            '--untracked-files=normal',
+            '--ignore-submodules=none'
+          ],
+          gitOptions
+        )
+      ])
+      if (replayOid !== request.replayOid || tree.stdout) {
+        throw new Error(errors.changed)
+      }
+    }
     if (request.action === 'continue') {
       const { stdout } = await gitExecFileAsync(
         ['diff', '--name-only', '--diff-filter=U', '-z'],
@@ -161,11 +210,51 @@ async function applyPausedOperation(
         throw new Error(errors.unresolved)
       }
     }
+    const hadAutostash =
+      rebase &&
+      request.reportOutcome &&
+      ((await statIfPresent(join(gitDir, 'rebase-merge/autostash'))) ||
+        (await statIfPresent(join(gitDir, 'rebase-apply/autostash'))))
     await assertSameRun()
-    await gitExecFileAsync([request.operation.kind, `--${request.action}`], {
-      ...writeOptions,
-      env: { ...process.env, GIT_EDITOR: 'true' }
-    })
+    const command = request.action === 'skip-empty-rebase' ? 'skip' : request.action
+    try {
+      await gitExecFileAsync([request.operation.kind, `--${command}`], {
+        ...writeOptions,
+        env: { ...process.env, LC_ALL: 'C', GIT_EDITOR: 'true' }
+      })
+    } catch (error) {
+      if (
+        hadAutostash &&
+        (await rebaseFinishedWithUnmergedIndex(worktreePath, options, gitOptions))
+      ) {
+        return { kind: 'autostash-conflict' }
+      }
+      if (rebase && request.reportOutcome && command === 'continue') {
+        const { stderr, stdout } = extractExecError(error)
+        if (
+          /No changes - did you forget|previous cherry-pick is now empty|No changes to commit/i.test(
+            `${stderr}\n${stdout}`
+          )
+        ) {
+          await assertSameRun()
+          const replayOid = await readRebaseReplayOid(gitOptions)
+          if (replayOid) {
+            return {
+              kind: 'empty-replay',
+              operation: { kind: 'rebase', runId: request.operation.runId },
+              replayOid
+            }
+          }
+        }
+      }
+      throw error
+    }
+    if (
+      hadAutostash &&
+      (await rebaseFinishedWithUnmergedIndex(worktreePath, options, gitOptions))
+    ) {
+      return { kind: 'autostash-conflict' }
+    }
     return
   }
 

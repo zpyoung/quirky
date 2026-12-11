@@ -79,7 +79,9 @@ export function useGitHubItemDialogDetails({
       issueSourcePreference,
       sourceContext,
       sourceCacheScope:
-        sourceContext?.provider === 'github' ? getTaskSourceCacheScope(sourceContext) : null,
+        sourceContext?.provider === 'github'
+          ? getTaskSourceCacheScope(sourceContext)
+          : workItem.repoHostId,
       type: workItem.type,
       number: workItem.number,
       ownerRepo: issueRepository
@@ -187,6 +189,8 @@ export function useGitHubItemDialogDetails({
       lookupGitHubWorkItemDetailsForSource({
         repoPath: repoPath ?? '',
         repoId: effectiveRepoId,
+        repoOwnerExecutionHostId:
+          sourceContext?.provider === 'github' ? undefined : workItem.repoHostId,
         sourceContext,
         number: workItem.number,
         type: workItem.type,

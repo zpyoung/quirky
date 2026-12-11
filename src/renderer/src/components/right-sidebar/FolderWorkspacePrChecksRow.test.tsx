@@ -104,7 +104,6 @@ function makeRow(
     reviewLabel: '#12',
     reviewUrl: 'https://example.test/pr/12',
     reviewState: 'open',
-    reviewStatus: 'success',
     provider: 'github',
     summary: 'Checks passing',
     detailNames: [],

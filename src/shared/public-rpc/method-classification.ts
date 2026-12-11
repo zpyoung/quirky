@@ -49,6 +49,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 
   'git.discard': destructive('file-overwrite-delete'),
   'git.bulkDiscard': destructive('file-overwrite-delete'),
+  'git.folderScmMutate': destructive('file-overwrite-delete'),
+  'git.graphCommitAction': destructive('file-overwrite-delete'),
   'git.push': destructive('file-overwrite-delete'),
   'git.scmMutate': destructive('file-overwrite-delete'),
   'git.switchLocalBranch': destructive('file-overwrite-delete'),

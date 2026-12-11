@@ -56,7 +56,12 @@ function* iterateGitOutputLines(output: string): Generator<string> {
   }
 }
 
-function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly string[]): string[] {
+function parseSuffixRemoteRefs(
+  output: string,
+  base: string,
+  remotes: readonly string[],
+  allowTrackingShorthand: boolean
+): string[] {
   const refs = new Set<string>()
   for (const line of iterateGitOutputLines(output)) {
     const separator = line.indexOf(' ')
@@ -84,7 +89,7 @@ function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly s
       // A bare `HEAD` denotes the remote's symbolic slot, not every branch
       // whose final component happens to be `HEAD` (for example `feature/HEAD`).
       (base === 'HEAD' && shortRef.endsWith('/HEAD')) ||
-      (shortRef !== base && !isSingleRemoteSegmentMatch)
+      (!isSingleRemoteSegmentMatch && (!allowTrackingShorthand || shortRef !== base))
     ) {
       continue
     }
@@ -101,14 +106,18 @@ function parseSuffixRemoteRefs(output: string, base: string, remotes: readonly s
 async function listSuffixRemoteBaseRefs(
   run: HostedReviewGitRun,
   base: string,
-  remotes: readonly string[]
+  remotes: readonly string[],
+  allowTrackingShorthand: boolean
 ): Promise<{ refs: string[]; unknown: boolean }> {
   try {
     // The local runner and SSH relay both cap generic Git stdout at 10 MiB.
     const { stdout } = await run(['show-ref', '--', base], {
       maxBuffer: MAX_REMOTE_REF_OUTPUT_BYTES
     })
-    return { refs: parseSuffixRemoteRefs(stdout, base, remotes), unknown: false }
+    return {
+      refs: parseSuffixRemoteRefs(stdout, base, remotes, allowTrackingShorthand),
+      unknown: false
+    }
   } catch (error) {
     // Unlike --verify, a pattern query exits 1 when it simply has no matches.
     // Other failures (overflow, a broken repository, or dropped SSH) remain
@@ -161,6 +170,7 @@ export async function baseRefExistsOnRemote(
   options: HostedReviewExecutionOptions = {}
 ): Promise<boolean> {
   const base = normalizeHostedReviewBaseRef(candidate).trim()
+  const allowTrackingShorthand = !candidate.trim().startsWith('refs/')
   if (!base) {
     return false
   }
@@ -191,7 +201,7 @@ export async function baseRefExistsOnRemote(
     // behavior for the common origin/upstream fork workflow without a wildcard.
     const remoteNames = new Set(['origin', 'upstream', ...configuredRemotes])
     const candidateRefs = new Set<string>()
-    if (base.includes('/')) {
+    if (allowTrackingShorthand && base.includes('/')) {
       // A qualified candidate (e.g. `fork/main`) is itself a complete tracking
       // ref and must remain discoverable even when `fork` is no longer configured.
       candidateRefs.add(`refs/remotes/${base}`)
@@ -212,7 +222,12 @@ export async function baseRefExistsOnRemote(
     // including stale refs left behind after a remote was removed. Keep that
     // behavior after the cheap exact probes; the fallback captures at most
     // 10 MiB, so it cannot recreate the unbounded metadata allocation.
-    const suffixResult = await listSuffixRemoteBaseRefs(run, base, configuredRemotes)
+    const suffixResult = await listSuffixRemoteBaseRefs(
+      run,
+      base,
+      configuredRemotes,
+      allowTrackingShorthand
+    )
     return suffixResult.refs.length > 0 || suffixResult.unknown
   } catch {
     // An unexpected ref-probe failure is inconclusive, so preserve the candidate.

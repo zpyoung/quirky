@@ -1,7 +1,13 @@
 import { z } from 'zod'
 import type { GitHubPRFile } from '../../../src/shared/github/pull-request-types'
 import { hostUnionArms, salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
-import { prCount, prFlag, prNullableText, prText } from '../session/github-pr-entity-reply-schema'
+import {
+  prAttachmentImageUrls,
+  prCount,
+  prFlag,
+  prNullableText,
+  prText
+} from '../session/github-pr-entity-reply-schema'
 
 // The entities the tasks screen's provider replies are built out of: the mutation envelope every
 // GitHub/GitLab/Linear write answers with, a conversation comment, an assignable user, a review
@@ -58,6 +64,7 @@ export const detailCommentSchema = z.looseObject({
   user: salvagedOptional('user', z.looseObject({ displayName: prText('displayName') })),
   isBot: prFlag('isBot'),
   body: z.string(),
+  attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
   createdAt: prText('createdAt'),
   url: prText('url'),
   reactions: salvagedOptional(

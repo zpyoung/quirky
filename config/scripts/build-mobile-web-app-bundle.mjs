@@ -5,6 +5,8 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
+import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
+import { packagedMermaidPageEnginePlugin } from '../../mobile/scripts/build-mermaid-page-engine.mjs'
 import {
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
   hashedAsset,
@@ -351,7 +353,7 @@ export function mobileWebAppBuildOptions(routes) {
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
-    target: ['es2022'],
+    target: [MOBILE_WEB_TARGET],
     charset: 'utf8',
     legalComments: 'none',
     // No sourcemap: it is an emitted file and would carry this checkout's absolute paths into the
@@ -372,6 +374,7 @@ export function mobileWebAppBuildOptions(routes) {
       zod: MOBILE_ZOD_PACKAGE
     },
     plugins: [
+      packagedMermaidPageEnginePlugin(),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
       lucideBarrelPlugin,
       hairlineDevicePixelPlugin,

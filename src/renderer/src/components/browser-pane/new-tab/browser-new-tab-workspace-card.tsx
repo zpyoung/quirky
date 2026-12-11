@@ -8,7 +8,6 @@ import { getReviewStateTone } from '@/components/github/review-state-presentatio
 import { workspaceAttachmentReferenceLabel } from '../../../../../shared/workspace-attachments'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { HostedReviewState } from '../../../../../shared/hosted-review'
-import type { CheckStatus } from '../../../../../shared/github/pull-request-types'
 import { ReviewIcon } from '../../sidebar/worktree-review-helpers'
 import { workspaceAttachmentLabel } from '../../sidebar/worktree-attachment-editing'
 import type { WorkspaceLinkedItemRow } from '../../sidebar/workspace-hover-attachments'
@@ -173,7 +172,9 @@ function reviewStateLabel(state: HostedReviewState): string {
   return translate('browser.newTab.state.open', 'Open')
 }
 
-function reviewChecksLabel(status: CheckStatus | undefined): string | undefined {
+function reviewChecksLabel(
+  status: NonNullable<WorkspaceLinkedItemRow['live']>['status']
+): string | undefined {
   if (status === 'success') {
     return translate('browser.newTab.checks.passing', 'Checks passing')
   }
@@ -182,6 +183,9 @@ function reviewChecksLabel(status: CheckStatus | undefined): string | undefined 
   }
   if (status === 'pending') {
     return translate('browser.newTab.checks.pending', 'Checks pending')
+  }
+  if (status === 'cancelled') {
+    return translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')
   }
   return undefined
 }

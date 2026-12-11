@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { HostedReviewInfo } from '../../../../shared/hosted-review'
-import { normalizeHostedReviewBaseRef } from '../../../../shared/hosted-review-refs'
+import { normalizeHostedReviewHeadRef } from '../../../../shared/hosted-review-refs'
 
 export type HostedReviewStackParent = Pick<HostedReviewInfo, 'number' | 'url'>
 
@@ -42,15 +42,15 @@ export function useHostedReviewStackParent({
   head,
   fetchHostedReviewForBranch
 }: UseHostedReviewStackParentOptions): HostedReviewStackParent | null {
-  const normalizedBase = normalizeHostedReviewBaseRef(base).trim()
-  const normalizedDefault = normalizeHostedReviewBaseRef(repoDefaultBase ?? '').trim()
-  const normalizedHead = normalizeHostedReviewBaseRef(head).trim()
+  const normalizedBase = normalizeHostedReviewHeadRef(base)
+  const normalizedDefault = normalizeHostedReviewHeadRef(repoDefaultBase ?? '')
+  const normalizedHead = normalizeHostedReviewHeadRef(head)
   const canLookup =
     enabled &&
     repoPath.length > 0 &&
     normalizedBase.length > 0 &&
-    normalizedBase.toLowerCase() !== normalizedDefault.toLowerCase() &&
-    normalizedBase.toLowerCase() !== normalizedHead.toLowerCase()
+    normalizedBase !== normalizedDefault &&
+    normalizedBase !== normalizedHead
   const lookupKey = canLookup ? `${repoId ?? repoPath}:${normalizedBase}` : null
   const [settled, setSettled] = useState<SettledLookup | null>(null)
 

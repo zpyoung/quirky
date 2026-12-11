@@ -10,6 +10,11 @@ export type PullRequestGenerationFields = {
   draft: boolean
 }
 
+export type PullRequestDraftSnapshot = {
+  fields: PullRequestGenerationFields
+  revisions: PullRequestFieldRevisions
+}
+
 export type PullRequestGenerationContext = {
   worktreeId: string | null
   worktreePath: string
@@ -28,7 +33,8 @@ export type PullRequestGenerationRecord = {
   context: PullRequestGenerationContext
   seed: PullRequestGenerationFields
   seedFieldRevisions: PullRequestFieldRevisions
-  editedFields?: { fields: PullRequestGenerationFields; revisions: PullRequestFieldRevisions }
+  editedFields?: PullRequestDraftSnapshot
+  draftSnapshot?: PullRequestDraftSnapshot
   requiresPushBeforeCreate: boolean
   status: PullRequestGenerationStatus
   result: PullRequestGenerationFields | null
