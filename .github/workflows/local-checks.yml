@@ -1,8 +1,5 @@
 name: Local check contracts
 on:
-  push:
-    branches: [zpyoung/overnight-remote-hosts]
-    paths: [.github/workflows/local-checks.yml]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -256,72 +253,3 @@ jobs:
       - name: Find renderer diagnostics with Oxlint 1.95
         if: inputs.diagnostics == 'oxlint-upgrade'
         run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer
-
-  direct-endpoint-host-admission:
-    if: github.event_name == 'push'
-    runs-on: macos-15
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          fetch-depth: 12
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-          cache-pnpm-store: 'false'
-          cache-pnpm-verification: 'false'
-          persist-native-cache: 'false'
-      - name: Qualify mobile QR consent and authenticated status on loopback
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/ipc/mobile.test.ts -t 'registerMobileHandlers|consents on automatic mobile QR only'
-      - name: Qualify owner no-rebind and lost-reply promotion on loopback
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/runtime/pairing-offer-owner-cli.test.ts src/cli/handlers/pair.test.ts
-          src/main/runtime/pairing-ticket-exchange.test.ts src/main/runtime/pairing-offer-expiry.test.ts
-          src/main/runtime/rpc/mobile-socket-wiring.test.ts
-      - name: Qualify renderer pairing choice
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/renderer/src/components/mobile/MobilePage.test.tsx
-          src/renderer/src/components/mobile/use-mobile-pairing-address-preference.test.tsx
-      - name: Check changed host and fixture files
-        run: |
-          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          pnpm lint:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/rpc/mobile-socket-wiring.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-lifecycle.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
-          pnpm typecheck:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/rpc/mobile-socket-wiring.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-direct-addresses.ts src/main/runtime/runtime-rpc/runtime-rpc-lifecycle.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
-
-  direct-endpoint-mobile-transport:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          cache-pnpm-verification: 'false'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
-      - name: Install frozen mobile dependencies
-        working-directory: mobile
-        run: pnpm install --frozen-lockfile
-      - name: Qualify sealed direct redial, saved host identity and pairing
-        working-directory: mobile
-        run: >-
-          pnpm exec vitest run --reporter=verbose
-          src/transport/rpc-client-direct-e2ee-v2.test.ts
-          src/transport/host-store.test.ts
-          src/transport/host-store-endpoint.test.ts
-          src/transport/pre-profile-pairing-coordinator.test.ts
-      - name: Typecheck mobile production and test sources
-        working-directory: mobile
-        run: |
-          pnpm typecheck
-          pnpm check:tests-typecheck
