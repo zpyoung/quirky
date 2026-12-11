@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            terminal-account-restart-preflight,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -539,34 +538,6 @@ jobs:
             src/main/runtime/workspaces/workspace-activation.ts
             src/main/runtime/workspaces/workspace-creation.ts
             src/main/automations/headless-automation-agent-launch.ts
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
-
-  terminal-account-restart-preflight:
-    if: inputs.diagnostics == 'terminal-account-restart-preflight'
-    runs-on: macos-15
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-      - name: Check read-only account restart preflight controls
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/runtime/terminal/identity/terminal-account-restart-preflight.test.ts
-          src/main/codex/codex-stale-pane-accounts.test.ts
-          src/main/codex/codex-pane-launch-account.test.ts
-      - name: Lint and typecheck preflight files
-        if: ${{ !cancelled() }}
-        run: |
-          files=(
-            src/main/runtime/terminal/identity/terminal-account-restart-preflight.ts
-            src/main/runtime/terminal/identity/terminal-account-restart-preflight.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
