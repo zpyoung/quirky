@@ -11,6 +11,7 @@ import { repoIsRemote } from '../../../shared/agent-launch-remote'
 import type { Repo } from '../../../shared/repo-types'
 import type { TerminalWorkspaceLaunchScope } from '../runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StartupUpdateSuppressionRequest } from '../../../shared/agent-startup-update-suppression'
 import type { RuntimeTerminalWait } from '../../../shared/runtime-terminal-contracts'
 import type {
   WorktreeStartupDraftPaste,
@@ -198,7 +199,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       extraAgentArgs?: string
       launchSource?: string
       launchOverrides?: AgentLaunchOverrides
-      suppressStartupUpdatePrompt?: boolean
+      startupUpdateSuppression?: StartupUpdateSuppressionRequest
       onPromptCarry?: (carried: boolean) => void
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */
       launchScope?: TerminalWorkspaceLaunchScope
@@ -220,7 +221,9 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       ...(launchInputs?.extraAgentArgs ? { extraAgentArgs: launchInputs.extraAgentArgs } : {}),
       ...(launchInputs?.launchSource ? { launchSource: launchInputs.launchSource } : {}),
       ...(launchOverrides ? { launchOverrides } : {}),
-      suppressStartupUpdatePrompt: launchInputs?.suppressStartupUpdatePrompt,
+      ...(launchInputs?.startupUpdateSuppression
+        ? { startupUpdateSuppression: launchInputs.startupUpdateSuppression }
+        : {}),
       ...(launchInputs?.onPromptCarry ? { onPromptCarry: launchInputs.onPromptCarry } : {}),
       settings: this.store.getSettings(),
       getLaunchRuntime: (agent) =>

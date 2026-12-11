@@ -12,6 +12,7 @@ import { isTuiAgent } from '../../shared/tui-agent-config'
 import { isTuiAgentEnabled, pickTuiAgent } from '../../shared/tui-agent-selection'
 import { resolveAgentStartupPlanInputs } from '../../shared/agent-startup-plan-inputs'
 import type { AgentLaunchRuntime } from '../../shared/agent-launch-runtime'
+import type { StartupUpdateSuppressionRequest } from '../../shared/agent-startup-update-suppression'
 import type { resolveStartupAgentLaunchRuntime } from './agent-launch-scope-runtime'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from '../../shared/tui-agent-startup'
 import { planStartupWithPromptCandidate } from '../../shared/startup-line-prompt-carry'
@@ -158,7 +159,7 @@ export function buildWorktreeStartupForAgent(
     prompt?: string
     launchPreferences?: AgentLaunchPreferences
     launchOverrides?: AgentLaunchOverrides
-    suppressStartupUpdatePrompt?: boolean
+    startupUpdateSuppression?: StartupUpdateSuppressionRequest
     toSessionOptions: (
       preferences?: AgentLaunchPreferences
     ) => Parameters<typeof buildAgentStartupPlan>[0]['sessionOptions'] | undefined
@@ -191,7 +192,9 @@ export function buildWorktreeStartupForAgent(
   })
   const planInputs = {
     ...base,
-    suppressStartupUpdatePrompt: environment.suppressStartupUpdatePrompt,
+    ...(environment.startupUpdateSuppression
+      ? { startupUpdateSuppression: environment.startupUpdateSuppression }
+      : {}),
     includeSessionOptionCatalogDefaults:
       launchOverrides || environment.launchPreferences?.optionValues !== undefined
         ? false
@@ -256,7 +259,7 @@ export function resolveWorktreeCreateAgentStartup(
       extraAgentArgs?: string
       launchSource?: string
       launchOverrides?: AgentLaunchOverrides
-      suppressStartupUpdatePrompt?: boolean
+      startupUpdateSuppression?: StartupUpdateSuppressionRequest
       onPromptCarry?: (carried: boolean) => void
     }
   ) => {
@@ -264,7 +267,9 @@ export function resolveWorktreeCreateAgentStartup(
     startup: WorktreeStartupLaunch
     followup?: WorktreeStartupFollowup
     launchRuntime: AgentLaunchRuntime | Error
-  }
+  },
+  /** What the host observed for an unattended create; only host-validated automation provenance uses it. */
+  startupUpdateSuppression?: StartupUpdateSuppressionRequest
 ) {
   if (args.startup || !args.startupAgent) {
     return null
@@ -274,7 +279,7 @@ export function resolveWorktreeCreateAgentStartup(
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
     ...(args.startupLaunchOverrides ? { launchOverrides: args.startupLaunchOverrides } : {}),
-    ...(args.automationProvenance ? { suppressStartupUpdatePrompt: true } : {}),
+    ...(args.automationProvenance && startupUpdateSuppression ? { startupUpdateSuppression } : {}),
     ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {})
   })
   return args.startupAccountEnv

@@ -102,6 +102,29 @@ async function installedVersion(
   return version
 }
 
+export type AgentCliLaunchSettings = Settings
+
+/**
+ * The release of the executable a default-command launch of `agent` runs on this host, or null
+ * when the agent has a custom command, is disabled, resolves to a Quirky-managed copy, or its
+ * version cannot be read. The read is keyed to that file, so a replaced executable is read again.
+ */
+export async function readLaunchableAgentCliVersion(
+  agent: AgentCliUpdateAgent,
+  settings: Settings
+): Promise<string | null> {
+  const cli = await resolvePersonalCli(agent, settings)
+  if (!cli) {
+    return null
+  }
+  const release = await probes.acquire(0)
+  try {
+    return await installedVersion(agent, cli, false)
+  } finally {
+    release()
+  }
+}
+
 async function readReleaseState(
   agent: AgentCliUpdateAgent,
   settings: Settings,

@@ -7,8 +7,8 @@ import {
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 
 describe('tui agent startup session options', () => {
-  it('disables the Codex update prompt for one launch before the option terminator', () => {
-    const args = {
+  describe('unattended update-prompt suppression', () => {
+    const codexArgs = {
       agent: 'codex',
       prompt: '',
       cmdOverrides: {},
@@ -16,24 +16,86 @@ describe('tui agent startup session options', () => {
       allowEmptyPromptLaunch: true,
       agentArgs: '-c check_for_update_on_startup=true --'
     } as const
-    const automatic = buildAgentStartupPlan({ ...args, suppressStartupUpdatePrompt: true })
-    expect(automatic?.launchCommand).toBe(
-      "codex '-c' 'check_for_update_on_startup=true' '-c' 'check_for_update_on_startup=false' '--'"
-    )
-    expect(automatic?.launchConfig.agentCommand).toBe(buildAgentStartupPlan(args)?.launchCommand)
-  })
+    const plain = buildAgentStartupPlan(codexArgs)
 
-  it('suppresses Pi update checks without persisting the launch-only environment', () => {
-    const result = buildAgentStartupPlan({
-      agent: 'pi',
-      prompt: 'work',
-      cmdOverrides: {},
-      platform: 'darwin',
-      agentEnv: { EXAMPLE: 'keep' },
-      suppressStartupUpdatePrompt: true
+    it('adds the Codex setting before the option terminator for a verified stable release', () => {
+      const plan = buildAgentStartupPlan({
+        ...codexArgs,
+        startupUpdateSuppression: { observedVersion: '0.153.0' }
+      })
+      expect(plan?.launchCommand).toBe(
+        "codex '-c' 'check_for_update_on_startup=true' '-c' 'check_for_update_on_startup=false' '--'"
+      )
+      expect(plan?.launchConfig.agentCommand).toBe(plain?.launchCommand)
     })
-    expect(result?.env).toEqual({ EXAMPLE: 'keep', PI_SKIP_VERSION_CHECK: '1' })
-    expect(result?.launchConfig.agentEnv).toEqual({ EXAMPLE: 'keep' })
+
+    it.each([
+      ['an unread release', {}],
+      ['a release before the verified one', { observedVersion: '0.152.9' }],
+      ['a prerelease', { observedVersion: '0.160.0-alpha.1' }]
+    ])('leaves Codex unchanged for %s', (_label, request) => {
+      expect(
+        buildAgentStartupPlan({ ...codexArgs, startupUpdateSuppression: request })?.launchCommand
+      ).toBe(plain?.launchCommand)
+    })
+
+    it('leaves Codex unchanged for a custom command or a remote host', () => {
+      const request = { observedVersion: '0.153.0' }
+      expect(
+        buildAgentStartupPlan({
+          ...codexArgs,
+          cmdOverrides: { codex: 'my-codex' },
+          startupUpdateSuppression: request
+        })?.launchCommand
+      ).toBe(
+        buildAgentStartupPlan({ ...codexArgs, cmdOverrides: { codex: 'my-codex' } })?.launchCommand
+      )
+      expect(
+        buildAgentStartupPlan({ ...codexArgs, isRemote: true, startupUpdateSuppression: request })
+          ?.launchCommand
+      ).toBe(buildAgentStartupPlan({ ...codexArgs, isRemote: true })?.launchCommand)
+    })
+
+    it('scopes Pi and OpenCode settings to the agent process, not the terminal or the resume record', () => {
+      for (const [agent, assignment] of [
+        ['pi', 'PI_SKIP_VERSION_CHECK=1'],
+        ['opencode', 'OPENCODE_DISABLE_AUTOUPDATE=true']
+      ] as const) {
+        const args = {
+          agent,
+          prompt: 'work',
+          cmdOverrides: {},
+          platform: 'darwin',
+          agentEnv: { EXAMPLE: 'keep' }
+        } as const
+        const plain = buildAgentStartupPlan(args)
+        const plan = buildAgentStartupPlan({ ...args, startupUpdateSuppression: {} })
+        expect(plan?.launchCommand).toBe(`${assignment} ${plain?.launchCommand}`)
+        expect(plan?.env).toEqual({ EXAMPLE: 'keep' })
+        expect(plan?.launchConfig).toEqual(plain?.launchConfig)
+      }
+    })
+
+    it('leaves every provider without a verified setting on its explicit prompt-handling path', () => {
+      for (const agent of [
+        'claude',
+        'claude-agent-teams',
+        'opencode2',
+        'grok',
+        'kimi',
+        'cursor',
+        'aider',
+        'antigravity'
+      ] as const) {
+        const args = { agent, prompt: 'work', cmdOverrides: {}, platform: 'darwin' } as const
+        expect(
+          buildAgentStartupPlan({
+            ...args,
+            startupUpdateSuppression: { observedVersion: '99.0.0' }
+          })
+        ).toEqual(buildAgentStartupPlan(args))
+      }
+    })
   })
 
   it('sends neither the picked model nor its options when user arguments set the model', () => {

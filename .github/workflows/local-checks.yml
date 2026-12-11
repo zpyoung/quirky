@@ -40,6 +40,7 @@ on:
             runtime-account-isolation,
             claude-terminal-account-pin,
             held-prompt,
+            startup-update-prompts,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -491,6 +492,54 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/runtime/quirky-runtime.test.ts
           -t 'a launch prompt into a composer the caller saw ready'
+
+  startup-update-prompts:
+    if: inputs.diagnostics == 'startup-update-prompts'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check exact launch argv, env scope and unadmitted fallback
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/shared/tui-agent-startup-session-options.spec.ts
+          src/shared/tui-agent-startup.spec.ts
+          src/shared/tui-agent-prompt-transport.spec.ts
+          src/shared/startup-line-prompt-carry.test.ts
+          src/main/runtime/runtime-worktree-agent-startup.test.ts
+          src/main/automations/headless-automation-agent-launch.test.ts
+          src/main/runtime/launch-agent-terminal-followup.test.ts
+      - name: Check fallback never answers an update screen with Enter
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/agent-prompt-submission-runtime.test.ts
+          -t 'held launch Enter'
+      - name: Lint and typecheck changed files
+        if: ${{ !cancelled() }}
+        run: |
+          files=(
+            src/shared/agent-startup-update-suppression.ts
+            src/shared/tui-agent-launch-command.ts
+            src/shared/tui-agent-startup.ts
+            src/shared/tui-agent-startup-session-options.spec.ts
+            src/main/agent-launch/startup-update-suppression-observation.ts
+            src/main/agent-cli-update/agent-cli-update-service.ts
+            src/main/runtime/runtime-worktree-agent-startup.ts
+            src/main/runtime/runtime-worktree-agent-startup.test.ts
+            src/main/runtime/terminal/launch/terminal-create-deduplication.ts
+            src/main/runtime/workspaces/managed-worktree-create-startup.ts
+            src/main/runtime/workspaces/workspace-activation.ts
+            src/main/runtime/workspaces/workspace-creation.ts
+            src/main/automations/headless-automation-agent-launch.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
 
   phone-cli-updates:
     if: inputs.diagnostics == 'phone-cli-updates'

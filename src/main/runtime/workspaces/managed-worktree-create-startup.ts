@@ -3,6 +3,7 @@ import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launc
 import type { RuntimeManagedWorktreeCreateArgs } from '../runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { StartupUpdateSuppressionRequest } from '../../../shared/agent-startup-update-suppression'
 import {
   type buildWorktreeStartupForDraft,
   resolveWorktreeCreateAgentStartup
@@ -22,7 +23,8 @@ type StartupBuilders = {
 export async function resolveManagedWorktreeCreateStartup(
   args: RuntimeManagedWorktreeCreateArgs,
   disabledTuiAgents: Parameters<typeof isTuiAgentEnabled>[1],
-  build: StartupBuilders
+  build: StartupBuilders,
+  startupUpdateSuppression?: StartupUpdateSuppressionRequest
 ) {
   const requestedAgent = args.startupAgent ?? args.createdWithAgent
   const requestedAgentEnabled =
@@ -37,7 +39,11 @@ export async function resolveManagedWorktreeCreateStartup(
   ) {
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
-  const agentStartup = resolveWorktreeCreateAgentStartup(args, build.agent)
+  const agentStartup = resolveWorktreeCreateAgentStartup(
+    args,
+    build.agent,
+    startupUpdateSuppression
+  )
   const draftStartup =
     !args.startup && !agentStartup && args.startupDraft
       ? await build.draft(

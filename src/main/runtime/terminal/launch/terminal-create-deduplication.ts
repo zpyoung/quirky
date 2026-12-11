@@ -14,6 +14,8 @@ import {
 } from '../../../../shared/execution-host'
 import { resolveWorktreeLaunchHost } from '../../worktree-launch-host-repo'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { repoIsRemote } from '../../../../shared/agent-launch-remote'
+import { observeStartupUpdateSuppression } from '../../../agent-launch/startup-update-suppression-observation'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
 export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends QuirkyRuntimeWithCreateAgentSession {
@@ -160,6 +162,7 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
       title?: string
       extraAgentArgs?: string
       launchOverrides?: AgentLaunchOverrides
+      /** An unattended fresh launch: the host observes the provider before admitting suppression. */
       suppressStartupUpdatePrompt?: boolean
     }
   ): Promise<RuntimeTerminalCreate> {
@@ -177,7 +180,15 @@ export abstract class QuirkyRuntimeWithTerminalCreateDeduplication extends Quirk
     const startup = this.buildStartupForAgent(repo, opts.agent, opts.prompt, undefined, {
       ...(opts.extraAgentArgs ? { extraAgentArgs: opts.extraAgentArgs } : {}),
       ...(opts.launchOverrides ? { launchOverrides: opts.launchOverrides } : {}),
-      suppressStartupUpdatePrompt: opts.suppressStartupUpdatePrompt,
+      ...(opts.suppressStartupUpdatePrompt
+        ? {
+            startupUpdateSuppression: await observeStartupUpdateSuppression(
+              opts.agent,
+              this.store?.getSettings(),
+              repoIsRemote(repo)
+            )
+          }
+        : {}),
       launchScope: await this.resolveTerminalWorkspaceLaunchScope(`id:${worktree.id}`)
     })
     if (startup.launchRuntime instanceof Error) {

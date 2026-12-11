@@ -19,19 +19,12 @@ import type { SessionOptionValue } from './native-chat-session-options'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
+import {
+  resolveStartupUpdateSuppression,
+  type StartupUpdateSuppressionRequest
+} from './agent-startup-update-suppression'
 
 export { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
-
-const STARTUP_NO_UPDATE_ENV: Partial<Record<TuiAgent, Readonly<Record<string, string>>>> = {
-  claude: { DISABLE_AUTOUPDATER: '1' },
-  'claude-agent-teams': { DISABLE_AUTOUPDATER: '1' },
-  opencode: { OPENCODE_DISABLE_AUTOUPDATE: 'true' },
-  opencode2: { OPENCODE_DISABLE_AUTOUPDATE: 'true' },
-  antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-  grok: { GROK_DISABLE_AUTOUPDATER: '1' },
-  pi: { PI_SKIP_VERSION_CHECK: '1' },
-  kimi: { KIMI_CODE_NO_AUTO_UPDATE: '1', KIMI_CLI_NO_AUTO_UPDATE: '1' }
-}
 
 export type AgentStartupPlan = {
   agent: TuiAgent
@@ -64,18 +57,26 @@ export function buildAgentStartupPlan(args: {
    * `quirky-ide` rename must be skipped for remote launches. */
   isRemote?: boolean
   claudeSuppressionFlags?: string[] | null
-  suppressStartupUpdatePrompt?: boolean
+  /** Present only for a host-admitted unattended fresh launch; never part of the recorded resume command. */
+  startupUpdateSuppression?: StartupUpdateSuppressionRequest
 }): AgentStartupPlan | null {
   const { agent, prompt, cmdOverrides, platform, allowEmptyPromptLaunch = false } = args
   const shell = resolveStartupShell(platform, args.shell)
   const trimmedPrompt = prompt.trim()
   const config = TUI_AGENT_CONFIG[agent]
   const usesQuery = config.promptInjectionMode === 'hermes-query' && Boolean(trimmedPrompt)
+  const updateSuppression = resolveStartupUpdateSuppression({
+    agent,
+    request: args.startupUpdateSuppression,
+    hasCommandOverride: Boolean(cmdOverrides[agent]?.trim()),
+    isRemote: Boolean(args.isRemote),
+    shell
+  })
   const baseCommand = resolveAgentLaunchCommand({
     agent,
     cmdOverrides,
     platform,
-    suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
+    startupUpdateArgs: updateSuppression?.args,
     shell,
     agentArgs: usesQuery ? null : args.agentArgs,
     sessionOptions: args.sessionOptions,
@@ -87,8 +88,9 @@ export function buildAgentStartupPlan(args: {
   if (!baseCommand.ok) {
     return null
   }
-  const launchCommand =
+  const launchCommand = `${updateSuppression?.envPrefix ?? ''}${
     agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
+  }`
   // Hermes query launches splice agentArgs themselves; record them anyway so a resume keeps them.
   const recordedCommand = usesQuery
     ? resolveAgentLaunchCommand({
@@ -108,9 +110,6 @@ export function buildAgentStartupPlan(args: {
       ? recordedCommand.commandWithoutSessionOptions
       : baseCommand.commandWithoutSessionOptions
   })
-  // Automatic update suppression applies to this launch, not to a later resume.
-  const updateEnv = args.suppressStartupUpdatePrompt ? STARTUP_NO_UPDATE_ENV[agent] : undefined
-  const startupEnv = updateEnv ? { ...args.agentEnv, ...updateEnv } : args.agentEnv
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {
@@ -123,7 +122,7 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(startupEnv ? { env: { ...startupEnv } } : {})
+      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   }
 
@@ -142,7 +141,7 @@ export function buildAgentStartupPlan(args: {
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
-      ...(startupEnv ? { env: { ...startupEnv } } : {})
+      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   }
 
@@ -155,7 +154,7 @@ export function buildAgentStartupPlan(args: {
       shell,
       launchConfig,
       sessionOptions: baseCommand.appliedSessionOptions,
-      agentEnv: startupEnv
+      agentEnv: args.agentEnv
     })
   }
 
@@ -164,7 +163,7 @@ export function buildAgentStartupPlan(args: {
       baseCommand: baseCommand.command,
       agentArgs: args.agentArgs,
       prompt: trimmedPrompt,
-      agentEnv: startupEnv,
+      agentEnv: args.agentEnv,
       platform,
       shell,
       isRemote: args.isRemote
@@ -193,7 +192,7 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(startupEnv ? { env: { ...startupEnv } } : {})
+      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   }
 
@@ -205,7 +204,7 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(startupEnv ? { env: { ...startupEnv } } : {})
+      ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   }
 
@@ -216,7 +215,7 @@ export function buildAgentStartupPlan(args: {
     followupPrompt: trimmedPrompt,
     launchConfig,
     ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-    ...(startupEnv ? { env: { ...startupEnv } } : {})
+    ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
   }
 }
 

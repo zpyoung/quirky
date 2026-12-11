@@ -25,6 +25,8 @@ import {
 import { createdWorkspaceActivationCallbacks } from './workspace-create-activation'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { resolveManagedWorktreeCreateStartup } from './managed-worktree-create-startup'
+import { repoIsRemote } from '../../../shared/agent-launch-remote'
+import { observeStartupUpdateSuppression } from '../../agent-launch/startup-update-suppression-observation'
 import {
   WorkspaceCreationRegistry,
   type WorkspaceCreationHandle
@@ -95,16 +97,29 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
     }
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
+    const startupUpdateSuppression =
+      args.automationProvenance && args.startupAgent && !args.startup
+        ? await observeStartupUpdateSuppression(
+            args.startupAgent,
+            createSettings,
+            repoIsRemote(repo)
+          )
+        : undefined
     const {
       effectiveStartup,
       effectiveStartupFollowup,
       startupLaunchRuntime,
       effectiveCreatedWithAgent,
       effectiveDraftPaste
-    } = await resolveManagedWorktreeCreateStartup(args, createSettings.disabledTuiAgents, {
-      agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
-      draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
-    })
+    } = await resolveManagedWorktreeCreateStartup(
+      args,
+      createSettings.disabledTuiAgents,
+      {
+        agent: (...inputs) => this.buildStartupForAgent(repo, ...inputs),
+        draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
+      },
+      startupUpdateSuppression
+    )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.notifyActivateWorktree.bind(this),
       args.navigation

@@ -335,6 +335,61 @@ describe('buildWorktreeStartupForAgent extra agent args', () => {
     })
   })
 
+  it('forwards the host observation only for host-validated automation provenance', () => {
+    const build = vi.fn(() => ({
+      agent: 'codex' as const,
+      startup: { command: 'codex' },
+      launchRuntime: LINUX_FACT
+    }))
+    const createArgs: RuntimeManagedWorktreeCreateArgs = {
+      repoSelector: 'repo-1',
+      name: 'Nightly',
+      startupAgent: 'codex',
+      startupPrompt: 'go'
+    }
+    const observation = { observedVersion: '0.153.0' }
+    resolveWorktreeCreateAgentStartup(createArgs, build, observation)
+    expect(build).toHaveBeenLastCalledWith('codex', 'go', undefined, {})
+
+    resolveWorktreeCreateAgentStartup(
+      {
+        ...createArgs,
+        automationProvenance: {
+          kind: 'created-by-automation',
+          automationId: 'automation-1',
+          automationNameSnapshot: 'Nightly',
+          automationRunId: 'run-1',
+          automationRunTitleSnapshot: 'Nightly',
+          createdAt: 1,
+          executionTargetType: 'local',
+          executionTargetId: 'repo-1',
+          projectId: 'repo-1'
+        }
+      },
+      build,
+      observation
+    )
+    expect(build).toHaveBeenLastCalledWith('codex', 'go', undefined, {
+      startupUpdateSuppression: observation
+    })
+  })
+
+  it('starts a fresh unattended Pi launch with its setting scoped to the agent process', () => {
+    const result = buildWorktreeStartupForAgent({
+      repo: makeRepo({}),
+      settings,
+      agent: 'pi',
+      prompt: 'go',
+      startupUpdateSuppression: {},
+      getLaunchRuntime: () => LINUX,
+      toSessionOptions: () => undefined
+    })
+
+    expect(result.startup.command.startsWith('PI_SKIP_VERSION_CHECK=1 pi')).toBe(true)
+    expect(result.startup.env).toBeUndefined()
+    expect(JSON.stringify(result.startup.launchConfig)).not.toContain('PI_SKIP_VERSION_CHECK')
+  })
+
   it("merges a launch's account env over the startup plan's env", () => {
     const build = vi.fn(() => ({
       agent: 'codex' as const,
