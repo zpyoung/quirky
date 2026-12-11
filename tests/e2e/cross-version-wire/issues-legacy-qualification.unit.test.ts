@@ -1,6 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -88,17 +96,17 @@ async function loadLegacy() {
     typeof dispatcher !== 'function' ||
     !cli ||
     typeof cli !== 'object' ||
-    !('ledger list' in cli) ||
-    typeof cli['ledger list'] !== 'function'
+    !('ledger show' in cli) ||
+    typeof cli['ledger show'] !== 'function'
   ) {
-    throw new Error(`${LEGACY_COMMIT} is missing the runtime, dispatcher or ledger list caller`)
+    throw new Error(`${LEGACY_COMMIT} is missing the runtime, dispatcher or ledger show caller`)
   }
   return {
     // SAFETY: Checked the pinned export above; this fixture uses the compatible runtime surface only.
     Runtime: runtime as typeof QuirkyRuntimeService,
     // SAFETY: Checked the pinned export above; the dispatcher uses the same request/response envelope.
     Dispatcher: dispatcher as typeof RpcDispatcher,
-    list: cli['ledger list']
+    show: cli['ledger show']
   }
 }
 
@@ -190,8 +198,9 @@ function legacyBytes(directory: string) {
 
 it('keeps the released ledger owner readable and its old callers working after conversion', async () => {
   const legacy = await loadLegacy()
-  const oldRoot = scratch(join(tmpdir(), 'issues-old-'))
-  const currentRoot = scratch(join(tmpdir(), 'issues-new-'))
+  // The legacy store is bound to its profile basename, even when its parent directory changes.
+  const oldRoot = join(scratch(join(tmpdir(), 'issues-old-')), 'profile')
+  const currentRoot = join(scratch(join(tmpdir(), 'issues-new-')), 'profile')
   const oldDir = join(oldRoot, 'ledgers')
   const currentDir = join(currentRoot, 'ledgers')
   const oldOwner = startOwner(legacy.Runtime, legacy.Dispatcher, oldRoot)
@@ -342,13 +351,26 @@ it('keeps the released ledger owner readable and its old callers working after c
   expect(legacyBytes(oldDir)).toEqual(historicalBytes)
   expect(legacyBytes(currentDir)).toEqual(historicalBytes)
 
+  const blockedRoot = join(scratch(join(tmpdir(), 'issues-blocked-')), 'profile')
+  const blockedDir = join(blockedRoot, 'ledgers')
+  cpSync(oldDir, blockedDir, { recursive: true })
+  writeFileSync(join(blockedRoot, 'issues'), 'Blocks opening the scratch Issues database')
+  const blocked = startOwner(QuirkyRuntimeService, RpcDispatcher, blockedRoot)
+  await expect(blocked.call('issues.list', { target: TARGET })).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'unavailable' }
+  })
+
   const output = vi.spyOn(console, 'log').mockImplementation(() => {})
-  // SAFETY: the pinned ledger-list handler only reads client.call; it goes through the real dispatchers above.
-  const legacyList = (owner: typeof current) =>
-    legacy.list({
-      flags: new Map([['workspace', WORKSPACE.workspaceId]]),
+  const legacyShow = (owner: typeof current) =>
+    legacy.show({
+      flags: new Map([
+        ['workspace', WORKSPACE.workspaceId],
+        ['id', id]
+      ]),
       cwd: currentRoot,
       json: true,
+      // SAFETY: The pinned CLI handler only uses client.call, backed by the real dispatchers.
       client: {
         call: async (method: string, params?: unknown, options?: object) => {
           const response = await owner.call(method, params, options)
@@ -359,35 +381,33 @@ it('keeps the released ledger owner readable and its old callers working after c
         }
       } as HandlerContext['client']
     })
-  await legacyList(startOwner(legacy.Runtime, legacy.Dispatcher, currentRoot))
-  await legacyList(current)
-  const replies = output.mock.calls.map(([line]) => JSON.parse(String(line)))
-  expect(replies).toEqual([
-    expect.objectContaining({
-      result: expect.objectContaining({
-        schemaVersion: 1,
-        entries: [
-          expect.objectContaining({
-            id,
-            content: expect.objectContaining({ title: 'Historical owner edit' }),
-            history: expect.arrayContaining([
-              expect.objectContaining({ revision: edited.entry?.revision })
-            ])
-          })
-        ]
-      })
-    }),
-    expect.objectContaining({
-      result: expect.objectContaining({
-        schemaVersion: 1,
-        entries: expect.arrayContaining([
-          expect.objectContaining({
-            content: expect.objectContaining({ title: 'Updated in Issues' })
-          }),
-          expect.objectContaining({ content: expect.objectContaining({ title: input.title }) })
+  await legacyShow(startOwner(legacy.Runtime, legacy.Dispatcher, currentRoot))
+  await legacyShow(current)
+  await legacyShow(blocked)
+  const historical = expect.objectContaining({
+    result: expect.objectContaining({
+      schemaVersion: 1,
+      entry: expect.objectContaining({
+        id,
+        content: expect.objectContaining({ title: 'Historical owner edit' }),
+        history: expect.arrayContaining([
+          expect.objectContaining({ revision: edited.entry?.revision })
         ])
       })
     })
+  })
+  expect(output.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+    historical,
+    expect.objectContaining({
+      result: expect.objectContaining({
+        schemaVersion: 1,
+        entry: expect.objectContaining({
+          content: expect.objectContaining({ title: 'Updated in Issues' })
+        })
+      })
+    }),
+    historical
   ])
   expect(legacyBytes(currentDir)).toEqual(historicalBytes)
+  expect(legacyBytes(blockedDir)).toEqual(historicalBytes)
 }, 180_000)

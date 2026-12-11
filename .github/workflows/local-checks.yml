@@ -132,6 +132,8 @@ jobs:
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-focus.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-hosting-intent.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
+          src/main/issues/ledger-conversion.test.ts
+          src/main/issues/ledger-translation.test.ts
           tests/e2e/cross-version-wire/issues-legacy-qualification.unit.test.ts
 
   macos-contracts:
