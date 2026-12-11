@@ -128,6 +128,13 @@ export function BotItemView(props: {
           )}
         </p>
       ) : null}
+      {item.status === 'watching' && item.waitingOn !== null ? (
+        <p data-testid="bot-item-watching">
+          {translate('components.avatar.bots.watchingOn', 'Watching: {{what}}', {
+            what: item.waitingOn
+          })}
+        </p>
+      ) : null}
       {journal !== undefined ? (
         <pre
           data-testid="bot-item-journal"

@@ -313,6 +313,7 @@
           "planned": "Planned",
           "snoozed": "Snoozed",
           "waiting": "Waiting",
+          "watching": "Watching",
           "working": "In progress"
         },
         "itemOrigin": "{{name}} · Item {{number}}",
@@ -401,7 +402,22 @@
         "usage": "{{turns}} turns · {{wakes}} wakes",
         "waitingOn": "Waiting until {{what}}",
         "whoMayAsk": "Who may ask",
-        "youOnly": "You only"
+        "youOnly": "You only",
+        "channelHome": "Home",
+        "channelAvatar": "Avatar",
+        "channelTimers": "Timers",
+        "channelPullRequests": "Pull requests",
+        "channelPullRequestsHint": "wakes on your PRs opening, leaving draft, turning red or green, conflicts and requested changes",
+        "soulPathHint": "Edit in {{path}}; changes wait here for you.",
+        "soulChanged": "SOUL.md changed on disk",
+        "soulNotApplied": "not applied yet",
+        "soulApply": "Apply change",
+        "soulDiscard": "Discard",
+        "soulApplied": "Applied. {{name}} uses the new instructions from its next run.",
+        "soulDiscarded": "Discarded. SOUL.md is back to the instructions {{name}} runs on.",
+        "soulEmpty": "SOUL.md has no instructions to apply.",
+        "soulTooLong": "SOUL.md is longer than a bot’s instructions may be.",
+        "watchingOn": "Watching: {{what}}"
       }
     }
   }
