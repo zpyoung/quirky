@@ -65,8 +65,7 @@ export class MobileNotificationDismissalStore {
     const now = Date.now()
     const kept = this.entries.filter((entry) => entry.expiresAt > now)
     const same = (entry: RecordEntry) =>
-      entry.notificationId === event.notificationId &&
-      entry.notificationEpoch === event.notificationEpoch
+      entry.notificationId === notificationId && entry.notificationEpoch === event.notificationEpoch
     let next: RecordEntry[]
     if (event.type === 'dismiss' && event.dismissedDelivery) {
       const target = event.dismissedDelivery
@@ -84,7 +83,7 @@ export class MobileNotificationDismissalStore {
       next = [
         ...kept.filter((entry) => !same(entry)),
         {
-          notificationId: event.notificationId,
+          notificationId,
           notificationEpoch: event.notificationEpoch,
           notificationSeq: event.notificationSeq,
           ...(event.structuredOrigin ? { structuredOrigin: event.structuredOrigin } : {}),
@@ -96,12 +95,12 @@ export class MobileNotificationDismissalStore {
       next = kept
         .filter((entry) => !same(entry))
         .map((entry) =>
-          entry.notificationId === event.notificationId
+          entry.notificationId === notificationId
             ? { ...entry, dismissedThrough: entry.notificationSeq, expiresAt: now + RETENTION_MS }
             : entry
         )
       next.push({
-        notificationId: event.notificationId,
+        notificationId,
         notificationEpoch: event.notificationEpoch,
         notificationSeq: event.notificationSeq,
         dismissedThrough: event.notificationSeq,
@@ -120,9 +119,9 @@ export class MobileNotificationDismissalStore {
 
   /** Recover a prior attempt without publishing it again. Recheck durability after a failed write. */
   confirmSingleUseDismissal(notificationId: string): Promise<boolean> | undefined {
-    if (this.hasSingleUseDismissal(notificationId)) {
-      return this.persist().then((saved) => saved && this.hasSingleUseDismissal(notificationId))
-    }
+    return this.hasSingleUseDismissal(notificationId)
+      ? this.persist().then((saved) => saved && this.hasSingleUseDismissal(notificationId))
+      : undefined
   }
 
   private hasSingleUseDismissal(notificationId: string): boolean {
