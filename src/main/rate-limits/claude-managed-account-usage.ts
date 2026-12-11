@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../shared/rate-limit-types'
+import {
+  CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID,
+  type ProviderRateLimits
+} from '../../shared/rate-limit-types'
 import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
 import type { ClaudeManagedAccountUsageOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
@@ -16,18 +19,22 @@ export async function fetchInactiveClaudeAccountUsage(
   account: InactiveClaudeAccount,
   options: ClaudeManagedAccountUsageOptions = {}
 ): Promise<ProviderRateLimits> {
-  if (account.managedAuthRuntime !== 'wsl') {
-    // Why the router: a covered account's usage is System default's, as its launches are.
-    const authPreparation = getClaudeProfileRouter()?.accountUsagePreparation(account.id)
-    return authPreparation
-      ? fetchActiveClaudeRateLimits({
-          signal: options.signal,
-          authPreparation,
-          networkProxySettings: options.networkProxySettings
-        })
-      : signInAgain()
+  const router = getClaudeProfileRouter()
+  if (!router || account.managedAuthRuntime === 'wsl') {
+    return signInAgain()
   }
-  return signInAgain()
+  const authPreparation =
+    account.id === CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID
+      ? router.systemDefaultUsagePreparation()
+      : router.accountUsagePreparation(account.id)
+  const fetchOptions = {
+    signal: options.signal,
+    authPreparation,
+    networkProxySettings: options.networkProxySettings
+  }
+  return authPreparation.provenance === 'system' && options.shareSystemDefaultRead
+    ? options.shareSystemDefaultRead(() => fetchActiveClaudeRateLimits(fetchOptions))
+    : fetchActiveClaudeRateLimits(fetchOptions)
 }
 
 function signInAgain(): ProviderRateLimits {

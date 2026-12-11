@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID } from '../../../src/shared/rate-limit-types'
 
 import { getHomeUsageProviders } from '../home/home-usage-providers'
 import {
   decodeAccountsSnapshot,
   getInactiveProviderUsage,
+  getSystemDefaultProviderRateLimits,
   getUsageBarState,
   getWindowResetLabel,
   hasActiveProviderUsage,
@@ -164,6 +166,40 @@ describe('getInactiveProviderUsage', () => {
     })
 
     expect(getInactiveProviderUsage(snapshot, 'claude', 'account-1')?.rateLimits).toBe(limits)
+  })
+})
+
+describe('System default Claude limits', () => {
+  const active = makeLimits({
+    status: 'ok',
+    session: { usedPercent: 54, windowMinutes: 300, resetsAt: null, resetDescription: null }
+  })
+
+  it('shows the host’s System default reading rather than the selected account’s', () => {
+    const system = makeLimits({
+      status: 'ok',
+      session: { usedPercent: 11, windowMinutes: 300, resetsAt: null, resetDescription: null }
+    })
+    const snapshot = makeSnapshot({
+      claudeLimits: active,
+      inactiveClaudeAccounts: [
+        {
+          accountId: CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID,
+          rateLimits: system,
+          isFetching: false,
+          updatedAt: 5
+        }
+      ]
+    })
+    expect(
+      getSystemDefaultProviderRateLimits(snapshot, 'claude', 'saved')?.session?.usedPercent
+    ).toBe(11)
+  })
+
+  it('leaves System default blank under a saved login on older hosts', () => {
+    const snapshot = makeSnapshot({ claudeLimits: active })
+    expect(getSystemDefaultProviderRateLimits(snapshot, 'claude', 'saved')).toBeNull()
+    expect(getSystemDefaultProviderRateLimits(snapshot, 'claude', null)).toBe(active)
   })
 })
 

@@ -1,11 +1,12 @@
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import type { ReactNode } from 'react'
 import { Check } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-accounts-screen-styles'
 import { AccountEmail } from './AccountEmail'
 
-type AccountRow = { id: string | null; label: string }
+type AccountRow = { id: string | null; label: string; details?: ReactNode }
 
 export function MobileProviderAccountSection({
   title,
@@ -32,7 +33,7 @@ export function MobileProviderAccountSection({
         <Text style={styles.sectionHeading}>{title}</Text>
       </View>
       <View style={styles.card}>
-        {accounts.map(({ id, label }, index) => {
+        {accounts.map(({ id, label, details }, index) => {
           const active = id === activeAccountId
           const key = `${title}:${id ?? 'default'}`
           return (
@@ -48,6 +49,7 @@ export function MobileProviderAccountSection({
               >
                 <View style={styles.rowMain}>
                   <AccountEmail text={label} style={styles.rowTitle} />
+                  {details}
                 </View>
                 <View style={styles.rowTrailing}>
                   {active ? (

@@ -12,6 +12,11 @@ const RateLimitWindowSchema = z
   })
   .passthrough()
 
+export const RateLimitBucketSchema = z.object({
+  ...RateLimitWindowSchema.shape,
+  name: z.string().min(1)
+})
+
 const RateLimitResetCreditSchema = z
   .object({
     status: z.string().min(1),
@@ -47,9 +52,7 @@ export const ProviderRateLimitsSchema = z
     weekly: RateLimitWindowSchema.nullable(),
     fableWeekly: RateLimitWindowSchema.nullable().optional(),
     monthly: RateLimitWindowSchema.nullable().optional(),
-    buckets: z
-      .array(RateLimitWindowSchema.extend({ name: z.string().min(1) }).passthrough())
-      .optional(),
+    buckets: z.array(RateLimitBucketSchema.passthrough()).optional(),
     rateLimitResetCredits: RateLimitResetCreditsSchema.nullable().optional(),
     updatedAt: TimestampSchema,
     error: z.string().nullable(),

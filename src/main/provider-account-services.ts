@@ -19,6 +19,7 @@ import { createAccountRuntimeTargetSettingsSync } from './rate-limits/account-ru
 import { normalizeCodexRuntimeSelection } from './codex-accounts/runtime-selection'
 import { normalizeClaudeRuntimeSelection } from './claude-accounts/runtime-selection'
 import type { ClaudeStatusLineRateLimits } from '../shared/claude-statusline-rate-limits'
+import { CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID } from '../shared/rate-limit-types'
 import { ingestSessionInfoPlanWindows as ingestPlanWindows } from './fork-session-info/session-info-plan-window-correlation'
 
 export type ProviderAccountServices = {
@@ -146,7 +147,7 @@ export function createProviderAccountServices(
         ...Object.values(normalizeClaudeRuntimeSelection(settings).wsl)
       ].filter(Boolean)
     )
-    return settings.claudeManagedAccounts
+    const inactiveAccounts = settings.claudeManagedAccounts
       .filter((account) => !activeIds.has(account.id))
       .map((account) => ({
         id: account.id,
@@ -154,6 +155,9 @@ export function createProviderAccountServices(
         wslDistro: account.wslDistro,
         wslLinuxAuthPath: account.wslLinuxAuthPath
       }))
+    return claudeRuntimeAuth.router.systemDefaultRunsAnotherAccount() === true
+      ? [{ id: CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID }, ...inactiveAccounts]
+      : inactiveAccounts
   })
   rateLimits.setInactiveCodexAccountsResolver(() => {
     const settings = store.getSettings()

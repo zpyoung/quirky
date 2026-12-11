@@ -1,3 +1,5 @@
+export const CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID = 'claude:system-default'
+
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number

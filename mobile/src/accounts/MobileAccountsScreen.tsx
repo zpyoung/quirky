@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../src/shared/account-runtime-capabilities'
+import { getDisplayedUsagePercentage } from '../../../src/shared/usage-percentage-display'
 import { readAccountsSnapshot, saveAccountsSnapshot } from './account-snapshot-cache'
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -19,6 +19,7 @@ import {
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
   getUsageBarState,
+  getSystemDefaultProviderRateLimits,
   getWindowResetLabel,
   hasActiveProviderUsage,
   UsageBar
@@ -31,16 +32,11 @@ import { CodexResetCreditAction } from '../components/CodexResetCreditAction'
 import { useCodexResetCreditAction } from '../components/use-codex-reset-credit-action'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
 import { MobileProviderAccountSection } from './MobileProviderAccountSection'
 import { AccountEmail } from './AccountEmail'
 import { MobileGrokUsageSection } from './MobileGrokUsageSection'
-import {
-  type AntigravityAccountState,
-  listAntigravityAccounts,
-  selectAntigravityAccount,
-  selectManagedDataAccount
-} from './provider-account-operations'
+import { selectManagedDataAccount } from './provider-account-operations'
+import { useMobileProviderAccounts } from './use-mobile-provider-accounts'
 
 type AccountsNotice = { title: string; message: string }
 
@@ -117,41 +113,10 @@ export function MobileAccountsScreen() {
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null)
   const [clockEnabled, setClockEnabled] = useState(false)
   const [notice, setNotice] = useState<AccountsNotice | null>(null)
-  const connected = connState === 'connected'
-  const [switchCapableClient, setSwitchCapableClient] = useState<typeof client>(null)
-  const [antigravity, setAntigravity] = useState<AntigravityAccountState | null>(null)
-  const canSwitchProviders = connected && client !== null && switchCapableClient === client
-
-  useEffect(() => {
-    setSwitchCapableClient(null)
-    if (!client || !connected) {
-      return
-    }
-    return startRuntimeCapabilityProbe(client, (capabilities) => {
-      setSwitchCapableClient(
-        capabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY) ? client : null
-      )
-    })
-  }, [client, connected])
-
-  useEffect(() => {
-    setAntigravity(null)
-    if (!client || !canSwitchProviders) {
-      return
-    }
-    let cancelled = false
-    void listAntigravityAccounts(client).then(
-      (state) => {
-        if (!cancelled) {
-          setAntigravity(state)
-        }
-      },
-      () => {}
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [client, canSwitchProviders])
+  const { canSwitchProviders, antigravity, selectAntigravity } = useMobileProviderAccounts(
+    client,
+    connState === 'connected'
+  )
 
   useEffect(() => {
     setRefreshing(false)
@@ -344,7 +309,7 @@ export function MobileAccountsScreen() {
     try {
       if (provider === 'antigravity') {
         if (accountId !== null) {
-          setAntigravity(await selectAntigravityAccount(client, accountId))
+          await selectAntigravity(accountId)
         }
       } else {
         await selectManagedDataAccount(client, provider, accountId)
@@ -372,8 +337,11 @@ export function MobileAccountsScreen() {
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
         : state.activeAccountId
     const activeUsage = live ? getActiveProviderRateLimits(snapshot, provider) : null
-    const activeSessionBar = getUsageBarState(activeUsage, 'session')
-    const activeWeeklyBar = getUsageBarState(activeUsage, 'weekly')
+    const systemUsage = live
+      ? getSystemDefaultProviderRateLimits(snapshot, provider, activeAccountId)
+      : null
+    const systemSessionBar = getUsageBarState(systemUsage, 'session')
+    const systemWeeklyBar = getUsageBarState(systemUsage, 'weekly')
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(activeUsage, now) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
     return (
@@ -392,24 +360,21 @@ export function MobileAccountsScreen() {
             <View style={styles.rowMain}>
               <Text style={styles.rowTitle}>System default</Text>
               <Text style={styles.rowSubtitle}>Use the agent&apos;s own login</Text>
-              {/* Why: when system default is the active selection, activeUsage
-                  holds the system-default login's rate limits — surface them
-                  here so non-managed users still see their usage. */}
-              {activeAccountId === null && hasActiveProviderUsage(activeUsage) ? (
+              {hasActiveProviderUsage(systemUsage) ? (
                 <View style={styles.usageRow}>
                   <UsageBar
                     label="5h"
-                    usedPercent={activeSessionBar.usedPercent}
-                    unavailable={activeSessionBar.unavailable}
-                    loading={activeSessionBar.loading}
-                    resetText={getWindowResetLabel(activeUsage, 'session', now)}
+                    usedPercent={systemSessionBar.usedPercent}
+                    unavailable={systemSessionBar.unavailable}
+                    loading={systemSessionBar.loading}
+                    resetText={getWindowResetLabel(systemUsage, 'session', now)}
                   />
                   <UsageBar
                     label="7d"
-                    usedPercent={activeWeeklyBar.usedPercent}
-                    unavailable={activeWeeklyBar.unavailable}
-                    loading={activeWeeklyBar.loading}
-                    resetText={getWindowResetLabel(activeUsage, 'weekly', now)}
+                    usedPercent={systemWeeklyBar.usedPercent}
+                    unavailable={systemWeeklyBar.unavailable}
+                    loading={systemWeeklyBar.loading}
+                    resetText={getWindowResetLabel(systemUsage, 'weekly', now)}
                   />
                 </View>
               ) : null}
@@ -575,12 +540,28 @@ export function MobileAccountsScreen() {
                   ) : null
                 })
               : null}
-            {canSwitchProviders && antigravity ? (
+            {antigravity ? (
               <MobileProviderAccountSection
                 title="Antigravity"
-                accounts={antigravity.accounts.map(({ id, email }) => ({
+                accounts={antigravity.accounts.map(({ id, displayName, email, usage }) => ({
                   id,
-                  label: email ?? 'Saved account'
+                  label: displayName ?? email ?? 'Saved account',
+                  details: usage?.buckets.length ? (
+                    <View>
+                      {usage.buckets.map((bucket, index) => (
+                        <Text key={`${bucket.name}:${index}`} style={styles.rowSubtitle}>
+                          {bucket.name}: {getDisplayedUsagePercentage(bucket.usedPercent, 'used')}%
+                          used
+                          {bucket.resetsAt === null
+                            ? ''
+                            : ` · Resets ${new Date(bucket.resetsAt).toLocaleString()}`}
+                        </Text>
+                      ))}
+                      <Text style={styles.rowSubtitle}>
+                        Last read {new Date(usage.updatedAt).toLocaleString()}
+                      </Text>
+                    </View>
+                  ) : undefined
                 }))}
                 activeAccountId={antigravity.selectedAccountId ?? antigravity.activeAccountId}
                 busyAccountKey={busyAccountId}

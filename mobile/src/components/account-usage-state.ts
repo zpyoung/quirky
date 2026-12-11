@@ -6,6 +6,7 @@
 // unit-tested directly; AccountUsage.tsx re-exports them alongside the
 // UsageBar component.
 import { formatResetCountdown } from '../../../src/shared/rate-limit-reset-format'
+import { CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID } from '../../../src/shared/rate-limit-types'
 import type {
   AccountsSnapshot,
   InactiveAccountUsage,
@@ -51,6 +52,20 @@ export function getInactiveProviderUsage(
       ? snapshot.rateLimits.inactiveClaudeAccounts
       : snapshot.rateLimits.inactiveCodexAccounts
   return list.find((u) => u.accountId === accountId) ?? null
+}
+
+export function getSystemDefaultProviderRateLimits(
+  snapshot: AccountsSnapshot,
+  provider: ProviderKey,
+  activeAccountId: string | null
+): ProviderRateLimits | null {
+  if (activeAccountId === null) {
+    return getActiveProviderRateLimits(snapshot, provider)
+  }
+  return provider === 'claude'
+    ? (getInactiveProviderUsage(snapshot, provider, CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID)
+        ?.rateLimits ?? null)
+    : null
 }
 
 // Why: rate limits are fetched for the active target even when no Quirky-managed

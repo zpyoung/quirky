@@ -352,15 +352,15 @@ export class ClaudeProfileRouter {
     return this.routedProfile() !== null
   }
 
+  systemDefaultUsagePreparation(): ClaudeRuntimeAuthPreparation {
+    // Naming System default's folder in the env would use a different Keychain item.
+    return { configDir: this.systemDefaultHome(), envPatch: {}, provenance: 'system' }
+  }
+
   /** Where an unselected account's usage is read: where its launches would run once selected. */
   accountUsagePreparation(accountId: string): ClaudeRuntimeAuthPreparation {
     if (this.coveredBySystemDefault(accountId)) {
-      // Why no CLAUDE_CONFIG_DIR: naming System default's folder moves Claude to another Keychain item.
-      return {
-        configDir: this.systemDefaultHome(),
-        envPatch: {},
-        provenance: 'system'
-      }
+      return this.systemDefaultUsagePreparation()
     }
     const home = this.accountHome(accountId)
     return {

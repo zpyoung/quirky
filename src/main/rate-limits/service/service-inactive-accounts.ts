@@ -1,3 +1,4 @@
+import type { ProviderRateLimits } from '../../../shared/rate-limit-types'
 import { fetchManagedAccountUsage } from '../claude-fetcher'
 import { fetchCodexRateLimits } from '../codex-fetcher'
 import { RateLimitServicePolling } from './service-polling'
@@ -32,6 +33,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
     this.pushToRenderer()
 
+    let systemDefaultRead: Promise<ProviderRateLimits> | undefined
     try {
       for (const account of accounts) {
         if (pollingSignal.aborted) {
@@ -53,7 +55,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           const fresh = await fetchManagedAccountUsage(account, {
             allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
             networkProxySettings: this.networkProxySettingsResolver?.(),
-            signal
+            signal,
+            shareSystemDefaultRead: (read) => (systemDefaultRead ??= read())
           })
           if (pollingSignal.aborted) {
             return
