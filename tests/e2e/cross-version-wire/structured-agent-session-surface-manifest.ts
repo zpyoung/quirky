@@ -25,7 +25,8 @@ import {
   ATTENTION_READ,
   FORK_METHOD,
   REWIND_METHOD,
-  ITEM_DETAIL_METHOD
+  ITEM_DETAIL_METHOD,
+  MARK_READ_METHOD
 } from './structured-agent-session-surface-calls'
 
 export {
@@ -40,6 +41,8 @@ export {
   ITEM_DETAIL_METHOD,
   STATUS_FEED_METHOD,
   TURN_COMPLETION_FEED_METHOD,
+  READ_POSITION_METHOD,
+  MARK_READ_METHOD,
   STRUCTURED_CALLS
 } from './structured-agent-session-surface-calls'
 
@@ -318,6 +321,11 @@ export function paramsFor(method: string): unknown {
       return {}
     case 'agentSession.continueInterrupted':
       return { sessionId: SESSION, turnItemId: 'legacy:codex:s:turn-1' }
+    case MARK_READ_METHOD:
+      return {
+        sessionId: SESSION,
+        position: { epoch: 'epoch-a', itemId: 'item-1', position: { sequence: 1, index: 0 } }
+      }
     default: {
       const fields = ADDED_MUTATION_FIELDS[method]
       if (fields) {

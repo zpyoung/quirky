@@ -36,6 +36,7 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import { AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-read-position'
 import { resolveBaselineReleaseRef } from './release-checkout'
 import {
   callBuild,
@@ -55,8 +56,10 @@ import {
   completedForkParams,
   createIntentParams,
   FORK_METHOD,
+  MARK_READ_METHOD,
   NOW,
   paramsFor,
+  READ_POSITION_METHOD,
   resetOperationIds,
   REWIND_METHOD,
   CONVERSATION_OUTLINE_METHOD,
@@ -307,6 +310,11 @@ describe('cross-version structured agent sessions', () => {
         expect(
           build.capabilities.includes(AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY)
         ).toBe(build.methodNames.includes(CONVERSATION_OUTLINE_METHOD))
+        // Clients probe this before reading or moving the unread line, so an older host draws none.
+        expect(build.capabilities.includes(AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY)).toBe(
+          build.methodNames.includes(READ_POSITION_METHOD) &&
+            build.methodNames.includes(MARK_READ_METHOD)
+        )
       }
       expectItemDetailNegotiation([current, baseline])
       // Additive surface: bumping the protocol number would strand every paired
