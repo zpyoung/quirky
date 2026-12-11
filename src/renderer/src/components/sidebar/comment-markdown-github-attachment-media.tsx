@@ -1,4 +1,7 @@
 import React from 'react'
+import type { CommentMarkdownLinkClickHandler } from './comment-markdown-element-renderers'
+
+export const InsideMarkdownAnchorContext = React.createContext(false)
 
 export function isGitHubUserAttachmentUrl(href: string | undefined): href is string {
   if (!href) {
@@ -30,20 +33,36 @@ export function isGitHubUserAttachmentVideoLink(
 
 // Shared fallback link for attachments that can't render inline (see the image
 // note below on why load failures drop to a session-scoped link).
-function AttachmentFallbackLink({
+export function AttachmentFallbackLink({
   href,
-  children
+  children,
+  onLinkClick,
+  className = 'break-all text-primary underline underline-offset-2 hover:text-primary/80'
 }: {
   href: string
   children: React.ReactNode
+  onLinkClick?: CommentMarkdownLinkClickHandler
+  className?: string
 }): React.ReactElement {
+  if (React.useContext(InsideMarkdownAnchorContext)) {
+    return <span>{children}</span>
+  }
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="break-all text-primary underline underline-offset-2 hover:text-primary/80"
-      onClick={(e) => e.stopPropagation()}
+      className={className}
+      onClick={(event) => {
+        event.stopPropagation()
+        onLinkClick?.(event, href)
+      }}
+      onAuxClick={(event) => {
+        if (event.button === 1) {
+          event.stopPropagation()
+          onLinkClick?.(event, href)
+        }
+      }}
     >
       {children}
     </a>
@@ -52,15 +71,21 @@ function AttachmentFallbackLink({
 
 export function GitHubUserAttachmentVideo({
   href,
-  children
+  children,
+  onLinkClick
 }: {
   href: string
   children: React.ReactNode
+  onLinkClick?: CommentMarkdownLinkClickHandler
 }): React.ReactElement {
   const [failed, setFailed] = React.useState(false)
 
   if (failed) {
-    return <AttachmentFallbackLink href={href}>{children}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={href} onLinkClick={onLinkClick}>
+        {children}
+      </AttachmentFallbackLink>
+    )
   }
 
   return (
@@ -73,19 +98,21 @@ export function GitHubUserAttachmentVideo({
       onClick={(e) => e.stopPropagation()}
       onError={() => setFailed(true)}
     >
-      <a href={href} target="_blank" rel="noreferrer">
+      <AttachmentFallbackLink href={href} onLinkClick={onLinkClick}>
         {children}
-      </a>
+      </AttachmentFallbackLink>
     </video>
   )
 }
 
 export function GitHubUserAttachmentImage({
   src,
-  alt
+  alt,
+  onLinkClick
 }: {
   src: string
   alt: string | undefined
+  onLinkClick?: CommentMarkdownLinkClickHandler
 }): React.ReactElement {
   const [failed, setFailed] = React.useState(false)
   const label = alt?.trim() || src
@@ -94,16 +121,18 @@ export function GitHubUserAttachmentImage({
   // user's GitHub session cookies, so wrap in a top-level link (opening the
   // URL where that session exists) and drop to a text link on load error.
   if (failed) {
-    return <AttachmentFallbackLink href={src}>{label}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={src} onLinkClick={onLinkClick}>
+        {label}
+      </AttachmentFallbackLink>
+    )
   }
 
   return (
-    <a
+    <AttachmentFallbackLink
       href={src}
-      target="_blank"
-      rel="noreferrer"
+      onLinkClick={onLinkClick}
       className="inline-block max-w-full"
-      onClick={(e) => e.stopPropagation()}
     >
       <img
         src={src}
@@ -111,6 +140,6 @@ export function GitHubUserAttachmentImage({
         className="my-3 max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-black/10 dark:outline-white/10"
         onError={() => setFailed(true)}
       />
-    </a>
+    </AttachmentFallbackLink>
   )
 }

@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
-import { act } from 'react'
+import { act, type MouseEvent } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CommentMarkdown from './CommentMarkdown'
+import type { CommentMarkdownLinkClickHandler } from './comment-markdown-element-renderers'
 
 // These fixtures exercise prose, links and images without rendering diagrams.
 const mocks = vi.hoisted(() => ({
@@ -20,12 +21,15 @@ const attachmentUrl =
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 
-function renderCommentMarkdown(content: string): HTMLDivElement {
+function renderCommentMarkdown(
+  content: string,
+  onLinkClick?: CommentMarkdownLinkClickHandler
+): HTMLDivElement {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   act(() => {
-    root?.render(<CommentMarkdown variant="document" content={content} />)
+    root?.render(<CommentMarkdown variant="document" content={content} onLinkClick={onLinkClick} />)
   })
   return container
 }
@@ -71,5 +75,32 @@ describe('CommentMarkdown GitHub attachment images', () => {
     const fallback = mounted.querySelector<HTMLAnchorElement>(`a[href="${attachmentUrl}"]`)
     expect(fallback?.textContent).toBe('Private issue screenshot')
     expect(fallback?.className).toContain('underline')
+  })
+
+  it('keeps a linked image and its fallback inside the one authored link', () => {
+    const mounted = renderCommentMarkdown(
+      `[![Screenshot](${attachmentUrl})](https://example.com/task)`
+    )
+    expect(mounted.querySelectorAll('a')).toHaveLength(1)
+    const image = mounted.querySelector('img')
+    act(() => {
+      image?.dispatchEvent(new window.Event('error'))
+    })
+    expect(mounted.querySelectorAll('a')).toHaveLength(1)
+    expect(mounted.querySelector('a')?.getAttribute('href')).toBe('https://example.com/task')
+    expect(mounted.querySelector('a')?.textContent).toBe('Screenshot')
+  })
+
+  it('routes a failed document image through the comment link handler', () => {
+    const open = vi.fn((event: MouseEvent<HTMLElement>) => event.preventDefault())
+    const imageUrl = 'https://example.com/image.png'
+    const mounted = renderCommentMarkdown(`![Screenshot](${imageUrl})`, open)
+    act(() => {
+      mounted.querySelector('img')?.dispatchEvent(new window.Event('error'))
+    })
+    act(() => {
+      mounted.querySelector('a')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    expect(open).toHaveBeenCalledExactlyOnceWith(expect.anything(), imageUrl)
   })
 })
