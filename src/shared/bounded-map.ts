@@ -120,17 +120,17 @@ export class BoundedMap<K, V> {
     // Why compute headroom before mutating: the ledger must stay exact, but a rejection here must
     // not have already dropped the value it is replacing, so the displaced weight is credited
     // arithmetically rather than by deleting first.
-    const replacing = this.map.has(key) ? (this.bytesByKey.get(key) ?? 0) : 0
-    if (measured > Number.MAX_SAFE_INTEGER - (this.retained - replacing)) {
+    const retained = this.retained - (this.bytesByKey.get(key) ?? 0)
+    if (measured > Number.MAX_SAFE_INTEGER - retained) {
       return false
     }
-    if (this.map.has(key)) {
-      this.retained -= replacing
-      this.map.delete(key)
-    }
+    this.map.delete(key)
     this.map.set(key, value)
     this.bytesByKey.set(key, measured)
-    this.retained += measured
+    this.retained = retained + measured
+    if (this.map.size <= this.maxEntries && this.retained <= this.maxBytes) {
+      return true
+    }
     this.evictToFit(key)
     // Why report presence rather than true: a reentrant onEvict can evict this key from a nested
     // set(), and the contract is that a true return means the entry is retained.
@@ -138,12 +138,12 @@ export class BoundedMap<K, V> {
   }
 
   delete(key: K): boolean {
-    if (!this.map.has(key)) {
+    if (!this.map.delete(key)) {
       return false
     }
     this.retained -= this.bytesByKey.get(key) ?? 0
     this.bytesByKey.delete(key)
-    return this.map.delete(key)
+    return true
   }
 
   clear(): void {
@@ -166,13 +166,8 @@ export class BoundedMap<K, V> {
   }
 
   private evictToFit(protectedKey: K): void {
-    const disposed: [K, V][] = []
-    while (this.map.size > this.maxEntries || this.retained > this.maxBytes) {
-      const oldest = this.map.entries().next()
-      if (oldest.done) {
-        break
-      }
-      const [key, value] = oldest.value
+    const disposed: [K, V][] | undefined = this.onEvict ? [] : undefined
+    for (const [key, value] of this.map) {
       // Why: clamping maxEntryBytes keeps the just-admitted entry within the aggregate, so reaching
       // it here would mean evicting the key set() just reported as retained.
       if (isSameKey(key, protectedKey)) {
@@ -181,9 +176,12 @@ export class BoundedMap<K, V> {
       this.retained -= this.bytesByKey.get(key) ?? 0
       this.bytesByKey.delete(key)
       this.map.delete(key)
-      disposed.push([key, value])
+      disposed?.push([key, value])
+      if (this.map.size <= this.maxEntries && this.retained <= this.maxBytes) {
+        break
+      }
     }
-    if (!this.onEvict) {
+    if (!disposed || !this.onEvict) {
       return
     }
     // Why: bounds are restored before any disposal runs, so a hook that throws or reenters cannot
