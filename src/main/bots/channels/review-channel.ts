@@ -188,10 +188,11 @@ export class BotReviewChannel {
 
   private isCurrent({ botId, source }: ReviewWatcher): boolean {
     const { runtime, repos } = this.options
+    const bot = runtime.store.getBot(botId)
     return (
       !this.stopping.signal.aborted &&
-      runtime.isRunnable(botId) &&
-      isSameBotReviewSource(runtime.store.getBot(botId)?.reviewSource, source) &&
+      bot?.deletedAt === null &&
+      isSameBotReviewSource(bot.reviewSource, source) &&
       currentBotReviewRepository(repos(), source) !== undefined
     )
   }
@@ -229,7 +230,7 @@ export class BotReviewChannel {
     }
     for (const watcher of watchers) {
       for (const review of page.reviews) {
-        if (!this.isCurrent(watcher)) {
+        if (!this.options.runtime.isRunnable(watcher.botId) || !this.isCurrent(watcher)) {
           break
         }
         try {

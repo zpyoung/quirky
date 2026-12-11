@@ -14,7 +14,7 @@ export function reviewItemIsEnrolled(
   item: BotItem | null
 ): boolean {
   return (
-    bot !== null &&
+    bot?.deletedAt === null &&
     item?.reviewSource !== undefined &&
     item.botId === bot.id &&
     isSameBotReviewSource(bot.reviewSource, item.reviewSource) &&

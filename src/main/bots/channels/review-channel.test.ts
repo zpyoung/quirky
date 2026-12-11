@@ -360,13 +360,19 @@ it('rejects the first prompt when consent is revoked while a review chat is laun
   expect(handedOff).toEqual([])
 })
 
-it('records and delivers a terminal transition once without waking for historical merges', async () => {
+it('finishes the recorded terminal transition even if the bot is paused during delivery', async () => {
   const service = channel()
   await configure(service)
   await service.tick()
   const terminal: AuthoredReview = { ...review, state: 'merged' }
   read.mockResolvedValue({ ...page, reviews: [terminal, { ...terminal, number: 99 }] })
+  send.mockImplementationOnce(async (_, __, beforeRun) => {
+    beforeRun?.()
+    runtime.setPaused(bot.id, true)
+    return true
+  })
   await nextTick(service)
+  runtime.setPaused(bot.id, false)
   await nextTick(service)
   expect(send).toHaveBeenCalledExactlyOnceWith(
     'session-1',
