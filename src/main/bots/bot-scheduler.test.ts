@@ -61,6 +61,9 @@ beforeEach(async () => {
         return true
       },
       close: async () => {},
+      retireIdle: async (_id, retire) => {
+        retire()
+      },
       lastReply: async () => null
     },
     avatar: {

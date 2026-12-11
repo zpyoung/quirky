@@ -133,17 +133,18 @@ export class BotStore extends BotChannelStore {
       })
   }
 
-  retireChannelSession(chat: BotChat, channel = chat.channel): BotChat {
+  retireSession(chat: BotChat, channel = chat.channel): BotChat {
     const sessionId = chat.sessionId
     return this.database.write((db) => {
       if (sessionId !== null) {
         const outsider = chat.channel?.outsider != null ? chat.channel : undefined
-        db.prepare(`INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id, bot_id, binding_id, thread_id)
-          VALUES (?, ?, ?, ?)`).run(
+        db.prepare(`INSERT OR IGNORE INTO bot_retired_channel_sessions
+          (session_id, bot_id, binding_id, thread_id, origin) VALUES (?, ?, ?, ?, ?)`).run(
           sessionId,
           outsider === undefined ? null : chat.botId,
           outsider?.bindingId ?? null,
-          outsider?.threadId ?? null
+          outsider?.threadId ?? null,
+          outsider === undefined ? 'owner' : 'outsider'
         )
       }
       const next = {
@@ -157,7 +158,7 @@ export class BotStore extends BotChannelStore {
     })
   }
 
-  listRetiredChannelSessionIds(): string[] {
+  listRetiredSessionIds(): string[] {
     return this.database
       .connection()
       .prepare('SELECT session_id FROM bot_retired_channel_sessions')
@@ -214,6 +215,21 @@ export class BotStore extends BotChannelStore {
         .connection()
         .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id IS NOT NULL')
         .all(),
+      'chat_json'
+    )
+  }
+
+  listIdleTriggerChats(before: number): BotChat[] {
+    return rowsOf(
+      botChatSchema,
+      this.database
+        .connection()
+        .prepare(
+          `SELECT chats.chat_json FROM all_bot_chats chats JOIN bots ON bots.id = chats.bot_id
+         WHERE bots.deleted_ms IS NULL AND chats.session_id IS NOT NULL AND chats.last_ms <= ?
+           AND json_extract(chats.chat_json, '$.kind') <> 'home' ORDER BY chats.last_ms`
+        )
+        .all(before),
       'chat_json'
     )
   }

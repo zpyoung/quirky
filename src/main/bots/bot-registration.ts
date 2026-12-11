@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { app, powerMonitor, shell } from 'electron'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
+import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queued-submission'
+import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-adjudication'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isBotHomeFolderPath } from '../../shared/avatar/avatar-home-paths'
@@ -126,6 +128,33 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
     },
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')
+    },
+    retireIdle: async (sessionId, retire) => {
+      const host = await installedHost(runtime)
+      const record = host.deps.store.getRecord(sessionId)
+      if (record !== null && !agentSessionLeaseIsReleased(record.lease)) {
+        return
+      }
+      const journal = record === null ? null : await host.conversationJournal(sessionId)
+      let refused = false
+      try {
+        await host.close(sessionId, 'evict', () => {
+          const current = host.deps.store.getRecord(sessionId)
+          const work = host.currentWork(sessionId)
+          refused =
+            (current !== null &&
+              (record === null || !agentSessionLeaseIsReleased(current.lease))) ||
+            work?.working() === true ||
+            work?.hasActionablePrompt() === true ||
+            journal?.submissions().some(isQueuedAgentJournalSubmission) === true ||
+            !retire()
+          return !refused
+        })
+      } catch (error) {
+        if (!refused) {
+          throw error
+        }
+      }
     },
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)

@@ -1,5 +1,6 @@
 import { buildBotSeed } from '../../shared/bots/bot-seed'
 import {
+  BOT_CHAT_IDLE_MS,
   BOT_ITEM_REWAKE_CAP,
   BOT_ITEM_TURN_CAP,
   BOT_SEED_JOURNAL_LINES
@@ -12,6 +13,7 @@ import type {
   BotSessionRole
 } from '../../shared/bots/bot-types'
 import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
+import { retireIdleBotChat } from './bot-idle-chats'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
@@ -37,6 +39,8 @@ export type BotChatLauncher = {
   /** A host turn into a running or idle chat, queued behind its current turn. */
   send(sessionId: string, text: string): Promise<boolean>
   close(sessionId: string): Promise<void>
+  /** Commits retirement only while the native chat cannot have a live or queued turn. */
+  retireIdle(sessionId: string, retire: () => boolean): Promise<void>
   /** The text of the chat's newest assistant message, or null. */
   lastReply(sessionId: string): Promise<string | null>
 }
@@ -157,7 +161,7 @@ export class BotChats {
       ...this.deps.store
         .listSessionChats()
         .flatMap((chat) => (chat.sessionId === null ? [] : [chat.sessionId])),
-      ...this.deps.store.listRetiredChannelSessionIds()
+      ...this.deps.store.listRetiredSessionIds()
     ])
     return (
       this.toolFree.has(sessionId) || this.launching.has(sessionId) || this.sessions.has(sessionId)
@@ -319,7 +323,7 @@ export class BotChats {
     this.deps.store.addUsage(bot.id, { wakes: 1 })
     if (channel?.outsider != null && existing?.channel?.outsider === null) {
       const sessionId = existing.sessionId
-      existing = this.store.retireChannelSession(existing, channel)
+      existing = this.store.retireSession(existing, channel)
       if (sessionId !== null) {
         await this.deps.launcher.close(sessionId)
       }
@@ -335,6 +339,7 @@ export class BotChats {
       }
       this.store.saveChat(existing)
     }
+    existing &&= await retireIdleBotChat(this.deps, existing, this.now() - BOT_CHAT_IDLE_MS)
     if (existing !== null && existing.sessionId !== null) {
       const sent = await this.deps.launcher.send(existing.sessionId, trigger.text)
       if (sent) {
@@ -347,7 +352,7 @@ export class BotChats {
         return touched
       }
       if (existing.channel !== undefined) {
-        existing = this.store.retireChannelSession(existing)
+        existing = this.store.retireSession(existing)
       } else {
         this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
         existing = null

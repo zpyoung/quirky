@@ -1,3 +1,4 @@
+import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import {
   BOT_OPEN_ITEM_STATUSES,
   type BotDefinition,
@@ -6,6 +7,7 @@ import {
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
+import { retireIdleBotChat } from './bot-idle-chats'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
@@ -65,6 +67,28 @@ export class BotRuntime extends BotChats {
         this.warn('could not purge channel history; it will retry', target)
       }
     }
+  }
+
+  async expireIdleChats(): Promise<void> {
+    await this.serialized(async () => {
+      const before = this.now() - BOT_CHAT_IDLE_MS
+      let retired = 0
+      for (const chat of this.store.listIdleTriggerChats(before)) {
+        try {
+          if (
+            (await retireIdleBotChat(this.deps, chat, before)).sessionId === null &&
+            ++retired >= 5
+          ) {
+            break
+          }
+        } catch (error) {
+          this.warn('could not retire an idle bot chat', {
+            chatId: chat.id,
+            error: errorText(error)
+          })
+        }
+      }
+    })
   }
 
   enqueueChannel(message: BotChannelDelivery): 'queued' | 'duplicate' | 'full' | 'deleted' {

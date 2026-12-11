@@ -84,7 +84,7 @@ export class BotChannelStore extends BotSideStore {
       const saveSessionPurge = db.prepare(`INSERT OR IGNORE INTO bot_channel_session_purges
         (kind, subject_id) VALUES ('session', ?)`)
       const keepSessionIdentity = db.prepare(
-        'INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id) VALUES (?)'
+        `INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id, origin) VALUES (?, 'outsider')`
       )
       const retired = db.prepare(
         `SELECT session_id FROM bot_retired_channel_sessions WHERE bot_id = ? AND binding_id = ?`

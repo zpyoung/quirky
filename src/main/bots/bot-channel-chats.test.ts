@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secret-store'
 import { AvatarDatabase } from '../avatar/avatar-database'
@@ -48,6 +49,8 @@ let runtime: BotRuntime
 let prompts: string[]
 let sent: string[]
 let closed: string[]
+let now: number
+let busySession: string | null
 let refuseLaunch: boolean
 let purged: string[]
 let failPurge: boolean
@@ -62,6 +65,8 @@ beforeEach(async () => {
   prompts = []
   sent = []
   closed = []
+  now = Date.now()
+  busySession = null
   refuseLaunch = false
   purged = []
   failPurge = false
@@ -70,6 +75,7 @@ beforeEach(async () => {
   let session = 0
   runtime = new BotRuntime({
     store,
+    now: () => now,
     launcher: {
       ensureHome: async () => ({
         folderWorkspaceId: 'home',
@@ -93,6 +99,11 @@ beforeEach(async () => {
       },
       close: async (id) => {
         closed.push(id)
+      },
+      retireIdle: async (id, retire) => {
+        if (id !== busySession && retire()) {
+          closed.push(id)
+        }
       },
       lastReply: async () => null
     },
@@ -168,6 +179,60 @@ it('logs only owner Home instructions, with the originating bot and chat', async
       body: { event: 'home-instruction', chatId: home.id, text: 'Leave the release alone.' }
     }
   ])
+})
+
+it('retires only idle trigger sessions and reseeds the same logical chat from updated Home memory', async () => {
+  const home = await runtime.deliver({
+    botId: bot.id,
+    kind: 'home',
+    title: 'Home',
+    askedBy: 'owner',
+    text: 'Start Home'
+  })
+  const trigger = {
+    botId: bot.id,
+    kind: 'timer',
+    title: 'Release check',
+    askedBy: 'timer',
+    text: 'Check release'
+  } as const
+  const timer = await runtime.deliver(trigger)
+  if (!home?.sessionId || !timer?.sessionId) {
+    throw new Error('Expected both chats to be running')
+  }
+  const outsider = await startOutsider()
+  now += BOT_CHAT_IDLE_MS - 1
+  await runtime.expireIdleChats()
+  expect(closed).toEqual([])
+
+  busySession = outsider.sessionId
+  now++
+  await runtime.expireIdleChats()
+  expect(closed).toEqual([timer.sessionId])
+  expect(store.getChat(home.id)?.sessionId).toBe(home.sessionId)
+  expect(runtime.roleOf(outsider.sessionId)?.origin).toBe('outsider')
+  expect(runtime.roleOf(timer.sessionId)).toBeNull()
+  expect(runtime.isBotSession(timer.sessionId)).toBe(true)
+
+  await writeFile(join(path, 'MEMORY.md'), 'Check draft release notes first.\n')
+  const next = await runtime.deliver({ ...trigger, chatId: timer.id })
+  expect(next?.id).toBe(timer.id)
+  expect(next?.sessionId).not.toBe(timer.sessionId)
+  expect(prompts.at(-1)).toContain('Check draft release notes first.')
+
+  busySession = null
+  await runtime.expireIdleChats()
+  expect(store.getChat(outsider.chatId)?.sessionId).toBeNull()
+  runtime.enqueueChannel({ ...message, eventId: 'later', text: 'Is the draft ready?' })
+  expect(await runtime.flushSome(bot.id, 1)).toBe(1)
+  const rebound = store.getChat(outsider.chatId)
+  expect(rebound?.channel).toMatchObject({
+    bindingId: message.bindingId,
+    threadId: message.threadId
+  })
+  expect(rebound?.sessionId).not.toBe(outsider.sessionId)
+  expect(runtime.roleOf(rebound?.sessionId ?? '')?.origin).toBe('outsider')
+  expect(prompts.at(-1)).not.toContain('Check draft release notes first.')
 })
 
 it.each([
