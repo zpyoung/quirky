@@ -6,6 +6,8 @@ import { expect, test } from '@stablyai/playwright-test'
 import { z } from 'zod'
 import { resolveQuirkydBrowserProvider } from '../../src/main/quirkyd/quirkyd-browser-provider'
 
+test.use({ screenshot: 'off', trace: 'off', video: 'off' })
+
 const Snapshot = z.object({ snapshot: z.string() })
 const Diff = z.object({
   diff: z.string(),
@@ -32,13 +34,16 @@ function desktopOnly(): never {
   throw new Error('External Chromium requested a desktop-only service')
 }
 
-test('diffs ordinary bullets and masks password values from an exact full snapshot baseline', async () => {
+test('diffs visible text but masks unverified bullets across element and document changes', async () => {
   const info = test.info()
   const root = info.outputDir
   const fixture = info.outputPath('fields.html')
   await mkdir(root, { recursive: true })
-  const initial =
-    '<!doctype html><input aria-label="Notes" type="text" value="•••"><input aria-label="Password" type="password" value="fixture">'
+  const initial = `<!doctype html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'none'">
+<input id="notes" aria-label="Notes" type="text" value="•••">
+<input aria-label="Synthetic" type="password" value="fixture">
+<input aria-label="Status" type="text" value="idle">`
   await writeFile(fixture, initial)
   const url = pathToFileURL(fixture).href
   const provider = await resolveQuirkydBrowserProvider({
@@ -68,43 +73,66 @@ test('diffs ordinary bullets and masks password values from an exact full snapsh
       await commands.browserExec({ page, command: 'snapshot' })
     ).snapshot
     const baselineFile = join(root, 'baseline.txt')
+    expect(/textbox "Notes"[^\n]*: •{8}(?:\n|$)/.test(baseline)).toBe(true)
+    expect(/textbox "Synthetic"[^\n]*: •{8}(?:\n|$)/.test(baseline)).toBe(true)
+    expect(baseline.includes('fixture')).toBe(false)
     await writeFile(baselineFile, `${baseline}\n`)
-    expect(baseline).toMatch(/textbox "Notes"[^\n]*: •••\n/)
-    expect(baseline).toMatch(/textbox "Password"[^\n]*: •{8}(?:\n|$)/)
 
-    await commands.browserFill({ page, element: 'input[type=text]', value: '••••' })
+    await commands.browserFill({ page, element: '#notes', value: '••••' })
     await commands.browserFill({ page, element: 'input[type=password]', value: 'fixture-longer' })
     const command = `diff snapshot --baseline "${baselineFile}"`
-    const changed = Diff.parse(await commands.browserExec({ page, command }))
+    const diff = async (target = page): Promise<z.infer<typeof Diff>> =>
+      Diff.parse(await commands.browserExec({ page: target, command }))
+    const expectUnchanged = async (): Promise<void> => {
+      const current = await diff()
+      expect(current.changed).toBe(false)
+      expect(current.diff === '').toBe(true)
+      expect(current.additions).toBe(0)
+      expect(current.removals).toBe(0)
+    }
+    await expectUnchanged()
+
+    await expect(
+      commands.browserEval({
+        page,
+        expression: `(() => {
+          const previous = document.getElementById('notes');
+          const replacement = document.createElement('input');
+          replacement.id = 'notes';
+          replacement.type = 'password';
+          replacement.ariaLabel = 'Notes';
+          replacement.value = 'synthetic-replacement';
+          previous.replaceWith(replacement);
+          return !previous.isConnected && replacement.isConnected && replacement.type === 'password';
+        })()`
+      })
+    ).resolves.toMatchObject({ result: true })
+    const replaced = await diff()
+    expect(/^[+-].*textbox "Notes".*: (?!•{8}$)/m.test(replaced.diff)).toBe(false)
+    expect(replaced.diff.includes('synthetic-replacement')).toBe(false)
+
+    await commands.browserFill({ page, element: 'input[aria-label=Status]', value: 'ready' })
+    const changed = await diff()
     expect(changed.changed).toBe(true)
-    expect(changed.diff).toMatch(/^-\s*- textbox "Notes": •••$/m)
-    expect(changed.diff).toMatch(/^\+\s*- textbox "Notes": ••••$/m)
-    expect(changed.diff).not.toMatch(/^[+-].*textbox "Password"/m)
-    expect(changed.diff).not.toContain('[ref=')
+    expect(/^-\s*- textbox "Status": idle$/m.test(changed.diff)).toBe(true)
+    expect(/^\+\s*- textbox "Status": ready$/m.test(changed.diff)).toBe(true)
+    expect(/^[+-].*textbox "(Notes|Synthetic)".*: (?!•{8}$)/m.test(changed.diff)).toBe(false)
+    expect(changed.diff.includes('synthetic-replacement')).toBe(false)
+    expect(changed.diff.includes('[ref=')).toBe(false)
     expect(changed.additions).toBeGreaterThan(0)
     expect(changed.removals).toBe(changed.additions)
 
-    await commands.browserFill({ page, element: 'input[type=text]', value: '•••' })
-    const unchanged = Diff.parse(await commands.browserExec({ page, command }))
-    expect(unchanged).toEqual({
-      diff: '',
-      changed: false,
-      additions: 0,
-      removals: 0,
-      unchanged: expect.any(Number)
-    })
-
     const sibling = 'same-url-other-tab'
     await commands.browserTabCreate({ page: sibling, url })
-    await commands.browserFill({ page: sibling, element: 'input[type=text]', value: '••••' })
-    const foreignBaseline = Diff.parse(await commands.browserExec({ page: sibling, command }))
-    expect(foreignBaseline.diff).toMatch(/^\+\s*- textbox "Notes": •{8}$/m)
+    await commands.browserFill({ page: sibling, element: '#notes', value: '••••' })
+    const foreignBaseline = await diff(sibling)
+    expect(/^\+\s*- textbox "Notes": •{8}$/m.test(foreignBaseline.diff)).toBe(true)
 
     await writeFile(fixture, initial.replace('•••', '••••'))
     await commands.browserReload({ page })
-    const reloaded = Diff.parse(await commands.browserExec({ page, command }))
-    expect(reloaded.diff).toMatch(/^\+\s*- textbox "Notes": •{8}$/m)
-    expect(reloaded.diff).not.toMatch(/^\+\s*- textbox "Notes": •{4}$/m)
+    const reloaded = await diff()
+    expect(/^\+\s*- textbox "Notes": •{8}$/m.test(reloaded.diff)).toBe(true)
+    expect(/^\+\s*- textbox "Notes": •{4}$/m.test(reloaded.diff)).toBe(false)
   } finally {
     await provider.stop()
   }

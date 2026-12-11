@@ -171,12 +171,8 @@ async function captureSnapshot(
         ) {
           return null
         }
-        const snapshot = await maskExternalChromiumSnapshotPasswords(
-          { runSteps: (commands) => session.runSteps(commands, { timeoutMs: CAPTURE_BUDGET_MS }) },
-          captured.result.snapshot,
-          tab,
-          { capturedRefs: captured.result.refs }
-        )
+        // The helper's ref list doesn't bind a later type lookup to the captured AX node.
+        const snapshot = await maskExternalChromiumSnapshotPasswords(null, captured.result.snapshot)
         if (typeof snapshot !== 'string' || (await readDocument(send, tab.url)) !== document) {
           return null
         }

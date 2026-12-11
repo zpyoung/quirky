@@ -309,7 +309,7 @@ export class ExternalChromiumBrowserProcess {
         raw = await session.run(command, { cliArgv: true })
         failed = false
         updatePointerFromPassthroughExec(this.pointer, command, raw)
-        return await maskExternalChromiumExecSnapshotResult(this.session, raw)
+        return await maskExternalChromiumExecSnapshotResult(raw)
       } finally {
         const effect = resolvePassthroughFrameScopeEffect(command, raw, failed)
         if (effect !== 'unchanged') {

@@ -121,7 +121,9 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
       '- combobox "Password" [ref=e3]: ••••••••••••'
     ].join('\n')
 
-    const masked = await maskExternalChromiumSnapshotPasswords({ runSteps }, snapshot, expectedTab)
+    const masked = await maskExternalChromiumSnapshotPasswords({ runSteps }, snapshot, {
+      expectedTab
+    })
     expect(runSteps.mock.calls[0]?.[0]?.slice(0, 2)).toEqual([
       ['get', 'attr', '@e2', 'type'],
       ['get', 'attr', '@e3', 'type']
@@ -161,17 +163,17 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
       await maskExternalChromiumSnapshotPasswords(
         { runSteps: navigatedSteps },
         '- textbox "Password" [ref=e2]: •••••••••••',
-        expectedTab
+        { expectedTab }
       )
     ).toBe('- textbox "Password" [ref=e2]: ••••••••')
   })
 
-  it('masks ref-less custom-role passwords, exec batch snapshots, and diff snapshots', async () => {
+  it('masks ref-less custom-role passwords and unbound exec snapshots and diffs', async () => {
     const runSteps = vi.fn(async (commands: readonly (readonly string[])[]) =>
       commands.map((command) =>
         command[0] === 'eval'
           ? { success: true, result: { result: true } }
-          : { success: true, result: { value: 'password' } }
+          : { success: true, result: { value: 'text' } }
       )
     )
     const roleImgSnapshot = [
@@ -196,11 +198,13 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
       {
         command: ['snapshot', '-i'],
         success: true,
-        result: { snapshot: '- textbox [ref=e1]: ••••••••••••' }
+        result: {
+          snapshot: '- textbox "Notes" [ref=e1]: ••••••••••••',
+          refs: { e1: { role: 'textbox', name: 'Notes' } }
+        }
       }
     ]
-    runSteps.mockClear()
-    expect(await maskExternalChromiumExecSnapshotResult({ runSteps }, batchResult)).toEqual([
+    expect(await maskExternalChromiumExecSnapshotResult(batchResult)).toEqual([
       {
         command: ['snapshot', '-i'],
         success: true,
@@ -214,13 +218,13 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
       {
         command: ['snapshot', '-i'],
         success: true,
-        result: { snapshot: '- textbox [ref=e1]: ••••••••' }
+        result: {
+          snapshot: '- textbox "Notes" [ref=e1]: ••••••••',
+          refs: { e1: { role: 'textbox', name: 'Notes' } }
+        }
       }
     ])
-    // Earlier batch snapshots fail closed with 0 probes; at most 1 probe batch runs for the final step.
-    expect(runSteps).toHaveBeenCalledTimes(1)
 
-    // Unified diff: context parent + added child StaticText, top-level sibling context, and removed line failing closed.
     const diffResult = {
       diff: [
         '--- before',
@@ -230,10 +234,13 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
         '+    - StaticText "••••••••••••"',
         '-  - textbox "OldPW": •••••••••••••••',
         '+- textbox "RootPW": ••••••••••••',
-        ' - StaticText "•••"'
+        ' - StaticText "•••"',
+        '@@ -11,1 +11,1 @@',
+        '-    - InlineTextBox "••••••••••••••"',
+        '+    - InlineTextBox "•••"'
       ].join('\n')
     }
-    expect(await maskExternalChromiumExecSnapshotResult({ runSteps }, diffResult)).toEqual({
+    expect(await maskExternalChromiumExecSnapshotResult(diffResult)).toEqual({
       diff: [
         '--- before',
         '+++ after',
@@ -242,7 +249,10 @@ describe('maskExternalChromiumSnapshotPasswords', () => {
         '+    - StaticText "••••••••"',
         '-  - textbox "OldPW": ••••••••',
         '+- textbox "RootPW": ••••••••',
-        ' - StaticText "•••"'
+        ' - StaticText "••••••••"',
+        '@@ -11,1 +11,1 @@',
+        '-    - InlineTextBox "••••••••"',
+        '+    - InlineTextBox "••••••••"'
       ].join('\n')
     })
   })
