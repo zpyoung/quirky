@@ -8,7 +8,6 @@ import {
 } from '../flags'
 import { printResult } from '../format'
 import { resolveWorkspaceIdFlag, resolveWorkspaceSelector } from './chat-workspace-selector'
-import { waitForEvent } from '../public-cli/wait-for-event'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime/types'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../shared/agent-session-create-capabilities'
 import { ChatHistoryResultSchema } from '../../shared/public-rpc/public-methods/chat'
@@ -28,16 +27,9 @@ import {
   type ChatClient,
   type PromptChoice
 } from './chat-mutation-envelope'
-import {
-  awaitMessageTurnId,
-  createSendTurnTracker,
-  readRecentTurnIds,
-  readTurnAnswer
-} from './chat-send-turn'
+import { awaitMessageTurnId, waitForChatSend } from './chat-send-turn'
 
 const DEFAULT_WAIT_TIMEOUT_MS = 600_000
-const TURN_ID_LOOKUP_BUDGET_MS = 3_000
-const TURN_ID_POLL_INTERVAL_MS = 250
 
 function localResponse<T>(result: T): RuntimeRpcSuccess<T> {
   return { id: 'chat', ok: true, result, _meta: { runtimeId: '' } }
@@ -161,12 +153,6 @@ async function createSession(
     created.response
   )
 }
-
-const TURN_STATUS: ReadonlyMap<string, string> = new Map([
-  ['turn.finished', 'finished'],
-  ['turn.failed', 'failed'],
-  ['turn.needs-input', 'needs-input']
-])
 
 function parseBeforeCursor(raw: string): { epoch: string; sequence: number } {
   const split = raw.lastIndexOf(':')
@@ -322,10 +308,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
           ? reportedTurn
           : clientMessageId === null
             ? null
-            : await awaitMessageTurnId(client, sessionId, clientMessageId, {
-                budgetMs: TURN_ID_LOOKUP_BUDGET_MS,
-                intervalMs: TURN_ID_POLL_INTERVAL_MS
-              })
+            : await awaitMessageTurnId(client, sessionId, clientMessageId)
       const queuedMessageId = stringField(value, 'queuedMessageId')
       printFields(
         ctx,
@@ -334,82 +317,8 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       )
       return
     }
-    // events are held until the turn id lookup ends, then judged again through the same stream callback
-    let deliverFrame: (frame: unknown) => void = () => {}
-    const tracker = createSendTurnTracker(client, sessionId, {
-      priorTurnIds: await readRecentTurnIds(client, sessionId).catch(() => new Set<string>()),
-      budgetMs: TURN_ID_LOOKUP_BUDGET_MS,
-      intervalMs: TURN_ID_POLL_INTERVAL_MS,
-      redeliver: (event) => deliverFrame(event)
-    })
-    const deadline = Date.now() + timeoutMs
-    const sendAndTrack = () =>
-      send().then((sent) => {
-        const reportedTurn = readField(sent.value, 'turnId')
-        const queuedMessageId = readField(sent.value, 'queuedMessageId')
-        const epoch =
-          queuedMessageId === null || typeof queuedMessageId === 'string'
-            ? stringField(readField(sent.response.result, 'cursor'), 'epoch')
-            : undefined
-        const turnItemId = stringField(sent.value, 'turnItemId')
-        tracker.accepted(
-          stringField(sent.value, 'clientMessageId'),
-          reportedTurn === null || typeof reportedTurn === 'string' ? reportedTurn : undefined,
-          epoch === undefined
-            ? undefined
-            : {
-                epoch,
-                ...(turnItemId === undefined ? {} : { turnItemId }),
-                waitBudgetMs: Math.max(0, deadline - Date.now())
-              }
-        )
-        return { ...sent, exact: epoch !== undefined }
-      })
-    try {
-      const settled = await waitForEvent(
-        {
-          stream: (method, params, onFrame, options) => {
-            deliverFrame = onFrame
-            return client.stream(method, params, onFrame, options)
-          }
-        },
-        {
-          topics: ['chat'],
-          timeoutMs,
-          match: (event) =>
-            TURN_STATUS.has(event.type) &&
-            event.data.sessionId === sessionId &&
-            tracker.offer(event)
-        },
-        sendAndTrack
-      )
-      const { event } = settled
-      const lastAssistantMessage = settled.result.exact
-        ? await readTurnAnswer(
-            client,
-            sessionId,
-            stringField(event.data, 'epoch'),
-            tracker.turnItemId
-          )
-        : ((await readStatusSessions(client)).find((row) => row.sessionId === sessionId)
-            ?.lastAssistantMessage ?? null)
-      printFields(
-        ctx,
-        {
-          sessionId,
-          clientMessageId: stringField(settled.result.value, 'clientMessageId') ?? null,
-          turnId: settled.result.exact
-            ? tracker.turnId
-            : (stringField(event.data, 'turnId') ?? tracker.turnId),
-          status: TURN_STATUS.get(event.type),
-          requestId: stringField(event.data, 'requestId'),
-          lastAssistantMessage
-        },
-        settled.result.response
-      )
-    } finally {
-      tracker.finish()
-    }
+    const { fields, response } = await waitForChatSend(client, sessionId, send, timeoutMs)
+    printFields(ctx, fields, response)
   },
 
   'chat cancel': async (ctx) => {

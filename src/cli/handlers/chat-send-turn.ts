@@ -1,14 +1,102 @@
-import type { z } from 'zod'
+import { z } from 'zod'
+import { waitForEvent } from '../public-cli/wait-for-event'
+import type { RuntimeRpcSuccess } from '../runtime/types'
 import type { PublicEvent } from '../../shared/public-rpc/public-events'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { ChatHistoryResultSchema } from '../../shared/public-rpc/public-methods/chat'
-import { publicCallOptions, type ChatClient } from './chat-mutation-envelope'
+import { publicCallOptions, readStatusSessions, type ChatClient } from './chat-mutation-envelope'
 
 type ChatHistoryPage = z.infer<typeof ChatHistoryResultSchema>['page']
 type ChatHistoryItem = ChatHistoryPage['items'][number]
 type SendTurn = { turnId: string; turnItemId: string }
 
 const TURN_LOOKUP_PAGE_SIZE = 50
+const LEGACY_TURN_LOOKUP = { budgetMs: 3_000, intervalMs: 250 }
+const TURN_STATUS = new Map([
+  ['turn.finished', 'finished'],
+  ['turn.failed', 'failed'],
+  ['turn.needs-input', 'needs-input']
+])
+const SendReceiptSchema = z.object({
+  clientMessageId: z.string().optional(),
+  turnId: z.string().nullable().optional(),
+  queuedMessageId: z.string().nullable().optional(),
+  turnItemId: z.string().optional()
+})
+const ReceiptEpochSchema = z.object({ cursor: z.object({ epoch: z.string() }) })
+
+export async function waitForChatSend(
+  client: ChatClient,
+  sessionId: string,
+  send: () => Promise<{ response: RuntimeRpcSuccess<unknown>; value: unknown }>,
+  timeoutMs: number
+) {
+  let deliverFrame: (frame: unknown) => void = () => {}
+  const tracker = createSendTurnTracker(client, sessionId, {
+    priorTurnIds: await readRecentTurnIds(client, sessionId).catch(() => new Set<string>()),
+    ...LEGACY_TURN_LOOKUP,
+    redeliver: (event) => deliverFrame(event)
+  })
+  const deadline = Date.now() + timeoutMs
+  try {
+    const { result, event } = await waitForEvent(
+      {
+        stream: (method, params, onFrame, options) => {
+          deliverFrame = onFrame
+          return client.stream(method, params, onFrame, options)
+        }
+      },
+      {
+        topics: ['chat'],
+        timeoutMs,
+        match: (event) =>
+          TURN_STATUS.has(event.type) && event.data.sessionId === sessionId && tracker.offer(event)
+      },
+      async () => {
+        const { response, value } = await send()
+        const data = SendReceiptSchema.safeParse(value).data
+        const epoch =
+          data?.queuedMessageId === undefined
+            ? undefined
+            : ReceiptEpochSchema.safeParse(response.result).data?.cursor.epoch
+        const turnItemId = data?.turnItemId
+        tracker.accepted(
+          data?.clientMessageId,
+          data?.turnId,
+          epoch === undefined
+            ? undefined
+            : {
+                epoch,
+                ...(turnItemId === undefined ? {} : { turnItemId }),
+                waitBudgetMs: Math.max(0, deadline - Date.now())
+              }
+        )
+        return { response, clientMessageId: data?.clientMessageId ?? null, epoch }
+      }
+    )
+    const lastAssistantMessage =
+      result.epoch === undefined
+        ? ((await readStatusSessions(client)).find((row) => row.sessionId === sessionId)
+            ?.lastAssistantMessage ?? null)
+        : await readTurnAnswer(client, sessionId, result.epoch, tracker.turnItemId)
+    return {
+      response: result.response,
+      fields: {
+        sessionId,
+        clientMessageId: result.clientMessageId,
+        turnId:
+          result.epoch === undefined && typeof event.data.turnId === 'string'
+            ? event.data.turnId
+            : tracker.turnId,
+        status: TURN_STATUS.get(event.type),
+        requestId: typeof event.data.requestId === 'string' ? event.data.requestId : undefined,
+        lastAssistantMessage
+      }
+    }
+  } finally {
+    tracker.finish()
+  }
+}
 
 async function readTailPage(
   client: ChatClient,
@@ -24,7 +112,7 @@ async function readTailPage(
   return parsed.success ? parsed.data.page : null
 }
 
-export async function readTurnAnswer(
+async function readTurnAnswer(
   client: ChatClient,
   sessionId: string,
   epoch: string | undefined,
@@ -183,7 +271,7 @@ export async function awaitMessageTurnId(
   client: ChatClient,
   sessionId: string,
   clientMessageId: string,
-  options: { budgetMs: number; intervalMs: number; signal?: AbortSignal }
+  options: { budgetMs: number; intervalMs: number; signal?: AbortSignal } = LEGACY_TURN_LOOKUP
 ): Promise<string | null> {
   return (await awaitMessageTurn(client, sessionId, clientMessageId, options))?.turnId ?? null
 }
