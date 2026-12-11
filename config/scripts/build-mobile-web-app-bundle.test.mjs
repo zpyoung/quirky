@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
+import { build } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 import {
   withScratch,
@@ -9,6 +10,7 @@ import {
   readWrittenBundle,
   copyWrittenBundle
 } from './mobile-web-app-bundle-test-fixture.mjs'
+import { packagedTerminalWebglGlyphsPlugin } from '../../mobile/scripts/packaged-terminal-webgl-glyphs.mjs'
 import {
   MOBILE_WEB_APP_NATIVE_PARITY_STYLE,
   MOBILE_WEB_APP_ROOT_RESET,
@@ -85,6 +87,36 @@ describe('the CRLF pin', () => {
     }
   })
 })
+
+itBundling('recovers each packed terminal glyph path exactly before the renderer uses it', () =>
+  withScratch(async (scratch) => {
+    const vendorDir = join(scratch, '@xterm/addon-webgl/lib')
+    const entry = join(vendorDir, 'addon-webgl.mjs')
+    const paths = [
+      `M0,0 ${'Q0.0482,1,0.0602,0.9975 T0.1084,0.9859 '.repeat(650)}Z`,
+      `M1,0 ${'L0.6754,0.6075 Q0.7542,0.612,0.7815,0.6218 '.repeat(400)}Z`,
+      'M.5,0 L.5,1'
+    ]
+    const source = `export const glyphs = [${paths.map((path) => `{data:{d:${JSON.stringify(path)}}}`).join(',')}];`
+    await mkdir(vendorDir, { recursive: true })
+    await writeFile(entry, source)
+    const { outputFiles } = await build({
+      entryPoints: [entry],
+      bundle: true,
+      format: 'iife',
+      globalName: 'testAddon',
+      minify: true,
+      nodePaths: [join(projectDir, 'mobile/node_modules')],
+      plugins: [packagedTerminalWebglGlyphsPlugin()],
+      write: false
+    })
+    const [output] = outputFiles
+    const context = { atob, TextDecoder }
+    runInNewContext(output.text, context)
+    expect(context.testAddon.glyphs.map(({ data }) => data.d)).toEqual(paths)
+    expect(output.contents.byteLength).toBeLessThan(Buffer.byteLength(source) / 2)
+  })
+)
 
 describeBundling('the app bundle', () => {
   it('resolves react-native to react-native-web and leaves no require.context', async () => {
