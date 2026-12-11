@@ -532,6 +532,8 @@ jobs:
           native-runtime: none
 
       - name: Check request decision and ownership boundaries
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |
           pnpm run build:packages
           tests=(

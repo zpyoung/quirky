@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// The fixture owns guest lookup; importing the BrowserManager singleton would construct another controller.
+vi.mock('./browser-manager', () => ({ browserManager: {} }))
+
 import { BrowserCertificateTrustController } from './browser-certificate-trust-controller'
 import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
 import { ExtensionNetworkSession } from './extensions/declarative-net-request/network-session'
