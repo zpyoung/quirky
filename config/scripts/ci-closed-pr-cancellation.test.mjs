@@ -41,7 +41,7 @@ function execute(options = {}) {
     if (args.concurrency_group_name) {
       return {
         data: {
-          group_name: options.returnedGroup ?? group,
+          group_name: options.returnedGroup ?? args.concurrency_group_name,
           group_members: options.members ?? [{ run_id: 42 }]
         }
       }
@@ -89,7 +89,7 @@ function execute(options = {}) {
     core: { info: vi.fn(), warning },
     Date: class extends Date {
       static now() {
-        return now
+        return options.now ?? now
       }
     }
   })
@@ -121,6 +121,19 @@ it('ignores unrelated groups and resumes the server cursor without following its
   expect(request.mock.calls[1][1].after).toBe('next+cursor')
   expect(getPR.mock.calls.map(([args]) => args.pull_number)).toEqual([123, 123])
   expect(cancel).toHaveBeenCalledOnce()
+})
+
+it('lets a later group go first on the next scheduled pass', async () => {
+  const groups = [group, 'node-server-123']
+  const first = execute({ groups })
+  await first.result
+  const next = execute({ groups, now: now + 5 * 60 * 1000 })
+  await next.result
+  expect(first.request.mock.calls[1][1].concurrency_group_name).not.toBe(
+    next.request.mock.calls[1][1].concurrency_group_name
+  )
+  expect(first.cancel).toHaveBeenCalledOnce()
+  expect(next.cancel).toHaveBeenCalledOnce()
 })
 
 it.each([

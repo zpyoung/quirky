@@ -154,8 +154,16 @@ jobs:
               }
             }
 
+            function* sweepOrder(entries) {
+              // A budget-limited pass must not always start at the front of the API page.
+              const start = Math.floor(Date.now() / (5 * 60 * 1000))
+              for (let index = 0; index < entries.length; index++) {
+                yield entries[(start + index) % entries.length]
+              }
+            }
+
             async function reconcileActiveGroups() {
-              const byPR = new Map()
+              const candidates = []
               let after
               for (let page = 0; page < 3; page++) {
                 const response = await request(
@@ -171,20 +179,23 @@ jobs:
                   if (!match) continue
                   const workflow = workflowForGroup.get(match[1] + (match[3] ?? ''))
                   const number = Number(match[2])
-                  if (!workflow || !validId(number)) continue
-                  if (!byPR.has(number)) byPR.set(number, await getPR(number))
-                  const pr = byPR.get(number)
-                  if (!pr || !(pr.state === 'open'
-                    ? sha.test(pr.head?.sha ?? '')
-                    : pr.state === 'closed' && pr.merged_at === null &&
-                      Number.isFinite(Date.parse(pr.closed_at)))) continue
-                  await reconcileGroup(group, workflow, pr)
+                  if (workflow && validId(number)) candidates.push({ group, workflow, number })
                 }
                 const cursor = /[?&]after=([^&>]+)[^>]*>; rel="next"/.exec(response.headers?.link ?? '')
-                if (!cursor) return
+                if (!cursor) break
                 after = decodeURIComponent(cursor[1])
+                if (page === 2) core.warning('PR cleanup reached the concurrency-group page limit')
               }
-              core.warning('PR cleanup reached the concurrency-group page limit')
+              const byPR = new Map()
+              for (const { group, workflow, number } of sweepOrder(candidates)) {
+                if (!byPR.has(number)) byPR.set(number, await getPR(number))
+                const pr = byPR.get(number)
+                if (!pr || !(pr.state === 'open'
+                  ? sha.test(pr.head?.sha ?? '')
+                  : pr.state === 'closed' && pr.merged_at === null &&
+                    Number.isFinite(Date.parse(pr.closed_at)))) continue
+                await reconcileGroup(group, workflow, pr)
+              }
             }
 
             async function removeClosedCaches() {
@@ -192,7 +203,7 @@ jobs:
               const { data: closed } = await bounded(github.rest.pulls.list, {
                 state: 'closed', sort: 'updated', direction: 'desc', per_page: 20
               })
-              for (const pr of closed) {
+              for (const pr of sweepOrder(closed)) {
                 if (!validId(pr.number) || !ownedPR(pr, pr.number) ||
                     pr.state !== 'closed' || !(Date.parse(pr.closed_at) >= cutoff)) continue
                 const ref = `refs/pull/${pr.number}/merge`
