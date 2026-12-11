@@ -89,9 +89,8 @@ it('reconciles a daemon-ahead hidden snapshot only against the current pane stre
       await daemon.flushParsedWrites()
       return { snapshot: daemon.getSnapshot() }
     })
-  const snapshots: (PtyMainBufferSnapshot | null)[] = []
   // SAFETY: installTerminalTestGlobals provides the mocked preload PTY surface.
-  const { api } = window as Window & { api: { pty: Pick<PtyApi, 'getMainBufferSnapshot'> } }
+  const { api } = window as unknown as { api: { pty: Pick<PtyApi, 'getMainBufferSnapshot'> } }
   const getSnapshot = vi.mocked(api.pty.getMainBufferSnapshot)
   setPtyHostBindings({
     ipc: {
@@ -100,12 +99,10 @@ it('reconciles a daemon-ahead hidden snapshot only against the current pane stre
         if (channel === 'pty:getMainBufferSnapshot') {
           getSnapshot.mockImplementation(async (id, opts) => {
             // SAFETY: the production handler for this channel returns this snapshot type and ignores the IPC event.
-            const snapshot = (await listener(undefined as never, {
+            return (await listener(undefined as never, {
               id,
               opts
             })) as PtyMainBufferSnapshot | null
-            snapshots.push(snapshot)
-            return snapshot
           })
         }
       }
@@ -174,20 +171,13 @@ it('reconciles a daemon-ahead hidden snapshot only against the current pane stre
   if (capture?.type !== 'return') {
     throw new Error('Expected reveal to request the daemon snapshot')
   }
-  await capture.value
+  const snapshot = await capture.value
   await flushAsyncTicks(30)
   expect(request).toHaveBeenCalledExactlyOnceWith('getSnapshot', {
     sessionId: ptyId,
     scrollbackRows: 5000
   })
   expect(runtime.getPtyOutputSequence(ptyId)).toBe(hiddenDelivery.seq)
-  expect(snapshots).toEqual([
-    expect.objectContaining({
-      seq: snapshotSeq,
-      pendingDeliveryStartSeq: prefixDelivery.seq,
-      source: 'headless'
-    })
-  ])
 
   const suffixDelivery = emit(suffix)
   // The prior callback carries a plausible next range; filtering by sequence alone cannot reject it.
@@ -207,4 +197,9 @@ it('reconciles a daemon-ahead hidden snapshot only against the current pane stre
     'later-live'
   ])
   expect(getSnapshot).toHaveBeenCalledTimes(1)
+  expect(snapshot).toMatchObject({
+    seq: snapshotSeq,
+    pendingDeliveryStartSeq: prefixDelivery.seq,
+    source: 'headless'
+  })
 })
