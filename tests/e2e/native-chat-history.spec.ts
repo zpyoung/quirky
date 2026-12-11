@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@stablyai/playwright-test'
-import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../src/shared/agent-session-wire'
+import { NATIVE_CHAT_INITIAL_LIMIT } from '../../src/renderer/src/components/native-chat/native-chat-pagination'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatView } from './helpers/native-chat-view'
 import { expect } from './helpers/quirky-app'
@@ -54,7 +54,7 @@ test.describe('Native Chat transcript', () => {
     const { worktreeId, sessionId } = await newChat(page, claudeStub.command)
     const chat = chatView(page)
     const scroller = chat.locator('[data-native-chat-scroll]')
-    await sendPrompt(chat, `Fixture history rows: ${AGENT_SESSION_HISTORY_MAX_LIMIT + 20}`)
+    await sendPrompt(chat, `Fixture history rows: ${NATIVE_CHAT_INITIAL_LIMIT + 20}`)
     await expect(chat.getByText('Fixture history tail.', { exact: true })).toBeVisible({
       timeout: 30_000
     })
@@ -107,6 +107,7 @@ test.describe('Native Chat transcript', () => {
     if ((await activity.getAttribute('open')) === null) {
       await activity.locator(':scope > summary').click()
     }
+    await expect(activity.locator('li')).toHaveText([/Bash echo alpha/, /Bash echo beta/])
     const alpha = activity.locator('li').filter({ hasText: 'Bash echo alpha' })
     const beta = activity.locator('li').filter({ hasText: 'Bash echo beta' })
     await expect(alpha).toHaveAttribute('data-call-state', 'completed')
