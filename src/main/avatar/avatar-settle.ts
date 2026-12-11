@@ -412,6 +412,17 @@ export class AvatarSettlement implements AvatarInHostPort {
     }
     const covered = current.coversKinds ?? []
     if (
+      current.state === 'proposed' &&
+      current.kind === 'judgment' &&
+      covered.length > 0 &&
+      params.coversKinds === undefined
+    ) {
+      throw new AvatarSettlementError(
+        'rule_scope',
+        'Confirm the item kinds explicitly. Reopen the proposal in an up-to-date client.'
+      )
+    }
+    if (
       params.coversKinds !== undefined &&
       !params.coversKinds.every((kind) => covered.includes(kind))
     ) {

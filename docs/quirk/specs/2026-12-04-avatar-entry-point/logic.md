@@ -193,6 +193,7 @@ Examples reuse the ACME-412 "checkout tax" workstream from the liaison spec. Rep
    - **Given** failed loops escalate to you by default, and you've approved restarting a failed loop six times this week
    - **When** a seventh loop fails
    - **Then** the avatar offers "Always allow restarting failed loops?"; ✗ nothing widens until you tap Make it a rule; once you do, the rule appears on the rules screen as a judgment rule shown to the avatar (never weakening the fixed floor), and future restarts show a quiet "settled for you" row with Reopen
+   - In Rules on desktop or phone, leave the kinds you want switched on before confirming. Turning them all off saves a rule that cannot settle any items. Ask the avatar to suggest it again to cover additional kinds.
 
 9. **SC-9 You step in**
    - **Given** the avatar is steering the billing loop

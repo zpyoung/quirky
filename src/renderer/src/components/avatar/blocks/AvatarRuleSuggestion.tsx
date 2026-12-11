@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Lightbulb } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { narrowedCoverage } from '../../../../../shared/avatar/avatar-rules'
+import { selectedRuleCoverage } from '../../../../../shared/avatar/avatar-rules'
 import type { AvatarRule, AvatarCoverableKind } from '../../../../../shared/avatar/avatar-types'
 import { DecisionActionError } from '../../fork-workstreams/WorkstreamDecisionBatchRow'
 import { AvatarRuleCoveragePicker } from './AvatarRuleCoverage'
@@ -51,7 +51,9 @@ export function AvatarRuleSuggestion({ rule }: { rule: AvatarRule }): React.JSX.
           disabled={verb.pending}
           onClick={() => {
             const coversKinds =
-              rule.kind === 'judgment' ? narrowedCoverage(proposedKinds, chosenKinds) : undefined
+              rule.kind === 'judgment'
+                ? selectedRuleCoverage(proposedKinds, chosenKinds)
+                : undefined
             void verb.run('avatar.ruleConfirm', {
               ruleId: rule.id,
               ...(coversKinds === undefined ? {} : { coversKinds })

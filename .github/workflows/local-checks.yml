@@ -26,7 +26,8 @@ on:
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
-            renderer-compiler
+            renderer-compiler,
+            avatar-rule-coverage
           ]
         default: contracts
 permissions:
@@ -131,6 +132,42 @@ jobs:
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-focus.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-hosting-intent.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
+
+  avatar-rule-coverage:
+    if: inputs.diagnostics == 'avatar-rule-coverage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm run build:packages
+      - name: Check Avatar rule coverage and render mobile Rules
+        env:
+          QUIRKY_AVATAR_RULES_SCREENSHOTS: ${{ runner.temp }}/avatar-rule-coverage
+        run: |
+          export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome)"
+          test -x "$QUIRKY_MOBILE_WEB_RENDER_BROWSER"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            config/scripts/mobile-web-app-avatar-rules-render.test.mjs \
+            src/main/avatar/avatar-settle.test.ts \
+            src/main/runtime/rpc/methods/avatar.test.ts \
+            src/renderer/src/components/avatar/AvatarRulesView.test.tsx \
+            src/renderer/src/components/avatar/blocks/AvatarBatchCard.test.tsx
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: avatar-rules-mobile-screenshots
+          path: ${{ runner.temp }}/avatar-rule-coverage/*.png
+          retention-days: 14
+          if-no-files-found: ignore
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

@@ -268,7 +268,7 @@ describe('AvatarRulesView', () => {
     expect(rowWith('Never merge').querySelector('[data-testid="avatar-rule-proposed"]')).toBeNull()
     act(() => button(restart, 'Confirm').click())
 
-    expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({ ruleId: 'arule_2' })
+    expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({ ruleId: 'arule_2', coversKinds: [] })
   })
 
   it('confirms a judgment proposal with only the kinds left enabled', () => {

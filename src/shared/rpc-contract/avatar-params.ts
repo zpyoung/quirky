@@ -77,7 +77,7 @@ export type AvatarAnswerResult = { item: InboxItem }
 export const AvatarReopenParams = z.object(answerFields).strict()
 export type AvatarReopenResult = { item: InboxItem }
 
-/** `scope` and `coversKinds` may only narrow what the avatar proposed. */
+/** `scope` and `coversKinds` may only narrow; a judgment proposal with coverage needs an explicit list. */
 export const AvatarRuleConfirmParams = z
   .object({
     ruleId: NonEmpty,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
-import { narrowedCoverage } from '../../../src/shared/avatar/avatar-rules'
+import { selectedRuleCoverage } from '../../../src/shared/avatar/avatar-rules'
 import type {
   ActionRuleSpec,
   AvatarCoverableKind,
@@ -115,6 +115,9 @@ function RuleRow({
         {proposed ? <Text style={[styles.tag, styles.proposed]}>Proposed</Text> : null}
       </View>
       {proposed && proposedKinds.length > 0 ? (
+        <Text style={styles.coverage}>Can settle:</Text>
+      ) : null}
+      {proposed && proposedKinds.length > 0 ? (
         <View style={styles.tags}>
           {proposedKinds.map((kind) => {
             const checked = chosenKinds.includes(kind)
@@ -123,7 +126,8 @@ function RuleRow({
                 key={kind}
                 accessibilityRole="checkbox"
                 accessibilityLabel={AVATAR_ITEM_KIND_LABELS[kind]}
-                accessibilityState={{ checked, disabled: busy }}
+                aria-checked={checked}
+                accessibilityState={{ disabled: busy }}
                 disabled={busy}
                 onPress={() =>
                   setChosenKinds((current) =>
@@ -146,6 +150,9 @@ function RuleRow({
           {coverage}
         </Text>
       ) : null}
+      {proposed && proposedKinds.length > 0 && chosenKinds.length === 0 ? (
+        <Text style={styles.coverage}>With nothing chosen, this rule can’t settle anything.</Text>
+      ) : null}
       {details.map((detail) => (
         <Text key={detail} style={styles.coverage} testID="avatar-rule-detail">
           {detail}
@@ -158,7 +165,13 @@ function RuleRow({
             accessibilityLabel={`Confirm rule: ${rule.text}`}
             disabled={busy}
             style={[styles.button, busy && styles.disabled]}
-            onPress={() => onConfirm(narrowedCoverage(proposedKinds, chosenKinds))}
+            onPress={() =>
+              onConfirm(
+                rule.kind === 'judgment'
+                  ? selectedRuleCoverage(proposedKinds, chosenKinds)
+                  : undefined
+              )
+            }
           >
             <Text style={styles.buttonLabel}>Confirm</Text>
           </Pressable>

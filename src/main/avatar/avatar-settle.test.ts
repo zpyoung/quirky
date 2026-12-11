@@ -719,6 +719,7 @@ describe('avatar.ruleConfirm (SC-8)', () => {
 
     const { rule } = await settlement.confirmRule({
       ruleId,
+      coversKinds: ['loop-paused'],
       scope: { kind: 'repo', id: 'repo-billing' }
     })
     expect(rule).toMatchObject({

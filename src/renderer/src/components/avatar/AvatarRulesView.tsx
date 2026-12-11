@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { narrowedCoverage } from '../../../../shared/avatar/avatar-rules'
+import { selectedRuleCoverage } from '../../../../shared/avatar/avatar-rules'
 import type {
   AvatarCoverableKind,
   AvatarRule,
@@ -159,7 +159,9 @@ function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
             disabled={pending}
             onClick={() => {
               const coversKinds =
-                rule.kind === 'judgment' ? narrowedCoverage(proposedKinds, chosenKinds) : undefined
+                rule.kind === 'judgment'
+                  ? selectedRuleCoverage(proposedKinds, chosenKinds)
+                  : undefined
               run(() =>
                 confirmAvatarRule({
                   ruleId: rule.id,

@@ -181,7 +181,7 @@ describe('AvatarRuleSuggestion', () => {
     return call?.[2]
   }
 
-  it('confirms the kinds the avatar proposed without sending coversKinds', () => {
+  it('explicitly confirms every kind when all are left switched on', () => {
     render(
       <InAvatarChat refresh={vi.fn()}>
         <AvatarRuleSuggestion rule={JUDGMENT} />
@@ -189,8 +189,7 @@ describe('AvatarRuleSuggestion', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Make it a rule' }))
 
-    // an older host rejects the field, so it goes out only when you narrowed
-    expect(confirmParams()).toEqual({ ruleId: 'arule_j' })
+    expect(confirmParams()).toEqual({ ruleId: 'arule_j', coversKinds: ['ask', 'failed'] })
   })
 
   it('confirms with only the kinds you left switched on', () => {

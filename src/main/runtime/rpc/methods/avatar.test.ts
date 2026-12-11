@@ -102,13 +102,17 @@ const USER_METHODS: UserMethodCase[] = [
           text: 'merge when green',
           kind: 'judgment',
           action: null,
-          scope: { kind: 'global', id: null }
+          scope: { kind: 'global', id: null },
+          coversKinds: ['ask', 'failed']
         },
         'avatar'
       )
       return {
-        params: { ruleId: rule.id },
-        applied: () => rig.stores.rules.get(rule.id)?.state === 'active'
+        params: { ruleId: rule.id, coversKinds: ['ask'] },
+        applied: () => {
+          const stored = rig.stores.rules.get(rule.id)
+          return stored?.state === 'active' && stored.coversKinds?.join() === 'ask'
+        }
       }
     }
   },

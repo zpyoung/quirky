@@ -436,13 +436,12 @@ export function ruleProposalSuffix(readAgent: string | undefined): string {
   return readAgent === undefined ? '' : ` Proposed after reading ${readAgent}.`
 }
 
-/** Omit unchanged coverage so a host from before coverage support still accepts confirmation. */
-export function narrowedCoverage(
+/** Submit only selected proposed kinds, in proposal order, even when all or none are selected. */
+export function selectedRuleCoverage(
   proposed: readonly AvatarCoverableKind[],
   chosen: readonly AvatarCoverableKind[]
-): AvatarCoverableKind[] | undefined {
-  const kept = proposed.filter((kind) => chosen.includes(kind))
-  return kept.length < proposed.length ? kept : undefined
+): AvatarCoverableKind[] {
+  return proposed.filter((kind) => chosen.includes(kind))
 }
 
 /** True when `avatar_settle` may settle the item under the rule. */
