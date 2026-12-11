@@ -1,5 +1,5 @@
 name: E2E
-run-name: QRK-647 read-only mobile bundle attribution
+run-name: QRK-647 recovery attribution and terminal regressions
 on:
   workflow_dispatch:
 permissions:
@@ -13,9 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         source:
-          - { name: main, sha: e5f9393783da39b4a51a68c0a00bb75d54619e69 }
-          - { name: authored, sha: 2ddec8e708d77e26157ce3dc5cb21180ff392287 }
-          - { name: integrated, sha: d3c3927d6dee1f94d90b029ff24ca3c1b7b97e46 }
+          - { name: recovery, sha: f710a89cef32d407a73e9b81398df4f8ab5deea7 }
     steps:
       - uses: actions/checkout@v6
         with:
@@ -67,3 +65,26 @@ jobs:
           if-no-files-found: error
       - name: Run unmodified budget verifier
         run: node config/scripts/verify-mobile-web-app-bundle.mjs
+      - name: Build workspace packages for test runners
+        run: pnpm run build:packages
+      - name: Install hosted headless browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Check actual browser terminal, route closure and byte-exact glyph decoding
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/build-mobile-web-app-bundle.test.mjs
+          config/scripts/mobile-web-app-session-terminal-closure.test.mjs
+          config/scripts/mobile-web-app-terminal-render.test.mjs
+      - name: Check mobile terminal resume, reopen, refusal and routing
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        working-directory: mobile
+        run: >-
+          pnpm exec vitest run
+          src/session/use-mobile-session-terminal-subscription.test.tsx
+          src/session/use-mobile-session-terminal-resubscribe-snapshot.test.tsx
+          src/terminal/terminal-web-document-mount.test.ts
+          src/terminal/mobile-terminal-input-sender.test.ts
+          src/terminal/terminal-file-url-tap.test.ts
