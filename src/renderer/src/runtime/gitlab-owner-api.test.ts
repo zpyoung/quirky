@@ -134,6 +134,15 @@ describe('gitLabApiFor', () => {
     expect(glListIssues).not.toHaveBeenCalled()
   })
 
+  it('rejects a repository row from a different owner than the workspace', () => {
+    expect(() =>
+      forgeOwnerHostIdForWorkspace(
+        { executionHostId: 'runtime:other-server' },
+        { hostId: 'ssh:devbox', runtimeOwnerEnvironmentId: 'owner-server' }
+      )
+    ).toThrow('different machines')
+  })
+
   it('sends an SSH workspace behind a server to that server, a direct SSH one to this computer', async () => {
     const repo = { executionHostId: 'runtime:owner-server' as const }
     const nested = forgeOwnerHostIdForWorkspace(repo, {

@@ -56,6 +56,12 @@ export async function lookupGitHubWorkItemForSource(
       : await window.api.gh.workItem({
           repoPath: args.repoPath,
           repoId: args.repoId,
+          ...(args.sourceContext?.provider === 'github'
+            ? {
+                sourceContext: args.sourceContext,
+                repoOwnerExecutionHostId: args.sourceContext.hostId
+              }
+            : {}),
           number: args.number,
           type: args.type
         })
@@ -85,6 +91,9 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           repoPath: args.repoPath,
           repoId: args.repoId,
           sourceContext: args.sourceContext,
+          ...(args.sourceContext?.provider === 'github'
+            ? { repoOwnerExecutionHostId: args.sourceContext.hostId }
+            : {}),
           owner: args.owner,
           repo: args.repo,
           ...(args.host ? { host: args.host } : {}),
@@ -116,6 +125,9 @@ export function lookupGitHubWorkItemDetailsForSource(
     repoPath: args.repoPath,
     repoId: args.repoId,
     sourceContext,
+    ...(sourceContext?.provider === 'github'
+      ? { repoOwnerExecutionHostId: sourceContext.hostId }
+      : {}),
     number: args.number,
     type: args.type,
     ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {}),

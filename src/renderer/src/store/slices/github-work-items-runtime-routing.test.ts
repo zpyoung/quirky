@@ -324,6 +324,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     expect(mockApi.gh.listWorkItems).toHaveBeenCalledWith({
       repoPath: '/ssh/repo',
       repoId: 'ssh-repo-id',
+      repoOwnerExecutionHostId: 'ssh:ssh-1',
       limit: 24,
       query: undefined
     })

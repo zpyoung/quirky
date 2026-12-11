@@ -185,6 +185,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
         const refreshedPR = await fetchPRForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
+          repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
           worktreeId: activeWorktreeId ?? undefined,
           linkedPRNumber
         })
@@ -225,7 +226,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
             refreshedPR.prRepo,
             {
               force: true,
-              repoId: repo.id
+              repoId: repo.id,
+              repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
             }
           )
             .then(
@@ -250,6 +252,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
           fetchPRComments(repo.path, refreshedPR.number, {
             force: true,
             repoId: repo.id,
+            repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
             prRepo: refreshedPR.prRepo
           })
             .then(
@@ -293,6 +296,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       }
     },
     [
+      activeWorktree,
       activeWorktreeId,
       branch,
       fetchHostedReviewForBranch,

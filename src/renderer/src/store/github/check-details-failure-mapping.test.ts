@@ -161,6 +161,7 @@ for (const surface of surfaces) {
           expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith({
             repoPath: '/folder',
             repoId: 'caller-repo',
+            repoOwnerExecutionHostId: loader.ctx.sourceContext?.hostId,
             sourceContext: loader.ctx.sourceContext,
             checkRunId: 123,
             workflowRunId: 456,

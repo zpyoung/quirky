@@ -54,6 +54,7 @@ describe('GitHub source lookup routing', () => {
         repoPath: '/repo',
         repoId: 'repo',
         sourceContext,
+        repoOwnerExecutionHostId: hostId,
         owner: 'acme',
         repo: 'quirky',
         host: 'github.com',
@@ -156,6 +157,7 @@ describe('GitHub source lookup routing', () => {
       repoPath: 'C:\\workspace\\app',
       repoId: 'local-repo',
       sourceContext,
+      repoOwnerExecutionHostId: 'local',
       number: 42,
       type: 'issue'
     })
