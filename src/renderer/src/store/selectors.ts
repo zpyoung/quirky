@@ -15,7 +15,7 @@ import {
   getIndexedAllWorktrees as getCachedAllWorktrees,
   getIndexedRepoMap as getCachedRepoMap,
   getIndexedWorktreeMap as getCachedWorktreeMap,
-  getIndexedWorktreesById as getCachedWorktreesById
+  getIndexedWorktreeOnHost
 } from './worktree-repo-index'
 import { findKnownWorktreeById } from './slices/worktrees/listing/detected-worktree-meta'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
@@ -140,8 +140,7 @@ export function getWorktreeOnHostFromState(
   worktreeId: string,
   hostId: ExecutionHostId | undefined
 ): Worktree | undefined {
-  const rows = getCachedWorktreesById(state.worktreesByRepo, worktreeId)
-  return hostId ? rows.find((row) => row.hostId === hostId) : rows[0]
+  return getIndexedWorktreeOnHost(state.worktreesByRepo, worktreeId, hostId)
 }
 
 export function getHasAnyWorktreesFromState(state: Pick<AppState, 'worktreesByRepo'>): boolean {

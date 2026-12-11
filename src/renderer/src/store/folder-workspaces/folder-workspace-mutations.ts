@@ -296,7 +296,10 @@ export function createFolderWorkspaceMutationActions(
       let requestedArchive = false
       try {
         const sidebarReview = options?.reviewSidebarRemoval
-          ? await reviewSidebarWorkspaceRemoval({ id: workspaceKey, executionHostId: ownerHostId })
+          ? await reviewSidebarWorkspaceRemoval(
+              { id: workspaceKey, executionHostId: ownerHostId },
+              get
+            )
           : undefined
         if (sidebarReview && sidebarReview.status !== 'clear') {
           toast.error(sidebarRemovalBlocker(sidebarReview.status))

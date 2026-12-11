@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { Repo } from '../../../shared/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import {
@@ -88,6 +89,15 @@ export function getIndexedWorktreesById(
   worktreeId: string
 ): Worktree[] {
   return getWorktreeSnapshot(worktreesByRepo).worktreesById.get(worktreeId) ?? []
+}
+
+export function getIndexedWorktreeOnHost(
+  worktreesByRepo: AppState['worktreesByRepo'],
+  worktreeId: string,
+  hostId: ExecutionHostId | undefined
+): Worktree | undefined {
+  const rows = getIndexedWorktreesById(worktreesByRepo, worktreeId)
+  return hostId ? rows.find((row) => row.hostId === hostId) : rows[0]
 }
 
 export function getIndexedWorktreeById(

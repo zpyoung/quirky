@@ -1,5 +1,5 @@
-import { useAppStore } from '@/store'
-import { getWorktreeOnHostFromState } from '@/store/selectors'
+import type { AppState } from '@/store/types'
+import { getIndexedWorktreeOnHost } from '@/store/worktree-repo-index'
 import {
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteForHost
@@ -25,17 +25,18 @@ export function sidebarRemovalBlocker(status: 'held' | 'unavailable'): string {
 }
 
 export async function reviewSidebarWorkspaceRemoval(
-  target: WorktreeRemovalTarget
+  target: WorktreeRemovalTarget,
+  getState: () => AppState
 ): Promise<SidebarRemovalVerdict> {
   const routeFor = () => {
-    const state = useAppStore.getState()
+    const state = getState()
     return target.executionHostId
       ? resolveWorktreeOperationRouteForHost(state, target.id, target.executionHostId)
       : resolveWorktreeOperationRoute(state, target.id)
   }
   const currentInstance = () =>
-    getWorktreeOnHostFromState(
-      useAppStore.getState(),
+    getIndexedWorktreeOnHost(
+      getState().worktreesByRepo,
       target.id,
       target.executionHostId ?? undefined
     )?.instanceId

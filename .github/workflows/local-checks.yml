@@ -248,6 +248,7 @@ jobs:
           src/main/runtime/runtime-interrupted-local-worktree-removal.test.ts
           src/main/runtime/runtime-folder-archive-receipt.test.ts
           src/main/runtime/rpc/public-method-coverage.test.ts
+          src/renderer/src/components/sidebar/DeleteNestedWorktreesDialog.test.tsx
           src/renderer/src/components/sidebar/DeleteWorktreeDialog.test.tsx
           src/renderer/src/components/sidebar/DeleteWorktreeDialogFooter.test.tsx
           src/renderer/src/components/sidebar/delete-worktree-flow.test.ts
@@ -266,10 +267,13 @@ jobs:
           src/main/ipc/worktrees/removal/execute-worktree-removal.ts
           src/renderer/src/lib/sidebar-removal-review.ts
           src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
+          src/renderer/src/store/selectors.ts
+          src/renderer/src/store/worktree-repo-index.ts
           src/renderer/src/store/slices/worktrees/teardown/dispatch-worktree-removal.ts
           src/renderer/src/components/sidebar/DeleteWorktreeDialog.tsx
           src/renderer/src/components/sidebar/DeleteNestedWorktreesDialog.tsx
           src/renderer/src/components/sidebar/run-worktree-delete-with-toast.ts
+          src/renderer/src/components/sidebar/use-sidebar-removal-review.ts
 
   workspace-sidebar-removal-ui:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-sidebar-removal-holds'

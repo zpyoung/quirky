@@ -654,6 +654,79 @@ describe('folder workspace owner-routed mutations', () => {
     })
     expect(store.getState().folderWorkspaces).toEqual([localFolder])
   })
+
+  it.each(['clear', 'held', 'registration changed'] as const)(
+    'keeps sidebar folder removal on the selected owner when review is %s',
+    async (review) => {
+      const local = makeFolderWorkspace({ executionHostId: 'local' })
+      const owner = makeFolderWorkspace({
+        executionHostId: 'runtime:env-owner',
+        folderPath: '/owner/platform'
+      })
+      const replacement = { ...owner, createdAt: owner.createdAt + 1 }
+      const receipt = 'a'.repeat(64)
+      const workspaceId = folderWorkspaceKey(owner.id)
+      const store = createTestStore()
+      store.setState({
+        settings: createGlobalSettingsFixture({ activeRuntimeEnvironmentId: 'env-focused' }),
+        projectGroups: [
+          { ...projectGroup, executionHostId: 'local' },
+          { ...projectGroup, executionHostId: 'runtime:env-owner' }
+        ],
+        folderWorkspaces: [local, owner]
+      })
+      runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeEnvironmentCallRequest) => {
+        if (
+          method === 'workspaceCleanup.reviewSidebarRemoval' &&
+          review === 'registration changed'
+        ) {
+          store.setState({ folderWorkspaces: [local, replacement] })
+        }
+        return {
+          id: 'owner-reply',
+          ok: true,
+          _meta: { runtimeId: 'remote-runtime' },
+          result:
+            method === 'workspaceCleanup.reviewSidebarRemoval'
+              ? review === 'held'
+                ? { status: 'held' }
+                : { status: 'clear', receipt }
+              : { deleted: true }
+        }
+      })
+
+      await expect(
+        store.getState().deleteFolderWorkspace(owner.id, {
+          executionHostId: owner.executionHostId,
+          reviewSidebarRemoval: true
+        })
+      ).resolves.toBe(review === 'clear')
+      expect(runtimeEnvironmentCall).toHaveBeenNthCalledWith(1, {
+        selector: 'env-owner',
+        method: 'workspaceCleanup.reviewSidebarRemoval',
+        params: { workspaceId },
+        timeoutMs: 15_000
+      })
+      if (review === 'clear') {
+        expect(runtimeEnvironmentCall).toHaveBeenCalledTimes(2)
+        expect(runtimeEnvironmentCall).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            selector: 'env-owner',
+            method: 'workspaceCleanup.commitSidebarRemoval',
+            params: { workspaceId, receipt }
+          })
+        )
+      } else {
+        expect(runtimeEnvironmentCall).toHaveBeenCalledTimes(1)
+      }
+      expect(folderWorkspacesDelete).not.toHaveBeenCalled()
+      expect(store.getState().folderWorkspaces).toEqual(
+        review === 'clear' ? [local] : [local, review === 'held' ? owner : replacement]
+      )
+    }
+  )
+
   it('refuses collection creation before an old runtime strips attachments', async () => {
     runtimeEnvironmentTransportCall.mockImplementation((args: RuntimeEnvironmentCallRequest) => {
       const status = createCompatibleRuntimeStatusResponseIfNeeded(args)

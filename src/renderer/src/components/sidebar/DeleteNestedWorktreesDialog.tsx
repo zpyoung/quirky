@@ -64,7 +64,10 @@ export function DeleteNestedWorktreesDialog({
         const children = await Promise.all(
           result.slice(0, -1).map(async (row) => {
             const id = composeWorktreeId(repoId, row.path)
-            const verdict = await reviewSidebarWorkspaceRemoval({ ...target, id })
+            const verdict = await reviewSidebarWorkspaceRemoval(
+              { ...target, id },
+              useAppStore.getState
+            )
             if (verdict.status !== 'clear') {
               throw new Error(sidebarRemovalBlocker(verdict.status))
             }

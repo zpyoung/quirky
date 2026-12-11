@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAppStore } from '@/store'
 import {
   reviewSidebarWorkspaceRemoval,
   type SidebarRemovalApproval
@@ -23,7 +24,7 @@ export function useSidebarRemovalReview(
     let active = true
     void Promise.all(
       targets.identities.map(({ id, hostId }) =>
-        reviewSidebarWorkspaceRemoval({ id, executionHostId: hostId ?? null })
+        reviewSidebarWorkspaceRemoval({ id, executionHostId: hostId ?? null }, useAppStore.getState)
       )
     ).then((results) => {
       if (!active) {
