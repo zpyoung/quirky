@@ -207,11 +207,13 @@ describe('pipeline RPC caller matrix and wire projection', () => {
   let memberDir: string
   let runtime: QuirkyRuntimeService
   let pipelineStore: PipelineStore
+  let workstreamStore: WorkstreamStore
   let service: WorkstreamService
   let gateRunner: PipelineGateRunner
   let pipelines: WorkstreamPipelines
   let workstream: Workstream
   let launchCounter: number
+  let startInteractive: ((sessionId: string) => Promise<void>) | undefined
 
   beforeEach(async () => {
     root = mkdtempSync(join(tmpdir(), 'pipeline-rpc-'))
@@ -219,11 +221,13 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     mkdirSync(join(root, 'quirky', 'workspaces'), { recursive: true })
     mkdirSync(memberDir, { recursive: true })
     launchCounter = 0
+    startInteractive = undefined
 
     runtime = new QuirkyRuntimeService()
     pipelineStore = new PipelineStore(() => join(root, 'quirky', 'workspaces'))
+    workstreamStore = new WorkstreamStore(join(root, 'profile', 'workstreams'))
     service = new WorkstreamService({
-      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      store: workstreamStore,
       ports: workstreamPorts(root)
     })
     bindWorkstreamService(runtime, service)
@@ -280,9 +284,11 @@ describe('pipeline RPC caller matrix and wire projection', () => {
         existsOnHost: true,
         forAgent: () => ({ canLoad: true })
       }),
-      launchWorker: async ({ agent }) => ({
-        sessionId: `${agent}_stage_${(launchCounter += 1)}`
-      }),
+      launchWorker: async ({ agent, interactive }) => {
+        const sessionId = `${agent}_stage_${(launchCounter += 1)}`
+        const start = interactive ? startInteractive : undefined
+        return start ? { sessionId, start: () => start(sessionId) } : { sessionId }
+      },
       sendTurn: async () => ({ ok: true }),
       isSessionAlive: () => true,
       stopSession: async () => undefined,
@@ -454,116 +460,160 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     ).toBe(true)
   })
 
-  it('lets the exact owner-host brainstorm browse live member text and revokes detached members', async () => {
-    await pipelineStore.createFromStarter({ id: 'feature', name: 'Feature', starter: 'feature' })
-    await call(
-      'workstream.pipelineApply',
-      { id: workstream.id, pipelineId: 'feature' },
-      desktopCtx()
-    )
-    const binding = service.get(workstream.id).workstream.pipelineRun?.stages.brainstorm
-      ?.sessions[0]
-    if (!binding) {
-      throw new Error('Feature pipeline did not bind its brainstorm')
-    }
-    const session = sessionCallerOf(binding.sessionId)
-    const verified = vi.spyOn(sessionCaller, 'resolveBoundaryCaller').mockResolvedValue(session)
-    const inspect = (fields: object, ctx = localCliCtx()) =>
-      call(
-        'workstream.stageInspect',
-        { id: workstream.id, ...fields },
-        {
-          ...ctx,
-          orchestrationCompatibilityEvidence: { agentSessionId: session.sessionId }
-        }
+  it.each(['brainstorming', 'quirk:brainstorming'])(
+    'binds saved %s before its first turn and restricts member reads to the active owner-host chat',
+    async (skill) => {
+      const { pipeline } = pipelineCreateResult.parse(
+        await call(
+          'pipeline.create',
+          { id: 'feature', name: 'Feature', starter: 'feature' },
+          desktopCtx()
+        )
       )
-    const git = {
-      path: memberDir,
-      head: 'oid',
-      branch: 'you/test',
-      isBare: false,
-      isMainWorktree: false
-    }
-    const target = {
-      executionHostId: 'local' as const,
-      worktree: {
-        ...git,
-        git,
-        id: 'repo::/w/api',
-        repoId: 'repo',
-        displayName: 'API',
-        comment: '',
-        linkedIssue: null,
-        linkedPR: null,
-        linkedLinearIssue: null,
-        isArchived: false,
-        isUnread: false,
-        isPinned: false,
-        sortOrder: 0,
-        lastActivityAt: 0,
-        parentWorktreeId: null,
-        childWorktreeIds: [],
-        lineage: null
+      await pipelineStore.saveYaml(
+        'feature',
+        pipeline.rawYaml.replace('skill: brainstorming', `skill: ${skill}`)
+      )
+      const checkBindingAtStart = vi.fn(async (sessionId: string) => {
+        const saved = workstreamStore.loadAll().find((record) => record.id === workstream.id)
+        expect(saved?.pipelineRun).toMatchObject({
+          currentStageId: 'brainstorm',
+          stages: {
+            brainstorm: {
+              status: 'waiting-on-you',
+              sessions: [{ sessionId, hostId: 'local', surface: 'chat', role: 'work', round: null }]
+            }
+          }
+        })
+      })
+      startInteractive = checkBindingAtStart
+      await call(
+        'workstream.pipelineApply',
+        { id: workstream.id, pipelineId: 'feature' },
+        desktopCtx()
+      )
+      expect(checkBindingAtStart).toHaveBeenCalledOnce()
+      const binding = service.get(workstream.id).workstream.pipelineRun?.stages.brainstorm
+        ?.sessions[0]
+      if (!binding) {
+        throw new Error('Feature pipeline did not bind its brainstorm')
       }
+      const session = sessionCallerOf(binding.sessionId)
+      const verified = vi.spyOn(sessionCaller, 'resolveBoundaryCaller').mockResolvedValue(session)
+      const inspect = (fields: object, ctx = localCliCtx()) =>
+        call(
+          'workstream.stageInspect',
+          { id: workstream.id, ...fields },
+          {
+            ...ctx,
+            orchestrationCompatibilityEvidence: { agentSessionId: session.sessionId }
+          }
+        )
+      const git = {
+        path: memberDir,
+        head: 'oid',
+        branch: 'you/test',
+        isBare: false,
+        isMainWorktree: false
+      }
+      const target = {
+        executionHostId: 'local' as const,
+        worktree: {
+          ...git,
+          git,
+          id: 'repo::/w/api',
+          repoId: 'repo',
+          displayName: 'API',
+          comment: '',
+          linkedIssue: null,
+          linkedPR: null,
+          linkedLinearIssue: null,
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 0,
+          parentWorktreeId: null,
+          childWorktreeIds: [],
+          lineage: null
+        }
+      }
+      const resolveTarget = vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockResolvedValue(target)
+      const branch = service.get(workstream.id).workstream.members[0]?.branch
+      await expect(inspect({ operation: 'members' })).resolves.toEqual({
+        kind: 'members',
+        members: [{ workspaceKey: MEMBER_API, branch }]
+      })
+      await expect(inspect({ operation: 'members' }, mobileCtx())).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+      verified.mockResolvedValueOnce({ ...session, workspaceId: 'folder:wrong' })
+      await expect(inspect({ operation: 'members' })).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+      const stage = (draft: Workstream) => draft.pipelineRun!.stages.brainstorm!
+      await service.mutate(workstream.id, (draft) => {
+        stage(draft).round = 1
+      })
+      await expect(inspect({ operation: 'members' })).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+      await service.mutate(workstream.id, (draft) => {
+        stage(draft).round = 0
+        stage(draft).sessions.push(binding)
+      })
+      await expect(inspect({ operation: 'members' })).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+      await service.mutate(workstream.id, (draft) => {
+        stage(draft).sessions.pop()
+      })
+
+      mkdirSync(join(memberDir, 'src'))
+      writeFileSync(join(memberDir, 'src', 'plan.txt'), 'current working copy\n')
+      await expect(
+        inspect({ operation: 'directory', member: MEMBER_API, path: 'src' })
+      ).resolves.toEqual({
+        kind: 'directory',
+        entries: [{ name: 'plan.txt', kind: 'file' }],
+        truncated: false
+      })
+      const file = { operation: 'file', member: MEMBER_API, path: 'src/plan.txt' }
+      await expect(inspect(file)).resolves.toEqual({
+        kind: 'file',
+        content: 'current working copy\n'
+      })
+      resolveTarget.mockResolvedValueOnce({ ...target, executionHostId: 'runtime:another-host' })
+      await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      resolveTarget.mockResolvedValueOnce({
+        ...target,
+        worktree: { ...target.worktree, id: 'repo::/w/another' }
+      })
+      await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      await expect(inspect({ ...file, member: 'worktree:repo::/w/other' })).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+
+      const outside = join(root, 'outside.txt')
+      writeFileSync(outside, 'outside workspace')
+      symlinkSync(outside, join(memberDir, 'outside.txt'))
+      await expect(inspect({ ...file, path: '../outside.txt' })).rejects.toThrow(
+        'invalid_relative_path'
+      )
+      await expect(inspect({ ...file, path: outside })).rejects.toThrow('member-relative path')
+      await expect(inspect({ ...file, path: 'outside.txt' })).rejects.toThrow('symbolic links')
+      await expect(inspect({ ...file, path: '.git/config' })).rejects.toThrow('Git metadata')
+      writeFileSync(join(memberDir, 'large.txt'), 'x'.repeat(64 * 1024 + 1))
+      await expect(inspect({ ...file, path: 'large.txt' })).rejects.toThrow('file_too_large')
+      writeFileSync(join(memberDir, 'src', '.git'), 'nested checkout marker')
+      await expect(inspect(file)).rejects.toThrow('nested worktree')
+
+      await service.mutate(workstream.id, (draft) => {
+        draft.members = []
+      })
+      await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
     }
-    const resolveTarget = vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockResolvedValue(target)
-    const branch = service.get(workstream.id).workstream.members[0]?.branch
-    await expect(inspect({ operation: 'members' })).resolves.toEqual({
-      kind: 'members',
-      members: [{ workspaceKey: MEMBER_API, branch }]
-    })
-    await expect(inspect({ operation: 'members' }, mobileCtx())).rejects.toMatchObject({
-      reason: 'caller_not_allowed'
-    })
-    verified.mockResolvedValueOnce({ ...session, workspaceId: 'folder:wrong' })
-    await expect(inspect({ operation: 'members' })).rejects.toMatchObject({
-      reason: 'caller_not_allowed'
-    })
-
-    mkdirSync(join(memberDir, 'src'))
-    writeFileSync(join(memberDir, 'src', 'plan.txt'), 'current working copy\n')
-    await expect(
-      inspect({ operation: 'directory', member: MEMBER_API, path: 'src' })
-    ).resolves.toEqual({
-      kind: 'directory',
-      entries: [{ name: 'plan.txt', kind: 'file' }],
-      truncated: false
-    })
-    const file = { operation: 'file', member: MEMBER_API, path: 'src/plan.txt' }
-    await expect(inspect(file)).resolves.toEqual({
-      kind: 'file',
-      content: 'current working copy\n'
-    })
-    resolveTarget.mockResolvedValueOnce({ ...target, executionHostId: 'runtime:another-host' })
-    await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
-    resolveTarget.mockResolvedValueOnce({
-      ...target,
-      worktree: { ...target.worktree, id: 'repo::/w/another' }
-    })
-    await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
-    await expect(inspect({ ...file, member: 'worktree:repo::/w/other' })).rejects.toMatchObject({
-      reason: 'caller_not_allowed'
-    })
-
-    const outside = join(root, 'outside.txt')
-    writeFileSync(outside, 'outside workspace')
-    symlinkSync(outside, join(memberDir, 'outside.txt'))
-    await expect(inspect({ ...file, path: '../outside.txt' })).rejects.toThrow(
-      'invalid_relative_path'
-    )
-    await expect(inspect({ ...file, path: outside })).rejects.toThrow('member-relative path')
-    await expect(inspect({ ...file, path: 'outside.txt' })).rejects.toThrow('symbolic links')
-    await expect(inspect({ ...file, path: '.git/config' })).rejects.toThrow('Git metadata')
-    writeFileSync(join(memberDir, 'large.txt'), 'x'.repeat(64 * 1024 + 1))
-    await expect(inspect({ ...file, path: 'large.txt' })).rejects.toThrow('file_too_large')
-    writeFileSync(join(memberDir, 'src', '.git'), 'nested checkout marker')
-    await expect(inspect(file)).rejects.toThrow('nested worktree')
-
-    await service.mutate(workstream.id, (draft) => {
-      draft.members = []
-    })
-    await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
-  })
+  )
 
   it.each([MEMBER_API, MEMBER_FOLDER])(
     'routes implicit stage reads and handoffs to the relaunched binding for %s',

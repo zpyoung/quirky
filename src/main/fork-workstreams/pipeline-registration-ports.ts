@@ -10,6 +10,7 @@ import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-sessio
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { parseExecutionHostId } from '../../shared/execution-host'
+import { isInteractiveBrainstormStage } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import {
   nativeChatSkillEngineFor,
   type SharedSkillEngineHomes,
@@ -213,7 +214,7 @@ export function createStageWorkerLauncher(
       return { sessionId: raw.outcome.handle }
     }
 
-    if (args.interactive && args.surface === 'chat' && args.stage.skill === 'brainstorming') {
+    if (args.interactive && args.surface === 'chat' && isInteractiveBrainstormStage(args.stage)) {
       return preparePipelineBrainstorm(runtime, {
         agent: args.agent,
         worktree: selectorFor(targetKey),

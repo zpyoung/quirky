@@ -2,6 +2,7 @@ import { lstat, opendir, realpath } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { readAuthorizedDocPreviewFile } from '../../shared/doc-preview-file-access'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { isInteractiveBrainstormStage } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type {
   WorkstreamStageInspectParams,
   WorkstreamStageInspectResult
@@ -12,6 +13,7 @@ import { isDescendantOrEqualExact, isPathAbsentError } from '../ipc/filesystem-p
 import type { OrchestrationSessionCaller } from '../runtime/orchestration/orchestration-caller-identity'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { normalizeRuntimeRelativePath } from '../runtime/runtime-relative-paths'
+import { currentLocalStageBinding } from './pipeline-context'
 import { workstreamError } from './workstream-escalation-port'
 
 const MAX_ENTRIES = 200
@@ -24,33 +26,34 @@ function refused() {
   )
 }
 
-function activeMembers(workstream: Workstream, caller: OrchestrationSessionCaller) {
+function activeBrainstorm(workstream: Workstream, caller: OrchestrationSessionCaller) {
   const run = workstream.pipelineRun
   const stageId = run?.currentStageId
-  const stage = stageId ? run?.definition.stages.find((entry) => entry.id === stageId) : null
-  const state = stageId ? run?.stages[stageId] : null
   if (
-    workstream.archivedAt !== null ||
     workstream.ownerHostId !== LOCAL_EXECUTION_HOST_ID ||
     workstream.home.hostId !== LOCAL_EXECUTION_HOST_ID ||
     !isSameWorkspaceId(workstream.home.workspaceKey, caller.workspaceId) ||
-    run?.status !== 'running' ||
-    !stage?.interactive ||
-    stage.skill !== 'brainstorming' ||
-    state?.status !== 'waiting-on-you' ||
-    !state.sessions.some(
-      (session) =>
-        session.sessionId === caller.sessionId &&
-        session.hostId === LOCAL_EXECUTION_HOST_ID &&
-        session.surface === 'chat' &&
-        session.role === 'work' &&
-        session.memberKey === null &&
-        session.endedAt === null
-    )
+    !run ||
+    !stageId ||
+    run.stages[stageId]?.status !== 'waiting-on-you'
   ) {
     throw refused()
   }
-  return workstream.members.filter((member) => member.hostId === LOCAL_EXECUTION_HOST_ID)
+  const stage = run.definition.stages.find((entry) => entry.id === stageId)
+  if (!stage || !isInteractiveBrainstormStage(stage)) {
+    throw refused()
+  }
+  const binding = currentLocalStageBinding(workstream, caller.sessionId)
+  if (
+    binding?.hostId !== LOCAL_EXECUTION_HOST_ID ||
+    binding.surface !== 'chat' ||
+    binding.role !== 'work' ||
+    binding.memberKey !== null ||
+    binding.round !== null
+  ) {
+    throw refused()
+  }
+  return run
 }
 
 async function resolveMemberPath(root: string, relativePath: string, isFile: boolean) {
@@ -97,19 +100,27 @@ export async function inspectStageMembers(
   if (!caller) {
     throw refused()
   }
-  const members = activeMembers(getWorkstream(), caller)
+  const workstream = getWorkstream()
+  const run = activeBrainstorm(workstream, caller)
   if (params.operation === 'members') {
     return {
       kind: 'members',
-      members: members.map(({ workspaceKey, branch }) => ({ workspaceKey, branch }))
+      members: workstream.members
+        .filter((member) => member.hostId === LOCAL_EXECUTION_HOST_ID)
+        .map(({ workspaceKey, branch }) => ({ workspaceKey, branch }))
     }
   }
-  const assertMember = (current: typeof members) => {
-    if (!current.some(({ workspaceKey }) => workspaceKey === params.member)) {
+  const assertMember = (current: Workstream) => {
+    if (
+      !current.members.some(
+        (member) =>
+          member.hostId === LOCAL_EXECUTION_HOST_ID && member.workspaceKey === params.member
+      )
+    ) {
       throw refused()
     }
   }
-  assertMember(members)
+  assertMember(workstream)
   const scope = parseWorkspaceKey(params.member)
   if (!scope) {
     throw refused()
@@ -130,7 +141,12 @@ export async function inspectStageMembers(
   const path = await resolveMemberPath(root, params.path, isFile)
   const lexicalPath = join(target.worktree.path, relative(root, path))
   const checkScope = () => {
-    assertMember(activeMembers(getWorkstream(), caller))
+    const current = getWorkstream()
+    const currentRun = activeBrainstorm(current, caller)
+    if (currentRun.id !== run.id || currentRun.currentStageId !== run.currentStageId) {
+      throw refused()
+    }
+    assertMember(current)
     const entersFolder = (folder: string, base: string, candidate: string) =>
       folder !== base &&
       isDescendantOrEqualExact(folder, base) &&

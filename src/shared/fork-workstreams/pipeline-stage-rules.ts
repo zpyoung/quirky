@@ -17,6 +17,12 @@ import type {
   StageSkipCondition
 } from './workstream-pipeline-types'
 
+export function isInteractiveBrainstormStage(stage: PipelineStage): boolean {
+  return (
+    stage.interactive && (stage.skill === 'brainstorming' || stage.skill === 'quirk:brainstorming')
+  )
+}
+
 export type SkipConditionFacts = {
   diffLines: number | null
   changedFiles: readonly string[] | null

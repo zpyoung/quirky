@@ -1,4 +1,5 @@
 import { buildStageBrief } from '../../shared/fork-workstreams/pipeline-stage-brief'
+import { isInteractiveBrainstormStage } from '../../shared/fork-workstreams/pipeline-stage-rules'
 import type { StageSessionBinding } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { emitSignal, readHeadsForMembers, type PipelineRuntimeContext } from './pipeline-context'
@@ -81,7 +82,7 @@ export async function openStage(
 
   // 2. Interactive stage: Quirky launches native chat in home folder
   if (stage.interactive) {
-    const nativeBrainstorm = stage.skill === 'brainstorming'
+    const nativeBrainstorm = isInteractiveBrainstormStage(stage)
     const readOnlyPaths: string[] = []
     if (!nativeBrainstorm && workstream.members.length > 0) {
       for (const member of workstream.members) {
@@ -93,6 +94,7 @@ export async function openStage(
         }
       }
     } else if (
+      !nativeBrainstorm &&
       workstream.members.length === 0 &&
       workstream.anchorRepoId &&
       ctx.deps.resolveAnchorRepoPath
@@ -211,7 +213,13 @@ export async function openStage(
       await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
         const draftRun = draft.pipelineRun
         const draftState = draftRun?.stages[stage.id]
-        if (!draftRun || draftRun.id !== run.id || !draftState || draftState.status !== 'waiting') {
+        if (
+          draft.archivedAt !== null ||
+          draftRun?.id !== run.id ||
+          draftRun.status !== 'running' ||
+          draftRun.currentStageId !== run.currentStageId ||
+          draftState?.status !== 'waiting'
+        ) {
           return
         }
         committed = true
