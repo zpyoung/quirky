@@ -31,12 +31,6 @@ export function avatarAgentMessageText(text: string): string {
   return `${AVATAR_MESSAGE_HEADER}\n${text}`
 }
 
-/**
- * Sends the avatar's text into a structured chat as a host turn attributed to the avatar, queued
- * behind the chat's current turn. Pass the caller's `operationId` so a retried request replays the
- * host's recorded answer instead of sending twice. An absent chat is a state change, not a
- * refusal by a chat that still exists.
- */
 export async function sendAvatarAgentMessage(
   deps: AvatarAgentSendDeps,
   sessionId: string,

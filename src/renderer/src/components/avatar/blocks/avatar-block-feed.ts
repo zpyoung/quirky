@@ -1,6 +1,3 @@
-import { isAgentSessionContextClear } from '../../../../../shared/agent-session-context-clear'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
-import type { AvatarLogEntry } from '../../../../../shared/avatar/avatar-types'
 import {
   avatarDayRecap,
   avatarLogText,
@@ -9,6 +6,9 @@ import {
   localDayStart,
   reopenedAvatarItemIds
 } from '../../../../../shared/avatar/avatar-timeline'
+import { isAgentSessionContextClear } from '../../../../../shared/agent-session-context-clear'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
+import type { AvatarLogEntry } from '../../../../../shared/avatar/avatar-types'
 import type {
   AvatarRulesResult,
   AvatarStateResult

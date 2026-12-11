@@ -1,3 +1,4 @@
+import type { AvatarDayRecap } from '../../../../shared/avatar/avatar-timeline'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
@@ -11,7 +12,6 @@ import { namedSubagents, subagentItemBlock } from '../../../../shared/native-cha
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
-import type { AvatarDayRecap } from '../../../../shared/avatar/avatar-timeline'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
