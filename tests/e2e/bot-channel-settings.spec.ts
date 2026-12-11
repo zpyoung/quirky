@@ -21,6 +21,7 @@ test('bot channel setup offers file import without token fields', async ({
   await quirkyPage.getByRole('button', { name: 'Bot settings' }).click()
   const settings = quirkyPage.getByTestId('bot-slack-settings')
   await expect(settings.getByRole('button', { name: 'Import Slack credentials' })).toBeVisible()
+  await expect(settings.getByText(/can read history in any public channel/)).toBeVisible()
   await expect(settings.getByRole('textbox')).toHaveCount(0)
   await testInfo.attach('bot-channel-settings', {
     body: await settings.screenshot(),

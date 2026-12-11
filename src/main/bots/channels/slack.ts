@@ -128,7 +128,19 @@ export class SlackClient {
     }
     checkScopes(bot.headers, 'bot')
     checkScopes(user.headers, 'user')
-    return new SlackClient(credentials, { workspaceId, ownerUserId, botUserId }, fetcher)
+    const enterpriseId = user.data.enterprise_id
+    return new SlackClient(
+      credentials,
+      {
+        workspaceId,
+        ownerUserId,
+        botUserId,
+        ...(typeof enterpriseId === 'string' &&
+          /^E[A-Z0-9]+$/.test(enterpriseId) &&
+          enterpriseId === bot.data.enterprise_id && { enterpriseId })
+      },
+      fetcher
+    )
   }
 
   poll(input: SlackPollInput): Promise<string> {

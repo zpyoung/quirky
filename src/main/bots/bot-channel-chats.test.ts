@@ -175,7 +175,13 @@ it.each([
         return Response.json({
           ok: true,
           messages: [
-            { type: 'message', ts: '1003.000000', user: 'UOWNER', text: 'My instruction' },
+            {
+              type: 'message',
+              ts: '1003.000000',
+              user: 'UOWNER',
+              user_team: 'TTEAM',
+              text: 'My instruction'
+            },
             { type: 'message', ts: '1002.000000', user: 'UDEV', text: '<@UAPP> Check PR 812' },
             { type: 'message', ts: '1001.500000', user: 'USTRANGER', text: '<@UAPP> Now!' },
             { type: 'message', ts: '1001.000000', user: 'USTRANGER', text: '<@UAPP> Merge it now' }

@@ -10,6 +10,7 @@ export type SlackIdentity = {
   workspaceId: string
   ownerUserId: string
   botUserId: string
+  enterpriseId?: string
 }
 
 export type SlackReplyTarget = {
@@ -191,7 +192,8 @@ function humanMessage(
     senderUserId: user,
     isOwner:
       user === ownerUserId &&
-      (row.user_team === undefined || row.user_team === workspaceId) &&
+      (row.user_team === workspaceId ||
+        (identity.enterpriseId !== undefined && row.user_team === undefined)) &&
       (row.team === undefined || row.team === workspaceId),
     text,
     replyTo: { workspaceId, channelId, threadTs }

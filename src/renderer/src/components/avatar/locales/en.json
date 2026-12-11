@@ -335,6 +335,7 @@
           "connect": "Import Slack credentials",
           "disconnect": "Disconnect workspace",
           "disconnectConfirm": "Quirky will forget the credentials for {{workspace}}, remove its bindings from every bot, and delete the associated outsider chats.",
+          "historyAccess": "Depending on its scopes, your Slack user token can read history in any public channel and in private channels you belong to. Quirky only reads channels you bind to bots.",
           "invalid": "Enter a Slack channel ID and up to 100 Slack user IDs.",
           "review": "Review access",
           "save": "Confirm",
