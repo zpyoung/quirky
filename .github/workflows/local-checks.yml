@@ -210,8 +210,11 @@ jobs:
           bundle exec ruby -rxcodeproj <<'RUBY'
           pods = Xcodeproj::Project.open('Pods/Pods.xcodeproj')
           storage = pods.targets.find { |target| target.name == 'RNCAsyncStorage' }
-          abort 'RNCAsyncStorage missing' unless storage && !storage.dependencies.empty?
+          swiftui = pods.targets.find { |target| target.name == 'RCTSwiftUI' }
+          abort 'Expected installed pod targets' unless storage && swiftui && swiftui.dependencies.empty?
           storage.dependencies.to_a.each(&:remove_from_project)
+          # An inherited compiler flag names the real SwiftUI module map produced by this pod.
+          storage.add_dependency(swiftui)
           pods.save
           RUBY
           xcodebuild -project Pods/Pods.xcodeproj -target RNCAsyncStorage \
