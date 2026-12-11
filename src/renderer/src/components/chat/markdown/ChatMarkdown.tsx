@@ -64,12 +64,16 @@ const EMPTY_SOURCES: ChartSources = {}
 const PLUGINS: PluginConfig = { code: codePlugin, math: MATH }
 const NO_STRINGS: string[] = []
 const NO_CHIPS: ChatMarkdownChipTarget[] = []
+/** How long a lookup that could not answer waits before it is asked again. */
+const RETRY_UNANSWERED_LOOKUP_MS = 15_000
 
 type AssetCache = {
   files: Map<string, { line?: number } | null>
   images: Map<string, string | null>
   chips: Map<string, boolean | null>
   pending: Map<string, Promise<void>>
+  /** When each `kind:key` lookup last went unanswered; it is not cached, so it is asked again. */
+  unansweredAt: Map<string, number>
 }
 
 const caches = new WeakMap<ChatMarkdownAssets, AssetCache>()
@@ -77,7 +81,13 @@ const caches = new WeakMap<ChatMarkdownAssets, AssetCache>()
 function cacheFor(assets: ChatMarkdownAssets): AssetCache {
   let cache = caches.get(assets)
   if (!cache) {
-    cache = { files: new Map(), images: new Map(), chips: new Map(), pending: new Map() }
+    cache = {
+      files: new Map(),
+      images: new Map(),
+      chips: new Map(),
+      pending: new Map(),
+      unansweredAt: new Map()
+    }
     caches.set(assets, cache)
   }
   return cache
@@ -90,18 +100,32 @@ function settle<T>(
   store: Map<string, T | null>,
   request: (missing: string[]) => Promise<Record<string, T | null>>
 ): Promise<void>[] {
-  const fresh = keys.filter((key) => !store.has(key) && !cache.pending.has(`${kind}:${key}`))
+  const now = Date.now()
+  const fresh = keys.filter((key) => {
+    const unansweredAt = cache.unansweredAt.get(`${kind}:${key}`)
+    return (
+      !store.has(key) &&
+      !cache.pending.has(`${kind}:${key}`) &&
+      (unansweredAt === undefined || now - unansweredAt >= RETRY_UNANSWERED_LOOKUP_MS)
+    )
+  })
   if (fresh.length > 0) {
+    const unanswered = (key: string) => cache.unansweredAt.set(`${kind}:${key}`, Date.now())
     const batch = Promise.resolve()
       .then(() => request(fresh))
       .then((result) => {
         for (const key of fresh) {
-          store.set(key, result[key] ?? null)
+          if (Object.hasOwn(result, key)) {
+            store.set(key, result[key] ?? null)
+            cache.unansweredAt.delete(`${kind}:${key}`)
+          } else {
+            unanswered(key)
+          }
         }
       })
       .catch(() => {
         for (const key of fresh) {
-          store.set(key, null)
+          unanswered(key)
         }
       })
       .finally(() => {
@@ -126,7 +150,7 @@ function requestChips(
 ): Promise<Record<string, boolean | null>> {
   const resolveChips = assets.resolveChips
   if (!resolveChips) {
-    return Promise.resolve({})
+    return Promise.resolve(Object.fromEntries(missing.map((key) => [key, false])))
   }
   const wanted = new Set(missing)
   return resolveChips(targets.filter((target) => wanted.has(nativeChatChipKey(target))))
@@ -135,7 +159,8 @@ function requestChips(
 /**
  * Resolves path candidates, chip targets and image sources through the caller's assets, caching per
  * assets instance; a new assets instance (another workspace) starts empty, so a late answer for the
- * previous workspace never reaches this one.
+ * previous workspace never reaches this one. A lookup the assets could not answer stays unresolved
+ * and is asked again after a pause.
  */
 function useAssetResolutions(
   assets: ChatMarkdownAssets | undefined,
@@ -145,11 +170,27 @@ function useAssetResolutions(
 ) {
   const chips = useMemo(() => chipTargets.map(nativeChatChipKey), [chipTargets])
   const [version, setVersion] = useState(0)
+  const [retryRound, setRetryRound] = useState(0)
   useEffect(() => {
     if (!assets || (files.length === 0 && chips.length === 0 && images.length === 0)) {
       return
     }
     const cache = cacheFor(assets)
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const scheduleRetry = () => {
+      const unansweredAt = [
+        ...files.map((key) => `file:${key}`),
+        ...chips.map((key) => `chip:${key}`),
+        ...images.map((key) => `image:${key}`)
+      ].flatMap((id) => {
+        const at = cache.unansweredAt.get(id)
+        return at === undefined ? [] : [at]
+      })
+      if (unansweredAt.length > 0) {
+        const due = Math.min(...unansweredAt) + RETRY_UNANSWERED_LOOKUP_MS - Date.now()
+        retry = setTimeout(() => setRetryRound((round) => round + 1), Math.max(0, due))
+      }
+    }
     const waiting = [
       ...settle(cache, 'file', files, cache.files, (missing) => assets.resolveFiles(missing)),
       ...settle(cache, 'chip', chips, cache.chips, (missing) =>
@@ -159,18 +200,21 @@ function useAssetResolutions(
     ]
     if (waiting.length === 0) {
       setVersion((value) => value + 1)
-      return
+      scheduleRetry()
+      return () => clearTimeout(retry)
     }
     let live = true
     void Promise.all(waiting).then(() => {
       if (live) {
         setVersion((value) => value + 1)
+        scheduleRetry()
       }
     })
     return () => {
       live = false
+      clearTimeout(retry)
     }
-  }, [assets, files, chips, chipTargets, images])
+  }, [assets, files, chips, chipTargets, images, retryRound])
   return useMemo(() => {
     const resolved: { files: FileResolutions; chips: ChipResolutions; images: ImageResolutions } = {
       files: {},

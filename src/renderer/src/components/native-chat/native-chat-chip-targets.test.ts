@@ -16,7 +16,15 @@ vi.mock('@/lib/resolve-owner', () => ({ runtimeTargetForWorkspaceOwner: () => ow
 vi.mock('@/lib/connection-context', () => ({ getConnectionId: () => null }))
 const issuesGet = vi.fn()
 vi.mock('@/runtime/runtime-issues-client', () => ({
-  issuesGet: (...args: unknown[]) => issuesGet(...args)
+  issuesGet: (...args: unknown[]) => issuesGet(...args),
+  IssuesRpcError: class IssuesRpcError extends Error {
+    constructor(
+      readonly code: string,
+      message: string
+    ) {
+      super(message)
+    }
+  }
 }))
 const lookupWorkItem = vi.fn()
 vi.mock('@/lib/github-work-item-source-lookup', () => ({
@@ -27,6 +35,7 @@ vi.mock('@/runtime/runtime-git-diff-client', () => ({
   getRuntimeGitCommitCompare: (...args: unknown[]) => commitCompare(...args)
 }))
 
+import { IssuesRpcError } from '@/runtime/runtime-issues-client'
 import { createNativeChatChipAssets } from './native-chat-chip-targets'
 
 const repoScope = { worktreeId: 'wt-1', worktreePath: '/repo', runtimeEnvironmentId: null }
@@ -71,7 +80,7 @@ describe('createNativeChatChipAssets', () => {
   })
 
   it('keeps unknown, ambiguous and failed lookups as text', async () => {
-    issuesGet.mockRejectedValue(new Error('not_found'))
+    issuesGet.mockRejectedValue(new IssuesRpcError('not_found', 'No issue UTF-8'))
     lookupWorkItem.mockResolvedValue(null)
     commitCompare.mockResolvedValue({
       summary: { ...ready.summary, status: 'invalid-commit' },
@@ -83,6 +92,16 @@ describe('createNativeChatChipAssets', () => {
       { kind: 'commit', rev: 'abc1234' }
     ])
     expect(found).toEqual({ 'issue:UTF-8': false, 'pr:9': false, 'commit:abc1234': false })
+  })
+
+  it('leaves out a lookup that never reached the host, so the chat asks again', async () => {
+    issuesGet.mockRejectedValue(new Error('socket closed'))
+    commitCompare.mockRejectedValue(new Error('timed out'))
+    const found = await createNativeChatChipAssets(repoScope).resolveChips([
+      { kind: 'issue', key: 'QRK-38' },
+      { kind: 'commit', rev: 'abc1234' }
+    ])
+    expect(found).toEqual({})
   })
 
   it('resolves nothing when the workspace owner cannot be named', async () => {

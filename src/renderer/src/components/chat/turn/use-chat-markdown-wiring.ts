@@ -83,7 +83,7 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
                 (await fileLinkTargetExists(target, existsCache, pathExists))
               found[candidate] = exists ? (line === null ? {} : { line }) : null
             } catch {
-              found[candidate] = null
+              // an unanswered check is left out, so the chip is asked about again
             }
           })
         )

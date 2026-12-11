@@ -2,7 +2,8 @@ import { useAppStore } from '@/store'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { getConnectionId } from '@/lib/connection-context'
 import { lookupGitHubWorkItemForSource } from '@/lib/github-work-item-source-lookup'
-import { issuesGet } from '@/runtime/runtime-issues-client'
+import { IssuesRpcError, issuesGet } from '@/runtime/runtime-issues-client'
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { getRuntimeGitCommitCompare } from '@/runtime/runtime-git-diff-client'
 import type { IssuesPageData } from '@/store/slices/ui/ui-slice-contract-issues-page'
 import { nativeChatChipKey } from '../../../../shared/native-chat-chip-scan'
@@ -34,6 +35,11 @@ function repositoryOf(worktreeId: string): Repo | null {
   return repo && isGitRepoKind(repo) ? repo : null
 }
 
+/** The host answered, so the target is settled; anything else (a dropped connection) is not. */
+function isHostAnswer(error: unknown): boolean {
+  return error instanceof IssuesRpcError || error instanceof RuntimeRpcCallError
+}
+
 function issuesPageData(scope: ChipScope): IssuesPageData & { target: { workspace: string } } {
   return {
     target: { workspace: scope.worktreeId },
@@ -45,9 +51,9 @@ function issuesPageData(scope: ChipScope): IssuesPageData & { target: { workspac
  * Resolves and opens issue, pull request and commit chips for one chat's workspace, on the host that
  * owns it. Issues resolve through Quirky issues, pull requests through the repo's GitHub work item,
  * commits through commit compare, which rejects unknown and ambiguous revisions. A folder workspace
- * has no repository, so its pull request and commit mentions stay text. Each lookup that fails for
- * any reason reports false, which keeps the mention as text. Build one per workspace, so answers for
- * another workspace never land here.
+ * has no repository, so its pull request and commit mentions stay text. A lookup the host refused
+ * reports false; one that never reached an answer is left out, so the chat asks again later. Build
+ * one per workspace, so answers for another workspace never land here.
  */
 export function createNativeChatChipAssets(
   scope: ChipScope
@@ -115,8 +121,10 @@ export function createNativeChatChipAssets(
           const key = nativeChatChipKey(target)
           try {
             found[key] = index < MAX_LOOKUPS_PER_BATCH && (await resolveOne(target))
-          } catch {
-            found[key] = false
+          } catch (error) {
+            if (isHostAnswer(error)) {
+              found[key] = false
+            }
           }
         })
       )

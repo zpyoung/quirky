@@ -6,7 +6,7 @@ export type ChatMarkdownChipTarget = Exclude<NativeChatChipTarget, { kind: 'path
 
 /** What a caller supplies so file paths and workspace images can resolve. Absent means no chips and no local images. */
 export type ChatMarkdownAssets = {
-  /** Maps each candidate path as written to `{ line? }`, or null when the file does not exist in the workspace. */
+  /** Maps each candidate path as written to `{ line? }`, or null when the file does not exist in the workspace. A candidate left out could not be checked and is asked again later. */
   resolveFiles(candidates: string[]): Promise<Record<string, { line?: number } | null>>
   /** Maps each image `src` as written to a displayable url, or null when it cannot be shown. Paths resolve inside the workspace only. */
   resolveImages(srcs: string[]): Promise<Record<string, string | null>>
@@ -14,8 +14,9 @@ export type ChatMarkdownAssets = {
   openFile(path: string, line?: number, column?: number): void
   /**
    * Maps each issue, pull request and commit target, keyed by `nativeChatChipKey`, to true when it
-   * exists and can open from this chat. Missing, false, ambiguous and inaccessible all stay text.
-   * Absent means only path chips.
+   * exists and can open from this chat. False, missing, ambiguous and inaccessible all stay text; a
+   * target left out could not be checked, stays text for now and is asked again later. Absent means
+   * only path chips.
    */
   resolveChips?(targets: ChatMarkdownChipTarget[]): Promise<Record<string, boolean>>
   /** Opens a target `resolveChips` reported true for. */
