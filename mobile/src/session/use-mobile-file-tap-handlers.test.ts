@@ -161,7 +161,10 @@ describe('useMobileFileTapHandlers', () => {
   })
 
   it('does not try an alternate path after a host switch with a reused sender', async () => {
-    const { promise, resolve } = Promise.withResolvers<RpcSuccess>()
+    let resolve!: (reply: RpcSuccess) => void
+    const promise = new Promise<RpcSuccess>((settle) => {
+      resolve = settle
+    })
     const sendRequest = vi.fn(() => promise)
     const options = createOptions(sendRequest)
     act(() => {
