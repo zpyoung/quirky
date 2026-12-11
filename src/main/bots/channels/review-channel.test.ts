@@ -310,6 +310,8 @@ it('blocks an admitted review send and old-item rewake after revoke and re-enrol
   await service.tick()
   const [item] = store.listItems(bot.id)
   const [chat] = store.listChats(bot.id)
+  const handover = runtime.launchBinding().reviewHandoverFence?.(chat.sessionId ?? 'missing')
+  expect(handover?.()).toBe(true)
   const entered = Promise.withResolvers<void>()
   const unblock = Promise.withResolvers<void>()
   const handedOff: string[] = []
@@ -325,6 +327,7 @@ it('blocks an admitted review send and old-item rewake after revoke and re-enrol
   await entered.promise
   await service.updateSource(bot.id, null, {})
   await configure(service)
+  expect(handover?.()).toBe(false)
   unblock.resolve()
   await delivering
   expect(handedOff).toEqual([])

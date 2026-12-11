@@ -56,6 +56,25 @@ export function createBotChatLaunchBinding(
       }
       return null
     },
+    reviewHandoverFence: (sessionId) => {
+      if (!isBotSession(sessionId)) {
+        return undefined
+      }
+      const chat = store.chatBySession(sessionId)
+      if (chat?.kind !== 'review') {
+        return undefined
+      }
+      const { itemId } = chat
+      return () => {
+        const current = store.getChat(chat.id)
+        return (
+          itemId != null &&
+          current?.sessionId === sessionId &&
+          current.itemId === itemId &&
+          reviewItemIsEnrolled(deps, store.getBot(chat.botId), store.getItem(itemId))
+        )
+      }
+    },
     isAvatarSession: isBotSession,
     observeInit: (sessionId, reportedTools) => {
       const finish = toolFree.get(sessionId)
