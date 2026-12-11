@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
-import { AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
+import { AgentIcon, ChatProviderIcon, getAgentLabel } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
@@ -34,14 +34,14 @@ function DefaultAgentPill({
 
 export function AgentDefaultSetting({
   defaultAgent,
-  inventoryKnown,
+  automaticAgent,
   enabledDetectedAgents,
   description,
   chat,
   onSetDefault
 }: {
   defaultAgent: TuiAgent | 'blank' | null
-  inventoryKnown: boolean
+  automaticAgent: TuiAgent | null | undefined
   enabledDetectedAgents: AgentCatalogEntry[]
   description: string
   /** Offered where Chat can be the default agent; selecting it leaves the stored agent alone. */
@@ -49,12 +49,7 @@ export function AgentDefaultSetting({
   onSetDefault: (agent: TuiAgent | 'blank' | null) => void
 }): React.JSX.Element {
   const chatSelected = chat?.selected === true
-  const autoActive =
-    !chatSelected &&
-    (defaultAgent === null ||
-      (defaultAgent !== 'blank' &&
-        inventoryKnown &&
-        !enabledDetectedAgents.some((agent) => agent.id === defaultAgent)))
+  const autoActive = !chatSelected && defaultAgent === null
 
   return (
     <section data-settings-row="" className="space-y-4">
@@ -93,6 +88,18 @@ export function AgentDefaultSetting({
           )
         })}
       </div>
+      {automaticAgent !== undefined && (
+        <p className="text-xs text-muted-foreground">
+          {automaticAgent === null
+            ? translate(
+                'settings.agents.noAutomaticDefault',
+                'No enabled agents detected on this host.'
+              )
+            : translate('settings.agents.automaticDefault', 'Automatic choice: {{agent}}', {
+                agent: getAgentLabel(automaticAgent)
+              })}
+        </p>
+      )}
     </section>
   )
 }

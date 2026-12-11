@@ -767,13 +767,11 @@ describe('empty agent detection must not cost the saved default (#15256)', () =>
     expect(pillMarkup(markup, 'Auto')).toContain('aria-pressed="false"')
   })
 
-  it('still offers the stored agent so the choice can be kept', () => {
-    // With zero detected there were no agent pills at all, so the stored value
-    // was invisible and unrecoverable through the UI.
+  it('shows that there is no usable default when detection is empty', () => {
     const markup = withEmptyDetection(() =>
       renderPane({ ...getDefaultSettings('/tmp'), defaultTuiAgent: 'claude' })
     )
-    expect(markup).toContain('Saved as your default, but not detected right now')
+    expect(markup).toContain('No enabled agents detected on this host.')
   })
 
   it('keeps a Refresh control reachable when nothing is detected', () => {

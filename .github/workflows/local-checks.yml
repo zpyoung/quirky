@@ -25,6 +25,7 @@ on:
             macos-contracts,
             held-prompt,
             phone-cli-updates,
+            default-agent,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -218,6 +219,27 @@ jobs:
       - name: Render the phone CLI update list
         working-directory: mobile
         run: pnpm exec vitest run src/host-screen/mobile-computer-agent-updates.test.tsx
+
+  default-agent:
+    if: inputs.diagnostics == 'default-agent'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check default agent selection and Settings on local and paired hosts
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/shared/tui-agent-selection.test.ts
+          src/renderer/src/lib/agent-tab-shortcuts.test.ts
+          src/renderer/src/components/settings/AgentDefaultSetting.test.tsx
+          src/renderer/src/components/settings/AgentLaunchSettingsCatalog.chat-default.test.tsx
+          src/renderer/src/components/settings/AgentsPane.test.tsx
+          src/renderer/src/components/settings/HostAgentLaunchSettings.test.tsx
+      - name: Verify localization catalogs
+        run: node config/scripts/verify-localization-catalogs.mjs
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

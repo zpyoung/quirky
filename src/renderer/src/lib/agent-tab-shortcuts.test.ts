@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { TuiAgent } from '../../../shared/tui-agent'
 import { listBoundAgentTabActions, resolveDefaultAgentForNewTab } from './agent-tab-shortcuts'
 
 describe('listBoundAgentTabActions', () => {
@@ -54,6 +55,36 @@ describe('resolveDefaultAgentForNewTab', () => {
         disabledTuiAgents: []
       })
     ).toBe('claude')
+  })
+
+  it.each<{ name: string; detected: TuiAgent[]; disabled: TuiAgent[]; expected: TuiAgent | null }>([
+    {
+      name: 'disabled saved agent',
+      detected: ['codex', 'claude'],
+      disabled: ['codex'],
+      expected: 'claude'
+    },
+    {
+      name: 'undetected or removed saved agent',
+      detected: ['claude'],
+      disabled: [],
+      expected: 'claude'
+    },
+    { name: 'no detected agents', detected: [], disabled: [], expected: null },
+    {
+      name: 'all detected agents disabled',
+      detected: ['claude'],
+      disabled: ['claude'],
+      expected: null
+    }
+  ])('selects $expected for a $name', ({ detected, disabled, expected }) => {
+    expect(
+      resolveDefaultAgentForNewTab({
+        defaultTuiAgent: 'codex',
+        detectedAgentIds: detected,
+        disabledTuiAgents: disabled
+      })
+    ).toBe(expected)
   })
 
   it('skips disabled agents and returns null when nothing is launchable', () => {

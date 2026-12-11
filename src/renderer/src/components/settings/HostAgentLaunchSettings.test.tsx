@@ -281,6 +281,15 @@ describe('host launch settings form', () => {
     )
   })
 
+  it('reports the paired host’s automatic choice without making it a saved default', async () => {
+    transport.read.mockResolvedValue({ ...host(), defaultTuiAgent: 'codex' })
+    const { container } = render(pane(17))
+    expect(await screen.findByText('Automatic choice: Claude')).toBeTruthy()
+    expect(container.querySelector('[aria-pressed="true"]')).toBeNull()
+    expect(transport.detection).toHaveBeenCalledWith({ kind: 'runtime', environmentId: 'ssh-host' })
+    expect(transport.mutate).not.toHaveBeenCalled()
+  })
+
   it('routes the pane to the chosen host and saves arguments without editing desktop defaults', async () => {
     const desktop = createGlobalSettingsFixture({
       activeRuntimeEnvironmentId: null,

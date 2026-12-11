@@ -1163,6 +1163,8 @@
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
       "hostDefaults": "Defaults for new agents on the selected host.",
+      "automaticDefault": "Automatic choice: {{agent}}",
+      "noAutomaticDefault": "No enabled agents detected on this host.",
       "save": "Save",
       "clearDefault": "Clear default agent",
       "autoPermissions": "Auto",

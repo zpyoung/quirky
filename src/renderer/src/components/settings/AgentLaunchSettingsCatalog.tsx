@@ -13,7 +13,7 @@ import {
   resolveTuiAgentLaunchArgs,
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/tui-agent-launch-defaults'
-import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
+import { isTuiAgentEnabled, pickTuiAgent } from '../../../../shared/tui-agent-selection'
 import { getAgentCatalog } from '@/lib/agent-catalog'
 import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { AgentDefaultSetting } from './AgentDefaultSetting'
@@ -85,6 +85,11 @@ export function AgentLaunchSettingsCatalog({
     void mutate(scopedMutation).catch(() => {})
   }
   const chatDefault = local?.settings.defaultAgentOpensChat === true
+  const preferredAgent = settings.defaultTuiAgent
+  const effectiveAgent =
+    detectedIds !== null && !chatDefault && preferredAgent !== 'blank'
+      ? pickTuiAgent(preferredAgent, detectedIds, settings.disabledTuiAgents)
+      : undefined
   const setDefaultAgent = (agent: GlobalSettings['defaultTuiAgent']): void => {
     save({ type: 'default', agent })
     if (chatDefault) {
@@ -206,8 +211,10 @@ export function AgentLaunchSettingsCatalog({
   return (
     <>
       <AgentDefaultSetting
-        defaultAgent={settings.defaultTuiAgent}
-        inventoryKnown={detectedIds !== null}
+        defaultAgent={preferredAgent}
+        automaticAgent={
+          effectiveAgent !== null && effectiveAgent === preferredAgent ? undefined : effectiveAgent
+        }
         enabledDetectedAgents={detectedAgents.filter((agent) =>
           isTuiAgentEnabled(agent.id, settings.disabledTuiAgents)
         )}

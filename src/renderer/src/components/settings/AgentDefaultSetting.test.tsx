@@ -8,6 +8,7 @@ afterEach(cleanup)
 
 function renderSetting(props: {
   defaultAgent: Parameters<typeof AgentDefaultSetting>[0]['defaultAgent']
+  automaticAgent?: Parameters<typeof AgentDefaultSetting>[0]['automaticAgent']
   availableAgents?: readonly string[]
   chat?: Parameters<typeof AgentDefaultSetting>[0]['chat']
 }) {
@@ -16,7 +17,7 @@ function renderSetting(props: {
   render(
     <AgentDefaultSetting
       defaultAgent={props.defaultAgent}
-      inventoryKnown
+      automaticAgent={props.automaticAgent}
       enabledDetectedAgents={catalog.filter((agent) =>
         (props.availableAgents ?? ['claude', 'codex']).includes(agent.id)
       )}
@@ -46,15 +47,20 @@ describe('AgentDefaultSetting', () => {
     expect(screen.queryByText('Chat')).toBeNull()
   })
 
-  it.each(['claude', 'grok'] as const)(
-    'shows Auto instead of an unavailable saved %s default',
-    (defaultAgent) => {
-      renderSetting({ defaultAgent, availableAgents: ['codex'] })
-      expect(pressed('Auto')).toBe('true')
-      expect(screen.queryByText(defaultAgent === 'claude' ? 'Claude' : 'Grok')).toBeNull()
-      expect(pressed('Codex')).toBe('false')
-    }
-  )
+  it('keeps the automatic choice separate from the saved preference', () => {
+    const onSetDefault = renderSetting({
+      defaultAgent: 'claude',
+      automaticAgent: 'codex',
+      availableAgents: ['codex']
+    })
+    expect(screen.getByText('Automatic choice: Codex')).toBeTruthy()
+    expect(pressed('Auto')).toBe('false')
+    expect(pressed('Codex')).toBe('false')
+    expect(onSetDefault).not.toHaveBeenCalled()
+
+    fireEvent.click(pill('Auto'))
+    expect(onSetDefault).toHaveBeenCalledExactlyOnceWith(null)
+  })
 
   it('shows Chat as the one selected default, leaving the stored agent unmarked', () => {
     renderSetting({ defaultAgent: 'claude', chat: { selected: true, onSelect: vi.fn() } })
