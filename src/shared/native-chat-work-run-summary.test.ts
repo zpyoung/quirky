@@ -72,4 +72,12 @@ describe('summarizeNativeChatWorkRun', () => {
     ])
     expect(summary).toMatchObject({ commands: 2, failed: 1, running: 2, thoughts: 0 })
   })
+
+  it('draws no dot for a category whose only call is still running', () => {
+    const summary = summarizeNativeChatWorkRun([
+      tool('1', 'Read', { file_path: 'a.ts' }),
+      tool('2', 'Bash', {}, { outcome: 'running' })
+    ])
+    expect(summary).toMatchObject({ reads: 1, commands: 0, categories: ['read'] })
+  })
 })

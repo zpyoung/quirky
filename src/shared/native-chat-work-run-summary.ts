@@ -34,13 +34,14 @@ export type NativeChatWorkRunSummary = {
   failed: number
   /** Steps still running; never counted among the finished. */
   running: number
-  /** Each tool category the run's calls use, once, in the order first used. */
+  /** Each tool category the run's finished calls use, once, in the order first used, so every
+   *  dot has a count beside it. */
   categories: NativeChatToolCategory[]
 }
 
 /**
- * Counts a run's steps. A live run counts only finished steps, so its line never repeats the step
- * in progress as done. Commands count per call, edits by distinct known path, and edits without
+ * Counts a run's steps. A live run counts only finished steps, and draws dots only for them, so
+ * its line never repeats the step in progress as done. Commands count per call, edits by distinct known path, and edits without
  * a path as operations; thoughts, skills and permission decisions count apart from calls.
  */
 export function summarizeNativeChatWorkRun(
@@ -66,15 +67,15 @@ export function summarizeNativeChatWorkRun(
   }
   const editedPaths = new Set<string>()
   for (const step of steps) {
+    if (nativeChatWorkRunStepRunning(step)) {
+      summary.running += 1
+      continue
+    }
     if (step.kind === 'tool') {
       const category = categorizeNativeChatTool(step.name)
       if (category && !summary.categories.includes(category)) {
         summary.categories.push(category)
       }
-    }
-    if (nativeChatWorkRunStepRunning(step)) {
-      summary.running += 1
-      continue
     }
     if (nativeChatWorkRunStepFailed(step)) {
       summary.failed += 1
