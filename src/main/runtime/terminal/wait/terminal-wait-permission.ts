@@ -193,10 +193,15 @@ export abstract class QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermissio
   /** The pane's main-agent turn from the hook server's store, for tui-idle's hook lane. */
   protected readTuiIdleHookTurnForPty(ptyId: string, agent: TuiAgent): TuiIdleHookTurn | null {
     const pty = this.ptysById.get(ptyId)
-    const join = this.readHookRowJoinForPty(ptyId)
-    if (!pty || !join) {
+    if (!pty || pty.commandPaint?.commandEnded) {
       return null
     }
+    const join = this.readHookRowJoinForPty(ptyId)
+    if (!join) {
+      return null
+    }
+    const boundaryAt = pty.commandPaint?.latestBoundaryAt
+    const respawnedAt = this.agentPromptExplicitStatusFloorByPtyId.get(ptyId)
     const { handles, paneKeys, hookRows } = join
     return readTuiIdleHookTurn({
       agent,
@@ -208,7 +213,7 @@ export abstract class QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermissio
       launchToken: pty.launchToken,
       titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
       hasExplicitIdleTitle: hasExplicitIdleTitle(pty),
-      respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
+      respawnedAt: boundaryAt == null ? respawnedAt : Math.max(respawnedAt ?? 0, boundaryAt + 1),
       lastInputAt: this.terminalRunFacts.readLastInputAt(ptyId),
       tailIncludes: (text) => retainedTailIncludes(pty.tailBuffer, pty.tailPartialLine, text),
       resolveBlockedText: (state, row) =>

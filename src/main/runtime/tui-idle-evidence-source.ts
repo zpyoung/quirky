@@ -52,11 +52,12 @@ export function outputClockOf(
 
 function evidenceRecord(
   source: TuiIdleEvidenceSource,
-  record: TuiIdleEvidenceRecord & { ptyId: string | null }
+  record: TuiIdleEvidenceRecord & { ptyId: string | null },
+  titleIsCurrent: boolean
 ): TuiIdleEvidenceRecord {
   return {
-    lastAgentStatus: record.lastAgentStatus,
-    lastOscTitle: record.lastOscTitle,
+    lastAgentStatus: titleIsCurrent ? record.lastAgentStatus : null,
+    lastOscTitle: titleIsCurrent ? record.lastOscTitle : null,
     lastOutputAt: outputClockOf(source, record)
   }
 }
@@ -156,13 +157,18 @@ export function ptyTuiIdleEvidence(
   const { waitText, readTailBlockedReason } = tailBlockEvidence(source, pty.ptyId, readWaitText)
   const agent = source.getPaneAgent(pty.ptyId)
   const readScreen = screenReader(source, agent, pty.ptyId)
-  const record = evidenceRecord(source, pty)
+  const boundaryAt = pty.commandPaint?.latestBoundaryAt ?? null
+  const titleAt = pty.lastOscTitleEpochMs ?? null
+  const titleIsCurrent = boundaryAt === null || (titleAt !== null && titleAt > boundaryAt)
+  const record = evidenceRecord(source, pty, titleIsCurrent)
+  const firstParty = source.getFirstPartyAgentStatus(pty.ptyId)
   return {
     record,
-    awaitingReattachPaint: pty.commandPaint?.requiresReattachPaint() === true,
+    awaitingCurrentPaint: pty.commandPaint?.hasPainted() === false,
     readTailBlockedReason,
     readPositiveBodyEvidence: () =>
-      (agent !== 'qoder' &&
+      (titleIsCurrent &&
+        agent !== 'qoder' &&
         agent !== 'qoder-cn' &&
         agent !== 'hermes' &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
@@ -176,9 +182,10 @@ export function ptyTuiIdleEvidence(
     readQuietReadyBodyEvidence: () => isQuietReadyScreenBody(waitText(), agent, readScreen),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
     readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),
-    titleObservedAtEpochMs: pty.lastOscTitleEpochMs ?? null,
+    titleObservedAtEpochMs: titleIsCurrent ? titleAt : null,
     agent,
-    firstPartyStatus: source.getFirstPartyAgentStatus(pty.ptyId),
+    firstPartyStatus:
+      boundaryAt === null || (firstParty && firstParty.updatedAt > boundaryAt) ? firstParty : null,
     readHookTurn: hookTurnReader(source, agent, pty.ptyId),
     quiescenceMs: source.quiescenceMs
   }

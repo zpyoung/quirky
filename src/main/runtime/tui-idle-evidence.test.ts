@@ -98,12 +98,12 @@ describe('evaluateTuiIdle ranking', () => {
 
   it('does not accept recovered visual readiness before the reattached pane paints', () => {
     const restored = input({
-      awaitingReattachPaint: true,
+      awaitingCurrentPaint: true,
       record: record({ lastAgentStatus: 'idle', lastOscTitle: '✳ Claude Code' }),
       readPositiveBodyEvidence: () => true
     })
     expect(isTuiIdleReadyVerdict(evaluateTuiIdle(restored))).toBe(false)
-    expect(evaluateTuiIdle({ ...restored, awaitingReattachPaint: false })).toEqual({
+    expect(evaluateTuiIdle({ ...restored, awaitingCurrentPaint: false })).toEqual({
       kind: 'ready-strong'
     })
   })
@@ -113,7 +113,7 @@ describe('evaluateTuiIdle ranking', () => {
       evaluateTuiIdle(
         input({
           agent: 'codex',
-          awaitingReattachPaint: true,
+          awaitingCurrentPaint: true,
           readHookTurn: () => ({ state: 'done', blockedReason: null }),
           readScreenInputVeto: () => false
         })

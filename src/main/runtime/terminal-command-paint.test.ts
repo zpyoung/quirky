@@ -8,7 +8,7 @@ import {
 import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 
 function observe(record: TerminalCommandPaintRecord, data: string): void {
-  observeTerminalCommandPaint(record, data, normalizeTerminalChunk(data).text)
+  observeTerminalCommandPaint(record, data, normalizeTerminalChunk(data).text, Date.now())
 }
 
 describe('terminal command paint', () => {

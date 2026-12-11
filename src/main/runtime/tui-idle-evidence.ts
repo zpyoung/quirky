@@ -197,8 +197,8 @@ export type TuiIdleEvaluationInput = {
   firstPartyStatus: FirstPartyAgentStatus
   /** Tier 0: the hook server's fresh row for the pane, read only for an authoritative agent. */
   readHookTurn?: () => TuiIdleHookTurn | null
-  /** Restored screen and title are history until live output paints this pane. */
-  awaitingReattachPaint?: boolean
+  /** A recovered screen or a command boundary needs new paint before visual readiness can settle. */
+  awaitingCurrentPaint?: boolean
   quiescenceMs: number
   /** Waiting for a just-launched agent to open its composer, where a name-only title proves
    *  nothing until the stream goes quiet. */
@@ -250,7 +250,7 @@ export function hasQuietReadyScreen(
 
 /** The one place the tiers are combined; every settle site branches only on the verdict. */
 export function evaluateTuiIdle(input: TuiIdleEvaluationInput): TuiIdleVerdict {
-  const verdict = input.awaitingReattachPaint
+  const verdict = input.awaitingCurrentPaint
     ? ((input.readHookTurn ? evaluateHookTurn(input.agent, input.readHookTurn) : null) ?? WORKING)
     : rankTuiIdleEvidence(input)
   // Why over the verdict rather than per lane: an overlay refuses input whichever lane would

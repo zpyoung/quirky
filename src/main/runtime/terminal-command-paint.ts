@@ -22,20 +22,25 @@ export class TerminalCommandPaint {
   private sawLivePaint = false
   private waitingForReattachPaint = false
   private markerEndInChunk = -1
+  private commandBoundaryAt: number | null = null
   private readonly scanner = createOsc133CommandFinishedScanner(
     () => {},
     (endInChunk) => {
       this.commandFinished = false
       this.markerEndInChunk = endInChunk
     },
-    () => {
+    (endInChunk) => {
       this.commandFinished = true
+      this.markerEndInChunk = endInChunk
     }
   )
 
-  observe(data: string, normalizedText: string): void {
+  observe(data: string, normalizedText: string, at: number): void {
     this.markerEndInChunk = -1
     this.scanner.scan(data)
+    if (this.markerEndInChunk !== -1) {
+      this.commandBoundaryAt = Math.max(this.commandBoundaryAt ?? at, at)
+    }
     if (this.commandFinished) {
       return
     }
@@ -59,8 +64,12 @@ export class TerminalCommandPaint {
     }
   }
 
-  requiresReattachPaint(): boolean {
-    return this.waitingForReattachPaint
+  get latestBoundaryAt(): number | null {
+    return this.commandBoundaryAt
+  }
+
+  get commandEnded(): boolean {
+    return this.commandFinished
   }
 
   private noteLivePaint(): void {
@@ -85,10 +94,11 @@ export function fenceTerminalReattachPaint(record: TerminalCommandPaintRecord): 
 export function observeTerminalCommandPaint(
   record: TerminalCommandPaintRecord,
   data: string,
-  normalizedText: string
+  normalizedText: string,
+  at: number
 ): void {
   record.commandPaint ??= new TerminalCommandPaint()
-  record.commandPaint.observe(data, normalizedText)
+  record.commandPaint.observe(data, normalizedText, at)
 }
 
 /**

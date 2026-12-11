@@ -5,6 +5,7 @@ import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import type { RuntimeTerminalWait } from '../../shared/runtime-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { TUI_AGENT_CONFIG } from '../../shared/tui-agent-config'
+import { observeTerminalCommandPaint } from './terminal-command-paint'
 
 const INTERVAL_MS = 2000
 
@@ -47,6 +48,41 @@ describe('RuntimeTerminalIdlePolls timer budget', () => {
   afterEach(() => {
     setIntervalSpy.mockRestore()
     vi.useRealTimers()
+  })
+
+  it('does not settle a new command from the previous command’s still-visible idle title', async () => {
+    const ready: RuntimeTerminalWait[] = []
+    const polls = new RuntimeTerminalIdlePolls({
+      intervalMs: INTERVAL_MS,
+      quiescenceMs: 1500,
+      getForegroundProcess: () => null,
+      hasCommandPainted: () => true,
+      getAdoptedPtyIdleStatus: () => null,
+      getPaneAgent: () => 'claude',
+      getFirstPartyAgentStatus: () => null,
+      readScreenLines: () => null,
+      readVisibleScreen: () => null,
+      resolve: (_waiter, result) => ready.push(result)
+    })
+    const titleAt = Date.now()
+    const pty = makePty('new-command', {
+      lastAgentStatus: 'idle',
+      lastOscTitle: '✳ Claude Code',
+      lastOscTitleEpochMs: titleAt,
+      lastOutputAt: titleAt + 1
+    })
+    observeTerminalCommandPaint(
+      pty,
+      '\x1b]133;D;0\x07\x1b]133;C\x07opening',
+      'opening',
+      titleAt + 1
+    )
+    polls.start(makeWaiter('current'), pty)
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS)
+    expect(ready).toEqual([])
+    pty.lastOscTitleEpochMs = Date.now()
+    await vi.advanceTimersByTimeAsync(INTERVAL_MS)
+    expect(ready).toHaveLength(1)
   })
 
   it('allocates one interval for 20 concurrent waiters and still resolves them on the first tick', () => {
