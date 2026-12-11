@@ -7,6 +7,7 @@ import type {
   DirectNoticeRequest,
   InboxItem
 } from '../../shared/avatar/avatar-types'
+import { parseExecutionHostId } from '../../shared/execution-host'
 import type { AvatarDirectDeliveryReason } from './avatar-hold'
 import type { AvatarDeliveryReceipts } from './avatar-hold-persistence'
 
@@ -114,7 +115,8 @@ function notificationIdOf(notice: StoredNotice): string | null {
 async function sendOnChannel(
   channels: AvatarDirectDeliveryChannels,
   notice: StoredNotice,
-  late: boolean
+  late: boolean,
+  hostId: string
 ): Promise<boolean> {
   const request = notice.request
   if (request === null) {
@@ -135,7 +137,18 @@ async function sendOnChannel(
     }
     case 'native': {
       const native = nativeNoticeOf(request)
-      return native === null ? false : channels.native(withLateNote(native, late))
+      if (native === null) {
+        return false
+      }
+      const host = parseExecutionHostId(hostId)
+      return channels.native(
+        withLateNote(
+          host?.kind === 'runtime'
+            ? { ...native, executionHost: host.id, isActiveWorktree: false }
+            : native,
+          late
+        )
+      )
     }
     case 'workstream-decision':
       return isDecisionRequest(request)
@@ -189,7 +202,12 @@ export function createAvatarDirectDelivery(deps: {
         deps.receipts,
         { itemId: item.id, channel: notice.channel, notificationId: notificationIdOf(notice) },
         async () => {
-          const sent = await sendOnChannel(deps.channels, notice, reason === 'deadline')
+          const sent = await sendOnChannel(
+            deps.channels,
+            notice,
+            reason === 'deadline',
+            item.hostId
+          )
           if (sent) {
             deps.onDelivered?.(item, reason)
           }

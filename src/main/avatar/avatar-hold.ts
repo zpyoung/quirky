@@ -464,6 +464,18 @@ export class AvatarHold implements AvatarHoldPort {
     )
   }
 
+  notifyPairedNativeFallback(item: InboxItem): void {
+    const reason = item.pairedNativeFallback
+    if (
+      item.state === 'delivered-direct' &&
+      item.hostId !== this.deps.hostId &&
+      item.directNotice?.channel === 'native' &&
+      (reason === 'deadline' || reason === 'lease-end')
+    ) {
+      void this.notify(item, reason)
+    }
+  }
+
   /** Moves held items to `delivered-direct` in one step, so a pass can never take them too, then notifies. */
   private deliverHeld(items: InboxItem[], reason: AvatarDirectDeliveryReason): void {
     if (items.length === 0) {
@@ -502,9 +514,11 @@ export class AvatarHold implements AvatarHoldPort {
   }
 
   private retryUnreceipted(): void {
-    for (const item of this.items(['delivered-direct'])) {
-      if (!this.deps.hasReceipt(item.id)) {
+    for (const item of this.deps.persistence.listByState(['delivered-direct'])) {
+      if (item.hostId === this.deps.hostId) {
         void this.notify(item, item.deadlineAt <= this.now() ? 'deadline' : 'lease-end')
+      } else {
+        this.notifyPairedNativeFallback(item)
       }
     }
   }

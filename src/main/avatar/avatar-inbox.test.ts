@@ -13,7 +13,13 @@ import type {
   FleetEnvironmentSubscriptionCallbacks,
   FleetEnvironmentTransport
 } from '../fork-heimdall/fleet-environment-transport'
+import {
+  AVATAR_LATE_NOTE,
+  createAvatarDirectDelivery,
+  type NativeDirectNotice
+} from './avatar-direct-delivery'
 import { AvatarHold, type AvatarPresenceLease } from './avatar-hold'
+import { createDeliveryStoreReceipts } from './avatar-hold-persistence'
 import { AvatarInbox } from './avatar-inbox'
 import type { AvatarInboxStore } from './avatar-inbox-store'
 import { AvatarPass } from './avatar-pass'
@@ -175,6 +181,19 @@ async function avatarHost() {
   const remoteTimers = timers()
   const remoteStates = new Map<string, InboxItemState>()
   const notices: { notificationId: string; count: number }[] = []
+  const nativeFallbacks: NativeDirectNotice[] = []
+  const receipts = createDeliveryStoreReceipts(rig.stores.deliveries)
+  const delivery = createAvatarDirectDelivery({
+    receipts,
+    channels: {
+      dispatch: () => null,
+      native: (notice) => {
+        nativeFallbacks.push(notice)
+        return true
+      },
+      sendDecisionNow: async () => false
+    }
+  })
   const inbox = new AvatarInbox({
     stores: rig.stores,
     wake: (batch) => rig.runtime.wake(batch),
@@ -184,8 +203,8 @@ async function avatarHost() {
   const hold = new AvatarHold({
     hostId: AVATAR_LOCAL_HOST_ID,
     persistence: holdPersistence(rig.stores.inbox),
-    deliver: async () => true,
-    hasReceipt: (itemId) => rig.stores.deliveries.receipt(itemId) !== null,
+    deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
+    hasReceipt: (itemId) => receipts.has(itemId),
     remote: {
       release: async (_hostId, remoteItemIds) =>
         remoteItemIds.map((itemId) => ({ itemId, state: remoteStates.get(itemId) ?? 'batched' }))
@@ -201,6 +220,7 @@ async function avatarHost() {
     stores: rig.stores,
     avatarHostId: () => 'desktop',
     onHeld: (item) => inbox.add(item),
+    onNativeFallback: (item) => hold.notifyPairedNativeFallback(item),
     onChanged: () => {},
     now: () => NOW,
     setTimer: remoteTimers.setTimer
@@ -225,7 +245,8 @@ async function avatarHost() {
     remoteStates,
     mirror,
     pass,
-    notices
+    notices,
+    nativeFallbacks
   }
 }
 
@@ -414,6 +435,40 @@ describe('AvatarInbox', () => {
     expect(host.host.sent).toHaveLength(1)
     expect(host.notices).toHaveLength(1)
   })
+
+  it.each(['deadline', 'lease-end'])(
+    'shows a paired native fallback once on %s',
+    async (reason) => {
+      const host = await avatarHost()
+      host.mirror.setPresent(true)
+      await mirrorConnected(host)
+      const held = remoteItem('ritm_native', 'held')
+      host.remote.emit({ kind: 'item', item: held, cursor: 'c1' })
+      expect(host.nativeFallbacks).toEqual([])
+      if (reason === 'lease-end') {
+        host.mirror.drainNativeFallbacks()
+        expect(host.remote.subscriptions[0]?.closed).toBe(false)
+      }
+      const released = remoteItem(held.id, 'delivered-direct', {
+        updatedAt: reason === 'deadline' ? held.deadlineAt : held.createdAt + 100
+      })
+      host.remote.emit({ kind: 'item', item: released, cursor: 'c2' })
+      host.remote.emit({ kind: 'item', item: released, cursor: 'c3' })
+      host.remote.emit({
+        kind: 'item',
+        item: remoteItem('not-observed-held', 'delivered-direct'),
+        cursor: 'c4'
+      })
+
+      expect(host.nativeFallbacks).toEqual([
+        expect.objectContaining({
+          executionHost: REMOTE_HOST,
+          body: `billing loop hit its 20-iteration cap${reason === 'deadline' ? `\n${AVATAR_LATE_NOTE}` : ''}`
+        })
+      ])
+      host.mirror.stop()
+    }
+  )
 
   it('carries your stop of a loop it steers on the next wake, without a turn of its own (SC-9)', async () => {
     const host = await avatarHost()

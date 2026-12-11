@@ -29,7 +29,6 @@ const subscribeEventSchema = z.discriminatedUnion('kind', [
 const ADOPTED_FROM: Partial<Record<InboxItemState, readonly InboxItemState[]>> = {
   resolved: ['direct', 'held', 'batched', 'delivered-direct'],
   settled: ['direct', 'held', 'batched', 'delivered-direct'],
-  // a batched item's own pass learns this from the host's release answer
   'delivered-direct': ['direct', 'held']
 }
 
@@ -41,6 +40,7 @@ type MirrorState = {
   subscription: { close(): void } | null
   starting: boolean
   generation: number
+  leaseAcceptedUntil: number
   cancelRetry: (() => void) | null
 }
 
@@ -51,6 +51,7 @@ export type AvatarRemoteInboxDeps = {
   avatarHostId(): string
   /** A mirrored item that is held for the avatar. */
   onHeld(item: InboxItem): void
+  onNativeFallback?(item: InboxItem): void
   /** A mirrored item changed state, e.g. resolved on its source host. */
   onChanged(): void
   now?: () => number
@@ -69,11 +70,14 @@ export class AvatarRemoteInbox {
   private present = false
   private running = false
   private cancelTick: (() => void) | null = null
+  private cancelDrain: (() => void) | null = null
 
   constructor(private readonly deps: AvatarRemoteInboxDeps) {}
 
   /** Starts mirroring; renewals and host discovery then run every `AVATAR_PRESENCE_RENEW_MS`. */
   start(): void {
+    this.cancelDrain?.()
+    this.cancelDrain = null
     if (this.running) {
       return
     }
@@ -81,10 +85,27 @@ export class AvatarRemoteInbox {
     this.tick()
   }
 
+  /** Keep watching held native items while their owner releases the lease. Never renew it. */
+  drainNativeFallbacks(): void {
+    this.setPresent(false)
+    if (
+      !this.deps.stores.inbox
+        .listByState(['held', 'batched', 'delivered-direct'])
+        .some((item) => item.remoteItemId !== null && item.pairedNativeFallback === 'pending')
+    ) {
+      this.stop()
+      return
+    }
+    this.start()
+    this.cancelDrain = this.timer(() => this.stop(), AVATAR_PRESENCE_TTL_MS + SUBSCRIBE_RETRY_MS)
+  }
+
   /** Stops mirroring and renewing; ending the leases is the presence release's job. */
   stop(): void {
     this.present = false
     this.running = false
+    this.cancelDrain?.()
+    this.cancelDrain = null
     this.cancelTick?.()
     this.cancelTick = null
     for (const mirror of this.mirrors.values()) {
@@ -100,6 +121,9 @@ export class AvatarRemoteInbox {
     }
     this.present = present
     if (!present) {
+      for (const mirror of this.mirrors.values()) {
+        mirror.leaseAcceptedUntil = 0
+      }
       return
     }
     for (const mirror of this.mirrors.values()) {
@@ -158,6 +182,7 @@ export class AvatarRemoteInbox {
         subscription: null,
         starting: false,
         generation: 0,
+        leaseAcceptedUntil: 0,
         cancelRetry: null
       }
       this.mirrors.set(identity.id, mirror)
@@ -192,14 +217,18 @@ export class AvatarRemoteInbox {
       return
     }
     try {
+      const requestedAt = this.now()
       const response = await this.deps.environments.read(mirror.identity, 'avatarInbox.presence', {
         avatarHostId: this.deps.avatarHostId(),
         ttlMs: AVATAR_PRESENCE_TTL_MS
       })
+      mirror.leaseAcceptedUntil =
+        this.present && response.ok ? requestedAt + AVATAR_PRESENCE_TTL_MS : 0
       if (response.ok !== true && response.error.code === 'method_not_found') {
         mirror.supported = false
       }
     } catch (error) {
+      mirror.leaseAcceptedUntil = 0
       this.warn('presence could not be renewed on a paired host', {
         hostId: mirror.hostId,
         error
@@ -283,6 +312,12 @@ export class AvatarRemoteInbox {
   private apply(mirror: MirrorState, remote: InboxItem): void {
     const { inbox } = this.deps.stores
     const existing = inbox.findRemote(mirror.hostId, remote.id)
+    const ownNativeHold =
+      mirror.leaseAcceptedUntil > this.now() &&
+      remote.state === 'held' &&
+      remote.directNotice?.channel === 'native' &&
+      remote.directNotice.request !== null &&
+      !remote.informational
     if (existing === null) {
       const now = this.now()
       const saved = inbox.save({
@@ -290,6 +325,7 @@ export class AvatarRemoteInbox {
         id: createTimeOrderedId('itm_', now),
         hostId: mirror.hostId,
         remoteItemId: remote.id,
+        pairedNativeFallback: ownNativeHold ? 'pending' : undefined,
         batchId: null,
         createdAt: remote.createdAt,
         updatedAt: now
@@ -297,26 +333,47 @@ export class AvatarRemoteInbox {
       this.announce(saved)
       return
     }
-    const from = ADOPTED_FROM[remote.state]
+    const pendingFallback = existing.pairedNativeFallback === 'pending'
+    const releasedNative = remote.state === 'delivered-direct' && pendingFallback
+    const from: readonly InboxItemState[] | undefined =
+      releasedNative && (existing.state === 'batched' || existing.state === 'delivered-direct')
+        ? [existing.state]
+        : ADOPTED_FROM[remote.state]
     if (from !== undefined && from.includes(existing.state)) {
       const [changed] = inbox.transition([existing.id], from, (current) => ({
         ...current,
         state: remote.state,
-        ...(remote.state === 'delivered-direct' ? { batchId: null } : {})
+        ...(remote.state === 'delivered-direct' ? { batchId: null } : {}),
+        ...(releasedNative
+          ? {
+              pairedNativeFallback: remote.updatedAt >= remote.deadlineAt ? 'deadline' : 'lease-end'
+            }
+          : {})
       }))
       if (changed) {
         this.announce(changed)
+        if (releasedNative) {
+          this.deps.onNativeFallback?.(changed)
+        }
       }
       return
     }
     if (existing.state === 'held') {
-      this.deps.onHeld(existing)
+      if (ownNativeHold && !pendingFallback) {
+        inbox.transition([existing.id], ['held'], (item) => ({
+          ...item,
+          pairedNativeFallback: 'pending'
+        }))
+      }
+      this.announce(existing)
     }
   }
 
   private announce(item: InboxItem): void {
     if (item.state === 'held') {
-      this.deps.onHeld(item)
+      if (this.cancelDrain === null) {
+        this.deps.onHeld(item)
+      }
     } else {
       this.deps.onChanged()
     }

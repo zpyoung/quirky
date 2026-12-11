@@ -160,7 +160,7 @@ type AvatarCollectionParts = {
 
 /**
  * What feeds the avatar while it is switched on: this host's hold, every paired host's mirror,
- * your actions on its targets, and batches a restart left `sending`. Off, none of it runs.
+ * your actions on its targets, and batches a restart left `sending`. Off, only native fallbacks drain.
  */
 function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: boolean): void } {
   let stopLocalHold: (() => void) | null = null
@@ -189,7 +189,7 @@ function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: 
         return
       }
       bindAvatarUserActions(parts.runtime, null)
-      parts.remoteInbox.stop()
+      parts.remoteInbox.drainNativeFallbacks()
       parts.inbox.dispose()
       stopLocalHold?.()
       stopLocalHold = null
@@ -227,6 +227,7 @@ export function startAvatar(
     stores,
     avatarHostId: () => runtime.getRuntimeId(),
     onHeld: (item) => inbox.add(item),
+    onNativeFallback: (item) => getAvatarHold()?.notifyPairedNativeFallback(item),
     onChanged: () => pass.dismissResolved()
   })
   const presence = new AvatarPresence({
@@ -318,6 +319,7 @@ export function startAvatar(
     setHostsAvatarRuntime(false)
     setWorkstreamAvatarRuleSource(null)
     collection.apply(false)
+    remoteInbox.stop()
     presence.dispose()
     userActions.dispose()
     avatar.dispose()
@@ -328,6 +330,8 @@ export function startAvatar(
       void avatar.start().catch((error: unknown) => console.warn('[avatar] could not start', error))
     }, AVATAR_STARTUP_DELAY_MS)
     timer.unref()
+  } else {
+    remoteInbox.drainNativeFallbacks()
   }
   return avatar
 }

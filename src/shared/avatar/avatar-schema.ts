@@ -239,6 +239,7 @@ export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
   id: z.string(),
   hostId: z.string(),
   remoteItemId: z.string().nullable(),
+  pairedNativeFallback: z.enum(['pending', 'deadline', 'lease-end']).optional().catch(undefined),
   summary: z.string().nullable(),
   deadlineAt: z.number(),
   state: openEnum(INBOX_ITEM_STATE_VALUES, 'held'),
