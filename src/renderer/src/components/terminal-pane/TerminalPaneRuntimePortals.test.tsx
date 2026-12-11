@@ -14,10 +14,6 @@ import { TerminalPaneRecoveryPortals } from './TerminalPaneRuntimePortals'
 import type { PtyTransport } from './pty-transport-types'
 import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery-ui-state'
 
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string) => fallback
-}))
-
 const owner: PublicKnownRuntimeEnvironment = {
   id: 'managed-runtime',
   name: 'Managed server',
