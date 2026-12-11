@@ -31,7 +31,6 @@ export type AskHandoffOrigin = { runId: string; dispatchId: string; askerHandle:
 export type AskOrigin = {
   paneKey: string | null
   worktreeId: string | null
-  callerSessionId?: string
   handoff?: AskHandoffOrigin
   /** Trusted native-chat identity, never read from the client's ask request. */
   sourceSessionId?: string
@@ -46,6 +45,7 @@ type LiveAsk = {
   askId: string
   requestId: string
   paneKey: string | null
+  worktreeId: string | null
   callerSessionId: string | null
   sourceSessionId?: string
   spec: AskSpec
@@ -90,15 +90,19 @@ export class AskRegistry {
   listOpen(): {
     askId: string
     paneKey: string | null
+    worktreeId: string | null
     requestId: string
     callerSessionId?: string
   }[] {
-    return [...this.live.values()].map(({ askId, paneKey, requestId, callerSessionId }) => ({
-      askId,
-      paneKey,
-      requestId,
-      ...(callerSessionId ? { callerSessionId } : {})
-    }))
+    return [...this.live.values()].map(
+      ({ askId, paneKey, requestId, worktreeId, callerSessionId }) => ({
+        askId,
+        paneKey,
+        requestId,
+        worktreeId,
+        ...(callerSessionId ? { callerSessionId } : {})
+      })
+    )
   }
 
   sourceSessionIdFor(askId: string): string | undefined {
@@ -118,7 +122,9 @@ export class AskRegistry {
       requestId: options.requestId,
       paneKey: origin.paneKey,
       worktreeId: origin.worktreeId,
-      callerSessionId: origin.callerSessionId,
+      // The source also routes live Avatar offers, but only pane-less CLI asks need durable attribution.
+      callerSessionId:
+        origin.paneKey === null && !origin.handoff ? origin.sourceSessionId : undefined,
       origin: origin.handoff ? 'handoff' : 'cli',
       specJson,
       timeoutMs: options.timeoutMs ?? null,
@@ -142,6 +148,7 @@ export class AskRegistry {
       askId: row.ask_id,
       requestId: row.request_id,
       paneKey: row.pane_key,
+      worktreeId: row.worktree_id,
       callerSessionId: row.caller_session_id,
       ...(origin.sourceSessionId === undefined ? {} : { sourceSessionId: origin.sourceSessionId }),
       spec,
@@ -405,6 +412,7 @@ export class AskRegistry {
       askId: row.ask_id,
       requestId: row.request_id,
       paneKey: row.pane_key,
+      worktreeId: row.worktree_id,
       callerSessionId: row.caller_session_id,
       spec: JSON.parse(row.spec_json) as AskSpec,
       surfaced: true,

@@ -13,6 +13,7 @@ export type MobileAsk = {
   paneKey: string | null
   /** Null for a pane ask tied to no worktree, such as an avatar floor hold; no session screen shows it. */
   worktreeId: string | null
+  callerSessionId?: string
   status: AskStatus
   spec: AskSpec
   partial: AskPartial
@@ -66,10 +67,12 @@ function askFromEvent(
   if (!spec) {
     return null
   }
+  const callerSessionId = event.callerSessionId ?? previous?.callerSessionId
   return {
     askId: event.askId,
     paneKey,
     worktreeId,
+    ...(callerSessionId ? { callerSessionId } : {}),
     status: event.status,
     spec,
     partial: event.partial ?? previous?.partial ?? {},

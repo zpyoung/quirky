@@ -293,7 +293,11 @@ jobs:
             src/main/runtime/rpc/methods/pipeline-brainstorm-host.test.ts \
             src/main/runtime/claude-structured-session-integration.test.ts \
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts \
+            src/main/runtime/rpc/methods/workstream-ask-attribution.test.ts \
             src/main/runtime/rpc/methods/fork-workstreams/pipelines.test.ts \
             src/shared/fork-workstreams/orchestrator-preamble.test.ts \
+            src/shared/fork-workstreams/workstream-questions.test.ts \
+            src/renderer/src/fork-workstreams/workstream-selectors.test.ts \
+            src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts \
             src/renderer/src/components/chat/brainstorm/BrainstormCards.test.tsx \
             src/renderer/src/components/chat/brainstorm/BrainstormPanel.test.tsx

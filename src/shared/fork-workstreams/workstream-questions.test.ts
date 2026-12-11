@@ -42,6 +42,9 @@ function decision(overrides: Partial<Decision>): Decision {
 
 function workstream(decisions: Decision[] = [], liaisonSession?: string | null): QuestionSource {
   return {
+    archivedAt: null,
+    ownerHostId: 'local',
+    home: { hostId: 'local', workspaceKey: 'folder:home', folderPath: '/ws/home' },
     orchestrator: {
       agent: 'claude',
       model: null,

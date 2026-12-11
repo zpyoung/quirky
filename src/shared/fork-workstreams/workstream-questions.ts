@@ -2,6 +2,8 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../structured-agent-session-projection'
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host'
+import { isSameWorkspaceId, parseWorkspaceKey } from '../workspace-scope'
 import type { Decision } from './workstream-decision-types'
 import type { Workstream, WorkstreamQuestionCounts } from './workstream-types'
 
@@ -11,6 +13,7 @@ export type WorkstreamOpenAsk = {
   askId: string
   paneKey: string | null
   callerSessionId?: string
+  worktreeId?: string | null
   escalation: boolean
 }
 
@@ -36,7 +39,10 @@ function sessionPaneKey(sessionId: string | null | undefined): string | null {
  * so `blockedSessions` adds one question for each home session whose chat is blocked on the user.
  */
 export function countWorkstreamQuestions(
-  workstream: Pick<Workstream, 'orchestrator' | 'liaison' | 'decisions'>,
+  workstream: Pick<
+    Workstream,
+    'archivedAt' | 'ownerHostId' | 'home' | 'orchestrator' | 'liaison' | 'decisions'
+  >,
   openAsks: readonly WorkstreamOpenAsk[],
   blockedSessions?: { liaison: boolean; orchestrator: boolean }
 ): WorkstreamQuestionCounts {
@@ -49,6 +55,13 @@ export function countWorkstreamQuestions(
   }
   const liaisonPane = sessionPaneKey(workstream.liaison?.agentSessionId)
   const orchestratorPane = sessionPaneKey(workstream.orchestrator.agentSessionId)
+  // A native ask comes from this registry's execution host, not a peer that shares the session id.
+  const homeKey = workstream.home.workspaceKey
+  const homeScope = parseWorkspaceKey(homeKey)
+  const ownsHome =
+    workstream.archivedAt === null &&
+    workstream.ownerHostId === LOCAL_EXECUTION_HOST_ID &&
+    workstream.home.hostId === LOCAL_EXECUTION_HOST_ID
 
   const counts: WorkstreamQuestionCounts = {
     decisions: decisions.filter(isDecisionWaitingOnYou).length,
@@ -60,17 +73,25 @@ export function countWorkstreamQuestions(
     if (decisionAskIds.has(ask.askId)) {
       continue
     }
-    if (
-      ask.callerSessionId
-        ? ask.callerSessionId === workstream.liaison?.agentSessionId
-        : ask.paneKey !== null && ask.paneKey === liaisonPane
-    ) {
+    if (ask.paneKey === null) {
+      if (
+        !ownsHome ||
+        !ask.callerSessionId ||
+        !(
+          isSameWorkspaceId(ask.worktreeId, homeKey) ||
+          (homeScope?.type === 'worktree' && ask.worktreeId === homeScope.worktreeId)
+        )
+      ) {
+        continue
+      }
+      if (ask.callerSessionId === workstream.liaison?.agentSessionId) {
+        counts.liaison += 1
+      } else if (ask.callerSessionId === workstream.orchestrator.agentSessionId) {
+        counts.orchestrator += 1
+      }
+    } else if (ask.paneKey === liaisonPane) {
       counts.liaison += 1
-    } else if (
-      ask.callerSessionId
-        ? ask.callerSessionId === workstream.orchestrator.agentSessionId
-        : ask.paneKey !== null && ask.paneKey === orchestratorPane
-    ) {
+    } else if (ask.paneKey === orchestratorPane) {
       counts[ask.escalation ? 'escalations' : 'orchestrator'] += 1
     }
   }

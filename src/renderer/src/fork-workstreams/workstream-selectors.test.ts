@@ -620,10 +620,25 @@ describe('workstream selectors', () => {
     it('attributes global asks to the current chat without counting settled or unrelated asks', () => {
       const state = makeState([workstream()], {
         globalAsks: [
-          { ...ask('orch', ''), paneKey: null, callerSessionId: ORCH },
-          { ...ask('liaison', ''), paneKey: null, callerSessionId: LIAISON },
-          { ...ask('settled', '', 'answered'), paneKey: null, callerSessionId: LIAISON },
-          { ...ask('previous', ''), paneKey: null, callerSessionId: 'earlier-orchestrator' },
+          { ...ask('orch', ''), paneKey: null, callerSessionId: ORCH, worktreeId: 'folder:ws_a' },
+          {
+            ...ask('liaison', ''),
+            paneKey: null,
+            callerSessionId: LIAISON,
+            worktreeId: 'folder:ws_a'
+          },
+          {
+            ...ask('settled', '', 'answered'),
+            paneKey: null,
+            callerSessionId: LIAISON,
+            worktreeId: 'folder:ws_a'
+          },
+          {
+            ...ask('previous', ''),
+            paneKey: null,
+            callerSessionId: 'earlier-orchestrator',
+            worktreeId: 'folder:ws_a'
+          },
           { ...ask('anonymous', ''), paneKey: null }
         ]
       })

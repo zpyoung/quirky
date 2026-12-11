@@ -154,12 +154,7 @@ export const ASK_METHODS = [
       if (orchestrationCaller && roster.hasGlobalAskSurface()) {
         return registry.register(
           validation.spec,
-          {
-            paneKey: null,
-            worktreeId: orchestrationCaller.workspaceId,
-            callerSessionId: orchestrationCaller.sessionId,
-            sourceSessionId
-          },
+          { paneKey: null, worktreeId: orchestrationCaller.workspaceId, sourceSessionId },
           { requestId: params.requestId, timeoutMs: params.timeoutMs }
         )
       }

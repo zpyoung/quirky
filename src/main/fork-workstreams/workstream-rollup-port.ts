@@ -31,6 +31,7 @@ export type WorkstreamRollupPortDeps = {
     paneKey: string | null
     requestId: string
     callerSessionId?: string
+    worktreeId?: string | null
   }[]
 }
 
@@ -129,6 +130,7 @@ export function createWorkstreamRollupPort(
         askId: ask.askId,
         paneKey: ask.paneKey,
         callerSessionId: ask.callerSessionId,
+        worktreeId: ask.worktreeId,
         escalation: parseEscalationRequestId(ask.requestId) !== null
       })),
       blockedSessions

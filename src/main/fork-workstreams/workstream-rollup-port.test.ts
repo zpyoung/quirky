@@ -57,6 +57,7 @@ type OpenAsk = {
   paneKey: string | null
   requestId: string
   callerSessionId?: string
+  worktreeId?: string | null
 }
 
 function rollupOf(
@@ -127,8 +128,20 @@ describe('createWorkstreamRollupPort', () => {
 
     it('counts a global ask from the current orchestrator, not its predecessor', () => {
       const asks = [
-        { askId: 'a1', paneKey: null, requestId: 'req_1', callerSessionId: ORCHESTRATOR },
-        { askId: 'a2', paneKey: null, requestId: 'req_2', callerSessionId: 'previous-orchestrator' }
+        {
+          askId: 'a1',
+          paneKey: null,
+          requestId: 'req_1',
+          callerSessionId: ORCHESTRATOR,
+          worktreeId: 'folder:home1'
+        },
+        {
+          askId: 'a2',
+          paneKey: null,
+          requestId: 'req_2',
+          callerSessionId: 'previous-orchestrator',
+          worktreeId: 'folder:home1'
+        }
       ]
       expect(rollupOf([], [], asks).questions).toEqual({ ...NO_QUESTIONS, orchestrator: 1 })
     })

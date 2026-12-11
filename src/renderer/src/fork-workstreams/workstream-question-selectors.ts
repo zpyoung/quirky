@@ -78,6 +78,7 @@ export function selectWorkstreamQuestions(
         askId: ask.askId,
         paneKey: null,
         callerSessionId: ask.callerSessionId,
+        worktreeId: ask.worktreeId,
         escalation: false
       })
     }
