@@ -11,8 +11,11 @@ import type {
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   createUlid,
+  currentLocalStageBinding,
   emitSignal,
-  resolveWorkstreamId,
+  isWorkstreamLead,
+  requireActiveStage,
+  resolveWorkstreamIdForCaller,
   type PipelineRuntimeContext
 } from './pipeline-context'
 import { PipelineLockedTests } from './pipeline-locked-tests'
@@ -206,14 +209,27 @@ export async function switchPipeline(
   return ctx.deps.workstreams.get(id).workstream
 }
 
-export function showStage(
+export async function showStage(
   ctx: PipelineRuntimeContext,
   id: string | undefined,
   params: Omit<WorkstreamStageShowParams, 'id'>,
   caller: PipelineCaller
-): StageView {
-  const workstreamId = resolveWorkstreamId(ctx, id, caller)
+): Promise<{ workstreamId: string; stage: StageView }> {
+  const workstreamId = await resolveWorkstreamIdForCaller(ctx, id, caller)
   const { workstream } = ctx.deps.workstreams.get(workstreamId)
+  if (
+    id === undefined &&
+    caller.agentSessionId !== null &&
+    !isWorkstreamLead(workstream, caller.agentSessionId)
+  ) {
+    requireActiveStage(workstream, params.stageId)
+    if (!currentLocalStageBinding(workstream, caller.agentSessionId)) {
+      throw workstreamError(
+        'caller_not_allowed',
+        'The session is no longer bound to the current stage.'
+      )
+    }
+  }
   const run = workstream.pipelineRun
   if (!run) {
     throw workstreamError('pipeline_not_active', 'Workstream has no pipeline.')
@@ -228,11 +244,14 @@ export function showStage(
   }
   const context = resolveStageInputsContext(run, found.stage)
   return {
-    pipelineId: run.pipelineId,
-    pipelineName: run.definition.name,
-    stage: found.stage,
-    state: found.state,
-    previousHandoff: context.previousHandoff,
-    resolvedInputs: context.resolvedInputs
+    workstreamId,
+    stage: {
+      pipelineId: run.pipelineId,
+      pipelineName: run.definition.name,
+      stage: found.stage,
+      state: found.state,
+      previousHandoff: context.previousHandoff,
+      resolvedInputs: context.resolvedInputs
+    }
   }
 }

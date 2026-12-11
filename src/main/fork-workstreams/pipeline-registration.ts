@@ -22,6 +22,10 @@ import {
 import { PipelineLockedTests } from './pipeline-locked-tests'
 import { PipelineMonitor } from './pipeline-monitor'
 import {
+  pipelineOrchestratorNotice,
+  readPipelineOrchestratorQuestion
+} from './pipeline-orchestrator-question'
+import {
   createEnabledAgentsReader,
   createPipelineSessionPorts,
   createPipelineStageSkillLister,
@@ -189,8 +193,7 @@ export function registerWorkstreamPipelines(args: {
     workstreams: {
       get: (id) => service.get(id),
       mutate: (id, change) => service.mutate(id, change),
-      activeIds: async () => (await service.list({})).map((summary) => summary.id),
-      resolveId: (id, caller) => service.resolveId(id, caller)
+      activeIds: async () => (await service.list({})).map((summary) => summary.id)
     },
     pipelines: pipelineStore,
     decisions: startedSupervision.decisions,
@@ -253,18 +256,14 @@ export function registerWorkstreamPipelines(args: {
       }
       return false
     },
+    readOrchestratorQuestion: (workstream) =>
+      readPipelineOrchestratorQuestion(getStructuredAgentSessionHost(), workstream),
     fenceOrchestratorMailbox: (runId) => startedSupervision.fenceOrchestratorMailbox(runId),
-    notifyOrchestratorUnresponsive: (workstream, stage) => {
+    notifyOrchestratorUnresponsive: (workstream, stage, question) => {
       void Promise.resolve(
-        getActiveNotificationDeliveryService()?.dispatch({
-          source: 'pending-ask',
-          title: `${workstream.name}: waiting on orchestrator`,
-          body: `Orchestrator has not responded on ${stage.name}`,
-          notificationId: `workstream-unresponsive-${workstream.id}`,
-          attentionKey: `workstream-unresponsive:${workstream.id}`,
-          worktreeId: workstream.home.workspaceKey,
-          isActiveWorktree: false
-        })
+        getActiveNotificationDeliveryService()?.dispatch(
+          pipelineOrchestratorNotice(workstream, stage, question)
+        )
       ).catch(() => undefined)
     },
     dismissOrchestratorUnresponsiveNotice: (workstreamId) => {

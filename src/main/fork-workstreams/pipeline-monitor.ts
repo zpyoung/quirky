@@ -7,6 +7,7 @@ import type {
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { ResolvedLocalWorkspace } from './pipeline-gate-runner'
+import type { PendingOrchestratorQuestion } from './pipeline-orchestrator-question'
 import {
   UNANSWERED_QUESTION_MS,
   createTrackedSession,
@@ -62,8 +63,13 @@ export type PipelineMonitorDeps = {
   stopTerminalTurn: (sessionId: string) => Promise<unknown>
   oldestUnreadSignalAt: (runId: string) => Promise<number | null> | number | null
   isOrchestratorWorking: (workstream: Workstream) => Promise<boolean> | boolean
+  readOrchestratorQuestion?: (workstream: Workstream) => PendingOrchestratorQuestion | null
   fenceOrchestratorMailbox: (runId: string) => Promise<void> | void
-  notifyOrchestratorUnresponsive?: (workstream: Workstream, stage: PipelineStage) => void
+  notifyOrchestratorUnresponsive?: (
+    workstream: Workstream,
+    stage: PipelineStage,
+    question?: PendingOrchestratorQuestion
+  ) => void
   dismissOrchestratorUnresponsiveNotice?: (workstreamId: string) => void
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => { cancel(): void }
@@ -74,6 +80,7 @@ export class PipelineMonitor {
   private readonly setTimer: (run: () => void, delayMs: number) => { cancel(): void }
   private readonly readTreeFingerprint: (directory: string) => Promise<string | null>
   private readonly tracked = new Map<string, TrackedSession>()
+  private readonly orchestratorQuestionNotices = new Map<string, string>()
   private readonly pendingNeedsInput = new Map<
     string,
     { at: number; prompt: PendingPromptInfo | null }
@@ -281,10 +288,12 @@ export class PipelineMonitor {
       const { workstream } = this.deps.workstreams.get(workstreamId)
       const run = workstream.pipelineRun
       if (!run || run.status !== 'running' || !run.currentStageId) {
+        this.dismissOrchestratorQuestionNotice(workstreamId)
         continue
       }
       const found = findStageAndState(run, run.currentStageId)
       if (!found) {
+        this.dismissOrchestratorQuestionNotice(workstreamId)
         continue
       }
       const { stage, state } = found
@@ -298,6 +307,11 @@ export class PipelineMonitor {
       }
 
       await this.checkUnresponsiveOrchestrator(workstream, stage, nowMs)
+    }
+    for (const workstreamId of this.orchestratorQuestionNotices.keys()) {
+      if (!activeIds.includes(workstreamId)) {
+        this.dismissOrchestratorQuestionNotice(workstreamId)
+      }
     }
 
     for (const sessionId of this.tracked.keys()) {
@@ -384,16 +398,42 @@ export class PipelineMonitor {
     stage: PipelineStage,
     nowMs: number
   ): Promise<void> {
-    const run = workstream.pipelineRun!
     const oldestUnreadAt = await this.deps.oldestUnreadSignalAt(workstream.runId)
+    const current = this.deps.workstreams.get(workstream.id).workstream
+    const run = current.pipelineRun
+    if (
+      current.archivedAt !== null ||
+      run?.id !== workstream.pipelineRun?.id ||
+      run?.status !== 'running' ||
+      run.currentStageId !== stage.id
+    ) {
+      this.dismissOrchestratorQuestionNotice(workstream.id)
+      return
+    }
     if (oldestUnreadAt === null) {
+      this.dismissOrchestratorQuestionNotice(workstream.id)
       if (run.rewakeSentAt !== null || run.orchestratorUnresponsiveSince !== null) {
         await this.acknowledgeOrchestratorActivity(workstream.id)
       }
       return
     }
 
-    if (await this.deps.isOrchestratorWorking(workstream)) {
+    const question = this.deps.readOrchestratorQuestion?.(current)
+    const noticeKey =
+      question && JSON.stringify([run.id, stage.id, question.sessionId, question.promptId])
+    const priorKey = this.orchestratorQuestionNotices.get(workstream.id)
+    if (priorKey !== noticeKey) {
+      this.dismissOrchestratorQuestionNotice(workstream.id)
+    }
+    if (question && noticeKey) {
+      if (priorKey !== noticeKey && nowMs - oldestUnreadAt >= ORCHESTRATOR_REWAKE_MS) {
+        this.orchestratorQuestionNotices.set(workstream.id, noticeKey)
+        this.deps.notifyOrchestratorUnresponsive?.(current, stage, question)
+      }
+      return
+    }
+
+    if (await this.deps.isOrchestratorWorking(current)) {
       return
     }
 
@@ -435,6 +475,12 @@ export class PipelineMonitor {
           `Orchestrator is unresponsive on ${stage.name} after re-wake`
         )
       }
+    }
+  }
+
+  private dismissOrchestratorQuestionNotice(workstreamId: string): void {
+    if (this.orchestratorQuestionNotices.delete(workstreamId)) {
+      this.deps.dismissOrchestratorUnresponsiveNotice?.(workstreamId)
     }
   }
 

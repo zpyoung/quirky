@@ -5,12 +5,17 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalResolution
 } from '../../../shared/agent-session-journal-types'
+import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../shared/mobile-bridge-frame-bytes'
 import { createStructuredAgentSessionEventCoalescer } from '../../../shared/structured-agent-session-coalescer'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession
 } from '../../../shared/structured-agent-session-reducer'
+import {
+  pipelineOrchestratorNotice,
+  readPipelineOrchestratorQuestion
+} from '../../fork-workstreams/pipeline-orchestrator-question'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
@@ -34,7 +39,15 @@ afterEach(async () => {
 })
 
 it('keeps full child requests answerable outside the bounded transcript and clears ended work without a row', async () => {
-  rig = await createQueuedMessageTestRig({ restartable: true })
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'folder-1',
+      workspaceKind: 'folder'
+    }
+  })
   const current = rig
   await current.workingSend()
   const journal = currentJournal(current)
@@ -67,6 +80,21 @@ it('keeps full child requests answerable outside the bounded transcript and clea
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
   )
+  const workstream: Pick<Workstream, 'id' | 'name' | 'home' | 'ownerHostId' | 'orchestrator'> = {
+    id: 'ws_1',
+    name: 'Feature',
+    ownerHostId: 'local',
+    home: { hostId: 'local', workspaceKey: 'folder:folder-1', folderPath: '/inert' },
+    orchestrator: {
+      agent: 'codex',
+      model: null,
+      agentSessionId: SESSION,
+      providerSessionId: null,
+      state: 'running',
+      restarts: []
+    }
+  }
+  expect(readPipelineOrchestratorQuestion(current.host, workstream)).toBeNull()
   const longChoice = '\\"😀'.repeat(30_000)
   const question = await journal.appendItem(
     { provider: 'codex', threadId: THREAD, turnId: 'child', ordinal: 2 },
@@ -91,6 +119,34 @@ it('keeps full child requests answerable outside the bounded transcript and clea
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
   )
+  const observed = readPipelineOrchestratorQuestion(current.host, workstream)
+  expect(observed).toEqual({ sessionId: SESSION, promptId: question.itemId })
+  const notice = pipelineOrchestratorNotice(
+    workstream,
+    { name: 'Tech spec' },
+    observed ?? undefined
+  )
+  expect(notice).toMatchObject({
+    workstreamId: 'ws_1',
+    worktreeId: 'folder:folder-1',
+    surface: 'agent-session',
+    agentState: 'blocked',
+    paneKey: expect.stringContaining(SESSION)
+  })
+  expect(JSON.stringify(notice)).not.toContain('Choose a path')
+  expect(JSON.stringify(notice)).not.toContain('Run child command?')
+  expect(
+    readPipelineOrchestratorQuestion(current.host, {
+      ...workstream,
+      home: { ...workstream.home, workspaceKey: 'folder:other' }
+    })
+  ).toBeNull()
+  expect(
+    readPipelineOrchestratorQuestion(current.host, {
+      ...workstream,
+      ownerHostId: 'runtime:foreign'
+    })
+  ).toBeNull()
   await journal.appendItem(
     parent,
     { kind: 'turn', turnId: 'parent', state: 'completed' },
@@ -200,6 +256,7 @@ it('keeps full child requests answerable outside the bounded transcript and clea
   await vi.waitFor(() => expect(state.currentRequests).toEqual([]))
   expect(journal.cursor()).toEqual(beforeExit)
   expect(selectAgentSessionCurrentRequests(state)).toEqual([])
+  expect(readPipelineOrchestratorQuestion(current.host, workstream)).toBeNull()
   reader.invalidate()
   coalescer.dispose()
 })

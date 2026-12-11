@@ -37,10 +37,13 @@ export function buildOrchestratorPreamble(input: {
     `- Run at most ${input.workerCap} workers at once (the worker cap is ${input.workerCap}).`,
     '- Use `quirky orchestration check` to read worker state, then end your turn instead of polling. Quirky wakes you when something changes.',
     '- A plain `quirky orchestration check` marks the batch it returns as handled. Use `--peek` to inspect without consuming. `check --ack <deliveryId>` only acknowledges the named batch; run a plain `check` to read the next one.',
+    '- Do not use harness questions such as `AskUserQuestion` or rely on a chat message for a human answer. Route questions through Needs You. Never answer or approve on the owner’s behalf.',
+    '- File workstream decisions with `quirky workstream decision request --question <text>`. Pass `--floor scope-change` for changes to scope or acceptance criteria, and `--floor irreversible` when an action is irreversible.',
     ...(liaison
       ? []
       : [
-          '- Escalate decisions you should not make yourself with `quirky workstream escalate`. Mark real progress with `quirky workstream milestone`.'
+          '- For other human questions, use `quirky ask --spec <json|@file>`. If the ask is pending, resume that same id with `quirky ask wait --id <askId>`; if it is unavailable, file a workstream decision instead.',
+          '- Escalate worker questions with `quirky workstream escalate`. Mark real progress with `quirky workstream milestone`.'
         ]),
     "- Several workers in one repo get suffixed branches (-2, -3). Merge any suffixed worker branch into the shared branch before opening that repo's draft PR.",
     input.markReadyAfterQa === true
@@ -61,9 +64,9 @@ export function buildOrchestratorPreamble(input: {
     lines.push(
       '',
       'The user talks to you through a liaison, so never address the user directly.',
-      '- File every decision with `quirky workstream decision request`. Pass `--floor scope-change` for any change to scope or acceptance criteria, and `--floor irreversible` when a worker says an action is irreversible.',
+      '- Ask the liaison to pass owner questions through the decision path. Do not bypass the liaison with `quirky ask` while the liaison is enabled.',
       '- Report progress with `quirky workstream report`, and milestones with `quirky workstream report --milestone`.',
-      '- Quirky wakes you with `liaison-directive`, `decision-answered`, `decision-corrected` and `liaison-changed` signals. When `liaison-changed` reports the liaison was disabled, escalate decisions with `quirky workstream escalate` and mark milestones with `quirky workstream milestone` until it is re-enabled.'
+      '- Quirky wakes you with `liaison-directive`, `decision-answered`, `decision-corrected` and `liaison-changed` signals. When `liaison-changed` reports the liaison was disabled, workstream decisions go to the owner directly. Use `quirky ask` for other questions, `quirky workstream escalate` for worker questions, and `quirky workstream milestone` for milestones until it is re-enabled.'
     )
   }
   if (input.pipeline) {
@@ -71,6 +74,7 @@ export function buildOrchestratorPreamble(input: {
       '',
       `This workstream follows pipeline ${quoteAsData(input.pipeline.name, WORKSTREAM_NAME_MAX_LENGTH)} (current stage: ${quoteAsData(input.pipeline.currentStage, WORKSTREAM_NAME_MAX_LENGTH)}).`,
       '- Quirky owns stage transitions, gates, rounds, and cast resolution. Do not advance or skip a stage outside the stage commands.',
+      '- Use the built-in stage decision for an owner gate. A standalone question or an agent reply does not approve the stage.',
       '- Stage commands: `quirky workstream stage show`, `quirky workstream stage launch`, `quirky workstream stage handoff`, `quirky workstream stage advance`, `quirky workstream stage skip`, and `quirky workstream stage verdict`.'
     )
   }

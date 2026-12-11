@@ -57,6 +57,7 @@ import { PIPELINE_METHODS, bindWorkstreamPipelines } from './pipelines'
 import { bindWorkstreamService } from './workstreams'
 
 const MEMBER_API: WorkspaceKey = 'worktree:repo::/w/api'
+const MEMBER_FOLDER: WorkspaceKey = 'folder:member-folder'
 
 function makeStage(
   overrides: Partial<PipelineStage> & { id: string; name: string }
@@ -230,7 +231,9 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     const resolveLocalWorkspace = (workspaceKey: string): ResolvedLocalWorkspace | null =>
       workspaceKey === MEMBER_API
         ? { kind: 'git', path: memberDir, repoId: 'repo', branch: 'main' }
-        : null
+        : workspaceKey === MEMBER_FOLDER
+          ? { kind: 'folder', path: memberDir }
+          : null
 
     gateRunner = new PipelineGateRunner({
       userDataDir: join(root, 'profile'),
@@ -262,8 +265,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
       workstreams: {
         get: (id) => service.get(id),
         mutate: (id, change) => service.mutate(id, change),
-        activeIds: async () => (await service.list({})).map((s) => s.id),
-        resolveId: (id, caller) => service.resolveId(id, caller)
+        activeIds: async () => (await service.list({})).map((s) => s.id)
       },
       pipelines: pipelineStore,
       decisions,
@@ -464,12 +466,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
       throw new Error('Feature pipeline did not bind its brainstorm')
     }
     const session = sessionCallerOf(binding.sessionId)
-    const verified = vi
-      .spyOn(sessionCaller, 'resolveBoundaryCaller')
-      .mockResolvedValue({
-        caller: session,
-        request: { id: 'inspect', authToken: '', method: 'workstream.stageInspect' }
-      })
+    const verified = vi.spyOn(sessionCaller, 'resolveBoundaryCaller').mockResolvedValue(session)
     const inspect = (fields: object, ctx = localCliCtx()) =>
       call(
         'workstream.stageInspect',
@@ -517,10 +514,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     await expect(inspect({ operation: 'members' }, mobileCtx())).rejects.toMatchObject({
       reason: 'caller_not_allowed'
     })
-    verified.mockResolvedValueOnce({
-      caller: { ...session, workspaceId: 'folder:wrong' },
-      request: { id: 'inspect', authToken: '', method: 'workstream.stageInspect' }
-    })
+    verified.mockResolvedValueOnce({ ...session, workspaceId: 'folder:wrong' })
     await expect(inspect({ operation: 'members' })).rejects.toMatchObject({
       reason: 'caller_not_allowed'
     })
@@ -569,6 +563,117 @@ describe('pipeline RPC caller matrix and wire projection', () => {
     })
     await expect(inspect(file)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
   })
+
+  it.each([MEMBER_API, MEMBER_FOLDER])(
+    'routes implicit stage reads and handoffs to the relaunched binding for %s',
+    async (memberKey) => {
+      if (memberKey === MEMBER_FOLDER) {
+        await service.registerOwnedMember(workstream.id, {
+          hostId: 'local',
+          workspaceKey: memberKey,
+          branch: null
+        })
+      }
+      await call(
+        'workstream.pipelineApply',
+        { id: workstream.id, pipelineId: 'custom' },
+        desktopCtx()
+      )
+
+      const launch = async (relaunch: boolean) => {
+        const result = workstreamStageLaunchResult.parse(
+          await call(
+            'workstream.stageLaunch',
+            { role: 'work', memberWorkspaceKey: memberKey, brief: 'Implement', relaunch },
+            orchCtx()
+          )
+        )
+        if (!result.ok) {
+          throw new Error('Expected stage launch')
+        }
+        return result.binding
+      }
+      const original = await launch(false)
+      await service.mutate(workstream.id, (draft) => {
+        draft.pipelineRun!.stages.implement!.sessions[0]!.endedAt = new Date().toISOString()
+      })
+      const relaunched = await launch(true)
+      expect(relaunched).toMatchObject({ relaunchOf: original.sessionId, memberKey })
+
+      const stageCaller = (sessionId: string): RpcContext => ({
+        ...localCliCtx(),
+        orchestrationCaller: sessionCallerOf(sessionId)
+      })
+      const current = stageCaller(relaunched.sessionId)
+      const read = async (params: object, ctx: RpcContext) =>
+        workstreamStageShowResult.parse(await call('workstream.stageShow', params, ctx)).stage
+      const handoff = (params: object, ctx: RpcContext) =>
+        call('workstream.stageHandoff', { note: 'Relaunched worker handoff', ...params }, ctx)
+
+      expect(await read({}, current)).toMatchObject({
+        stage: { id: 'implement' },
+        state: { sessions: [expect.objectContaining({ endedAt: expect.any(String) }), relaunched] }
+      })
+      await handoff({}, current)
+      expect((await read({}, current)).state.handoffNote).toBe('Relaunched worker handoff')
+      expect((await read({ id: workstream.id, stageId: 'review' }, localCliCtx())).stage.id).toBe(
+        'review'
+      )
+      await expect(read({ stageId: 'review' }, current)).rejects.toMatchObject({
+        reason: 'stage_not_open'
+      })
+
+      for (const ctx of [
+        stageCaller(original.sessionId),
+        stageCaller('claude_foreign_stage'),
+        failedSessionClaimCtx()
+      ]) {
+        await expect(read({}, ctx)).rejects.toMatchObject({ reason: 'workstream_not_found' })
+      }
+      await expect(
+        handoff({ id: workstream.id }, stageCaller(original.sessionId))
+      ).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+
+      const updateBindings = (bindings: (typeof relaunched)[], round = 0) =>
+        service.mutate(workstream.id, (draft) => {
+          const state = draft.pipelineRun!.stages.implement!
+          state.sessions = [state.sessions[0]!, ...bindings]
+          state.round = round
+        })
+      await updateBindings([{ ...relaunched, hostId: 'runtime:peer-test' }])
+      await expect(read({}, current)).rejects.toMatchObject({ reason: 'workstream_not_found' })
+      await expect(handoff({ id: workstream.id }, current)).rejects.toMatchObject({
+        reason: 'caller_not_allowed'
+      })
+      await updateBindings([{ ...relaunched, round: 1 }], 2)
+      await expect(read({}, current)).rejects.toMatchObject({ reason: 'workstream_not_found' })
+      await updateBindings([relaunched, { ...relaunched, role: 'fix' }])
+      await expect(read({}, current)).rejects.toMatchObject({ reason: 'caller_not_allowed' })
+      await updateBindings([relaunched])
+
+      const other = await service.create({
+        name: 'Another workstream',
+        orchestratorAgent: 'claude'
+      })
+      await call('workstream.pipelineApply', { id: other.id, pipelineId: 'custom' }, desktopCtx())
+      await service.mutate(other.id, (draft) => {
+        draft.pipelineRun!.stages.implement!.sessions.push(relaunched)
+      })
+      await expect(read({}, current)).rejects.toMatchObject({ reason: 'workstream_not_found' })
+      await expect(handoff({}, current)).rejects.toMatchObject({ reason: 'workstream_not_found' })
+      expect((await read({ id: workstream.id }, current)).state.handoffNote).toBe(
+        'Relaunched worker handoff'
+      )
+      for (const id of [workstream.id, other.id]) {
+        await service.mutate(id, (draft) => {
+          draft.pipelineRun!.status = 'stopped'
+        })
+      }
+      await expect(read({}, current)).rejects.toMatchObject({ reason: 'workstream_not_found' })
+    }
+  )
 
   it('enforces orchestrator/stage-session/user caller rules on stage methods', async () => {
     await call(

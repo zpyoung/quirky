@@ -23,6 +23,10 @@ describe('buildOrchestratorPreamble', () => {
     for (const command of COMMANDS) {
       expect(text).toContain(command)
     }
+    expect(text).toContain('Do not use harness questions such as `AskUserQuestion`')
+    expect(text).toContain('quirky workstream decision request --question')
+    expect(text).toContain('quirky ask --spec')
+    expect(text).toContain('quirky ask wait --id')
     expect(text).toContain('never merge')
     expect(text).toContain('/tmp/workstreams/checkout-tax')
     expect(text).toContain('6')
@@ -104,19 +108,20 @@ describe('buildOrchestratorPreamble', () => {
     it('leaves the output unchanged when liaison is false or absent', () => {
       const absent = buildOrchestratorPreamble(base)
       expect(buildOrchestratorPreamble({ ...base, liaison: false })).toBe(absent)
-      expect(absent).not.toContain('decision request')
     })
 
     it('replaces the legacy escalate and milestone line with the liaison instructions when liaison is true', () => {
       const legacy = buildOrchestratorPreamble(base)
       const text = buildOrchestratorPreamble({ ...base, liaison: true })
-      expect(legacy).toContain('Escalate decisions you should not make yourself')
-      expect(text).not.toContain('Escalate decisions you should not make yourself')
+      expect(legacy).toContain('Escalate worker questions')
+      expect(text).not.toContain('Escalate worker questions')
       expect(text).toContain('quirky workstream decision request')
       expect(text).toContain('--floor scope-change')
       expect(text).toContain('--floor irreversible')
       expect(text).toContain('quirky workstream report --milestone')
       expect(text).toContain('never address the user directly')
+      expect(text).toContain('Ask the liaison to pass owner questions')
+      expect(text).not.toContain('quirky ask --spec')
       expect(text).toContain('liaison-changed')
     })
 

@@ -237,17 +237,6 @@ export function createHarness(opts: HarnessOptions = {}) {
         return record.id
       }
       throw new Error('workstream_not_found')
-    },
-    resolveStageSessionWorkstreamId: (sessionId: string) => {
-      const run = record.pipelineRun
-      if (!run) {
-        return null
-      }
-      return Object.values(run.stages).some((s) =>
-        s.sessions.some((b) => b.sessionId === sessionId)
-      )
-        ? record.id
-        : null
     }
   }
 

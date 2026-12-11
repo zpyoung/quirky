@@ -16,6 +16,7 @@ import {
   UNANSWERED_QUESTION_MS,
   type ObservedStageSession
 } from './pipeline-monitor'
+import type { PendingOrchestratorQuestion } from './pipeline-orchestrator-question'
 import { createEmptyStageState } from './pipeline-stage-helpers'
 import type { WorkstreamSignal } from './workstream-service-ports'
 
@@ -147,6 +148,8 @@ function createMonitorHarness(
   const stoppedTerminals: string[] = []
   const fencedRuns: string[] = []
   const unresponsiveNotified: string[] = []
+  const questionNotices: PendingOrchestratorQuestion[] = []
+  const pendingQuestions = new Map<string, PendingOrchestratorQuestion>()
   const unresponsiveDismissed: string[] = []
   const observations = new Map<string, ObservedStageSession>()
   let treeFingerprint = 'fp_1'
@@ -227,11 +230,17 @@ function createMonitorHarness(
     },
     oldestUnreadSignalAt: () => oldestUnread,
     isOrchestratorWorking: () => orchestratorWorking,
+    readOrchestratorQuestion: ({ orchestrator }) =>
+      pendingQuestions.get(orchestrator.agentSessionId ?? '') ?? null,
     fenceOrchestratorMailbox: (runId) => {
       fencedRuns.push(runId)
     },
-    notifyOrchestratorUnresponsive: (ws) => {
-      unresponsiveNotified.push(ws.id)
+    notifyOrchestratorUnresponsive: (ws, _stage, question) => {
+      if (question) {
+        questionNotices.push(question)
+      } else {
+        unresponsiveNotified.push(ws.id)
+      }
     },
     dismissOrchestratorUnresponsiveNotice: (wsId) => {
       unresponsiveDismissed.push(wsId)
@@ -257,6 +266,8 @@ function createMonitorHarness(
     fencedRuns,
     unresponsiveNotified,
     unresponsiveDismissed,
+    pendingQuestions,
+    questionNotices,
     observations,
     timers,
     getWorkstream: () => structuredClone(record),
@@ -408,6 +419,41 @@ describe('PipelineMonitor', () => {
     expect(h.getWorkstream().pipelineRun?.rewakeSentAt).toBeNull()
     expect(h.getWorkstream().pipelineRun?.orchestratorUnresponsiveSince).toBeNull()
     expect(h.unresponsiveDismissed).toEqual(['ws_1'])
+  })
+
+  it('uses the scoped alert for an exact orchestrator question without waking or settling the chat', async () => {
+    const h = createMonitorHarness()
+    h.setOldestUnread(h.now())
+    h.setOrchestratorWorking(true)
+    const question = { sessionId: 'orch_1', promptId: 'prompt_1' }
+    h.pendingQuestions.set('orch_1', question)
+    await h.advance(ORCHESTRATOR_REWAKE_MS - 1)
+    expect(h.questionNotices).toEqual([])
+    await h.advance(1)
+    await h.advance(ORCHESTRATOR_UNRESPONSIVE_MS)
+    expect(h.questionNotices).toEqual([question])
+    expect(h.fencedRuns).toEqual([])
+    expect(h.filedDecisions).toEqual([])
+    expect(h.getWorkstream().pipelineRun).toMatchObject({
+      rewakeSentAt: null,
+      orchestratorUnresponsiveSince: null
+    })
+
+    h.mutateWorkstream((draft) => {
+      draft.orchestrator.agentSessionId = 'orch_2'
+    })
+    await h.monitor.tick()
+    expect(h.questionNotices).toEqual([question])
+    expect(h.unresponsiveDismissed).toEqual(['ws_1'])
+
+    const replacementQuestion = { sessionId: 'orch_2', promptId: 'prompt_2' }
+    h.pendingQuestions.set('orch_2', replacementQuestion)
+    await h.monitor.tick()
+    expect(h.questionNotices).toEqual([question, replacementQuestion])
+    h.pendingQuestions.delete('orch_2')
+    h.setOldestUnread(null)
+    await h.monitor.tick()
+    expect(h.unresponsiveDismissed).toEqual(['ws_1', 'ws_1'])
   })
 
   it('pauses timers per-session (interactive or waiting) while other sessions keep ticking, and skips file checks on check role', async () => {

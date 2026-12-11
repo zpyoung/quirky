@@ -73,7 +73,7 @@ describe('WorkstreamPipelines rounds, verdicts, taint, relaunch, and cast', () =
     expect(afterFix.pipelineRun?.stages.simplify?.status).toBe('skipped')
     expect(afterFix.pipelineRun?.stages.simplify?.skippedBy).toBe('condition')
     expect(afterFix.pipelineRun?.currentStageId).toBe('review')
-    const view = h.pipelines.showStage('ws_1', {}, ORCH_CALLER)
+    const { stage: view } = await h.pipelines.showStage('ws_1', {}, ORCH_CALLER)
     expect(view.previousHandoff).toBe('Fixed paste guard')
 
     // 3. Review Round 1: check resolves to codex (different-family)

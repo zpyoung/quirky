@@ -16,6 +16,7 @@ import type {
   PipelineSignalKind,
   PipelineStage,
   StageRunState,
+  StageSessionBinding,
   StageSessionRole
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { GlobalSettings } from '../../shared/global-settings-types'
@@ -57,8 +58,6 @@ export type WorkstreamPipelinesDeps = {
     get(id: string): { workstream: Workstream }
     mutate(id: string, change: (draft: Workstream) => void): Promise<Workstream>
     activeIds(): Promise<string[]>
-    resolveId?: (id: string | undefined, caller: { agentSessionId: string | null }) => string
-    resolveStageSessionWorkstreamId?: (sessionId: string) => string | null
   }
   pipelines: {
     get(id: string): Promise<PipelineLibraryEntry>
@@ -198,34 +197,48 @@ export function emitSignal(
   }
 }
 
-export function resolveWorkstreamId(
-  ctx: PipelineRuntimeContext,
-  id: string | undefined,
-  caller: PipelineCaller
-): string {
-  if (id !== undefined) {
-    return id
+export function currentLocalStageBinding(
+  workstream: Workstream,
+  sessionId: string
+): StageSessionBinding | null {
+  const run = workstream.pipelineRun
+  if (workstream.archivedAt !== null || run?.status !== 'running' || !run.currentStageId) {
+    return null
   }
-  if (caller.agentSessionId === null) {
-    throw workstreamError(
-      'workstream_not_found',
-      'No workstream id was provided and caller has no verified session.'
-    )
+  const state = run.stages[run.currentStageId]
+  if (
+    !state ||
+    state.status === 'waiting' ||
+    state.status === 'passed' ||
+    state.status === 'skipped'
+  ) {
+    return null
   }
-  if (ctx.deps.workstreams.resolveId) {
-    try {
-      return ctx.deps.workstreams.resolveId(undefined, caller)
-    } catch {
-      // Fall through to stage session binding lookup
+
+  let match: StageSessionBinding | null = null
+  for (const binding of state.sessions) {
+    if (
+      binding.sessionId === sessionId &&
+      isLocalHostId(binding.hostId, workstream.ownerHostId) &&
+      binding.endedAt === null &&
+      (binding.round ?? 0) === state.round
+    ) {
+      if (match) {
+        throw workstreamError(
+          'caller_not_allowed',
+          'The verified session has ambiguous stage bindings.'
+        )
+      }
+      match = binding
     }
   }
-  const fromStage = ctx.deps.workstreams.resolveStageSessionWorkstreamId?.(caller.agentSessionId)
-  if (fromStage) {
-    return fromStage
-  }
-  throw workstreamError(
-    'workstream_not_found',
-    `Session ${caller.agentSessionId} does not belong to an active workstream.`
+  return match
+}
+
+export function isWorkstreamLead(workstream: Workstream, sessionId: string): boolean {
+  return (
+    workstream.orchestrator.agentSessionId === sessionId ||
+    workstream.liaison?.agentSessionId === sessionId
   )
 }
 
@@ -243,22 +256,25 @@ export async function resolveWorkstreamIdForCaller(
       'No workstream id was provided and caller has no verified session.'
     )
   }
+  let match: string | undefined
   for (const activeId of await ctx.deps.workstreams.activeIds()) {
     const { workstream } = ctx.deps.workstreams.get(activeId)
     if (
-      workstream.orchestrator.agentSessionId === caller.agentSessionId ||
-      workstream.liaison?.agentSessionId === caller.agentSessionId
+      workstream.archivedAt === null &&
+      (isWorkstreamLead(workstream, caller.agentSessionId) ||
+        currentLocalStageBinding(workstream, caller.agentSessionId))
     ) {
-      return activeId
-    }
-    const run = workstream.pipelineRun
-    if (run) {
-      for (const state of Object.values(run.stages)) {
-        if (state.sessions.some((s) => s.sessionId === caller.agentSessionId)) {
-          return activeId
-        }
+      if (match !== undefined) {
+        throw workstreamError(
+          'workstream_not_found',
+          'The verified session belongs to more than one active workstream; specify an id.'
+        )
       }
+      match = activeId
     }
+  }
+  if (match !== undefined) {
+    return match
   }
   throw workstreamError(
     'workstream_not_found',

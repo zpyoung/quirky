@@ -238,15 +238,9 @@ export const PIPELINE_METHODS = [
     handler: async (params, context) => {
       const { pipelines, monitor } = requireWorkstreamPipelines(context.runtime)
       const caller = await resolvePipelineCaller(context, 'workstream.stageShow', params)
-      if (caller.agentSessionId !== null) {
-        const workstreamId = await pipelines
-          .resolveWorkstreamIdForCaller(params.id, caller)
-          .catch(() => null)
-        if (workstreamId) {
-          noteOrchestratorActivity(context.runtime, monitor, workstreamId, caller)
-        }
-      }
-      return { stage: pipelines.showStage(params.id, params, caller) }
+      const { workstreamId, stage } = await pipelines.showStage(params.id, params, caller)
+      noteOrchestratorActivity(context.runtime, monitor, workstreamId, caller)
+      return { stage }
     }
   }),
   defineMethod({

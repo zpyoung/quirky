@@ -19,11 +19,10 @@ import type {
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { requestAdvance } from './pipeline-advance-ops'
 import { applyPipeline, showStage, switchPipeline } from './pipeline-apply-ops'
-import {
-  resolveWorkstreamIdForCaller as resolveCallerWorkstreamId,
-  type PipelineEffect,
-  type PipelineRuntimeContext,
-  type WorkstreamPipelinesDeps
+import type {
+  PipelineEffect,
+  PipelineRuntimeContext,
+  WorkstreamPipelinesDeps
 } from './pipeline-context'
 import {
   defaultFileExists,
@@ -108,7 +107,7 @@ export class WorkstreamPipelines {
     id: string | undefined,
     params: Omit<WorkstreamStageShowParams, 'id'>,
     caller: PipelineCaller
-  ): StageView {
+  ): Promise<{ workstreamId: string; stage: StageView }> {
     return showStage(this.ctx, id, params, caller)
   }
 
@@ -183,13 +182,5 @@ export class WorkstreamPipelines {
         this.applyReopenInDraft(draft, decision, previous, corrected, at),
       runEffects: (workstreamId, effects) => this.runEffects(workstreamId, effects)
     }
-  }
-
-  /** Resolves an active workstream id for any bound stage session when `id` is omitted (async variant). */
-  async resolveWorkstreamIdForCaller(
-    id: string | undefined,
-    caller: PipelineCaller
-  ): Promise<string> {
-    return resolveCallerWorkstreamId(this.ctx, id, caller)
   }
 }

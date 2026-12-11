@@ -11,6 +11,7 @@ import type {
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import {
+  currentLocalStageBinding,
   emitSignal,
   fileRoundCapDecision,
   readHeadsForMembers,
@@ -96,26 +97,21 @@ export async function writeHandoff(
   }
   const workstreamId = await resolveWorkstreamIdForCaller(ctx, id, caller)
   const { workstream } = ctx.deps.workstreams.get(workstreamId)
-  const { run, stage, state } = requireActiveStage(workstream, params.stageId)
-
-  const isOrchestrator = workstream.orchestrator.agentSessionId === caller.agentSessionId
-  const callerBinding = state.sessions.find((s) => s.sessionId === caller.agentSessionId)
-  if (!isOrchestrator && !callerBinding) {
-    throw workstreamError(
-      'caller_not_allowed',
-      'Only the orchestrator or a session bound to the current stage can record handoff.'
-    )
-  }
+  const { run, stage } = requireActiveStage(workstream, params.stageId)
+  const sessionId = caller.agentSessionId
 
   const at = new Date(ctx.now()).toISOString()
   return ctx.deps.workstreams.mutate(workstreamId, (draft) => {
-    const draftRun = draft.pipelineRun
-    if (!draftRun || draftRun.id !== run.id) {
+    const { run: draftRun, state: draftState } = requireActiveStage(draft, stage.id)
+    if (draftRun.id !== run.id) {
       throw workstreamError('pipeline_not_active', 'Pipeline is no longer active.')
     }
-    const draftState = draftRun.stages[stage.id]
-    if (!draftState) {
-      throw workstreamError('stage_not_found', `Stage "${stage.id}" not found.`)
+    const callerBinding = currentLocalStageBinding(draft, sessionId)
+    if (draft.orchestrator.agentSessionId !== sessionId && !callerBinding) {
+      throw workstreamError(
+        'caller_not_allowed',
+        'Only the orchestrator or a live session bound to the current stage can record handoff.'
+      )
     }
     draftState.handoffNote = params.note
     if (params.outputs) {
@@ -123,9 +119,7 @@ export async function writeHandoff(
     }
     if (params.testCommand !== undefined || params.testFile !== undefined) {
       const memberKey =
-        callerBinding?.memberKey ??
-        workstream.members[0]?.workspaceKey ??
-        workstream.home.workspaceKey
+        callerBinding?.memberKey ?? draft.members[0]?.workspaceKey ?? draft.home.workspaceKey
       draftState.declaredTest = {
         memberKey,
         command: params.testCommand ?? draftState.declaredTest?.command ?? '',
