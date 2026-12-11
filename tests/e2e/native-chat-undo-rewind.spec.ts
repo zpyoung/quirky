@@ -1,13 +1,13 @@
 import type { Page } from '@stablyai/playwright-test'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import type {} from '../../src/renderer/src/env'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { openFileExplorer } from './helpers/file-explorer'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
-import { worktreeRowSurface } from './worktree-row-locators'
 
 const rewindPrompt = 'A turn to restore'
 
@@ -177,15 +177,23 @@ test('requires a fresh file rewind approval after saving affected editor buffers
     await page.keyboard.press('ControlOrMeta+S')
     await expect.poll(() => readFile(file, 'utf8')).toBe(expected)
   }
+  const selectWorktree = async (id: string) => {
+    await page
+      .getByRole('listbox', { name: 'Worktrees' })
+      .locator(`[role="option"][data-worktree-id=${JSON.stringify(id)}]`)
+      .locator('[data-worktree-card-surface]')
+      .click()
+    await expect.poll(() => waitForActiveWorktree(page)).toBe(id)
+  }
 
-  await worktreeRowSurface(page, secondary.id).click()
+  await selectWorktree(secondary.id)
   await openEditor()
   await expectBuffer(siblingFile, siblingDisk)
   await append(siblingEdit)
   await expectBuffer(siblingFile, siblingDisk + siblingEdit)
   expect(await readFile(siblingFile, 'utf8')).toBe(siblingDisk)
 
-  await worktreeRowSurface(page, worktreeId).click()
+  await selectWorktree(worktreeId)
   await tab.click()
   await page.evaluate(
     ({ id, tabId }) => {
@@ -254,6 +262,6 @@ test('requires a fresh file rewind approval after saving affected editor buffers
   await expect(reply).toHaveCount(0)
   await expect.poll(() => readFile(file, 'utf8')).toBe(before)
   expect(await readFile(siblingFile, 'utf8')).toBe(siblingDisk)
-  await worktreeRowSurface(page, secondary.id).click()
+  await selectWorktree(secondary.id)
   await expectBuffer(siblingFile, siblingDisk + siblingEdit)
 })
