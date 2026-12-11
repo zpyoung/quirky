@@ -27,7 +27,8 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
-            remote-host-latch-older-writers
+            remote-host-latch-older-writers,
+            remote-host-macos-crash-loop-brake
           ]
         default: contracts
 permissions:
@@ -195,6 +196,37 @@ jobs:
             src/shared/remote-runtime-request-websocket.ts
             src/shared/remote-runtime-subscription-transport.ts
             src/main/runtime/remote-runtime-client-framing.integration.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  remote-host-macos-crash-loop-brake:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/zpyoung/overnight-remote-hosts' &&
+      inputs.diagnostics == 'remote-host-macos-crash-loop-brake'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+      - run: pnpm run build:packages
+      - name: Check managed macOS brake and caller behavior
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/managed-server/lifecycle/quirkyd-managed-crash-loop.test.ts
+          src/main/managed-server/lifecycle/quirkyd-managed-serving.test.ts
+          src/main/managed-server/lifecycle/quirkyd-managed-wake.test.ts
+          src/main/ipc/runtime-environments/managed-quirkyd-actions.test.ts
+      - name: Lint and typecheck the changed files
+        shell: bash
+        run: |
+          files=(
+            src/main/managed-server/lifecycle/quirkyd-managed-crash-loop.ts
+            src/main/managed-server/lifecycle/quirkyd-managed-crash-loop.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
