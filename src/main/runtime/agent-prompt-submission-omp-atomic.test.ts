@@ -12,6 +12,8 @@ import {
 } from '../../shared/agent-prompt-injection'
 import { createAgentPromptSubmissionRuntime } from './agent-prompt-submission-runtime-test-fixture'
 import type { QuirkyRuntimeService } from './quirky-runtime'
+import type { RuntimeAgentPromptWriteOptions } from './runtime-terminal-contracts'
+import { TerminalRunFactsRegister } from './terminal-run-facts'
 
 vi.mock('../git/worktree', () => ({
   listWorktrees: vi.fn().mockResolvedValue([
@@ -67,18 +69,26 @@ type BundledWriter = {
   getPtyAgent: () => 'omp'
   getPtyWriteHostPlatform: () => 'linux'
   createAgentPromptRenderGate: () => null
+  readCaughtUpCursor: () => null
   getPtyLifecycleSignal: () => AbortSignal
   assertLiveTerminalHandleTargetsPty: () => void
   isPtyStopRequested: () => boolean
   ptysById: Map<string, { launchedAgent: 'omp'; launchAgent: null; foregroundAgent: null }>
-  ptyController: { write: (ptyId: string, data: string) => boolean }
+  terminalRunFacts: TerminalRunFactsRegister
+  ptyController: {
+    write: (
+      ptyId: string,
+      data: string,
+      inputKind: RuntimeAgentPromptWriteOptions['inputKind']
+    ) => boolean
+  }
   writeTerminalAgentPrompt(
     handle: string,
     ptyId: string,
     generation: number,
     pastePayload: string,
-    options: { inputKind: 'driving' }
-  ): Promise<unknown>
+    options: RuntimeAgentPromptWriteOptions
+  ): Promise<{ submits: number }>
 }
 
 type BundledWriterConstructor = new () => BundledWriter
@@ -176,10 +186,11 @@ afterEach(() => {
 })
 
 describe('OMP agent prompt submission', () => {
-  it('preserves the CR submit byte through the OXC-minified writer bundle', async () => {
+  it('preserves the CR submit byte through the OXC-minified writer bundle and refuses stale input', async () => {
     const Writer = await buildBundledWriter()
     const runtime = new Writer()
     const writes: string[] = []
+    runtime.terminalRunFacts = new TerminalRunFactsRegister()
     runtime.assertAgentPromptGeneration = () => {}
     runtime.getAgentPromptActivity = () => ({
       workingSequence: 0,
@@ -190,6 +201,7 @@ describe('OMP agent prompt submission', () => {
     runtime.getPtyAgent = () => 'omp'
     runtime.getPtyWriteHostPlatform = () => 'linux'
     runtime.createAgentPromptRenderGate = () => null
+    runtime.readCaughtUpCursor = () => null
     runtime.getPtyLifecycleSignal = () => new AbortController().signal
     runtime.assertLiveTerminalHandleTargetsPty = () => {}
     runtime.isPtyStopRequested = () => false
@@ -198,19 +210,33 @@ describe('OMP agent prompt submission', () => {
       [PTY_ID, { launchedAgent: 'omp', launchAgent: null, foregroundAgent: null }]
     ])
     runtime.ptyController = {
-      write: (_ptyId, data) => {
+      write: (ptyId, data, inputKind) => {
+        runtime.terminalRunFacts.recordInput(ptyId, inputKind, data, 1)
         writes.push(data)
         return true
       }
     }
     const pastePayload = `${AGENT_PROMPT_BRACKETED_PASTE_START}bundled${AGENT_PROMPT_BRACKETED_PASTE_END}`
 
-    await runtime.writeTerminalAgentPrompt('handle', PTY_ID, 1, pastePayload, {
-      inputKind: 'driving'
-    })
+    await expect(
+      runtime.writeTerminalAgentPrompt('handle', PTY_ID, 1, pastePayload, { inputKind: 'driving' })
+    ).resolves.toEqual({ submits: 1 })
 
     expect(writes).toEqual([pastePayload + AGENT_PROMPT_SUBMIT])
     expect(Buffer.from(writes[0]!).at(-1)).toBe(0x0d)
+
+    const guard = Promise.withResolvers<void>()
+    const refusal = expect(
+      runtime.writeTerminalAgentPrompt('handle', PTY_ID, 1, pastePayload, {
+        inputKind: 'driving',
+        beforeWrite: () => guard.promise
+      })
+    ).rejects.toThrow('terminal_guard_not_writable')
+    runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'competing input', 1)
+    guard.resolve()
+    await refusal
+
+    expect(writes).toEqual([pastePayload + '\r'])
   })
 
   it('atomically accepts a large paste and observes a turn started during that write', async () => {
@@ -337,7 +363,10 @@ describe('OMP agent prompt submission', () => {
     expect(created.writes).toEqual([`${buildAgentPromptPasteBytes(prompt)}${AGENT_PROMPT_SUBMIT}`])
   })
 
-  it('keeps non-OMP submission delayed and emits exactly one separate CR', async () => {
+  it.each([
+    { name: 'submits once after the delay', stale: false },
+    { name: 'reports a partial write without submitting after intervening input', stale: true }
+  ])('non-OMP prompt $name', async ({ stale }) => {
     vi.useFakeTimers()
     const prompt = 'review this change'
     const created = await createAgentPromptSubmissionRuntime((runtime, data) => {
@@ -349,19 +378,39 @@ describe('OMP agent prompt submission', () => {
         )
       }
     }, 'aider')
-    const delayMs = getAgentPromptSubmitDelayMs(
-      process.platform,
-      Buffer.byteLength(buildAgentPromptPasteBytes(prompt), 'utf8')
-    )
+    const paste = buildAgentPromptPasteBytes(prompt)
+    const pasteBytes = Buffer.byteLength(paste, 'utf8')
+    const delayMs = getAgentPromptSubmitDelayMs(process.platform, pasteBytes)
 
     const submission = created.runtime.sendTerminalAgentPrompt(created.handle, prompt, {
       inputKind: 'driving'
     })
     await vi.advanceTimersByTimeAsync(delayMs - 1)
-    expect(created.writes).toEqual([buildAgentPromptPasteBytes(prompt)])
+    expect(created.writes).toEqual([paste])
+    if (stale) {
+      created.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'competing input')
+    }
 
     await vi.advanceTimersByTimeAsync(1)
-    await expect(submission).resolves.toMatchObject({ accepted: true })
-    expect(created.writes).toEqual([buildAgentPromptPasteBytes(prompt), AGENT_PROMPT_SUBMIT])
+    if (stale) {
+      await expect(submission).resolves.toEqual({
+        handle: created.handle,
+        accepted: false,
+        bytesWritten: pasteBytes,
+        writeSettlement: {
+          outcome: 'unverifiable',
+          reason: 'partial_write',
+          bytesHandedToTransport: true
+        }
+      })
+      expect(created.writes).toEqual([paste])
+    } else {
+      await expect(submission).resolves.toEqual({
+        handle: created.handle,
+        accepted: true,
+        bytesWritten: pasteBytes + 1
+      })
+      expect(created.writes).toEqual([paste, '\r'])
+    }
   })
 })
