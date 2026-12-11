@@ -1,11 +1,16 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { decodePairingOffer } from '../../shared/pairing'
+import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../shared/pairing-ticket-exchange-capability'
+import { sendRemoteRuntimeRequest } from '../../shared/remote-runtime-client'
 import { DeviceRegistry } from './device-registry'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import { createOwnerPairingOffer, type PairingOfferServer } from './pairing-offer-requests'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
+import { PAIRING_METHODS } from './rpc/methods/pairing'
+import { STATUS_METHODS } from './rpc/methods/status'
 
 function serverWithRegistry(): QuirkyRuntimeRpcServer {
   const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-owner-pairing-'))
@@ -53,6 +58,61 @@ describe('pairing.createOffer', () => {
     expect(replies[0]?.ok).toBe(false)
     expect(server['deviceRegistry']!.listDevices()).toHaveLength(1)
   })
+})
+
+describe('pairing.exchangeTicket over WebSocket', () => {
+  it.each(['runtime', 'mobile'] as const)(
+    'replaces a %s pairing ticket for future sockets',
+    async (scope) => {
+      const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-ticket-exchange-'))
+      const server = new QuirkyRuntimeRpcServer({
+        methods: [...PAIRING_METHODS, ...STATUS_METHODS],
+        runtime: new QuirkyRuntimeService(),
+        userDataPath,
+        enableWebSocket: true,
+        wsPort: 0
+      })
+
+      try {
+        await server.start()
+        const offer = server.createPairingOffer({
+          scope,
+          address: '127.0.0.1',
+          reach: 'this-computer',
+          retireUnexchangedTicket: true
+        })
+        if (!offer.available) {
+          throw new Error(offer.guidance)
+        }
+        const code = decodePairingOffer(offer.pairingUrl)
+        const ticket = {
+          endpoint: code.endpoint,
+          hostPublicKeyB64: code.publicKeyB64,
+          credential: { kind: 'token' as const, deviceToken: code.deviceToken }
+        }
+        const deviceToken = 'c'.repeat(48)
+        await expect(
+          sendRemoteRuntimeRequest(ticket, EXCHANGE_PAIRING_TICKET_METHOD, { deviceToken }, 5_000)
+        ).resolves.toMatchObject({ ok: true, result: { deviceId: offer.deviceId } })
+        await expect(
+          sendRemoteRuntimeRequest(ticket, 'status.get', undefined, 5_000)
+        ).rejects.toMatchObject({
+          code: 'unauthorized'
+        })
+        await expect(
+          sendRemoteRuntimeRequest(
+            { ...ticket, credential: { ...ticket.credential, deviceToken } },
+            'status.get',
+            undefined,
+            5_000
+          )
+        ).resolves.toMatchObject({ ok: true, result: { pairedDeviceId: offer.deviceId } })
+      } finally {
+        await server.stop()
+        rmSync(userDataPath, { recursive: true, force: true })
+      }
+    }
+  )
 })
 
 describe('owner pairing offers', () => {
