@@ -275,6 +275,17 @@ function startTurn(frame) {
           compact_metadata: { trigger: 'auto', pre_tokens: 150_000, post_tokens: 12_000 }
         })
       }
+      const historySize = prompt.match(/Fixture history rows: (\d+)/u)
+      if (historySize) {
+        for (let i = 1; i <= Number(historySize[1]); i += 1) {
+          writeAssistant(`Fixture history line ${i}.`)
+        }
+        finishTurn('Fixture history tail.')
+        return
+      }
+      if (prompt.includes('Render paired fixture tools')) {
+        writePairedTools()
+      }
       finishTurn('Stub reply.')
       if (promptSuggestions && prompt.includes('Show the next-message suggestion')) {
         write({
@@ -287,6 +298,39 @@ function startTurn(frame) {
     },
     prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
+}
+
+function writePairedTools() {
+  const alpha = randomUUID()
+  const beta = randomUUID()
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [
+        { type: 'tool_use', id: alpha, name: 'Bash', input: { command: 'echo alpha' } },
+        { type: 'tool_use', id: beta, name: 'Bash', input: { command: 'echo beta' } }
+      ]
+    }
+  })
+  write({
+    type: 'user',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: beta, content: 'Beta fixture failed.', is_error: true },
+        { type: 'tool_result', tool_use_id: alpha, content: 'Alpha fixture completed.' }
+      ]
+    }
+  })
 }
 
 function writeSubagentTurn() {
