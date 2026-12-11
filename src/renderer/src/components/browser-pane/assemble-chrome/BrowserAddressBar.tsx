@@ -74,6 +74,7 @@ export default function BrowserAddressBar({
   loadFailed = false
 }: BrowserAddressBarProps): React.ReactElement {
   const [open, setOpen] = useState(false)
+  const [inputFocused, setInputFocused] = useState(false)
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
   // Why: while previewing a highlighted suggestion the input shows the full URL,
@@ -92,7 +93,7 @@ export default function BrowserAddressBar({
   const blurCloseTimerRef = useRef<number | null>(null)
   const closingResetTimerRef = useRef<number | null>(null)
   const slotRef = useRef<HTMLDivElement | null>(null)
-  const overlay = useBrowserAddressBarOverlay(slotRef, open)
+  const overlay = useBrowserAddressBarOverlay(slotRef, inputFocused || open)
 
   const clearAddressBarTimers = useCallback((): void => {
     if (blurCloseTimerRef.current !== null) {
@@ -204,6 +205,7 @@ export default function BrowserAddressBar({
   const switchFocused = switchToTab.focusedUrl === selectedValue
 
   const handleFocus = useCallback(() => {
+    setInputFocused(true)
     if (closingRef.current) {
       return
     }
@@ -220,6 +222,7 @@ export default function BrowserAddressBar({
   }, [inputRef, value])
 
   const handleBlur = useCallback(() => {
+    setInputFocused(false)
     // Why: delay close so that clicking a suggestion item registers before
     // the popover unmounts. Without this, onSelect never fires because the
     // mousedown on PopoverContent triggers input blur first.

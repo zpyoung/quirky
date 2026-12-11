@@ -198,12 +198,29 @@ describe('browser-url helpers', () => {
   })
 
   it.each([
+    ['printer.local', 'http://printer.local/'],
+    ['PRINTER.LOCAL./queue', 'http://printer.local./queue'],
+    ['https://printer.local', 'https://printer.local/'],
+    ['printer.local.example/path', 'https://printer.local.example/path'],
+    ['go/design', 'https://go/design'],
+    ['dev2/docs?tab=builds', 'https://dev2/docs?tab=builds'],
+    ['staging?build=123', 'https://staging/?build=123'],
+    ['wiki#top', 'https://wiki/#top'],
+    ['why?', 'https://www.google.com/search?q=why%3F'],
+    ['24/7', 'https://www.google.com/search?q=24%2F7']
+  ])('resolves local host or search input: %s', (input, expected) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(expected)
+  })
+
+  it.each([
     ['example.com:8443/docs?q=one#section', 'https://example.com:8443/docs?q=one#section'],
     ['EXAMPLE.COM:443', 'https://example.com/'],
     ['example.com:80', 'https://example.com:80/'],
     ['app.localhost:3000', 'http://app.localhost:3000/'],
     ['app.localhost:443', 'https://app.localhost/'],
     ['app.localhost:80', 'http://app.localhost/'],
+    ['printer.local:8080/queue', 'http://printer.local:8080/queue'],
+    ['printer.local:443/queue', 'https://printer.local/queue'],
     ['deep.app.localhost:5173/path?x=1#preview', 'http://deep.app.localhost:5173/path?x=1#preview'],
     ['https://app.localhost:3000', 'https://app.localhost:3000/'],
     ['http://example.com:80/docs', 'http://example.com/docs'],

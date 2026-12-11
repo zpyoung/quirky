@@ -134,7 +134,9 @@ export default function BrowserTab({
   // Why: about:blank and other non-http URLs should not be sent to the
   // system browser. Disable the context menu item instead of silently
   // calling shell.openUrl with an unsupported URL.
-  const openInBrowserUrl = redactKagiSessionToken(getLiveBrowserUrl(tab.id) ?? tab.url)
+  const openInBrowserUrl = redactKagiSessionToken(
+    getLiveBrowserUrl(tab.activePageId ?? tab.id) ?? tab.url
+  )
   let isHttpUrl = false
   try {
     const parsed = new URL(openInBrowserUrl)
@@ -419,9 +421,14 @@ export default function BrowserTab({
           </DropdownMenuItem>
           <CloseSplitPaneMenuItem onCloseSplitPane={onCloseSplitPane} />
           <DropdownMenuItem
-            onSelect={() =>
-              openPageInSystemBrowser(openInBrowserUrl, { worktreeId: tab.worktreeId })
-            }
+            onSelect={() => {
+              const pages = useAppStore.getState().browserPagesByWorkspace[tab.id]
+              const page = pages?.find(({ id }) => id === tab.activePageId) ?? pages?.[0]
+              openPageInSystemBrowser(openInBrowserUrl, {
+                worktreeId: tab.worktreeId,
+                runtimeEnvironmentId: page?.browserRuntimeEnvironmentId
+              })
+            }}
             disabled={!isHttpUrl}
           >
             <ExternalLink className="size-3.5" />

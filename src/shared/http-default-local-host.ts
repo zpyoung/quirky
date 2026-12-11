@@ -19,5 +19,5 @@ export function isPrivateIpv4(host: string): boolean {
 }
 
 export function isHttpDefaultLocalHostname(hostname: string): boolean {
-  return hostname.endsWith('.localhost') || isPrivateIpv4(hostname)
+  return hostname.endsWith('.localhost') || hostname.endsWith('.local') || isPrivateIpv4(hostname)
 }

@@ -1,5 +1,5 @@
 import { QUIRKY_BROWSER_BLANK_URL } from './constants'
-import { isHttpDefaultLocalHostname, isPrivateIpv4 } from './http-default-local-host'
+import { isHttpDefaultLocalHostname } from './http-default-local-host'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
 
@@ -11,6 +11,9 @@ const LOCAL_ADDRESS_PATTERN =
 // A single-word input containing a dot with a valid TLD-like suffix is treated as
 // a URL attempt, not a search query.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
+// A path, query or fragment makes an intranet label an address; numeric fractions remain queries.
+const SINGLE_LABEL_HOST_URL_PATTERN =
+  /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/\S*|\?\S+|#\S*)$/i
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[A-Za-z]:[\\/].*$/
@@ -69,7 +72,7 @@ function isValidDnsName(name: string): boolean {
     )
 }
 
-/** Avoids parsing a dotted host and port as a scheme; .localhost and private IPv4 default to HTTP. */
+/** Avoids parsing a dotted host and port as a scheme; local development hosts default to HTTP. */
 function classifySchemeLessDomainPortAddress(input: string): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match || !match[1].includes('.')) {
@@ -251,7 +254,7 @@ export function looksLikeSearchQuery(input: string): boolean {
   if (input.includes(' ') || SHORT_DOTTED_NUMBER_PATTERN.test(input)) {
     return true
   }
-  if (LOOKS_LIKE_URL_PATTERN.test(input)) {
+  if (LOOKS_LIKE_URL_PATTERN.test(input) || SINGLE_LABEL_HOST_URL_PATTERN.test(input)) {
     return false
   }
   if (input.includes('.') || input.includes(':')) {
@@ -352,7 +355,7 @@ export function resolveBrowserNavigationTarget(
     try {
       const withScheme = new URL(`https://${trimmed}`)
       if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
-        const url = isPrivateIpv4(withScheme.hostname)
+        const url = isHttpDefaultLocalHostname(normalizeCertificateHostname(withScheme.hostname))
           ? new URL(`http://${trimmed}`).toString()
           : withScheme.toString()
         return { url, isSearch: false }
