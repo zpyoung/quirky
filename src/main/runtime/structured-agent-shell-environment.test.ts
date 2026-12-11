@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as loginShell from '../startup/login-shell-environment'
 import type * as runProcessModule from '@quirky/process-host'
@@ -108,49 +110,51 @@ describe('createStructuredAgentEnvironmentResolvers', () => {
   it.skipIf(process.platform === 'win32')(
     'keeps the last good snapshot when a later login-shell capture fails',
     async () => {
-      const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-env-'))
-      const counter = join(dir, 'count')
-      const shell = join(dir, 'shell.sh')
-      // Run 1 has the profile PATH, run 2 fails like a timed-out or broken profile, later runs succeed.
-      await writeFile(
-        shell,
-        [
-          '#!/bin/sh',
-          `n=$(cat '${counter}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${counter}'`,
-          'case $n in 1) p=/profile/A ;; 2) exit 1 ;; *) p=/profile/B ;; esac',
-          'printf \'\\000__QUIRKY_LOGIN_SHELL_ENV_START__\\000PATH=%s\\000\\000__QUIRKY_LOGIN_SHELL_ENV_END__\\000\' "$p"',
-          ''
-        ].join('\n')
-      )
-      await chmod(shell, 0o755)
-      const originalShell = process.env.SHELL
-      process.env.SHELL = shell
-      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.useFakeTimers()
+      vi.stubEnv('SHELL', '/bin/zsh')
+      const snapshots = ['/profile/A', undefined, '/profile/B']
+      spawnProcessMock.mockImplementation(() => {
+        const child = Object.assign(new EventEmitter(), {
+          stdin: new PassThrough(),
+          stdout: new PassThrough(),
+          stderr: new PassThrough()
+        })
+        const path = snapshots.shift()
+        queueMicrotask(() => {
+          if (path) {
+            child.stdout.end(
+              Buffer.from(
+                `\0__QUIRKY_LOGIN_SHELL_ENV_START__\0PATH=${path}\0\0__QUIRKY_LOGIN_SHELL_ENV_END__\0`
+              )
+            )
+          }
+          child.emit('close')
+        })
+        return child
+      })
       try {
         const resolvers = createStructuredAgentEnvironmentResolvers({
           resolveShellEnvironmentPolicy: () => INHERIT_ALL
         })
         expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/A')
-        const served: (string | undefined)[] = []
-        for (let start = 0; start < 200 && served.at(-1) !== '/profile/B'; start += 1) {
-          // Every start is past the TTL, so each one after a refresh settles starts the next run.
-          vi.advanceTimersByTime(10_000)
-          served.push((await resolvers.resolveBaseEnvironment()).PATH)
-          await new Promise((resolve) => setTimeout(resolve, 20))
-        }
-        expect(Number(await readFile(counter, 'utf8'))).toBeGreaterThanOrEqual(3)
-        expect(served.at(-1)).toBe('/profile/B')
-        // The failed run never served Quirky's own env in place of the profile's.
-        expect(served.filter((path) => path !== '/profile/A' && path !== '/profile/B')).toEqual([])
+
+        vi.advanceTimersByTime(10_000)
+        const beforeFailure = resolvers.resolveBaseEnvironment()
+        const failed = loginShell.captureLoginShellEnvironment({ startedAfter: Date.now() })
+        expect((await beforeFailure).PATH).toBe('/profile/A')
+        expect((await failed).status).toBe('fallback')
+        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/A')
+
+        vi.advanceTimersByTime(10_000)
+        const beforeRecovery = resolvers.resolveBaseEnvironment()
+        const recovered = loginShell.captureLoginShellEnvironment({ startedAfter: Date.now() })
+        expect((await beforeRecovery).PATH).toBe('/profile/A')
+        expect((await recovered).env.PATH).toBe('/profile/B')
+        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/B')
       } finally {
+        spawnProcessMock.mockReset()
+        vi.unstubAllEnvs()
         vi.useRealTimers()
-        if (originalShell === undefined) {
-          delete process.env.SHELL
-        } else {
-          process.env.SHELL = originalShell
-        }
-        loginShell.resetLoginShellEnvironmentCacheForTests()
-        await rm(dir, { recursive: true, force: true })
       }
     }
   )
