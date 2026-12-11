@@ -6,10 +6,7 @@ import { toast } from 'sonner'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { httpLinkActionDestinationsFor, openRoutedHttpLink } from '@/lib/http-link-destinations'
 import { useAppStore } from '@/store'
-import {
-  canOpenWorkspaceBrowserTabOnRuntime,
-  canOpenWorkspaceBrowserTabOnSsh
-} from '@/lib/workspace-browser-tab-open'
+import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/workspace-browser-tab-open'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from './markdown-external-url-open'
@@ -227,11 +224,12 @@ function openShiftModifiedMarkdownLink({
   }
   if (classified.kind === 'external') {
     const state = useAppStore.getState()
-    const canOpenOwnedBrowser =
-      sourceOwner.kind === 'runtime'
-        ? canOpenWorkspaceBrowserTabOnRuntime(state, worktreeId, sourceOwner.runtimeEnvironmentId)
-        : sourceOwner.kind === 'ssh' &&
-          canOpenWorkspaceBrowserTabOnSsh(state, worktreeId, sourceOwner.connectionId)
+    const canOpenOwnedBrowser = canOpenRemoteLinkInWorkspaceBrowser(
+      state,
+      worktreeId,
+      sourceOwner,
+      classified.url
+    )
     const destinations = httpLinkActionDestinationsFor(
       state.settings,
       sourceOwner,

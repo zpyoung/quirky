@@ -17,10 +17,8 @@ import {
   type NativeChatFileLinkContext,
   type NativeChatResolvedFileLink
 } from './native-chat-file-link'
-import {
-  canNativeChatOpenOwnedBrowser,
-  resolveNativeChatHttpLinkSourceOwner
-} from './native-chat-http-link-source-owner'
+import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/workspace-browser-tab-open'
+import { resolveNativeChatHttpLinkSourceOwner } from './native-chat-http-link-source-owner'
 import { openNativeChatWebLink } from './native-chat-web-link-actions'
 import { showFileLinkOpenFailureToast } from '@/lib/file-link-open-failure-toast'
 
@@ -36,7 +34,7 @@ export function resolveNativeChatHttpLinkRouting(
     destinations: httpLinkActionDestinationsFor(
       state.settings,
       sourceOwner,
-      canNativeChatOpenOwnedBrowser(state, worktreeId, sourceOwner),
+      canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, sourceOwner, url),
       url,
       worktreeId
     )

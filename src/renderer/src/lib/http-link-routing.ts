@@ -101,6 +101,7 @@ type WorkspaceHttpLinkBrowserRequest = HttpLinkBrowserRequestFields & {
   expectedRuntimeEnvironmentId?: string
   expectedSshConnectionId?: string
   allowClientBrowserFallback?: boolean
+  allowSshDeviceBrowser?: boolean
 }
 
 /** Resolves to the page id when the page renders on this desktop, else null. */
@@ -257,6 +258,11 @@ function executeHttpLink(
         linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
         ...(opts.allowClientBrowserFallback && !isLoopbackBrowserUrl(url)
           ? { allowClientBrowserFallback: true }
+          : {}),
+        ...(openLinksInApp &&
+        !isLoopbackBrowserUrl(url) &&
+        !opts.linkContext?.linkIntent?.targetGroupId
+          ? { allowSshDeviceBrowser: true }
           : {}),
         ...(effectiveSourceOwner?.kind === 'runtime'
           ? { expectedRuntimeEnvironmentId: effectiveSourceOwner.runtimeEnvironmentId }

@@ -6,10 +6,7 @@ import {
 } from '@/lib/app-theme-background'
 import { getConnectionId } from '@/lib/connection-context'
 import { httpLinkActionDestinationsFor } from '@/lib/http-link-destinations'
-import {
-  canOpenWorkspaceBrowserTabOnRuntime,
-  canOpenWorkspaceBrowserTabOnSsh
-} from '@/lib/workspace-browser-tab-open'
+import { canOpenRemoteLinkInWorkspaceBrowser } from '@/lib/workspace-browser-tab-open'
 import { resolvePaneWslDistro } from './terminal-pane-wsl-distro'
 import {
   resolveTerminalHttpLinkSourceOwner,
@@ -124,24 +121,13 @@ export function prepareTerminalPaneMount(
     paneId: number
   ): ReturnType<typeof resolveTerminalHttpLinkSourceOwner> =>
     resolveTerminalHttpLinkSourceOwner(paneTransports.get(paneId))
-  const canOpenOwnedBrowserForPane = (paneId: number): boolean => {
-    const sourceOwner = getHttpLinkSourceOwnerForPane(paneId)
-    if (sourceOwner.kind === 'runtime') {
-      return canOpenWorkspaceBrowserTabOnRuntime(
-        useAppStore.getState(),
-        deps.worktreeId,
-        sourceOwner.runtimeEnvironmentId
-      )
-    }
-    return (
-      sourceOwner.kind === 'ssh' &&
-      canOpenWorkspaceBrowserTabOnSsh(
-        useAppStore.getState(),
-        deps.worktreeId,
-        sourceOwner.connectionId
-      )
+  const canOpenOwnedBrowserForPane = (paneId: number, url?: string): boolean =>
+    canOpenRemoteLinkInWorkspaceBrowser(
+      useAppStore.getState(),
+      deps.worktreeId,
+      getHttpLinkSourceOwnerForPane(paneId),
+      url
     )
-  }
   const getHttpLinkActionDestinations = (
     paneId: number,
     url?: string
@@ -149,7 +135,7 @@ export function prepareTerminalPaneMount(
     httpLinkActionDestinationsFor(
       deps.settingsRef.current,
       getHttpLinkSourceOwnerForPane(paneId),
-      canOpenOwnedBrowserForPane(paneId),
+      canOpenOwnedBrowserForPane(paneId, url),
       url,
       deps.worktreeId
     )

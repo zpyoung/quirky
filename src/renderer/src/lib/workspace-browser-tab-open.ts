@@ -1,5 +1,6 @@
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 export {
+  canOpenRemoteLinkInWorkspaceBrowser,
   canOpenWorkspaceBrowserTabOnRuntime,
   canOpenWorkspaceBrowserTabOnSsh
 } from './workspace-browser-route-eligibility'
@@ -32,6 +33,7 @@ import {
 import type { SearchEngine } from '../../../shared/browser-url'
 import type { BrowserClientHostPlacementPreference } from '../../../shared/browser-client-host-placement'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
+import { isLoopbackBrowserUrl } from '../../../shared/loopback-browser-url'
 import {
   getClientCreationActionPolicy,
   type ClientCreationActionAvailability
@@ -68,6 +70,7 @@ export type OpenWorkspaceBrowserTabRequest = {
   expectedSshConnectionId?: string
   /** Keep an existing desktop provider, only after matching the asserted source owner. */
   allowClientBrowserFallback?: boolean
+  allowSshDeviceBrowser?: boolean
   /** Override placement for links whose pane explicitly requires server ownership. */
   placementPreference?: BrowserClientHostPlacementPreference
 }
@@ -166,6 +169,10 @@ export async function openWorkspaceBrowserTab(
   if (expectedEnvironmentId !== null && expectedSshConnectionId !== null) {
     throw openFailure(presentation.error, { kind: 'blocked' })
   }
+  const allowSshDeviceBrowser =
+    request.allowSshDeviceBrowser === true &&
+    state.settings?.openLinksInApp === true &&
+    !isLoopbackBrowserUrl(request.url)
   const runtimeOwnerRoute =
     expectedEnvironmentId !== null &&
     isExpectedRuntimeBrowserRoute(
@@ -184,7 +191,8 @@ export async function openWorkspaceBrowserTab(
       availability,
       route,
       request.workspaceId,
-      expectedEnvironmentId
+      expectedEnvironmentId,
+      allowSshDeviceBrowser
     )
   if (expectedEnvironmentId !== null && !runtimeOwnerRoute && !sshDeploymentClientRoute) {
     throw openFailure(presentation.error, { kind: 'blocked' })
@@ -197,7 +205,7 @@ export async function openWorkspaceBrowserTab(
       route,
       request.workspaceId,
       expectedSshConnectionId,
-      request.allowClientBrowserFallback
+      request.allowClientBrowserFallback || allowSshDeviceBrowser
     )
   ) {
     throw openFailure(presentation.error, { kind: 'blocked' })

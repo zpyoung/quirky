@@ -755,6 +755,36 @@ describe('links from a managed server reached over SSH', () => {
     expect(mocks.createRemote).not.toHaveBeenCalled()
   })
 
+  it('opens only non-loopback links from an opted-out managed SSH host on this device', async () => {
+    mocks.state = sshDeployedRuntimeState(sshDeployment, {
+      openLinksInApp: true,
+      browserSshWorkspaceRoutingDisabledTargetIds: ['ssh-target']
+    })
+    const request = {
+      workspaceId: WORKSPACE_ID,
+      intent: { kind: 'url' } as const,
+      expectedRuntimeEnvironmentId: 'quirkyd-env',
+      allowSshDeviceBrowser: true
+    }
+    await expect(
+      openWorkspaceBrowserTab({
+        ...request,
+        url: 'http://localhost:3000/'
+      })
+    ).rejects.toThrow('Unable to open URL.')
+    expect(mocks.state.createBrowserTab).not.toHaveBeenCalled()
+
+    await openWorkspaceBrowserTab({ ...request, url: 'https://example.com/' })
+    expect(mocks.state.createBrowserTab).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      'https://example.com/',
+      expect.objectContaining({
+        browserRuntimeEnvironmentId: null,
+        executionHostId: toRuntimeExecutionHostId('quirkyd-env')
+      })
+    )
+    expect(mocks.createRemote).not.toHaveBeenCalled()
+  })
   it('does not lend the SSH route to a link asserting another runtime', () => {
     mocks.state = sshDeployedRuntimeState(sshDeployment)
 

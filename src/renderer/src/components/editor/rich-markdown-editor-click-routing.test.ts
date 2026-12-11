@@ -30,8 +30,7 @@ vi.mock('@/lib/client-creation-action-policy', () => ({
   getLocalClientCreationActionPolicy: () => ({ 'managed-browser': { state: 'enabled' } })
 }))
 vi.mock('@/lib/workspace-browser-tab-open', () => ({
-  canOpenWorkspaceBrowserTabOnRuntime: () => routing.canOpenOwnedBrowser,
-  canOpenWorkspaceBrowserTabOnSsh: () => routing.canOpenOwnedBrowser
+  canOpenRemoteLinkInWorkspaceBrowser: () => routing.canOpenOwnedBrowser
 }))
 
 const openUrl = vi.fn()

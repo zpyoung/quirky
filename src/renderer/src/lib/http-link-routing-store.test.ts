@@ -12,9 +12,10 @@ import { httpLinkActionDestinationsFor, openRoutedHttpLink } from './http-link-d
 import * as workspaceBrowserTabOpen from './workspace-browser-tab-open'
 import type { DocPreviewExternalLink } from '../../../shared/doc-preview-scheme'
 import { subscribeDocPreviewExternalLinkConfirmation } from '@/components/browser-pane/workspace-doc/doc-preview-external-link-confirmation'
-import { canNativeChatOpenOwnedBrowser } from '@/components/native-chat/native-chat-http-link-source-owner'
 import { canOfferHttpLinkGroupAction } from './http-link-in-group-availability'
 import { runtimeStatuses } from '@/store/slices/browser-slice-test-harness'
+import { resolveNativeChatHttpLinkRouting } from '@/components/native-chat/native-chat-link-target-actions'
+import { openNativeChatWebLink } from '@/components/native-chat/native-chat-web-link-actions'
 
 const routeMocks = vi.hoisted(() => ({ remote: vi.fn(), error: vi.fn() }))
 vi.mock('@/runtime/web-runtime-browser-creation', () => ({
@@ -376,6 +377,44 @@ it('opens a new page for an HTTP link without source context', async () => {
   expect(useAppStore.getState().browserTabsByWorktree[WORKSPACE]).toHaveLength(2)
 })
 
+it('opens opted-out SSH links locally inside Quirky without rebinding remote loopback', async () => {
+  const hostId = 'ssh:ssh-source' as const
+  useAppStore.setState((state) => ({
+    activeWorkspaceExecutionHostId: hostId,
+    settings: {
+      ...getDefaultSettings('/home/test'),
+      openLinksInApp: true,
+      browserSshWorkspaceRoutingDisabledTargetIds: ['ssh-source']
+    },
+    worktreesByRepo: {
+      repo1: [makeWorktree({ id: WORKSPACE, repoId: 'repo1', path: '/repo', hostId })]
+    },
+    repos: state.repos.map((repo) => ({ ...repo, connectionId: 'ssh-source' }))
+  }))
+  const publicLink = resolveNativeChatHttpLinkRouting(
+    useAppStore.getState(),
+    WORKSPACE,
+    URL_TO_OPEN
+  )
+  expect(publicLink).toMatchObject({
+    sourceOwner: { kind: 'ssh', connectionId: 'ssh-source' },
+    destinations: { primary: 'quirky', alternate: 'system' }
+  })
+  const completed = observeBrowserLinkOpen()
+  openNativeChatWebLink(
+    URL_TO_OPEN,
+    { worktreeId: WORKSPACE, sourceOwner: publicLink.sourceOwner },
+    publicLink.destinations.primary
+  )
+  expect(await completed).toMatchObject({ status: 'opened', result: { executionHostId: hostId } })
+  expect(
+    resolveNativeChatHttpLinkRouting(useAppStore.getState(), WORKSPACE, 'http://localhost:5180')
+      .destinations
+  ).toEqual({
+    primary: 'system'
+  })
+})
+
 it.each([
   'old-runtime',
   'ssh-global',
@@ -420,11 +459,23 @@ it.each([
       const sourceState = useAppStore.getState()
       if (!remote) {
         const state = sourceState
-        const available = canNativeChatOpenOwnedBrowser(state, WORKSPACE, owner)
-        expect(available).toBe(false)
-        expect(httpLinkActionDestinationsFor(state.settings, owner, available)).toEqual({
-          primary: 'system'
-        })
+        const available = workspaceBrowserTabOpen.canOpenRemoteLinkInWorkspaceBrowser(
+          state,
+          WORKSPACE,
+          owner,
+          URL_TO_OPEN
+        )
+        expect(available).toBe(ssh)
+        expect(httpLinkActionDestinationsFor(state.settings, owner, available)).toEqual(
+          ssh
+            ? {
+                primary: 'quirky',
+                alternate: 'system'
+              }
+            : {
+                primary: 'system'
+              }
+        )
         expect(
           canOfferHttpLinkGroupAction(state, {
             workspaceId: WORKSPACE,

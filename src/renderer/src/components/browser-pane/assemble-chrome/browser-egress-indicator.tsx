@@ -10,6 +10,7 @@ import {
   BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
 } from '@/lib/settings-navigation-types'
 import {
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../../shared/execution-host'
@@ -104,12 +105,22 @@ export function SshEgressIndicator({
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const settings = useAppStore((s) => s.settings)
-  const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(executionHostId, settings)
+  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
+    executionHostId,
+    settings,
+    environments
+  )
   if (!routeEligibility) {
     return <Globe className="size-4 shrink-0 text-muted-foreground" />
   }
   const { targetId, eligible: routed } = routeEligibility
+  const host = parseExecutionHostId(executionHostId)
   const hostLabel =
+    (host?.kind === 'runtime'
+      ? (getHostSettingOverride(settings, host.id, 'displayLabel') ??
+        environments.find((environment) => environment.id === host.environmentId)?.name)
+      : null) ??
     getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
     sshTargetLabels.get(targetId) ??
     targetId

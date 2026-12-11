@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { getDefaultSettings } from '../../../../../shared/constants'
 import {
   BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID,
   BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
@@ -66,6 +67,44 @@ describe('SshEgressIndicator', () => {
     const icon = screen.getByTestId('ssh-egress-indicator')
     expect(icon.getAttribute('data-egress')).toBe('local')
     expect(icon.getAttribute('aria-label')).toContain('from this device')
+  })
+
+  it('names the managed SSH server when its tab browses from this device', () => {
+    mocks.executionHostId = 'runtime:managed-mac'
+    const priorEnvironments = useAppStore.getState().runtimeEnvironments
+    useAppStore.setState({
+      settings: {
+        ...(priorSettings ?? getDefaultSettings('/home/test')),
+        browserSshWorkspaceRoutingDisabledTargetIds: ['target-a']
+      },
+      runtimeEnvironments: [
+        {
+          id: 'managed-mac',
+          name: 'Managed Mac',
+          createdAt: 1,
+          updatedAt: 1,
+          lastUsedAt: null,
+          runtimeId: 'managed-mac',
+          endpoints: [],
+          preferredEndpointId: 'direct',
+          quirkydDeployment: {
+            kind: 'ssh',
+            sshTargetId: 'target-a',
+            sshTargetGeneration: 1,
+            localPort: 30101,
+            remotePort: 30102
+          }
+        }
+      ]
+    })
+    try {
+      renderIndicator('wt-1')
+      const icon = screen.getByTestId('ssh-egress-indicator')
+      expect(icon.getAttribute('data-egress')).toBe('local')
+      expect(icon.getAttribute('aria-label')).toBe('Browsing from this device, not Managed Mac')
+    } finally {
+      useAppStore.setState({ runtimeEnvironments: priorEnvironments })
+    }
   })
 
   it('shows the styled tooltip on focus/hover', () => {

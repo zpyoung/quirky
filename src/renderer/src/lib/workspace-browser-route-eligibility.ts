@@ -10,6 +10,8 @@ import {
 import { resolveWorktreeOperationRoute } from './worktree-operation-route'
 import { getExecutionHostIdForWorktree } from './worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from './ssh-workspace-browser-route-eligibility'
+import { isLoopbackBrowserUrl } from '../../../shared/loopback-browser-url'
+import type { HttpLinkSourceOwner } from './http-link-routing'
 
 export function isExpectedRuntimeBrowserRoute(
   state: AppState,
@@ -48,7 +50,8 @@ export function isSshDeploymentClientBrowserRoute(
   availability: ClientCreationActionAvailability,
   route: ReturnType<typeof resolveWorktreeOperationRoute>,
   workspaceId: string,
-  expectedRuntimeEnvironmentId: string
+  expectedRuntimeEnvironmentId: string,
+  allowSshDeviceBrowser = false
 ): boolean {
   if (
     availability.state !== 'enabled' ||
@@ -70,14 +73,16 @@ export function isSshDeploymentClientBrowserRoute(
     route.runtimeEnvironmentId?.trim() === expectedEnvironmentId &&
     host?.kind === 'runtime' &&
     host.environmentId === expectedEnvironmentId &&
-    eligibility?.eligible === true
+    eligibility !== null &&
+    (eligibility.eligible || allowSshDeviceBrowser)
   )
 }
 
 export function canOpenWorkspaceBrowserTabOnRuntime(
   state: AppState,
   workspaceId: string,
-  expectedRuntimeEnvironmentId: string
+  expectedRuntimeEnvironmentId: string,
+  allowSshDeviceBrowser = false
 ): boolean {
   const availability = getWorkspaceClientCreationActionPolicy(state, workspaceId)['managed-browser']
   const route = resolveWorktreeOperationRoute(state, workspaceId)
@@ -94,7 +99,8 @@ export function canOpenWorkspaceBrowserTabOnRuntime(
       availability,
       route,
       workspaceId,
-      expectedRuntimeEnvironmentId
+      expectedRuntimeEnvironmentId,
+      allowSshDeviceBrowser
     )
   )
 }
@@ -130,9 +136,39 @@ export function isExpectedSshBrowserRoute(
 export function canOpenWorkspaceBrowserTabOnSsh(
   state: AppState,
   workspaceId: string,
-  expectedSshConnectionId: string
+  expectedSshConnectionId: string,
+  allowSshDeviceBrowser = false
 ): boolean {
   const availability = getWorkspaceClientCreationActionPolicy(state, workspaceId)['managed-browser']
   const route = resolveWorktreeOperationRoute(state, workspaceId)
-  return isExpectedSshBrowserRoute(state, availability, route, workspaceId, expectedSshConnectionId)
+  return isExpectedSshBrowserRoute(
+    state,
+    availability,
+    route,
+    workspaceId,
+    expectedSshConnectionId,
+    allowSshDeviceBrowser
+  )
+}
+
+export function canOpenRemoteLinkInWorkspaceBrowser(
+  state: AppState,
+  workspaceId: string,
+  owner: HttpLinkSourceOwner,
+  url?: string
+): boolean {
+  const allowSshDeviceBrowser =
+    state.settings?.openLinksInApp === true && url !== undefined && !isLoopbackBrowserUrl(url)
+  if (owner.kind === 'runtime') {
+    return canOpenWorkspaceBrowserTabOnRuntime(
+      state,
+      workspaceId,
+      owner.runtimeEnvironmentId,
+      allowSshDeviceBrowser
+    )
+  }
+  return (
+    owner.kind === 'ssh' &&
+    canOpenWorkspaceBrowserTabOnSsh(state, workspaceId, owner.connectionId, allowSshDeviceBrowser)
+  )
 }
