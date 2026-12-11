@@ -129,10 +129,10 @@ export function parseWindowsCmdShim(contents: string): ParsedWindowsCmdShim | nu
 function file(path: string) {
   try {
     const stats = statSync(path)
-    if (stats.isFile()) {
-      return stats
-    }
-  } catch {}
+    return stats.isFile() ? stats : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function remember<T>(cache: Map<string, T>, key: string, value: T): T {
