@@ -28,7 +28,8 @@ function versionTag(key: string, version: number): string {
 }
 
 /**
- * Brings bots made from an older template up to date, once per template version. Text that still
+ * Brings bots made from an older template up to date, once per template version. Only templates
+ * with an earlier version are touched. Text that still
  * equals an earlier template word for word is replaced and logged; text you edited gets the new
  * template as a pending SOUL.md change for you to apply or discard. An edit already waiting is
  * never overwritten: the offer retries at the next launch.
@@ -36,7 +37,12 @@ function versionTag(key: string, version: number): string {
 export async function migrateTemplateBots(deps: BotTemplateMigrationDeps): Promise<void> {
   for (const bot of deps.listBots()) {
     const template = botTemplate(bot.template)
-    if (template === null || bot.deletedAt !== null) {
+    // a template that never changed has nothing to update; offering it would undo your edits
+    if (
+      template === null ||
+      bot.deletedAt !== null ||
+      BOT_TEMPLATE_PRIOR_INSTRUCTIONS[template.key].length === 0
+    ) {
       continue
     }
     const tag = versionTag(template.key, BOT_TEMPLATE_VERSIONS[template.key])

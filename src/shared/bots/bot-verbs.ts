@@ -254,7 +254,7 @@ export const BOT_IN_HOST_VERBS = [
     name: 'bot_pr_read',
     tier: 'core',
     summary:
-      "Read one of your owner's PRs: state, head commit, checks, mergeability, review decision and local worktrees",
+      "Read one of your owner's PRs: state, head commit and branch, checks, mergeability, review decision and local worktrees",
     effect: 'read',
     authority: 'free',
     args: BOT_VERB_ARGS.bot_pr_read

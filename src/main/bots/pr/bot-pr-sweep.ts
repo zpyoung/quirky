@@ -21,6 +21,7 @@ export type BotPRSweepDeps = {
   viewerLogin(): Promise<string | null>
   /** Your open PRs in one repo. Throws `BotPRSweepRateLimited` when GitHub's limit is hit. */
   listAuthoredOpenPRs(repo: BotPRRepo, viewer: string): Promise<BotSweptPR[]>
+  /** A fresh read of one PR. Throws `BotPRSweepRateLimited` when GitHub's limit is hit. */
   readPR(repo: BotPRRepo, number: number): Promise<PRInfo | null>
   ingest(snapshot: BotPRSnapshot, pr: PRInfo): Promise<void>
   getSetting(key: string): unknown

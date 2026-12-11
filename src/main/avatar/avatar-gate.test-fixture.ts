@@ -199,6 +199,8 @@ export function createGateHarness(
     isDestructive?: (method: string, params: unknown) => boolean
     /** Builds the bots' gate: its callers are the bot sessions this port lists. */
     bots?: GateBotPort
+    /** Also delivers each chat send, so a test can run the host's real chat send path. */
+    sendChat?: AvatarAgentPort['sendChat']
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -225,6 +227,7 @@ export function createGateHarness(
     presence: async () => agent.presence,
     sendChat: async (sessionId, text, speaker) => {
       agent.sent.push(speaker === undefined ? { sessionId, text } : { sessionId, text, speaker })
+      await options.sendChat?.(sessionId, text, speaker)
     },
     noteTerminalWrite: (handle) => {
       agent.terminalWrites.push(handle)

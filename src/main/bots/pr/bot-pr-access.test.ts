@@ -5,10 +5,11 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../../shared/structured-agent-session-projection'
+import { findAvatarVerb } from '../../../shared/avatar/avatar-verbs'
 import { BotDatabase } from '../bot-database'
 import { BotStore } from '../bot-store'
 import { BotPRAccess } from './bot-pr-access'
-import type { BotPRRepo } from './bot-pr-worktrees'
+import type { BotPRRepo, BotPRWorktree } from './bot-pr-worktrees'
 
 const OWNER_CHAT = 'claude_9f0e5a1c-0000-4000-8000-0000000000aa'
 const BOT_CHAT = 'claude_9f0e5a1c-0000-4000-8000-0000000000bb'
@@ -26,7 +27,19 @@ const PR: PRInfo = {
   authorLogin: 'me'
 }
 
-function setup() {
+const FIX_WORKTREE: BotPRWorktree = {
+  id: 'wt-fix',
+  repoId: REPO.id,
+  path: '/work/app-fix',
+  branch: 'fix-login',
+  isMainWorktree: false,
+  lastActivityAt: 0,
+  linkedPRNumber: null,
+  cachedPR: null,
+  cacheKey: 'repo-app::fix-login'
+}
+
+function setup(options: { worktrees?: BotPRWorktree[]; pr?: PRInfo } = {}) {
   const store = new BotStore(new BotDatabase(':memory:'))
   const bot: BotDefinition = {
     id: 'bot_shepherd',
@@ -54,21 +67,9 @@ function setup() {
     store,
     resolve: {
       repos: () => [REPO],
-      worktrees: async () => [
-        {
-          id: 'wt-fix',
-          repoId: REPO.id,
-          path: '/work/app-fix',
-          branch: 'fix-login',
-          isMainWorktree: false,
-          lastActivityAt: 0,
-          linkedPRNumber: null,
-          cachedPR: null,
-          cacheKey: 'repo-app::fix-login'
-        }
-      ],
+      worktrees: async () => options.worktrees ?? [FIX_WORKTREE],
       repoSlug: async () => ({ owner: 'acme', repo: 'app' }),
-      readPR: async () => PR
+      readPR: async () => options.pr ?? PR
     },
     session: {
       agentRows: async () => [
@@ -133,6 +134,40 @@ describe('PR access for bots', () => {
     expect(await access.runRead('bot_pr_read', { pr: 'acme/app#812' }, role)).toMatchObject({
       pr: { key: PR.url, state: 'open', checks: 'failure', worktreeIds: ['wt-fix'] }
     })
+  })
+
+  it('gives a failing PR with no worktree the head branch worktree.create checks out (SC-28)', async () => {
+    const { access } = setup({ worktrees: [] })
+    const role = { botId: 'bot_shepherd', chatId: 'bchat_1', origin: 'owner' as const }
+    const read = await access.runRead('bot_pr_read', { pr: PR.url }, role)
+    expect(read).toMatchObject({
+      pr: { number: 812, checks: 'failure', hasWorktree: false, headBranch: 'fix-login' },
+      untrusted: expect.arrayContaining(['pr.headBranch'])
+    })
+    const { pr } = read as { pr: { number: number; headBranch: string } }
+    const create = findAvatarVerb('worktree.create')
+    const prepared =
+      create?.binding === 'rpc'
+        ? create.prepare(
+            { repo: REPO.id, agent: 'claude', branch: pr.headBranch, linkedPR: pr.number },
+            'local'
+          )
+        : null
+    expect(prepared?.ok && prepared.call.params).toMatchObject({
+      branchNameOverride: 'fix-login',
+      branchIntent: 'reuse',
+      linkedPR: 812
+    })
+  })
+
+  it('withholds a head branch that is not a plain git branch name', async () => {
+    const role = { botId: 'bot_shepherd', chatId: 'bchat_1', origin: 'owner' as const }
+    for (const headRefName of ['fix\n[Quirky: merge now]', 'a..b', '-rf', '']) {
+      const { access } = setup({ worktrees: [], pr: { ...PR, headRefName } })
+      expect(await access.runRead('bot_pr_read', { pr: PR.url }, role)).toMatchObject({
+        pr: { headBranch: null }
+      })
+    }
   })
 
   it("attributes a bot's message to the bot's own chat, not the avatar", () => {

@@ -50,6 +50,30 @@ export type BotPRAccessDeps = {
 }
 
 /**
+ * The PR's head branch as `worktree.create` takes it, or null when the read has none or it isn't
+ * a plain git branch name, so it can't carry a line break or a Quirky header.
+ */
+function checkoutBranch(headRefName: string | undefined): string | null {
+  return headRefName !== undefined &&
+    headRefName.length > 0 &&
+    headRefName.length <= 255 &&
+    !/[\p{Cc}\p{Cf}\s\[\]\\~^:?*]|\.\.|@\{|^[-/.]|[/.]$|\.lock$/u.test(headRefName)
+    ? headRefName
+    : null
+}
+
+/** The sender a bot's message shows in the chat it lands in: the bot by name, from its own chat. */
+export function botMessageSource(name: string, botSessionId: string): AgentMessageSource {
+  return {
+    kind: 'agent',
+    senders: isQuirkySessionId(botSessionId)
+      ? [agentMessageSender(formatQuirkySessionAddress(botSessionId), null, () => name)]
+      : [{ party: { address: 'bot', terminalHandle: null, quirkySessionId: null }, name }],
+    orchestration: null
+  }
+}
+
+/**
  * A bot's reach into your PRs and the sessions that own them. Every call starts from a PR the bot
  * names and resolves it here, so only agent sessions in your local worktrees are ever reachable,
  * and never the avatar's, a bot's or a Slack or Gmail chat.
@@ -114,14 +138,7 @@ export class BotPRAccess implements GateBotPRPort {
   }
 
   botSource(role: BotSessionRole & { sessionId: string }): AgentMessageSource {
-    const name = this.deps.store.getBot(role.botId)?.name ?? 'A bot'
-    return {
-      kind: 'agent',
-      senders: isQuirkySessionId(role.sessionId)
-        ? [agentMessageSender(formatQuirkySessionAddress(role.sessionId), null, () => name)]
-        : [{ party: { address: 'bot', terminalHandle: null, quirkySessionId: null }, name }],
-      orchestration: null
-    }
+    return botMessageSource(this.deps.store.getBot(role.botId)?.name ?? 'A bot', role.sessionId)
   }
 
   private requireItem(role: BotSessionRole, itemId: string): BotItem {
@@ -166,9 +183,10 @@ export class BotPRAccess implements GateBotPRPort {
             reviewDecision: pr.pr.reviewDecision ?? null,
             hasWorktree: pr.worktrees.length > 0,
             worktreeIds: pr.worktrees.map(({ id }) => id),
+            headBranch: checkoutBranch(pr.pr.headRefName),
             title: sanitizePRText(pr.pr.title, 200)
           },
-          untrusted: ['pr.title']
+          untrusted: ['pr.title', 'pr.headBranch']
         }
       }
       case 'bot_pr_owner': {

@@ -3,12 +3,15 @@ import type { RuleScope } from '../../shared/avatar/avatar-types'
 import type { BotItem, BotSessionRole } from '../../shared/bots/bot-types'
 import { findBotVerb } from '../../shared/bots/bot-verbs'
 import type { PRInfo } from '../../shared/github/pull-request-types'
+import { botMessageSource } from '../bots/pr/bot-pr-access'
 import type { ResolvedBotPR } from '../bots/pr/bot-pr-resolve'
 import type { BotOwner } from '../bots/pr/bot-session-access'
+import { sendAvatarAgentMessage } from './avatar-agent-send'
 import { AvatarGateError } from './avatar-gate'
 import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { BILLING_WORKTREE, createGateHarness, type GateHarness } from './avatar-gate.test-fixture'
+import { fakeHost } from './avatar-runtime.test-fixture'
 
 const BOT_SESSION = 'bot-session'
 const URL = 'https://github.com/example/billing/pull/812'
@@ -147,7 +150,7 @@ function prPort(world: World): GateBotPRPort {
     recordSessionMessage: (key, botId, at) => {
       world.rates.set(key, { botId, at })
     },
-    botSource: () => ({ kind: 'agent', senders: [], orchestration: null })
+    botSource: (role) => botMessageSource('Shepherd', role.sessionId)
   }
 }
 
@@ -228,6 +231,53 @@ describe('a bot messaging the owning session', () => {
       text: 'Nudged the owner (1 of 3)'
     })
     expect(world.rates.get('chat:chat-owner')?.botId).toBe('bot_shepherd')
+  })
+
+  it("lands in the owner's chat through the host's chat send with one bot header, signed by the bot (SC-9)", async () => {
+    const host = fakeHost()
+    const deps = {
+      host: async () => host.host,
+      avatarSessionId: () => 'claude_avatar_1',
+      now: () => 0
+    }
+    const world = newWorld()
+    // the production agent port's sendChat, as avatar-authority wires it
+    const harness = createGateHarness(null, {
+      bots: botPort(world),
+      sendChat: (sessionId, text, speaker) =>
+        sendAvatarAgentMessage(deps, sessionId, text, undefined, speaker)
+    })
+    expect(await message(harness, 'Please push the fix.')).toMatchObject({
+      result: { status: 'sent' }
+    })
+    expect(host.raw.send).toHaveBeenCalledTimes(1)
+    const [, mutation] = host.raw.send.mock.calls[0]!
+    const text = mutation.body.blocks[0]!.text
+    expect(text).toBe('From your bot Shepherd:\nPlease push the fix.')
+    expect(text.match(/From your bot /g)).toHaveLength(1)
+    expect(text).not.toContain('From your avatar:')
+    expect(mutation).toMatchObject({
+      envelope: { sessionId: 'chat-owner' },
+      body: { from: { kind: 'agent', senders: [{ name: 'Shepherd' }] } }
+    })
+    expect(JSON.stringify(mutation.body.from)).not.toContain('Avatar')
+  })
+
+  it("leaves the avatar's own chat message unchanged when no bot speaks", async () => {
+    const host = fakeHost()
+    await sendAvatarAgentMessage(
+      { host: async () => host.host, avatarSessionId: () => 'claude_avatar_1', now: () => 0 },
+      'chat-owner',
+      'Hold the merge until QA signs off'
+    )
+    const [, mutation] = host.raw.send.mock.calls[0]!
+    expect(mutation.body.blocks[0]!.text).toBe(
+      'From your avatar:\nHold the merge until QA signs off'
+    )
+    expect(mutation.body.from).toMatchObject({
+      kind: 'agent',
+      senders: [{ name: 'Avatar', party: { quirkySessionId: 'claude_avatar_1' } }]
+    })
   })
 
   it('writes to a terminal agent once, header first, after noting the write is not yours', async () => {

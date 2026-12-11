@@ -46,6 +46,10 @@ export const BOT_PR_WATCH_MAX_PER_TICK = 6
 export const BOT_PR_WATCH_RECENT_ACTIVITY_MS = 30 * 60_000
 /** The least time between two sweeps for worktree-less PRs, across all bots. */
 export const BOT_PR_SWEEP_MIN_INTERVAL_MS = 55 * 60_000
+/** Your open PRs one listing request of the sweep returns per repo. */
+export const BOT_PR_SWEEP_PAGE_SIZE = 100
+/** Listing pages the sweep reads per repo, so one sweep lists at most 500 of your PRs there. */
+export const BOT_PR_SWEEP_MAX_PAGES = 5
 /** PR-event wakes one bot may take in a rolling hour; past that, events are only recorded. */
 export const BOT_PR_WAKES_PER_HOUR = 30
 /** How long the state of a closed or merged PR is kept for dedupe. */

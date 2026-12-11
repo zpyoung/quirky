@@ -20,7 +20,8 @@ import { avatarAgentPresenceDeps } from '../../runtime/rpc/methods/avatar-agent'
 import type { BotRuntime } from '../bot-runtime'
 import { BotPRAccess } from './bot-pr-access'
 import { BotPRChannel } from './bot-pr-channel'
-import { BotPRSweep, BotPRSweepRateLimited, type BotSweptPR } from './bot-pr-sweep'
+import { BotPRSweep } from './bot-pr-sweep'
+import { botPRSweepGitHub } from './bot-pr-sweep-github'
 import { BotPRViewer } from './bot-pr-viewer'
 import { BotPRWatchFeeder } from './bot-pr-watch'
 import { botPRWorktrees, isLocalGitRepo, type BotPRRepo } from './bot-pr-worktrees'
@@ -65,8 +66,10 @@ export function createBotPRServices(
     slugs.set(repo.path, { at: Date.now(), slug })
     return slug
   }
+  const readPROutcome = (repo: BotPRRepo, number: number) =>
+    getPRForBranchOutcome(repo.path, '', number, repo.connectionId ?? null)
   const readPR = async (repo: BotPRRepo, number: number): Promise<PRInfo | null> => {
-    const outcome = await getPRForBranchOutcome(repo.path, '', number, repo.connectionId ?? null)
+    const outcome = await readPROutcome(repo, number)
     return outcome.kind === 'found' ? outcome.pr : null
   }
   const installedHost = async () => {
@@ -114,31 +117,14 @@ export function createBotPRServices(
         linkedPRNumber: worktree.linkedPR
       })),
     viewerLogin,
-    listAuthoredOpenPRs: async (repo, login): Promise<BotSweptPR[]> => {
-      try {
-        const listed = await listWorkItems(
-          repo.path,
-          50,
-          `is:pr is:open author:${login}`,
-          1,
-          undefined,
-          repo.connectionId ?? null
-        )
-        return listed.items.flatMap((item) =>
-          item.type === 'pr'
-            ? [{ number: item.number, url: item.url, headRefName: item.branchName ?? null }]
-            : []
-        )
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        if (/rate limit/i.test(message)) {
-          throw new BotPRSweepRateLimited(message)
-        }
-        warn('the PR sweep could not list a repo', { repoId: repo.id, error: message })
-        return []
-      }
-    },
-    readPR,
+    ...botPRSweepGitHub(
+      {
+        readPR: readPROutcome,
+        listPRs: (repo, query, page, limit) =>
+          listWorkItems(repo.path, limit, query, page, undefined, repo.connectionId ?? null)
+      },
+      warn
+    ),
     ingest: (snapshot: BotPRSnapshot, pr: PRInfo) => channel.ingest(snapshot, pr),
     getSetting: (key) => bots.store.getSetting(key),
     setSetting: (key, value) => bots.store.setSetting(key, value),

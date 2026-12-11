@@ -81,6 +81,16 @@ describe('updating existing Shepherds (SC-36)', () => {
     expect(await world.soul.pending(bot)).toMatchObject({ proposed: NEW_TEMPLATE })
   })
 
+  it('leaves an edited bot from a template that never changed alone', async () => {
+    const bot = testBot({ template: 'release-watcher', instructions: 'my own release rules' })
+    world = await createSoulWorld([bot])
+    await world.ensureHome(bot)
+    await migrate()
+    expect(await world.soul.pending(bot)).toBeNull()
+    expect(world.store.getBot(bot.id)?.instructions).toBe('my own release rules')
+    expect(world.store.getSetting(`template-migrated:${bot.id}`)).toBeUndefined()
+  })
+
   it('does nothing on a second run', async () => {
     const bot = await oldShepherd('my own Shepherd rules')
     await migrate()

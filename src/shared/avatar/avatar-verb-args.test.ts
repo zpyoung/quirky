@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { AvatarRpcVerb, PreparedAvatarCall } from './avatar-verb-definition'
 import { AVATAR_VERBS, findAvatarVerb } from './avatar-verbs'
+import { WorktreeCreate } from '../rpc-contract/worktree-create-params'
 
 const SENTINEL_COMMAND = 'pnpm test -- --sentinel'
 const FORBIDDEN_FIELD =
@@ -283,6 +284,42 @@ describe('avatar_rule_add action refinements', () => {
     })
 
     expect(rule.success).toBe(true)
+  })
+})
+
+describe('worktree.create on a pull request branch (SC-28)', () => {
+  it('checks out the named branch and links the PR, in params the RPC accepts', () => {
+    const call = prepare('worktree.create', {
+      repo: 'repo-app',
+      agent: 'claude',
+      prompt: 'Fix the failing checks',
+      branch: 'fix-login',
+      linkedPR: 812
+    })
+    expect(call.params).toMatchObject({
+      repo: 'repo-app',
+      branchNameOverride: 'fix-login',
+      branchIntent: 'reuse',
+      linkedPR: 812,
+      startupAgent: 'claude',
+      startupPrompt: 'Fix the failing checks'
+    })
+    expect(WorktreeCreate.safeParse(call.params).success).toBe(true)
+  })
+
+  it('adds no branch or link fields when neither is named, so a new branch is created as before', () => {
+    const call = prepare('worktree.create', { repo: 'repo-app', agent: 'claude' })
+    expect(call.params).not.toHaveProperty('branchNameOverride')
+    expect(call.params).not.toHaveProperty('branchIntent')
+    expect(call.params).not.toHaveProperty('linkedPR')
+  })
+
+  it('refuses an empty branch or a PR number that is not a positive integer', () => {
+    const verb = rpcVerb('worktree.create')
+    const base = { repo: 'repo-app', agent: 'claude' }
+    expect(verb.prepare({ ...base, branch: '' }, 'local').ok).toBe(false)
+    expect(verb.prepare({ ...base, linkedPR: 0 }, 'local').ok).toBe(false)
+    expect(verb.prepare({ ...base, linkedPR: 8.5 }, 'local').ok).toBe(false)
   })
 })
 
