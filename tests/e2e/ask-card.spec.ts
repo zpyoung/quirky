@@ -47,9 +47,12 @@ async function openNeedsYou(page: Page): Promise<void> {
 }
 
 function askRow(page: Page, question: string) {
-  return page.locator('[data-needs-you-row]').filter({
-    has: page.getByRole('button', { name: question, exact: true })
-  })
+  return page
+    .getByTestId('needs-you-panel')
+    .locator('[data-needs-you-row]')
+    .filter({
+      has: page.getByRole('button', { name: question, exact: true })
+    })
 }
 
 async function expandAsk(page: Page, question: string): Promise<void> {
