@@ -12,7 +12,6 @@ import {
 } from 'lucide-react'
 import type { NativeChatToolCategory } from '../../../../../shared/fork-native-chat-coloring/native-chat-tool-category'
 import { categorizeNativeChatTool } from '../../../../../shared/fork-native-chat-coloring/native-chat-tool-category'
-import { describeToolInput, formatToolInput } from '../../../../../shared/native-chat-tool-summary'
 import {
   formatNativeChatStepDuration,
   nativeChatWorkRunDurationMs,
@@ -39,7 +38,19 @@ import {
 import type { ChatBlock, RenderItemOf } from '../chat-turns'
 import type { ChatTranscriptSource } from '../chat-transcript-plan'
 import { chatWorkRunSteps } from '../chat-work-run-steps'
-import { useChatWorkRunOverride } from '../chat-work-run-overrides'
+import { useChatWorkRunOverride, useChatWorkRunRevealSetter } from '../chat-work-run-overrides'
+import {
+  ChatFindStepKeyProvider,
+  useChatFindRunPublisher,
+  useChatFindStepDisclosure,
+  useChatFindStepTexts
+} from '../chat-find-reveal'
+import {
+  chatWorkRunCallOutput,
+  chatWorkRunCallText,
+  type ChatFindStepWords
+} from '../chat-find-step-text'
+import { approvalReceiptWord } from './AskRow'
 import { ChatBrowserRunPageButton } from './ChatBrowserPageButton'
 import { useChatTurnEnv } from './chat-turn-env'
 
@@ -154,36 +165,34 @@ function stepMeta(step: Extract<NativeChatWorkRunStep, { kind: 'tool' }>): {
   }
 }
 
-function inputDescription(input: unknown): string | null {
-  if (input && typeof input === 'object' && 'description' in input) {
-    const { description } = input
-    return typeof description === 'string' && description.trim() !== '' ? description : null
-  }
-  return null
-}
+const FIND_STEP_WORDS: ChatFindStepWords = { approvalDecision: approvalReceiptWord }
+
+const NO_LOADED_OUTPUTS: ReadonlyMap<string, string> = new Map()
 
 /** One call: its glyph, name and argument, then its command and bounded output. A failed call
- *  opens on its output; any other opens on click. */
+ *  opens on its output; any other opens on click, or while find shows a match inside. */
 function CallStep({
   step,
-  call
+  call,
+  loadedOutput,
+  onLoadedOutput
 }: {
   step: Extract<NativeChatWorkRunStep, { kind: 'tool' }>
   call: RenderItemOf<'tool-call'>
+  /** The full output, once the reader loaded it; held by the run so find searches it. */
+  loadedOutput: string | undefined
+  onLoadedOutput: (stepKey: string, output: string) => void
 }): React.JSX.Element {
   const { sessionId, target } = useChatTurnEnv()
   const failed = nativeChatWorkRunStepFailed(step)
-  const [open, setOpen] = useState(failed)
-  const [fullOutput, setFullOutput] = useState<string | null>(null)
+  const { open, onToggle } = useChatFindStepDisclosure(failed, step.key)
   const [loading, setLoading] = useState(false)
   const category = categorizeNativeChatTool(step.name)
   const Glyph = failed ? XCircle : category ? CATEGORY_GLYPH[category] : null
   const meta = stepMeta(step)
-  const name = inputDescription(step.input) ?? step.name
-  const arg = describeToolInput(step.input)
-  const command = formatToolInput(step.input)
-  const output = fullOutput ?? call.body.output?.head ?? ''
-  const truncated = fullOutput === null && call.body.output?.truncated === true
+  const { name, arg, command } = chatWorkRunCallText(step.name, step.input)
+  const output = chatWorkRunCallOutput(call, loadedOutput)
+  const truncated = loadedOutput === undefined && call.body.output?.truncated === true
   const loadFull = useCallback(async () => {
     setLoading(true)
     try {
@@ -192,15 +201,20 @@ function CallStep({
       }
       const item = await readStructuredAgentSessionItem(target, sessionId, call.itemId)
       if (item?.body.kind === 'tool-call' && item.body.output) {
-        setFullOutput(item.body.output.head)
+        onLoadedOutput(step.key, item.body.output.head)
       }
     } finally {
       setLoading(false)
     }
-  }, [call.itemId, sessionId, target])
+  }, [call.itemId, onLoadedOutput, sessionId, step.key, target])
   return (
-    <li data-run-step="tool" data-call-state={step.outcome} data-step-failed={failed || undefined}>
-      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <li
+      data-run-step="tool"
+      data-call-state={step.outcome}
+      data-step-failed={failed || undefined}
+      data-chat-find-step={step.key}
+    >
+      <details open={open} onToggle={onToggle}>
         <summary className="-ml-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-sm hover:bg-accent/20 [&::-webkit-details-marker]:hidden">
           {Glyph ? (
             <Glyph
@@ -213,9 +227,12 @@ function CallStep({
           ) : (
             <span className="size-3.5 shrink-0" aria-hidden="true" />
           )}
-          <span className="shrink-0 text-chat-foreground">{name}</span>
-          {arg && arg !== name ? (
+          <span data-chat-find-field="name" className="shrink-0 text-chat-foreground">
+            {name}
+          </span>
+          {arg ? (
             <span
+              data-chat-find-field="arg"
               className="min-w-0 flex-1 truncate font-mono text-xs text-chat-foreground-faint"
               title={arg}
             >
@@ -245,12 +262,18 @@ function CallStep({
         {open && (command !== '' || output !== '') ? (
           <div className="my-1 ml-5 flex flex-col gap-1 rounded-md bg-muted px-2 py-1 font-mono text-chat-code">
             {command !== '' ? (
-              <pre className="whitespace-pre-wrap text-chat-foreground [overflow-wrap:anywhere]">
+              <pre
+                data-chat-find-field="command"
+                className="whitespace-pre-wrap text-chat-foreground [overflow-wrap:anywhere]"
+              >
                 {command}
               </pre>
             ) : null}
             {output !== '' ? (
-              <pre className="max-h-60 overflow-auto whitespace-pre-wrap text-muted-foreground scrollbar-sleek [overflow-wrap:anywhere]">
+              <pre
+                data-chat-find-field="output"
+                className="max-h-60 overflow-auto whitespace-pre-wrap text-muted-foreground scrollbar-sleek [overflow-wrap:anywhere]"
+              >
                 {output}
               </pre>
             ) : null}
@@ -312,7 +335,8 @@ function RunHook(): React.JSX.Element {
 /**
  * A work run: one hooked line that summarizes its steps and discloses them, then one rail with
  * every shown step in source order. The line's counts and dots come from the same steps the rail
- * draws. What opens follows the run's state: see `nativeChatWorkRunDisclosure`.
+ * draws. What opens follows the run's state: see `nativeChatWorkRunDisclosure`. Find searches
+ * the steps' text whether or not they draw, and opens the run to show a match.
  */
 export function WorkRun({
   stepKeys,
@@ -339,12 +363,20 @@ export function WorkRun({
 }): React.JSX.Element {
   const { target } = useChatTurnEnv()
   const listId = useId()
+  const root = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLDivElement>(null)
   const steps = useMemo(
     () => chatWorkRunSteps(stepKeys, sources, turnEnded),
     [sources, stepKeys, turnEnded]
   )
   const [override, setOverride] = useChatWorkRunOverride(stepKeys)
+  const [loadedOutputs, setLoadedOutputs] = useState(NO_LOADED_OUTPUTS)
+  const onLoadedOutput = useCallback((stepKey: string, output: string) => {
+    setLoadedOutputs((current) => new Map(current).set(stepKey, output))
+  }, [])
+  const findSteps = useChatFindStepTexts(stepKeys, sources, loadedOutputs, FIND_STEP_WORDS)
+  const reveal = useChatWorkRunRevealSetter()
+  useChatFindRunPublisher(root, { steps: findSteps.steps, reveal })
   const disclosure = nativeChatWorkRunDisclosure({ steps, live, workDetail, override })
   const working = live && trailing
   const summary = summarizeNativeChatWorkRun(steps)
@@ -376,7 +408,14 @@ export function WorkRun({
     return source?.kind === 'call' ? [source.call] : []
   })
   return (
-    <div data-work-run="" data-run-live={working || undefined} className="flex min-w-0 flex-col">
+    <div
+      ref={root}
+      data-work-run=""
+      data-run-live={working || undefined}
+      data-chat-find-run=""
+      data-chat-find-revision={findSteps.revision}
+      className="flex min-w-0 flex-col"
+    >
       <div ref={header} className="flex min-w-0 items-center gap-1.5">
         <RunHook />
         <button
@@ -426,19 +465,29 @@ export function WorkRun({
             }
             const source = sources.get(step.key)
             if (step.kind === 'tool' && source?.kind === 'call') {
-              return <CallStep key={step.key} step={step} call={source.call} />
+              return (
+                <CallStep
+                  key={step.key}
+                  step={step}
+                  call={source.call}
+                  loadedOutput={loadedOutputs.get(step.key)}
+                  onLoadedOutput={onLoadedOutput}
+                />
+              )
             }
             if (source?.kind === 'block') {
               return (
-                <li key={step.key} data-run-step={step.kind}>
-                  {renderBlock(source.block)}
+                <li key={step.key} data-run-step={step.kind} data-chat-find-step={step.key}>
+                  <ChatFindStepKeyProvider value={step.key}>
+                    {renderBlock(source.block)}
+                  </ChatFindStepKeyProvider>
                 </li>
               )
             }
             return null
           })}
           {!disclosure.expanded && disclosure.omitted > 0 ? (
-            <li>
+            <li data-native-chat-find-skip="">
               <button
                 type="button"
                 className="text-xs text-chat-foreground-faint hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -31,7 +31,9 @@ export function SkillUseRow({
         <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="min-w-0 truncate">
           {translate('components.chat.turn.skillUsed', 'Used skill')}{' '}
-          <span className="font-medium text-chat-foreground">{name}</span>
+          <span data-chat-find-field="name" className="font-medium text-chat-foreground">
+            {name}
+          </span>
         </span>
         {source ? <Badge variant="secondary">{source.label}</Badge> : null}
         {origin === 'agent' ? (

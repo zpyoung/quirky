@@ -259,28 +259,37 @@ function receiptOutcome(resolution: AskItem['body']['resolution']): string | nul
       })
 }
 
+/** The word an approval receipt leads with: which way it went, or the option picked. */
+export function approvalReceiptWord(body: RenderItemOf<'approval'>['body']): string {
+  switch (nativeChatApprovalDecision(body)) {
+    case 'allowed':
+      return translate('components.chat.turn.askAllowed', 'Allowed')
+    case 'denied':
+      return translate('components.chat.turn.askDenied', 'Denied')
+    case 'cancelled':
+      return translate('components.chat.turn.askCancelled', 'Cancelled')
+    case 'other':
+      return (
+        body.options.find((option) => option.id === body.resolution.selectedOptionId)?.label ??
+        translate('components.chat.turn.askAnswered', 'Answered')
+      )
+  }
+}
+
 /** An answered or cancelled approval as a step of the run that asked: which way it went, then
  *  what it was for. A cancellation says so and never reads as a denial. */
 function ApprovalReceipt({ item }: { item: RenderItemOf<'approval'> }): React.JSX.Element {
   const { body } = item
   const decision = nativeChatApprovalDecision(body)
-  const chosen = body.options.find((option) => option.id === body.resolution.selectedOptionId)
-  const [Icon, tone, word]: [LucideIcon, string, string] =
+  const [Icon, tone]: [LucideIcon, string] =
     decision === 'allowed'
-      ? [ShieldCheck, 'text-agent-done', translate('components.chat.turn.askAllowed', 'Allowed')]
+      ? [ShieldCheck, 'text-agent-done']
       : decision === 'denied'
-        ? [ShieldX, 'text-agent-failed', translate('components.chat.turn.askDenied', 'Denied')]
+        ? [ShieldX, 'text-agent-failed']
         : decision === 'cancelled'
-          ? [
-              ShieldOff,
-              'text-chat-foreground-faint',
-              translate('components.chat.turn.askCancelled', 'Cancelled')
-            ]
-          : [
-              ShieldQuestion,
-              'text-chat-foreground-faint',
-              chosen?.label ?? translate('components.chat.turn.askAnswered', 'Answered')
-            ]
+          ? [ShieldOff, 'text-chat-foreground-faint']
+          : [ShieldQuestion, 'text-chat-foreground-faint']
+  const word = approvalReceiptWord(body)
   const subject = nativeChatApprovalSubject(body)
   const outcome = receiptOutcome(body.resolution)
   return (
@@ -291,9 +300,13 @@ function ApprovalReceipt({ item }: { item: RenderItemOf<'approval'> }): React.JS
       title={outcome ?? undefined}
     >
       <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', tone)} />
-      <span className="shrink-0 text-chat-foreground">{word}</span>
+      <span data-chat-find-field="decision" className="shrink-0 text-chat-foreground">
+        {word}
+      </span>
       <span aria-hidden="true">·</span>
-      <span className="min-w-0 truncate font-mono">{subject}</span>
+      <span data-chat-find-field="subject" className="min-w-0 truncate font-mono">
+        {subject}
+      </span>
     </div>
   )
 }
