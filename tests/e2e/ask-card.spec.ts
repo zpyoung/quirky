@@ -12,6 +12,7 @@ import type {
 } from '../../src/shared/fork-ask-question-tool/ask-question-schema'
 import type { RuntimeTerminalResolvePane } from '../../src/shared/runtime-terminal-contracts'
 import { makePaneKey } from '../../src/shared/stable-pane-id'
+import { getRepoIdFromWorktreeId } from '../../src/shared/worktree/id'
 import { test as base, expect } from './helpers/quirky-app'
 import { getActiveTabId, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForActivePaneHookDescriptor, waitForPaneIdentitySnapshot } from './helpers/terminal'
@@ -231,12 +232,17 @@ test.describe('Ask card', () => {
     }
     const leftQuestion = 'What should the left fixture terminal use?'
     const rightQuestion = 'What should the right fixture terminal use?'
+    const longProject = 'ObservatoireDesDéploiementsInternationauxEtDesServicesDeConfiance'
     const leftId = await registerTextAsk(
       owner,
       { worktreeId, paneKey: makePaneKey(tabId, left.leafId) },
       'choice',
       leftQuestion
     )
+    await owner.call('repo.update', {
+      repo: `id:${getRepoIdFromWorktreeId(worktreeId)}`,
+      updates: { displayName: longProject }
+    })
     const rightId = await registerTextAsk(
       owner,
       { worktreeId, paneKey: makePaneKey(tabId, right.leafId) },
@@ -256,12 +262,45 @@ test.describe('Ask card', () => {
     await expandAsk(page, leftQuestion)
     await expect(tab(otherTabId)).toHaveAttribute('data-active', 'true')
     await expect(askRow(page, rightQuestion)).toBeVisible()
-    await captureAskEvidence(electronApp, page, testInfo, 'needs-you-isolated-terminal-asks')
+    const resize = page.getByRole('separator', { name: 'Resize left column', exact: true })
+    const defaultWidth = Number(await resize.getAttribute('aria-valuenow'))
+    const minimumWidth = Number(await resize.getAttribute('aria-valuemin'))
+    expect(defaultWidth).toBeGreaterThan(minimumWidth)
 
-    const goToSource = async (question: string, leafId: string) => {
-      await askRow(page, question)
-        .getByRole('button', { name: 'Go to source', exact: true })
-        .click()
+    const sourceAction = (question: string) =>
+      askRow(page, question).getByRole('button', { name: 'Go to source', exact: true })
+
+    const captureOrigin = async (question: string, width: number, name: string) => {
+      const row = askRow(page, question)
+      const origin = row.locator('[data-needs-you-origin]')
+      const source = sourceAction(question)
+      const menu = row.getByRole('button', { name: 'More actions', exact: true })
+      await expect(resize).toHaveAttribute('aria-valuenow', String(width))
+      await expect(origin).toBeInViewport({ ratio: 1 })
+      await expect(source).toBeInViewport({ ratio: 1 })
+      await expect(menu).toBeInViewport({ ratio: 1 })
+      const [pathBox, actionBox, menuBox, rowBox] = await Promise.all([
+        origin.boundingBox(),
+        source.boundingBox(),
+        menu.boundingBox(),
+        row.boundingBox()
+      ])
+      if (!pathBox || !actionBox || !menuBox || !rowBox) {
+        throw new Error('Expected the expanded origin and actions to render together')
+      }
+      expect(pathBox.x + pathBox.width).toBeLessThan(menuBox.x)
+      expect(pathBox.y + pathBox.height).toBeLessThan(actionBox.y)
+      expect(actionBox.x + actionBox.width).toBeLessThan(rowBox.x + rowBox.width)
+      expect(await origin.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+      console.info(
+        '[ask-origin-layout]',
+        JSON.stringify({ name, width, pathBox, actionBox, menuBox })
+      )
+      await captureAskEvidence(electronApp, page, testInfo, name)
+    }
+
+    await captureOrigin(leftQuestion, defaultWidth, 'needs-you-origin-default')
+    const expectSourcePane = async (leafId: string) => {
       await expect(tab(tabId)).toHaveAttribute('data-active', 'true')
       await expect
         .poll(() => waitForActivePaneHookDescriptor(page))
@@ -271,10 +310,28 @@ test.describe('Ask card', () => {
         })
       await expect(page.locator(`.pane[data-leaf-id="${leafId}"]`)).toBeVisible()
     }
-    await goToSource(leftQuestion, left.leafId)
+    await sourceAction(leftQuestion).click()
+    await expectSourcePane(left.leafId)
+    await askRow(page, leftQuestion)
+      .getByRole('button', { name: leftQuestion, exact: true })
+      .click()
+
+    await resize.press('Home')
     await expandAsk(page, rightQuestion)
-    await goToSource(rightQuestion, right.leafId)
     const row = askRow(page, rightQuestion)
+    await expect(row.locator('[data-needs-you-origin]')).toHaveAttribute(
+      'title',
+      new RegExp(longProject)
+    )
+    await captureOrigin(rightQuestion, minimumWidth, 'needs-you-origin-narrow-long')
+    for (let step = 0; step < 15; step++) {
+      await resize.press('ArrowRight')
+    }
+    await captureOrigin(rightQuestion, minimumWidth + 180, 'needs-you-origin-wide-long')
+    await row.getByRole('button', { name: rightQuestion, exact: true }).press('Tab')
+    await expect(sourceAction(rightQuestion)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expectSourcePane(right.leafId)
     await row.getByRole('textbox', { name: rightQuestion }).fill('right only')
     await row.getByRole('button', { name: 'Submit', exact: true }).click()
     expect(await waitForAsk(owner, rightId, 5000)).toMatchObject({
