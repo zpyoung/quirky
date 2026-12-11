@@ -43,6 +43,7 @@ jobs:
       mobile_ci_tools: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_ci_tools }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
+      mobile-web-shell-native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile-web-shell-native }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -123,6 +124,12 @@ jobs:
           # thousands of paths (~330KB), so the pipe form fails every time on those.
           CHANGED_COUNT="$(wc -l < "$RUNNER_TEMP/changed-paths.txt")"
           echo "changed_count=$((CHANGED_COUNT))" >> "$GITHUB_OUTPUT"
+          native_mobile_inputs='^(mobile/(modules/quirky-mobile-web-shell/|app\.(json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github/workflows/(pr|mobile-web-shell-native)\.yml$)'
+          if [ "$CHANGED_COUNT" -eq 0 ] || grep -Eq "$native_mobile_inputs" "$RUNNER_TEMP/changed-paths.txt"; then
+            echo "mobile-web-shell-native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile-web-shell-native=false" >> "$GITHUB_OUTPUT"
+          fi
           MOBILE_CI_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
             MOBILE_CI_ARGS=(--mobile-ci-tools --daemon-init-test-support)
@@ -356,6 +363,11 @@ jobs:
         if: steps.release.outputs.exists == 'true'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
 
+  mobile-web-shell-native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.mobile-web-shell-native == 'true'
+    uses: ./.github/workflows/mobile-web-shell-native.yml
+
   verify:
     name: PR checks passed
     # Publish an explicit result after every required dependency settles.
@@ -365,6 +377,7 @@ jobs:
       - preflight
       - test
       - cross-version-wire
+      - mobile-web-shell-native
     # Evaluating job results only needs the lightweight container runner.
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -382,6 +395,8 @@ jobs:
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
+          MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
+          MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile-web-shell-native }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -415,4 +430,5 @@ jobs:
           check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
+          check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
           exit "$failed"

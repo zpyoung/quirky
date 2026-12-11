@@ -15,7 +15,8 @@ export const GIT_PAUSED_OPERATION_ERRORS = {
   multiplePaths: 'Only a single conflicted file can be resolved.',
   submodule: 'Resolve submodule conflicts directly in Git.',
   notUnmerged: 'This file no longer has an unresolved conflict.',
-  missing: 'The working file is missing. Restore it before marking it resolved.'
+  missing: 'The working file is missing. Restore it before marking it resolved.',
+  markers: 'Remove the remaining conflict markers before marking this file resolved.'
 } as const
 
 export type GitPausedOperation = { kind: GitPausedOperationKind; runId: string }
