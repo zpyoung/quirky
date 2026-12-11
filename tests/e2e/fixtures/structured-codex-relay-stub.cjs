@@ -14,15 +14,17 @@ if (args.includes('--help')) {
 }
 
 const directory = process.argv[2]
-const threadId = 'relay-thread'
-const turnId = 'relay-turn'
+const approvalFixture = args.includes('--approval-fixture')
+const threadId = approvalFixture ? `fixture-thread-${process.pid}` : 'relay-thread'
+let turnId = 'relay-turn'
+let turnNumber = 0
 const itemId = 'relay-answer'
 let status = null
 let text = ''
-const record = (event) =>
+const record = (event, fields = {}) =>
   appendFileSync(
     join(directory, 'provider.jsonl'),
-    `${JSON.stringify({ event, pid: process.pid })}\n`
+    `${JSON.stringify({ event, pid: process.pid, ...fields })}\n`
   )
 const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
 const notify = (method, params) => send({ method, params: { threadId, ...params } })
@@ -42,11 +44,56 @@ function waitForGate(name, proceed) {
     proceed()
   })
 }
+
+const approval = (id, itemId, command) =>
+  send({
+    id,
+    method: 'item/commandExecution/requestApproval',
+    params: {
+      threadId,
+      turnId,
+      itemId,
+      command,
+      availableDecisions: ['accept', 'acceptForSession', 'decline']
+    }
+  })
+const resolved = (requestId, owner = threadId) =>
+  notify('serverRequest/resolved', { threadId: owner, requestId })
+function finishTurn() {
+  status = 'completed'
+  notify('item/completed', { turnId, item: item() })
+  notify('turn/completed', { turn: turn() })
+}
+function exerciseApprovals() {
+  approval(401, 'fixture-allow', 'printf fixture-allow')
+  waitForGate('replace', () => {
+    approval('replace-old', 'fixture-replace', 'printf fixture-old')
+    waitForGate('replace-callback', () => {
+      approval('replace-new', 'fixture-replace', 'printf fixture-reject')
+      resolved('replace-old')
+      resolved('replace-new', `${threadId}-other`)
+      delta(' Replacement notifications sent.')
+      waitForGate('withdraw', () => {
+        approval(403, 'fixture-withdraw', 'printf fixture-withdraw')
+        waitForGate('withdraw-callback', () => {
+          resolved(403)
+          delta(' Withdrawal notification sent.')
+          waitForGate('finish-approvals', finishTurn)
+        })
+      })
+    })
+  })
+}
+
 record('spawn')
 const input = createInterface({ input: process.stdin })
 input.on('line', (line) => {
   const request = JSON.parse(line)
   if (request.id === undefined) {
+    return
+  }
+  if (approvalFixture && request.method === undefined) {
+    record('approval-reply', { frame: request })
     return
   }
   const reply = (result) => send({ id: request.id, result })
@@ -70,10 +117,23 @@ input.on('line', (line) => {
       break
     case 'turn/start':
       record('turn-start')
+      if (approvalFixture) {
+        turnId = `fixture-turn-${++turnNumber}`
+        text = ''
+      }
       status = 'inProgress'
       reply({ turn: turn() })
       notify('turn/started', { turn: turn() })
       notify('item/started', { turnId, item: item() })
+      if (approvalFixture) {
+        if (request.params.input.some(({ text }) => text === 'Request inert approvals')) {
+          exerciseApprovals()
+        } else {
+          delta('Inert coordinator ready.')
+          finishTurn()
+        }
+        break
+      }
       delta('Before restart. ')
       waitForGate('continue', () => {
         delta('Produced while closed.')
