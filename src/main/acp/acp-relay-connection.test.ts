@@ -297,15 +297,13 @@ async function keptPostureFixture(test: PostureCase) {
         exit: null,
         acpOptions: {
           sessionId: test.foreignReceipt ? 'other-native-session' : PROVIDER_SESSION,
-          initial: {
-            ...(mode
-              ? {
-                  configOptions: [
-                    nativePermission(mode === 'ask' && !test.initialOnly ? 'accept-edits' : 'ask')
-                  ]
-                }
-              : {})
-          },
+          initial: mode
+            ? {
+                configOptions: [
+                  nativePermission(mode === 'ask' && !test.initialOnly ? 'accept-edits' : 'ask')
+                ]
+              }
+            : {},
           ...(mode && !test.initialOnly
             ? {
                 config: {
