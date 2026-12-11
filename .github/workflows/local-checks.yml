@@ -28,7 +28,8 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             mobile-ask-render,
-            mobile-badge-accounting
+            mobile-badge-accounting,
+            needs-you-claude-elicitation
           ]
         default: contracts
 permissions:
@@ -86,6 +87,54 @@ jobs:
           pnpm exec vitest run
           src/notifications/unread-workspace-badge.test.ts
           src/worktree/home-host-worktree-fetch.test.ts
+
+  needs-you-claude-elicitation:
+    if: inputs.diagnostics == 'needs-you-claude-elicitation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - source: exact-main
+            ref: 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          - source: child
+            ref: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        if: matrix.source == 'exact-main'
+        with:
+          ref: ${{ github.sha }}
+          path: dialogue-fixture
+          sparse-checkout: src/main/needs-you/sources/claude-elicitation.test.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Record source and copy only the fixture to exact main
+        if: matrix.source == 'exact-main'
+        run: |
+          git -C dialogue-fixture rev-parse HEAD
+          path=src/main/needs-you/sources/claude-elicitation.test.ts
+          mv "dialogue-fixture/$path" "$path"
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Classify terminal input in the real Needs You ledger
+        continue-on-error: ${{ matrix.source == 'exact-main' }}
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/needs-you/sources/claude-elicitation.test.ts
+      - name: Check existing permission and Claude receiver coverage
+        if: matrix.source == 'child'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/needs-you/sources/permission.test.ts
+          src/main/agent-hooks/server-claude-permission-batch-release.test.ts
 
   lock:
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
