@@ -35,6 +35,7 @@ import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import { needsVerifiedHold, removalOrSettingsDisplay } from './avatar-gate-verified'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
+import { planAvatarWireCall, type AvatarWireCall } from './avatar-gate-wire'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { readRemovalConditions, type RemovalConditionFacts } from './avatar-removal-conditions'
 import {
@@ -77,7 +78,13 @@ const COMMAND_KIND = z.looseObject({ command: z.looseObject({ kind: z.string() }
 
 /** The request an `approval.respond` call would answer, as the host read it just now. */
 export type ReadApproval =
-  | { kind: 'chat'; sessionId: string; request: PendingRequest; inputDigest: string }
+  | {
+      kind: 'chat'
+      sessionId: string
+      request: PendingRequest
+      decision: 'approve' | 'deny'
+      inputDigest: string
+    }
   | {
       kind: 'heimdall'
       watcherId: string
@@ -88,6 +95,7 @@ export type ReadApproval =
 
 export type RpcPlan = {
   call: PreparedAvatarCall
+  wire: AvatarWireCall
   resolved: ResolvedAvatarTarget | null
   /** What still holds after any rule lifted what it may. */
   reasons: AvatarFloorReason[]
@@ -172,6 +180,7 @@ async function readApproval(
       kind: 'chat',
       sessionId: chat.data.sessionId,
       request,
+      decision: chat.data.decision,
       inputDigest: requestInputDigest(request)
     }
   }
@@ -191,7 +200,7 @@ async function readApproval(
       watcherId
     })
   }
-  return { kind: 'heimdall', watcherId, inputDigest: JSON.stringify(open.scope), open }
+  return { kind: 'heimdall', watcherId, inputDigest: JSON.stringify(open), open }
 }
 
 async function resolveApprovalTarget(
@@ -404,6 +413,7 @@ export async function planRpcCall(
   }
   return {
     call,
+    wire: await planAvatarWireCall(deps.rpc, frame.hostId, call, approval),
     resolved,
     reasons,
     liftedRuleId: lift?.ruleId ?? null,

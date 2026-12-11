@@ -13,6 +13,7 @@ export type ApprovalWorld = {
   request: { itemId: string; revision: number; body: Record<string, unknown> }
   /** The chat's pending requests as the host lists them, or null when the read fails. */
   listed: boolean
+  fence: number
 }
 
 /**
@@ -26,6 +27,7 @@ export function chatWithToolRequest(
 ): ApprovalWorld {
   const world: ApprovalWorld = {
     listed: true,
+    fence: 7,
     request: {
       itemId: REQUEST_ID,
       revision: 2,
@@ -69,7 +71,7 @@ export function chatWithToolRequest(
       : { marker, json: '', nextCursor: 0, restart: true }
   })
   harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'agentSession.history', () => ({
-    page: { epoch: 'e1', fence: 7, items: [] }
+    page: { epoch: 'e1', fence: world.fence, items: [] }
   }))
   return world
 }

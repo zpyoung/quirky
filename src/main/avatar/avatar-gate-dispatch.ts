@@ -1,14 +1,9 @@
-import { z } from 'zod'
 import type { AvatarRpcVerb } from '../../shared/avatar/avatar-verb-definition'
-import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
-import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
+import { readChatMutationResult } from './avatar-chat-requests'
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import { AvatarRpcCallError } from './avatar-rpc-port'
-
-const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
-const SESSION = z.looseObject({ sessionId: z.string() })
 
 /**
  * Plans the call again after you approved its hold. Anything that wasn't held for, or that no
@@ -41,6 +36,14 @@ export async function recheckAfterApproval(
   if (after.approval?.inputDigest !== before.approval?.inputDigest) {
     changed.push('approved request')
   }
+  if (
+    after.wire.kind === 'chat' &&
+    before.wire.kind === 'chat' &&
+    after.wire.params.envelope.expectedRuntimeFence !==
+      before.wire.params.envelope.expectedRuntimeFence
+  ) {
+    changed.push('chat host fence')
+  }
   for (const reason of after.reasons) {
     if (!before.reasons.includes(reason)) {
       changed.push(`new hold: ${reason}`)
@@ -59,26 +62,6 @@ export async function recheckAfterApproval(
   return after
 }
 
-async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan): Promise<unknown> {
-  const { rpc } = svc.deps
-  const { call, approval } = plan
-  if (approval?.kind === 'chat') {
-    const { decision } = DECISION.parse(call.params)
-    return respondToChatApproval(rpc, frame.hostId, approval.sessionId, approval.request, decision)
-  }
-  if (approval?.kind === 'heimdall') {
-    return rpc.call(frame.hostId, 'heimdall:command', {
-      target: localWatcherTarget(approval.watcherId),
-      expectedOwner: approval.open.ownerFence,
-      command: { kind: 'approve', scope: approval.open.scope }
-    })
-  }
-  if (call.method === 'agentSession.cancel') {
-    return cancelChatTurn(rpc, frame.hostId, SESSION.parse(call.params).sessionId)
-  }
-  return rpc.call(frame.hostId, call.method, call.params)
-}
-
 /** Sends the planned call to its host, in the form the method takes, logging a failure the host reports. */
 export async function dispatchPlan(
   svc: AvatarGateServices,
@@ -86,7 +69,11 @@ export async function dispatchPlan(
   plan: RpcPlan
 ): Promise<unknown> {
   try {
-    return await runWire(svc, frame, plan)
+    const { wire } = plan
+    const result = await svc.deps.rpc.call(frame.hostId, wire.method, wire.params)
+    return wire.kind === 'chat'
+      ? readChatMutationResult(result, wire.params.envelope.sessionId)
+      : result
   } catch (error) {
     if (error instanceof AvatarRpcCallError) {
       svc.deps.stores.log.append({

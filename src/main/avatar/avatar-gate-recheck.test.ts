@@ -50,6 +50,21 @@ describe('the recheck after you approve a hold', () => {
     expect(harness.rpc.mutations()).toEqual([])
   })
 
+  it('does not send an approved chat mutation to a different host fence', async () => {
+    const harness = createGateHarness(userTurn('check the billing-api agent'))
+    const world = chatWithToolRequest(harness, {
+      detail: JSON.stringify({ command: 'git push --force' })
+    })
+    harness.floor.whileHeld = () => {
+      world.fence += 1
+    }
+    await expect(harness.gate.invoke(SESSION_ID, APPROVE)).rejects.toMatchObject({
+      code: 'avatar_state_changed',
+      detail: { changed: ['chat host fence'] }
+    })
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
   it('refuses a removal whose merge state changed while held, even though you approved it', async () => {
     const harness = createGateHarness(userTurn('tidy up'))
     harness.destructive.add('worktree.rm')
