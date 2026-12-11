@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   resolveNativeChatAttachmentOwnerForWorktree: vi.fn(),
   prepareNativeChatSessionAttachmentUpload: vi.fn(),
   uploadNativeChatSessionAttachmentPaths: vi.fn(),
+  importExternalPathsToRuntime: vi.fn(),
   toastLoading: vi.fn()
 }))
 
@@ -20,6 +21,10 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/store', () => ({
   useAppStore: { getState: () => mocks.storeState }
+}))
+
+vi.mock('@/runtime/runtime-file-import-client', () => ({
+  importExternalPathsToRuntime: mocks.importExternalPathsToRuntime
 }))
 
 // Real notice strings, so the tests below assert what a user would actually read
@@ -149,6 +154,7 @@ async function renderProbe(args: {
 }
 
 beforeEach(() => {
+  mocks.importExternalPathsToRuntime.mockReset()
   mocks.stat.mockReset().mockResolvedValue(undefined)
   mocks.resolveNativeChatAttachmentOwnerForWorktree.mockReset().mockReturnValue({ kind: 'local' })
   vi.stubGlobal('api', { fs: { stat: mocks.stat } })
@@ -200,6 +206,49 @@ describe('useNativeChatExternalAttachments', () => {
       destinationIsCurrent: expect.any(Function),
       operation: expect.any(Object)
     })
+  })
+
+  it('attaches staged file paths on the terminal chat’s paired worktree', async () => {
+    mocks.resolveNativeChatAttachmentOwner.mockReturnValue({
+      kind: 'remote',
+      staging: {
+        kind: 'runtime-terminal',
+        environmentId: 'server-1',
+        pairingRevision: 7,
+        worktreeId: 'worktree-1',
+        worktreePath: '/server/workspace',
+        expectedExecutionHostId: 'local'
+      }
+    })
+    mocks.importExternalPathsToRuntime.mockResolvedValue({
+      results: [
+        {
+          status: 'imported',
+          sourcePath: '/local/a.txt',
+          destPath: '/server/workspace/.quirky/drops/a.txt'
+        },
+        {
+          status: 'imported',
+          sourcePath: '/local/a.png',
+          destPath: '/server/workspace/.quirky/drops/a.png'
+        }
+      ]
+    })
+    const pendingChips = noPendingChips()
+    const probe = await renderProbe({ attachResolvedPaths: vi.fn(), pendingChips })
+    await act(() => probe.latest().captureExternalDrop()(['/local/a.txt', '/local/a.png']))
+
+    expect(pendingChips.attachReferences).toHaveBeenCalledWith(
+      [{ id: '1', path: '/server/workspace/.quirky/drops/a.txt' }],
+      expect.objectContaining({ targetOwnerIsCurrent: expect.any(Function) }),
+      true
+    )
+    expect(pendingChips.resolve).toHaveBeenCalledWith(
+      '2',
+      '/server/workspace/.quirky/drops/a.png',
+      null,
+      expect.objectContaining({ targetOwnerIsCurrent: expect.any(Function) })
+    )
   })
 
   it('rejects a whole batch over the drop path limit, like a drop does', async () => {

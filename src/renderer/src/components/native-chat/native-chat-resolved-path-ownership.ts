@@ -30,8 +30,19 @@ export function nativeChatAttachmentOwnerUnchanged(
   current: NativeChatAttachmentOwner
 ): boolean {
   if (captured.kind === 'remote' && current.kind === 'remote') {
-    // Why: an image saved on one server is unreadable on another.
-    return captured.clipboardImageEnvironmentId === current.clipboardImageEnvironmentId
+    const before = captured.staging
+    const after = current.staging
+    return (
+      captured.clipboardImageEnvironmentId === current.clipboardImageEnvironmentId &&
+      (before === undefined || after === undefined
+        ? before === after
+        : before.environmentId === after.environmentId &&
+          before.pairingRevision === after.pairingRevision &&
+          before.worktreeId === after.worktreeId &&
+          before.worktreePath === after.worktreePath &&
+          before.expectedExecutionHostId === after.expectedExecutionHostId &&
+          before.expectedSshConnectionGeneration === after.expectedSshConnectionGeneration)
+    )
   }
   if (captured.kind === 'runtime-session' && current.kind === 'runtime-session') {
     return (

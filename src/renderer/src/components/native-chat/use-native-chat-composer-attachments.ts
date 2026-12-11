@@ -226,8 +226,11 @@ export function useNativeChatComposerAttachments({
       references: { id: string; path: string }[],
       options?: NativeChatPendingAttachmentOptions,
       serverOwned = false
-    ) =>
-      settlePendingImageReferences(attachmentScopeKey, scopeEditor(), () =>
+    ) => {
+      for (const { id } of references) {
+        serverOwnedPendingIds.delete(id)
+      }
+      return settlePendingImageReferences(attachmentScopeKey, scopeEditor(), () =>
         settleNativeChatPendingAttachmentReferences(
           attachmentScopeKey,
           references,
@@ -239,12 +242,26 @@ export function useNativeChatComposerAttachments({
                   attachResolvedPaths(
                     paths,
                     null,
-                    serverOwned ? { ...options, targetOwnerIsCurrent: () => true } : options
+                    serverOwned
+                      ? {
+                          ...options,
+                          targetOwnerIsCurrent: options?.targetOwnerIsCurrent ?? (() => true)
+                        }
+                      : options
                   )
               : undefined
         )
-      ),
-    [attachResolvedPaths, attachmentScopeKey, disabledRef, isComposing, mountedRef, scopeEditor]
+      )
+    },
+    [
+      attachResolvedPaths,
+      attachmentScopeKey,
+      disabledRef,
+      isComposing,
+      mountedRef,
+      scopeEditor,
+      serverOwnedPendingIds
+    ]
   )
 
   const resolvePendingImageAttachment = useCallback(

@@ -1,7 +1,7 @@
 // Host-aware resolution for composer attachments (STA-1465). The composer's
 // attach surfaces (file drop, file picker, image paste) receive client-local
-// paths. A structured chat on a paired server uploads into that server's
-// attachment store; any other remote chat refuses client files.
+// paths. Structured chats use their session store; terminal chats served by a
+// paired runtime stage files in the same workspace as terminal drops.
 
 import { translate } from '@/i18n/i18n'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -15,6 +15,8 @@ import { getConnectionIdFromState } from '@/lib/connection-context'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { resolveExactWorktreeRoute } from '@/lib/worktree-owner-route'
+import { captureDirectSshMutationExpectation } from '@/lib/ssh-mutation-expectation'
 import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeStatus } from '../../../../shared/runtime-types'
@@ -37,18 +39,27 @@ export type NativeChatRuntimeSessionAttachmentOwner = {
   sessionId: string
 }
 
+export type NativeChatRuntimeTerminalAttachmentOwner = {
+  kind: 'runtime-terminal'
+  environmentId: string
+  pairingRevision: number
+  worktreeId: string
+  worktreePath: string
+  expectedExecutionHostId: 'local' | `ssh:${string}`
+  expectedSshTargetId?: string
+  expectedSshConnectionGeneration?: number
+}
 export type NativeChatAttachmentOwner =
   /** `structuredSessionId`: a structured chat on this machine, whose sends claim its pastes. */
   | { kind: 'local'; structuredSessionId?: string }
   | NativeChatRuntimeSessionAttachmentOwner
-  /** Refuses client files: a terminal-backed chat on a paired server (its agent may run on that
-   *  server's SSH or WSL host, which the server's store cannot reach), or an `ssh:` host, which
-   *  only its paired server serves. */
+  /** Only a resolved paired-runtime workspace can stage files for a terminal-backed chat. */
   | {
       kind: 'remote'
       /** The paired server whose own host runs this terminal's agent, so a clipboard image
        *  saved there is readable to it, as a terminal paste is. Absent for a nested SSH host. */
       clipboardImageEnvironmentId?: string
+      staging?: NativeChatRuntimeTerminalAttachmentOwner
     }
   /** Store not hydrated / worktree unknown. Callers must not attach local
    *  paths in this window — the worktree may turn out to be remote, and the
@@ -67,7 +78,8 @@ type NativeChatAttachmentOwnerState = Pick<
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
   | 'worktreesByRepo'
->
+> &
+  Partial<Pick<AppState, 'sshStateByEnvironment'>>
 
 /** Resolve who owns the composer's backing worktree at attach time. Mirrors the
  *  terminal drop resolver's order: runtime owner first, then SSH vs local. */
@@ -117,11 +129,52 @@ export function resolveNativeChatAttachmentOwnerForWorktree(
     return { kind: 'local' }
   }
   const host = parseExecutionHostId(hostId)
-  // Why null only: a non-null connectionId names the server's nested SSH host, which it does not serve.
-  if (host?.kind === 'runtime' && getConnectionIdFromState(state, worktreeId) === null) {
-    return { kind: 'remote', clipboardImageEnvironmentId: host.environmentId }
+  if (host?.kind !== 'runtime') {
+    return { kind: 'remote' }
   }
-  return { kind: 'remote' }
+  const connectionId = getConnectionIdFromState(state, worktreeId)
+  const staging = captureRuntimeTerminalStaging(state, host.environmentId, worktreeId, connectionId)
+  return {
+    kind: 'remote',
+    ...(connectionId === null ? { clipboardImageEnvironmentId: host.environmentId } : {}),
+    ...(staging ? { staging } : {})
+  }
+}
+
+function captureRuntimeTerminalStaging(
+  state: NativeChatAttachmentOwnerState,
+  environmentId: string,
+  worktreeId: string,
+  connectionId: string | null | undefined
+): NativeChatRuntimeTerminalAttachmentOwner | undefined {
+  const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+  const worktree = findKnownWorktreeById(state, worktreeId, toRuntimeExecutionHostId(environmentId))
+  if (!worktree?.path || pairingRevision === undefined || connectionId === undefined) {
+    return undefined
+  }
+  const resolution = resolveExactWorktreeRoute(state, worktree)
+  if (resolution.kind !== 'resolved' || resolution.route.runtimeEnvironmentId !== environmentId) {
+    return undefined
+  }
+  const executionHost = parseExecutionHostId(resolution.route.executionHostId)
+  if ((executionHost?.kind === 'ssh' ? executionHost.targetId : null) !== connectionId) {
+    return undefined
+  }
+  try {
+    const expectation = connectionId
+      ? captureDirectSshMutationExpectation(state, connectionId, environmentId)
+      : { expectedExecutionHostId: 'local' as const }
+    return {
+      kind: 'runtime-terminal',
+      environmentId,
+      pairingRevision,
+      worktreeId,
+      worktreePath: worktree.path,
+      ...expectation
+    }
+  } catch {
+    return undefined
+  }
 }
 
 /** The chat behind a structured composer, as the attachment owner needs it. */

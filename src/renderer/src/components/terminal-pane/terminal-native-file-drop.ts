@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { importExternalPathsToRuntime } from '@/runtime/runtime-file-import-client'
+import { stageRuntimeAgentFiles } from '@/runtime/agent-file-staging'
 import { translate } from '@/i18n/i18n'
 import { isWslUncPath } from '../../../../shared/wsl-paths'
 import type { PtyTransport } from './pty-transport-types'
@@ -24,7 +24,6 @@ import {
 } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
-import { joinRuntimeTerminalDropDir } from './terminal-drop-worktree-path'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
 import { toLocalWslDropPath } from './terminal-drop-local-wsl'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
@@ -132,7 +131,6 @@ async function uploadRuntimeDropPaths(
   }
 ): Promise<void> {
   const targetShell = getTerminalTargetShellForWorktreePath(args.worktreePath)
-  const destinationDir = joinRuntimeTerminalDropDir(args.worktreePath)
   const pending = toast.loading(
     translate(
       'auto.components.terminal.pane.terminal.drop.handler.29c031b49a',
@@ -141,7 +139,7 @@ async function uploadRuntimeDropPaths(
     )
   )
   try {
-    const { results } = await importExternalPathsToRuntime(
+    const { results } = await stageRuntimeAgentFiles(
       {
         // Why: drops into existing worktrees must follow the worktree owner,
         // not the currently focused host in the sidebar.
@@ -153,8 +151,7 @@ async function uploadRuntimeDropPaths(
         expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
       },
       args.dataPaths,
-      destinationDir,
-      { assertCurrent: args.assertCurrent, nameExtensionlessImages: true }
+      args.assertCurrent
     )
     const imported = results.filter((result) => result.status === 'imported')
     const importedPaths = imported.map((result) =>

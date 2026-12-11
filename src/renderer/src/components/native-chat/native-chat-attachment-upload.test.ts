@@ -88,16 +88,29 @@ describe('resolveNativeChatAttachmentOwner', () => {
     })
   })
 
-  it('refuses client files for a runtime-owned repo but saves clipboard images on that server', () => {
-    // #27997: a managed SSH host is a runtime owner; its agent reads the server's own temp dir.
-    expect(
-      resolveNativeChatAttachmentOwner(
-        state({
-          repos: [{ id: 'repo', connectionId: null, executionHostId: 'runtime:env-1' }] as never
-        }),
-        'tab-1'
-      )
-    ).toEqual({ kind: 'remote', clipboardImageEnvironmentId: 'env-1' })
+  it('pins staging and clipboard images to the server that owns the terminal workspace', () => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 7 }])
+    try {
+      expect(
+        resolveNativeChatAttachmentOwner(
+          state({ repos: [repoFixture({ connectionId: null, executionHostId: 'runtime:env-1' })] }),
+          'tab-1'
+        )
+      ).toEqual({
+        kind: 'remote',
+        clipboardImageEnvironmentId: 'env-1',
+        staging: {
+          kind: 'runtime-terminal',
+          environmentId: 'env-1',
+          pairingRevision: 7,
+          worktreeId: 'wt-1',
+          worktreePath: '/repo/worktree',
+          expectedExecutionHostId: 'local'
+        }
+      })
+    } finally {
+      replaceRuntimeEnvironmentRevisions([])
+    }
   })
 
   it('takes no clipboard image for a server-nested SSH host the server does not serve', () => {

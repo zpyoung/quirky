@@ -19,7 +19,7 @@ import {
   type NativeChatStructuredAttachmentSession
 } from './native-chat-attachment-upload'
 import {
-  attachNativeChatSessionAttachmentPaths,
+  attachNativeChatUploadedFiles,
   reserveNativeChatAttachmentChips,
   type NativeChatPendingAttachmentChips,
   type NativeChatReservedAttachment
@@ -154,6 +154,7 @@ export function useNativeChatExternalAttachments({
           workspaceRef.current.terminalTabId
         )
       const capturedWorktreeId = currentWorktreeId()
+      const pairedUploadOwner = owner.kind === 'remote' ? owner.staging : undefined
       const ownerStillCurrent = (): boolean =>
         destinationIsCurrent() &&
         isSameComposerWorkspace(capturedWorkspace, workspaceRef.current) &&
@@ -166,7 +167,7 @@ export function useNativeChatExternalAttachments({
         if (owner.kind === 'not-ready') {
           return owner.notice ?? nativeChatWorktreeNotReadyNotice()
         }
-        if (owner.kind === 'remote') {
+        if (owner.kind === 'remote' && !pairedUploadOwner) {
           return nativeChatLocalAttachmentUnsupportedNotice()
         }
         // The picker shares the drop limit without partially attaching a batch.
@@ -176,10 +177,11 @@ export function useNativeChatExternalAttachments({
         return ownerStillCurrent() ? null : nativeChatAttachmentOwnerChangedNotice()
       }
       const run = async (reserved: NativeChatReservedAttachment[]): Promise<void> => {
-        if (owner.kind === 'runtime-session') {
-          await attachNativeChatSessionAttachmentPaths({
+        const uploadOwner = owner.kind === 'runtime-session' ? owner : pairedUploadOwner
+        if (uploadOwner) {
+          await attachNativeChatUploadedFiles({
             pending: reserved,
-            owner,
+            owner: uploadOwner,
             chips,
             options,
             isAbandoned: () => disabledRef.current,
@@ -310,6 +312,7 @@ export function useNativeChatExternalAttachments({
         chips,
         refusal,
         run,
+        serverOwnedUploads: pairedUploadOwner !== undefined,
         preparationConsumer:
           owner.kind === 'local' && owner.structuredSessionId
             ? ('local-chat' as const)
@@ -334,7 +337,9 @@ export function useNativeChatExternalAttachments({
           setNotice(notice)
           return
         }
-        await intake.run(reserveNativeChatAttachmentChips(intake.chips, paths))
+        await intake.run(
+          reserveNativeChatAttachmentChips(intake.chips, paths, intake.serverOwnedUploads)
+        )
       }
       deliver.preparationConsumer = intake.preparationConsumer
       return deliver

@@ -1,6 +1,8 @@
 import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import { describeDropSkipReason } from '@/lib/drop-skip-reason-copy'
+import { stageRuntimeAgentFiles } from '@/runtime/agent-file-staging'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { isNativeChatImageAttachmentPath } from './native-chat-image-paste'
 import type { NativeChatAttachmentFocusOptions } from './native-chat-resolved-path-ownership'
 import type { NativeChatComposerImageAttachment } from './native-chat-composer-image-attachment'
@@ -12,16 +14,18 @@ import {
   nativeChatAttachmentOwnerChangedNotice,
   prepareNativeChatSessionAttachmentUpload,
   uploadNativeChatSessionAttachmentPaths,
-  type NativeChatRuntimeSessionAttachmentOwner
+  type NativeChatRuntimeSessionAttachmentOwner,
+  type NativeChatRuntimeTerminalAttachmentOwner
 } from './native-chat-attachment-upload'
 
 export type NativeChatPendingAttachmentOptions = NativeChatAttachmentFocusOptions & {
   insertReferences?: ((paths: string[]) => void) | null
+  targetOwnerIsCurrent?: () => boolean
 }
 
 /** The composer's pending-chip controls, as an upload drives them. */
 export type NativeChatPendingAttachmentChips = {
-  begin: (previewUrl?: string, pendingName?: string) => string | null
+  begin: (previewUrl?: string, pendingName?: string, serverOwned?: boolean) => string | null
   resolve: (
     id: string,
     path: string,
@@ -38,7 +42,8 @@ export type NativeChatPendingAttachmentChips = {
    *  input-method composition or a remount. */
   attachReferences: (
     references: { id: string; path: string }[],
-    options?: NativeChatPendingAttachmentOptions
+    options?: NativeChatPendingAttachmentOptions,
+    serverOwned?: boolean
   ) => boolean
 }
 
@@ -48,23 +53,23 @@ export type NativeChatReservedAttachment = { path: string; chipId: string }
 /** One named pending chip per file; a path without one was refused and the composer said why. */
 export function reserveNativeChatAttachmentChips(
   chips: NativeChatPendingAttachmentChips,
-  paths: string[]
+  paths: string[],
+  serverOwned = false
 ): NativeChatReservedAttachment[] {
   return paths.flatMap((path) => {
-    const chipId = chips.begin(undefined, basename(path))
+    const label = basename(path)
+    const chipId = serverOwned ? chips.begin(undefined, label, true) : chips.begin(undefined, label)
     return chipId ? [{ path, chipId }] : []
   })
 }
 
 /**
- * Drop or pick files into a structured chat on a paired server: upload them into the chat's store
- * there, then attach the stored paths. Each file shows as a pending chip with its name at once, and
- * Send waits for pending chips, so a message never leaves without a file the user attached. A chip
- * the user removes meanwhile attaches nothing.
+ * Upload client files to the chat's owner before settling its pending chips.
+ * A chip removed while the upload runs attaches nothing.
  */
-export async function attachNativeChatSessionAttachmentPaths(args: {
+export async function attachNativeChatUploadedFiles(args: {
   pending: NativeChatReservedAttachment[]
-  owner: NativeChatRuntimeSessionAttachmentOwner
+  owner: NativeChatRuntimeSessionAttachmentOwner | NativeChatRuntimeTerminalAttachmentOwner
   chips: NativeChatPendingAttachmentChips
   options?: NativeChatAttachmentFocusOptions
   /** The composer was disabled or torn down meanwhile. */
@@ -85,7 +90,11 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
   let reasons: Map<string, string>
   const update = args.chips.updateUpload
   const transferId =
-    update && window.api.fs.onAgentSessionAttachmentProgress ? createUuidV4() : undefined
+    args.owner.kind === 'runtime-session' &&
+    update &&
+    window.api.fs.onAgentSessionAttachmentProgress
+      ? createUuidV4()
+      : undefined
   const stopProgress = transferId
     ? window.api.fs.onAgentSessionAttachmentProgress?.((event) => {
         if (event.transferId !== transferId || !args.ownerStillCurrent() || args.isAbandoned()) {
@@ -99,32 +108,61 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
       })
     : undefined
   try {
-    const prepared = await prepareNativeChatSessionAttachmentUpload(args.owner)
-    if (!prepared.ok) {
-      dropAll()
-      args.setNotice(prepared.notice)
-      return
-    }
-    if (args.isAbandoned() || !args.ownerStillCurrent()) {
-      dropAll()
-      if (!args.isAbandoned()) {
-        args.setNotice(nativeChatAttachmentOwnerChangedNotice())
+    const { owner } = args
+    if (owner.kind === 'runtime-session') {
+      const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
+      if (!prepared.ok) {
+        dropAll()
+        args.setNotice(prepared.notice)
+        return
       }
-      return
+      if (args.isAbandoned() || !args.ownerStillCurrent()) {
+        dropAll()
+        if (!args.isAbandoned()) {
+          args.setNotice(nativeChatAttachmentOwnerChangedNotice())
+        }
+        return
+      }
+      const result = await uploadNativeChatSessionAttachmentPaths(
+        pending.map(({ path }) => path),
+        prepared.target,
+        transferId
+      )
+      stored = new Map(result.uploaded.map(({ sourcePath, path }) => [sourcePath, path]))
+      reasons = new Map([
+        ...result.skipped.map(({ sourcePath, reason }): [string, string] => [
+          sourcePath,
+          describeDropSkipReason(reason) ?? reason
+        ]),
+        ...result.failed.map(({ sourcePath, reason }): [string, string] => [sourcePath, reason])
+      ])
+    } else {
+      const { results } = await stageRuntimeAgentFiles(
+        {
+          target: runtimeTargetForOwnerEnvironment(owner.environmentId),
+          worktreeId: owner.worktreeId,
+          worktreePath: owner.worktreePath,
+          expectedExecutionHostId: owner.expectedExecutionHostId,
+          expectedSshTargetId: owner.expectedSshTargetId,
+          expectedSshConnectionGeneration: owner.expectedSshConnectionGeneration
+        },
+        pending.map(({ path }) => path),
+        () => {
+          if (args.isAbandoned() || !args.ownerStillCurrent()) {
+            throw new Error(nativeChatAttachmentOwnerChangedNotice())
+          }
+        }
+      )
+      stored = new Map()
+      reasons = new Map()
+      for (const result of results) {
+        if (result.status === 'imported') {
+          stored.set(result.sourcePath, result.destPath)
+        } else {
+          reasons.set(result.sourcePath, describeDropSkipReason(result.reason) ?? result.reason)
+        }
+      }
     }
-    const result = await uploadNativeChatSessionAttachmentPaths(
-      pending.map(({ path }) => path),
-      prepared.target,
-      transferId
-    )
-    stored = new Map(result.uploaded.map(({ sourcePath, path }) => [sourcePath, path]))
-    reasons = new Map([
-      ...result.skipped.map(({ sourcePath, reason }): [string, string] => [
-        sourcePath,
-        describeDropSkipReason(reason) ?? reason
-      ]),
-      ...result.failed.map(({ sourcePath, reason }): [string, string] => [sourcePath, reason])
-    ])
   } catch (error) {
     // Every file failed for the same cause.
     stored = new Map()
@@ -142,6 +180,10 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
     args.setNotice(nativeChatAttachmentOwnerChangedNotice())
     return
   }
+  const attachOptions =
+    args.owner.kind === 'runtime-terminal'
+      ? { ...args.options, targetOwnerIsCurrent: args.ownerStillCurrent }
+      : args.options
   const notAttached: { name: string; reason: string }[] = []
   const references: { id: string; path: string }[] = []
   for (const { path, chipId } of pending) {
@@ -163,7 +205,7 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
                 args.chips.drop(chipId)
                 args.setNotice(nativeChatAttachmentOwnerChangedNotice())
               } else if (update?.(chipId, { uploadFailure: undefined, uploadPercent: undefined })) {
-                void attachNativeChatSessionAttachmentPaths({
+                void attachNativeChatUploadedFiles({
                   ...args,
                   pending: [{ path, chipId }]
                 })
@@ -181,7 +223,7 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
     }
     if (isNativeChatImageAttachmentPath(storedPath)) {
       if (
-        args.chips.resolve(chipId, storedPath, null, args.options) &&
+        args.chips.resolve(chipId, storedPath, null, attachOptions) &&
         CHAT_PHOTO_CONVERSION_EXTENSION.test(path)
       ) {
         toast.info(`Converted ${basename(path)} to JPEG.`)
@@ -192,7 +234,12 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
     references.push({ id: chipId, path: storedPath })
   }
   // Inserting at the caret clears the notice, so what failed is said after.
-  if (references.length > 0 && args.chips.attachReferences(references, args.options)) {
+  if (
+    references.length > 0 &&
+    (args.owner.kind === 'runtime-terminal'
+      ? args.chips.attachReferences(references, attachOptions, true)
+      : args.chips.attachReferences(references, attachOptions))
+  ) {
     if (references.some(({ path }) => CHAT_PHOTO_CONVERSION_EXTENSION.test(path))) {
       toast.info('Images that could not be converted to JPEG are attached as files.')
     }
