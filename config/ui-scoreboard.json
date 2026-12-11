@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "offscreen-browser-dialog",
+      "sourceSha": "3aeb50593e163abe52e6e07ad8c27ac4e256b806",
+      "runId": 48845370729,
+      "specs": ["tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts"],
+      "artifacts": ["offscreen-browser-dialog"]
     }
   ]
 }
