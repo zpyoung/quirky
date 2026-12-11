@@ -155,7 +155,13 @@ describe('BrowserClientPageCommandExecutor', () => {
     expect(navigated).toEqual({ status: 'completed' })
     expect(renderer.mountPage).toHaveBeenCalledTimes(2)
     expect(renderer.mountPage).toHaveBeenLastCalledWith(
-      { partition, browserPageId: 'page-a', pageHostGeneration: 7, priorMetadataRevision: 21 },
+      {
+        partition,
+        browserPageId: 'page-a',
+        pageHostGeneration: 7,
+        priorMetadataRevision: 21,
+        restoreHistory: true
+      },
       expect.any(AbortSignal)
     )
     const restoredClaim = dependencies.routeWebContents.claimGuestLifecycle.mock.results[1]?.value

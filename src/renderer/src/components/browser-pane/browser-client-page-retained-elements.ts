@@ -1,4 +1,8 @@
 import { QUIRKY_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../shared/browser-guest-web-preferences'
+import {
+  BROWSER_CLIENT_PAGE_RESTORE_BOOTSTRAP_URL,
+  type BrowserClientPageRendererIdentity
+} from '../../../../shared/browser-client-page-renderer-protocol'
 import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
 
 export function createBrowserClientPageRetainedRoot(document: Document): HTMLDivElement {
@@ -67,13 +71,19 @@ export function hideRetainedHostWhileGuestIsBlank(
 export function createBrowserClientPageWebview(options: {
   createWebview?: () => Electron.WebviewTag
   document: Document
-  identity: { browserPageId: string; partition: string }
+  identity: Pick<
+    BrowserClientPageRendererIdentity,
+    'browserPageId' | 'partition' | 'restoreHistory'
+  >
 }): Electron.WebviewTag {
   const webview =
     options.createWebview?.() ?? (options.document.createElement('webview') as Electron.WebviewTag)
   webview.setAttribute('partition', options.identity.partition)
   webview.setAttribute('webpreferences', QUIRKY_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE)
-  webview.setAttribute('src', 'about:blank')
+  webview.setAttribute(
+    'src',
+    options.identity.restoreHistory ? BROWSER_CLIENT_PAGE_RESTORE_BOOTSTRAP_URL : 'about:blank'
+  )
   Object.assign(webview.style, { display: 'flex', width: '100%', height: '100%' })
   webview.addEventListener('ipc-message', (event) =>
     guestMessageHandler?.(options.identity.browserPageId, webview, event)

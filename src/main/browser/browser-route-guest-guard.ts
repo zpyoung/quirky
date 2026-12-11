@@ -22,7 +22,8 @@ export function isValidBlankRouteGuest(guest: WebContents): boolean {
 
 export function isBlankRouteGuest(guest: WebContents): boolean {
   try {
-    return normalizeBrowserNavigationUrl(guest.getURL()) === QUIRKY_BROWSER_BLANK_URL
+    const url = guest.getURL()
+    return url === '' || normalizeBrowserNavigationUrl(url) === QUIRKY_BROWSER_BLANK_URL
   } catch {
     return false
   }

@@ -189,7 +189,8 @@ export class BrowserClientPageRetainedRegistry {
     const releasePreparation = observeBrowserClientPageBootstrap(
       webview,
       () => page.status === 'attaching',
-      () => this.finishAttachment(page)
+      () => this.finishAttachment(page),
+      identity.restoreHistory
     )
     const onDestroyed = (): void => this.handleDestroyed(page)
     const onRendererGone = (): void => this.fenceRendererLoss(page)

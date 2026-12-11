@@ -39,6 +39,7 @@ async function waitForDebugEndpoints(
   } finally {
     clearTimeout(deadline)
     lines.close()
+    proc.stderr.resume()
   }
 }
 

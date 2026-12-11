@@ -100,8 +100,14 @@ export async function createReservedBrowserClientPage(
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
     const mounted = await renderer.mountPage(
-      restore?.priorMetadataRevision
-        ? { ...page, priorMetadataRevision: restore.priorMetadataRevision }
+      restore
+        ? {
+            ...page,
+            restoreHistory: true,
+            ...(restore.priorMetadataRevision
+              ? { priorMetadataRevision: restore.priorMetadataRevision }
+              : {})
+          }
         : page,
       signal
     )

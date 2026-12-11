@@ -8,12 +8,14 @@ const WebContentsId = z.number().int().positive()
 export const BROWSER_CLIENT_PAGE_RENDERER_REQUEST_CHANNEL =
   'browser:clientPageRendererRequest' as const
 export const BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL = 'browser:clientPageRendererReply' as const
+export const BROWSER_CLIENT_PAGE_RESTORE_BOOTSTRAP_URL = 'about:blank#quirky-restore-history'
 
 export const BrowserClientPageRendererIdentity = z.object({
   partition: Partition,
   browserPageId: Identity,
   pageHostGeneration: Generation,
-  priorMetadataRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+  priorMetadataRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  restoreHistory: z.literal(true).optional()
 })
 export type BrowserClientPageRendererIdentity = z.infer<typeof BrowserClientPageRendererIdentity>
 

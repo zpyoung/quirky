@@ -1,8 +1,26 @@
 export function observeBrowserClientPageBootstrap(
   webview: Electron.WebviewTag,
   isAttaching: () => boolean,
-  ready: () => void
+  ready: () => void,
+  restoreHistory?: true
 ): () => void {
+  if (restoreHistory) {
+    // did-attach can precede Electron publishing the guest id; no bootstrap load will follow.
+    let timer: ReturnType<typeof setInterval> | undefined
+    const onAttached = (): void => {
+      webview.removeEventListener('did-attach', onAttached)
+      timer = setInterval(() => {
+        if (isAttaching()) {
+          ready()
+        }
+      }, 16)
+    }
+    webview.addEventListener('did-attach', onAttached)
+    return () => {
+      clearInterval(timer)
+      webview.removeEventListener('did-attach', onAttached)
+    }
+  }
   let finished = false
   const onFinished = (): void => {
     finished = true

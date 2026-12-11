@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { QUIRKY_BROWSER_GUEST_WEB_PREFERENCES } from '../../shared/browser-guest-web-preferences'
+import { BROWSER_CLIENT_PAGE_RESTORE_BOOTSTRAP_URL } from '../../shared/browser-client-page-renderer-protocol'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../shared/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import { browserManager } from '../browser/browser-manager'
@@ -79,6 +80,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     const partition = typeof webPreferences.partition === 'string' ? webPreferences.partition : ''
     const isProfilePartition = browserSessionRegistry.isAllowedPartition(partition)
     const isRoutePartition = browserRouteSessionRegistry.isAllowedPartition(partition)
+    const leaveInitialEntry = isRoutePartition && src === BROWSER_CLIENT_PAGE_RESTORE_BOOTSTRAP_URL
     // Why: local direct-SSH partitions exist only after their proxy is verified,
     // so admission here can never race an unproxied session. They navigate like
     // profile partitions — the renderer owns their URLs, no main-side grants.
@@ -92,6 +94,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     if (
       !isDocPreviewAttach &&
       !isExtensionSurface &&
+      !leaveInitialEntry &&
       (!normalizedSrc ||
         (!isProfilePartition && !isRoutePartition && !isLocalSshPartition) ||
         (isRoutePartition && normalizedSrc !== QUIRKY_BROWSER_BLANK_URL))
@@ -101,6 +104,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     }
 
     delete params.preload
+    if (leaveInitialEntry) {
+      // Electron only restores history before any navigation, including an explicit about:blank.
+      delete params.src
+    }
     // Why: preload runs in the page's main world before inline scripts can call window.close().
     if (isExtensionSurface) {
       delete params.src
