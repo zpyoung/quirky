@@ -30,7 +30,7 @@ import type {
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
 import { respondToBrowserPagePrompt } from '../browser/browser-page-prompts'
-import { openStreamedExternalAppLink } from '../browser/browser-external-app-launch'
+import { registerStreamedExternalAppApproval } from './browser-streamed-external-app-approval'
 import {
   closeBrowserPageIdleEpisode,
   registerBrowserGuestDiscardHandlers,
@@ -62,7 +62,6 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   ipcMain.removeHandler('browser:proceedCertificate')
   ipcMain.removeHandler('browser:respondWebAuthnAccount')
   ipcMain.removeHandler('browser:respondPagePrompt')
-  ipcMain.removeHandler('browser:openStreamedExternalAppLink')
 
   const registerGuest = (
     event: Electron.IpcMainInvokeEvent,
@@ -222,11 +221,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
     }
   )
 
-  ipcMain.handle('browser:openStreamedExternalAppLink', (event, url: unknown) =>
-    isTrustedBrowserRenderer(event.sender) && typeof url === 'string'
-      ? openStreamedExternalAppLink(url)
-      : false
-  )
+  registerStreamedExternalAppApproval()
 
   ipcMain.handle(
     'browser:proceedCertificate',

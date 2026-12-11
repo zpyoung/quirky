@@ -146,8 +146,23 @@ export function useRemoteBrowserPageLifecycle({
       pagePromptAsks: {
         ask: (request, signal) => askBrowserPagePrompt(confirm, request, signal),
         reportFailed: reportBrowserPagePromptFailed,
-        openExternal: (url) =>
-          window.api.browser?.openStreamedExternalAppLink?.(url) ?? Promise.resolve(false)
+        confirmExternal: async (requestId, url, origin, signal) => {
+          if (signal.aborted) {
+            return null
+          }
+          const api = window.api.browser
+          const cancel = (): void => {
+            void api?.cancelStreamedExternalAppConfirmation?.(requestId).catch(() => {})
+          }
+          signal.addEventListener('abort', cancel, { once: true })
+          try {
+            return (await api?.confirmStreamedExternalAppLink?.(requestId, url, origin)) ?? null
+          } finally {
+            signal.removeEventListener('abort', cancel)
+          }
+        },
+        openExternal: (approval) =>
+          window.api.browser?.openStreamedExternalAppLink?.(approval) ?? Promise.resolve(false)
       }
     })
   }

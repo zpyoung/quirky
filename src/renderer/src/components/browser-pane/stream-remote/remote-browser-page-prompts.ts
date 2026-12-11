@@ -19,7 +19,13 @@ type StreamedPrompt = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 export type RemoteBrowserPagePromptAsks = {
   ask: (request: StreamedPrompt, signal: AbortSignal) => Promise<unknown>
   reportFailed: (request: StreamedPrompt) => void
-  openExternal: (url: string) => Promise<boolean>
+  confirmExternal: (
+    requestId: string,
+    url: string,
+    origin: string | null,
+    signal: AbortSignal
+  ) => Promise<string | null>
+  openExternal: (approvalToken: string) => Promise<boolean>
 }
 
 export class RemoteBrowserPagePrompts {
@@ -37,36 +43,41 @@ export class RemoteBrowserPagePrompts {
     const pairingRevision = getRuntimeEnvironmentRevision(target.environmentId)
     const prompt = new AbortController()
     this.pending.set(request.requestId, prompt)
-    void this.asks
-      .ask(request, prompt.signal)
-      .then(async (answer) => {
-        if (prompt.signal.aborted) {
-          return
+    const external = request.kind === 'external-app' && request.details.url ? request.details : null
+    void (async () => {
+      const approval = external?.url
+        ? await this.asks.confirmExternal(
+            request.requestId,
+            external.url,
+            external.origin,
+            prompt.signal
+          )
+        : null
+      const answer = external
+        ? approval
+          ? true
+          : null
+        : await this.asks.ask(request, prompt.signal)
+      if (prompt.signal.aborted) {
+        return
+      }
+      const { result } = await this.callRpc<{ result: BrowserPagePromptResult }>(
+        target,
+        'browser.pagePromptAnswer',
+        { requestId: request.requestId, answer },
+        {
+          timeoutMs: 15_000,
+          suppressFeatureInteraction: true,
+          expectedEnvironmentRuntimeId: runtimeId,
+          expectedEnvironmentPairingRevision: pairingRevision
         }
-        const { result } = await this.callRpc<{ result: BrowserPagePromptResult }>(
-          target,
-          'browser.pagePromptAnswer',
-          { requestId: request.requestId, answer },
-          {
-            timeoutMs: 15_000,
-            suppressFeatureInteraction: true,
-            expectedEnvironmentRuntimeId: runtimeId,
-            expectedEnvironmentPairingRevision: pairingRevision
-          }
-        )
-        if (result === 'failed') {
-          this.asks.reportFailed(request)
-        } else if (
-          result === 'answered' &&
-          answer === true &&
-          request.kind === 'external-app' &&
-          request.details.url
-        ) {
-          if (!(await this.asks.openExternal(request.details.url))) {
-            this.asks.reportFailed(request)
-          }
-        }
-      })
+      )
+      if (result === 'failed') {
+        this.asks.reportFailed(request)
+      } else if (result === 'answered' && approval && !(await this.asks.openExternal(approval))) {
+        this.asks.reportFailed(request)
+      }
+    })()
       .catch(() => {})
       .finally(() => {
         if (this.pending.get(request.requestId) === prompt) {

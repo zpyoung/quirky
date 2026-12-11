@@ -92,8 +92,16 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   respondPagePrompt: (response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> =>
     ipcRenderer.invoke('browser:respondPagePrompt', response),
-  openStreamedExternalAppLink: (url: string): Promise<boolean> =>
-    ipcRenderer.invoke('browser:openStreamedExternalAppLink', url),
+  confirmStreamedExternalAppLink: (
+    requestId: string,
+    url: string,
+    origin: string | null
+  ): Promise<string | null> =>
+    ipcRenderer.invoke('browser:confirmStreamedExternalAppLink', requestId, url, origin),
+  cancelStreamedExternalAppConfirmation: (requestId: string): Promise<void> =>
+    ipcRenderer.invoke('browser:cancelStreamedExternalAppConfirmation', requestId),
+  openStreamedExternalAppLink: (approvalToken: string): Promise<boolean> =>
+    ipcRenderer.invoke('browser:openStreamedExternalAppLink', approvalToken),
   openDevTools: (args: {
     browserPageId: string
     inspectAt?: { x: number; y: number }

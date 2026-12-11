@@ -146,6 +146,8 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:unregisterGuest',
   'browser:respondWebAuthnAccount',
   'browser:respondPagePrompt',
+  'browser:confirmStreamedExternalAppLink',
+  'browser:cancelStreamedExternalAppConfirmation',
   'browser:openStreamedExternalAppLink',
   'browser:proceedCertificate',
   'browser:activeTabChanged',
