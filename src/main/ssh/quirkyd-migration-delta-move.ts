@@ -165,6 +165,7 @@ async function commitDelta(
   const { userDataPath, store, target } = args
   // The fence goes back without its "changed" mark: the source freezes for the move.
   store.updateSshTarget(target.id, { quirkydFence: { environmentId: plan.environmentId } })
+  args.claims.setMigrationSchedulesEnabled(cutover, false)
   await args.claims.flush()
   // Before any commit can land, resumed ones included: a rollback must not cross this move.
   recordManagedQuirkydMigration(userDataPath, plan.environmentId, now().toISOString())
@@ -214,11 +215,16 @@ async function releaseUncommittedDelta(
 ): Promise<'released' | 'committed' | 'kept'> {
   const restoreMark = (): Promise<void> => restoreChangedMark(args, cutover, changedAt)
   try {
-    const result = await abortQuirkydMigrationCutover(context, cutover.migrationId, async () => {
-      // Mark first: a crash before the journal goes leaves a marked host that resumes this delta.
-      await restoreMark()
-      removeQuirkydMigrationSourceCutover(args.userDataPath, cutover.migrationId)
-    })
+    const result = await abortQuirkydMigrationCutover(
+      context,
+      cutover.migrationId,
+      async (aborted) => {
+        args.claims.setMigrationSchedulesEnabled(aborted, true)
+        // Mark first: a crash before the journal goes leaves a marked host that resumes this delta.
+        await restoreMark()
+        removeQuirkydMigrationSourceCutover(args.userDataPath, cutover.migrationId)
+      }
+    )
     return result.outcome === 'released' ? 'released' : 'committed'
   } catch {
     await restoreMark()

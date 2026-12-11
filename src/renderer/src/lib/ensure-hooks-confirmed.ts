@@ -87,10 +87,14 @@ async function confirmScriptContent(
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   {
     createdBranchReview = false,
-    reviewOnly = false
+    reviewOnly = false,
+    automationSetup = false,
+    rememberedSetupHash
   }: {
     createdBranchReview?: boolean
     reviewOnly?: boolean
+    automationSetup?: boolean
+    rememberedSetupHash?: string
   } = {}
 ): Promise<HookTrustApproval> {
   if (isCancelled()) {
@@ -105,11 +109,16 @@ async function confirmScriptContent(
   const existingHash = uniqueRepo
     ? state.trustedQuirkyHooks[repoId]?.[scriptKind]?.contentHash
     : undefined
-  if (!scriptContent || canUseRepoWideTrust(state, repoId) || existingHash === contentHash) {
+  const repo = findHookRepo(state, repoId, hostId)
+  if (
+    !scriptContent ||
+    canUseRepoWideTrust(state, repoId) ||
+    existingHash === contentHash ||
+    rememberedSetupHash === contentHash
+  ) {
     return approved
   }
 
-  const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'
   const previouslyApproved = Boolean(existingHash)
 
@@ -129,9 +138,10 @@ async function confirmScriptContent(
       scriptContent,
       contentHash,
       previouslyApproved,
-      allowRepoWide: uniqueRepo && !createdBranchReview,
+      allowRepoWide: uniqueRepo && !createdBranchReview && !automationSetup,
       createdBranchReview,
       reviewOnly,
+      automationSetup,
       ...(scriptKind === 'archive' && repo && isFolderRepo(repo)
         ? { sharedFolder: repo.path }
         : {}),
@@ -297,7 +307,12 @@ export async function ensureHooksApproved(
   hostId?: ExecutionHostId,
   runtimeOwnerEnvironmentId?: string | null,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  inspection?: { baseRef?: string; onApprovedHash?: (hash: string) => void; reviewOnly?: boolean }
+  inspection?: {
+    baseRef?: string
+    onApprovedHash?: (hash: string) => void
+    reviewOnly?: boolean
+    automationSetup?: boolean
+  }
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled()) {
@@ -309,6 +324,7 @@ export async function ensureHooksApproved(
     }
 
     let scriptContent = ''
+    let rememberedSetupHash: string | undefined
     try {
       if (scriptKind === 'issueCommand') {
         // Repo-provided commands need trust; untracked user overrides do not.
@@ -348,6 +364,9 @@ export async function ensureHooksApproved(
         if (result.status === 'error') {
           return SKIP
         }
+        if (scriptKind === 'setup' && inspection?.automationSetup) {
+          rememberedSetupHash = result.approvedAutomationSetupHash
+        }
         const yamlHooks = (result.hooks as QuirkyHooks | null) ?? null
         scriptContent =
           scriptKind === 'setup'
@@ -369,7 +388,9 @@ export async function ensureHooksApproved(
       hostId,
       isCancelled,
       {
-        reviewOnly: inspection?.reviewOnly
+        reviewOnly: inspection?.reviewOnly,
+        automationSetup: inspection?.automationSetup,
+        rememberedSetupHash
       }
     )
     if (isCancelled()) {

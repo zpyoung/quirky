@@ -34,6 +34,7 @@ import { normalizeContextualTourIds } from '../../../shared/contextual-tours'
 import { normalizeFeatureInteractions } from '../../../shared/feature-interactions'
 import { mergeWorkspaceCleanupUIState } from '../../../shared/workspace-cleanup-ui-state'
 import { persistedUIValuesEqual } from '../../../shared/persisted-ui-equality'
+import { preserveAutomationSetupApprovals } from '../../setup-hook-approval'
 import {
   PROTECTED_SECRET_SLOT,
   type ProtectedSecretPersistence
@@ -123,6 +124,14 @@ export function updatePersistedUI(
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
+    ...(durableUpdates.trustedQuirkyHooks !== undefined
+      ? {
+          trustedQuirkyHooks: preserveAutomationSetupApprovals(
+            currentUI.trustedQuirkyHooks,
+            durableUpdates.trustedQuirkyHooks
+          )
+        }
+      : {}),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup

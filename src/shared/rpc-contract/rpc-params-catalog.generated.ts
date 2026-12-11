@@ -205,6 +205,7 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
@@ -214,6 +215,7 @@ import {
   BotsGmailGrantParams,
   BotsItemParams,
   BotsItemResumeParams,
+  BotsLegacyPurgeParams,
   BotsListParams,
   BotsMemoryReviewParams,
   BotsMemoryUndoParams,
@@ -1146,6 +1148,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,
   'bots.draftCancel': BotsDraftCancelParams,
@@ -1157,6 +1160,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.homeChat': BotsDeleteParams,
   'bots.item': BotsItemParams,
   'bots.itemResume': BotsItemResumeParams,
+  'bots.legacyPurge': BotsLegacyPurgeParams,
+  'bots.legacyRecords': BotsListParams,
   'bots.list': BotsListParams,
   'bots.memoryReview': BotsMemoryReviewParams,
   'bots.memoryUndo': BotsMemoryUndoParams,

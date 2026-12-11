@@ -104,8 +104,8 @@ export function AutomationSetupDecisionField({
             </label>
             <p className="pl-6 text-xs text-muted-foreground">
               {translate(
-                'auto.components.automations.AutomationSetupDecisionField.874b72195b',
-                "When this automation creates a workspace, prepare it the same way creating a worktree by hand does — run the project's setup and open its terminal tabs."
+                'automations.setupTrust.hint',
+                'Review shared setup and terminal tab commands when you save. If the commands change, future runs skip them until you review them again.'
               )}
             </p>
           </div>

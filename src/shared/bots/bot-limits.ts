@@ -14,6 +14,7 @@ export const BOT_ITEM_TURN_CAP = 40
 export const BOT_ITEM_REWAKE_CAP = 10
 /** How long a bot chat may stay quiet before the bot reads its home again on the next trigger. */
 export const BOT_CHAT_IDLE_MS = 2 * 60 * 60_000
+export const BOT_TRIGGER_CHAT_PAGE_SIZE = 5
 
 /** Memory lines a chat loads; the file itself is never cut. */
 export const BOT_MEMORY_LINE_CAP = 200
