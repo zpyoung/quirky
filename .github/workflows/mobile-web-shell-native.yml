@@ -43,7 +43,7 @@ jobs:
           for source in "${sources[@]}"; do
             [[ "$source" == ios/MobileWebShellPdfPreview.swift ]] || webkit_sources+=("$source")
           done
-          xcrun swiftc -swift-version 5 -parse-as-library -sdk "$sdk" \
+          xcrun --sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -sdk "$sdk" \
             -target "$(uname -m)-apple-ios15.1-simulator" -o "$app/MobileWebShellAdoption" \
             "${webkit_sources[@]}" tests/MobileWebShellAdoptionApp.swift
           xcrun swiftc -frontend -parse ios/QuirkyMobileWebShell{Module,View}.swift
@@ -91,7 +91,7 @@ jobs:
           target: google_apis
           arch: x86_64
           working-directory: mobile/android
-          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest --no-daemon
+          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --no-daemon
 
   page-bundle:
     name: Phone page bundle on PR merge
@@ -100,8 +100,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 2
           persist-credentials: false
       - name: Report tested merge and base
-        run: git log -1 --format='merge=%H base=%P'
+        run: git log -1 --format='merge=%H parents=%P'
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle

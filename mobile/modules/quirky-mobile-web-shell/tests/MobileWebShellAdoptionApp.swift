@@ -7,19 +7,24 @@ private enum CheckFailure: Error {
 
 @main final class MobileWebShellAdoptionApp: UIResponder, UIApplicationDelegate {
   private typealias Handshake = (origin: String, load: [String], frames: [String])
+  var window: UIWindow?
 
   func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    let parent = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+    let window = UIWindow(frame: UIScreen.main.bounds)
+    let controller = UIViewController()
+    window.rootViewController = controller
+    self.window = window
+    window.addSubview(controller.view)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
       print("WebView adoption timed out")
       exit(1)
     }
     Task { @MainActor in
       do {
-        try await run(in: parent)
+        try await run(in: controller.view)
         print("Mobile WebView adoption passed")
         exit(0)
       } catch {
@@ -37,6 +42,7 @@ private enum CheckFailure: Error {
     let otherBuild = try generation(in: root, path: "host-a/build-b")
     let otherHost = try generation(in: root, path: "host-b/build-a")
 
+    print("Checking cold WebView")
     let cold = MobileWebShellDocument(originId: "cold-check", bridgeEnabled: true)
     let coldResult = try await handshake(cold, in: parent, coldDirectory: first)
     try check(coldResult.origin == "cold-check", "cold document did not own its origin")
@@ -44,6 +50,7 @@ private enum CheckFailure: Error {
     try check(coldResult.frames.contains("notice"), "fixture did not emit its ordinary frame")
     cold.destroy()
 
+    print("Preparing detached WebView")
     let warm = MobileWebShellDocument(originId: "warm-check", bridgeEnabled: true)
     let prepared = await withCheckedContinuation { continuation in
       warm.load(generationDirectory: first) { continuation.resume(returning: $0) }
@@ -53,6 +60,7 @@ private enum CheckFailure: Error {
       try warm.postBridgeMessage("probe") { _ in }
       throw CheckFailure.failed("a detached document accepted a host message")
     } catch MobileWebShellDocumentError.bridgeUnavailable {}
+    print("Adopting prepared WebView")
     let warmResult = try await handshake(warm, in: parent)
     try check(warmResult.origin == "warm-check", "adoption replaced the document origin")
     try check(warmResult.load == ["ready"], "adoption started another load")
@@ -88,6 +96,7 @@ private enum CheckFailure: Error {
     try await withCheckedThrowingContinuation { continuation in
       var load: [String] = []
       var frames: [String] = []
+      var requested = false
       var complete = false
       func finish(_ result: Result<Handshake, Error>) {
         guard !complete else { return }
@@ -95,20 +104,26 @@ private enum CheckFailure: Error {
         continuation.resume(with: result)
       }
       document.attach(to: parent, load: { emission in
+        print("WebView: \(emission.state)")
         load.append(emission.state)
         if let reason = emission.reason { finish(.failure(CheckFailure.failed(reason))) }
       }, bridge: { json in
         guard let frame = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String],
           let type = frame["type"], let origin = frame["origin"] else { return }
-        frames.append(type)
         if type == "ready" {
+          guard !requested else { return }
+          requested = true
+          frames.append(type)
           do {
             try document.postBridgeMessage("probe") { result in
               if case .failure(let error) = result { finish(.failure(error)) }
             }
           } catch { finish(.failure(error)) }
         } else if type == "probe" {
+          frames.append(type)
           finish(.success((origin, load, frames)))
+        } else {
+          frames.append(type)
         }
       }, navigate: { _ in })
       if let coldDirectory { document.load(generationDirectory: coldDirectory) }
@@ -123,9 +138,13 @@ private enum CheckFailure: Error {
       "index.html": #"<!doctype html><script defer src="page.js"></script>"#,
       "page.js": """
         const send = type => quirkyBridge.postMessage(JSON.stringify({ type, origin: location.hostname }));
-        quirkyBridge.onmessage = ({ data }) => send(data);
-        send('notice');
-        send('ready');
+        let retry;
+        quirkyBridge.onmessage = ({ data }) => { clearInterval(retry); send(data); };
+        window.addEventListener('load', () => {
+          send('notice');
+          send('ready');
+          retry = setInterval(() => send('ready'), 100);
+        }, { once: true });
         """
     ]
     for (file, contents) in files {

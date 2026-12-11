@@ -262,9 +262,7 @@ internal class MobileWebShellDocument(
     }
   }
 
-  /**
-   * Thrown rather than dropped: the only caller is the React Native host, and a silent drop would
-   * turn a chunking bug there into a request that never settles.
+  // Reject instead of leaving the host waiting on a frame this document cannot receive.
   fun postBridgeMessage(json: String) {
     if (onBridgeMessage == null || documentFailed) throw MobileWebShellBridgeUnavailableException()
     val proxy = replyProxy ?: throw MobileWebShellBridgeUnavailableException()
