@@ -31,6 +31,13 @@
       "runId": 48865855810,
       "specs": ["tests/e2e/avatar-rule-coverage.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-pane-polish",
+      "sourceSha": "9eb8e8505948ec417c3b596a66719326393e06a4",
+      "runId": 48886322441,
+      "specs": ["tests/e2e/avatar-pane-polish.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
