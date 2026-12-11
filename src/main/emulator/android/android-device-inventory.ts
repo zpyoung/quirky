@@ -1,7 +1,12 @@
 import type { AndroidDeviceSystemMetadata } from './android-device-system-metadata'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
-import { adbDevicesArgs, parseAdbDevices, type AndroidAdbDevice } from './adb-devices'
+import {
+  ADB_DEVICES_HEADER,
+  adbDevicesArgs,
+  parseAdbDevices,
+  type AndroidAdbDevice
+} from './adb-devices'
 import { listAvdsArgs, parseAvdList } from './avd-manager'
 import type { EmulatorDevice } from '../backends/emulator-backend'
 

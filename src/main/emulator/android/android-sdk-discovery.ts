@@ -53,6 +53,10 @@ function candidateSdkRoots(
   if (env.ANDROID_SDK_ROOT) {
     roots.push(env.ANDROID_SDK_ROOT)
   }
-  roots.push(defaultSdkRoot(env, platform, homedir))
+  roots.push(
+    platform === 'darwin'
+      ? join(homedir, 'Library', 'Android', 'sdk')
+      : join(homedir, 'Android', 'Sdk')
+  )
   return roots
 }
