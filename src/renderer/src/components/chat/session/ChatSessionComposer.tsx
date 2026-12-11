@@ -11,13 +11,6 @@ import {
   withNativeChatReply
 } from '../../../../../shared/native-chat-reply'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { isBotHomeFolderPath } from '../../../../../shared/avatar/avatar-home-paths'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { findIndexedFolderWorkspaceOwner } from '@/lib/worktree-runtime-owner-index'
 import type { AgentType } from '../../../../../shared/agent-status-types'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { NativeChatComposerNotice } from '@/components/native-chat/native-chat-composer-notice'
@@ -41,6 +34,7 @@ import { Composer } from '../composer/Composer'
 import { ChatReplyStrip, type ChatReplyTarget } from '../turn/ChatReply'
 import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
+import { useBotComposerPermissionLabel } from './use-bot-composer-permission-label'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
@@ -267,19 +261,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)
     const planModeAvailable = hostAgent?.capabilities.planMode === true
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
-    const scope = worktreeId === undefined ? null : parseWorkspaceKey(worktreeId)
-    const folderId = scope?.type === 'folder' ? scope.folderWorkspaceId : undefined
-    const botHome = useAppStore((state) => {
-      if (folderId === undefined) {
-        return false
-      }
-      const hostId =
-        runtimeEnvironmentId === null
-          ? LOCAL_EXECUTION_HOST_ID
-          : toRuntimeExecutionHostId(runtimeEnvironmentId)
-      const folder = findIndexedFolderWorkspaceOwner(state.folderWorkspaces, folderId, hostId)
-      return isBotHomeFolderPath(folder?.folderPath)
-    })
+    const fixedPermissionLabel = useBotComposerPermissionLabel(worktreeId, runtimeEnvironmentId)
 
     const hostServesBrainstorm = useStructuredAgentSessionHostCapability(
       target,
@@ -566,14 +548,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onSubmit={onSubmit}
           queue={queue}
           {...(avatar === undefined ? { settings } : {})}
-          {...(botHome
-            ? {
-                fixedPermissionLabel: translate(
-                  'components.avatar.bots.restrictedTools',
-                  'Bot tools only'
-                )
-              }
-            : {})}
+          {...(fixedPermissionLabel === undefined ? {} : { fixedPermissionLabel })}
           engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}

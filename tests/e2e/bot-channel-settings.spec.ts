@@ -32,7 +32,11 @@ test('bot channel setup offers file import without token fields', async ({
   await quirkyPage.getByRole('menuitem', { name: 'Review legacy channel data' }).click()
   const legacy = quirkyPage.getByRole('dialog', { name: 'Review legacy channel data' })
   await expect(legacy.getByText('No unattributed records to review.')).toBeVisible()
-  await legacy.getByRole('button', { name: 'Close', exact: true }).click()
+  await legacy
+    .locator('[data-slot="dialog-footer"]')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click()
+  await expect(legacy).toHaveCount(0)
   await quirkyPage.getByRole('button', { name: 'Bot settings' }).click()
   const reviews = quirkyPage.getByTestId('bot-review-settings')
   await expect(reviews.getByRole('combobox', { name: 'Hosted reviews' })).toHaveText('Off')
