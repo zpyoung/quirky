@@ -167,6 +167,7 @@ export function parsePRConversationResponse(stdout: string): {
 
 const restCommentSchema = z.object({
   id: z.number(),
+  node_id: z.string().nullish(),
   user: z
     .object({ login: z.string(), avatar_url: z.string(), type: z.string().optional() })
     .nullable(),
@@ -186,6 +187,7 @@ export function parseRestPRComments(stdout: string, reviews: boolean): PRComment
       author: c.user?.login ?? 'ghost',
       authorAvatarUrl: c.user?.avatar_url ?? '',
       body: c.body ?? '',
+      ...(c.node_id ? { reactionSubjectId: c.node_id } : {}),
       createdAt: (reviews ? c.submitted_at : c.created_at) ?? '',
       url: c.html_url,
       isBot: c.user?.type === 'Bot'

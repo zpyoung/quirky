@@ -57,6 +57,10 @@ export function prText(name: string) {
   return salvagedOptional(name, z.string())
 }
 
+export function prAttachmentImageUrls(name: string) {
+  return salvagedOptional(name, z.record(z.string().length(36), z.string().max(4096)))
+}
+
 /** A number member; non-finite reads as absent, the way `Number.isFinite` gated main's. */
 export function prCount(name: string) {
   return salvagedOptional(name, z.number().finite())
@@ -225,6 +229,7 @@ const prCommentSchema = z
     author: prText('author'),
     authorAvatarUrl: prText('authorAvatarUrl'),
     body: prText('body'),
+    attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
     createdAt: prText('createdAt'),
     url: prText('url'),
     reactions: salvagedOptional('reactions', salvagingArray(reactionSchema)),
@@ -261,6 +266,7 @@ const prCommentSchema = z
     author: comment.author ?? '',
     authorAvatarUrl: comment.authorAvatarUrl ?? '',
     body: comment.body ?? '',
+    ...(comment.attachmentImageUrls ? { attachmentImageUrls: comment.attachmentImageUrls } : {}),
     createdAt: comment.createdAt ?? '',
     url: comment.url ?? '',
     // An empty reaction list reads as absent, so the timeline renders no reaction row at all.

@@ -97,6 +97,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           setDetailPayload({
             provider: 'github',
             body: details.body ?? '',
+            ...(details.attachmentImageUrls
+              ? { attachmentImageUrls: details.attachmentImageUrls }
+              : {}),
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],

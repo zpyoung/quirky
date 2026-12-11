@@ -136,7 +136,11 @@ export function PRCommentsSection({
             Could not load description. Tap refresh to try again.
           </Text>
         ) : body.trim() ? (
-          <CommentMarkdown content={body} variant="document" />
+          <CommentMarkdown
+            content={body}
+            variant="document"
+            attachmentImageUrls={details?.attachmentImageUrls}
+          />
         ) : (
           <Text style={styles.noDescription}>No description provided.</Text>
         )}

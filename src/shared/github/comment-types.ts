@@ -1,4 +1,5 @@
 import type { GitHubRepositoryIdentity } from './pull-request-types'
+import type { GitHubAttachmentImageUrls } from './attachment-images'
 
 export type GitHubReactionContent =
   | '+1'
@@ -34,6 +35,7 @@ export type PRComment = {
   author: string
   authorAvatarUrl: string
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   createdAt: string
   url: string
   reactions?: GitHubReaction[]

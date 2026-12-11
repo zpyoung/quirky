@@ -3,6 +3,7 @@ import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvag
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
+  prAttachmentImageUrls,
   prCount,
   prFlag,
   prNullableText,
@@ -40,6 +41,7 @@ import {
 export const githubWorkItemDetailSchema = z
   .looseObject({
     body: prText('body'),
+    attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
     comments: salvagedOptional('comments', detailCommentListSchema),
     item: salvagedOptional(
       'item',

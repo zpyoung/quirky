@@ -11,10 +11,15 @@ const GL_TITLE = 'GitLab removal for review'
 const FILE = 'src/fixture/workflow.ts'
 const BASE = 'a'.repeat(40)
 const HEAD = 'b'.repeat(40)
+const ATTACHMENT_ID = 'ce11040a-fb66-4289-927f-547b16dfc488'
+const ATTACHMENT_URL = `https://github.com/user-attachments/assets/${ATTACHMENT_ID}`
+const SIGNED_IMAGE = `https://private-user-images.githubusercontent.com/12/34-${ATTACHMENT_ID}.png?jwt=fixture.payload.signature`
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 async function installHostedReviewFixture(app: ElectronApplication) {
   await app.evaluate(
-    ({ ipcMain }, { owner, base, head, path, protocol }) => {
+    ({ ipcMain }, { owner, base, head, path, protocol, asset, attachmentUrl, signedImage }) => {
       const routedReads: { selector: string; method: string; repo: string | undefined }[] = []
       const gate = new Promise<void>((release) => {
         Object.defineProperty(globalThis, 'hostedReviewControls', {
@@ -70,7 +75,8 @@ async function installHostedReviewFixture(app: ElectronApplication) {
               }
               const details: GitHubWorkItemDetails = {
                 item,
-                body: 'Review the pipeline fixture.',
+                body: `Review the pipeline fixture.\n\n![Private screenshot](${attachmentUrl})`,
+                attachmentImageUrls: { [asset]: signedImage },
                 comments: [],
                 headSha: head,
                 baseSha: base,
@@ -135,7 +141,16 @@ async function installHostedReviewFixture(app: ElectronApplication) {
         return details
       })
     },
-    { owner: OWNER, base: BASE, head: HEAD, path: FILE, protocol: RUNTIME_PROTOCOL_VERSION }
+    {
+      owner: OWNER,
+      base: BASE,
+      head: HEAD,
+      path: FILE,
+      protocol: RUNTIME_PROTOCOL_VERSION,
+      asset: ATTACHMENT_ID,
+      attachmentUrl: ATTACHMENT_URL,
+      signedImage: SIGNED_IMAGE
+    }
   )
 }
 
@@ -153,6 +168,12 @@ test('paired GitHub Review loads Files and retains inline or split layout with t
 }) => {
   await waitForSessionReady(quirkyPage)
   await installHostedReviewFixture(electronApp)
+  await quirkyPage.route('https://private-user-images.githubusercontent.com/**', (route) => {
+    if (route.request().url() !== SIGNED_IMAGE) {
+      return route.abort()
+    }
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') })
+  })
   const repoId = await quirkyPage.evaluate(
     ({ repoPath, owner, title }) => {
       const state = window.__store?.getState()
@@ -220,6 +241,14 @@ test('paired GitHub Review loads Files and retains inline or split layout with t
         { selector: OWNER, method: 'github.prFileContents', repo: repoId }
       ])
     )
+  await quirkyPage.getByRole('tab', { name: 'Conversation' }).click()
+  const screenshot = quirkyPage.getByRole('img', { name: 'Private screenshot' })
+  await expect(screenshot).toBeVisible()
+  await expect(screenshot).toHaveJSProperty('naturalWidth', 1)
+  await expect(quirkyPage.getByRole('link', { name: 'Private screenshot' })).toHaveAttribute(
+    'href',
+    ATTACHMENT_URL
+  )
 })
 
 test('GitLab Review shows the MR controls and the Files skeleton before the hosted patch arrives', async ({

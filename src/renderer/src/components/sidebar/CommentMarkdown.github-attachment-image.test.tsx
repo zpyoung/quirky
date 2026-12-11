@@ -16,16 +16,28 @@ vi.mock('./CommentMermaidBlock', () => ({ default: mocks.mermaid }))
 
 const attachmentUrl =
   'https://github.com/user-attachments/assets/ce11040a-fb66-4289-927f-547b16dfc488'
+const assetId = 'ce11040a-fb66-4289-927f-547b16dfc488'
+const signedUrl = `https://private-user-images.githubusercontent.com/12/34-${assetId}.png?jwt=fixture.payload.signature`
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 
-function renderCommentMarkdown(content: string): HTMLDivElement {
+function renderCommentMarkdown(
+  content: string,
+  attachmentImageUrls?: Record<string, string>,
+  variant: 'compact' | 'document' = 'document'
+): HTMLDivElement {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   act(() => {
-    root?.render(<CommentMarkdown variant="document" content={content} />)
+    root?.render(
+      <CommentMarkdown
+        variant={variant}
+        content={content}
+        attachmentImageUrls={attachmentImageUrls}
+      />
+    )
   })
   return container
 }
@@ -72,4 +84,24 @@ describe('CommentMarkdown GitHub attachment images', () => {
     expect(fallback?.textContent).toBe('Private issue screenshot')
     expect(fallback?.className).toContain('underline')
   })
+
+  it.each(['document', 'compact'] as const)(
+    'loads a signed asset but keeps the canonical link in %s reviews',
+    (variant) => {
+      const mounted = renderCommentMarkdown(
+        `![Private screenshot](${attachmentUrl})`,
+        { [assetId]: signedUrl },
+        variant
+      )
+      const img = mounted.querySelector('img')
+      expect(img?.getAttribute('src')).toBe(signedUrl)
+      expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer')
+      expect(img?.closest('a')?.getAttribute('href')).toBe(attachmentUrl)
+      act(() => {
+        img?.dispatchEvent(new window.Event('error'))
+      })
+      expect(mounted.querySelector('a')?.getAttribute('href')).toBe(attachmentUrl)
+      expect(mounted.querySelector('img')).toBeNull()
+    }
+  )
 })

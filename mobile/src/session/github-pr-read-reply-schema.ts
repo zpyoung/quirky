@@ -11,6 +11,7 @@ import {
   MERGEABLE_STATE,
   PR_STATE,
   REVIEW_DECISION,
+  prAttachmentImageUrls,
   prCheckList,
   prCheckSummary,
   prCommentList,
@@ -272,6 +273,7 @@ export const githubWorkItemDetailsSchema = z
   .looseObject({
     item: workItemSchema,
     body: prText('body'),
+    attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
     comments: prCommentList('comments'),
     headSha: prText('headSha'),
     baseSha: prText('baseSha'),
@@ -318,6 +320,9 @@ export const githubWorkItemDetailsSchema = z
       : {
           item: details.item,
           body: details.body ?? '',
+          ...(details.attachmentImageUrls
+            ? { attachmentImageUrls: details.attachmentImageUrls }
+            : {}),
           comments: details.comments ?? [],
           headSha: details.headSha,
           baseSha: details.baseSha,

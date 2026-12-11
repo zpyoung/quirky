@@ -1,3 +1,4 @@
+import type { GitHubAttachmentImageUrls } from '../../../src/shared/github/attachment-images'
 import type { ExecutionHostId } from '../../../src/shared/execution-host'
 import type {
   ProviderCheckSummary,
@@ -184,6 +185,7 @@ export type DetailComment = {
   user?: { displayName?: string }
   isBot?: boolean
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   createdAt?: string
   url?: string
   /**
@@ -242,6 +244,7 @@ export type DetailPayload =
   | {
       provider: 'github'
       body: string
+      attachmentImageUrls?: GitHubAttachmentImageUrls
       comments: DetailComment[]
       labels: string[]
       assignees: string[]

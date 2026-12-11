@@ -144,22 +144,32 @@ export async function getWorkItemDetails(
               ...collapsed.assigneeUsers
             ]),
             body: collapsed.body,
+            ...(collapsed.attachmentImageUrls
+              ? { attachmentImageUrls: collapsed.attachmentImageUrls }
+              : {}),
             comments: collapsed.comments,
             assignees: collapsed.assignees,
             participants: collapsed.participants,
             timelineItems: collapsed.timelineItems
           }
         }
-        const [{ body, comments, assignees, timelineItems }, participants] = await Promise.all([
-          getIssueBodyAndComments(
-            repoPath,
-            item.number,
-            resolvedRepository,
-            connectionId,
-            localGitOptions
-          ),
-          getWorkItemParticipants(repoPath, item, resolvedRepository, connectionId, localGitOptions)
-        ])
+        const [{ body, attachmentImageUrls, comments, assignees, timelineItems }, participants] =
+          await Promise.all([
+            getIssueBodyAndComments(
+              repoPath,
+              item.number,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
+            ),
+            getWorkItemParticipants(
+              repoPath,
+              item,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
+            )
+          ])
         const mentionParticipants = await getMentionParticipants(
           repoPath,
           item,
@@ -172,6 +182,7 @@ export async function getWorkItemDetails(
         return {
           item: enrichItemDisplayAvatars(item, mentionParticipants),
           body,
+          ...(attachmentImageUrls ? { attachmentImageUrls } : {}),
           comments,
           assignees,
           participants: mentionParticipants,
@@ -250,6 +261,9 @@ export async function getWorkItemDetails(
         mentionParticipants
       ),
       body: metadata.body,
+      ...(metadata.attachmentImageUrls
+        ? { attachmentImageUrls: metadata.attachmentImageUrls }
+        : {}),
       comments,
       headSha: metadata.headSha,
       baseSha: metadata.baseSha,

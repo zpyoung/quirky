@@ -126,6 +126,7 @@ export function PullRequestPageTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            attachmentImageUrls={details?.attachmentImageUrls}
             comments={comments}
             files={files}
             headSha={details?.headSha}

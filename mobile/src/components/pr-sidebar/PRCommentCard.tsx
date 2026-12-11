@@ -175,7 +175,10 @@ export const PRCommentCard = memo(function PRCommentCard({
         </View>
       ) : (
         <View style={styles.body}>
-          <CommentMarkdown content={comment.body} />
+          <CommentMarkdown
+            content={comment.body}
+            attachmentImageUrls={comment.attachmentImageUrls}
+          />
           {showAnchor && comment.path && comment.anchor ? (
             <PRCommentDiffAnchor path={comment.path} anchor={comment.anchor} />
           ) : null}

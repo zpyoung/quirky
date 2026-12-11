@@ -14,9 +14,12 @@ import {
   type InlineToken,
   type MarkdownBlock
 } from './markdown-blocks'
+import { MobileMarkdown } from '../MobileMarkdown'
+import type { GitHubAttachmentImageUrls } from '../../../../src/shared/github/attachment-images'
 
 type Props = {
   content: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   // PR body uses a slightly larger base than inline comment cards (mirrors desktop).
   variant?: 'document' | 'comment'
 }
@@ -25,16 +28,23 @@ type Props = {
 // the desktop CommentMarkdown. The previous third-party renderer hung the JS thread
 // on mount; this renders a small block model and falls back to plain text on any
 // parse error, so it can never crash the comment list.
-export function CommentMarkdown({ content, variant = 'comment' }: Props) {
+export function CommentMarkdown({ content, variant = 'comment', attachmentImageUrls }: Props) {
   useMobileColorScheme()
   const base = variant === 'document' ? typography.bodySize : 13
   const blocks = useMemo<MarkdownBlock[] | null>(() => {
+    if (attachmentImageUrls) {
+      return null
+    }
     try {
       return parseMarkdownBlocks(content)
     } catch {
       return null
     }
-  }, [content])
+  }, [content, attachmentImageUrls])
+
+  if (attachmentImageUrls) {
+    return <MobileMarkdown content={content} attachmentImageUrls={attachmentImageUrls} />
+  }
 
   if (!blocks) {
     return (

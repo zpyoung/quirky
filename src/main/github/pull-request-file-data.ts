@@ -1,3 +1,5 @@
+import type { GitHubAttachmentImageUrls } from '../../shared/github/attachment-images'
+import { getGitHubAttachmentImageUrls } from './attachment-image-urls'
 import type { GitHubPRFile } from '../../shared/github/pull-request-types'
 import type { PRFileViewedStatesResult } from './pull-request-detail-context'
 import { ghExecFileAsync, ghRepoExecOptions, githubRepoContext } from './gh-utils'
@@ -43,7 +45,12 @@ function isBinaryHint(file: RESTPRFile): boolean {
   return file.patch === undefined && file.changes > 0
 }
 
-export type PRDetailMetadata = { body: string; headSha?: string; baseSha?: string }
+export type PRDetailMetadata = {
+  body: string
+  headSha?: string
+  baseSha?: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
+}
 
 export async function getPRMetadata(
   repoPath: string,
@@ -75,11 +82,22 @@ export async function getPRMetadata(
     )
     const data = JSON.parse(stdout) as {
       body?: string | null
+      node_id?: string | null
       head?: { sha?: string }
       base?: { sha?: string }
     }
+    const images = data.node_id
+      ? (
+          await getGitHubAttachmentImageUrls(
+            [{ nodeId: data.node_id, body: data.body }],
+            repository,
+            ghOptions
+          )
+        )?.get(data.node_id)
+      : undefined
     return {
       body: data.body ?? '',
+      ...(images ? { attachmentImageUrls: images } : {}),
       ...(data.head?.sha ? { headSha: data.head.sha } : {}),
       ...(data.base?.sha ? { baseSha: data.base.sha } : {})
     }
