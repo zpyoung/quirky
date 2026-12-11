@@ -652,6 +652,12 @@ describe('AvatarPass delivery across a crash', () => {
     expect(await process.owner.dismissSingleUse(noticeId)).toBe(true)
     await pending
     expect(process.dismissed).toEqual([noticeId])
+    const dismissal = process.owner
+      .getMissedSince(delivery.notificationSeq)
+      .find((event) => event.type === 'dismiss')
+    if (!dismissal) {
+      throw new Error('no owner dismissal watermark')
+    }
     expect(
       process.stores.deliveries.listUndismissedSentBatches().map((batch) => batch.batchId)
     ).toEqual([batchId])
@@ -663,7 +669,7 @@ describe('AvatarPass delivery across a crash', () => {
       restarted.owner.reconcileDismissedPushes([
         delivery,
         { ...delivery, notificationEpoch: 'different' },
-        { ...delivery, notificationSeq: delivery.notificationSeq + 1 },
+        { ...delivery, notificationSeq: dismissal.notificationSeq + 1 },
         { ...delivery, notificationId: `${noticeId}-another` }
       ])
     ).toEqual([delivery])

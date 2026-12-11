@@ -289,7 +289,6 @@ jobs:
           src/main/avatar/avatar-delivery.test.ts
           src/main/avatar/avatar-inbox.test.ts
           src/main/avatar/avatar-registration.test.ts
-          src/main/avatar/avatar-settle.test.ts
           src/main/avatar/avatar-wiring.test.ts
           src/main/runtime/mobile-notification-dismissal-store.test.ts
           src/main/runtime/mobile-notification-dismissal-read-failure.test.ts
@@ -298,6 +297,11 @@ jobs:
           src/main/runtime/rpc/methods/notification-preferences.test.ts
           src/main/runtime/rpc/methods/notification-reconnect-cooldown.test.ts
           src/main/ipc/notifications-mobile-fanout.test.ts
+      - name: Check batch send ordering and human resolution
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-settle.test.ts
+          -t '^avatar_pass sends before marking|^avatar\.answer'
       - name: Typecheck Avatar dismissal and owner bindings
         run: >-
           pnpm typecheck:files --
