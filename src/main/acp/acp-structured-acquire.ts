@@ -159,10 +159,7 @@ export async function acquireAcpStructuredSession(input: {
       const permission = session.spec.permissionModeConfig
       const providerEnforcesPermission =
         permission !== undefined && !permission.fullAccessAnswersRequests
-      const relay = session.connection.relay?.placement
-      const fullAccess = relay?.reattaching
-        ? relay.process?.relay?.acpFullAccess === true
-        : launch.fullAccess
+      const fullAccess = session.fullAccess
       // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
       if (isConsultPeerSession(sessionId)) {
         const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
@@ -359,6 +356,7 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec: launch.spec,
     connection,
+    fullAccess: placement?.reattaching !== true && launch.fullAccess,
     lane: null,
     turns: null,
     options,

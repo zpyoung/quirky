@@ -90,6 +90,10 @@ export class ProviderRelayAcpOptionsTracker {
     }
     if (write.kind === 'open') {
       const { sessionId, configOptions, models } = frame.result
+      if (write.sessionId && sessionId != null && sessionId !== write.sessionId) {
+        delete this.options
+        return
+      }
       const openedId = write.sessionId ?? sessionId
       if (typeof openedId === 'string' && openedId.length > 0) {
         this.options = {
@@ -107,8 +111,11 @@ export class ProviderRelayAcpOptionsTracker {
   }
 
   private setConfig(configOptions: unknown, seq: number): void {
-    if (this.options && Array.isArray(configOptions)) {
-      this.options = { ...this.options, config: { seq, options: configOptions } }
+    if (this.options) {
+      this.options = {
+        ...this.options,
+        config: { seq, options: Array.isArray(configOptions) ? configOptions : null }
+      }
     }
   }
 }

@@ -22,6 +22,7 @@ export type AcpStructuredChild = Pick<
   options: AcpStructuredSession['options']
   prompts: AcpStructuredSession['prompts']
   childStops?: AcpStructuredSession['childStops']
+  fullAccess: boolean
   unbindReadingControl?: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
   closing?: Promise<boolean>

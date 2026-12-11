@@ -239,6 +239,8 @@ export type StructuredAgentSessionAcquireInput = Pick<
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
     recordPhase?: AgentSessionCreatePhaseRecorder
+    /** The lease and permission intent read before resolving a kept relay's start. */
+    retainedRelayRecord?: AgentSessionRecord
     /** Durably records the child's identity the moment it exists, before any handshake, so a crash
      *  mid-start leaves an owner recovery can stop. The acquisition's `process` must match it. */
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>

@@ -248,6 +248,16 @@ describe('provider relay pending requests', () => {
     })
     stdout(6, update('native', baseline))
     expect(pending.acpOptions?.config).toEqual({ seq: 6, options: baseline })
+
+    stdout(7, {
+      method: 'session/update',
+      params: { sessionId: 'native', update: { sessionUpdate: 'config_option_update' } }
+    })
+    expect(pending.acpOptions?.config).toEqual({ seq: 7, options: null })
+
+    write(4, 'session/load', { sessionId: 'native' })
+    stdout(8, { id: 4, result: { sessionId: 'other', configOptions: baseline } })
+    expect(pending.acpOptions).toBeUndefined()
   })
 
   it('matches a prompt result whose id follows the result object', () => {

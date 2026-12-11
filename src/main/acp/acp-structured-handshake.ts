@@ -94,26 +94,58 @@ export async function initializeAcpStructuredSession(
   }
   const relay = connection.relay
   const kept = relay?.placement.reattaching === true
-  if (kept) {
-    const keptFullAccess = relay.placement.process?.relay?.acpFullAccess
-    if (keptFullAccess === undefined || keptFullAccess !== launch.fullAccess) {
-      throw new AgentSessionRelayAdoptionError(
-        'The kept agent launch does not prove this chat’s permission mode'
-      )
-    }
-  }
-  const mode = launch.spec.permissionModeConfig
+  const mode = (kept ? spec : launch.spec).permissionModeConfig
   const choice = acquire.permissionMode ?? 'ask'
   // The executable on disk need not be the one already held by the daemon.
   const version = (kept ? undefined : launch.version) ?? initialized.agentInfo?.version
   const minimum = mode?.minimumVersion
   const versioned = version && isValidAppVersion(version) ? version : null
   const legacyVersion = Boolean(minimum && versioned && compareAppVersions(versioned, minimum) < 0)
-  if (legacyVersion && choice === 'auto') {
+  const keptOptions = connection.keptOptions
+  if (kept) {
+    relay.placement.assertAcpOwnerCurrent?.()
+    const keptFullAccess = relay.placement.process?.relay?.acpFullAccess
+    if (
+      !resume ||
+      resume.sessionId !== acquire.identity.providerHandle?.nativeId ||
+      !keptOptions ||
+      keptFullAccess !== (choice === 'full-access')
+    ) {
+      throw new AgentSessionRelayAdoptionError(
+        'The kept ACP process and session receipt do not prove this chat’s permission mode'
+      )
+    }
+    child.spec = spec
+    if (mode) {
+      const config = keptOptions.config?.options ?? keptOptions.initial.configOptions ?? []
+      const category = spec.dialect.permissionConfig?.category ?? 'mode'
+      const reported = config.filter((option) => option.category === category)
+      const [selector] = reported
+      if (legacyVersion && reported.length === 0 && (choice === 'ask' || keptFullAccess)) {
+        child.spec = { ...child.spec, permissionModeConfig: undefined }
+      } else if (
+        legacyVersion ||
+        (!keptOptions.config &&
+          !spec.dialect.permissionConfig &&
+          !mode.reopenReportsEnforcedMode) ||
+        reported.length !== 1 ||
+        selector?.type !== 'select' ||
+        mode.values[choice] === undefined ||
+        selector.currentValue !== mode.values[choice]
+      ) {
+        // The existing setter cannot confirm a write without releasing pending approval replay.
+        throw new AgentSessionRelayAdoptionError(
+          'The kept ACP session has no matching enforced permission receipt'
+        )
+      }
+    } else if (choice !== 'ask' && !keptFullAccess) {
+      throw new AgentSessionRelayAdoptionError(
+        'The kept ACP agent cannot prove that permission mode'
+      )
+    }
+    child.fullAccess = keptFullAccess
+  } else if (legacyVersion && choice === 'auto') {
     throw new Error(`${agentName} requires version ${minimum} or newer for Auto approval`)
-  }
-  if (kept && !resume) {
-    throw new AgentSessionRelayAdoptionError('The kept ACP agent has no resume handle')
   }
   const mcpServers: McpServer[] = []
   if (!kept && launch.mcpWorkspaceId) {
@@ -204,7 +236,7 @@ export async function initializeAcpStructuredSession(
   }
   const childStops = kept ? NO_ACP_CHILD_STOPS : await probeAcpChildStops(connection, spec.dialect)
   assertStarting()
-  const keptOptions = connection.keptOptions
+  relay?.placement.assertAcpOwnerCurrent?.()
   if (keptOptions) {
     options.adoptKeptSession(keptOptions)
   } else {
@@ -213,7 +245,7 @@ export async function initializeAcpStructuredSession(
   liveLane.apply(
     liveLane.translator.contextModels(keptOptions?.initial.models ?? started.response.models, now())
   )
-  if (mode) {
+  if (mode && !kept) {
     const selector = options.permissionSelector()
     if (legacyVersion || (minimum && !versioned && selector.current === undefined)) {
       if (choice === 'auto') {
@@ -223,13 +255,7 @@ export async function initializeAcpStructuredSession(
     } else {
       const requested = mode.values[choice] ?? mode.values.ask
       const reportsMode = launch.spec.dialect.permissionConfig || mode.reopenReportsEnforcedMode
-      if (kept) {
-        if (selector.current !== requested) {
-          throw new AgentSessionRelayAdoptionError(
-            'The kept agent permission mode does not match this chat'
-          )
-        }
-      } else if (!reportsMode || selector.current !== requested) {
+      if (!reportsMode || selector.current !== requested) {
         if (
           choice === 'auto' &&
           selector.choices.length > 0 &&

@@ -25,12 +25,20 @@ export function readAcpKeptOptions(
   const configOptions = configSchema.safeParse(value.initial.configOptions)
   const models = SessionModelStateSchema.safeParse(value.initial.models)
   const config = value.config && configSchema.safeParse(value.config.options)
+  // An unreadable current report cannot make the older initial selector current again.
+  if (
+    (value.config !== undefined &&
+      (!Number.isSafeInteger(value.config.seq) || value.config.seq <= 0 || !config?.success)) ||
+    (!value.config && value.initial.configOptions != null && !configOptions.success)
+  ) {
+    return undefined
+  }
   return {
     initial: {
       ...(configOptions.success ? { configOptions: configOptions.data } : {}),
       ...(models.success ? { models: models.data } : {})
     },
-    ...(value.config && Number.isSafeInteger(value.config.seq) && config?.success
+    ...(value.config && config?.success
       ? { config: { seq: value.config.seq, options: config.data } }
       : {}),
     ...(typeof value.modelId === 'string' ? { modelId: value.modelId } : {})

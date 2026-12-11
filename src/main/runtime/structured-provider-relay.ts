@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { AgentSessionOwnerProbe } from '../../shared/agent-session-lease-adjudication'
 import {
   restorableAgentSessionRelay,
@@ -103,6 +104,7 @@ export type StructuredProviderRelayPlacement = {
   fromSeq: number
   knownReleasedThrough?: number
   process?: AgentSessionProcessIdentity
+  assertAcpOwnerCurrent?: () => void
 }
 
 export type OpenStructuredProviderRelay = (
@@ -117,12 +119,16 @@ export function openStructuredProviderRelay(
 ): OpenStructuredProviderRelay {
   return async (input, launch, inheritedEnv) => {
     const { sessionId } = input.identity
-    const lease = store.getRecord(sessionId)?.lease
-    const owner = lease?.ownerProcess
-    if (owner?.relay) {
-      if (lease?.runtimeFence !== input.fence || owner.spawnToken !== input.spawnToken) {
+    const record = (keepAcpPrompt && input.retainedRelayRecord) || store.getRecord(sessionId)
+    const owner = record?.lease.ownerProcess
+    if (record && owner?.relay) {
+      if (record.lease.runtimeFence !== input.fence || owner.spawnToken !== input.spawnToken) {
         throw new AgentSessionRelayAdoptionError('Provider relay reservation moved before attach')
       }
+      const assertAcpOwnerCurrent = keepAcpPrompt
+        ? acpRelayOwnerGuard(store, record, input, owner)
+        : undefined
+      assertAcpOwnerCurrent?.()
       const channel = await connectProviderRelayChannel(
         owner.relay.protocolVersion,
         undefined,
@@ -144,6 +150,7 @@ export function openStructuredProviderRelay(
         ) {
           throw new Error('This kept chat needs a newer version of Quirky')
         }
+        assertAcpOwnerCurrent?.()
         return {
           channel,
           relayId: row.relayId,
@@ -151,7 +158,8 @@ export function openStructuredProviderRelay(
           process: owner,
           fromSeq: 0,
           knownReleasedThrough: row.ackedSeq,
-          reattaching: true
+          reattaching: true,
+          ...(assertAcpOwnerCurrent ? { assertAcpOwnerCurrent } : {})
         }
       } catch (error) {
         channel.disconnect()
@@ -232,6 +240,43 @@ export function openStructuredProviderRelay(
       throw submitted
         ? new AgentSessionAcquisitionExitUnprovenError(error)
         : new AgentSessionPreSpawnError(error)
+    }
+  }
+}
+
+function acpRelayOwnerGuard(
+  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  record: AgentSessionRecord,
+  input: StructuredAgentSessionAcquireInput,
+  owner: AgentSessionProcessIdentity
+): () => void {
+  const { identity, fence, spawnToken } = input
+  const head = record.providerHandleChain.at(-1)
+  const { runtime: _runtime, ...process } = owner
+  return () => {
+    const latest = store.getRecord(identity.sessionId)
+    const current = latest?.lease.ownerProcess
+    if (
+      !latest ||
+      !current ||
+      owner.hostId !== identity.hostId ||
+      latest.location.executionHostId !== identity.hostId ||
+      latest.location.workspaceId !== identity.workspaceId ||
+      latest.provider !== identity.agent ||
+      latest.lease.runtimeFence !== fence ||
+      latest.lease.reservedSpawnToken !== spawnToken ||
+      !restorableAgentSessionRelay(latest) ||
+      !head ||
+      !isDeepStrictEqual(identity.providerHandle, head.handle) ||
+      !isDeepStrictEqual(latest.providerHandleChain.at(-1), head) ||
+      latest.permissionMode !== record.permissionMode ||
+      (record.permissionMode === 'auto' && latest.options?.model !== record.options?.model)
+    ) {
+      throw new AgentSessionRelayAdoptionError('The kept ACP owner or permission intent changed')
+    }
+    const { runtime: _currentRuntime, ...currentProcess } = current
+    if (!isDeepStrictEqual(currentProcess, process)) {
+      throw new AgentSessionRelayAdoptionError('The kept ACP process identity changed')
     }
   }
 }

@@ -25,6 +25,7 @@ on:
             macos-contracts,
             native-chat-downgrade,
             native-chat-relay-cursor,
+            native-chat-acp-reattach-posture,
             native-chat-attachments,
             native-chat-history,
             native-chat-fork-history,
@@ -237,6 +238,50 @@ jobs:
             src/main/claude/claude-relay-sdk-child.test.ts \
             src/main/claude/claude-kept-relay-protocol.test.ts \
             src/main/claude/claude-relay-connection.test.ts
+
+  native-chat-acp-reattach-posture:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-acp-reattach-posture'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Qualify ACP permission reattach with inert relay fixtures
+        shell: bash
+        run: |
+          git log -1 --format='ACP reattach source: %H' HEAD
+          files=(
+            src/main/acp/acp-kept-options.ts
+            src/main/acp/acp-relay-connection.test.ts
+            src/main/acp/acp-structured-acquire.ts
+            src/main/acp/acp-structured-child.ts
+            src/main/acp/acp-structured-handshake.ts
+            src/main/daemon/provider-relay/provider-relay-acp-options.ts
+            src/main/daemon/provider-relay/testing/provider-relay-pending-requests.test.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-acquisition.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-adapter.ts
+            src/main/runtime/structured-provider-relay.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/acp/acp-relay-connection.test.ts \
+            src/main/acp/acp-kept-prompt.test.ts \
+            src/main/acp/acp-structured-session-adapter-resume.test.ts \
+            src/main/daemon/provider-relay/testing/provider-relay-pending-requests.test.ts \
+            src/main/runtime/agent-session-relay-rebind.test.ts
 
   native-chat-turn-receipt:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-turn-receipt'
