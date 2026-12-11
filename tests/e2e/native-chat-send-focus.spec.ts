@@ -37,7 +37,8 @@ async function openChat(page: Page, claudeCommand: string) {
   return {
     composer,
     send: chatSendButton(chat),
-    stop: chatStopButton(chat),
+    // the turn footer has a Stop of its own; this spec is about the composer's
+    stop: chatStopButton(chat.locator('[data-composer-mode]')),
     reply: chat.getByText('Stub reply.')
   }
 }

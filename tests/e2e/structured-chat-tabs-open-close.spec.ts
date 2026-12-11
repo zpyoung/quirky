@@ -37,6 +37,13 @@ function tabInStrip(page: Page, tabId: string) {
   return page.locator(`[data-testid="sortable-tab"][data-tab-id="${tabId}"]`)
 }
 
+/** Closes a tab from its close button, which an inactive tab shows only while hovered. */
+async function closeFromTab(page: Page, tabId: string): Promise<void> {
+  const tab = tabInStrip(page, tabId)
+  await tab.hover()
+  await tab.locator('[data-tab-close-button="true"]').click()
+}
+
 /** Every Claude process Quirky started, as the stub recorded it. */
 function readStubLaunches(launchLog: string): string[][] {
   if (!existsSync(launchLog)) {
@@ -83,7 +90,7 @@ test.describe('structured chat tabs', () => {
     await expect(tabInStrip(page, firstTab)).toBeVisible()
 
     // The window closes one chat from its tab; the host closes the other.
-    await tabInStrip(page, firstTab).locator('[data-tab-close-button="true"]').click()
+    await closeFromTab(page, firstTab)
     await expect(tabInStrip(page, firstTab)).toHaveCount(0)
     await expect(tabInStrip(page, secondTab)).toBeVisible()
     const closed = await page.evaluate(
@@ -133,7 +140,7 @@ test.describe('structured chat tabs', () => {
       ).toBe(true)
     }
 
-    await tabInStrip(page, opened!.id).locator('[data-tab-close-button="true"]').click()
+    await closeFromTab(page, opened!.id)
     await expect(tabInStrip(page, opened!.id)).toHaveCount(0)
   })
 })
