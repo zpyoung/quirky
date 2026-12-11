@@ -10,6 +10,16 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "workspace-sidebar-removal-holds",
+      "sourceSha": "9f570fdf10465aba1bfeacaf1ff0a158f62bdf62",
+      "runId": 48874521187,
+      "specs": [
+        "tests/e2e/worktree-delete-dialog-layout.spec.ts",
+        "tests/e2e/worktree-delete-owner-hold.spec.ts"
+      ],
+      "artifacts": ["workspace-sidebar-removal-screenshots"]
     }
   ]
 }
