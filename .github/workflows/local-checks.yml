@@ -234,7 +234,6 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/avatar/avatar-targets.test.ts
-          src/main/avatar/avatar-gate.test.ts
           src/main/avatar/avatar-gate-bots.test.ts
           src/main/avatar/avatar-started-work.test.ts
           src/main/fork-loops/loop-service.test.ts
@@ -242,6 +241,23 @@ jobs:
           src/main/fork-workstreams/workstream-one-off.test.ts
           src/main/ipc/runtime-environments/runtime-environments-call-routing.test.ts
           src/main/ipc/register-core-handlers/register-core-handlers.test.ts
+      - name: Check gate scope and owner reads
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-gate.test.ts
+          -t 'AvatarGate rule scope|AvatarGate targets on remote hosts|AvatarGate checks'
+      - name: Typecheck settlement and owner bindings
+        run: >-
+          pnpm typecheck:files --
+          src/main/avatar/avatar-gate.ts
+          src/main/avatar/avatar-target-lifecycle.ts
+          src/main/avatar/avatar-target-store.ts
+          src/main/avatar/avatar-user-actions.ts
+          src/main/fork-heimdall/kernel-service-boot.ts
+          src/main/fork-loops/loop-service.ts
+          src/main/fork-workstreams/registration.ts
+          src/main/ipc/register-core-handlers/register-core-handlers.ts
+          src/main/runtime/rpc/dispatcher.ts
       - name: Check exact session, paired leases, project labels and liaison decisions
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node

@@ -50,7 +50,17 @@ describe('avatar_targets', () => {
     vi.setSystemTime(STARTED_AT + 3 * DAY_MS)
     const { actions, queued } = yourActions(harness)
 
-    await actions.observe('loops:stop', { loopId: 'loop-billing', mode: 'now' })
+    const stop = { loopId: BILLING_LOOP.id, mode: 'now' }
+    await actions.observe('loops:stop', stop, AVATAR_LOCAL_HOST_ID, {
+      id: 'other-loop',
+      state: 'stopped'
+    })
+    expect(harness.stores.targets.findActive(BILLING_LOOP)).not.toBeNull()
+    expect(queued).toEqual([])
+    await actions.observe('loops:stop', stop, AVATAR_LOCAL_HOST_ID, {
+      id: BILLING_LOOP.id,
+      state: 'stopped'
+    })
 
     expect(queued).toEqual([
       expect.objectContaining({
@@ -176,7 +186,7 @@ describe('avatar_targets', () => {
     expect(harness.stores.targets.findActive(target)).not.toBeNull()
 
     await actions.observe(
-      'workstream.settings',
+      'workstream.updateSettings',
       { id: target.id },
       REMOTE_HOST,
       {

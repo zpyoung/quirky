@@ -242,8 +242,12 @@ export class AvatarGate implements AvatarGateServices {
         verb.name === 'workstream.create')
         ? this.deps.rpc.pairedWorkspaceHost?.(frame.hostId)?.revision
         : undefined)
+    const trackingBefore =
+      frame.bot === undefined && frame.target !== null && hasAvatarLifecycle(frame.target.kind)
+        ? this.deps.stores.targets.findActive(frame.target)
+        : null
     const result = await dispatchPlan(this, frame, plan, pairingRevision)
-    this.recordMutation(frame, verb, plan, result, pairingRevision)
+    this.recordMutation(frame, verb, plan, result, pairingRevision, trackingBefore)
     if (plan.releaseItem !== null) {
       await this.deps.hold.release([plan.releaseItem.id], 'resolved-elsewhere')
     }
@@ -500,7 +504,8 @@ export class AvatarGate implements AvatarGateServices {
     verb: AvatarRpcVerb,
     plan: RpcPlan,
     result: unknown,
-    pairingRevision: number | undefined
+    pairingRevision: number | undefined,
+    trackingBefore: { generation?: string; pairingRevision?: number } | null
   ): void {
     const { call } = plan
     this.deps.stores.log.append({
@@ -560,25 +565,33 @@ export class AvatarGate implements AvatarGateServices {
     ) {
       return
     }
+    const ownerIsCurrent = isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision)
+    if (endsAvatarTarget(call.method, call.params) || state?.ended) {
+      if (ownerIsCurrent && generation !== undefined) {
+        settleAvatarTarget(stores.targets, touched, generation, pairingRevision)
+      }
+      return
+    }
     const previous = stores.targets.get(avatarTargetKey(touched))
     const trackedSameOwner =
       previous !== null &&
       generation !== undefined &&
       previous.generation === generation &&
       previous.pairingRevision === pairingRevision
+    if (
+      !call.startsWork &&
+      previous?.active &&
+      !trackedSameOwner &&
+      (previous.generation !== trackingBefore?.generation ||
+        previous.pairingRevision !== trackingBefore?.pairingRevision)
+    ) {
+      return
+    }
     if (trackedSameOwner && !previous.active) {
       return
     }
     stores.targets.touch(touched, { generation, pairingRevision })
-    if (endsAvatarTarget(call.method, call.params) || state?.ended) {
-      if (isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision)) {
-        stores.targets.deactivate(touched)
-      }
-    } else if (
-      !trackedSameOwner &&
-      generation !== undefined &&
-      isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision)
-    ) {
+    if (!trackedSameOwner && generation !== undefined && ownerIsCurrent) {
       // A first completion can commit while the call that created tracking is still returning.
       void readAvatarLifecycle(rpc, touched, pairingRevision)
         .then((current) => {

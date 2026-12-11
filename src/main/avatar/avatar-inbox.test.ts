@@ -647,7 +647,9 @@ describe('AvatarInbox', () => {
       {
         caller: { kind: 'local-cli' },
         clientKind: undefined
-      }
+      },
+      undefined,
+      { id: loop.id, state: 'stopped' }
     )
     expect(host.stores.log.list().filter((entry) => entry.kind === 'user-acted')).toHaveLength(0)
 
@@ -658,7 +660,9 @@ describe('AvatarInbox', () => {
       {
         caller: { kind: 'desktop' },
         clientKind: 'runtime'
-      }
+      },
+      undefined,
+      { id: loop.id, state: 'stopped' }
     )
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(host.host.sent).toHaveLength(0)

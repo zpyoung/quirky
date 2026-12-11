@@ -79,10 +79,9 @@ export class AvatarUserActions {
         ) {
           continue
         }
+        const reply = avatarLifecycleState(target.kind, result)
         if (!endsTarget) {
-          const state =
-            avatarLifecycleState(target.kind, result) ??
-            (await readAvatarLifecycle(rpc, target, pairingRevision))
+          const state = reply ?? (await readAvatarLifecycle(rpc, target, pairingRevision))
           const current = stores.targets.findActive(target)
           if (
             current === null ||
@@ -99,9 +98,12 @@ export class AvatarUserActions {
             settleAvatarTarget(stores.targets, target, state.generation, pairingRevision)
             continue
           }
-        } else if (target.kind === 'workstream') {
-          const state = avatarLifecycleState('workstream', result)
-          if (!state?.ended || state.id !== target.id || state.generation !== active.generation) {
+        } else if (target.kind !== 'watcher') {
+          if (
+            reply?.id !== target.id ||
+            reply.generation !== active.generation ||
+            (target.kind === 'workstream' && !reply.ended)
+          ) {
             continue
           }
         } else if (target.kind === 'watcher' && active.generation === undefined) {
