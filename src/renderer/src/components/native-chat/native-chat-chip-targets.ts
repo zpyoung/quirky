@@ -2,7 +2,7 @@ import { useAppStore } from '@/store'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { getConnectionId } from '@/lib/connection-context'
 import { lookupGitHubWorkItemForSource } from '@/lib/github-work-item-source-lookup'
-import { IssuesRpcError, issuesGet } from '@/runtime/runtime-issues-client'
+import { IssuesRpcError, issuesGet, issuesSummary } from '@/runtime/runtime-issues-client'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { getRuntimeGitCommitCompare } from '@/runtime/runtime-git-diff-client'
 import type { IssuesPageData } from '@/store/slices/ui/ui-slice-contract-issues-page'
@@ -14,6 +14,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
 import type { GitCommitCompareResult } from '../../../../shared/git-diff-compare-types'
 import type { Repo } from '../../../../shared/repo-types'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { ChatMarkdownAssets, ChatMarkdownChipTarget } from '../chat/markdown'
 import type { NativeChatFileLinkContext } from './native-chat-file-link'
 
@@ -49,17 +50,41 @@ function issuesPageData(scope: ChipScope): IssuesPageData & { target: { workspac
 
 /**
  * Resolves and opens issue, pull request and commit chips for one chat's workspace, on the host that
- * owns it. Issues resolve through Quirky issues, pull requests through the repo's GitHub work item,
- * commits through commit compare, which rejects unknown and ambiguous revisions. A folder workspace
- * has no repository, so its pull request and commit mentions stay text. A lookup the host refused
- * reports false; one that never reached an answer is left out, so the chat asks again later. Build
- * one per workspace, so answers for another workspace never land here.
+ * owns it. Issues resolve through Quirky issues; once the host names the workspace's issue
+ * prefixes, only keys carrying one are looked up, so `UTF-8` or `SHA-256` cost no lookup, and a
+ * host that cannot name them has every key looked up. Pull requests resolve through the repo's
+ * GitHub work item, commits through commit compare, which rejects unknown and ambiguous revisions.
+ * A folder workspace has no repository, so its pull request and commit mentions stay text. A
+ * lookup the host refused reports false; one that never reached an answer is left out, so the chat
+ * asks again later. Build one per workspace, so answers for another workspace never land here.
  */
 export function createNativeChatChipAssets(
   scope: ChipScope
 ): Required<Pick<ChatMarkdownAssets, 'resolveChips' | 'openChip'>> {
   const pullRequests = new Map<number, GitHubWorkItem>()
   const commits = new Map<string, GitCommitCompareResult>()
+  let prefixes: Promise<ReadonlySet<string> | null> | null = null
+
+  async function askIssuePrefixes(owner: RuntimeClientTarget): Promise<ReadonlySet<string> | null> {
+    try {
+      const summary = await issuesSummary(owner, { target: issuesPageData(scope).target })
+      return new Set(summary.perProject.map((project) => project.prefix.toUpperCase()))
+    } catch {
+      return null
+    }
+  }
+
+  /** The workspace's issue prefixes, asked once per answer; null when the host could not name
+   *  them, and then the next batch asks again. */
+  function issuePrefixes(owner: RuntimeClientTarget): Promise<ReadonlySet<string> | null> {
+    const asking = (prefixes ??= askIssuePrefixes(owner))
+    void asking.then((known) => {
+      if (known === null && prefixes === asking) {
+        prefixes = null
+      }
+    })
+    return asking
+  }
 
   async function resolveOne(target: ChatMarkdownChipTarget): Promise<boolean> {
     const owner = runtimeTargetForWorkspaceOwner(useAppStore.getState(), {
@@ -69,6 +94,10 @@ export function createNativeChatChipAssets(
       return false
     }
     if (target.kind === 'issue') {
+      const known = await issuePrefixes(owner)
+      if (known && !known.has(target.key.slice(0, target.key.lastIndexOf('-')))) {
+        return false
+      }
       const detail = await issuesGet(owner, {
         id: target.key,
         target: issuesPageData(scope).target

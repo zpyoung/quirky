@@ -15,8 +15,10 @@ vi.mock('@/store', () => ({ useAppStore: { getState: () => state } }))
 vi.mock('@/lib/resolve-owner', () => ({ runtimeTargetForWorkspaceOwner: () => owner }))
 vi.mock('@/lib/connection-context', () => ({ getConnectionId: () => null }))
 const issuesGet = vi.fn()
+const issuesSummary = vi.fn()
 vi.mock('@/runtime/runtime-issues-client', () => ({
   issuesGet: (...args: unknown[]) => issuesGet(...args),
+  issuesSummary: (...args: unknown[]) => issuesSummary(...args),
   IssuesRpcError: class IssuesRpcError extends Error {
     constructor(
       readonly code: string,
@@ -56,9 +58,12 @@ const ready = {
   entries: [{ path: 'a.ts', status: 'modified' }]
 }
 
+const qrkProject = { projectKey: 'quirky', prefix: 'QRK', triageCount: 0, openCount: 1 }
+
 beforeEach(() => {
   owner = { kind: 'local' }
   vi.clearAllMocks()
+  issuesSummary.mockResolvedValue({ revision: 1, perProject: [qrkProject], lastConversion: null })
 })
 
 describe('createNativeChatChipAssets', () => {
@@ -92,6 +97,39 @@ describe('createNativeChatChipAssets', () => {
       { kind: 'commit', rev: 'abc1234' }
     ])
     expect(found).toEqual({ 'issue:UTF-8': false, 'pr:9': false, 'commit:abc1234': false })
+  })
+
+  it("looks up only keys carrying the workspace's issue prefix", async () => {
+    issuesGet.mockResolvedValue({ issue: { id: 'QRK-38' }, activity: [] })
+    const assets = createNativeChatChipAssets(repoScope)
+    const found = await assets.resolveChips([
+      { kind: 'issue', key: 'UTF-8' },
+      { kind: 'issue', key: 'SHA-256' },
+      { kind: 'issue', key: 'ISO-8601' },
+      { kind: 'issue', key: 'QRK-38' }
+    ])
+    expect(found).toEqual({
+      'issue:UTF-8': false,
+      'issue:SHA-256': false,
+      'issue:ISO-8601': false,
+      'issue:QRK-38': true
+    })
+    expect(issuesGet).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'local' },
+      { id: 'QRK-38', target: { workspace: 'wt-1' } }
+    )
+    await assets.resolveChips([{ kind: 'issue', key: 'QRK-39' }])
+    expect(issuesSummary).toHaveBeenCalledOnce()
+  })
+
+  it('looks every issue key up when the host cannot name its prefixes', async () => {
+    issuesSummary.mockRejectedValue(new Error('socket closed'))
+    issuesGet.mockRejectedValue(new IssuesRpcError('not_found', 'No issue UTF-8'))
+    const found = await createNativeChatChipAssets(repoScope).resolveChips([
+      { kind: 'issue', key: 'UTF-8' }
+    ])
+    expect(found).toEqual({ 'issue:UTF-8': false })
+    expect(issuesGet).toHaveBeenCalledOnce()
   })
 
   it('leaves out a lookup that never reached the host, so the chat asks again', async () => {
