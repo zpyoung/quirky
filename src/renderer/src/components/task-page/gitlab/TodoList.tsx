@@ -3,13 +3,22 @@ import { cn } from '@/lib/utils'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { translate } from '@/i18n/i18n'
 import { ExternalLink } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 export function TaskPageGitLabTodoList({
   model
 }: {
-  model: TaskPageComposerActionsModel
+  model: Pick<
+    TaskPageComposerActionsModel,
+    | 'primaryRepo'
+    | 'gitlabTodos'
+    | 'gitlabTodosLoading'
+    | 'gitlabTodosFailed'
+    | 'setGitlabRefreshNonce'
+  >
 }): React.JSX.Element | null {
   const railPage = useRailPageMode()
-  const { primaryRepo, gitlabTodos, gitlabTodosLoading } = model
+  const { primaryRepo, gitlabTodos, gitlabTodosLoading, gitlabTodosFailed, setGitlabRefreshNonce } =
+    model
   return (
     <div
       className={cn(
@@ -52,7 +61,20 @@ export function TaskPageGitLabTodoList({
             ))}
           </div>
         ) : null}
-        {!gitlabTodosLoading && gitlabTodos.length === 0 ? (
+        {!gitlabTodosLoading && gitlabTodosFailed ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-sm">
+            <p role="alert" className="text-destructive">
+              {translate(
+                'auto.components.TaskPage.gitlabTodosLoadFailed',
+                'Could not load GitLab todos. Check your GitLab connection and try again.'
+              )}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => setGitlabRefreshNonce((n) => n + 1)}>
+              {translate('auto.components.TaskPage.0bfbf62f75', 'Retry')}
+            </Button>
+          </div>
+        ) : null}
+        {!gitlabTodosLoading && !gitlabTodosFailed && gitlabTodos.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-muted-foreground">
             {primaryRepo
               ? translate(

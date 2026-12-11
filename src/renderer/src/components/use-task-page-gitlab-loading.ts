@@ -50,6 +50,7 @@ type GitLabLoadingInput = Pick<
   | 'gitlabView'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
+  | 'setGitlabTodosFailed'
   | 'activeGitlabFilter'
   | 'gitlabMRInvolvement'
   | 'gitlabItems'
@@ -73,6 +74,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabView,
     setGitlabTodos,
     setGitlabTodosLoading,
+    setGitlabTodosFailed,
     activeGitlabFilter,
     gitlabMRInvolvement,
     gitlabListQueryKey: loadedListQueryKey,
@@ -234,8 +236,9 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     if (taskSource !== 'gitlab' || gitlabView !== 'todos') {
       return
     }
+    setGitlabTodosFailed(false)
+    setGitlabTodos([])
     if (!primaryRepo?.path) {
-      setGitlabTodos([])
       setGitlabTodosLoading(false)
       return
     }
@@ -251,7 +254,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       })
       .catch(() => {
         if (!stale) {
-          setGitlabTodos([])
+          setGitlabTodosFailed(true)
         }
       })
       .finally(() => {
@@ -268,6 +271,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabRefreshNonce,
     primaryRepo,
     setGitlabTodosLoading,
+    setGitlabTodosFailed,
     setGitlabTodos
   ])
   if (gitlabView !== 'todos' && loadedListQueryKey !== currentListQueryKey) {

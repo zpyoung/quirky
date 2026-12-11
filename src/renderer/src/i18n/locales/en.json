@@ -3446,6 +3446,7 @@
         "456b8512da": "MergeRequest",
         "03da966159": "Select a project so we can authenticate to GitLab.",
         "d591aac6ae": "No pending todos. You’re all caught up!",
+        "gitlabTodosLoadFailed": "Could not load GitLab todos. Check your GitLab connection and try again.",
         "33a4bd7f5c": "todos",
         "66ae7330f6": "More actions",
         "93d5f21fc1": "pr",
