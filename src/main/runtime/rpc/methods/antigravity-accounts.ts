@@ -10,6 +10,7 @@ import {
   AntigravityTerminalAutoSwitchParams
 } from '../../../../shared/rpc-contract/antigravity-accounts-params'
 import { getAntigravityAccountService } from '../../../antigravity/native-account-host'
+import { listAntigravityAccountsForClient } from '../../../antigravity/antigravity-account-client-listing'
 import { usesAntigravityHostCredentialAuthority } from '../../../antigravity/native-credential-backend'
 import { fetchAntigravityRateLimits } from '../../../rate-limits/antigravity-usage-fetcher'
 import { resolveLoginShellEnvironment } from '../../../startup/login-shell-environment'
@@ -43,10 +44,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityList',
     permission: 'workspace',
     params: AntigravityAccountTargetParams,
-    handler: (target, { clientKind }) => {
-      const service = getAntigravityAccountService(target)
-      return clientKind === 'mobile' ? service.listSavedAccounts() : service.listAccounts()
-    }
+    handler: (target, { clientKind }) =>
+      listAntigravityAccountsForClient(getAntigravityAccountService(target), clientKind)
   }),
   defineMethod({
     name: 'accounts.antigravityListSaved',

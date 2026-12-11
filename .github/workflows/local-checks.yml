@@ -571,6 +571,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
@@ -578,6 +579,8 @@ jobs:
       - name: Verify host Claude quota projection and read-only phone admission
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/antigravity/antigravity-account-client-listing.test.ts
+          src/main/antigravity/native-account-service.test.ts
           src/main/rate-limits/service-inactive-claude-cooldown.test.ts
           src/main/claude-accounts/claude-profile-router.test.ts
           src/main/runtime/rpc/methods/accounts.test.ts
@@ -589,6 +592,7 @@ jobs:
           pnpm exec vitest run
           src/components/account-usage-state.test.ts
           src/components/accounts-snapshot.test.ts
+          src/accounts/provider-account-operations.test.ts
           src/accounts/mobile-accounts-screen-reset-credit.test.ts
           src/host-screen/mobile-computer-agent-updates.test.tsx
       - name: Render the verified mobile Accounts route
@@ -598,7 +602,18 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           config/scripts/mobile-web-app-accounts-usage-render.test.mjs
+      - name: Lint and typecheck Antigravity phone listing files
+        if: ${{ !cancelled() }}
+        run: |
+          files=(
+            src/main/antigravity/antigravity-account-client-listing.ts
+            src/main/antigravity/antigravity-account-client-listing.test.ts
+            src/main/runtime/rpc/methods/antigravity-accounts.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: mobile-system-default-usage
           path: ${{ runner.temp }}/mobile-system-default-usage/

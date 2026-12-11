@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY } from '../../src/shared/account-runtime-capabilities'
 import { CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID } from '../../src/shared/rate-limit-types'
 import { buildMobileWebAppBundle } from './build-mobile-web-app-bundle.mjs'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
@@ -22,6 +23,32 @@ const render = mobileWebAppDependenciesPresent() ? describe : describe.skip
 
 function windowUsage(usedPercent, windowMinutes) {
   return { usedPercent, windowMinutes, resetsAt: null, resetDescription: null }
+}
+
+function antigravityOwner(label, bucket, usedPercent) {
+  return {
+    accounts: [
+      {
+        id: `${label}-account`,
+        email: `${label}@example.invalid`,
+        displayName: label,
+        usage: {
+          updatedAt: 1_700_000_000_000,
+          buckets: [
+            {
+              name: bucket,
+              usedPercent,
+              windowMinutes: 10080,
+              resetsAt: null,
+              resetDescription: null
+            }
+          ]
+        }
+      }
+    ],
+    activeAccountId: null,
+    selectedAccountId: `${label}-account`
+  }
 }
 
 function snapshot(active, system, status = 'ok') {
@@ -102,7 +129,7 @@ render('packaged phone Accounts usage', () => {
     }
   })
 
-  async function open(id, name) {
+  async function open(id, name, { capabilities = [], replies = {} } = {}) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
     const blocked = []
     const errors = []
@@ -134,8 +161,9 @@ render('packaged phone Accounts usage', () => {
           protocolVersion: 5,
           minCompatibleMobileVersion: 1,
           appVersion: '2026.1210.5',
-          capabilities: []
-        }
+          capabilities
+        },
+        ...replies
       },
       streams: ['accounts.subscribe']
     })
@@ -222,11 +250,13 @@ render('packaged phone Accounts usage', () => {
     }
   }
 
-  async function assertReadOnly({ page, blocked, errors }) {
+  async function assertReadOnly({ page, blocked, errors }, reads = []) {
     const methods = await page.evaluate(() =>
       globalThis.__quirkyRenderCheckRequests.map(({ method }) => method)
     )
-    expect(methods.filter((method) => method !== 'status.get')).toEqual([])
+    expect(methods.filter((method) => method !== 'status.get' && !reads.includes(method))).toEqual(
+      []
+    )
     expect(await page.evaluate(() => globalThis.__quirkyRenderCheckFaults)).toEqual([])
     expect(blocked).toEqual([])
     expect(errors).toEqual([])
@@ -265,6 +295,69 @@ render('packaged phone Accounts usage', () => {
       await assertReadOnly(travel)
     } finally {
       await Promise.all([studio.page.close(), travel.page.close()])
+    }
+  })
+
+  it('shows each owner’s saved Antigravity meters and never fills an old, refused or stale owner', async () => {
+    const capable = { capabilities: [ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY] }
+    const list = 'accounts.antigravityList'
+    const studio = await open('studio-agy', 'Studio agy', {
+      ...capable,
+      replies: { [list]: antigravityOwner('Studio', 'Pro models', 40) }
+    })
+    const travel = await open('travel-agy', 'Travel agy', {
+      ...capable,
+      replies: { [list]: antigravityOwner('Travel', 'Flash', 12) }
+    })
+    const older = await open('older-agy', 'Older agy')
+    const refused = await open('refused-agy', 'Refused agy', capable)
+    const title = (page) => page.getByText('Antigravity', { exact: true })
+    const requested = (page, method) =>
+      page.evaluate(
+        (name) => globalThis.__quirkyRenderCheckRequests.filter((r) => r.method === name).length,
+        method
+      )
+    try {
+      const streams = await Promise.all(
+        [studio, travel, older, refused].map((c) => streamId(c.page))
+      )
+      await Promise.all(
+        [studio, travel, older, refused].map((c, i) =>
+          show(c, streams[i], snapshot(21, [0, 14]), 21, [0, 14])
+        )
+      )
+      await studio.page.getByText('Pro models: 40% used').waitFor()
+      await travel.page.getByText('Flash: 12% used').waitFor()
+      expect(await studio.page.getByText(/Flash/).count()).toBe(0)
+      expect(await travel.page.getByText(/Pro models/).count()).toBe(0)
+      await capture(studio.page, 'phone-antigravity-studio.png')
+      await capture(travel.page, 'phone-antigravity-travel.png')
+
+      await expect.poll(() => requested(refused.page, list)).toBe(1)
+      await expect.poll(() => requested(older.page, 'status.get')).toBeGreaterThan(0)
+      await older.page.waitForTimeout(500)
+      for (const owner of [older, refused]) {
+        expect(await title(owner.page).count()).toBe(0)
+        expect(await owner.page.getByText(/Pro models|Flash/).count()).toBe(0)
+      }
+      expect(await requested(older.page, list)).toBe(0)
+      await capture(older.page, 'phone-antigravity-older.png')
+
+      await connection(studio.page, 'auth-failed', 1)
+      await studio.page.getByText(/Pro models/).waitFor({ state: 'detached' })
+      expect(await title(studio.page).count()).toBe(0)
+      await connection(studio.page, 'connected', 2)
+      const reconnected = await streamId(studio.page, streams[0])
+      await show(studio, reconnected, snapshot(22), 22, null)
+      await studio.page.getByText('Pro models: 40% used').waitFor()
+      expect(await requested(studio.page, list)).toBeGreaterThan(1)
+
+      await assertReadOnly(studio, [list])
+      await assertReadOnly(travel, [list])
+      await assertReadOnly(older)
+      await assertReadOnly(refused, [list])
+    } finally {
+      await Promise.all([studio, travel, older, refused].map((owner) => owner.page.close()))
     }
   })
 })
