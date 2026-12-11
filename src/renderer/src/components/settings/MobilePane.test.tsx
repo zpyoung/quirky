@@ -263,7 +263,7 @@ describe('MobilePane pairing', () => {
     expect(screen.getByTestId('qr')).toHaveTextContent('base64,qr')
   })
 
-  it('keeps the current pairing code when only custom address intent changes', async () => {
+  it('keeps the manual code until the same address becomes automatic', async () => {
     const address = '100.126.117.25:6768'
     mocks.holder.state.settings = {
       mobileAutoRestoreFitMs: null,
@@ -302,8 +302,16 @@ describe('MobilePane pairing', () => {
       mobilePairingCustomAddresses: []
     })
     expect(getPairingQR).not.toHaveBeenCalled()
-    expect(screen.getByTestId('qr')).toHaveTextContent('base64,qr')
+    expect(screen.getByTestId('qr')).toHaveTextContent('none')
     expect(screen.getByTestId('selected-address-is-custom')).toHaveTextContent('false')
+
+    await user.click(screen.getByRole('button', { name: 'Generate' }))
+    await waitFor(() => expect(screen.getByTestId('qr')).toHaveTextContent('base64,qr'))
+    expect(getPairingQR).toHaveBeenCalledExactlyOnceWith({
+      address,
+      useDefaultAddress: true,
+      rotate: true
+    })
   })
 
   it('removes the selected custom address and falls back to discovery', async () => {

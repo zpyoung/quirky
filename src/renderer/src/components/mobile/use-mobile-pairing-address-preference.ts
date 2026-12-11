@@ -83,11 +83,8 @@ export function useMobilePairingAddressPreference(args: {
   const commitAddress = useCallback(
     (address: string, isManual: boolean): void => {
       const addressChanged = selectedAddressRef.current !== address
-      if (
-        !addressChanged &&
-        selectedAddressIsManualRef.current === isManual &&
-        selectedAddressWasExplicitlySelectedRef.current
-      ) {
+      const wasAutomatic = !selectedAddressWasExplicitlySelectedRef.current
+      if (!addressChanged && selectedAddressIsManualRef.current === isManual && !wasAutomatic) {
         return
       }
       selectedAddressRef.current = address
@@ -117,7 +114,9 @@ export function useMobilePairingAddressPreference(args: {
           void updateSettings({ mobilePairingCustomAddress: null })
         }
       }
-      onSelectionInvalidated({ address, source: 'user', useDefaultAddress: false })
+      if (addressChanged || wasAutomatic) {
+        onSelectionInvalidated({ address, source: 'user', useDefaultAddress: false })
+      }
     },
     [onSelectionInvalidated, updateSettings]
   )

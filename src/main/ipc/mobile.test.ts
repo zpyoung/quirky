@@ -39,6 +39,7 @@ import { registerMobileHandlers } from './mobile'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../runtime/network-exposure-guidance'
 import { createMobileRpcSurfaceRuntime } from '../runtime/runtime-rpc-mobile-method-allowlist-fixtures'
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
+import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { WebSocketTransport } from '../runtime/rpc/ws-transport'
 import { MOBILE_DIRECT_ADDRESS_CAPABILITY } from '../../shared/mobile-direct-address'
 import { pairedRuntimeConnectionFromOffer } from '../../shared/paired-runtime-connection'
@@ -827,7 +828,7 @@ describe('runtime pairing bind host', () => {
       const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-mobile-address-'))
       const server = new QuirkyRuntimeRpcServer({
         methods: STATUS_METHODS,
-        runtime: createMobileRpcSurfaceRuntime().runtime,
+        runtime: new QuirkyRuntimeService(),
         userDataPath,
         enableWebSocket: true,
         exposeNetworkByDefault: true,

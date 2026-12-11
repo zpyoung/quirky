@@ -360,7 +360,7 @@ describe('MobilePage pairing', () => {
     await waitFor(() => expect(screen.getByTestId('pairing-qr')).toHaveTextContent('current'))
   })
 
-  it('mints "Pair another device" against the resolved address, not the default', async () => {
+  it('mints "Pair another device" after automatic address resolution', async () => {
     window.api.mobile.listDevices = vi.fn().mockResolvedValue({
       devices: [{ deviceId: 'phone-1', name: 'Pixel', pairedAt: 1, lastSeenAt: 2 }]
     })
@@ -380,7 +380,8 @@ describe('MobilePage pairing', () => {
     )
     await waitFor(() => expect(getPairingQR).toHaveBeenCalledTimes(1))
     expect(getPairingQR).toHaveBeenCalledWith({
-      address: '10.0.0.5'
+      address: '10.0.0.5',
+      useDefaultAddress: true
     })
 
     // Returning to the paired list and pairing again is a fresh visit: it must
@@ -405,7 +406,8 @@ describe('MobilePage pairing', () => {
     )
     await waitFor(() => expect(getPairingQR).toHaveBeenCalledTimes(1))
     expect(getPairingQR).toHaveBeenCalledWith({
-      address: '10.0.0.9'
+      address: '10.0.0.9',
+      useDefaultAddress: true
     })
   })
 
@@ -451,7 +453,8 @@ describe('MobilePage pairing', () => {
     )
     await waitFor(() => expect(getPairingQR).toHaveBeenCalledTimes(1))
     expect(getPairingQR).toHaveBeenCalledWith({
-      address: '10.0.0.9'
+      address: '10.0.0.9',
+      useDefaultAddress: true
     })
   })
 
@@ -495,7 +498,8 @@ describe('MobilePage pairing', () => {
     )
     await waitFor(() => expect(getPairingQR).toHaveBeenCalledTimes(1))
     expect(getPairingQR).toHaveBeenCalledWith({
-      address: '10.0.0.9'
+      address: '10.0.0.9',
+      useDefaultAddress: true
     })
   })
 
@@ -568,6 +572,7 @@ describe('MobilePage pairing', () => {
     await waitFor(() => expect(getPairingQR).toHaveBeenCalledTimes(2))
     expect(getPairingQR).toHaveBeenLastCalledWith({
       address: '10.0.0.7',
+      useDefaultAddress: true,
       rotate: true
     })
 
