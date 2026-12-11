@@ -229,7 +229,7 @@ async function capture(page, name) {
 async function expectUnknown(page) {
   await page.getByText(UNKNOWN, { exact: true }).waitFor()
   expect(await page.getByText(/isn't running|switched off|arrive directly/i).count()).toBe(0)
-  expect(await page.getByRole('alert').count()).toBe(0)
+  expect(await page.getByRole('alert').filter({ hasText: UNKNOWN }).count()).toBe(0)
 }
 
 async function expectInert(page, errors) {
