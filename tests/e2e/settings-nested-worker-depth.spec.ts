@@ -5,10 +5,7 @@ import {
   createRuntimeDesktopPairingOffer,
   launchPairedWebClient
 } from './helpers/paired-electron-client'
-import {
-  callPairedRuntime,
-  waitForPairedClientWorktree
-} from './helpers/paired-client-host-session'
+import { callPairedRuntime } from './helpers/paired-client-host-session'
 import { expect, test } from './helpers/quirky-app'
 
 const depthLabel = 'Nested worker depth'
@@ -78,10 +75,10 @@ test('does not offer a depth editor in the paired browser Settings renderer', as
 }) => {
   test.skip(process.env.QUIRKY_E2E_WEB_CLIENT !== '1', 'Requires the paired web build')
   const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
-  const client = await launchPairedWebClient(electronApp, offer)
+  const client = await launchPairedWebClient(electronApp, offer, { waitForWorkspace: false })
   try {
     const { page } = client
-    await waitForPairedClientWorktree(page)
+    await page.waitForFunction(() => Boolean(window.__store))
     const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
     expect(environments).toHaveLength(1)
     const { settings } = await callPairedRuntime<{ settings: { nestWorkspaces: boolean } }>(
