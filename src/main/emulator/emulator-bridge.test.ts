@@ -614,6 +614,9 @@ describe('RuntimeEmulatorCommands attach lifecycle', () => {
 
   it('lists only the selected worktree sessions, across backends, and every session for all', async () => {
     const bridge = new EmulatorBridge()
+    listSimulatorDevicesMock.mockResolvedValueOnce([
+      { name: 'iPhone', udid: 'device-1', state: 'Booted', runtime: 'iOS' }
+    ])
     bridge.registerActiveEmulator('wt-ios', session('device-1'), { managed: true })
     bridge.registerActiveEmulator(
       'wt-android',
@@ -642,6 +645,50 @@ describe('RuntimeEmulatorCommands attach lifecycle', () => {
     })
     const all = (await commands.emulatorList({})).sessions.map((row) => row.worktreeId)
     expect(all.sort()).toEqual(['wt-android', 'wt-ios'])
+  })
+
+  it('removes stopped iOS and absent Android sessions, including shared worktree rows', async () => {
+    listSimulatorDevicesMock.mockResolvedValueOnce([
+      { name: 'Stopped iPhone', udid: 'stopped', state: 'Shutdown', runtime: 'iOS' },
+      { name: 'Booting iPhone', udid: 'booting', state: 'Booting', runtime: 'iOS' }
+    ])
+    const bridge = new EmulatorBridge()
+    const android = bridge.listBackends().find(({ kind }) => kind === 'android')!
+    vi.spyOn(android, 'listPresentDeviceIds').mockResolvedValue(new Set(['emulator-5556']))
+    bridge.registerActiveEmulator('wt-ios', session('stopped'), { managed: true })
+    bridge.registerActiveEmulator('wt-ios-shared', session('stopped'), { managed: true })
+    bridge.registerActiveEmulator('wt-ios-booting', session('booting'))
+    bridge.registerActiveEmulator('wt-android', {
+      ...session('emulator-5554'),
+      backend: 'android'
+    })
+    bridge.registerActiveEmulator('wt-android-present', {
+      ...session('emulator-5556'),
+      backend: 'android'
+    })
+
+    const remaining = await bridge.listActiveSessions()
+    expect(remaining.map(({ worktreeId }) => worktreeId)).toEqual([
+      'wt-ios-booting',
+      'wt-android-present'
+    ])
+    expect(bridge.getActiveForWorktree('wt-ios-shared')).toBeNull()
+    expect(bridge.getActiveForWorktree('wt-android')).toBeNull()
+    expect(shutdownSimulatorDeviceMock).not.toHaveBeenCalled()
+  })
+
+  it('keeps sessions on census failure and does not prune a replacement registered during a census', async () => {
+    listSimulatorDevicesMock.mockRejectedValueOnce(new Error('simctl unavailable'))
+    const bridge = new EmulatorBridge()
+    bridge.registerActiveEmulator('wt-ios', session('device-1'))
+    expect(await bridge.listActiveSessions('wt-ios')).toHaveLength(1)
+
+    const census = Promise.withResolvers<SimulatorDevice[]>()
+    listSimulatorDevicesMock.mockReturnValueOnce(census.promise)
+    const listing = bridge.listActiveSessions('wt-ios')
+    bridge.registerActiveEmulator('wt-ios', { ...session('device-1'), helperPid: 5678 })
+    census.resolve([])
+    expect(await listing).toEqual([expect.objectContaining({ helperPid: 5678 })])
   })
 
   it('heals a session registered without an axUrl by deriving it from the stream url', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 
 // Decodes the Android H.264 stream (scrcpy access units forwarded over the
@@ -33,6 +33,8 @@ const H264_CODEC = 'avc1.640028'
 
 type StreamSize = { width: number; height: number }
 
+export type ScrcpyVideoKeyboardTarget = { streamId: string; deviceId: string; streamKey?: string }
+
 function newVideoStreamId(): string {
   return createBrowserUuid()
 }
@@ -41,7 +43,8 @@ export function useEmulatorVideoStream(
   deviceId: string | undefined,
   streamKey: string | undefined,
   enabled: boolean,
-  onSize?: (size: StreamSize) => void
+  onSize?: (size: StreamSize) => void,
+  keyboardTarget?: RefObject<ScrcpyVideoKeyboardTarget | null>
 ): { canvasRef: React.RefObject<HTMLCanvasElement | null>; error: string | null } {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // Key errors to their stream so a dead stream's error never reaches its replacement's first render.
@@ -121,6 +124,9 @@ export function useEmulatorVideoStream(
     const stopStream = (): void => {
       if (streamId) {
         void api.stopVideoStream?.({ streamId })
+        if (keyboardTarget?.current?.streamId === streamId) {
+          keyboardTarget.current = null
+        }
         streamId = null
       }
     }
@@ -219,6 +225,8 @@ export function useEmulatorVideoStream(
       .then((started) => {
         if (disposed) {
           void api.stopVideoStream?.({ streamId: started.streamId })
+        } else if (keyboardTarget) {
+          keyboardTarget.current = { streamId: started.streamId, deviceId, streamKey }
         }
       })
       .catch((err: unknown) => {
@@ -228,7 +236,7 @@ export function useEmulatorVideoStream(
     return () => {
       cleanup()
     }
-  }, [deviceId, streamKey, enabled])
+  }, [deviceId, streamKey, enabled, keyboardTarget])
 
   if (enabled && deviceId && !hasWebCodecs()) {
     return {

@@ -475,11 +475,22 @@ module.exports = {
   },
   afterSign: (context) => {
     if (context.electronPlatformName === 'darwin' && isMacRelease) {
-      // The outer app's notary submission includes the nested helper with this signature intact.
-      assertMacTerminalHostSignature(
-        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-        context.packager.appInfo.id,
-        readReleaseMacTeamId()
+      const appPath = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+      const teamId = readReleaseMacTeamId()
+      // The outer app's notary submission includes the nested helpers with their signatures intact.
+      assertMacTerminalHostSignature(appPath, context.packager.appInfo.id, teamId)
+      const requirement = `anchor apple generic and certificate leaf[subject.OU] = ${JSON.stringify(teamId)}`
+      execFileSync(
+        'codesign',
+        [
+          '--verify',
+          '--strict',
+          '-R',
+          requirement,
+          appPath,
+          join(appPath, 'Contents', 'Resources', 'Quirky Computer Use.app')
+        ],
+        { stdio: 'inherit' }
       )
     }
     if (

@@ -371,7 +371,6 @@ const LINUX_PACKAGE_PREFIXES = [
   'config/scripts/run-headless-linux-pairing-docker',
   'config/scripts/run-daemon-shutdown-descendants-docker',
   'config/scripts/static-appimage-package-contract',
-  'native/computer-use-linux/',
   'native/wayland-clipboard/',
   'resources/linux/',
   'config/scripts/run-headless-serve'
@@ -381,7 +380,6 @@ const WINDOWS_PACKAGE_PREFIXES = [
   ...SHARED_PACKAGE_PREFIXES,
   'native/windows-cli-launcher/',
   'native/windows-agent-hook/',
-  'native/computer-use-windows/',
   'resources/win32/',
   'config/scripts/build-windows-cli-launcher',
   'config/scripts/build-windows-agent-hook',

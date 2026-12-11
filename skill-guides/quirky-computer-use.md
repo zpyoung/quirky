@@ -15,6 +15,8 @@ Use this skill to drive a visible app window through `quirky computer`. Prefer a
 
 ## Preconditions
 
+Computer use runs on macOS.
+
 - `QUIRKY` is a placeholder for the executable you resolved in the stub; substitute it before running.
 - Prefer `--json`; see Screenshots below for image output.
 - Do not push, submit forms, send messages, buy items, delete data, change account settings, or expose secrets unless the user explicitly asked for that action.
@@ -99,6 +101,7 @@ QUIRKY computer click --app <app> --element-index <index> --mouse-button middle 
 QUIRKY computer perform-secondary-action --app <app> --element-index <index> --action <name> --json
 QUIRKY computer set-value --app <app> --element-index <index> --value "text" --json
 QUIRKY computer type-text --app <app> --text "text" --json
+QUIRKY computer type-text --app <app> --element-index <index> --text "text" --json
 QUIRKY computer press-key --app <app> --key Return --json
 QUIRKY computer hotkey --app <app> --key CmdOrCtrl+A --json
 QUIRKY computer paste-text --app <app> --text "text" --json
@@ -107,10 +110,7 @@ QUIRKY computer drag --app <app> --from-element-index <index> --to-element-index
 QUIRKY computer drag --app <app> --from-x 100 --from-y 100 --to-x 300 --to-y 300 --json
 ```
 
-Use `--no-screenshot` only when pixels are not needed. Use `--text-stdin` or `--value-stdin` for sensitive text so payloads do not land in shell history. On Linux and Windows, action payloads still pass through a short-lived local operation file, so avoid sending secrets unless the user explicitly asked for them:
-
-POSIX-shell example (use the equivalent stdin mechanism without command-history exposure in
-PowerShell or cmd.exe):
+Use `--no-screenshot` only when pixels are not needed. Use `--text-stdin` or `--value-stdin` for sensitive text so it does not land in shell history. Send secrets only when the user explicitly asks:
 
 ```bash
 printf '%s' "$TEXT" | QUIRKY computer set-value --app <app> --element-index <index> --value-stdin --json
@@ -129,7 +129,7 @@ printf '%s' "$TEXT" | QUIRKY computer set-value --app <app> --element-index <ind
   - Never report an unverified action as success. If it could have sent, submitted, bought, or deleted something, say the effect is unproven.
 - Prefer semantic actions: `set-value` for editable fields, `click` for controls, and `perform-secondary-action` only for listed action names.
 - After any UI-changing action, use the returned state or rerun `get-app-state` before choosing the next element index.
-- Use `type-text` only after focusing a field and confirming the app has a focused text receiver; unless the result says `verified focusedText`, inspect the returned state before assuming text landed.
+- Use `type-text --element-index` with a fresh editable native field to insert at its selection without focusing it. It never falls back to another field. Without an index, confirm the focused text receiver first. Check the returned state unless you see `verified elementText` or `verified focusedText`.
 - Use `press-key` for single/navigation keys such as Return, Escape, Tab, and arrows. Use `hotkey` only for one modifier chord plus one key, such as `CmdOrCtrl+A` or `CmdOrCtrl+Shift+P`; prefer `CmdOrCtrl+...` for cross-platform combos.
 - Shortcuts that quit or close the app, log out, lock the screen, force-quit or end the session (such as `Cmd+Q`) are refused with `system_shortcut_blocked`. The error says what the shortcut would do; reach that goal another way, such as the window's own close button or menu item. Add `--allow-system-shortcut` only when the user asked for that exact shortcut.
 - Use `click --modifiers <chord>` for modifier-clicks. Never synthesize separate modifier-down and modifier-up commands around a click; interruption can leave a modifier logically held.
@@ -174,8 +174,6 @@ action_y = screenshot_pixel_y / screenshot.scale
 ```
 
 Prefer element indexes or element frames from the tree when available. Use raw screenshot-derived coordinates only after checking the latest screenshot scale and window size.
-
-On Linux and Windows, screenshots may come from the visible desktop region for the target window bounds. If visual pixels matter, use `--restore-window` so another window does not cover the target region; if you cannot take focus, trust the tree over potentially occluded pixels.
 
 ## App Notes
 

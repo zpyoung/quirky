@@ -19,6 +19,7 @@ vi.mock('../runtime-client', async () => {
 
 import { main } from '../index'
 import { okFixture, queueFixtures } from '../test-fixtures'
+import { RuntimeClientError } from '../runtime-client'
 
 describe('quirky computer action CLI validation', () => {
   beforeEach(() => {
@@ -351,6 +352,39 @@ describe('quirky computer action CLI validation', () => {
     expect(callMock).not.toHaveBeenCalled()
     expect(vi.mocked(console.error).mock.calls[0][0]).toContain('Use either --text or --text-stdin')
     expect(process.exitCode).toBe(2)
+  })
+
+  it('refuses targeted typing on an older runtime without sending focused input', async () => {
+    callMock.mockRejectedValueOnce(new RuntimeClientError('method_not_found', 'Unknown method'))
+    await main(
+      [
+        'computer',
+        'type-text',
+        '--app',
+        'TextEdit',
+        '--session',
+        'manual',
+        '--element-index',
+        '0',
+        '--text',
+        'draft',
+        '--json'
+      ],
+      '/tmp/repo/src'
+    )
+    expect(callMock).toHaveBeenCalledExactlyOnceWith(
+      'computer.typeTextElement',
+      expect.objectContaining({
+        app: 'TextEdit',
+        session: 'manual',
+        elementIndex: 0,
+        text: 'draft'
+      })
+    )
+    expect(JSON.parse(vi.mocked(console.log).mock.calls[0][0]).error).toMatchObject({
+      code: 'unsupported_capability',
+      message: expect.stringContaining('Update Quirky')
+    })
   })
 
   it('rejects empty stdin for text actions before calling the runtime', async () => {

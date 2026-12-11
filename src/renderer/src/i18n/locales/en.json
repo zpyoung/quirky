@@ -5,6 +5,17 @@
       "viewPlugins": "Open Plugins"
     }
   },
+  "emulatorErrors": {
+    "deviceHub": "Xcode's Device Hub is running, so the simulator is ignoring Quirky's touch and keyboard input. Quit Device Hub, which shuts the simulator down, then attach again.",
+    "simulatorTools": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `{{command}}`.",
+    "deviceUnavailable": "The selected emulator is unavailable. Refresh the device list and choose another device.",
+    "disabled": "Mobile Emulator is disabled in Settings.",
+    "androidSdk": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
+    "androidBootTimeout": "Android emulator “{{device}}” did not finish starting in time.",
+    "androidBootStopped": "Android emulator “{{device}}” stopped before it finished starting.",
+    "list": "Could not list emulator devices.",
+    "shutdown": "Could not shut down the emulator. Try again, or stop it from your emulator manager."
+  },
   "agentCliUpdate": {
     "title": "Agent CLI updates",
     "updating": "Updating agent CLIs",
