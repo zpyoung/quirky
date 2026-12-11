@@ -1,6 +1,7 @@
 import type { PendingSessionSelection } from './pending-session-selection'
 import { useState, useRef, useCallback } from 'react'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
+import { TerminalViewportMeasurements } from '../terminal/terminal-viewport-measurements'
 import type { TerminalFrame } from '../terminal/terminal-webview-messages'
 import { Alert, type Keyboard, type TextInput } from 'react-native'
 import { useFocusEffect } from 'expo-router'
@@ -55,9 +56,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const [hostEndpoint, setHostEndpoint] = useState<string | null>(null)
   const clientRef = useRef<RpcClient | null>(null)
   const connStateRef = useRef<ConnectionState>(connState)
-  // Why: measured once on mount, then passed with every subscribe so the server can auto-fit the PTY to phone dims.
-  const viewportRef = useRef<{ cols: number; rows: number } | null>(null)
-  const viewportMeasuredRef = useRef(false)
+  const [viewportMeasurements] = useState(() => new TerminalViewportMeasurements())
   const terminalRefs = useRef<Map<string, TerminalWebViewHandle>>(new Map())
   const liveInputRef = useRef<TextInput>(null)
   const commandInputRef = useRef<TextInput>(null)
@@ -186,8 +185,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     setHostEndpoint,
     clientRef,
     connStateRef,
-    viewportRef,
-    viewportMeasuredRef,
+    viewportMeasurements,
     terminalRefs,
     liveInputRef,
     commandInputRef,

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SoftKeyboardState } from '../platform/keyboard-occlusion'
 import type { RouteHandoff } from '../navigation/route-handoff'
 import type { CustomKey } from '../terminal/terminal-custom-keys'
+import { TerminalViewportMeasurements } from '../terminal/terminal-viewport-measurements'
 
 const harness = vi.hoisted(() => {
   const keyboard: SoftKeyboardState = { height: 0, visible: false }
@@ -76,8 +77,7 @@ function Harness(): null {
     terminalFrameRef: { current: null },
     terminalRefs: { current: new Map() },
     unsubscribeTerminal: () => {},
-    viewportMeasuredRef: { current: false },
-    viewportRef: { current: null }
+    viewportMeasurements: new TerminalViewportMeasurements()
   })
   harness.deleteCustomKey.current = handleDeleteCustomKey
   return null

@@ -1,6 +1,7 @@
 import type { MountAdapter, MountContext } from '../recording-scenario'
 import { hookMount } from '../hook-mount'
 import type { operationModuleLoader } from '../operation-module-loader'
+import { TerminalViewportMeasurements } from '../../../terminal/terminal-viewport-measurements'
 
 const HANDLE = 'terminal-1'
 const DEVICE_TOKEN = 'device-token-1'
@@ -99,8 +100,7 @@ export function terminalMountAdapters(
         'mobile/src/terminal/terminal-viewport-refit.ts'
       ).useTerminalViewportRefit
       const terminalRefs = { current: new Map([[HANDLE, terminalWebViewHandle(effect, VIEWPORT)]]) }
-      const viewportRef: { current: { cols: number; rows: number } | null } = { current: null }
-      const viewportMeasuredRef = { current: false }
+      const viewportMeasurements = new TerminalViewportMeasurements()
       const connState = 'connected'
       let notifications: ReturnType<typeof useRefit>
       const hook = hookMount(() => {
@@ -109,8 +109,7 @@ export function terminalMountAdapters(
           activeHandleRef: { current: HANDLE },
           terminalRefs,
           terminalFrameRef: { current: { width: 390, height: 600 } },
-          viewportRef,
-          viewportMeasuredRef,
+          viewportMeasurements,
           nativeChatCoveredRef: { current: false },
           clientRef: { current: client },
           deviceTokenRef: { current: DEVICE_TOKEN },
@@ -131,7 +130,10 @@ export function terminalMountAdapters(
           }
           throw new Error(`Unknown terminal viewport action: ${name}`)
         },
-        state: () => ({ viewport: viewportRef.current, measured: viewportMeasuredRef.current }),
+        state: () => ({
+          viewport: viewportMeasurements.latest(HANDLE) ?? null,
+          measured: viewportMeasurements.fresh(HANDLE) !== undefined
+        }),
         dispose: hook.unmount
       }
     }

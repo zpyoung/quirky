@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalWebViewHandle } from './terminal-webview-contract'
-import { useTerminalViewportRefit, type TerminalViewportDims } from './terminal-viewport-refit'
+import { useTerminalViewportRefit } from './terminal-viewport-refit'
+import { TerminalViewportMeasurements } from './terminal-viewport-measurements'
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -31,7 +32,8 @@ function refitHarness(cellWidth: number) {
     doSelectAll: vi.fn(),
     awaitReady: vi.fn(async () => {})
   }
-  const viewportRef: { current: TerminalViewportDims | null } = { current: { cols: 55, rows: 47 } }
+  const viewportMeasurements = new TerminalViewportMeasurements()
+  viewportMeasurements.record(HANDLE, { cols: 55, rows: 47 })
   const subscribeToTerminal = vi.fn()
   const unsubscribeTerminal = vi.fn()
   const terminalFrameRef: { current: { width: number; height: number } | null } = {
@@ -43,8 +45,7 @@ function refitHarness(cellWidth: number) {
       activeHandleRef: { current: HANDLE },
       terminalRefs: { current: new Map([[HANDLE, terminal]]) },
       terminalFrameRef,
-      viewportRef,
-      viewportMeasuredRef: { current: true },
+      viewportMeasurements,
       nativeChatCoveredRef: { current: false },
       clientRef: { current: null },
       deviceTokenRef: { current: null },
@@ -61,7 +62,7 @@ function refitHarness(cellWidth: number) {
   })
   return {
     terminal,
-    viewportRef,
+    viewportMeasurements,
     subscribeToTerminal,
     report: (handle: string) => act(() => refit!.notifyTerminalCellBoxChange(handle)),
     // The session's onLayout: the one frame store, then the width notify.
@@ -91,7 +92,7 @@ describe('a new cell box for the open terminal', () => {
       await vi.advanceTimersByTimeAsync(150)
     })
     expect(harness.terminal.fitDimensions).toHaveBeenLastCalledWith({ width: 427, height: 710 })
-    expect(harness.viewportRef.current).toEqual({ cols: 54, rows: 47 })
+    expect(harness.viewportMeasurements.fresh(HANDLE)).toEqual({ cols: 54, rows: 47 })
     expect(harness.subscribeToTerminal).toHaveBeenCalledWith(HANDLE)
   })
 
@@ -102,7 +103,7 @@ describe('a new cell box for the open terminal', () => {
       await vi.advanceTimersByTimeAsync(150)
     })
     expect(harness.subscribeToTerminal).not.toHaveBeenCalled()
-    expect(harness.viewportRef.current).toEqual({ cols: 55, rows: 47 })
+    expect(harness.viewportMeasurements.fresh(HANDLE)).toEqual({ cols: 55, rows: 47 })
   })
 
   it('leaves the PTY alone when a new frame width holds the same grid, as sub-pixel jitter does', async () => {
@@ -112,7 +113,7 @@ describe('a new cell box for the open terminal', () => {
       await vi.advanceTimersByTimeAsync(150)
     })
     expect(harness.subscribeToTerminal).not.toHaveBeenCalled()
-    expect(harness.viewportRef.current).toEqual({ cols: 55, rows: 47 })
+    expect(harness.viewportMeasurements.fresh(HANDLE)).toEqual({ cols: 55, rows: 47 })
   })
 
   it('refits when a new frame width holds a different grid', async () => {
@@ -122,6 +123,6 @@ describe('a new cell box for the open terminal', () => {
       await vi.advanceTimersByTimeAsync(150)
     })
     expect(harness.terminal.fitDimensions).toHaveBeenLastCalledWith({ width: 420, height: 710 })
-    expect(harness.viewportRef.current).toEqual({ cols: 54, rows: 47 })
+    expect(harness.viewportMeasurements.fresh(HANDLE)).toEqual({ cols: 54, rows: 47 })
   })
 })

@@ -12,7 +12,7 @@ export function useMobileSessionTerminalStreamDisplay(
     coveredStreamRevision,
     terminalModes,
     deviceTokenRef,
-    viewportRef,
+    viewportMeasurements,
     terminalUnsubsRef,
     subscribingHandlesRef,
     leaseOnlyHandlesRef,
@@ -52,6 +52,7 @@ export function useMobileSessionTerminalStreamDisplay(
       const next: 'auto' | 'desktop' =
         current === 'auto' || current === 'phone' ? 'desktop' : 'auto'
       toggleInFlightRef.current.add(handle)
+      const viewport = viewportMeasurements.fresh(handle)
       try {
         // The reply is unread: the server resizes and reports it on the existing subscription.
         await terminalDisplayModeSet.request(client, {
@@ -62,7 +63,7 @@ export function useMobileSessionTerminalStreamDisplay(
             ? { client: { id: deviceTokenRef.current, type: 'mobile' as const } }
             : {}),
           // Why: late-bind viewport for terminals subscribed before measurement, or auto toggles no-op on a null stored viewport.
-          ...(viewportRef.current && next === 'auto' ? { viewport: viewportRef.current } : {})
+          ...(viewport && next === 'auto' ? { viewport } : {})
         })
       } catch {
         // Mode change failed — server state unchanged, UI stays in sync.
@@ -70,7 +71,7 @@ export function useMobileSessionTerminalStreamDisplay(
         toggleInFlightRef.current.delete(handle)
       }
     },
-    [client, terminalModes]
+    [client, terminalModes, viewportMeasurements]
   )
   return {
     nativeChatStream,

@@ -11,6 +11,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     terminalCwdRef,
     terminalRefs,
     terminalUnsubsRef,
+    viewportMeasurements,
     subscribingHandlesRef,
     leaseOnlyHandlesRef,
     initializedHandlesRef,
@@ -69,6 +70,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     leaseOnlyHandlesRef.current.clear()
     initializedHandlesRef.current.clear()
     terminalResumeRef.current.clear()
+    viewportMeasurements.clear()
     terminalDiagnosticsRef.current.clearTerminalCache()
     viewportResubscribeBudgetRef.current.clear()
     webReadyHandlesRef.current.clear()
@@ -79,7 +81,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     for (const term of terminalRefs.current.values()) {
       term.clear()
     }
-  }, [clearNativeChatInputLease])
+  }, [clearNativeChatInputLease, viewportMeasurements])
   return {
     getTerminalRef,
     terminalResumeRef,

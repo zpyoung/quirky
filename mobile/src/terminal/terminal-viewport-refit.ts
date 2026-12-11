@@ -6,6 +6,7 @@ import type { TerminalWebViewHandle } from './TerminalWebView'
 import type { TerminalFrame } from './terminal-webview-messages'
 import { shouldRecoverTerminalOnAppStateChange } from './terminal-foreground-recovery'
 import { terminalViewportUpdate } from './mobile-terminal-operations'
+import type { TerminalViewportMeasurements } from './terminal-viewport-measurements'
 import {
   isTerminalViewportRefitTargetCurrent,
   reduceTerminalFrameHeightRefit,
@@ -15,15 +16,12 @@ import {
   type TerminalUpdateViewportCapability
 } from './terminal-viewport-refit-state'
 
-export type TerminalViewportDims = { cols: number; rows: number }
-
 type TerminalViewportRefitOptions = {
   activeHandleRef: RefObject<string | null>
   terminalRefs: RefObject<Map<string, TerminalWebViewHandle>>
   // The terminal frame React Native laid out, unrounded; null until its first layout.
   terminalFrameRef: RefObject<TerminalFrame | null>
-  viewportRef: RefObject<TerminalViewportDims | null>
-  viewportMeasuredRef: RefObject<boolean>
+  viewportMeasurements: TerminalViewportMeasurements
   // Why: while native chat covers the active terminal, a refit would push phone dims into a PTY nobody on this device is viewing.
   nativeChatCoveredRef: RefObject<boolean>
   clientRef: RefObject<RpcClient | null>
@@ -42,8 +40,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     activeHandleRef,
     terminalRefs,
     terminalFrameRef,
-    viewportRef,
-    viewportMeasuredRef,
+    viewportMeasurements,
     nativeChatCoveredRef,
     clientRef,
     deviceTokenRef,
@@ -122,12 +119,11 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
           }
           const forceRefit = forceNextRefitRef.current
           forceNextRefitRef.current = false
-          const prev = viewportRef.current
+          const prev = viewportMeasurements.latest(handle)
+          viewportMeasurements.record(handle, dims)
           if (!forceRefit && prev && prev.cols === dims.cols && prev.rows === dims.rows) {
             return
           }
-          viewportRef.current = dims
-          viewportMeasuredRef.current = true
           // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive. See docs/mobile-presence-lock.md.
           const rpc = clientRef.current
           const deviceToken = deviceTokenRef.current
@@ -167,8 +163,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       activeHandleRef,
       terminalRefs,
       terminalFrameRef,
-      viewportRef,
-      viewportMeasuredRef,
+      viewportMeasurements,
       nativeChatCoveredRef,
       clientRef,
       deviceTokenRef,
@@ -188,9 +183,9 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       return
     }
     prevTabStripVisibleRef.current = tabStripVisible
-    viewportMeasuredRef.current = false
+    viewportMeasurements.invalidateAll()
     scheduleViewportRefit()
-  }, [tabStripVisible, viewportMeasuredRef, scheduleViewportRefit])
+  }, [tabStripVisible, viewportMeasurements, scheduleViewportRefit])
 
   // Why: fold/unfold and rotation change window dims with no subscribe/tab change; refit or the grid stays stale (fit capped at 1).
   const { width: windowWidth, height: windowHeight } = useWindowDimensions()
@@ -205,9 +200,9 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     if (prev.width === windowWidth && frameHeightRefitStateRef.current.keyboardVisible) {
       return
     }
-    viewportMeasuredRef.current = false
+    viewportMeasurements.invalidateAll()
     scheduleViewportRefit()
-  }, [windowWidth, windowHeight, viewportMeasuredRef, scheduleViewportRefit])
+  }, [windowWidth, windowHeight, viewportMeasurements, scheduleViewportRefit])
 
   // Why: on text-size change the refit's 150ms debounce lets the WebView apply the new fontSize before we re-measure cell metrics.
   const prevTextScaleRef = useRef(textScale)
@@ -216,9 +211,9 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       return
     }
     prevTextScaleRef.current = textScale
-    viewportMeasuredRef.current = false
+    viewportMeasurements.invalidateAll()
     scheduleViewportRefit()
-  }, [textScale, viewportMeasuredRef, scheduleViewportRefit])
+  }, [textScale, viewportMeasurements, scheduleViewportRefit])
 
   // Why: panel dock/undock or a sidebar resize changes the width with no window or tab change; a
   // width that still fits the PTY's grid (sub-pixel layout jitter) needs no refit.
@@ -226,20 +221,13 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     const handle = activeHandleRef.current
     const frame = terminalFrameRef.current
     const fit = handle && frame ? terminalRefs.current.get(handle)?.fitDimensions(frame) : null
-    const grid = viewportRef.current
+    const grid = handle ? viewportMeasurements.latest(handle) : undefined
     if (fit && grid && fit.cols === grid.cols && fit.rows === grid.rows) {
       return
     }
-    viewportMeasuredRef.current = false
+    viewportMeasurements.invalidateAll()
     scheduleViewportRefit()
-  }, [
-    activeHandleRef,
-    terminalFrameRef,
-    terminalRefs,
-    viewportRef,
-    viewportMeasuredRef,
-    scheduleViewportRefit
-  ])
+  }, [activeHandleRef, terminalFrameRef, terminalRefs, viewportMeasurements, scheduleViewportRefit])
 
   const notifyFrameHeightRefitEvent = useCallback(
     (event: TerminalFrameHeightRefitEvent) => {
@@ -248,10 +236,10 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       if (!transition.shouldRefit) {
         return
       }
-      viewportMeasuredRef.current = false
+      viewportMeasurements.invalidateAll()
       scheduleViewportRefit({ heightOriginated: true })
     },
-    [viewportMeasuredRef, scheduleViewportRefit]
+    [viewportMeasurements, scheduleViewportRefit]
   )
   // Why: notify imperatively so layout churn doesn't rerender the full session.
   const notifyTerminalFrameHeight = useCallback(
@@ -266,13 +254,13 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
   // Why: a renderer swap or pixel-ratio change gives the same grid a different cell box.
   const notifyTerminalCellBoxChange = useCallback(
     (handle: string) => {
+      viewportMeasurements.invalidate(handle)
       if (handle !== activeHandleRef.current) {
         return
       }
-      viewportMeasuredRef.current = false
       scheduleViewportRefit()
     },
-    [activeHandleRef, viewportMeasuredRef, scheduleViewportRefit]
+    [activeHandleRef, viewportMeasurements, scheduleViewportRefit]
   )
 
   useEffect(() => {
@@ -291,11 +279,11 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
         return
       }
       // Why: cached grid can match while the host PTY changed in background; reassert equal dims to converge after iOS resume.
-      viewportMeasuredRef.current = false
+      viewportMeasurements.invalidateAll()
       scheduleForcedViewportRefit()
     })
     return () => sub.remove()
-  }, [viewportMeasuredRef, scheduleForcedViewportRefit])
+  }, [viewportMeasurements, scheduleForcedViewportRefit])
 
   const previousConnStateRef = useRef(connState)
   useEffect(() => {
@@ -307,9 +295,9 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     // Why: an in-place desktop upgrade may add updateViewport; reconnect is where the cached method_not_found goes stale.
     updateViewportCapabilityRef.current = 'unknown'
     // Why: reconnect can restore a PTY resized while the socket was down, so equal cached dims still need reassertion.
-    viewportMeasuredRef.current = false
+    viewportMeasurements.invalidateAll()
     scheduleForcedViewportRefit()
-  }, [connState, viewportMeasuredRef, scheduleForcedViewportRefit])
+  }, [connState, viewportMeasurements, scheduleForcedViewportRefit])
 
   useEffect(() => {
     disposedRef.current = false

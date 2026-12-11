@@ -28,8 +28,7 @@ export type MobileSessionKeyboardScope = Pick<
   | 'terminals'
   | 'terminalTextScale'
   | 'unsubscribeTerminal'
-  | 'viewportMeasuredRef'
-  | 'viewportRef'
+  | 'viewportMeasurements'
   | 'worktreeId'
 >
 
@@ -46,8 +45,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     setKeyboardHeight,
     deviceTokenRef,
     clientRef,
-    viewportRef,
-    viewportMeasuredRef,
+    viewportMeasurements,
     terminalRefs,
     activeHandleRef,
     terminalFrameRef,
@@ -65,8 +63,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     activeHandleRef,
     terminalRefs,
     terminalFrameRef,
-    viewportRef,
-    viewportMeasuredRef,
+    viewportMeasurements,
     nativeChatCoveredRef: showNativeChatRef,
     clientRef,
     deviceTokenRef,

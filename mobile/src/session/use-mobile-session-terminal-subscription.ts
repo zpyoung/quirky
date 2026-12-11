@@ -28,8 +28,7 @@ export function useMobileSessionTerminalSubscription(
     clientId,
     setTerminalModes,
     terminalCwdRef,
-    viewportRef,
-    viewportMeasuredRef,
+    viewportMeasurements,
     terminalUnsubsRef,
     subscribingHandlesRef,
     leaseOnlyHandlesRef,
@@ -91,7 +90,7 @@ export function useMobileSessionTerminalSubscription(
           return false
         }
         const frame = terminalFrameRef.current
-        if (!viewportMeasuredRef.current) {
+        if (!viewportMeasurements.fresh(handle)) {
           // Why: the frame's first layout subscribes it; going now would miss the dims (page web-ready precedes it).
           if (!frame) {
             logSkippedGate('frame-not-laid-out')
@@ -101,8 +100,7 @@ export function useMobileSessionTerminalSubscription(
           const dims = ref.fitDimensions(frame)
           diagnostics.viewportMeasured(handle, dims, frame.height)
           if (dims) {
-            viewportRef.current = dims
-            viewportMeasuredRef.current = true
+            viewportMeasurements.record(handle, dims)
           }
         }
       }
@@ -115,10 +113,11 @@ export function useMobileSessionTerminalSubscription(
       }
       const seq = (subscribeSeqRef.current.get(handle) ?? 0) + 1
       subscribeSeqRef.current.set(handle, seq)
-      diagnostics.streamArmed(handle, seq, viewportRef.current)
+      const viewport = viewportMeasurements.fresh(handle) ?? null
+      diagnostics.streamArmed(handle, seq, viewport)
       const sentViewport = nativeChatTerminalStream.mobileNativeChatSubscribeViewport(
         covered,
-        viewportRef.current
+        viewport
       )
       const pendingReopen = pendingMobileReopenRef.current
       const mobileReopenId =
@@ -255,8 +254,9 @@ export function useMobileSessionTerminalSubscription(
             const { hostCols, hostRows } = readTerminalViewportDims(data)
             // Why: absent host dims must not be coerced into a comparable size — 80x24
             // never equals a phone viewport and armed a zero-delay resubscribe loop (STA-3337).
-            const cols = hostCols ?? viewportRef.current?.cols ?? 80
-            const rows = hostRows ?? viewportRef.current?.rows ?? 24
+            const measured = viewportMeasurements.fresh(handle)
+            const cols = hostCols ?? measured?.cols ?? 80
+            const rows = hostRows ?? measured?.rows ?? 24
             const initialData = typeof data.serialized === 'string' ? data.serialized : ''
             const oscLinks = isTerminalOscLinkRanges(data.oscLinks) ? data.oscLinks : undefined
             const ref = getTerminalRef(handle)
@@ -308,8 +308,7 @@ export function useMobileSessionTerminalSubscription(
               sentViewport: sentViewport ?? null,
               budget: viewportResubscribeBudgetRef.current,
               diagnostics,
-              viewportRef,
-              viewportMeasuredRef,
+              viewportMeasurements,
               subscribeSeqRef,
               terminalUnsubsRef,
               terminalFrameRef,
@@ -359,7 +358,7 @@ export function useMobileSessionTerminalSubscription(
             terminalResumeRef.current.delete(handle)
             updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
             // Server resize: reinit xterm on a full-buffer snapshot (width reflow rewraps scrollback), else just resize geometry.
-            const viewport = viewportMeasuredRef.current ? viewportRef.current : null
+            const viewport = viewportMeasurements.fresh(handle) ?? null
             const [cols, rows] = viewportResubscribeBudgetRef.current.observeResize(
               handle,
               data,
@@ -406,7 +405,8 @@ export function useMobileSessionTerminalSubscription(
       scheduleDelayedAction,
       showToast,
       signalTerminalInventoryRecovery,
-      terminalResumeRef
+      terminalResumeRef,
+      viewportMeasurements
     ]
   )
   const reopenActiveTerminal = useCallback(

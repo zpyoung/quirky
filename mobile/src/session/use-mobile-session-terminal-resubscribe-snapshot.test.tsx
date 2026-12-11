@@ -4,6 +4,7 @@ import { createElement, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalInit, TerminalWebViewHandle } from '../terminal/terminal-webview-contract'
+import { TerminalViewportMeasurements } from '../terminal/terminal-viewport-measurements'
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 import { useMobileNativeChatTerminalStream } from './use-mobile-native-chat-terminal-stream'
 import { TerminalViewportResubscribeBudget } from './mobile-terminal-viewport-resubscribe'
@@ -86,6 +87,8 @@ function harness(phone: Terminal) {
     doSelectAll: vi.fn(),
     awaitReady: vi.fn(async () => {})
   }
+  const viewportMeasurements = new TerminalViewportMeasurements()
+  viewportMeasurements.record(HANDLE, { cols: COLS, rows: ROWS })
   const fields = {
     client: {
       subscribe: vi.fn((_m: string, _p: unknown, onData: (r: unknown) => void) => {
@@ -98,8 +101,7 @@ function harness(phone: Terminal) {
     setTerminalKeyboardMetrics: vi.fn(),
     terminalCwdRef: { current: new Map() },
     terminalRefs: { current: new Map([[HANDLE, terminal]]) },
-    viewportRef: { current: { cols: COLS, rows: ROWS } },
-    viewportMeasuredRef: { current: true },
+    viewportMeasurements,
     terminalUnsubsRef: { current: new Map<string, () => void>() },
     subscribingHandlesRef: { current: new Set<string>() },
     leaseOnlyHandlesRef: { current: new Set<string>() },

@@ -28,6 +28,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     readFileTab,
     terminalFrameRef,
     terminalResumeRef,
+    viewportMeasurements,
     notifyTerminalFrameHeight,
     notifyTerminalFrameWidth
   } = scope
@@ -37,6 +38,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
       if (terminalRefs.current.get(handle) !== ref) {
         terminalResumeRef.current.delete(handle)
+        viewportMeasurements.forget(handle)
       }
       if (ref) {
         terminalRefs.current.set(handle, ref)
@@ -55,7 +57,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         terminalGestureInputInFlightRef.current.delete(handle)
       }
     },
-    [terminalResumeRef]
+    [terminalResumeRef, viewportMeasurements]
   )
 
   const handleTerminalWebReady = useCallback(
@@ -63,6 +65,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       const wasAlreadyReady = webReadyHandlesRef.current.has(handle)
       if (wasAlreadyReady) {
         terminalResumeRef.current.delete(handle)
+        viewportMeasurements.invalidate(handle)
       }
       webReadyHandlesRef.current.add(handle)
       nativeChatStream.notifyWebReady(handle, wasAlreadyReady)
@@ -88,7 +91,13 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         subscribeToTerminal(handle)
       }
     },
-    [nativeChatStream, subscribeToTerminal, terminalResumeRef, unsubscribeTerminal]
+    [
+      nativeChatStream,
+      subscribeToTerminal,
+      terminalResumeRef,
+      unsubscribeTerminal,
+      viewportMeasurements
+    ]
   )
 
   const subscribeIntendedActiveTerminal = useCallback(() => {

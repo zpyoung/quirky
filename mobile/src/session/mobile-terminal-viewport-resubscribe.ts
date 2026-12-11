@@ -3,6 +3,10 @@
  *  forever — it broke gesture recognition and drained battery at ~25 cycles/s. */
 
 import type { TerminalFrame } from '../terminal/terminal-webview-messages'
+import type {
+  TerminalViewportDims,
+  TerminalViewportMeasurements
+} from '../terminal/terminal-viewport-measurements'
 import type { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 
 export const MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS = 3
@@ -11,8 +15,6 @@ export const MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS = 3
  *  (server learns the viewport) and must stay immediate; later attempts mean
  *  the server answered with non-matching dims, so probe at a decaying rate. */
 const TERMINAL_VIEWPORT_RESUBSCRIBE_BACKOFF_MS = [0, 750, 3000] as const
-
-export type TerminalViewportDims = { readonly cols: number; readonly rows: number }
 
 function readPositiveDimension(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -201,8 +203,7 @@ export type TerminalViewportFitPassArgs = {
     MobileTerminalDiagnostics,
     'streamResubscribing' | 'streamResubscribeHeld' | 'streamResubscribeExhausted'
   >
-  viewportRef: MutableRef<TerminalViewportDims | null>
-  viewportMeasuredRef: MutableRef<boolean>
+  viewportMeasurements: TerminalViewportMeasurements
   subscribeSeqRef: MutableRef<Map<string, number>>
   terminalUnsubsRef: MutableRef<Map<string, () => void>>
   terminalFrameRef: MutableRef<TerminalFrame | null>
@@ -218,12 +219,13 @@ export type TerminalViewportFitPassArgs = {
 export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): void {
   const { handle, seq, hostCols, hostRows, budget, diagnostics } = args
   const retryGeneration = budget.retryGeneration(handle)
+  const viewport = args.viewportMeasurements.fresh(handle)
   const decision = resolveTerminalViewportResubscribe({
     hostCols,
     hostRows,
     displayMode: args.displayMode,
-    viewportMeasured: args.viewportMeasuredRef.current,
-    viewport: args.viewportRef.current,
+    viewportMeasured: viewport !== undefined,
+    viewport: viewport ?? null,
     attempts: budget.attempts(handle)
   })
   if (decision.kind === 'converged') {
@@ -242,23 +244,27 @@ export function runTerminalViewportFitPass(args: TerminalViewportFitPassArgs): v
     return
   }
   // Why: a subscribe that carried a viewport already told the host one; a fresh measure that matches it needs no round trip.
-  const viewportWasMeasured = args.viewportMeasuredRef.current || args.sentViewport != null
+  const viewportWasMeasured = viewport !== undefined || args.sentViewport != null
   void (async () => {
     // Why: wait for init()'s rAF chain, which reports the box the fit reads (log dump 2026-05-06).
-    await args.getTerminalRef(handle)?.awaitReady()
+    const terminal = args.getTerminalRef(handle)
+    if (!terminal) {
+      return
+    }
+    await terminal.awaitReady()
     if (
       args.subscribeSeqRef.current.get(handle) !== seq ||
+      args.getTerminalRef(handle) !== terminal ||
       !budget.isRetryGenerationCurrent(handle, retryGeneration)
     ) {
       return
     }
     const frame = args.terminalFrameRef.current
-    const dims = frame ? args.getTerminalRef(handle)?.fitDimensions(frame) : null
+    const dims = frame ? terminal.fitDimensions(frame) : null
     if (!dims) {
       return
     }
-    args.viewportRef.current = dims
-    args.viewportMeasuredRef.current = true
+    args.viewportMeasurements.record(handle, dims)
     if (
       !shouldResubscribeAfterViewportMeasure({
         hostCols,

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { TerminalViewportMeasurements } from '../terminal/terminal-viewport-measurements'
 import {
   MAX_TERMINAL_VIEWPORT_RESUBSCRIBE_ATTEMPTS,
   TerminalViewportResubscribeBudget,
@@ -276,6 +277,13 @@ describe('runTerminalViewportFitPass', () => {
       terminalUnsubsRef.current.set(handle, () => {})
     })
     const showToast = vi.fn()
+    const viewportMeasurements = new TerminalViewportMeasurements()
+    if (overrides.viewport) {
+      viewportMeasurements.record(HANDLE, overrides.viewport)
+      if (!overrides.viewportMeasured) {
+        viewportMeasurements.invalidate(HANDLE)
+      }
+    }
     const args: TerminalViewportFitPassArgs = {
       handle: HANDLE,
       seq: 1,
@@ -285,8 +293,7 @@ describe('runTerminalViewportFitPass', () => {
       sentViewport: overrides.sentViewport ?? null,
       budget,
       diagnostics,
-      viewportRef: { current: overrides.viewport ?? null },
-      viewportMeasuredRef: { current: overrides.viewportMeasured ?? false },
+      viewportMeasurements,
       subscribeSeqRef: { current: new Map([[HANDLE, 1]]) },
       terminalUnsubsRef,
       terminalFrameRef: { current: { width: 390, height: 600 } },
@@ -346,12 +353,11 @@ describe('runTerminalViewportFitPass', () => {
     await settle()
     expect(h.unsubscribeTerminal).toHaveBeenCalledTimes(1)
     expect(h.subscribeToTerminal).toHaveBeenCalledTimes(1)
-    expect(h.args.viewportRef.current).toEqual(PHONE)
-    expect(h.args.viewportMeasuredRef.current).toBe(true)
+    expect(h.args.viewportMeasurements.fresh(HANDLE)).toEqual(PHONE)
     expect(h.budget.attempts(HANDLE)).toBe(1)
   })
 
-  it('re-measures a stale sent viewport after the flag was cleared, and resubscribes at the phone size', async () => {
+  it('re-measures an invalidated sent viewport and resubscribes at the phone size', async () => {
     const stale = { cols: 80, rows: 30 }
     const h = makeHarness({
       hostCols: stale.cols,
@@ -365,7 +371,7 @@ describe('runTerminalViewportFitPass', () => {
     await settle()
     expect(h.unsubscribeTerminal).toHaveBeenCalledTimes(1)
     expect(h.subscribeToTerminal).toHaveBeenCalledTimes(1)
-    expect(h.args.viewportRef.current).toEqual(PHONE)
+    expect(h.args.viewportMeasurements.fresh(HANDLE)).toEqual(PHONE)
   })
 
   it('re-measures locally and skips the round trip when the host matches the viewport the subscribe carried', async () => {

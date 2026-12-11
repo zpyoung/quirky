@@ -14,6 +14,7 @@ import type { ConnectionState } from '../transport/types'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalWebViewHandle } from '../terminal/terminal-webview-contract'
+import { TerminalViewportMeasurements } from '../terminal/terminal-viewport-measurements'
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 import { TerminalViewportResubscribeBudget } from './mobile-terminal-viewport-resubscribe'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
@@ -32,6 +33,7 @@ function subscriptionHarness(opts: {
   webReady: boolean
   frameWidth?: number
   viewport?: typeof PHONE
+  viewportForAnotherTerminal?: typeof PHONE
   mobileReopenId?: string
   settleWrite?: TerminalWebViewHandle['writeWithParseAck']
   synchronousEvents?: unknown[]
@@ -67,6 +69,13 @@ function subscriptionHarness(opts: {
   const terminalFrameRef: { current: { width: number; height: number } | null } = {
     current: opts.frameWidth === 0 ? null : { width: opts.frameWidth ?? 427, height: 751 }
   }
+  const viewportMeasurements = new TerminalViewportMeasurements()
+  if (opts.viewport) {
+    viewportMeasurements.record(HANDLE, opts.viewport)
+  }
+  if (opts.viewportForAnotherTerminal) {
+    viewportMeasurements.record('other-terminal', opts.viewportForAnotherTerminal)
+  }
   const fields = {
     client: {
       subscribe: vi.fn(
@@ -81,8 +90,7 @@ function subscriptionHarness(opts: {
     clientId: 'client-1',
     setTerminalModes: vi.fn(),
     terminalCwdRef: { current: new Map() },
-    viewportRef: { current: opts.viewport ?? null },
-    viewportMeasuredRef: { current: opts.viewport !== undefined },
+    viewportMeasurements,
     terminalUnsubsRef,
     subscribingHandlesRef,
     leaseOnlyHandlesRef: { current: new Set<string>() },
@@ -270,6 +278,16 @@ describe('a terminal first subscribe', () => {
     harness.subscribe()
     expect(harness.terminal.fitDimensions).not.toHaveBeenCalled()
     expect(harness.order).toEqual(['subscribe {"cols":60,"rows":40}'])
+  })
+
+  it('does not subscribe at a viewport measured for a different pane', () => {
+    const harness = subscriptionHarness({
+      fit: PHONE,
+      webReady: true,
+      viewportForAnotherTerminal: { cols: 60, rows: 40 }
+    })
+    harness.subscribe()
+    expect(harness.order).toEqual(['subscribe {"cols":55,"rows":44}'])
   })
 
   it('holds a ready document without a box until its frame is laid out', () => {

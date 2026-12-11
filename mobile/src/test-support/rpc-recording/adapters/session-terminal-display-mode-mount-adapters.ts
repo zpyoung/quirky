@@ -3,6 +3,7 @@ import { mountFixture } from '../recorder-fixture-shape'
 import type { operationModuleLoader } from '../operation-module-loader'
 import type { MountAdapter } from '../recording-scenario'
 import type { MobileDisplayMode } from '../../../session/mobile-session-route-types'
+import { TerminalViewportMeasurements } from '../../../terminal/terminal-viewport-measurements'
 
 const HANDLE = 'terminal-1'
 
@@ -39,7 +40,7 @@ export function sessionTerminalDisplayModeMountAdapters(
       ).useMobileSessionTerminalStreamDisplay
 
       const terminalModes = new Map<string, MobileDisplayMode>()
-      const viewportRef: { current: { cols: number; rows: number } | null } = { current: null }
+      const viewportMeasurements = new TerminalViewportMeasurements()
       const deviceTokenRef: { current: string | null } = { current: null }
       let display: ReturnType<typeof useStreamDisplay> | undefined
       const screen = hookScreenMount(() => {
@@ -50,7 +51,7 @@ export function sessionTerminalDisplayModeMountAdapters(
             coveredStreamRevision: 0,
             terminalModes,
             deviceTokenRef,
-            viewportRef,
+            viewportMeasurements,
             terminalUnsubsRef: { current: new Map() },
             subscribingHandlesRef: { current: new Set() },
             leaseOnlyHandlesRef: { current: new Set() },
@@ -74,9 +75,9 @@ export function sessionTerminalDisplayModeMountAdapters(
             // Declared by the scenario, never by this stub: both are recorded params.
             deviceTokenRef.current = typeof args.deviceToken === 'string' ? args.deviceToken : null
             const viewport = args.viewport
-            if (viewport !== undefined) {
+            if (viewport != null) {
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario declares this argument as the `{cols, rows}` pair the hook forwards.
-              viewportRef.current = viewport as { cols: number; rows: number } | null
+              viewportMeasurements.record(HANDLE, viewport as { cols: number; rows: number })
             }
             for (const [handle, mode] of Object.entries(args.modes ?? {})) {
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario declares the stored mode the toggle reads.
@@ -91,7 +92,7 @@ export function sessionTerminalDisplayModeMountAdapters(
         },
         state: () => ({
           inFlight: [...(display?.toggleInFlightRef.current ?? [])].sort(),
-          viewport: viewportRef.current,
+          viewport: viewportMeasurements.latest(HANDLE) ?? null,
           crash: screen.crash()
         }),
         dispose: screen.unmount
