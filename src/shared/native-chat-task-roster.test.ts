@@ -151,4 +151,33 @@ describe('nativeChatTaskSightings', () => {
     ])
     expect(buildNativeChatTaskRoster({ sightings }).spawnCallIds).toEqual(new Set(['call-7']))
   })
+
+  it("names a subagent's run as the call that started it, so that call draws only on the card", () => {
+    const sightings = nativeChatTaskSightings(
+      [
+        {
+          type: 'subagent',
+          id: 'T3',
+          label: 'Build T3',
+          state: 'working',
+          groupId: 'turn-1',
+          run: 'toolu_spawn_3'
+        }
+      ],
+      'turn-1'
+    )
+    expect(sightings).toEqual([
+      {
+        id: 'T3',
+        kind: 'agent',
+        label: 'Build T3',
+        state: 'working',
+        turnKey: 'turn-1',
+        spawnCallId: 'toolu_spawn_3'
+      }
+    ])
+    expect(buildNativeChatTaskRoster({ sightings }).spawnCallIds).toEqual(
+      new Set(['toolu_spawn_3'])
+    )
+  })
 })

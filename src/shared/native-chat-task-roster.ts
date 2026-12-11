@@ -11,6 +11,7 @@ import { namedSubagents } from './native-chat-subagent-items'
 import { normalizeSubagentState } from './native-chat-subagent-summary'
 import {
   isBackgroundTaskBlock,
+  isSubagentBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatSubagentState
@@ -124,7 +125,9 @@ export function nativeChatBackgroundTaskReport(
 }
 
 /** The tasks one journal row names: each subagent of a roster block, and each background task with
- *  the call that started it. */
+ *  the call that started it. A subagent's own row names its run, which a provider that spawns
+ *  subagents through a tool call (Claude) reports as that call's id; a run id that names no call
+ *  matches nothing. */
 export function nativeChatTaskSightings(
   blocks: readonly NativeChatBlock[],
   turnKey: string
@@ -145,12 +148,14 @@ export function nativeChatTaskSightings(
         }
       ]
     }
+    const run = isSubagentBlock(block) ? block.run : undefined
     return namedSubagents(block).map((entry) => ({
       id: entry.id,
       kind: 'agent',
       label: entry.label,
       state: nativeChatSubagentTaskState(normalizeSubagentState(entry.state)),
       turnKey,
+      ...(run === undefined ? {} : { spawnCallId: run }),
       ...(entry.startedAt === undefined ? {} : { startedAt: entry.startedAt }),
       ...(entry.settledAt === undefined ? {} : { settledAt: entry.settledAt })
     }))
