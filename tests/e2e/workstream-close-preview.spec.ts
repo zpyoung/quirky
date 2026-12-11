@@ -151,7 +151,7 @@ async function select(page: Page, id: string) {
 }
 
 async function release(app: ElectronApplication, page: Page, owner: string) {
-  await app.evaluate((owner) => {
+  await app.evaluate((_electron, owner) => {
     // SAFETY: this property is installed on this isolated Electron app by installOwners.
     const release = (globalThis as FixtureGlobal).closePreviewFixture?.releases.get(owner)
     if (!release) {
