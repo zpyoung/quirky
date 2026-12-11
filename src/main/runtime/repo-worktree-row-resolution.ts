@@ -64,7 +64,8 @@ export type RepoWorktreeRow = Worktree & {
   parentWorktreeId: string | null
   childWorktreeIds: string[]
   lineage: WorktreeLineage | null
-  git: Pick<GitWorktreeInfo, 'path' | 'head' | 'branch' | 'isBare' | 'isMainWorktree'>
+  git: GitWorktreeInfo
+  gitInventoryVerified?: true
 }
 
 export type RepoWorktreeRowDeps = {
@@ -184,13 +185,8 @@ export async function resolveRepoWorktreeRows(
       parentWorktreeId: null,
       childWorktreeIds: [],
       lineage: null,
-      git: {
-        path: gitWorktree.path,
-        head: gitWorktree.head,
-        branch: gitWorktree.branch,
-        isBare: gitWorktree.isBare,
-        isMainWorktree: gitWorktree.isMainWorktree
-      },
+      git: gitWorktree,
+      ...(scan.ok ? { gitInventoryVerified: true as const } : {}),
       displayName: merged.displayName,
       comment: merged.comment
     }

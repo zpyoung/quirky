@@ -93,10 +93,22 @@ export type WorkspaceCleanupRun = {
   error?: string
 }
 
+/** Last completed Git-evidence page for the current cleanup generation on this owner. */
+export type WorkspaceCleanupProgress = {
+  generation: string
+  completedAt: number
+  initialChecks: number
+  rechecks: number
+  deferred: number
+  oversized: number
+  cycleComplete: boolean
+}
+
 export type WorkspaceCleanupReport = {
   /** Newest first, at most WORKSPACE_CLEANUP_REPORT_RUN_LIMIT. */
   runs: WorkspaceCleanupRun[]
   running: boolean
+  progress?: WorkspaceCleanupProgress
   /** Null when no rule is on, so no scheduled run would do anything. */
   nextRunAt: number | null
 }

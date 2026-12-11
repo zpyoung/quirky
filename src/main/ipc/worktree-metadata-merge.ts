@@ -50,6 +50,8 @@ export function mergeWorktree(
     isBare: git.isBare,
     ...(git.isSparse === true ? { isSparse: true } : {}),
     isMainWorktree: git.isMainWorktree,
+    ...(git.locked ? { locked: true, lockReason: git.lockReason } : {}),
+    ...(git.prunable ? { prunable: true, prunableReason: git.prunableReason } : {}),
     ...(git.removalError ? { removalError: git.removalError } : {}),
     // Automatic labels follow the live branch; persisted values are only authoritative when pinned.
     displayName:

@@ -33,6 +33,7 @@ import {
   summaryIdentity
 } from './workspace-cleanup-folder-membership'
 import type { WorkspaceCleanupPassProgress } from './workspace-cleanup-pass-progress'
+import type { WorkspaceCleanupScanOptions } from './ipc/workspace-cleanup-progress-emitter'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
 
@@ -46,6 +47,7 @@ export type WorkspaceCleanupWorkspace = {
   input: WorkspaceCleanupEvaluationInput
   paneAgentStates: WorkspaceCleanupPaneAgentStates
   removing: boolean
+  instanceId?: string
   /** Its host identity; every workspace here is this host's. */
   identity: string
   /** The host identities of the other worktrees its folder workspace lists, on any host. */
@@ -57,7 +59,8 @@ async function scanTargets(
   runtime: QuirkyRuntimeService,
   worktreeIds: string[],
   signal: AbortSignal | undefined,
-  knownLocalWorktrees?: ReadonlyMap<string, Worktree[]>
+  knownLocalWorktrees: NonNullable<WorkspaceCleanupScanOptions['knownLocalWorktrees']>,
+  onGitCheck?: () => void
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
@@ -70,6 +73,7 @@ async function scanTargets(
       {
         signal,
         checkPrunableRegistrations: true,
+        onGitCheck,
         knownLocalWorktrees,
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb()
       }
@@ -116,7 +120,6 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   globalRules: WorkspaceCleanupRules
   now: number
   worktreeId?: string
-  withFolderSiblings?: boolean
   signal?: AbortSignal
   progress?: WorkspaceCleanupPassProgress
 }): Promise<WorkspaceCleanupWorkspace[]> {
@@ -129,41 +132,35 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       resolveWorkspaceCleanupPolicy({ workspaceCleanupPolicy: globalRules }, repo)
     )
   }
-  const knownLocalWorktrees = new Map<string, Worktree[]>()
-  const ps = await runtime.getWorktreePs(
-    WORKTREE_PS_LIMIT,
-    true,
-    false,
-    worktreeId === undefined
-      ? (rows) => {
-          for (const row of rows) {
-            if (
-              !repos.has(row.repoId) ||
-              normalizeExecutionHostId(row.hostId) !== LOCAL_EXECUTION_HOST_ID
-            ) {
-              continue
-            }
-            const existing = knownLocalWorktrees.get(row.repoId)
-            if (existing) {
-              existing.push(row)
-            } else {
-              knownLocalWorktrees.set(row.repoId, [row])
-            }
-          }
-        }
-      : undefined
-  )
+  const knownLocalWorktrees = new Map<
+    string,
+    { repoPath: string; repoAddedAt: number; rows: Worktree[] }
+  >()
+  const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, (rows) => {
+    for (const row of rows) {
+      const repo = repos.get(row.repoId)
+      if (!repo || normalizeExecutionHostId(row.hostId) !== LOCAL_EXECUTION_HOST_ID) {
+        continue
+      }
+      const existing = knownLocalWorktrees.get(row.repoId)
+      if (existing) {
+        existing.rows.push(row)
+      } else {
+        knownLocalWorktrees.set(row.repoId, {
+          repoPath: repo.path,
+          repoAddedAt: repo.addedAt,
+          rows: [row]
+        })
+      }
+    }
+  })
   if (ps.truncated) {
     throw new Error('Could not list every workspace on this host.')
   }
   const folderSiblingsOf = folderSiblingsByWorktree(store, ps.worktrees)
   const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
   const summaries =
-    worktreeId === undefined
-      ? owned
-      : args.withFolderSiblings
-        ? folderGroupOf(owned, worktreeId, folderSiblingsOf)
-        : owned.filter((summary) => summary.worktreeId === worktreeId)
+    worktreeId === undefined ? owned : folderGroupOf(owned, worktreeId, folderSiblingsOf)
   const eligible = summaries
     .filter((summary) => needsCleanupGitEvidence(summary, policies.get(summary.repoId)!.rules, now))
     .map((summary) => summary.worktreeId)
@@ -172,7 +169,14 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       ? args.progress.selectInitial(groupCleanupGitTargets(eligible, summaries, folderSiblingsOf))
       : args.progress.takeRecheck(eligible)
     : eligible
-  const candidates = await scanTargets(store, runtime, gitTargets, signal, knownLocalWorktrees)
+  const candidates = await scanTargets(
+    store,
+    runtime,
+    gitTargets,
+    signal,
+    knownLocalWorktrees,
+    () => args.progress?.noteGitCheck(worktreeId !== undefined)
+  )
   const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
   const scanned = new Set(gitTargets)
   const page =
@@ -211,6 +215,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       input,
       paneAgentStates,
       removing: summary.removing === true,
+      instanceId: summary.worktreeInstanceId,
       identity: summaryIdentity(summary),
       folderSiblings: folderSiblingsOf(summary)
     }

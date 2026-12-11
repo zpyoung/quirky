@@ -36,6 +36,10 @@ async function decideWorkspaceCleanup(
     return evaluation
   }
   const { reason } = evaluation
+  // Unregistering a missing row must never become approval to remove its folder's other repos.
+  if (workspace.input.git.prunableRegistration && workspace.folderSiblings.length > 0) {
+    return { action: 'keep', cause: 'folder-workspace-sibling', reason }
+  }
   // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
   // The checkout's own quirky.yaml can add one the repo root lacks.
   if (
@@ -94,6 +98,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   now: () => number
   signal?: AbortSignal
   progress?: WorkspaceCleanupPassProgress
+  isCurrentGeneration?: () => boolean
 }): Promise<
   { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
 > {
@@ -104,7 +109,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     outcome: RemovalOutcome
   }[] = []
   for (const { workspace, ref, reason } of removals) {
-    if (signal?.aborted) {
+    if (signal?.aborted || args.isCurrentGeneration?.() === false) {
       break
     }
     let recheck: { workspace: WorkspaceCleanupWorkspace; evaluation: WorkspaceCleanupEvaluation }
@@ -116,14 +121,16 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         globalRules: args.globalRules(),
         now: args.now(),
         worktreeId: workspace.ref.worktreeId,
-        withFolderSiblings: workspace.folderSiblings.length > 0,
         signal,
         progress: args.progress
       })
-      const reviewedRegistration = workspace.input.git.prunableRegistrationHead
       if (
         !fresh ||
-        (reviewedRegistration && fresh.input.git.prunableRegistrationHead !== reviewedRegistration)
+        fresh.identity !== workspace.identity ||
+        fresh.instanceId !== workspace.instanceId ||
+        fresh.repo.path !== workspace.repo.path ||
+        fresh.repo.addedAt !== workspace.repo.addedAt ||
+        fresh.input.git.prunableRegistration !== workspace.input.git.prunableRegistration
       ) {
         results.push({
           ref,
@@ -150,11 +157,15 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       })
       continue
     }
+    if (signal?.aborted || args.isCurrentGeneration?.() === false) {
+      break
+    }
     const outcome = await deleteCheckedWorkspace({
       runtime,
       workspace: recheck.workspace,
       recheck: recheck.evaluation,
-      signal
+      signal,
+      isCurrentGeneration: args.isCurrentGeneration
     })
     results.push({ ref, reason, outcome })
   }

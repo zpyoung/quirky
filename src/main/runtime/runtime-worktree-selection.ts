@@ -38,8 +38,11 @@ export type RemoveManagedWorktreeOptions = {
   hostId?: string
   /** Reply with the finished delete's result; otherwise a background delete replies on acceptance. */
   waitForBackgroundRemoval?: boolean
+  /** Internal rule-runner intent; must not fall through to orphan or stale-checkout recovery. */
+  automaticCleanup?: boolean
   /** Host cleanup only: no checkout bytes or branch may be deleted. */
-  prunableRegistrationHead?: string
+  prunableRegistration?: string
+  assertCleanupCurrent?: () => void
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -56,7 +59,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'folderArchiveTarget'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
-    | 'prunableRegistrationHead'
+    | 'automaticCleanup'
   >
 ): string {
   // Why: a forced retry must not coalesce onto the in-flight attempt that just
@@ -73,7 +76,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
         options.mobileRemovalReview.archiveHookRan === true
       ])
     : 'not-mobile'
-  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.prunableRegistrationHead ?? ''}:${options.workspaceCleanupReceipt ?? ''}:${options.sidebarRemovalReceipt ?? ''}:${JSON.stringify(options.folderArchiveTarget ?? null)}`
+  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.automaticCleanup ? 'rules' : ''}:${options.workspaceCleanupReceipt ?? ''}:${options.sidebarRemovalReceipt ?? ''}:${JSON.stringify(options.folderArchiveTarget ?? null)}`
 }
 
 // Null executionHostId means host-unaware: path-only callers match any repo, and the first runtime

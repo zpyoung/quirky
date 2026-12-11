@@ -25,10 +25,17 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** Repos whose checkouts this process owns; a host served by its own quirkyd is that server's to clean. */
 export function listWorkspaceCleanupOwnedRepos(store: Pick<Store, 'getRepos'>): Map<string, Repo> {
   const repos = new Map<string, Repo>()
+  const ambiguous = new Set<string>()
   for (const repo of runtimeVisibleRepos(store)) {
     if (isRepoOnCatalogHost(repo) && !isFolderRepo(repo)) {
+      if (repos.has(repo.id)) {
+        ambiguous.add(repo.id)
+      }
       repos.set(repo.id, repo)
     }
+  }
+  for (const id of ambiguous) {
+    repos.delete(id)
   }
   return repos
 }

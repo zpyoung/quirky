@@ -19,7 +19,11 @@ export type WorkspaceCleanupScanOptions = {
   findAutomationRun?: WorkspaceCleanupAutomationRunLookup
   /** The unattended runner can remove just a missing checkout's registration. */
   checkPrunableRegistrations?: boolean
-  knownLocalWorktrees?: ReadonlyMap<string, Worktree[]>
+  onGitCheck?: () => void
+  knownLocalWorktrees?: ReadonlyMap<
+    string,
+    { repoPath: string; repoAddedAt: number; rows: Worktree[] }
+  >
 }
 
 export type WorkspaceCleanupProgressEmitter = {

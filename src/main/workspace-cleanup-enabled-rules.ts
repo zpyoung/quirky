@@ -70,7 +70,9 @@ export async function evaluateWorkspaceCleanupPass(args: {
   ])
   const evaluations = await decideWorkspaceCleanups(args.runtime, workspaces, args.now)
   return workspaces.map((workspace, index) => {
-    const sizeBytes = sizes.get(workspace.ref.worktreeId)
+    const sizeBytes = workspace.input.git.prunableRegistration
+      ? undefined
+      : sizes.get(workspace.ref.worktreeId)
     return {
       workspace,
       ref: {

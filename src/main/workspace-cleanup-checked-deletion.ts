@@ -21,6 +21,7 @@ export async function deleteCheckedWorkspace(args: {
   workspace: WorkspaceCleanupWorkspace
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
   signal?: AbortSignal
+  isCurrentGeneration?: () => boolean
 }): Promise<RemovalOutcome> {
   const { runtime, workspace, recheck, signal } = args
   const { worktreeId, executionHostId } = workspace.ref
@@ -36,11 +37,21 @@ export async function deleteCheckedWorkspace(args: {
     return { outcome: 'kept', reason: recheck.reason, keepCause: 'archive-unavailable' }
   }
   try {
+    const prunableRegistration = workspace.input.git.prunableRegistration
     const result = await runtime.removeManagedWorktree(`id:${worktreeId}`, {
       hostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID,
       waitForBackgroundRemoval: true,
-      ...(workspace.input.git.prunableRegistrationHead
-        ? { prunableRegistrationHead: workspace.input.git.prunableRegistrationHead }
+      automaticCleanup: true,
+      ...(prunableRegistration
+        ? {
+            prunableRegistration,
+            assertCleanupCurrent: () => {
+              signal?.throwIfAborted()
+              if (args.isCurrentGeneration?.() === false) {
+                throw new Error('Workspace cleanup settings or project ownership changed.')
+              }
+            }
+          }
         : {})
     })
     return {

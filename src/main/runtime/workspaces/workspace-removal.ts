@@ -16,6 +16,7 @@ import { finishAcceptedWorktreeRemoval } from '../../worktree-background-removal
 import { preservedBranchCleanupScopeKey } from '../../../shared/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
+  parseExactWorktreeIdSelector,
   type RemoveManagedWorktreeOptions,
   type RuntimeWorktreeRemovalTarget
 } from '../runtime-worktree-selection'
@@ -39,7 +40,10 @@ import { removeRuntimeRegisteredLocalWorktree } from '../runtime-registered-loca
 import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
 import { runBeforeWorktreeRemovalHook } from './before-worktree-removal-hook'
 import { assertWorkspaceNotHeldForRemoval } from '../../workspace-cleanup-holds'
-import { getCleanupPrunableRegistrationHead } from '../../workspace-cleanup-prunable-registration'
+import { removeCleanupPrunableRegistration } from '../../workspace-cleanup-prunable-registration'
+import { findRegisteredDeletableWorktree } from '../../worktree-removal-safety'
+import { runSerializedWorktreeRemovalAcceptance } from '../../worktree-removal-acceptance-queue'
+import { listWorktreesStrict } from '../../git/worktree'
 import {
   assertWorktreeCheckoutIdentity,
   WorktreeCheckoutChangedError
@@ -119,6 +123,66 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     }
     const store = this.store
     const cleanupHostId = parseExecutionHostId(hostId)?.id
+    if (options.prunableRegistration) {
+      const fingerprint = options.prunableRegistration
+      const removalTarget = parseExactWorktreeIdSelector(worktreeSelector)
+      if (!removalTarget) {
+        throw new Error('Missing worktree registration cleanup requires an exact workspace ID.')
+      }
+      const owner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, cleanupHostId)
+      if (
+        !options.automaticCleanup ||
+        !options.assertCleanupCurrent ||
+        force ||
+        runHooks ||
+        cleanupHostId !== LOCAL_EXECUTION_HOST_ID ||
+        owner.kind !== 'resolved' ||
+        isFolderRepo(owner.repo)
+      ) {
+        throw new Error('Could not verify the missing workspace registration on its owner.')
+      }
+      const repo = owner.repo
+      return runSerializedWorktreeRemovalAcceptance(repo.path, async () => {
+        const assertOwnerCurrent = () => {
+          const current = resolveWorktreeRemovalRepoOwner(store, repo.id, cleanupHostId)
+          if (
+            current.kind !== 'resolved' ||
+            isFolderRepo(current.repo) ||
+            current.repo.path !== repo.path ||
+            current.repo.addedAt !== repo.addedAt
+          ) {
+            throw new WorktreeCheckoutChangedError(removalTarget.path)
+          }
+          options.assertCleanupCurrent?.()
+          assertWorkspaceNotHeldForRemoval(removalTarget.id)
+          if (this.joinPendingWorktreeRemoval(removalTarget.id, options)) {
+            throw new Error(`Worktree deletion already in progress: ${removalTarget.id}`)
+          }
+        }
+        assertOwnerCurrent()
+        const rows = await listWorktreesStrict(repo.path, { skipSparseDetection: true })
+        const registered = findRegisteredDeletableWorktree(
+          repo.path,
+          removalTarget.path,
+          rows,
+          resolveWorktreeRemovalHome(resolveWorktreeRemovalRoute(cleanupHostId))
+        )
+        if (!registered) {
+          throw new WorktreeCheckoutChangedError(removalTarget.path)
+        }
+        await removeCleanupPrunableRegistration({
+          repo,
+          worktree: registered,
+          fingerprint,
+          assertOwnerCurrent
+        })
+        // No teardown, history/metadata purge, push-target cleanup or export hook on this path.
+        this.invalidateResolvedWorktreeCache()
+        this.invalidateWorktreeScanCacheForRepo(repo.id)
+        this.notifyWorktreesChanged(repo.id)
+        return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
+      })
+    }
     const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
     const assertSidebarCurrent = options.sidebarRemovalReceipt
       ? sidebarRemovalCurrent(store, removalTarget.id, options.sidebarRemovalReceipt)
@@ -188,7 +252,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       folderArchiveTarget: options.folderArchiveTarget,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook,
-      prunableRegistrationHead: options.prunableRegistrationHead
+      automaticCleanup: options.automaticCleanup
     })
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
       cleanupScopeKey,
@@ -215,12 +279,11 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         }
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
-        const expectedRegistrationHead = options.prunableRegistrationHead
         if (
-          expectedRegistrationHead &&
+          options.automaticCleanup &&
           (!repo || isFolderRepo(repo) || removalHostId !== LOCAL_EXECUTION_HOST_ID)
         ) {
-          throw new Error('Could not verify the missing workspace registration on its owner.')
+          throw new WorktreeCheckoutChangedError(removalTarget.path)
         }
         if (assertReviewCurrent) {
           await assertReviewCurrent()
@@ -264,26 +327,29 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           removalHostId!
         )
         const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
-        const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
-          repo!.path,
-          removalTarget.path,
-          registeredWorktrees,
-          resolveWorktreeRemovalHome(route),
-          localWorktreeGitOptions
-        )
-        if ((approvedCheckout || assertReviewCurrent) && !registeredWorktree) {
+        const home = resolveWorktreeRemovalHome(route)
+        const registeredWorktree = options.automaticCleanup
+          ? findRegisteredDeletableWorktree(
+              repo!.path,
+              removalTarget.path,
+              registeredWorktrees,
+              home
+            )
+          : await findRegisteredWorktreeReleasingDiedAddLock(
+              repo!.path,
+              removalTarget.path,
+              registeredWorktrees,
+              home,
+              localWorktreeGitOptions
+            )
+        if (
+          (approvedCheckout || assertReviewCurrent || options.automaticCleanup) &&
+          !registeredWorktree
+        ) {
           throw new WorktreeCheckoutChangedError(removalTarget.path)
         }
         if (
-          expectedRegistrationHead &&
-          (!registeredWorktree ||
-            (await getCleanupPrunableRegistrationHead(registeredWorktree)) !==
-              expectedRegistrationHead)
-        ) {
-          throw new Error('The missing workspace registration changed. Cleanup left it in place.')
-        }
-        if (
-          !expectedRegistrationHead &&
+          !options.automaticCleanup &&
           !assertReviewCurrent &&
           (await this.retryFailedRemoval(route, removalTarget, registeredWorktrees, options))
         ) {
@@ -314,6 +380,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           })
         }
         const canonicalWorktreePath = registeredWorktree.path
+        if (options.automaticCleanup && registeredWorktree.prunable) {
+          throw new WorktreeCheckoutChangedError(canonicalWorktreePath)
+        }
         const deleteBranch = removedMeta?.preserveBranchOnDelete !== true
         try {
           assertWorktreeUnlockedForRemoval(registeredWorktree)
@@ -321,7 +390,6 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
         }
         if (
-          expectedRegistrationHead ||
           (await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||
           ((registeredWorktree.prunable === true ||
             (force === true &&
@@ -334,7 +402,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
               localWorktreeGitOptions
             )))
         ) {
-          if (assertReviewCurrent) {
+          if (assertReviewCurrent || options.automaticCleanup) {
             throw new WorktreeCheckoutChangedError(canonicalWorktreePath)
           }
           const removalResult = await removeStaleLocalWorktreeRegistration({

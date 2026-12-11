@@ -36,7 +36,8 @@ export async function readWorkspaceCleanupRemovalEvidence(
   repo: Repo,
   path: string,
   issueReceipt: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  fresh = issueReceipt
 ): Promise<WorkspaceCleanupRemovalEvidence> {
   return withWorkspaceCleanupTimeout(
     async (signal) => {
@@ -47,7 +48,7 @@ export async function readWorkspaceCleanupRemovalEvidence(
       const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
       const status = await getStatus(path, {
         includeLineStats: false,
-        ...(issueReceipt ? { fresh: true } : {}),
+        ...(fresh ? { fresh: true } : {}),
         signal,
         ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
       })

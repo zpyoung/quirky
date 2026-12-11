@@ -28,7 +28,7 @@ import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
 } from './workspace-cleanup-git-route'
-import { getCleanupPrunableRegistrationHead } from '../workspace-cleanup-prunable-registration'
+import { readCleanupPrunableRegistration } from '../workspace-cleanup-prunable-registration'
 import {
   readWorkspaceCleanupRemovalEvidence,
   type WorkspaceCleanupRemovalEvidence
@@ -43,7 +43,7 @@ export type WorkspaceCleanupGitEvidence = {
   dirtyFingerprint?: string
   removalReceipt?: string
   unpushedCommitCount?: number | null
-  prunableRegistrationHead?: string
+  prunableRegistration?: string
   merge?: WorkspaceCleanupMergeEvidence
   /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
   headOnRemote?: boolean
@@ -99,19 +99,22 @@ export async function readWorkspaceCleanupGitEvidence(
     return gitStatusErrorEvidence()
   }
   const checkedAt = Date.now()
+  if (checkPrunableRegistrations && (worktree.locked || worktree.removalError)) {
+    return gitStatusErrorEvidence()
+  }
   if (checkPrunableRegistrations && worktree.prunable) {
-    const head = await withWorkspaceCleanupTimeout(
-      () => getCleanupPrunableRegistrationHead(worktree),
+    const registration = await withWorkspaceCleanupTimeout(
+      (signal) => readCleanupPrunableRegistration(repo, worktree, signal),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out checking the missing workspace folder.',
       signal
     )
-    return head
+    return registration
       ? {
           ...createEmptyWorkspaceCleanupGitEvidence(),
           clean: true,
           checkedAt,
-          prunableRegistrationHead: head
+          prunableRegistration: registration.fingerprint
         }
       : gitStatusErrorEvidence()
   }
@@ -121,7 +124,8 @@ export async function readWorkspaceCleanupGitEvidence(
       repo,
       worktree.path,
       !checkPrunableRegistrations,
-      signal
+      signal,
+      checkPrunableRegistrations
     )
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
@@ -130,7 +134,10 @@ export async function readWorkspaceCleanupGitEvidence(
     return gitStatusErrorEvidence()
   }
   const { status, dirtyFingerprint, removalReceipt, unpushedCommitCount } = review
-  if (status.upstreamStatus === undefined) {
+  if (
+    status.upstreamStatus === undefined ||
+    (checkPrunableRegistrations && (status.readError || status.head !== worktree.head))
+  ) {
     return gitStatusErrorEvidence()
   }
 

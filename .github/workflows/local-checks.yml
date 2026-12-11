@@ -28,6 +28,7 @@ on:
             codex-history-reference-index,
             workspace-removal-identity,
             workspace-bulk-commit-protection,
+            workspace-cleanup-budget-progress,
             workspace-volume-identity,
             workspace-folder-archive-receipt,
             workspace-phone-folder-archive,
@@ -448,6 +449,63 @@ jobs:
           path: test-results/**/workspace-cleanup-*.png
           if-no-files-found: error
           retention-days: 7
+
+  workspace-cleanup-budget-progress:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-cleanup-budget-progress'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Verify actual runner, registration fences and callers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/workspace-cleanup-runner.test.ts
+          src/main/workspace-cleanup-pass-progress.test.ts
+          src/main/workspace-cleanup-prunable-registration.test.ts
+          src/main/workspace-cleanup-folder-group.test.ts
+          src/main/ipc/workspace-cleanup.test.ts
+          src/main/git/worktree-removal-real-git.test.ts
+          src/main/runtime/runtime-workspace-cleanup-review.test.ts
+          src/main/runtime/runtime-worktree-selection.test.ts
+          src/main/runtime/rpc/public-method-coverage.test.ts
+      - name: Typecheck changed cleanup boundaries
+        env:
+          RAYON_NUM_THREADS: '2'
+          TSRS_FAST: '0'
+        run: >-
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
+          src/main/workspace-cleanup-runner.ts
+          src/main/workspace-cleanup-runner.test.ts
+          src/main/workspace-cleanup-pass-progress.ts
+          src/main/workspace-cleanup-prunable-registration.ts
+          src/main/workspace-cleanup-prunable-registration.test.ts
+          src/main/workspace-cleanup-run-evidence.ts
+          src/main/workspace-cleanup-checked-deletion.ts
+          src/main/workspace-cleanup-enabled-rules.ts
+          src/main/workspace-cleanup-host-evidence.ts
+          src/main/workspace-cleanup-removal-step.ts
+          src/main/workspace-cleanup-removal-review.ts
+          src/main/ipc/workspace-cleanup-scan.ts
+          src/main/ipc/workspace-cleanup-git-evidence.ts
+          src/main/ipc/workspace-cleanup-candidate.ts
+          src/main/ipc/workspace-cleanup-progress-emitter.ts
+          src/main/ipc/worktree-metadata-merge.ts
+          src/main/git/missing-worktree-registration-removal.ts
+          src/main/runtime/repo-worktree-row-resolution.ts
+          src/main/runtime/workspaces/workspace-process-listing.ts
+          src/main/runtime/workspaces/workspace-removal.ts
+          src/main/runtime/runtime-worktree-selection.ts
+          src/main/runtime/runtime-worktree-path-identity.ts
+          src/main/workspace-cleanup-pass-progress.test.ts
+          src/shared/workspace-cleanup.ts
+          src/shared/workspace-cleanup-run.ts
+          src/cli/workspace-cleanup-format.ts
 
   workspace-composed-mobile-budget:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-composed-mobile-budget'

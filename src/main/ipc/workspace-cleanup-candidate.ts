@@ -40,6 +40,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   skipGit: boolean
   forceGitCheck: boolean
   checkPrunableRegistrations?: boolean
+  onGitCheck?: () => void
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   releasedWorker?: WorkspaceCleanupReleasedWorker
   repoRefs: WorkspaceCleanupRepoRefs
@@ -88,6 +89,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   })
 
   const coordinatorBranch = releasedWorker?.coordinatorBranch
+  if (shouldReadGit) {
+    args.onGitCheck?.()
+  }
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
     : await readWorkspaceCleanupGitEvidence(worktree, repo, route, prCache, repoRefs, {
@@ -135,8 +139,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
       ...(gitEvidence.unpushedCommitCount !== undefined
         ? { unpushedCommitCount: gitEvidence.unpushedCommitCount }
         : {}),
-      ...(gitEvidence.prunableRegistrationHead
-        ? { prunableRegistrationHead: gitEvidence.prunableRegistrationHead }
+      ...(gitEvidence.prunableRegistration
+        ? { prunableRegistration: gitEvidence.prunableRegistration }
         : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles

@@ -1,5 +1,6 @@
 import type { Store } from '../persistence'
 import { isFolderRepo } from '../../shared/repo-kind'
+import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { readWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import type { Repo } from '../../shared/repo-types'
 import type { PRInfo } from '../../shared/github/pull-request-types'
@@ -107,6 +108,15 @@ export async function scanWorkspaceCleanup(
       REPO_SCAN_CONCURRENCY,
       async (repo) => {
         throwIfWorkspaceCleanupScanAborted(options.signal)
+        const known = options.knownLocalWorktrees?.get(repo.id)
+        if (
+          options.knownLocalWorktrees &&
+          (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+            known?.repoPath !== repo.path ||
+            known.repoAddedAt !== repo.addedAt)
+        ) {
+          return { scannedAt, candidates: [], errors: [] }
+        }
         return scanRepoWorkspaces({
           store,
           repo,
@@ -120,7 +130,8 @@ export async function scanWorkspaceCleanup(
           includeAllWorkspaces: args.includeAllWorkspaces === true,
           skipGitWorktreeIds: new Set(args.skipGitWorktreeIds ?? []),
           checkPrunableRegistrations: options.checkPrunableRegistrations === true,
-          knownLocalWorktrees: options.knownLocalWorktrees?.get(repo.id),
+          onGitCheck: options.onGitCheck,
+          knownLocalWorktrees: known?.rows,
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
           onCandidateScanned: progress.addCandidate,
@@ -152,6 +163,7 @@ async function scanRepoWorkspaces(
     includeAllWorkspaces: boolean
     skipGitWorktreeIds: Set<string>
     checkPrunableRegistrations: boolean
+    onGitCheck?: () => void
     knownLocalWorktrees?: Worktree[]
     signal?: AbortSignal
   } & WorkspaceCleanupScanRepoProgress
@@ -235,16 +247,28 @@ async function scanRepoWorkspaces(
         }))
   // Why: with includeAllWorkspaces the browser shows every workspace and lets
   // filters narrow it; an age threshold here would hide rows from all views.
-  const candidateWorktrees = targetWorktreeIds
-    ? mergedWorktrees.filter((worktree) => targetWorktreeIds.has(worktree.id))
-    : mergedWorktrees.filter((worktree) =>
-        shouldScanBroadWorkspaceCleanupWorktree({
-          includeAllWorkspaces,
-          repoIsFolder,
-          worktree,
-          scannedAt
-        })
-      )
+  let targetedRows: Worktree[] | undefined
+  if (targetWorktreeIds && args.knownLocalWorktrees) {
+    const exactRows = new Map<string, Worktree | null>()
+    for (const row of mergedWorktrees) {
+      if (targetWorktreeIds.has(row.id)) {
+        exactRows.set(row.id, exactRows.has(row.id) ? null : row)
+      }
+    }
+    targetedRows = [...exactRows.values()].filter((row) => row !== null)
+  }
+  const candidateWorktrees =
+    targetedRows ??
+    (targetWorktreeIds
+      ? mergedWorktrees.filter((worktree) => targetWorktreeIds.has(worktree.id))
+      : mergedWorktrees.filter((worktree) =>
+          shouldScanBroadWorkspaceCleanupWorktree({
+            includeAllWorkspaces,
+            repoIsFolder,
+            worktree,
+            scannedAt
+          })
+        ))
   // Why: with a target list or the full-list browser, every filtered row will
   // be reported; counting them upfront keeps the progress bar honest instead
   // of advancing discovered/scanned in lockstep at ~100%.
@@ -301,6 +325,7 @@ async function scanRepoWorkspaces(
         skipGit: skipGitWorktreeIds.has(worktreeWithActivity.id) || !isInactive,
         forceGitCheck: Boolean(targetWorktreeIds),
         checkPrunableRegistrations: args.checkPrunableRegistrations,
+        onGitCheck: args.onGitCheck,
         findAutomationRun,
         releasedWorker: await findReleasedWorker(worktreeWithActivity, mergedWorktrees),
         repoRefs,

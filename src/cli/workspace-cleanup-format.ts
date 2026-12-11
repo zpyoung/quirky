@@ -158,6 +158,12 @@ export function formatWorkspaceCleanupReport(report: WorkspaceCleanupReport): st
   if (report.running) {
     status.push('A run is going now.')
   }
+  if (report.progress) {
+    const { initialChecks, rechecks, deferred, oversized, cycleComplete } = report.progress
+    status.push(
+      `Last completed page: ${initialChecks} Git checks, ${rechecks} rechecks, ${deferred} deferred${oversized ? ` (${oversized} in groups too large for one page)` : ''}.${cycleComplete ? ' Scan cycle complete.' : ''}`
+    )
+  }
   const [latest, ...earlier] = report.runs
   if (!latest) {
     return `${status.join(' ')}\n\nNo cleanup runs yet.`

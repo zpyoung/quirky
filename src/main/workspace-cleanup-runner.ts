@@ -15,7 +15,10 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../shared/workspace-cleanup-run'
 import { scanWorkspaceCleanup } from './ipc/workspace-cleanup-scan'
-import { WorkspaceCleanupPassProgress } from './workspace-cleanup-pass-progress'
+import {
+  WorkspaceCleanupPassProgress,
+  workspaceCleanupGeneration
+} from './workspace-cleanup-pass-progress'
 import type { WorkspaceCleanupScanOptions } from './ipc/workspace-cleanup-progress-emitter'
 import {
   persistWorkspaceCleanupScanResult,
@@ -182,7 +185,14 @@ export class WorkspaceCleanupRunner {
   }
 
   async report(): Promise<WorkspaceCleanupReport> {
-    const runs = await readWorkspaceCleanupRunHistory(this.deps.historyDirectory)
+    const { historyDirectory, store } = this.deps
+    const [runs, checkpoint] = await Promise.all([
+      readWorkspaceCleanupRunHistory(historyDirectory),
+      WorkspaceCleanupPassProgress.open(
+        historyDirectory,
+        workspaceCleanupGeneration(historyDirectory, store)
+      )
+    ])
     const running = this.isRunning()
     if (running) {
       this.reportedRunning = true
@@ -190,6 +200,7 @@ export class WorkspaceCleanupRunner {
     return {
       runs,
       running,
+      ...(checkpoint.lastCompleted ? { progress: checkpoint.lastCompleted } : {}),
       nextRunAt: reportedWorkspaceCleanupNextRunAt({
         nextRunAt: this.nextRunAt,
         nextTrigger: this.nextTrigger,
@@ -283,15 +294,22 @@ export class WorkspaceCleanupRunner {
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
     try {
+      const { historyDirectory, store } = this.deps
+      const generation = workspaceCleanupGeneration(historyDirectory, store)
+      const isCurrentGeneration = () =>
+        generation === workspaceCleanupGeneration(historyDirectory, store)
       const progress =
         this.enabledRules.size > 0
-          ? await WorkspaceCleanupPassProgress.open(this.deps.historyDirectory)
+          ? await WorkspaceCleanupPassProgress.open(historyDirectory, generation)
           : undefined
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided = progress ? await this.evaluate(this.globalRules(), startedAt, progress) : []
       const { keptRows, removals } = partitionDecidedWorkspaceCleanups(decided)
       rows.push(...keptRows)
-      await measureRemovalSizes(removals, this.abort.signal)
+      await measureRemovalSizes(
+        removals.filter(({ workspace }) => !workspace.input.git.prunableRegistration),
+        this.abort.signal
+      )
       // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await removeWorkspacesForCleanup({
@@ -301,13 +319,19 @@ export class WorkspaceCleanupRunner {
         removals,
         now: () => Date.now(),
         signal: this.abort.signal,
-        progress
+        progress,
+        isCurrentGeneration
       })
       for (const { ref, reason, outcome } of removalResults) {
         rows.push({ ...ref, reason, ...outcome })
       }
-      if (!this.abort.signal.aborted) {
-        await progress?.save()
+      if (progress && !this.abort.signal.aborted) {
+        if (!isCurrentGeneration()) {
+          throw new Error(
+            'Workspace cleanup settings or project ownership changed during the pass.'
+          )
+        }
+        await progress.save(Date.now())
       }
     } catch (cause) {
       error = errorMessage(cause)

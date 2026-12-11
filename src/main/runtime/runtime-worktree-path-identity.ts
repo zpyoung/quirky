@@ -14,6 +14,8 @@ export type ResolvedWorktree = Worktree & {
   childWorktreeIds: string[]
   lineage: WorktreeLineage | null
   git: GitWorktreeInfo
+  /** Absent on folder, stored fallback and non-authoritative catalog rows. */
+  gitInventoryVerified?: true
 }
 
 export function branchSelectorMatches(branch: string, selector: string): boolean {

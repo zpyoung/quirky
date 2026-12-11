@@ -80,6 +80,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   worktreePath: string
   adminDir: string
   expectedAdminIdentity?: string
+  expectedHeadRef?: string
   options: GitWorktreeExecOptions
   force: boolean
   verifyBeforeStage: () => Promise<void>
@@ -98,8 +99,11 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   await assertWorktreeAdminHasNoSubmodules(adminDir, force, options.signal)
   const assertAdminIdentity = async (path: string): Promise<void> => {
     if (
-      args.expectedAdminIdentity &&
-      (await directoryIdentity(path)) !== args.expectedAdminIdentity
+      (args.expectedAdminIdentity &&
+        (await directoryIdentity(path)) !== args.expectedAdminIdentity) ||
+      (args.expectedHeadRef &&
+        (await readGitAdminFile(join(path, 'HEAD'), options.signal))?.trim() !==
+          args.expectedHeadRef)
     ) {
       throw new WorktreeCheckoutChangedError(worktreePath)
     }
@@ -113,7 +117,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   try {
     await rename(adminDir, stagedDir)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isMissingGitAdminEntry(error) && !args.expectedAdminIdentity) {
       return
     }
     throw error

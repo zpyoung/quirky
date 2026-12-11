@@ -177,7 +177,9 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       await this.listResolvedWorktreeSnapshot(),
       sourceDefaultsSupported
     )
-    onCatalogRows?.(resolvedWorktrees)
+    if (onCatalogRows) {
+      onCatalogRows(resolvedWorktrees.filter((row) => row.gitInventoryVerified))
+    }
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const repoById = new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo]))
     const summaries = buildRuntimeWorktreePsSummaries({

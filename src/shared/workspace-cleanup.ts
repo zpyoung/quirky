@@ -119,7 +119,7 @@ export type WorkspaceCleanupCandidate = {
     /** Exact HEAD commits absent from the owner's remote-tracking refs; null if unreadable, absent on older owners. */
     unpushedCommitCount?: number | null
     /** Internal runner evidence; permits only dropping a matching, still-missing registration. */
-    prunableRegistrationHead?: string
+    prunableRegistration?: string
     /** Absent when Git was not read or the base ref could not be resolved. */
     merge?: WorkspaceCleanupMergeEvidence
     /** Absent from older hosts, which never checked ignored files. */
