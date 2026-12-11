@@ -174,7 +174,7 @@ observe() {
   for expected in preboot before-pairing paired before-render rendered; do
     read -r phase inside pid port inode extra <"$path/checkpoint"
     [[ $phase == "$expected" && $inside =~ ^net:\[([0-9]+)\]$ && $inside != "$runner_ns" && -z $extra ]] || fail 'unexpected checkpoint or network namespace'
-    [[ $(netns) == "$runner_ns" && $(readlink /proc/1/ns/net) == "$runner_ns" ]] || fail 'outside observer not in runner namespace'
+    [[ $(netns) == "$runner_ns" && $("${root[@]}" readlink /proc/1/ns/net) == "$runner_ns" ]] || fail 'outside observer not in runner namespace'
     if [[ $phase == preboot ]]; then
       [[ $pid == 0 && $port == 0 && $inode == 0 ]] || fail 'unexpected preboot socket'
       pinned_ns=$inside
@@ -243,7 +243,8 @@ case "$1" in
   run|fixtures)
     [[ $(uname -s) == Linux && ${RUNNER_ENVIRONMENT:-} == github-hosted && $(id -u) != 0 ]] || fail 'expected non-root Linux GitHub-hosted runner'
     mode=$1 uid=$(id -u) gid=$(id -g) runner_ns=$(netns)
-    [[ $(readlink /proc/1/ns/net) == "$runner_ns" ]] || fail 'entry point not in runner namespace'
+    runner_init=$(sudo -n /usr/bin/readlink /proc/1/ns/net) || fail 'cannot read runner PID 1 namespace'
+    [[ $runner_init == "$runner_ns" ]] || fail "entry point $runner_ns differs from runner PID 1 $runner_init"
     scratch=$(mktemp -d "$RUNNER_TEMP/paired-issues.XXXXXX")
     trap 'rm -rf "$scratch"' EXIT
     mkdir -m 700 "$scratch"/{home,tmp,run}
