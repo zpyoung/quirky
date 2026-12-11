@@ -16,6 +16,9 @@ import { assertOnlyLoopbackListeners } from './helpers/paired-browser-dialog-vie
 import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
 
+const loopbackRuntimeEnv = { QUIRKY_E2E_RUNTIME_LOOPBACK_ONLY: '1' }
+test.use({ quirkyAppExtraEnv: loopbackRuntimeEnv })
+
 type BrowserFixture = {
   close(): Promise<void>
   clientUrl: string
@@ -54,7 +57,17 @@ async function startBrowserFixture(): Promise<BrowserFixture> {
       <h1 id="marker">${marker}</h1>
       <a href="${url.pathname === '/memory-first' ? '/memory-next' : '/next'}">next</a>
       ${childPath ? `<iframe title="Draft frame" src="${childPath}"></iframe>` : ''}
-      ${url.pathname === '/memory-draft-frame' ? '<form><input aria-label="Draft"><button type="reset">Clear draft</button></form>' : ''}
+      ${
+        url.pathname === '/memory-draft-frame'
+          ? `<input aria-label="Draft"><button id="arm-guard">Enable unsaved warning</button>
+             <script>document.getElementById('arm-guard').addEventListener('click', () => {
+               window.onbeforeunload = (event) => {
+                 event.preventDefault()
+                 event.returnValue = ''
+               }
+             })</script>`
+          : ''
+      }
       ${
         url.pathname === '/memory-guard-frame'
           ? `<script>window.onbeforeunload = (event) => {
@@ -334,10 +347,11 @@ async function expectGuestFreed(
     .toBe(true)
 }
 
-async function editDraftFrame(
+async function reportFromDraftFrame(
   app: ElectronTestDriver,
   id: number,
-  frameUrl: string
+  frameUrl: string,
+  action: 'edit' | 'arm-guard'
 ): Promise<void> {
   await expect
     .poll(() =>
@@ -353,7 +367,7 @@ async function editDraftFrame(
     )
     .toBe(true)
   const received = await app.evaluate(
-    async ({ webContents }, { id, frameUrl, reportChannel }) => {
+    async ({ webContents }, { id, frameUrl, reportChannel, action }) => {
       const guest = webContents.fromId(id)
       const frame = guest?.mainFrame.frames.find((child) => child.url === frameUrl)
       if (!guest || !frame || guest.debugger.isAttached()) {
@@ -368,12 +382,16 @@ async function editDraftFrame(
       }
       guest.on('ipc-message', observeEdit)
       try {
-        await frame.executeJavaScript('document.querySelector("input")?.focus()')
-        guest.debugger.attach('1.3')
-        try {
-          await guest.debugger.sendCommand('Input.insertText', { text: 'keep my draft' })
-        } finally {
-          guest.debugger.detach()
+        if (action === 'arm-guard') {
+          await frame.executeJavaScript('document.querySelector("#arm-guard").click()')
+        } else {
+          await frame.executeJavaScript('document.querySelector("input")?.focus()')
+          guest.debugger.attach('1.3')
+          try {
+            await guest.debugger.sendCommand('Input.insertText', { text: 'keep my draft' })
+          } finally {
+            guest.debugger.detach()
+          }
         }
         return await report.promise
       } finally {
@@ -381,12 +399,12 @@ async function editDraftFrame(
         guest.off('ipc-message', observeEdit)
       }
     },
-    { id, frameUrl, reportChannel: BROWSER_GUEST_EDIT_REPORT_CHANNEL }
+    { id, frameUrl, reportChannel: BROWSER_GUEST_EDIT_REPORT_CHANNEL, action }
   )
-  expect(received, 'the exact child frame reported a trusted edit without form data').toBe(true)
+  expect(received, `the exact child frame reported ${action} without form data`).toBe(true)
 }
 
-async function replaceClearedDraftFrame(
+async function replaceDisarmedFrame(
   app: ElectronTestDriver,
   id: number,
   frameUrl: string
@@ -394,14 +412,17 @@ async function replaceClearedDraftFrame(
   const prior = await app.evaluate(
     async ({ webContents }, { id, frameUrl }) => {
       const frame = webContents.fromId(id)?.mainFrame.frames.find((child) => child.url === frameUrl)
-      const clearedAt = await frame?.executeJavaScript(`
-      document.querySelector('button[type=reset]').click()
-      document.querySelector('input').value === '' && performance.timeOrigin
-    `)
-      if (typeof clearedAt !== 'number' || !frame?.reload()) {
-        throw new Error('The fixture did not clear its draft before reloading the child')
+      const disarmedAt = await frame?.executeJavaScript(`
+        if (typeof window.onbeforeunload !== 'function' || document.querySelector('input').value !== '') {
+          throw new Error('Expected a guarded frame with no draft')
+        }
+        window.onbeforeunload = null
+        performance.timeOrigin
+      `)
+      if (typeof disarmedAt !== 'number' || !frame?.reload()) {
+        throw new Error('Expected the disarmed child to reload')
       }
-      return { timeOrigin: clearedAt, node: frame.frameTreeNodeId }
+      return { timeOrigin: disarmedAt, node: frame.frameTreeNodeId }
     },
     { id, frameUrl }
   )
@@ -416,7 +437,7 @@ async function replaceClearedDraftFrame(
             frame?.frameTreeNodeId === prior.node &&
             (await frame.executeJavaScript(`
             performance.timeOrigin !== ${prior.timeOrigin} &&
-              document.querySelector('input')?.value === ''
+              document.querySelector('input')?.value === '' && window.onbeforeunload === null
           `))
           )
         },
@@ -458,7 +479,7 @@ async function qualifyPairedGuestMemorySaver(
     await window.__store?.getState().updateSettings({ browserClientHostedRemoteEnabled: true })
   })
   const dirty = await openGuest(dirtyUrl, 'memory-dirty-marker')
-  await editDraftFrame(app, dirty.guest.id, draftFrameUrl)
+  await reportFromDraftFrame(app, dirty.guest.id, draftFrameUrl, 'edit')
   const guard = await openGuest(guardUrl, 'memory-guard-marker')
   const readGuard = () =>
     app.evaluate(({ webContents }, id) => {
@@ -489,9 +510,9 @@ async function qualifyPairedGuestMemorySaver(
   expect(savedState.cookie).toBe('kept')
 
   const witness = await openGuest(witnessUrl, 'memory-witness-marker')
-  // This frame had real edit evidence; its same-URL replacement is a clean control.
-  await editDraftFrame(app, witness.guest.id, draftFrameUrl)
-  await replaceClearedDraftFrame(app, witness.guest.id, draftFrameUrl)
+  // A real guard had reported before its disarmed frame was replaced at the same URL.
+  await reportFromDraftFrame(app, witness.guest.id, draftFrameUrl, 'arm-guard')
+  await replaceDisarmedFrame(app, witness.guest.id, draftFrameUrl)
   await focusMirroredBrowserPage(page, worktreeId, clean.tab.localPageId)
   await expect(overlay(clean.tab)).toHaveCSS('opacity', '1')
   await expect(overlay(witness.tab)).toHaveCSS('opacity', '0')
@@ -588,9 +609,13 @@ async function runClientHostedBrowserJourney(args: {
     client =
       args.topology === 'headless'
         ? await launchPairedElectronClientWithoutFocusEmulation(args.offer, args.testInfo, name, {
+            ...loopbackRuntimeEnv,
             QUIRKY_E2E_PAIRED_GUEST_MEMORY_SAVER: '1'
           })
-        : await launchPairedElectronClient(args.offer, args.testInfo, name)
+        : await launchPairedElectronClient(args.offer, args.testInfo, name, {
+            extraEnv: loopbackRuntimeEnv
+          })
+    assertOnlyLoopbackListeners(client.app.process().pid)
     forwardRendererConsole(client.page, args.testInfo)
     const worktreeId = await findPairedWorktreeId(client.page, args.repoPath)
     await selectPairedWorktree(client.page, client.environmentId, worktreeId)

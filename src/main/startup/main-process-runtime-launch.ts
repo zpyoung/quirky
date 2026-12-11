@@ -81,10 +81,13 @@ function installRuntimeRpc(
   }
   // Why: pin dev to 6779 so `pnpm dev` doesn't race packaged Quirky on 6778 and fall back to a random port, breaking deterministic mobile pairing/repro (STA-1511).
   const devWsPort = is.dev && !isE2E ? 6779 : undefined
-  const pinnedBindHost = resolveServePinnedBindHost({
-    quirkydSidecar: isQuirkydSidecarLaunch(),
-    serveOptions
-  })
+  const pinnedBindHost =
+    isE2E && !app.isPackaged && process.env.QUIRKY_E2E_RUNTIME_LOOPBACK_ONLY === '1'
+      ? '127.0.0.1'
+      : resolveServePinnedBindHost({
+          quirkydSidecar: isQuirkydSidecarLaunch(),
+          serveOptions
+        })
   const runtimeRpc = new QuirkyRuntimeRpcServer({
     runtime,
     // Why: mobile pairing needs the stable pre-setName() path (getCanonicalUserDataPath), not a late app.getPath('userData') that drops paired devices across restarts.
