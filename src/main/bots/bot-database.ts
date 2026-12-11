@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 5
+export const BOT_DATABASE_SCHEMA_VERSION = 6
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -165,6 +165,23 @@ WHERE substr(cursor.key, 1, length('slack-cursor:')) = 'slack-cursor:'
   );
 `
 
+// Older readers must not resolve these tool-free sessions as ordinary owner chats.
+const BOT_SCHEMA_V6_SQL = `
+CREATE TABLE bot_review_chats (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  session_id TEXT NULL,
+  last_ms INTEGER NOT NULL,
+  chat_json TEXT NOT NULL
+);
+CREATE INDEX bot_review_chats_bot ON bot_review_chats (bot_id, last_ms);
+CREATE UNIQUE INDEX bot_review_chats_session ON bot_review_chats (session_id) WHERE session_id IS NOT NULL;
+CREATE VIEW current_bot_chats AS
+  SELECT id, bot_id, session_id, last_ms, chat_json FROM all_bot_chats
+  UNION ALL
+  SELECT id, bot_id, session_id, last_ms, chat_json FROM bot_review_chats;
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -185,7 +202,8 @@ export class BotDatabase {
         BOT_SCHEMA_V2_SQL,
         BOT_SCHEMA_V3_SQL,
         BOT_SCHEMA_V4_SQL,
-        BOT_SCHEMA_V5_SQL
+        BOT_SCHEMA_V5_SQL,
+        BOT_SCHEMA_V6_SQL
       ],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',

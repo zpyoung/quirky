@@ -5,6 +5,7 @@ import {
   type BotGmailSettings
 } from '../bots/bot-gmail-config'
 import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../bots/bot-limits'
+import { botReviewSourceSchema, type BotReviewRepository } from '../bots/bot-review'
 import { SlackBindingInput, type BotSlackSettings } from '../bots/bot-slack-config'
 import {
   BOT_CHANNEL_VALUES,
@@ -58,6 +59,7 @@ export type BotsGetResult = {
   memoryProposals?: BotMemoryProposal[]
   slack?: BotSlackSettings
   gmail?: BotGmailSettings
+  reviewRepositories?: BotReviewRepository[]
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
@@ -112,6 +114,7 @@ export const BotsUpdateParams = z
     name: z.string().trim().min(1).max(BOT_NAME_MAX).optional(),
     instructions: z.string().trim().min(1).max(BOT_INSTRUCTIONS_MAX).optional(),
     channels: z.array(z.enum(BOT_CHANNEL_VALUES)).max(BOT_CHANNEL_VALUES.length).optional(),
+    reviewSource: botReviewSourceSchema.nullable().optional(),
     model: z.string().trim().min(1).nullable().optional()
   })
   .strict()

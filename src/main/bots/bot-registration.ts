@@ -45,6 +45,8 @@ import { BotLegacyChannelRecords } from './bot-legacy-channel-records'
 import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
 import { BotSlackService } from './channels/slack-service'
 import { BotGmailService } from './channels/gmail-service'
+import { BotReviewChannel } from './channels/review-channel'
+import { botReviewRepository } from './channels/review-repositories'
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
 
@@ -314,9 +316,15 @@ export function startBots(
   })
   const slack: BotSlackService = new BotSlackService(botRuntime, vault)
   const gmail: BotGmailService = new BotGmailService(botRuntime, vault, options.avatarStores.rules)
+  const reviewChannel = new BotReviewChannel({
+    runtime: botRuntime,
+    repos: () => store.getRepos(),
+    warn
+  })
   const pollChannels = () => {
     void slack.tick()
     void gmail.tick()
+    void reviewChannel.tick()
   }
   asks = new BotAsks(botRuntime, () => runtime.getAskServices().registry, warn)
   const workerAsks = new BotWorkerAsks({
@@ -402,6 +410,11 @@ export function startBots(
     slack,
     pickCredentials: pickBotChannelCredentialFile,
     gmail,
+    reviewRepositories: () =>
+      store.getRepos().flatMap((repo) => {
+        const source = botReviewRepository(repo)
+        return source === null ? [] : [source]
+      }),
     openGmailAuthorization: (url) => shell.openExternal(url)
   })
   setHostsBots(true)
@@ -429,11 +442,13 @@ export function startBots(
     scheduler.start()
     slack.start()
     gmail.start()
+    reviewChannel.start()
     powerMonitor.on('resume', pollChannels)
   }, BOTS_STARTUP_DELAY_MS)
   timer.unref()
   app.once('will-quit', () => {
     powerMonitor.off('resume', pollChannels)
+    reviewChannel.dispose()
     gmail.dispose()
     slack.dispose()
     clearTimeout(timer)

@@ -294,7 +294,6 @@
           "sendersNote": "Quirky 会验证发件人的域名是否授权了这封邮件，但不能据此确认谁控制该邮箱。",
           "setup": "选择 Google OAuth 桌面客户端的 JSON 文件，然后在浏览器中授权访问 Gmail 邮箱。Quirky 会在这台 Mac 上保存凭据。",
           "subject": "主题包含",
-          "title": "Gmail",
           "to": "收件人",
           "unbind": "移除筛选条件",
           "unbindConfirm": "此机器人将停止阅读相关 Gmail 会话，也不会再为它们起草回复。"
@@ -327,6 +326,13 @@
         "resume": "继续",
         "resumeAll": "继续所有机器人",
         "resumeItem": "以新限额继续",
+        "reviews": {
+          "changed": "仓库已更改。请重新选择。",
+          "description": "跟踪你在一个本地仓库中发起的评审。评审对话无法运行工具，也无法在 GitHub 或 GitLab 上进行任何更改。",
+          "off": "关闭",
+          "saveFailed": "无法保存评审仓库。请重试。",
+          "title": "代码评审"
+        },
         "schedule": "计划",
         "settings": "机器人设置",
         "slack": {
@@ -342,7 +348,6 @@
           "save": "确认",
           "senders": "允许请求的用户（用逗号分隔 Slack 用户 ID）",
           "setup": "每个工作区安装一个 Quirky 应用。导入包含 botToken（chat:write、im:write）和 userToken（channels:history 和/或 groups:history）的 JSON 文件，然后邀请应用加入频道。",
-          "title": "Slack",
           "triggers": "你的新帖子和对应用的提及都可以发起聊天。回复会保留在 Slack 话题中。不在名单内的人提及应用时，会收到私下发送的拒绝通知。",
           "unbind": "移除绑定",
           "unbindConfirm": "此机器人将停止在当前 Slack 频道接收和回复消息，并删除它在该频道与外部用户的聊天。",

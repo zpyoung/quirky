@@ -294,7 +294,6 @@
           "sendersNote": "Quirky vérifie que le domaine de l’expéditeur a autorisé le message. Cela ne prouve pas qui contrôle la boîte mail.",
           "setup": "Choisissez un fichier JSON de client de bureau Google OAuth, puis autorisez la boîte Gmail dans votre navigateur. Quirky conserve les identifiants sur ce Mac.",
           "subject": "L’objet contient",
-          "title": "Gmail",
           "to": "À",
           "unbind": "Retirer le filtre",
           "unbindConfirm": "Ce bot cessera de lire les fils Gmail associés et d’y préparer des réponses."
@@ -327,6 +326,13 @@
         "resume": "Reprendre",
         "resumeAll": "Reprendre tous les bots",
         "resumeItem": "Reprendre avec de nouvelles limites",
+        "reviews": {
+          "changed": "Le dépôt a changé. Sélectionnez-le à nouveau.",
+          "description": "Suivez les demandes de revue que vous avez ouvertes dans un dépôt local. Ces conversations ne peuvent ni exécuter d’outils ni modifier quoi que ce soit sur GitHub ou GitLab.",
+          "off": "Désactivé",
+          "saveFailed": "Impossible d’enregistrer le dépôt de revue. Réessayez.",
+          "title": "Revues de code"
+        },
         "schedule": "Planification",
         "settings": "Réglages du bot",
         "slack": {
@@ -342,7 +348,6 @@
           "save": "Confirmer",
           "senders": "Utilisateurs autorisés (identifiants Slack séparés par des virgules)",
           "setup": "Installez une application Quirky par espace de travail. Importez un fichier JSON avec botToken (chat:write, im:write) et votre userToken (channels:history et/ou groups:history). Invitez l’application dans le canal.",
-          "title": "Slack",
           "triggers": "Vos nouveaux messages et les mentions de l’application peuvent lancer des chats. Les réponses restent dans le fil Slack. Une personne hors de la liste reçoit un refus privé si elle mentionne l’application.",
           "unbind": "Retirer la liaison",
           "unbindConfirm": "Ce bot ne recevra plus de messages et ne répondra plus dans son canal Slack actuel. Ses chats avec des personnes externes dans ce canal seront supprimés.",

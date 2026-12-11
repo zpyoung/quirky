@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
 import type { BotGmailBindingInput } from '../../../../shared/bots/bot-gmail-config'
+import type { BotReviewSource } from '../../../../shared/bots/bot-review'
 import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
 import type {
   BotsCreateParams,
@@ -166,6 +167,12 @@ export function setAllBotsPaused(paused: boolean): Promise<unknown> {
   return mutate('bots.setAllPaused', { paused })
 }
 
+export function setBotReviewSource(
+  botId: string,
+  reviewSource: BotReviewSource | null
+): Promise<unknown> {
+  return mutate('bots.update', { botId, reviewSource })
+}
 export function deleteBot(botId: string): Promise<unknown> {
   return mutate('bots.delete', { botId })
 }

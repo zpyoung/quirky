@@ -221,7 +221,7 @@ export class BotRuntime extends BotChats {
     this.deps.avatar.cancelAsks([itemId])
     await this.deliver({
       botId: resumed.botId,
-      kind: 'home',
+      kind: resumed.reviewSource === undefined ? 'home' : 'review',
       title: resumed.title,
       askedBy: 'owner',
       itemId: resumed.id,
@@ -359,7 +359,9 @@ export class BotRuntime extends BotChats {
   /** Applies a change you confirmed word for word: name, instructions, channels or model. */
   async update(
     botId: string,
-    patch: Partial<Pick<BotDefinition, 'name' | 'instructions' | 'channels' | 'model'>>
+    patch: Partial<
+      Pick<BotDefinition, 'name' | 'instructions' | 'channels' | 'model' | 'reviewSource'>
+    >
   ): Promise<BotDefinition | null> {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
@@ -367,7 +369,14 @@ export class BotRuntime extends BotChats {
     }
     const next: BotDefinition = { ...bot, ...patch, updatedAt: this.now() }
     this.deps.store.saveBot(next)
-    await this.deps.launcher.ensureHome(next)
+    if (
+      patch.name !== undefined ||
+      patch.instructions !== undefined ||
+      patch.channels !== undefined ||
+      patch.model !== undefined
+    ) {
+      await this.deps.launcher.ensureHome(next)
+    }
     this.deps.avatar.logUpdate(bot.id, { event: 'updated', fields: Object.keys(patch) })
     return next
   }

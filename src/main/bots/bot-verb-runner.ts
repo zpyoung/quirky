@@ -34,6 +34,7 @@ const ASKER_BY_CHAT: Record<BotChatKind, BotAsker> = {
   home: 'owner',
   avatar: 'avatar',
   timer: 'timer',
+  review: 'review',
   slack: 'owner',
   gmail: 'owner'
 }

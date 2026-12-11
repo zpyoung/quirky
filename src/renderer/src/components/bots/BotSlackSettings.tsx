@@ -81,7 +81,7 @@ export function BotSlackSettings({
   return (
     <section className="flex flex-col gap-2" data-testid="bot-slack-settings">
       <h3 className="text-xs font-medium text-muted-foreground">
-        {translate('components.avatar.bots.slack.title', 'Slack')}
+        {translate('auto.components.bots.BotSlackSettings.b41652cccf', 'Slack')}
       </h3>
       <p className="text-muted-foreground">
         {translate(

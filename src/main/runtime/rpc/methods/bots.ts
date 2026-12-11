@@ -1,4 +1,5 @@
 import { BOT_SEED_JOURNAL_LINES } from '../../../../shared/bots/bot-limits'
+import { isSameBotReviewSource } from '../../../../shared/bots/bot-review'
 import { botTemplate, templateSchedule } from '../../../../shared/bots/bot-templates'
 import {
   BotsChatsParams,
@@ -38,66 +39,17 @@ import {
 } from '../../../../shared/rpc-contract/bots-params'
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
-import { getBotServices, type BotServices } from '../../../bots/bot-services'
-import { defineMethod, type RpcContext } from '../core'
+import type { BotServices } from '../../../bots/bot-services'
+import { defineMethod } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
-
-function requireBots(context: RpcContext): BotServices {
-  const bound = getBotServices(context.runtime)
-  if (bound === null) {
-    throw new PublicRpcError(
-      'unavailable',
-      'bots_unavailable',
-      [],
-      undefined,
-      'Bots run only on a desktop host.'
-    )
-  }
-  return bound
-}
-
-/** Bot state is yours to read (desktop or phone) and open to local scripts, like the avatar's. */
-function assertBotReader(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
-  if (
-    hasUserTransportProvenance(context.caller, context.clientKind) ||
-    context.caller?.kind === 'local-cli'
-  ) {
-    return
-  }
-  throw new PublicRpcError(
-    'unauthorized',
-    'caller_not_allowed',
-    [],
-    undefined,
-    'Only the user or a local script can read bots.'
-  )
-}
-
-/** Creating, changing, pausing and deleting bots is yours alone: only you instruct a bot. */
-function assertBotOwner(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
-  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
-    throw new PublicRpcError(
-      'unauthorized',
-      'caller_not_allowed',
-      [],
-      undefined,
-      'Only the user can do this.'
-    )
-  }
-}
-
-function notFound(what: string): PublicRpcError {
-  return new PublicRpcError('not_found', 'bot_not_found', [], undefined, `${what} was not found.`)
-}
-
-function requireBot(bound: BotServices, botId: string): BotDefinition {
-  const bot = bound.runtime.store.getBot(botId)
-  if (bot === null || bot.deletedAt !== null) {
-    throw notFound('That bot')
-  }
-  return bot
-}
+import {
+  assertBotOwner,
+  assertBotReader,
+  notFound,
+  requireBot,
+  requireBots
+} from './bot-rpc-access'
 
 function summarize(bound: BotServices, bot: BotDefinition): BotSummary {
   const { store } = bound.runtime
@@ -163,7 +115,11 @@ export const BOT_METHODS = [
         })),
         memoryProposals: store.listMemoryProposals(bot.id),
         ...(hasUserTransportProvenance(context.caller, context.clientKind)
-          ? { slack: bound.slack.settings(bot.id), gmail: bound.gmail.settings(bot.id) }
+          ? {
+              slack: bound.slack.settings(bot.id),
+              gmail: bound.gmail.settings(bot.id),
+              reviewRepositories: bound.reviewRepositories()
+            }
           : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
@@ -279,7 +235,20 @@ export const BOT_METHODS = [
     params: BotsUpdateParams,
     handler: async ({ botId, ...patch }, context): Promise<BotsBotResult> => {
       assertBotOwner(context)
-      const bot = await requireBots(context).runtime.update(botId, patch)
+      const bound = requireBots(context)
+      if (
+        patch.reviewSource != null &&
+        !bound.reviewRepositories().some((repo) => isSameBotReviewSource(repo, patch.reviewSource))
+      ) {
+        throw new PublicRpcError(
+          'conflict',
+          'review_repository_changed',
+          [],
+          undefined,
+          'The review repository is no longer available. Choose it again in Bot settings.'
+        )
+      }
+      const bot = await bound.runtime.update(botId, patch)
       if (bot === null) {
         throw notFound('That bot')
       }

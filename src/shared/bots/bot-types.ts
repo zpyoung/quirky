@@ -1,3 +1,5 @@
+import type { BotReviewSource } from './bot-review'
+
 /** Standing workers under the avatar's gate, with chats per trigger and items per unit of work. */
 
 export const BOT_CHANNEL_VALUES = ['home', 'avatar', 'timers'] as const
@@ -22,7 +24,7 @@ export const BOT_OPEN_ITEM_STATUSES: readonly BotItemStatus[] = [
 ]
 
 /** Who started the work an item or chat carries. */
-export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer', 'outsider'] as const
+export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer', 'outsider', 'review'] as const
 export type BotAsker = (typeof BOT_ASKER_VALUES)[number]
 
 export const BOT_EXTERNAL_CHANNEL_VALUES = ['slack', 'gmail'] as const
@@ -31,6 +33,7 @@ export const BOT_CHAT_KIND_VALUES = [
   'home',
   'avatar',
   'timer',
+  'review',
   ...BOT_EXTERNAL_CHANNEL_VALUES
 ] as const
 export type BotChatKind = (typeof BOT_CHAT_KIND_VALUES)[number]
@@ -61,6 +64,7 @@ export type BotDefinition = {
   /** The bot's soul: what it is for and what it must never do. Changed only with your confirmation. */
   instructions: string
   channels: BotChannel[]
+  reviewSource?: BotReviewSource | null
   schedule: BotSchedule | null
   /** A template key for the first bots, null for one you wrote. */
   template: string | null
@@ -80,6 +84,7 @@ export type BotItem = {
   title: string
   askedBy: BotAsker
   asker?: string
+  reviewSource?: BotReviewSource
   status: BotItemStatus
   /** What the item waits on, shown under Waiting: "until CI finishes". */
   waitingOn: string | null
@@ -154,7 +159,16 @@ export type BotItemActivity = {
   id: string
   itemId: string
   at: number
-  kind: 'opened' | 'status' | 'note' | 'wait' | 'capped' | 'journal' | 'asked' | 'answered'
+  kind:
+    | 'opened'
+    | 'status'
+    | 'note'
+    | 'wait'
+    | 'capped'
+    | 'journal'
+    | 'asked'
+    | 'answered'
+    | 'review-event'
   text: string
   settledItemId?: string
 }

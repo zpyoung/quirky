@@ -294,7 +294,6 @@
           "sendersNote": "Quirky comprueba que el dominio del remitente autorizó el mensaje. Esto no demuestra quién controla el buzón.",
           "setup": "Selecciona un archivo JSON de cliente de escritorio de Google OAuth y autoriza el buzón de Gmail en tu navegador. Quirky guarda las credenciales en este Mac.",
           "subject": "El asunto contiene",
-          "title": "Gmail",
           "to": "Para",
           "unbind": "Quitar filtro",
           "unbindConfirm": "Este bot dejará de leer y preparar respuestas en sus conversaciones de Gmail."
@@ -327,6 +326,13 @@
         "resume": "Reanudar",
         "resumeAll": "Reanudar todos los bots",
         "resumeItem": "Reanudar con límites nuevos",
+        "reviews": {
+          "changed": "El repositorio cambió. Vuelve a elegirlo.",
+          "description": "Sigue las revisiones que abriste en un repositorio local. Estos chats no pueden usar herramientas ni cambiar nada en GitHub o GitLab.",
+          "off": "Desactivado",
+          "saveFailed": "No se pudo guardar el repositorio de revisiones. Vuelve a intentarlo.",
+          "title": "Revisiones de código"
+        },
         "schedule": "Programación",
         "settings": "Ajustes del bot",
         "slack": {
@@ -342,7 +348,6 @@
           "save": "Confirmar",
           "senders": "Quién puede pedir (ID de usuario de Slack separados por comas)",
           "setup": "Instala una app de Quirky por espacio de trabajo. Importa un archivo JSON con botToken (chat:write, im:write) y tu userToken (channels:history y/o groups:history). Invita la app al canal.",
-          "title": "Slack",
           "triggers": "Tus mensajes nuevos y las menciones a la app pueden iniciar chats. Las respuestas se quedan en el hilo de Slack. Quien no esté en la lista recibe un rechazo privado si menciona la app.",
           "unbind": "Quitar conexión",
           "unbindConfirm": "Este bot dejará de recibir mensajes y de responder en su canal de Slack actual. Se eliminarán sus chats con personas externas en ese canal.",

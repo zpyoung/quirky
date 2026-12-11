@@ -1,4 +1,5 @@
 import { BOT_TRIGGER_CHAT_PAGE_SIZE } from '../../shared/bots/bot-limits'
+import type { BotReviewSnapshot, BotReviewSource } from '../../shared/bots/bot-review'
 import {
   botChatSchema,
   botDefinitionSchema,
@@ -64,6 +65,22 @@ export class BotStore extends BotWorkerStore {
   // chats
 
   saveChat(chat: BotChat): void {
+    if (chat.kind === 'review') {
+      this.database.write((db) => {
+        if (chat.sessionId !== null) {
+          db.prepare(
+            `INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id, bot_id, origin)
+             VALUES (?, ?, 'owner')`
+          ).run(chat.sessionId, chat.botId)
+        }
+        db.prepare(
+          `INSERT INTO bot_review_chats (id, bot_id, session_id, last_ms, chat_json)
+           VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET session_id = excluded.session_id,
+             last_ms = excluded.last_ms, chat_json = excluded.chat_json`
+        ).run(chat.id, chat.botId, chat.sessionId, chat.lastActiveAt, JSON.stringify(chat))
+      })
+      return
+    }
     const channel = chat.channel
     if (channel !== undefined) {
       this.database.write((db) =>
@@ -100,7 +117,7 @@ export class BotStore extends BotWorkerStore {
   getChat(id: string): BotChat | null {
     const row = this.database
       .connection()
-      .prepare('SELECT chat_json FROM all_bot_chats WHERE id = ?')
+      .prepare('SELECT chat_json FROM current_bot_chats WHERE id = ?')
       .get(id)
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
   }
@@ -108,7 +125,7 @@ export class BotStore extends BotWorkerStore {
   chatBySession(sessionId: string): BotChat | null {
     const row = this.database
       .connection()
-      .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id = ?')
+      .prepare('SELECT chat_json FROM current_bot_chats WHERE session_id = ?')
       .get(sessionId)
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
   }
@@ -202,7 +219,7 @@ export class BotStore extends BotWorkerStore {
       this.database
         .connection()
         .prepare(
-          'SELECT chat_json FROM all_bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?'
+          'SELECT chat_json FROM current_bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?'
         )
         .all(botId, limit),
       'chat_json'
@@ -230,12 +247,14 @@ export class BotStore extends BotWorkerStore {
       botChatSchema,
       db
         .prepare(
-          `SELECT chat_json FROM all_bot_chats ${where} ORDER BY last_ms DESC, id DESC LIMIT ?`
+          `SELECT chat_json FROM current_bot_chats ${where} ORDER BY last_ms DESC, id DESC LIMIT ?`
         )
         .all(...params, BOT_TRIGGER_CHAT_PAGE_SIZE),
       'chat_json'
     )
-    const count = db.prepare(`SELECT count(*) AS count FROM all_bot_chats ${where}`).get(...params)
+    const count = db
+      .prepare(`SELECT count(*) AS count FROM current_bot_chats ${where}`)
+      .get(...params)
     const total =
       typeof count === 'object' && count !== null ? Number(Reflect.get(count, 'count')) : 0
     const home = before === undefined ? this.getHomeChat(botId) : null
@@ -257,7 +276,7 @@ export class BotStore extends BotWorkerStore {
       botChatSchema,
       this.database
         .connection()
-        .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id IS NOT NULL')
+        .prepare('SELECT chat_json FROM current_bot_chats WHERE session_id IS NOT NULL')
         .all(),
       'chat_json'
     )
@@ -269,7 +288,7 @@ export class BotStore extends BotWorkerStore {
       this.database
         .connection()
         .prepare(
-          `SELECT chats.chat_json FROM all_bot_chats chats JOIN bots ON bots.id = chats.bot_id
+          `SELECT chats.chat_json FROM current_bot_chats chats JOIN bots ON bots.id = chats.bot_id
          WHERE bots.deleted_ms IS NULL AND chats.session_id IS NOT NULL AND chats.last_ms <= ?
            AND json_extract(chats.chat_json, '$.kind') <> 'home' ORDER BY chats.last_ms`
         )
@@ -282,7 +301,10 @@ export class BotStore extends BotWorkerStore {
 
   /** Opens an item with the bot's next number. */
   openItem(
-    input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId'>
+    input: Pick<
+      BotItem,
+      'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId' | 'reviewSource'
+    >
   ): BotItem {
     return this.database.write((db) => {
       const at = this.now()
@@ -309,6 +331,33 @@ export class BotStore extends BotWorkerStore {
       }
       this.saveItem(item)
       this.addActivity(item.id, 'opened', item.title)
+      return item
+    })
+  }
+
+  /** Persist the transition before handing it off to the chat engine. */
+  recordReviewObservation(input: {
+    key: string
+    snapshot: BotReviewSnapshot
+    item: BotItem | null
+    opened?: { botId: string; title: string; reviewSource: BotReviewSource }
+    activity?: string
+  }): BotItem | null {
+    return this.database.write(() => {
+      const item =
+        input.item ??
+        (input.opened === undefined
+          ? null
+          : this.openItem({
+              ...input.opened,
+              askedBy: 'review',
+              status: 'planned',
+              chatId: null
+            }))
+      this.setSetting(input.key, { snapshot: input.snapshot, itemId: item?.id ?? null })
+      if (item !== null && input.activity !== undefined) {
+        this.addActivity(item.id, 'review-event', input.activity)
+      }
       return item
     })
   }
