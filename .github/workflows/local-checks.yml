@@ -9,7 +9,9 @@ on:
       - src/main/agent-hooks/server/server-*.ts
       - src/main/quirkyd/quirkyd-entry.ts
       - src/main/startup/main-process-pty-startup.ts
+      - src/main/providers/agent-foreground-process-ps-scan-volume.test.ts
       - src/shared/agent-hook-presence-transition*.ts
+      - src/shared/*process-table-snapshot-reader.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -292,6 +294,8 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/agent-hooks/server-claude-first-hook-identity.test.ts
           src/main/providers/agent-foreground-process-remote-evidence.test.ts
+          src/main/providers/agent-foreground-process-ps-scan-volume.test.ts
+          src/shared/cheap-process-table-snapshot.test.ts
           src/shared/agent-hook-presence-transition.test.ts
       - name: Check established owner and Claude status compatibility
         run: >-

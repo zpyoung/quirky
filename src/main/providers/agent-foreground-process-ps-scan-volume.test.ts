@@ -16,6 +16,7 @@ import {
   type PsFixtureRow
 } from '../../shared/process-table-ps-test-fixture'
 import type * as Foreground from './agent-foreground-process'
+import { resolveRemoteForegroundEvidence } from './agent-foreground-process-batch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { execFileMock, psScanCount } = vi.hoisted(() => ({
@@ -52,11 +53,11 @@ const shellPid = (pane: number): number => 100 + pane * 1000
 // A real `ps` returns the whole system, so one shared snapshot must contain
 // every pane's shell + foreground codex child. Each pane resolves its own
 // agent from the single scan.
-function processRows(): PsFixtureRow[] {
+function processRows(startTime = 'Thu Sep  3 16:02:01 2026'): PsFixtureRow[] {
   return Array.from({ length: PANE_COUNT }, (_, pane) => {
     const shell = shellPid(pane)
     const agent = shell + 1
-    const base = { terminalMinor: pane, startTime: 'Thu Sep  3 16:02:01 2026', startTicks: 1_000 }
+    const base = { terminalMinor: pane, startTime, startTicks: 1_000 }
     return [
       { ...base, pid: shell, ppid: 99, pgid: shell, tpgid: agent, stat: 'Ss', command: 'bash -i' },
       {
@@ -79,7 +80,7 @@ function installCountingPsMock(): void {
     (
       cmd: string,
       args: string[],
-      _opts: unknown,
+      opts: { env: NodeJS.ProcessEnv },
       callback: (err: unknown, result: { stdout: string; stderr: string }) => void
     ) => {
       expect(cmd).toBe('ps')
@@ -90,7 +91,11 @@ function installCountingPsMock(): void {
           : 'pid=,ppid=,pgid=,tpgid=,stat=,tty=,etimes=,command='
       )
       psScanCount.value += 1
-      callback(null, { stdout: psFixture.render(args[1]), stderr: '' })
+      const fixture =
+        opts.env.TZ === 'Pacific/Honolulu'
+          ? createProcessTablePsFixture(() => processRows('Thu Sep  3 06:02:01 2026'))
+          : psFixture
+      callback(null, { stdout: fixture.render(args[1]), stderr: '' })
     }
   )
 }
@@ -128,6 +133,39 @@ describe.each(['darwin', 'linux'])('#6288 foreground ps scan volume (%s)', (host
       expect(result.type, readProcStatMock.mock.calls[index][0]).toBe('return')
     }
   })
+
+  it.runIf(hostPlatform === 'darwin')(
+    'publishes the same UTC birth as the managed hook',
+    async () => {
+      vi.stubEnv('TZ', 'Pacific/Honolulu')
+      try {
+        installCountingPsMock()
+        const snapshot = await fullReader.getStrictProcessTableSnapshotWithAge()
+        const rootPid = shellPid(0)
+        const published = resolveRemoteForegroundEvidence(
+          { rootPid },
+          {
+            platform: 'darwin',
+            authorityGeneration: 'fixture-owner',
+            observationEpoch: 1,
+            capturedAgeMs: snapshot.capturedAgeMs,
+            ptyId: 'fixture-pty',
+            ptyIncarnationId: 'fixture-incarnation'
+          },
+          snapshot.rows
+        )
+        expect(published).toMatchObject({
+          verdict: 'live',
+          fence: {
+            shellStartTime: 'Thu Sep  3 16:02:01 2026',
+            process: { pid: rootPid + 1, startTime: 'Thu Sep  3 16:02:01 2026' }
+          }
+        })
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+  )
 
   it('bounds ps scans by poll ticks, not by pane count, while resolving every pane', async () => {
     installCountingPsMock()

@@ -258,7 +258,8 @@ async function captureProcessTable(args: readonly string[], timeout = PS_TIMEOUT
   try {
     ;({ stdout } = await execFile('ps', [...args], {
       encoding: 'utf-8',
-      env: psLocaleEnvironment(),
+      // Why: managed Claude hooks express Darwin process births in UTC.
+      env: { ...psLocaleEnvironment(), TZ: 'UTC0' },
       timeout,
       maxBuffer: PS_MAX_BUFFER_BYTES
     }))

@@ -23,7 +23,7 @@ const cheapProcessTableReader = createProcessTableSnapshotReader<CheapProcessTab
     const result = await runProcess({
       program: 'ps',
       args: CHEAP_PS_ARGS,
-      env: psLocaleEnvironment(),
+      env: { ...psLocaleEnvironment(), TZ: 'UTC0' },
       timeoutMs: PS_TIMEOUT_MS,
       maxOutputBytes: PS_MAX_BUFFER_BYTES
     })
