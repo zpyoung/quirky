@@ -2,6 +2,7 @@ import { foldLatinAccents } from '../../shared/latin-accent-folding'
 import type { Automation, AutomationRun } from '../../shared/automations-types'
 import { buildAutomationWorkspaceProvenance } from '../../shared/automation-workspace-provenance'
 import type { Repo } from '../../shared/repo-types'
+import { NO_SHARED_SETUP_APPROVAL_HASH } from '../../shared/quirky-hook-setup-config'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 type HeadlessAutomationRunForWorkspace = Pick<AutomationRun, 'id' | 'title' | 'scheduledFor'>
@@ -38,6 +39,9 @@ export function buildHeadlessAutomationWorktreeCreateArgs({
     name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
     baseBranch: automation.baseBranch ?? undefined,
     setupDecision: automation.setupDecision ?? 'skip',
+    ...(automation.setupDecision === 'run'
+      ? { approvedSetupHash: automation.approvedSetupHash ?? NO_SHARED_SETUP_APPROVAL_HASH }
+      : {}),
     activate: false,
     createdWithAgent: automation.agentId,
     ...(automation.launchSurface === 'chat'

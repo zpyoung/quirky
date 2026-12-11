@@ -39,6 +39,7 @@ import { useChatSessionSpokenReplies } from './use-spoken-native-chat-replies'
 import { ChatReplyStrip, type ChatReplyTarget } from '../turn/ChatReply'
 import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
+import { useBotComposerPermissionLabel } from './use-bot-composer-permission-label'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
@@ -274,6 +275,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)
     const planModeAvailable = hostAgent?.capabilities.planMode === true
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
+    const fixedPermissionLabel = useBotComposerPermissionLabel(worktreeId, runtimeEnvironmentId)
 
     const hostServesBrainstorm = useStructuredAgentSessionHostCapability(
       target,
@@ -574,6 +576,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onSubmit={onSubmit}
           queue={queue}
           {...(avatar === undefined ? { settings } : {})}
+          {...(fixedPermissionLabel === undefined ? {} : { fixedPermissionLabel })}
           engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}

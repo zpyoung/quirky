@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot, MoreHorizontal, Pause, Play, Plus } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, MoreHorizontal, Pause, Play, Plus } from 'lucide-react'
 import { AgentStateDot } from '@/components/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/AgentWorkingSpinner'
 import {
@@ -9,12 +9,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { BOT_TEMPLATES } from '../../../../shared/bots/bot-templates'
 import type { BotSummary } from '../../../../shared/rpc-contract/bots-params'
 import { botInitials, openBot, openBotsPanel } from './open-bot'
 import { setAllBotsPaused, useBots } from './use-bots-state'
+import { BotChatTree } from './BotChatTree'
+import { BotLegacyRecordsDialog } from './BotLegacyRecordsDialog'
 
 const ROW_CLASS =
   'flex h-7 w-full min-w-0 items-center gap-2 rounded-md pr-2 text-left text-xs outline-none hover:bg-worktree-sidebar-accent focus-visible:ring-1 focus-visible:ring-ring'
@@ -41,47 +45,87 @@ function BotRow(props: {
 }): React.JSX.Element {
   const { summary, allPaused } = props
   const paused = summary.bot.paused || allPaused
+  const [expanded, setExpanded] = React.useState(false)
+  const treeId = React.useId()
   return (
-    <button
-      type="button"
-      data-testid="bot-row"
-      data-bot-id={summary.bot.id}
-      aria-current={props.selected ? 'true' : undefined}
-      className={cn(
-        ROW_CLASS,
-        'cursor-pointer pl-3',
-        props.selected && 'bg-worktree-sidebar-accent'
-      )}
-      onClick={() => openBot(summary.bot.id)}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          'inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-3xs font-semibold text-muted-foreground',
-          paused && 'opacity-60'
-        )}
-      >
-        {botInitials(summary.bot.name)}
-      </span>
-      <span className="min-w-0 flex-1 truncate">
-        <span className={cn('font-medium', paused && 'text-muted-foreground')}>
-          {summary.bot.name}
-        </span>
-        <span className="ml-1.5 text-muted-foreground">{statusLine(summary, allPaused)}</span>
-      </span>
-      {paused ? (
-        <Pause aria-hidden="true" className="size-3 text-muted-foreground" />
-      ) : summary.needsYou > 0 ? (
-        <AgentStateDot state="waiting" />
-      ) : summary.working ? (
-        <AgentWorkingSpinner />
-      ) : null}
-    </button>
+    <div>
+      <div className="flex items-center gap-0.5 pr-2">
+        <HoverCard>
+          <HoverCardTrigger asChild>
+            <button
+              type="button"
+              data-testid="bot-row"
+              data-bot-id={summary.bot.id}
+              aria-current={props.selected ? 'true' : undefined}
+              className={cn(
+                ROW_CLASS,
+                'cursor-pointer pl-3',
+                props.selected && 'bg-worktree-sidebar-accent'
+              )}
+              onClick={() => openBot(summary.bot.id)}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-3xs font-semibold text-muted-foreground',
+                  paused && 'opacity-60'
+                )}
+              >
+                {botInitials(summary.bot.name)}
+              </span>
+              <span className="min-w-0 flex-1 truncate">
+                <span className={cn('font-medium', paused && 'text-muted-foreground')}>
+                  {summary.bot.name}
+                </span>
+                <span className="ml-1.5 text-muted-foreground">
+                  {statusLine(summary, allPaused)}
+                </span>
+              </span>
+              {paused ? (
+                <Pause aria-hidden="true" className="size-3 text-muted-foreground" />
+              ) : summary.needsYou > 0 ? (
+                <AgentStateDot state="waiting" />
+              ) : summary.working ? (
+                <AgentWorkingSpinner />
+              ) : null}
+            </button>
+          </HoverCardTrigger>
+          <HoverCardContent side="right" className="flex flex-col items-start gap-2 text-xs">
+            <span className="font-semibold">{summary.bot.name}</span>
+            <p className="line-clamp-3 text-muted-foreground">{summary.bot.instructions}</p>
+            <span className="text-muted-foreground">{statusLine(summary, allPaused)}</span>
+            <Button variant="outline" size="xs" onClick={() => openBot(summary.bot.id)}>
+              {translate('components.avatar.bots.openHome', 'Open Home')}
+            </Button>
+          </HoverCardContent>
+        </HoverCard>
+        <button
+          type="button"
+          className={ICON_BUTTON_CLASS}
+          aria-expanded={expanded}
+          {...(expanded ? { 'aria-controls': treeId } : {})}
+          aria-label={
+            expanded
+              ? translate('components.avatar.bots.collapseChats', 'Hide {{name}} chats', {
+                  name: summary.bot.name
+                })
+              : translate('components.avatar.bots.expandChats', 'Show {{name}} chats', {
+                  name: summary.bot.name
+                })
+          }
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        </button>
+      </div>
+      {expanded ? <BotChatTree botId={summary.bot.id} id={treeId} /> : null}
+    </div>
   )
 }
 
 /** The Bots section in the left sidebar: bots with their status, a + menu and Pause all bots. */
 export default function BotsSidebarSection(): React.JSX.Element | null {
+  const [legacyOpen, setLegacyOpen] = React.useState(false)
   const { available, list, selectedBotId } = useBots()
   if (!available || list === null) {
     return null
@@ -105,6 +149,10 @@ export default function BotsSidebarSection(): React.JSX.Element | null {
             <MoreHorizontal aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setLegacyOpen(true)}>
+              {translate('components.avatar.bots.legacy.title', 'Review legacy channel data')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => void setAllBotsPaused(!list.allPaused)}>
               {list.allPaused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
               {list.allPaused
@@ -175,6 +223,7 @@ export default function BotsSidebarSection(): React.JSX.Element | null {
           />
         ))
       )}
+      {legacyOpen ? <BotLegacyRecordsDialog close={() => setLegacyOpen(false)} /> : null}
     </section>
   )
 }

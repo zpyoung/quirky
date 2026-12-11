@@ -85,6 +85,8 @@ export type ClaudeStreamJsonConnectionHandlers = {
   canUseTool?: CanUseTool
   /** `request_user_dialog` control; the CLI only emits kinds declared in `supportedDialogKinds`. */
   onUserDialog?: OnUserDialog
+  /** Host-local authority, checked as the SDK takes an authorized user frame. */
+  canHandOverUserMessage?: () => boolean
   /** A transport/process fault that is not itself first-hand root exit proof. */
   onFault?: (error: Error) => void
   /** The root process exited, reported once. `expected`: a close had begun, so it is that close's
@@ -153,7 +155,7 @@ export async function openClaudeStreamJsonConnection(
   }
   const { query } = await loadClaudeAgentSdk()
   const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform)
-  const inbox = createClaudeUserMessageQueue()
+  const inbox = createClaudeUserMessageQueue(handlers.canHandOverUserMessage)
   let binding: ClaudeSdkRelayBinding | undefined
   let startingRelay = false
   const pending =

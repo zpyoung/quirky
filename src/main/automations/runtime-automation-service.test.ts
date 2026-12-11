@@ -67,6 +67,7 @@ describe('headless automation dispatch', () => {
       } as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the title is read.
       run: { title: 'Nightly' } as never,
+      recordChatLaunch: vi.fn(),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused for an existing workspace.
       target: {} as never
     })
@@ -125,6 +126,7 @@ describe('headless automation dispatch with extra agent args', () => {
       automation: automation as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the title is read.
       run: { title: 'Nightly' } as never,
+      recordChatLaunch: vi.fn(),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused for an existing workspace.
       target: {} as never
     })
@@ -181,6 +183,7 @@ describe('headless reuse-session dispatch', () => {
         } as never,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the id and title are read.
         run: { id, title: 'Nightly' } as never,
+        recordChatLaunch: vi.fn(),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused for an existing workspace.
         target: {} as never
       })
