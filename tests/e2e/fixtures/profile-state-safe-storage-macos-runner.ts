@@ -36,7 +36,7 @@ async function run(): Promise<void> {
       format: 'cjs',
       external: ['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features']
     })
-    const { env } = createElectronHomeIsolation({
+    const { env, isolatedHome } = createElectronHomeIsolation({
       inheritedEnv: { PATH: process.env.PATH },
       launchEnv: {
         QUIRKY_BACKGROUND_LAUNCH: '1',
@@ -46,6 +46,8 @@ async function run(): Promise<void> {
       extraEnv: {},
       userDataDir: root
     })
+    // Chromium resolves macOS home through Foundation, which does not use HOME.
+    const childEnv = { ...env, CFFIXED_USER_HOME: isolatedHome }
     for (const phase of ['seed', 'refuse-write', 'refuse-restart', 'recover']) {
       const result = await runProcess({
         program: electron,
@@ -60,7 +62,7 @@ async function run(): Promise<void> {
           join(root, 'profile-probe.cjs'),
           phase
         ],
-        env,
+        env: childEnv,
         timeoutMs: 30_000
       })
       if (result.timedOut || result.code !== 0) {
