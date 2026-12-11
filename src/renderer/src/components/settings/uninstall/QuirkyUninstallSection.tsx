@@ -39,6 +39,9 @@ function describePlanParts(plan: QuirkyUninstallPlan): string {
   if (plan.hookScripts && !hookTargets) {
     parts.push(translate('settings.uninstall.summary.hookScripts', 'hook scripts'))
   }
+  if (plan.terminalDaemon) {
+    parts.push(translate('settings.uninstall.summary.terminalDaemon', 'the local terminal daemon'))
+  }
   if (parts.length === 0) {
     return translate('settings.uninstall.summary.nothing', 'Nothing outside the app to remove.')
   }

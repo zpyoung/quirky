@@ -1128,6 +1128,7 @@
         "cliCommand": "the {{name}} CLI",
         "service": "the quirky serve server",
         "hookScripts": "hook scripts",
+        "terminalDaemon": "the local terminal daemon",
         "nothing": "Nothing outside the app to remove.",
         "loading": "Checking what Quirky installed…",
         "stillInUse": "Some Quirky files are still in use, so they stay for now.",
@@ -1157,7 +1158,8 @@
         "hooksIn": "Hooks in {{targets}}",
         "hookScripts": "Hook scripts",
         "cliCommandSuffix": "CLI on your PATH",
-        "serviceSuffix": "server"
+        "serviceSuffix": "server",
+        "terminalDaemon": "Local terminal daemon"
       },
       "path": {
         "codexAccount": "Quirky-managed Codex account",
