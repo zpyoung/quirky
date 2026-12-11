@@ -38,6 +38,13 @@
       "runId": 48886322441,
       "specs": ["tests/e2e/avatar-pane-polish.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-host-briefing-render",
+      "sourceSha": "f8d9690ae3d7df9b56aab697e919f67a38584679",
+      "runId": 48891725670,
+      "specs": ["tests/e2e/avatar-pane-polish.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
