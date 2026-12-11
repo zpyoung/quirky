@@ -14,6 +14,7 @@ import {
   type StructuredChatNamingDeps
 } from './structured-chat-naming'
 import { firstStructuredChatNamingPrompt } from '../../shared/structured-chat-naming-eligibility'
+import { formatAgentMentionTurn } from '../../shared/agent-mention-turn-text'
 import {
   attach,
   CALLER,
@@ -21,6 +22,7 @@ import {
   hostTestState
 } from './agent-session-wire/structured-agent-session-host-test-harness'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestMessage
 } from './agent-session-wire/structured-agent-session-host-test-data'
@@ -436,27 +438,71 @@ describe.each(['claude', 'codex'] as const)('structured %s chat naming', (provid
   })
 })
 
-it("names a chat from a real host's status feed once its first send runs", async () => {
-  const { host, store, log } = hostTestState()
-  host.deps.onSessionStatusChanged = createStructuredChatNamingHandler({
-    getStore: () => store,
-    getSettings: () => ({}),
-    workerTaskTitle: () => null,
-    readFirstPrompt: async (id, startedAt) =>
-      firstStructuredChatNamingPrompt(await host.journalSnapshot(id), startedAt),
-    readJournalFirstPrompt: async () => '',
-    generate: async () => ({ name: 'auth/login' }),
-    onNamed: vi.fn(),
-    logger: log.logger
-  })
-  await attach()
+it.each([false, true])(
+  'names a real host chat from the first user send (following ping: %s)',
+  async (withPing) => {
+    const { host, store, log, dispatch } = hostTestState()
+    const generate = vi.fn(async (_record: AgentSessionRecord, prompt: string) => ({
+      name: prompt === 'Please repair the login flow' ? 'auth/login' : 'Wrong source'
+    }))
+    host.deps.onSessionStatusChanged = createStructuredChatNamingHandler({
+      getStore: () => store,
+      getSettings: () => ({}),
+      now: () => HOST_TEST_NOW,
+      workerTaskTitle: () => null,
+      readFirstPrompt: async (id, startedAt) =>
+        firstStructuredChatNamingPrompt(await host.journalSnapshot(id), startedAt),
+      readJournalFirstPrompt: async () => '',
+      generate,
+      onNamed: vi.fn(),
+      logger: log.logger
+    })
+    await attach()
 
-  const body = hostTestMessage('Please repair the login flow')
-  expect(
-    await host.send(CALLER, { envelope: envelope('agentSession.send', { body }), body })
-  ).toMatchObject({ ok: true })
+    if (withPing) {
+      const pingId = 'ping_abcdefgh'
+      const text = formatAgentMentionTurn({
+        sender: { handle: 'peer', agent: 'claude', name: 'Other chat', kind: 'structured' },
+        pingId,
+        origin: 'user',
+        replyTo: null,
+        text: 'Ask the other chat'
+      })
+      const body = {
+        ...hostTestMessage(text),
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: {
+            message: 'ping',
+            pingId,
+            replyTo: null,
+            hop: 1,
+            origin: 'user',
+            handle: 'peer'
+          }
+        }
+      } satisfies Parameters<typeof host.send>[1]['body']
+      expect(
+        await host.send(
+          { callerKey: 'trusted-local:agent-mention:session:peer' },
+          { envelope: envelope('agentSession.send', { body }), body }
+        )
+      ).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(1))
+      expect(store.getRecord(HOST_TEST_SESSION)?.conversationName).toBeUndefined()
+    }
 
-  await vi.waitFor(() =>
-    expect(store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe('auth/login')
-  )
-})
+    const body = hostTestMessage('Please repair the login flow')
+    expect(
+      await host.send(CALLER, { envelope: envelope('agentSession.send', { body }), body })
+    ).toMatchObject({ ok: true })
+
+    await vi.waitFor(() =>
+      expect(store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe('auth/login')
+    )
+    expect(generate.mock.calls.map(([, prompt]) => prompt)).toEqual([
+      'Please repair the login flow'
+    ])
+  }
+)

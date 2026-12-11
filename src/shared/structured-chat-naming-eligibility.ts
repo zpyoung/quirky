@@ -1,6 +1,7 @@
 import type { AgentJournalSnapshot } from './agent-session-journal-types'
 import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
 import { isRootAgentJournalItem } from './agent-session-journal-producer'
+import { isNativeChatPing } from './native-chat-ping-turn'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
 import { firstStructuredAgentSessionPrompt } from './structured-agent-session-first-prompt'
 
@@ -13,7 +14,8 @@ export function firstStructuredChatNamingPrompt(
       item.body.kind === 'message' &&
       item.body.role === 'user' &&
       isRootAgentJournalItem(item) &&
-      !isStructuredAgentSessionCommandEntry(item.body)
+      !isStructuredAgentSessionCommandEntry(item.body) &&
+      !isNativeChatPing(item.body.from)
   )
   const first = messages[0]
   if (messages.length !== 1 || !first) {

@@ -4,7 +4,7 @@ import { isStructuredAgentSessionCommandEntry } from './structured-agent-session
 import { sliceAtCodeUnitLimit } from './surrogate-safe-text-slice'
 import { stripSentImagePromptMarkers } from './native-chat-image-transcript-markers'
 import { parseScreenContextEnvelope } from './avatar/avatar-envelopes'
-import { readNativeChatPingTurn } from './native-chat-ping-turn'
+import { isNativeChatPing } from './native-chat-ping-turn'
 
 export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
 
@@ -21,7 +21,8 @@ export function firstStructuredAgentSessionPrompt(
       body.kind !== 'message' ||
       body.role !== 'user' ||
       !isRootAgentJournalItem(item) ||
-      isStructuredAgentSessionCommandEntry(body)
+      isStructuredAgentSessionCommandEntry(body) ||
+      isNativeChatPing(body.from)
     ) {
       continue
     }
@@ -32,12 +33,10 @@ export function firstStructuredAgentSessionPrompt(
         if (prompt) {
           prompt += '\n'
         }
-        const text =
-          readNativeChatPingTurn({ from: body.from, text: block.text })?.text ?? block.text
         // A title names what was asked; `[Image #N]` only says where an image sat, and a
         // screen-context envelope only says what the sender was looking at.
         prompt += sliceAtCodeUnitLimit(
-          stripSentImagePromptMarkers(parseScreenContextEnvelope(text).rest, imageCount),
+          stripSentImagePromptMarkers(parseScreenContextEnvelope(block.text).rest, imageCount),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
         )
         if (prompt.length >= STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {

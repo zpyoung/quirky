@@ -4,6 +4,8 @@ import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
 import { formatAgentMentionTurn } from './agent-mention-turn-text'
 import { formatScreenContextEnvelope } from './avatar/avatar-envelopes'
 import { firstStructuredChatNamingPrompt } from './structured-chat-naming-eligibility'
+import { firstStructuredAgentSessionPrompt } from './structured-agent-session-first-prompt'
+import { projectStructuredAgentSessionStatusSummary } from './structured-agent-session-projection'
 
 function message(
   text: string,
@@ -57,7 +59,7 @@ describe('first-turn chat naming eligibility', () => {
     expect(firstStructuredChatNamingPrompt(state, 100)).toBe('')
   })
 
-  it('names a chat started by a ping from the sender’s words', () => {
+  it('ignores an attributed ping without treating the same literal user text as a ping', () => {
     const state = snapshot()
     const text = 'Check the invoice rounding rules'
     const pingId = 'ping_abcdefgh'
@@ -68,7 +70,7 @@ describe('first-turn chat naming eligibility', () => {
       replyTo: null,
       text
     })
-    state.items[0] = message(wrapped, {
+    const ping = message(wrapped, {
       body: {
         kind: 'message',
         role: 'user',
@@ -88,7 +90,26 @@ describe('first-turn chat naming eligibility', () => {
       }
     })
 
-    expect(firstStructuredChatNamingPrompt(state, 100)).toBe(text)
+    state.items[0] = ping
+    expect(firstStructuredChatNamingPrompt(state, 100)).toBe('')
+    expect(firstStructuredAgentSessionPrompt(state.items)).toBe('')
+    expect(projectStructuredAgentSessionStatusSummary(state.items).latestPrompt).toBe('')
+    state.items[0] = message(wrapped)
+    expect(firstStructuredChatNamingPrompt(state, 100)).toBe(wrapped)
+
+    // An older attributed ping does not take the first-user slot; the user submission still
+    // needs the current host's exact receipt. The ping can also stay newest in the preview.
+    const real = message('Repair login', { sequence: 2 })
+    state.items = [{ ...ping, itemId: 'provider-ping' }, real]
+    expect(firstStructuredChatNamingPrompt(state, 100)).toBe('Repair login')
+    expect(firstStructuredChatNamingPrompt(state, 201)).toBe('')
+    expect(firstStructuredAgentSessionPrompt(state.items)).toBe('Repair login')
+    expect(
+      projectStructuredAgentSessionStatusSummary([
+        real,
+        { ...ping, itemId: 'later-ping', sequence: 3 }
+      ]).latestPrompt
+    ).toBe('Repair login')
   })
 
   it('allows an admitted pending send or its accepted provider echo', () => {

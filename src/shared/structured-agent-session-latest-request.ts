@@ -18,6 +18,7 @@ import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
 import { isRootAgentJournalItem } from './agent-session-journal-producer'
 import { readAgentJournalTurn, readAgentJournalTurnOutcome } from './agent-session-turn-record'
 import { classifyDispatchRejection } from './structured-agent-session-dispatch-rejection'
+import { isNativeChatPing } from './native-chat-ping-turn'
 import { withoutNativeChatVisualDirectiveLines } from './native-chat-visual-directive'
 import { isUnansweredStructuredAgentSessionDispatch } from './structured-agent-session-unanswered-dispatch'
 import {
@@ -153,19 +154,17 @@ function messageProse(blocks: readonly NativeChatBlock[]): string {
   return blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-/** The newest prompt the session's own user turn carries, as the sidebar quotes
- *  it. Scoped to root rows for the same reason the assistant line is: a provider
- *  that journals a subagent's own prompt would otherwise requote it as the
- *  session's. */
+/** The newest root user prompt the sidebar can quote without exposing a provider ping envelope. */
 export function latestStructuredAgentSessionPrompt(
   items: readonly AgentJournalRenderItem[]
 ): string {
-  const body = latestStructuredAgentSessionUserItem(items)?.body
+  const body = latestStructuredAgentSessionUserItem(items, 'skip-pings')?.body
   return body?.kind === 'message' ? messageProse(body.blocks) : ''
 }
 
 export function latestStructuredAgentSessionUserItem(
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  pingPolicy?: 'skip-pings'
 ): AgentJournalRenderItem | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
@@ -173,7 +172,8 @@ export function latestStructuredAgentSessionUserItem(
       item?.body.kind === 'message' &&
       item.body.role === 'user' &&
       isRootAgentJournalItem(item) &&
-      !isStructuredAgentSessionCommandEntry(item.body)
+      !isStructuredAgentSessionCommandEntry(item.body) &&
+      (pingPolicy !== 'skip-pings' || !isNativeChatPing(item.body.from))
     ) {
       return item
     }

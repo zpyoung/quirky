@@ -1,5 +1,6 @@
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
+import { isNativeChatPing } from '../../../shared/native-chat-ping-turn'
 import { isStructuredAgentSessionCommandEntry } from '../../../shared/structured-agent-session-command-entry'
 // The status feed's per-journal projection, cached per commit: what a session's journal says its
 // row is, and the user's newest send the provider accepted.
@@ -104,7 +105,8 @@ export class StructuredAgentSessionJournalProjections {
           item?.body.kind === 'message' &&
           item.body.role === 'user' &&
           isRootAgentJournalItem(item) &&
-          !isStructuredAgentSessionCommandEntry(item.body)
+          !isStructuredAgentSessionCommandEntry(item.body) &&
+          !isNativeChatPing(item.body.from)
         ) {
           firstInputSubmissionKey = JSON.stringify([cursor.epoch, submission.clientMessageId])
         }
