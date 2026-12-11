@@ -1,4 +1,3 @@
-import { useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
