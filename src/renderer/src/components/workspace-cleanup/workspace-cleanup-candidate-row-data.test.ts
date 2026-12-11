@@ -56,22 +56,16 @@ describe('workspace cleanup candidate row data', () => {
     ).toBe(true)
   })
 
-  it('keeps unpushed risk visible for archived rows', () => {
+  it('shows unpushed risk instead of saying no new commits against a local base', () => {
+    const candidate = makeCandidate()
     expect(
-      getCandidateFactStatuses(
-        makeCandidate({
-          tier: 'review',
-          reasons: ['archived'],
-          git: {
-            clean: true,
-            upstreamAhead: 0,
-            upstreamBehind: 0,
-            checkedAt: 1,
-            unpushedCommitCount: 2
-          }
-        })
-      )
-    ).toContainEqual(expect.objectContaining({ label: 'Unpushed commits' }))
+      getCandidateFactStatuses({
+        ...candidate,
+        reasons: ['archived', 'unchanged'],
+        blockers: ['unpushed-commits'],
+        git: { ...candidate.git, unpushedCommitCount: 2 }
+      }).map(({ label }) => label)
+    ).toEqual(['Unpushed commits'])
   })
 
   it('renders every blocker fact instead of only the first', () => {

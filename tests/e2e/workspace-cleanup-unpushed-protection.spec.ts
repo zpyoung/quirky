@@ -91,8 +91,11 @@ test('bulk cleanup locks local-only commits and keeps a pushed checkout that cha
   }
 
   const browser = page.getByRole('dialog', { name: 'Review workspaces' })
+  await browser.getByRole('textbox', { name: 'Search workspaces' }).fill('repo-with-workspaces')
   await browser.getByRole('tab', { name: /Can't delete/ }).click()
-  await expect(browser.getByText(protectedCopy, { exact: true })).toBeVisible()
+  const protectionNotice = browser.getByText(protectedCopy, { exact: true })
+  await expect(protectionNotice).toHaveCount(1)
+  await expect(protectionNotice).toBeVisible()
   await expect(browser.getByText('workspace-1', { exact: true })).toBeVisible()
   await expect(browser.getByRole('checkbox', { name: /Select workspace-1/ })).toHaveCount(0)
   await capture('protected')

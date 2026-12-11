@@ -251,7 +251,10 @@ function getGitSortRank(candidate: WorkspaceCleanupCandidate): number {
 }
 
 function hasUnpushedCommits(candidate: WorkspaceCleanupCandidate): boolean {
-  return (candidate.git.upstreamAhead ?? 0) > 0 || candidate.blockers.includes('unpushed-commits')
+  const count = candidate.git.unpushedCommitCount
+  return count !== undefined
+    ? (count ?? 0) > 0
+    : (candidate.git.upstreamAhead ?? 0) > 0 || candidate.blockers.includes('unpushed-commits')
 }
 
 function isGitStatusUnknown(candidate: WorkspaceCleanupCandidate): boolean {

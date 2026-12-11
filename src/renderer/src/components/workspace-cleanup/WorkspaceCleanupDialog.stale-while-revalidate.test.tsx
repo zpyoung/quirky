@@ -521,6 +521,27 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     expect(rowCheckbox('agent')?.getAttribute('aria-checked')).toBe('false')
   })
 
+  it('shows an older owner as unverified until a current owner returns positive proof', async () => {
+    const fleet = cachedFleet()
+    const [eligible, other] = fleet.candidates
+    const older = { ...eligible, git: { ...eligible.git, unpushedCommitCount: undefined } }
+    const rig = installApi({ ...fleet, candidates: [older, other] })
+    await renderDialog()
+    await openDialog()
+
+    const tabs = [...(container?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])]
+    await act(async () => tabs.find((tab) => tab.textContent?.includes("Can't delete"))?.click())
+    expect(rowNames()).toContain('alpha')
+    expect(container?.textContent).toContain("Couldn't verify this checkout and its commits")
+    expect(rowCheckbox('alpha')).toBeNull()
+
+    await act(async () => {
+      rig.resolvers.at(-1)?.({ ...fleet, scannedAt: NOW, candidates: [eligible, other] })
+    })
+    await act(async () => tabs.find((tab) => tab.textContent?.includes('Nothing local'))?.click())
+    expect(rowCheckbox('alpha')).not.toBeNull()
+  })
+
   it('withholds a reviewed row that streams in with unpushed commits', async () => {
     const fleet = cachedFleet()
     const rig = installApi(fleet)

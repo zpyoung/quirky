@@ -24,7 +24,6 @@ import {
   throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
-import { getWorktreeSharedLinkPaths } from '../git/worktree-shared-directories'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -169,13 +168,10 @@ export async function readWorkspaceCleanupGitEvidence(
       blockers.push('unpushed-commits')
     } else if (clean) {
       // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
-      const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
-        worktree.path,
-        signal
-      )
-      if (unpushedCommitCount === null) {
+      const commitCount = await readWorkspaceCleanupUnpushedCommitCount(worktree.path, signal)
+      if (commitCount === null) {
         blockers.push('unknown-base')
-      } else if (unpushedCommitCount > 0) {
+      } else if (commitCount > 0) {
         blockers.push('unpushed-commits')
       } else {
         headOnRemote = true

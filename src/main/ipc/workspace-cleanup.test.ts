@@ -37,6 +37,12 @@ vi.mock('node:fs/promises', () => ({
   readFile: readFileMock
 }))
 
+// These paths are synthetic. Keep the activity-stat mock separate from linked checkout identity reads.
+vi.mock('../worktree-checkout-identity', () => ({
+  readWorktreeCheckoutIdentity: vi.fn().mockResolvedValue(undefined),
+  assertWorktreeCheckoutIdentity: vi.fn()
+}))
+
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn(),
@@ -191,6 +197,7 @@ describe('workspace cleanup scan', () => {
 
     expect(getStatusMock).toHaveBeenCalledWith('/repo-feature', {
       includeLineStats: false,
+      fresh: true,
       signal: expect.any(AbortSignal),
       sharedLinkPaths: ['node_modules']
     })

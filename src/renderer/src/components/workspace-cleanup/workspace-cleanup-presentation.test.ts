@@ -294,6 +294,16 @@ describe('workspace cleanup presentation', () => {
     expect(text).toContain('has context')
   })
 
+  it('labels Git by exact commit evidence when the upstream branch is behind another remote', () => {
+    const candidate = makeCandidate()
+    expect(
+      getWorkspaceCleanupGitLabel({
+        ...candidate,
+        git: { ...candidate.git, upstreamAhead: 3, unpushedCommitCount: 0 }
+      })
+    ).toBe('Clean')
+  })
+
   it('sorts by activity, name, repo, review, and git', () => {
     const rows = [
       makeCandidate({

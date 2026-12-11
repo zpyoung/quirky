@@ -294,6 +294,7 @@ jobs:
           src/renderer/src/components/workspace-cleanup/workspace-cleanup-deletable-count.test.ts
           src/renderer/src/components/workspace-cleanup/workspace-cleanup-facet-filter.test.ts
           src/renderer/src/components/workspace-cleanup/workspace-cleanup-flat-list.test.tsx
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-presentation.test.ts
           src/renderer/src/components/workspace-cleanup/workspace-cleanup-removal-candidates.test.ts
           src/renderer/src/components/workspace-cleanup/workspace-cleanup-run-reporter.test.ts
           src/renderer/src/store/slices/workspace-cleanup-scan-progress.test.ts
@@ -315,11 +316,13 @@ jobs:
             src/renderer/src/components/workspace-cleanup/use-workspace-cleanup-agent-stop-gate.ts
             src/renderer/src/components/workspace-cleanup/use-workspace-cleanup-removal.ts
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-row-data.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-labels.ts
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-row.tsx
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-opener-focus.ts
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-step.tsx
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-stop-agents.tsx
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-deletable-count.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-filter-sort.ts
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-frozen-groups.ts
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-removal-candidates.ts
             src/renderer/src/components/workspace-cleanup/workspace-cleanup-row-list.tsx
