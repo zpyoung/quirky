@@ -30,7 +30,6 @@ on:
             mobile-issues-render,
             mobile-issues-paired,
             mobile-issues-paired-attachments,
-            issues-shared-id-composition,
             issues-merge-reconciliation,
             issues-attachment-qualification,
             issues-localization-verification
@@ -248,7 +247,7 @@ jobs:
           if-no-files-found: error
 
   mobile-issues-paired:
-    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'mobile-issues-paired' || inputs.diagnostics == 'mobile-issues-paired-attachments' || inputs.diagnostics == 'issues-shared-id-composition')
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'mobile-issues-paired' || inputs.diagnostics == 'mobile-issues-paired-attachments')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -258,57 +257,40 @@ jobs:
           persist-credentials: false
       - name: Guard the immutable Issues and main comparison
         env:
-          DIAGNOSTICS: ${{ inputs.diagnostics }}
           EXPECTED_SHA: ${{ inputs.issues_paired_sha }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
+          child=7ffafef1ce02102b65d0582fcde00720fcba546a
+          retained=7732c5ad0f3ae796c9fa823ac61c443ed4873cb1
+          namespace=e28be70b39ec11e271a5d5d1ffa9a8c7a061c007
+          main=54dbed318bae5e38fab7931061f491ce15aadfc3
+          baseline=f8fd63fb91900d3794cc6d67a873695428475290
+          verified=84d5490c44e849c199a2405ba47aee449182c1ce
           test "$GITHUB_REF" = refs/heads/zpyoung/overnight-quirky-issues
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
           test "$EXPECTED_SHA" = "$WORKFLOW_SHA"
           test "$EXPECTED_SHA" = "$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$retained" HEAD
+          test "$(git rev-parse "$retained^")" = "$child"
+          test "$(git merge-tree --write-tree "$child" "$main")" = "$baseline"
+          test "$(git merge-tree --write-tree "$retained" "$main")" = 0af095603d0eed315854217b2bdd10e49830d102
+          git merge-base --is-ancestor "$namespace" HEAD
+          test "$(git merge-tree --write-tree "$namespace" "$main")" = "$verified"
+          tree="$(git merge-tree --write-tree HEAD "$main")"
+          changed="$(git diff --name-only "$verified" "$tree")"
+          test "$changed" = $'.github/workflows/local-checks.yml\nconfig/scripts/mobile-issues-contained-netns.sh\nconfig/scripts/mobile-issues-paired-attachments.ts\nconfig/scripts/mobile-issues-paired-owner.ts\nconfig/scripts/mobile-issues-paired.ts\nconfig/vitest.mobile-issues-paired.config.ts'
           if git config --local --name-only --get-regexp '(^credential\.|^http\..*extraheader$)' >/dev/null; then
             echo 'Refusing checkout with persisted credential settings.' >&2
             exit 1
           fi
-          if [[ "$DIAGNOSTICS" == issues-shared-id-composition ]]; then
-            child=80d4bce8105dcd3a17bd52bdac640ddf5849c2da
-            main=e254dfee5e87c8410fb1c565c3259547ed338cae
-            composed=05fe983f2cc2e6742dcc377fc816f1b0919874a8
-            integration=d5eb254f37fd625e4788ed5646af6c877bc8d7c2
-            test "$(git rev-parse "$child^{tree}")" = 785faf25bb6f80960f6cada58d6534161affe78c
-            test "$(git merge-base "$child" "$main")" = 54dbed318bae5e38fab7931061f491ce15aadfc3
-            test "$(git merge-tree --write-tree "$child" "$main")" = "$composed"
-            git merge-base --is-ancestor "$integration" HEAD
-            test "$(git show -s --format=%P "$integration")" = "$child $main"
-            test "$(git rev-parse "$integration^{tree}")" = "$composed"
-            test "$(git diff --name-only "$composed" HEAD)" = .github/workflows/local-checks.yml
-            printf 'workflow=%s issues=%s main=%s composed-tree=%s tested-tree=%s\n' \
-              "$EXPECTED_SHA" "$child" "$main" "$composed" "$(git rev-parse 'HEAD^{tree}')"
-          else
-            child=7ffafef1ce02102b65d0582fcde00720fcba546a
-            retained=7732c5ad0f3ae796c9fa823ac61c443ed4873cb1
-            namespace=e28be70b39ec11e271a5d5d1ffa9a8c7a061c007
-            main=54dbed318bae5e38fab7931061f491ce15aadfc3
-            baseline=f8fd63fb91900d3794cc6d67a873695428475290
-            verified=84d5490c44e849c199a2405ba47aee449182c1ce
-            git merge-base --is-ancestor "$retained" HEAD
-            test "$(git rev-parse "$retained^")" = "$child"
-            test "$(git merge-tree --write-tree "$child" "$main")" = "$baseline"
-            test "$(git merge-tree --write-tree "$retained" "$main")" = 0af095603d0eed315854217b2bdd10e49830d102
-            git merge-base --is-ancestor "$namespace" HEAD
-            test "$(git merge-tree --write-tree "$namespace" "$main")" = "$verified"
-            tree="$(git merge-tree --write-tree HEAD "$main")"
-            changed="$(git diff --name-only "$verified" "$tree")"
-            test "$changed" = $'.github/workflows/local-checks.yml\nconfig/scripts/mobile-issues-contained-netns.sh\nconfig/scripts/mobile-issues-paired-attachments.ts\nconfig/scripts/mobile-issues-paired-owner.ts\nconfig/scripts/mobile-issues-paired.ts\nconfig/vitest.mobile-issues-paired.config.ts'
-            printf 'workflow=%s issues=%s main=%s composed-tree=%s\n' "$EXPECTED_SHA" "$namespace" "$main" "$tree"
-            git read-tree -m -u HEAD "$tree"
-            test "$(git write-tree)" = "$tree"
-          fi
+          printf 'workflow=%s issues=%s main=%s composed-tree=%s\n' "$EXPECTED_SHA" "$namespace" "$main" "$tree"
+          git read-tree -m -u HEAD "$tree"
+          test "$(git write-tree)" = "$tree"
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
       - name: Stage Chromium for the Tasks render proof
-        if: inputs.diagnostics != 'mobile-issues-paired-attachments'
+        if: inputs.diagnostics == 'mobile-issues-paired'
         run: PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/mobile-issues-chromium" pnpm exec playwright-core install chromium --only-shell
       - name: Stage the source-built Node slot before isolation
         run: pnpm run build:quirkyd
@@ -322,27 +304,12 @@ jobs:
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
-      - name: Qualify shared IDs, aliases and similarity with inert fixtures
-        if: inputs.diagnostics == 'issues-shared-id-composition'
-        run: |
-          specs=(
-            src/shared/issues/issue-ids.test.ts
-            src/shared/issues/issue-similarity.test.ts
-            src/main/issues/ledger-conversion.test.ts
-          )
-          scratch="$(mktemp -d "$RUNNER_TEMP/issues-shared-id.XXXXXX")"
-          mkdir "$scratch/home" "$scratch/tmp"
-          sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
-            env -i PATH=/usr/bin:/bin HOME="$scratch/home" TMPDIR="$scratch/tmp" \
-            CI=true GIT_CONFIG_NOSYSTEM=1 \
-            "$(command -v node)" node_modules/vitest/vitest.mjs run \
-              --config config/vitest.config.ts --project node "${specs[@]}" </dev/null
       - name: Run retained mobile fixtures and Issues service checks without egress
-        if: inputs.diagnostics != 'mobile-issues-paired-attachments'
+        if: inputs.diagnostics == 'mobile-issues-paired'
         run: |
           bash config/scripts/mobile-issues-contained-netns.sh fixtures "$RUNNER_TEMP/mobile-issues-chromium"
       - name: Prove paired mobile Tasks in a loopback-only namespace
-        if: inputs.diagnostics != 'mobile-issues-paired-attachments'
+        if: inputs.diagnostics == 'mobile-issues-paired'
         run: |
           bash config/scripts/mobile-issues-contained-netns.sh run \
             "$RUNNER_TEMP/mobile-issues-paired-proof" "$RUNNER_TEMP/mobile-issues-chromium"
@@ -350,7 +317,7 @@ jobs:
         if: inputs.diagnostics == 'mobile-issues-paired-attachments'
         run: bash config/scripts/mobile-issues-contained-netns.sh attachments
       - uses: actions/upload-artifact@v7
-        if: inputs.diagnostics != 'mobile-issues-paired-attachments'
+        if: inputs.diagnostics == 'mobile-issues-paired'
         with:
           name: mobile-issues-paired-proof
           path: ${{ runner.temp }}/mobile-issues-paired-proof/*.png
