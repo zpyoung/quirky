@@ -115,7 +115,7 @@ test('opens the linked sibling text in the clicked paired workspace without reve
       await page.mouse.click(point.x, point.y)
       const popover = page.locator('[data-terminal-link-action-popover]')
       await expect(popover.locator('[data-terminal-link-destination]')).toHaveText(filePath)
-      await popover.getByRole('button', { name: /^Open file$/i }).click()
+      await popover.getByRole('button', { name: /^Open file\b/i }).click()
       await expect
         .poll(
           () =>
