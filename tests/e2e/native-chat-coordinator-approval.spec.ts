@@ -33,15 +33,32 @@ test('only the live coordinator composer can decide a worker’s current permiss
   const coordinator = await createChatOnHost(page, worktreeId)
   const worker = await createChatOnHost(page, worktreeId)
   const other = await createChatOnHost(page, worktreeId)
+  const readTabId = (id: string) =>
+    page.evaluate(
+      ({ worktreeId, id }) =>
+        window.__store
+          ?.getState()
+          .unifiedTabsByWorktree[worktreeId]?.find((row) => row.entityId === id)?.id,
+      { worktreeId, id }
+    )
+  const tabIds = new Map<string, string>()
+  for (const id of [coordinator, worker, other]) {
+    await expect.poll(() => readTabId(id)).toBeTruthy()
+    const tabId = await readTabId(id)
+    if (!tabId) {
+      throw new Error(`No rendered tab for fixture session ${id}`)
+    }
+    tabIds.set(id, tabId)
+  }
   const tab = (id: string) =>
-    page.locator(`[data-testid="sortable-tab"][data-tab-id="agent-session:${id}"]`)
+    page.locator(`[data-testid="sortable-tab"][data-tab-id="${tabIds.get(id)}"]`)
   const chat = chatView(page)
   const composer = chatComposer(chat)
   const band = chat.locator('[data-worker-approvals]')
   const card = band.getByRole('group', { name: 'Allow Bash?' })
   const send = async (id: string, text: string) => {
     await tab(id).click()
-    await composer.click()
+    await composer.press('End')
     await page.keyboard.insertText(text)
     await composer.press('Enter')
   }
