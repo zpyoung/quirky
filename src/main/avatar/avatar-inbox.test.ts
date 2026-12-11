@@ -7,6 +7,7 @@ import {
 } from '../../shared/avatar/avatar-capability'
 import {
   AVATAR_BATCH_WINDOW_MS,
+  AVATAR_PRESENCE_RENEW_MS,
   type InboxItem,
   type InboxItemInput,
   type InboxItemKind,
@@ -26,7 +27,7 @@ import { AvatarHold, type AvatarPresenceLease } from './avatar-hold'
 import { createDeliveryStoreReceipts } from './avatar-hold-persistence'
 import { AvatarInbox } from './avatar-inbox'
 import type { AvatarInboxStore } from './avatar-inbox-store'
-import { AvatarPass } from './avatar-pass'
+import { AvatarPass, avatarBatchNotificationId } from './avatar-pass'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
 import { createFakeRpc } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -136,6 +137,7 @@ function fakeRemoteHost(tracksWork = false, liaisonRules = false) {
   const presence: unknown[] = []
   const rulesAnswers: unknown[] = []
   let oldSchema = false
+  let pairingRevision = 1
   const invalid = {
     id: 'r',
     ok: false,
@@ -153,7 +155,7 @@ function fakeRemoteHost(tracksWork = false, liaisonRules = false) {
     ...(liaisonRules ? [AVATAR_INBOX_LIAISON_RULES_CAPABILITY] : [])
   ]
   const environments: FleetEnvironmentTransport = {
-    list: () => [{ id: REMOTE_ENV, pairingRevision: 1 }],
+    list: () => [{ id: REMOTE_ENV, pairingRevision }],
     availability: () => 'available',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mirror reads only `capabilities` of a status.
     status: async () => ok({ capabilities }) as never,
@@ -199,6 +201,9 @@ function fakeRemoteHost(tracksWork = false, liaisonRules = false) {
     rulesAnswers,
     useOldSchema(): void {
       oldSchema = true
+    },
+    repair(): void {
+      pairingRevision += 1
     },
     emit(event: unknown) {
       subscriptions.at(-1)!.callbacks.onResponse(ok(event))
@@ -262,6 +267,7 @@ async function avatarHost(tracksWork = false, liaisonRules = false) {
     now: () => NOW,
     setTimer: remoteTimers.setTimer
   })
+  const dismiss = vi.fn(async (_id: string) => false)
   const pass = new AvatarPass({
     stores: rig.stores,
     hold,
@@ -269,7 +275,7 @@ async function avatarHost(tracksWork = false, liaisonRules = false) {
       notices.push(notice)
       return true
     },
-    dismiss: () => {},
+    dismiss,
     now: () => NOW
   })
   return {
@@ -283,6 +289,7 @@ async function avatarHost(tracksWork = false, liaisonRules = false) {
     mirror,
     pass,
     notices,
+    dismiss,
     nativeFallbacks
   }
 }
@@ -471,6 +478,33 @@ describe('AvatarInbox', () => {
     })
     expect(host.host.sent).toHaveLength(1)
     expect(host.notices).toHaveLength(1)
+  })
+
+  it('does not let a replacement pairing resolve a batch belonging to the prior owner', async () => {
+    const host = await avatarHost()
+    await mirrorConnected(host)
+    host.remote.emit({ kind: 'item', item: remoteItem('old-batch-item', 'held'), cursor: 'c1' })
+    const old = host.stores.inbox.findRemote(REMOTE_HOST, 'old-batch-item')!
+    await host.pass.pass({ itemIds: [old.id] })
+
+    host.remote.repair()
+    host.remoteTimers.fire(AVATAR_PRESENCE_RENEW_MS)
+    await vi.waitFor(() => expect(host.remote.subscriptions).toHaveLength(2))
+    host.remote.emit({ kind: 'ready', cursor: 'n0' })
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem(old.remoteItemId!, 'resolved', { mirroredPairingRevision: 1 }),
+      cursor: 'n1'
+    })
+    expect(host.stores.inbox.get(old.id)?.state).toBe('batched')
+
+    host.remote.emit({ kind: 'item', item: remoteItem('new-batch-item', 'held'), cursor: 'n2' })
+    const fresh = host.stores.inbox.findRemote(REMOTE_HOST, 'new-batch-item')!
+    const { batchId } = await host.pass.pass({ itemIds: [fresh.id] })
+    host.remote.emit({ kind: 'item', item: remoteItem('new-batch-item', 'resolved'), cursor: 'n3' })
+    await host.pass.dismissResolved()
+    expect(host.dismiss.mock.calls).toEqual([[avatarBatchNotificationId(batchId)]])
+    host.mirror.stop()
   })
 
   it.each(['deadline', 'lease-end'])(

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isUnreadableError } from '../../shared/secure-file'
 import { AtomicSnapshotWriter } from '../persistence/atomic-snapshot-writer'
-import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
+import type { ReplayableMobileNotification } from './mobile-notification-replay'
 import type { DeliveredNotificationIdentity } from '../../shared/mobile-notification-identity'
 import {
   isStructuredAttentionOrigin,
@@ -12,7 +12,11 @@ import {
 export type DeliveredNotificationRecord = DeliveredNotificationIdentity & {
   structuredOrigin?: StructuredAttentionOrigin
 }
-type RecordEntry = DeliveredNotificationRecord & { dismissedThrough: number; expiresAt: number }
+type RecordEntry = DeliveredNotificationRecord & {
+  dismissedThrough: number
+  expiresAt: number
+  singleUseDismissal?: true
+}
 const LIMIT = 4096
 const RETENTION_MS = 7 * 86400_000
 
@@ -42,11 +46,21 @@ export class MobileNotificationDismissalStore {
     }
   }
 
-  record(
-    event: MobileNotificationEvent & { notificationEpoch: string; notificationSeq: number }
-  ): void {
-    if (!event.notificationId) {
-      return
+  record(event: ReplayableMobileNotification): void {
+    void this.recordEvent(event, false)
+  }
+
+  recordSingleUseDismissal(event: ReplayableMobileNotification): Promise<boolean> {
+    return this.recordEvent(event, true)
+  }
+
+  private recordEvent(
+    event: ReplayableMobileNotification,
+    singleUseDismissal: boolean
+  ): Promise<boolean> {
+    const { notificationId } = event
+    if (!notificationId) {
+      return Promise.resolve(false)
     }
     const now = Date.now()
     const kept = this.entries.filter((entry) => entry.expiresAt > now)
@@ -91,26 +105,59 @@ export class MobileNotificationDismissalStore {
         notificationEpoch: event.notificationEpoch,
         notificationSeq: event.notificationSeq,
         dismissedThrough: event.notificationSeq,
-        expiresAt: now + RETENTION_MS
+        expiresAt: now + RETENTION_MS,
+        ...(singleUseDismissal || kept.find(same)?.singleUseDismissal
+          ? { singleUseDismissal: true }
+          : {})
       })
     }
-    next = next.slice(-LIMIT)
-    this.entries = next
+    this.entries = next.slice(-LIMIT)
+    const persisted = this.persist()
+    return singleUseDismissal
+      ? persisted.then((saved) => saved && this.hasSingleUseDismissal(notificationId))
+      : persisted
+  }
+
+  /** Recover a prior attempt without publishing it again. Recheck durability after a failed write. */
+  confirmSingleUseDismissal(notificationId: string): Promise<boolean> | undefined {
+    if (this.hasSingleUseDismissal(notificationId)) {
+      return this.persist().then((saved) => saved && this.hasSingleUseDismissal(notificationId))
+    }
+  }
+
+  private hasSingleUseDismissal(notificationId: string): boolean {
+    const now = Date.now()
+    return this.entries.some(
+      (entry) =>
+        entry.notificationId === notificationId &&
+        entry.singleUseDismissal === true &&
+        entry.dismissedThrough >= entry.notificationSeq &&
+        entry.expiresAt > now
+    )
+  }
+
+  private persist(): Promise<boolean> {
     if (this.unreadable) {
-      return
+      return Promise.resolve(false)
     }
     const serialize = () => JSON.stringify(this.entries, null, 2)
     if (this.closed) {
       // Why sync: the process is exiting and would drop an async write.
       try {
         this.writer.writeSync(serialize)
+        return Promise.resolve(true)
       } catch (error) {
         warnPersistFailed(error)
+        return Promise.resolve(false)
       }
-      return
     }
-    // Coalesced: a burst of records costs one write of the latest entries.
-    this.writer.write(serialize).catch(warnPersistFailed)
+    return this.writer.write(serialize).then(
+      () => true,
+      (error: unknown) => {
+        warnPersistFailed(error)
+        return false
+      }
+    )
   }
 
   /** Resolves once the pending write settles; its failure is already warned. */

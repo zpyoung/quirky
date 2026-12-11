@@ -354,7 +354,7 @@ function heldPassWiring() {
     stores,
     hold: avatarHoldFor(runtime).port,
     notify: dispatchAvatarBatchNotice,
-    dismiss: () => undefined
+    dismiss: async () => false
   })
   const { gate } = createAvatarAuthority({
     runtime,

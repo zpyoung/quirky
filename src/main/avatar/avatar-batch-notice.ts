@@ -24,9 +24,9 @@ export async function dispatchAvatarBatchNotice(notice: AvatarBatchNotice): Prom
 
 /** Closes the batch's desktop banner and its phone alert. */
 export function dismissAvatarNotification(
-  runtime: { dismissMobileNotification(id: string): void },
+  runtime: { dismissSingleUseMobileNotification(id: string): Promise<boolean> },
   notificationId: string
-): void {
+): Promise<boolean> {
   activeNotificationsById.get(notificationId)?.notification.close()
-  runtime.dismissMobileNotification(notificationId)
+  return runtime.dismissSingleUseMobileNotification(notificationId)
 }

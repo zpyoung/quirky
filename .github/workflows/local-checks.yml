@@ -29,7 +29,8 @@ on:
             renderer-compiler,
             avatar-rule-coverage,
             avatar-inbox-toggle,
-            avatar-target-settlement
+            avatar-target-settlement,
+            avatar-resolved-dismissals
           ]
         default: contracts
 permissions:
@@ -269,6 +270,53 @@ jobs:
           src/main/runtime/rpc/avatar-input-boundary.test.ts
           src/main/runtime/rpc/methods/avatar.test.ts
           src/main/runtime/rpc/methods/fork-workstreams/workstreams.test.ts
+
+  avatar-resolved-dismissals:
+    if: inputs.diagnostics == 'avatar-resolved-dismissals'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check Avatar delivery and owner dismissal persistence
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-delivery.test.ts
+          src/main/avatar/avatar-inbox.test.ts
+          src/main/avatar/avatar-registration.test.ts
+          src/main/avatar/avatar-settle.test.ts
+          src/main/avatar/avatar-wiring.test.ts
+          src/main/runtime/mobile-notification-dismissal-store.test.ts
+          src/main/runtime/mobile-notification-dismissal-read-failure.test.ts
+          src/main/runtime/structured-agent-session-mobile-restore.test.ts
+          src/main/runtime/structured-agent-session-mobile-retirement.test.ts
+          src/main/runtime/rpc/methods/notification-preferences.test.ts
+          src/main/runtime/rpc/methods/notification-reconnect-cooldown.test.ts
+          src/main/ipc/notifications-mobile-fanout.test.ts
+      - name: Typecheck Avatar dismissal and owner bindings
+        run: >-
+          pnpm typecheck:files --
+          src/main/avatar/avatar-batch-notice.ts
+          src/main/avatar/avatar-database.ts
+          src/main/avatar/avatar-delivery-store.ts
+          src/main/avatar/avatar-delivery.test.ts
+          src/main/avatar/avatar-inbox.test.ts
+          src/main/avatar/avatar-pass.ts
+          src/main/avatar/avatar-registration.ts
+          src/main/avatar/avatar-remote-inbox.ts
+          src/main/avatar/avatar-settle.test.ts
+          src/main/avatar/avatar-wiring.test.ts
+          src/main/runtime/mobile-notification-dismissal-store.ts
+          src/main/runtime/runtime-mobile-notification-controller.ts
+          src/main/runtime/runtime-service-command-surface.ts
+          src/main/startup/main-process-runtime-service.ts
+          src/shared/avatar/avatar-schema.ts
+          src/shared/avatar/avatar-types.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

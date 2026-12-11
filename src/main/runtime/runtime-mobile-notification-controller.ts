@@ -73,9 +73,13 @@ export class RuntimeMobileNotificationController {
   private readonly replay = new MobileNotificationReplayBuffer()
   private pushRegistrar: MobilePushRegistrar | null = null
   private dismissalStore: MobileNotificationDismissalStore | null = null
+  private dismissalStorePath: string | null = null
 
   configureDismissalStore(userDataPath: string): void {
-    this.dismissalStore = new MobileNotificationDismissalStore(userDataPath)
+    if (this.dismissalStorePath !== userDataPath) {
+      this.dismissalStore = new MobileNotificationDismissalStore(userDataPath)
+      this.dismissalStorePath = userDataPath
+    }
   }
 
   /** Waits for the pending dismissal write without closing the store. */
@@ -124,6 +128,13 @@ export class RuntimeMobileNotificationController {
   }
 
   dispatch(event: MobileNotificationEvent): void {
+    this.publish(event)
+  }
+
+  private publish(
+    event: MobileNotificationEvent,
+    singleUseDismissal = false
+  ): Promise<boolean> | undefined {
     if (event.type === 'notification') {
       // Decide once before recording so reconnect and buffer eviction cannot reset cooldown.
       const legacySocketAllowed =
@@ -140,26 +151,27 @@ export class RuntimeMobileNotificationController {
         desktopAway: getRuntimeDesktopSurface().isAwayForMobileNotifications?.()
       }
     }
-    const seq = this.replay.record(event)
+    const stamped = {
+      ...event,
+      notificationSeq: this.replay.record(event),
+      notificationEpoch: this.replay.epoch
+    }
+    let receipt: Promise<boolean> | undefined
     try {
-      this.dismissalStore?.record({
-        ...event,
-        notificationSeq: seq,
-        notificationEpoch: this.replay.epoch
-      })
+      if (singleUseDismissal) {
+        receipt = this.dismissalStore?.recordSingleUseDismissal(stamped)
+      } else {
+        this.dismissalStore?.record(stamped)
+      }
     } catch {
       console.warn('[notifications] Could not persist dismissal recovery state')
     }
     notifyRuntimeListeners(
       this.listeners,
-      (listener) =>
-        listener({
-          ...event,
-          notificationSeq: seq,
-          notificationEpoch: this.replay.epoch
-        }),
+      (listener) => listener({ ...stamped }),
       'mobile-notification'
     )
+    return receipt
   }
 
   getMissedSince(lastSeenSeq: number, epoch?: string) {
@@ -172,6 +184,18 @@ export class RuntimeMobileNotificationController {
 
   dismiss(notificationId: string): void {
     this.dispatch({ type: 'dismiss', notificationId })
+  }
+
+  /** For never-reused ids. The receipt is from this owner, not a paired phone or the OS. */
+  dismissSingleUse(notificationId: string): Promise<boolean> {
+    if (this.dismissalStore === null) {
+      return Promise.resolve(false)
+    }
+    return (
+      this.dismissalStore.confirmSingleUseDismissal(notificationId) ??
+      this.publish({ type: 'dismiss', notificationId }, true) ??
+      Promise.resolve(false)
+    )
   }
 
   private retireDelivery(delivery: DeliveredNotificationIdentity): void {

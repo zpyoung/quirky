@@ -192,7 +192,7 @@ function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: 
         stopLocalHold =
           getAvatarHold()?.onItem((item) => {
             parts.inbox.add(item)
-            parts.pass.dismissResolved()
+            void parts.pass.dismissResolved()
           }) ?? null
       }
       if (next === enabled) {
@@ -202,6 +202,7 @@ function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: 
       if (next) {
         bindAvatarUserActions(parts.runtime, parts.userActions)
         parts.remoteInbox.start()
+        void parts.pass.dismissResolved()
         void parts.pass
           .resumeSending()
           .catch((error: unknown) =>
@@ -250,7 +251,9 @@ export function startAvatar(
     avatarHostId: () => runtime.getRuntimeId(),
     onHeld: (item) => inbox.add(item),
     onNativeFallback: (item) => getAvatarHold()?.notifyPairedNativeFallback(item),
-    onChanged: () => pass.dismissResolved()
+    onChanged: () => {
+      void pass.dismissResolved()
+    }
   })
   const presence = new AvatarPresence({
     localHold: getAvatarHold,
@@ -293,7 +296,9 @@ export function startAvatar(
       avatarSessionId: () => avatar.currentSessionId()
     })
   }).gate
-  onAvatarItemResolved(runtime, () => pass.dismissResolved())
+  onAvatarItemResolved(runtime, () => {
+    void pass.dismissResolved()
+  })
   const userActions = new AvatarUserActions({
     stores,
     rpc: createAvatarRpcPort({ runtime, userDataPath, sessionId: () => avatar.currentSessionId() }),

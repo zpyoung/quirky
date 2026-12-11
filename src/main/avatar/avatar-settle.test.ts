@@ -813,7 +813,7 @@ describe('avatar_pass sends before marking', () => {
       stores,
       hold: { release: holdRelease },
       notify,
-      dismiss: () => {},
+      dismiss: async () => false,
       warn: () => {}
     })
     const passing = new AvatarSettlement({

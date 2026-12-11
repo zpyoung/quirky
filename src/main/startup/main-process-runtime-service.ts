@@ -155,6 +155,8 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   wireHeimdallFleetWindows(runtime, () => state.mainWindow)
   state.loops = startLoops(runtime, store, state.isServeMode)
   startWorkstreams(runtime, store, state.isServeMode)
+  // Avatar can recover batch dismissals before the paired RPC server is installed.
+  runtime.configureNotificationDismissalStore(getCanonicalUserDataPath())
   const avatarStores = createAvatarStores(
     new AvatarDatabase(() => store.getProfileStorageDirectory())
   )

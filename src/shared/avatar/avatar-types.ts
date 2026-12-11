@@ -349,6 +349,8 @@ export type InboxItem = Omit<InboxItemInput, 'directNotice'> & {
   id: string
   hostId: string
   remoteItemId: string | null
+  /** Pairing that supplied this desktop's mirror, not a value asserted by the remote item. */
+  mirroredPairingRevision?: number
   /** A paired native hold observed by this desktop, pending release or queued for local delivery. */
   pairedNativeFallback?: 'pending' | 'deadline' | 'lease-end'
   pairedNativeFallbackRevision?: number

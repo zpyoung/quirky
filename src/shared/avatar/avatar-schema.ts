@@ -246,6 +246,7 @@ export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
   id: z.string(),
   hostId: z.string(),
   remoteItemId: z.string().nullable(),
+  mirroredPairingRevision: z.number().int().optional().catch(undefined),
   pairedNativeFallback: z.enum(['pending', 'deadline', 'lease-end']).optional().catch(undefined),
   pairedNativeFallbackRevision: z.number().int().optional().catch(undefined),
   summary: z.string().nullable(),

@@ -17,12 +17,11 @@ export type AvatarPassDeps = {
   hold: AvatarHoldPort
   /** Shows "N need you". False when nothing could show it yet, so the batch stays `sending`. */
   notify(notice: AvatarBatchNotice): Promise<boolean>
-  dismiss(notificationId: string): void
+  /** True only when the notification owner has persisted this exact dismissal. */
+  dismiss(notificationId: string): Promise<boolean>
   now?: () => number
   warn?: (message: string, fields: Record<string, unknown>) => void
 }
-
-const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
 
 /** The summary `pass` stamped on every item of a batch; null when the items don't share one. */
 function batchSummary(items: readonly (InboxItem | null)[]): string | null {
@@ -38,6 +37,7 @@ function batchSummary(items: readonly (InboxItem | null)[]): string | null {
  */
 export class AvatarPass {
   private sending: Promise<void> = Promise.resolve()
+  private readonly dismissing = new Map<string, Promise<void>>()
 
   constructor(private readonly deps: AvatarPassDeps) {}
 
@@ -97,18 +97,54 @@ export class AvatarPass {
     })
   }
 
-  /** Dismisses each sent batch's notification once every item in it has resolved. */
-  dismissResolved(): void {
+  /** Retries unconfirmed dismissals on startup and inbox changes, under the same notification id. */
+  async dismissResolved(): Promise<void> {
     const { stores } = this.deps
-    for (const batch of stores.deliveries.listUndismissedSentBatches()) {
-      const open = batch.itemIds.some((id) => {
-        const state = stores.inbox.get(id)?.state
-        return state !== undefined && OPEN_STATES.includes(state)
-      })
-      if (!open) {
-        this.deps.dismiss(avatarBatchNotificationId(batch.batchId))
-        stores.deliveries.markBatchDismissed(batch.batchId)
+    try {
+      if (stores.database.isReadOnly()) {
+        return
       }
+      for (const { batchId, itemIds } of stores.deliveries.listUndismissedSentBatches()) {
+        if (this.dismissing.has(batchId)) {
+          continue
+        }
+        const notificationId = avatarBatchNotificationId(batchId)
+        const resolved = itemIds.every((id) => {
+          const item = stores.inbox.get(id)
+          return (
+            item?.batchId === batchId && (item.state === 'settled' || item.state === 'resolved')
+          )
+        })
+        if (!resolved) {
+          continue
+        }
+        const announced = itemIds.some((id) => {
+          const receipt = stores.deliveries.receipt(id)
+          return receipt?.channel === 'batch' && receipt.notificationId === notificationId
+        })
+        if (announced) {
+          this.dismissing.set(
+            batchId,
+            Promise.resolve().then(async () => {
+              try {
+                if (await this.deps.dismiss(notificationId)) {
+                  stores.deliveries.confirmBatchDismissal(batchId)
+                }
+              } catch (error) {
+                this.warn('a batch dismissal could not be confirmed', {
+                  batchId,
+                  error: String(error)
+                })
+              } finally {
+                this.dismissing.delete(batchId)
+              }
+            })
+          )
+        }
+      }
+      await Promise.all(this.dismissing.values())
+    } catch (error) {
+      this.warn('resolved batches could not be read', { error: String(error) })
     }
   }
 
@@ -151,6 +187,8 @@ export class AvatarPass {
         stores.deliveries.recordReceipt({ itemId: item.id, channel: 'batch', notificationId })
       }
     })
+    // An inbox item can resolve while the notification is still dispatching.
+    void this.dismissResolved()
     const local = kept.filter((item) => isLocalAvatarHost(item.hostId)).map((item) => item.id)
     if (local.length > 0) {
       await this.deps.hold.release(local, 'delivered')

@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AVATAR_DELIVERY_DEADLINE_MS,
   AVATAR_PRESENCE_TTL_MS,
+  AVATAR_RESOLVED_ITEM_RETENTION_MS,
   type InboxItemInput,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
@@ -15,6 +16,7 @@ import {
   type DecisionAskDeps,
   type DecisionNotice
 } from '../fork-workstreams/workstream-decision-asks'
+import { RuntimeMobileNotificationController } from '../runtime/runtime-mobile-notification-controller'
 import {
   AVATAR_LATE_NOTE,
   createAvatarDirectDelivery,
@@ -24,9 +26,14 @@ import { AvatarDatabase } from './avatar-database'
 import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
 import { AvatarHold } from './avatar-hold'
 import { AvatarHeldItemsFile } from './avatar-hold-persistence'
-import { AvatarPass, avatarBatchNotificationId, type AvatarBatchNotice } from './avatar-pass'
+import {
+  AvatarPass,
+  avatarBatchNotificationId,
+  type AvatarBatchNotice,
+  type AvatarPassDeps
+} from './avatar-pass'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
-import { createAvatarStores } from './avatar-stores'
+import { createAvatarStores, type AvatarStores } from './avatar-stores'
 
 const START = Date.UTC(2026, 11, 4, 12, 0, 0)
 
@@ -344,11 +351,15 @@ describe('DecisionAsks.sendNow', () => {
 
 describe('AvatarPass delivery across a crash', () => {
   let directory: string
+  const databases: AvatarDatabase[] = []
+  const notificationOwners: RuntimeMobileNotificationController[] = []
 
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'avatar-pass-'))
   })
-  afterEach(() => {
+  afterEach(async () => {
+    await Promise.all(notificationOwners.splice(0).map((owner) => owner.closeDismissals()))
+    databases.splice(0).forEach((database) => database.close())
     rmSync(directory, { recursive: true, force: true })
   })
 
@@ -362,12 +373,26 @@ describe('AvatarPass delivery across a crash', () => {
       remote?: Record<string, InboxItemState>
       remoteHost?: 'answers' | 'unreachable' | 'never'
       notify?: (notice: AvatarBatchNotice) => Promise<boolean>
+      dismiss?: AvatarPassDeps['dismiss']
+      ownerDirectory?: string
+      now?: () => number
     } = {}
   ) {
-    const stores = createAvatarStores(new AvatarDatabase(directory))
+    const ownerDirectory = options.ownerDirectory ?? directory
+    const database = new AvatarDatabase(ownerDirectory)
+    const stores = createAvatarStores(database, options.now)
+    databases.push(database)
     const notices: AvatarBatchNotice[] = []
     const dismissed: string[] = []
     const remoteAsked: string[] = []
+    const owner = new RuntimeMobileNotificationController()
+    owner.configureDismissalStore(ownerDirectory)
+    notificationOwners.push(owner)
+    owner.onDispatched((event) => {
+      if (event.type === 'dismiss') {
+        dismissed.push(event.notificationId)
+      }
+    })
     const pass = new AvatarPass({
       stores,
       hold: {
@@ -394,12 +419,19 @@ describe('AvatarPass delivery across a crash', () => {
         options.notify ??
         (async (notice) => {
           notices.push(notice)
+          owner.dispatch({
+            type: 'notification',
+            source: 'plugin',
+            notificationId: notice.notificationId,
+            title: 'Needs you',
+            body: ''
+          })
           return true
         }),
-      dismiss: (notificationId) => dismissed.push(notificationId),
+      dismiss: options.dismiss ?? owner.dismissSingleUse.bind(owner),
       warn: () => {}
     })
-    return { stores, pass, notices, dismissed, remoteAsked }
+    return { stores, pass, notices, dismissed, remoteAsked, owner }
   }
 
   function heldItems(process: ReturnType<typeof passProcess>): { local: string; remote: string } {
@@ -528,29 +560,240 @@ describe('AvatarPass delivery across a crash', () => {
     expect(unreachable.stores.inbox.get(offline)).toMatchObject({ state: 'held', batchId: null })
   })
 
-  it('dismisses a batch after every item resolves and does not dismiss it again after restart', async () => {
+  function resolveItems({ inbox }: AvatarStores, ...ids: string[]): void {
+    inbox.transition(ids, ['batched'], (item) => ({ ...item, state: 'resolved' }))
+  }
+
+  it.each([1, 2])(
+    'upgrades a v%s store and persists only the exact owner and batch',
+    async (version) => {
+      const process = passProcess()
+      const { local, remote } = heldItems(process)
+      const { batchId } = await process.pass.pass({ itemIds: [local, remote] })
+      const noticeId = avatarBatchNotificationId(batchId)
+      resolveItems(process.stores, local)
+      process.stores.database.write((db) => {
+        db.exec('ALTER TABLE avatar_batches DROP COLUMN dismissal_confirmed_ms')
+        if (version === 1) {
+          db.exec('ALTER TABLE avatar_batches DROP COLUMN dismissed_ms')
+          db.pragma('user_version = 1')
+        } else {
+          db.prepare('UPDATE avatar_batches SET dismissed_ms = ? WHERE batch_id = ?').run(
+            START,
+            batchId
+          )
+          db.pragma('user_version = 2')
+        }
+      })
+      await process.owner.closeDismissals()
+      process.stores.database.close()
+
+      const other = passProcess({ ownerDirectory: join(directory, 'other-owner') })
+      expect(await other.owner.dismissSingleUse(noticeId)).toBe(true)
+      const migrated = passProcess()
+      await migrated.pass.dismissResolved()
+      expect(migrated.dismissed).toEqual([])
+      expect(migrated.stores.deliveries.getBatch(batchId)?.itemIds).toEqual([local, remote])
+      expect(migrated.stores.deliveries.receipt(remote)?.notificationId).toBe(noticeId)
+      resolveItems(migrated.stores, remote)
+      await Promise.all([migrated.pass.dismissResolved(), migrated.pass.dismissResolved()])
+      expect(migrated.dismissed).toEqual([noticeId])
+      expect(migrated.stores.deliveries.listUndismissedSentBatches()).toEqual([])
+      if (version === 2) {
+        expect(
+          migrated.stores.database
+            .connection()
+            .prepare('SELECT dismissed_ms FROM avatar_batches WHERE batch_id = ?')
+            .get(batchId)
+        ).toEqual({ dismissed_ms: START })
+      }
+      await migrated.owner.closeDismissals()
+      migrated.stores.database.close()
+
+      const restarted = passProcess()
+      await restarted.pass.dismissResolved()
+      expect(restarted.dismissed).toEqual([])
+      const fresh = restarted.stores.inbox.save(
+        inboxItem({ kind: 'loop-paused', holdKey: 'loop:new:paused' })
+      ).id
+      const next = await restarted.pass.pass({ itemIds: [fresh] })
+      resolveItems(restarted.stores, fresh)
+      await restarted.pass.dismissResolved()
+      expect(restarted.dismissed).toEqual([avatarBatchNotificationId(next.batchId)])
+    }
+  )
+
+  it('recovers a persisted owner receipt if the batch commit failed', async () => {
+    const process = passProcess()
+    const { local } = heldItems(process)
+    const { batchId } = await process.pass.pass({ itemIds: [local] })
+    const noticeId = avatarBatchNotificationId(batchId)
+    const delivered = process.owner.getMissedSince(0).find((event) => event.type === 'notification')
+    if (
+      delivered?.notificationId === undefined ||
+      delivered.notificationSeq === undefined ||
+      delivered.notificationEpoch === undefined
+    ) {
+      throw new Error('no owner notification identity')
+    }
+    const delivery = {
+      notificationId: delivered.notificationId,
+      notificationEpoch: delivered.notificationEpoch,
+      notificationSeq: delivered.notificationSeq
+    }
+    process.stores.database.connection().exec(`
+      CREATE TEMP TRIGGER refuse_avatar_dismissal BEFORE UPDATE OF dismissal_confirmed_ms ON avatar_batches
+      BEGIN SELECT RAISE(ABORT, 'batch commit unavailable'); END;
+    `)
+    resolveItems(process.stores, local)
+    const pending = process.pass.dismissResolved()
+    await Promise.resolve()
+    process.owner.configureDismissalStore(directory)
+    expect(await process.owner.dismissSingleUse(noticeId)).toBe(true)
+    await pending
+    expect(process.dismissed).toEqual([noticeId])
+    expect(
+      process.stores.deliveries.listUndismissedSentBatches().map((batch) => batch.batchId)
+    ).toEqual([batchId])
+    await process.owner.closeDismissals()
+    process.stores.database.close()
+
+    const restarted = passProcess()
+    expect(
+      restarted.owner.reconcileDismissedPushes([
+        delivery,
+        { ...delivery, notificationEpoch: 'different' },
+        { ...delivery, notificationSeq: delivery.notificationSeq + 1 },
+        { ...delivery, notificationId: `${noticeId}-another` }
+      ])
+    ).toEqual([delivery])
+    await restarted.pass.dismissResolved()
+    expect(restarted.dismissed).toEqual([])
+    expect(restarted.stores.deliveries.listUndismissedSentBatches()).toEqual([])
+  })
+
+  it('retries the same id after an owner write fails without committing a false dismissal', async () => {
+    const path = join(directory, 'mobile-notification-dismissals.json')
+    mkdirSync(path)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const process = passProcess()
+      const { local } = heldItems(process)
+      const { batchId } = await process.pass.pass({ itemIds: [local] })
+      const noticeId = avatarBatchNotificationId(batchId)
+      resolveItems(process.stores, local)
+      await process.pass.dismissResolved()
+      expect(process.dismissed).toEqual([noticeId])
+      expect(
+        process.stores.deliveries.listUndismissedSentBatches().map((batch) => batch.batchId)
+      ).toEqual([batchId])
+      await process.owner.closeDismissals()
+      process.stores.database.close()
+      rmSync(path, { recursive: true })
+
+      const restarted = passProcess()
+      await restarted.pass.dismissResolved()
+      expect(restarted.dismissed).toEqual([noticeId])
+      expect(restarted.stores.deliveries.listUndismissedSentBatches()).toEqual([])
+    } finally {
+      warning.mockRestore()
+    }
+  })
+
+  it('does not confirm an in-flight or lost acknowledgement, and only starts one attempt at a time', async () => {
+    const ack = Promise.withResolvers<boolean>()
+    const started = Promise.withResolvers<string>()
+    const calls: string[] = []
+    const process = passProcess({
+      dismiss: (id) => {
+        calls.push(id)
+        started.resolve(id)
+        return ack.promise
+      }
+    })
+    const { local } = heldItems(process)
+    const { batchId } = await process.pass.pass({ itemIds: [local] })
+    const noticeId = avatarBatchNotificationId(batchId)
+    resolveItems(process.stores, local)
+    const first = process.pass.dismissResolved()
+    const concurrent = process.pass.dismissResolved()
+    expect(await started.promise).toBe(noticeId)
+    expect(calls).toEqual([noticeId])
+    expect(
+      process.stores.deliveries.listUndismissedSentBatches().map((batch) => batch.batchId)
+    ).toEqual([batchId])
+    ack.reject(new Error('acknowledgement lost'))
+    await Promise.all([first, concurrent])
+    await process.owner.closeDismissals()
+    process.stores.database.close()
+
+    const restarted = passProcess()
+    await restarted.pass.dismissResolved()
+    expect(restarted.dismissed).toEqual([noticeId])
+    expect(restarted.stores.deliveries.listUndismissedSentBatches()).toEqual([])
+  })
+
+  it('dismisses a batch resolved during delivery only after the send receipt exists', async () => {
+    const notify = Promise.withResolvers<boolean>()
+    const dispatching = Promise.withResolvers<AvatarBatchNotice>()
+    const process = passProcess({
+      notify: (notice) => {
+        dispatching.resolve(notice)
+        return notify.promise
+      }
+    })
+    const { local } = heldItems(process)
+    const pass = process.pass.pass({ itemIds: [local] })
+    const { notificationId } = await dispatching.promise
+    resolveItems(process.stores, local)
+    await process.pass.dismissResolved()
+    expect(process.dismissed).toEqual([])
+    notify.resolve(true)
+    await pass
+    await process.pass.dismissResolved()
+    expect(process.dismissed).toEqual([notificationId])
+  })
+
+  it('does not dismiss a batch with no notice receipt or without exact resolved membership', async () => {
     const process = passProcess()
     const { local, remote } = heldItems(process)
-    const { batchId } = await process.pass.pass({ itemIds: [local, remote] })
-    const resolve = (itemId: string) =>
-      process.stores.inbox.transition([itemId], ['batched'], (item) => ({
-        ...item,
-        state: 'resolved'
-      }))
-
-    resolve(local)
-    process.pass.dismissResolved()
+    await process.pass.pass({ itemIds: [remote] })
+    resolveItems(process.stores, remote)
+    process.stores.inbox.transition([remote], ['resolved'], (item) => ({
+      ...item,
+      batchId: 'batch-different'
+    }))
+    await process.pass.dismissResolved()
     expect(process.dismissed).toEqual([])
 
-    resolve(remote)
-    process.pass.dismissResolved()
-    process.pass.dismissResolved()
-    expect(process.dismissed).toEqual([avatarBatchNotificationId(batchId)])
+    const another = passProcess({ remoteHost: 'unreachable' })
+    const { batchId } = await another.pass.pass({ itemIds: [local] })
+    // An unrelated delivery receipt cannot stand in for this batch's notice.
+    another.stores.database.write((db) =>
+      db
+        .prepare('UPDATE avatar_deliveries SET notification_id = ? WHERE item_id = ?')
+        .run('different-notice', local)
+    )
+    resolveItems(another.stores, local)
+    const { remote: unreachable } = heldItems(another)
+    const empty = await another.pass.pass({ itemIds: [unreachable] })
+    expect(another.stores.deliveries.getBatch(empty.batchId)?.itemIds).toEqual([])
+    await another.pass.dismissResolved()
+    expect(another.dismissed).toEqual([])
+    expect(
+      another.stores.deliveries.listUndismissedSentBatches().map((batch) => batch.batchId)
+    ).toContain(batchId)
+  })
 
-    process.stores.database.close()
-    const restarted = passProcess()
-    restarted.pass.dismissResolved()
-    expect(restarted.dismissed).toEqual([])
-    restarted.stores.database.close()
+  it('does not retry beyond the existing retention window or delete the old batch', async () => {
+    let now = START
+    const process = passProcess({ now: () => now })
+    const { local } = heldItems(process)
+    const { batchId } = await process.pass.pass({ itemIds: [local] })
+    resolveItems(process.stores, local)
+    now += AVATAR_RESOLVED_ITEM_RETENTION_MS + 1
+    await process.pass.dismissResolved()
+    expect(process.dismissed).toEqual([])
+    expect(process.stores.deliveries.getBatch(batchId)?.itemIds).toEqual([local])
   })
 })

@@ -80,9 +80,9 @@ export class AvatarDeliveryStore {
     return this.database
       .connection()
       .prepare(
-        "SELECT * FROM avatar_batches WHERE state = 'sent' AND dismissed_ms IS NULL ORDER BY created_ms"
+        "SELECT * FROM avatar_batches WHERE state = 'sent' AND dismissal_confirmed_ms IS NULL AND created_ms >= ? ORDER BY created_ms"
       )
-      .all()
+      .all(this.now() - AVATAR_RESOLVED_ITEM_RETENTION_MS)
       .map(toBatch)
       .filter((batch): batch is AvatarBatchRecord => batch !== null)
   }
@@ -106,10 +106,12 @@ export class AvatarDeliveryStore {
     )
   }
 
-  markBatchDismissed(batchId: string): void {
+  confirmBatchDismissal(batchId: string): void {
     this.database.write((db) =>
       db
-        .prepare("UPDATE avatar_batches SET dismissed_ms = ? WHERE batch_id = ? AND state = 'sent'")
+        .prepare(
+          "UPDATE avatar_batches SET dismissal_confirmed_ms = ? WHERE batch_id = ? AND state = 'sent' AND dismissal_confirmed_ms IS NULL"
+        )
         .run(this.now(), batchId)
     )
   }

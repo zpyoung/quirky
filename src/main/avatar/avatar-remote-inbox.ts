@@ -441,6 +441,7 @@ export class AvatarRemoteInbox {
         id: createTimeOrderedId('itm_', now),
         hostId: mirror.hostId,
         remoteItemId: remote.id,
+        mirroredPairingRevision: pairingRevision,
         pairedNativeFallback: ownNativeHold ? 'pending' : undefined,
         pairedNativeFallbackRevision: ownNativeHold ? pairingRevision : undefined,
         batchId: null,
@@ -448,6 +449,14 @@ export class AvatarRemoteInbox {
         updatedAt: now
       })
       this.announce(saved)
+      return
+    }
+    if (
+      existing.batchId !== null &&
+      (remote.state === 'resolved' || remote.state === 'settled') &&
+      (existing.mirroredPairingRevision ?? existing.pairedNativeFallbackRevision) !==
+        pairingRevision
+    ) {
       return
     }
     const pendingFallback =

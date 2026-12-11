@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const AVATAR_DATABASE_SCHEMA_VERSION = 2
+export const AVATAR_DATABASE_SCHEMA_VERSION = 3
 export const AVATAR_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 const AVATAR_SCHEMA_V1_SQL = `
@@ -79,6 +79,7 @@ CREATE TABLE avatar_targets (
 `
 
 const AVATAR_SCHEMA_V2_SQL = 'ALTER TABLE avatar_batches ADD COLUMN dismissed_ms INTEGER;'
+const AVATAR_SCHEMA_V3_SQL = 'ALTER TABLE avatar_batches ADD COLUMN dismissal_confirmed_ms INTEGER;'
 
 /** Lazily owns the profile-scoped avatar database: log, rules, directives, inbox, checks and delivery. */
 export class AvatarDatabase {
@@ -91,7 +92,7 @@ export class AvatarDatabase {
       subdirectory: 'fork-avatar',
       filename: 'avatar.db',
       schemaVersion: AVATAR_DATABASE_SCHEMA_VERSION,
-      migrations: [AVATAR_SCHEMA_V1_SQL, AVATAR_SCHEMA_V2_SQL],
+      migrations: [AVATAR_SCHEMA_V1_SQL, AVATAR_SCHEMA_V2_SQL, AVATAR_SCHEMA_V3_SQL],
       busyTimeoutMs: AVATAR_DATABASE_BUSY_TIMEOUT_MS,
       missingDirectoryMessage: 'Avatar persistence requires a profile storage directory',
       readOnlyMessage: 'Avatar database schema is newer than this build; database is read-only'
