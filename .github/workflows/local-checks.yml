@@ -1,9 +1,5 @@
 name: Local check contracts
 on:
-  push:
-    branches: [zpyoung/overnight-remote-hosts]
-    paths:
-      - .github/workflows/local-checks.yml
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -257,43 +253,3 @@ jobs:
       - name: Find renderer diagnostics with Oxlint 1.95
         if: inputs.diagnostics == 'oxlint-upgrade'
         run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer
-
-  managed-ssh-outcome:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts'
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          fetch-depth: 20
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-          cache-pnpm-store: 'false'
-          cache-pnpm-verification: 'false'
-          persist-native-cache: 'false'
-      - name: Verify managed bootstrap outcome and selected host card
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/ipc/ssh/ssh-managed-setup-outcome.test.ts
-          src/renderer/src/components/settings/SshTargetCard.test.tsx
-      - name: Verify existing bridged retention and ordinary unserved outcomes
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/ssh/ssh-host-server-on-connect.test.ts
-          -t 'keeps a host connected for the bridge when only its relay terminals stop the link|never keeps a host connected for the bridge on any other refusal or a held move|leaves a host unserved while unbridged relay terminals are live or unproven|retries a transient failure on the next connect|reports an unsupported host as unserved and remembers why|refuses a host changed by an older build and connects when only retaining the source fails'
-      - name: Check named source and fixtures
-        shell: bash
-        run: |
-          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          files=(
-            src/main/ssh/ssh-host-server-on-connect.ts
-            src/main/ssh/ssh-host-server-setup-outcome.ts
-            src/main/ssh/ssh-host-server-on-connect.test.ts
-            src/main/ipc/ssh/ssh-managed-setup-outcome.test.ts
-            src/renderer/src/components/settings/SshTargetCard.test.tsx
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
