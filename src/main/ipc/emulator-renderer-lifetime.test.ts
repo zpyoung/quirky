@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { MjpegFrameStreamCallbacks } from '../emulator/mjpeg-frame-stream'
 import type { ScrcpyVideoSubscriber } from '../emulator/scrcpy-video-registry'
+import type { ScrcpyKeyboardInput } from '../../shared/emulator-scrcpy-keyboard'
+import { setTrustedUIRendererWebContentsId } from './ui'
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, args: unknown) => unknown>(),
@@ -10,7 +12,8 @@ const mocks = vi.hoisted(() => ({
   frameStarts: vi.fn(),
   frameStops: vi.fn(),
   videoStarts: vi.fn(),
-  videoStops: vi.fn()
+  videoStops: vi.fn(),
+  keyboard: vi.fn(async (_input: ScrcpyKeyboardInput, _signal?: AbortSignal) => true)
 }))
 
 vi.mock('electron', () => ({
@@ -46,7 +49,8 @@ vi.mock('../emulator/scrcpy-video-registry', () => ({
         mocks.videoStops()
         mocks.videoSubscribers.delete(subscriber)
       }
-    }
+    },
+    getKeyboard: () => mocks.keyboard
   }
 }))
 vi.mock('../emulator/emulator-probe', () => ({ emulatorProbe: () => {} }))
@@ -56,6 +60,9 @@ import { registerEmulatorVideoStreamHandlers } from './emulator-video-stream'
 
 class Owner extends EventEmitter {
   send = vi.fn()
+  id = 17
+  mainFrame = {}
+  getType = (): string => 'window'
   isDestroyed = (): boolean => false
 }
 
@@ -108,6 +115,7 @@ afterEach(() => {
     sender.emit('destroyed')
   }
   vi.clearAllTimers()
+  setTrustedUIRendererWebContentsId(null)
   vi.useRealTimers()
   mocks.frameCallbacks.clear()
   mocks.videoSubscribers.clear()
@@ -140,6 +148,34 @@ it.each(goneEvents)('does not start deferred video work after %s', (event) => {
   vi.runOnlyPendingTimers()
   expect(mocks.videoStarts).not.toHaveBeenCalled()
   expect(mocks.videoSubscribers.size).toBe(0)
+})
+
+it('admits keyboard input only for the live desktop subscription and aborts it on navigation', async () => {
+  const sender = owner()
+  const other = owner()
+  other.id = 18
+  setTrustedUIRendererWebContentsId(sender.id)
+  const streamId = start(sender, 'video')
+  const keyboard = mocks.handlers.get('emulator:scrcpyKeyboard')!
+  const args = { streamId, input: { kind: 'text', text: 'こんにちは\n', paste: true } }
+  const desktop = { sender, senderFrame: sender.mainFrame }
+  expect(keyboard(desktop, args)).toBe(false)
+  vi.runOnlyPendingTimers()
+  expect(keyboard({ sender: other, senderFrame: other.mainFrame }, args)).toBe(false)
+  expect(keyboard({ sender, senderFrame: {} }, args)).toBe(false)
+  expect(mocks.keyboard).not.toHaveBeenCalled()
+
+  await expect(keyboard(desktop, args)).resolves.toBe(true)
+  const signal = mocks.keyboard.mock.calls[0]?.[1]
+  expect(signal?.aborted).toBe(false)
+  expect(keyboard(desktop, { streamId, cancel: true })).toBe(true)
+  expect(signal?.aborted).toBe(true)
+  await expect(keyboard(desktop, args)).resolves.toBe(true)
+  const nextSignal = mocks.keyboard.mock.calls[1]?.[1]
+  expect(nextSignal?.aborted).toBe(false)
+  sender.emit('did-navigate')
+  expect(nextSignal?.aborted).toBe(true)
+  expect(keyboard(desktop, args)).toBe(false)
 })
 
 it('keeps only the current document streams after repeated reloads', () => {

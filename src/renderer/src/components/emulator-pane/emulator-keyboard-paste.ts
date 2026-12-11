@@ -1,6 +1,6 @@
 import { measureClipboardTextByteLength } from '../../../../shared/clipboard-text'
 
-export const EMULATOR_KEYBOARD_PASTE_MAX_BYTES = 4 * 1024
+import { EMULATOR_KEYBOARD_PASTE_MAX_BYTES } from '../../../../shared/emulator-scrcpy-keyboard'
 
 export type EmulatorKeyboardPasteResult =
   | {
