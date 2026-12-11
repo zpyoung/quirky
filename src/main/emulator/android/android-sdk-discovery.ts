@@ -20,18 +20,22 @@ export type DiscoverAndroidSdkOptions = {
 // is a parameter so the resolver is unit-testable; Phase B wires the real I/O.
 export function discoverAndroidSdk(options: DiscoverAndroidSdkOptions): AndroidSdkPaths | null {
   const { env, platform, homedir, exists } = options
-  const win32 = platform === 'win32'
 
-  const rootsWithAdb = candidateSdkRoots(env, platform, homedir)
-    .map((sdkRoot) => resolveToolPaths(sdkRoot, win32))
-    .filter((paths) => exists(paths.adb))
+  let adbOnly: AndroidSdkPaths | undefined
   // Prefer a full SDK so AVDs stay available when an adb-only root comes first.
-  const full = rootsWithAdb.find((paths) => paths.emulator && exists(paths.emulator))
-  if (full) {
-    return full
+  for (const sdkRoot of candidateSdkRoots(env, platform, homedir)) {
+    const adb = join(sdkRoot, 'platform-tools', 'adb')
+    if (!exists(adb)) {
+      continue
+    }
+    const emulator = join(sdkRoot, 'emulator', 'emulator')
+    if (exists(emulator)) {
+      return { sdkRoot, adb, emulator }
+    }
+    adbOnly ??= { sdkRoot, adb, emulator: null }
   }
-  if (rootsWithAdb[0]) {
-    return { ...rootsWithAdb[0], emulator: null }
+  if (adbOnly) {
+    return adbOnly
   }
   const adb = options.findAdbOnPath()
   return adb ? { sdkRoot: null, adb, emulator: null } : null
@@ -51,27 +55,4 @@ function candidateSdkRoots(
   }
   roots.push(defaultSdkRoot(env, platform, homedir))
   return roots
-}
-
-function defaultSdkRoot(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-  homedir: string
-): string {
-  if (platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA ?? join(homedir, 'AppData', 'Local')
-    return join(localAppData, 'Android', 'Sdk')
-  }
-  if (platform === 'darwin') {
-    return join(homedir, 'Library', 'Android', 'sdk')
-  }
-  return join(homedir, 'Android', 'Sdk')
-}
-
-function resolveToolPaths(sdkRoot: string, win32: boolean): AndroidSdkPaths {
-  return {
-    sdkRoot,
-    adb: join(sdkRoot, 'platform-tools', win32 ? 'adb.exe' : 'adb'),
-    emulator: join(sdkRoot, 'emulator', win32 ? 'emulator.exe' : 'emulator')
-  }
 }
