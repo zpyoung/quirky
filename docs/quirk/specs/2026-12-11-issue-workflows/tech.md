@@ -1,12 +1,12 @@
 # Issue workflows: tech spec
 
-**Status:** Draft 2026-12-11, not yet reviewed. Complexity gate: crosses main, renderer, CLI and mobile, and the owner asked for a tech spec.
+**Status:** Draft 2026-12-11, revised the same day after a peer review (Astra) and the owner's decisions. The reviewer pass on this revision is pending. Complexity gate: crosses main, renderer, CLI and mobile, and the owner asked for a tech spec.
 
 Logic spec: [logic.md](./logic.md). Mock: [mock/screens.md](./mock/screens.md). Launcher it builds on: [one-off pipeline runs tech spec](../2026-12-09-one-off-pipeline-runs/tech.md).
 
 Paths are relative to the repo root. Line numbers are from the tree at `3cc3a8d775` and drift, so find the symbol rather than trusting the number.
 
-Read [Open questions for the logic spec](#open-questions-for-the-logic-spec) before planning. Five of them are places where the code can't do what the logic spec assumes, and this document picks the nearest behaviour that it can.
+The owner's 2026-12-11 amendments to the logic spec are the contract here: a stuck pipeline shows as Needs attention and keeps its slot, a skipped match does not use up the automatic run, workflows can be archived, every CLI caller is treated as an agent, and the launcher choices listed under [Launching and reconciling](#launching-and-reconciling) are accepted. Three smaller questions remain in [Open questions for the logic spec](#open-questions-for-the-logic-spec).
 
 ## Decisions on the deferred items
 
@@ -14,12 +14,12 @@ Back-link: [Deferred Ideas](./logic.md#deferred-ideas). Each row is settled in t
 
 | # | Item | Decision | Section |
 |---|---|---|---|
-| 1 | Recording issue changes | Extend the write scope. Detection runs inside the issue write's own transaction, so no outbox and no cursor. A small backlog table exists only for a detection that threw. | [Recording changes and detecting matches](#recording-changes-and-detecting-matches) |
+| 1 | Recording issue changes | Extend the write scope. Detection runs inside the issue write's own transaction, so no outbox and no cursor. A change that cannot be detected inline is logged with its full before and after facts and replayed in order. | [Recording changes and detecting matches](#recording-changes-and-detecting-matches) |
 | 2 | Merge tracking | A `workflow_branch_guards` row per held run, built from `filedBy` (repo, branch, commit), probed by the engine through the hosted-review lookup and a bounded `merge-base --is-ancestor`. Worktree links and the PR linker are not used. | [Branch guard](#branch-guard) |
-| 3 | Launch reconciliation | Intent, effect, acknowledge. Every launcher takes a `WorkflowOrigin` and stores it on what it creates; the engine looks up by origin before it creates. Issue actions commit with their step in one transaction. | [Launching and reconciling](#launching-and-reconciling) |
+| 3 | Launch reconciliation | Intent, effect, acknowledge. Each launcher stores the step key on what it creates and enforces it inside its own lock, so a repeated launch returns the same resource. A launch whose effect is unknown stays `reconciling` and keeps its slot. Issue actions commit with their step in one transaction. | [Launching and reconciling](#launching-and-reconciling) |
 | 4 | Waking waits and completion | Push where a multi-listener event exists (`WorkstreamService.onChanged`, the PR refresh observer, a new bot item-closed listener), and the tick polls the same state as the fallback. | [Waits, completion and the tick](#waits-completion-and-the-tick) |
 | 5 | Workflow file storage | Revisions live in `issues.db`. The YAML file under `<profile>/issues/workflows/<project-dir>/` is the editable copy of the live revision. Enabled state and order are not in the file. | [Workflow files and revisions](#workflow-files-and-revisions) |
-| 6 | CLI | `quirky issue workflow …` as nested specs. A caller is a person only when its transport proves it (`hasUserTransportProvenance`); every other caller gets the review rule. | [CLI](#cli) |
+| 6 | CLI | `quirky issue workflow …` as nested specs. Every CLI caller is an agent for the review rule; a person is a caller whose transport proves it (`hasUserTransportProvenance`). | [CLI](#cli) |
 | 7 | Shared components | Extract the viewport, pill, node box, inspector shell and YAML editor into `components/flow-canvas/`. Layout and nodes stay per feature, because the pipeline layout is a single row. | [Renderer](#renderer) |
 
 ## Architecture
@@ -91,8 +91,10 @@ Key libraries: `node:sqlite` through `src/main/sqlite/sync-database` (WAL, `scop
 | `src/main/issues/issues-service.ts:376` | `commit` | pass origin; pump the engine after listeners |
 | `src/main/issues/issues-writes.ts:64,96,140` | `insertIssueRow`, `patchIssueRow`, `touchIssueRow` | call `noteIssue`; maintain the two new columns |
 | `src/main/issues/issues-labels-views.ts:54` | `replaceIssueLabels` | call `noteIssue` |
-| `src/main/issues/issues-claim.ts:43,72` | `claimNextReady`, `startWorkOnIssue` | call the manual-claim hook |
-| `src/main/issues/issues-projects.ts:226` | `REKEYED_TABLES` | add the three workflow tables that carry `project_key` |
+| `src/main/issues/issues-claim.ts:22,43,72` | `beginWork`, `claimNextReady`, `startWorkOnIssue` | take or consume the issue work reservation |
+| `src/renderer/src/components/issues/issue-start-work-actions.ts:55-140` | the three start functions | reserve before launching, release on failure |
+| `src/shared/rpc-contract/issues-params.ts:16,185` | `ISSUES_RPC_METHOD`, `IssueStartWorkInputSchema` | `issues.reserveStart`, `issues.releaseStart`; optional `reservationId` |
+| `src/main/issues/issues-projects.ts:226` | `REKEYED_TABLES` | add `workflows`, `workflow_runs`, `workflow_events` |
 | `src/main/issues/issues-activity.ts:82` | `readActivity` | merge `workflow_events` rows as `type: 'workflow'` |
 | `src/main/issues/issues-triage.ts:144` | `buildSummary` | add `workflowPendingCount` |
 | `src/shared/issues/issue-types.ts:123-132,204` | `IssueActivity['type']`, `IssueSummary` | add `'workflow'`; add the count |
@@ -103,7 +105,8 @@ Key libraries: `node:sqlite` through `src/main/sqlite/sync-database` (WAL, `scop
 | `src/main/fork-workstreams/workstream-lifecycle.ts:69,88` | `create`, `createLocked` | `origin`, `pinnedDefinition` |
 | `src/main/fork-workstreams/pipeline-apply-ops.ts:43` | `applyPipeline` | accept a pinned definition from internal callers |
 | `src/main/fork-workstreams/workstream-service.ts:387` | `addTodo` | `origin` |
-| `src/main/fork-workstreams/workstream-one-off-runs.ts` | `WorkstreamOneOffRuns` | `findByOrigin`, `discardIncomplete` |
+| `src/main/fork-workstreams/workstream-one-off-runs.ts` | `WorkstreamOneOffRuns` | `findByOrigin`, `resumeCreate` |
+| `src/main/fork-workstreams/pipeline-registration.ts:288-301` | `validatePipelineBeforeCreate`, `onPipelineApplyOnCreate` | validate and apply a pinned definition when one is given |
 | `src/shared/fork-workstreams/workstream-types.ts:46,132,155,255` and `workstream-schema.ts:110,136` | `Todo`, `OneOffStarter`, `Workstream`, `WorkstreamCreateParams` | `origin` fields; starter kind `'workflow'` |
 | `src/main/bots/bot-runtime.ts:127`, `bot-store.ts:224`, `bot-database.ts:8` | `closeItem`, `openItem`, schema version | host-opened items with an external key; close listener; bots schema 4 |
 | `src/main/runtime/rpc/methods/needs-you.ts:306-318` | `needsYou.answer` | route workflow approvals to the engine |
@@ -239,6 +242,7 @@ ALTER TABLE issues ADD COLUMN last_external_touch_at INTEGER;
 ALTER TABLE issues ADD COLUMN status_changed_at INTEGER;
 ALTER TABLE issues ADD COLUMN automation_depth INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE issues ADD COLUMN automation_origin_run_id TEXT;
+ALTER TABLE issues ADD COLUMN automation_origin_step_id TEXT;
 UPDATE issues SET last_external_touch_at = last_touched_at;
 UPDATE issues SET status_changed_at = COALESCE(
   (SELECT MAX(at) FROM activity WHERE subject_uid = issues.uid AND type IN ('status', 'claim', 'undo')),
@@ -254,6 +258,7 @@ CREATE TABLE workflows (
   consecutive_failures INTEGER NOT NULL DEFAULT 0,
   live_rev INTEGER,                        -- NULL until the first accepted revision
   armed_at INTEGER,                        -- when the live trigger last became enabled or changed
+  archived_at INTEGER,                     -- set by Archive; an archived workflow is never matched
   file_state TEXT NOT NULL DEFAULT 'ok',   -- 'ok' | 'invalid' | 'missing'
   file_problems_json TEXT,
   created_at INTEGER NOT NULL,
@@ -286,8 +291,8 @@ CREATE TABLE workflow_runs (
   origin TEXT NOT NULL,                    -- 'automatic' | 'manual'
   claiming INTEGER NOT NULL,
   state TEXT NOT NULL,                     -- WorkflowRunState
-  hold_reason TEXT,                        -- 'branch' | 'paused' | 'workflow-paused' | 'chain-depth'
   state_reason TEXT,
+  failure_json TEXT,                       -- { stepId, reason } once any step took its failed output
   cursor_step_id TEXT,
   preapproved_step_id TEXT,
   preapproved_plan_json TEXT,
@@ -300,9 +305,41 @@ CREATE UNIQUE INDEX workflow_runs_one_automatic
   ON workflow_runs (workflow_uid, issue_uid) WHERE origin = 'automatic';
 CREATE UNIQUE INDEX workflow_runs_one_claim
   ON workflow_runs (issue_uid)
-  WHERE claiming = 1 AND state IN ('held', 'advancing', 'pending', 'queued', 'active', 'waiting');
+  WHERE claiming = 1 AND state IN ('held', 'advancing', 'pending', 'queued', 'launching', 'active', 'waiting');
 CREATE INDEX workflow_runs_project_state ON workflow_runs (project_key, state);
 CREATE INDEX workflow_runs_issue ON workflow_runs (issue_uid);
+
+CREATE TABLE workflow_run_holds (
+  run_id TEXT NOT NULL,
+  reason TEXT NOT NULL,                    -- WorkflowHoldReason
+  detail TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (run_id, reason)
+);
+
+CREATE TABLE workflow_offers (
+  id TEXT PRIMARY KEY,                     -- 'wfo_' + ulid; immutable once written
+  run_id TEXT NOT NULL,
+  step_id TEXT NOT NULL,
+  kind TEXT NOT NULL,                      -- 'start-work' | 'wait'
+  workflow_rev INTEGER NOT NULL,
+  plan_json TEXT,                          -- PinnedPlan; NULL for kind 'wait'
+  plan_hash TEXT,
+  status TEXT NOT NULL,                    -- 'open' | 'approved' | 'dismissed' | 'superseded' | 'ended'
+  created_at INTEGER NOT NULL,
+  decided_at INTEGER,
+  decided_by_json TEXT
+);
+CREATE UNIQUE INDEX workflow_offers_one_open ON workflow_offers (run_id, step_id) WHERE status = 'open';
+
+CREATE TABLE issue_work_reservations (
+  issue_uid TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,                    -- 'manual' | 'workflow'
+  holder_ref TEXT NOT NULL,                -- reservation id for manual; run id for workflow
+  actor_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER                       -- manual only
+);
 
 CREATE TABLE workflow_steps (
   run_id TEXT NOT NULL,
@@ -311,11 +348,10 @@ CREATE TABLE workflow_steps (
   state TEXT NOT NULL,                     -- WorkflowStepState
   output TEXT,                             -- 'next' | 'yes' | 'no' | 'done' | 'failed' | 'met' | 'not_met'
   output_reason TEXT,
-  generation INTEGER NOT NULL DEFAULT 1,
-  plan_json TEXT,                          -- PinnedPlan, set at approval
-  offered_plan_json TEXT,
-  offered_plan_hash TEXT,
-  offered_changed_at INTEGER,
+  attempt INTEGER NOT NULL DEFAULT 1,
+  plan_json TEXT,                          -- PinnedPlan, copied from the approved offer
+  offer_id TEXT,                           -- the open or last-decided offer
+  needs_attention TEXT,                    -- NULL, or why: 'stuck-pipeline' | 'launch-uncertain'
   approved_by_json TEXT,
   approved_at INTEGER,
   queued_at INTEGER,
@@ -334,19 +370,19 @@ CREATE INDEX workflow_steps_state ON workflow_steps (state);
 CREATE TABLE workflow_step_attempts (
   run_id TEXT NOT NULL,
   step_id TEXT NOT NULL,
-  generation INTEGER NOT NULL,
+  attempt INTEGER NOT NULL,
   started_at INTEGER NOT NULL,
   ended_at INTEGER,
   outcome TEXT,
   reason TEXT,
   resource_json TEXT,
-  PRIMARY KEY (run_id, step_id, generation)
+  PRIMARY KEY (run_id, step_id, attempt)
 );
 
 CREATE TABLE workflow_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   project_key TEXT NOT NULL,
-  issue_uid TEXT NOT NULL,
+  issue_uid TEXT,                          -- NULL for workflow-level events
   run_id TEXT,
   workflow_uid TEXT,
   step_id TEXT,
@@ -358,6 +394,7 @@ CREATE TABLE workflow_events (
 );
 CREATE INDEX workflow_events_issue ON workflow_events (issue_uid);
 CREATE INDEX workflow_events_run ON workflow_events (run_id);
+CREATE INDEX workflow_events_workflow ON workflow_events (workflow_uid);
 
 CREATE TABLE workflow_branch_guards (
   run_id TEXT PRIMARY KEY,
@@ -365,7 +402,8 @@ CREATE TABLE workflow_branch_guards (
   branch TEXT NOT NULL,
   head_commit TEXT,
   base_ref TEXT,
-  review_provider TEXT,
+  review_provider TEXT,                    -- 'github' | 'gitlab'; with the two below, the review's identity
+  review_repo TEXT,                        -- owner/repo or GitLab project path
   review_number INTEGER,
   status TEXT NOT NULL,                    -- 'unchecked' | 'open' | 'merged' | 'abandoned' | 'unknown'
   status_reason TEXT,
@@ -382,11 +420,14 @@ CREATE TABLE workflow_pipeline_snapshots (
   UNIQUE (pipeline_id, content_hash)
 );
 
-CREATE TABLE workflow_detect_backlog (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE workflow_change_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,    -- the event identity and the replay order
   issue_uid TEXT NOT NULL,
-  before_json TEXT,
-  origin_json TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  before_json TEXT,                        -- IssueMatchFacts, NULL on create
+  after_json TEXT NOT NULL,                -- IssueMatchFacts as of this commit
+  origin_json TEXT NOT NULL,               -- IssueWriteOrigin
+  effective_json TEXT NOT NULL,            -- [{ workflowUid, rev, position }] live and enabled at this commit
   at INTEGER NOT NULL
 );
 
@@ -395,7 +436,9 @@ INSERT INTO meta (key, value) VALUES ('workflows.host_max_active', '4');
 ```
 
 - The two unique indexes are the "never a duplicate run" guarantee. They hold across restarts and races because every run insert is inside a `BEGIN IMMEDIATE` transaction (`src/main/issues/issue-store.ts:71`).
-- `AUTOINCREMENT` on `workflow_events` gives a stable paging cursor for Recent and Timeline. `workflow_detect_backlog` uses it so a replayed row is never confused with a later one.
+- `AUTOINCREMENT` on `workflow_events` gives a stable paging cursor for Recent and Timeline. On `workflow_change_log` it is the event identity and the replay order, and it is never reused.
+- `workflow_events.issue_uid` is null for workflow-level events: a proposal, its acceptance or rejection, an auto-pause, an archive or a restore. Those carry `workflow_uid`.
+- `workflow_offers_one_open` allows one open offer per step. An offer row is never edited after it is written, apart from its status and decision fields.
 - The pause switch and the host max live in `meta`, not in `GlobalSettings`. They then travel through the workflow RPC, need no settings plumbing, and work under `quirky serve` and from a paired client. "This host" is the host that owns this issue store.
 - Every engine write calls `scope.touch(projectKey)`, so the store revision moves and clients refetch through the existing `issuesChanged` event (`src/main/runtime/quirky-runtime-issues.ts:48-52`). No new event is added.
 
@@ -407,15 +450,34 @@ SCHEMA: `src/shared/issues/workflows/workflow-run-types.ts`
 
 ```
 type WorkflowRunState =
-  | 'held'        // waiting on something outside the workflow; see hold_reason
+  | 'held'        // one or more rows in workflow_run_holds
   | 'advancing'   // between steps; the pump owns it
-  | 'pending'     // cursor step waits for approval
+  | 'pending'     // cursor step has an open offer
   | 'queued'      // approved, waiting for a cap slot
+  | 'launching'   // cursor step is launching or reconciling
   | 'active'      // cursor step's work is running
   | 'waiting'     // cursor step is a wait
-  | 'done' | 'failed' | 'not_met' | 'dropped' | 'skipped' | 'dismissed' | 'canceled'
+  | 'done' | 'failed' | 'not_met' | 'dropped' | 'dismissed' | 'canceled'
 
-type WorkflowStepState = 'approval' | 'queued' | 'launching' | 'active' | 'waiting' | 'done' | 'failed'
+type WorkflowHoldReason = 'branch' | 'paused' | 'workflow-paused' | 'chain-depth'
+
+type WorkflowStepState =
+  | 'approval' | 'queued'
+  | 'launching'     // intent written; the launcher has been or is about to be called
+  | 'reconciling'   // the launcher's effect is unknown; the slot is kept
+  | 'active' | 'waiting' | 'done' | 'failed'
+
+type WorkflowLineage = { runId: string; stepId: string; depth: number }   // depth of issues this work files
+
+type WorkflowOffer = {
+  id: string
+  kind: 'start-work' | 'wait'
+  workflowRev: number
+  plan: PinnedPlan | null                  // null for kind 'wait'
+  status: 'open' | 'approved' | 'dismissed' | 'superseded' | 'ended'
+  createdAt: number
+  replaces: string | null                  // the offer this one superseded
+}
 
 type PinnedPlan = {
   action: 'worktree_run' | 'new_workstream' | 'feed_workstream' | 'hand_to_bot'
@@ -441,21 +503,30 @@ type StepResource =
   | { kind: 'bot-item'; botId: string; itemId: string; label: string }
 
 type WorkflowEventKind =
-  | 'matched' | 'skipped' | 'not-applicable' | 'held' | 'released' | 'approval-requested' | 'approved'
-  | 'dismissed' | 'queued' | 'launched' | 'step-done' | 'step-failed' | 'wait-met' | 'wait-not-met'
-  | 'wait-overridden' | 'dropped' | 'retried' | 'canceled' | 'run-done' | 'workflow-paused'
+  | 'matched' | 'skipped' | 'not-applicable' | 'held' | 'released' | 'approval-requested' | 'offer-superseded'
+  | 'approved' | 'dismissed' | 'queued' | 'launched' | 'reconciling' | 'needs-attention' | 'step-done'
+  | 'step-failed' | 'wait-met' | 'wait-not-met' | 'wait-overridden' | 'dropped' | 'retried' | 'canceled'
+  | 'run-done' | 'run-failed' | 'workflow-paused' | 'workflow-archived' | 'workflow-restored'
   | 'revision-proposed' | 'revision-accepted' | 'revision-rejected'
 ```
 
 Invariants:
 
-- A run is **in flight** when its state is one of the six in the `workflow_runs_one_claim` index. Those are the states that count for claim exclusivity.
-- `run.state` always mirrors the cursor step, and both change in the same transaction.
+- A run is **in flight** when its state is one of the seven in the `workflow_runs_one_claim` index. Those states count for claim exclusivity.
+- `run.state` always mirrors the cursor step and the hold rows, and they change in the same transaction.
+- **Holds stack.** A run is `held` exactly while it has a row in `workflow_run_holds`. Clearing one hold re-evaluates every hold condition and rewrites the rows; the run leaves `held` only when none remain. A run filed from an unmerged branch during a pause has both `branch` and `paused`.
+- **There is no skipped run.** A skipped match is a `skipped` event with no run row, so it does not use up the automatic run. A later transition into a match can still create it.
 - A terminal run has `ended_at` set and `cursor_step_id` left on the step it ended at, so the canvas can mark it.
-- A step in `launching` or `active` holds a cap slot whatever its run's state is. A canceled run with `detached = 1` on an active step is how [SC-36](./logic.md#while-a-run-is-in-progress) keeps the slot.
-- `generation` increments only when a retry replaces work whose end was already recorded. Crash recovery never changes it.
+- A step in `launching`, `reconciling` or `active` holds a cap slot whatever its run's state is. A canceled run with `detached = 1` on such a step is how [SC-36](./logic.md#while-a-run-is-in-progress) keeps the slot.
+- `needs_attention` is a flag on a step that still holds its slot. It never frees the slot and nothing launches over it.
+- `failure_json` is set the first time a step takes its `failed` output and is cleared only by Retry. A run with it set ends `failed`, whatever path it took afterwards.
 
-Banner mapping for [SC-43](./logic.md#where-you-see-it): Pending approval is `pending`; Held on branch is `held` with `hold_reason = 'branch'` and guard status `open`, `unchecked` or `unknown`; Branch abandoned is the same with guard status `abandoned`; Queued, Active, Failed and Dropped are the states of the same name.
+Banner mapping for [SC-43](./logic.md#where-you-see-it):
+
+- Pending approval is `pending`.
+- Held on branch is `held` with a `branch` hold and guard status `open`, `unchecked` or `unknown`. Branch abandoned is the same with guard status `abandoned`. With more than one hold the banner shows the `branch` hold first, then `chain-depth`, then the pauses, and lists the others beneath.
+- Queued, Active, Failed and Dropped are the states of the same name. `launching` shows as Active with "starting".
+- **Needs attention** is `active` or `launching` with `needs_attention` set: "bug-fix needs attention: a stage is waiting on you" with Open workflow run, or "Quirky can't tell whether this started" with Open workflow run.
 
 ## Contracts
 
@@ -463,14 +534,14 @@ Banner mapping for [SC-43](./logic.md#where-you-see-it): Pending approval is `pe
 
 Back-links: [Data flow](./logic.md#data-flow) step 1, [Triggering](./logic.md#triggering), [Choosing the workflow](./logic.md#choosing-the-workflow), [SC-14 to SC-16](./logic.md#guards).
 
-**Decision: extend the write scope and detect inside the write's transaction.** Every issue write already goes through `IssuesService.commit` (`issues-service.ts:376`), which is the only caller of `IssueStore.write`; the PR linker, ledger conversion and project sync all reach it (`issues-service.ts:352,397`, `pr-issue-linking.ts:101,106`). A SQL trigger was rejected because it cannot see the actor, which is written separately to `activity.actor_json`, or tell an engine write from a person's. An outbox read after commit was rejected because it adds a cursor and a window where a change is committed and its run is not. Creating the run in the same transaction as the change leaves no window.
+**Decision: extend the write scope and detect inside the write's transaction.** Every issue write already goes through `IssuesService.commit` (`issues-service.ts:376`), which is the only caller of `IssueStore.write`; the PR linker, ledger conversion and project sync all reach it (`issues-service.ts:352,397`, `pr-issue-linking.ts:101,106`). A SQL trigger was rejected because it cannot see the actor, which is written separately to `activity.actor_json`, or tell an engine write from a person's. An outbox read after commit was rejected because it adds a window where a change is committed and its run is not. Creating the run in the same transaction as the change leaves no window.
 
 CONTRACT: `src/main/issues/issue-store.ts`
 
 ```
 type IssueWriteOrigin =
-  | { kind: 'direct' }
-  | { kind: 'workflow'; runId: string; stepId: string | null }
+  | { kind: 'direct'; lineage: WorkflowLineage | null }      // lineage: the caller is work a run launched
+  | { kind: 'workflow'; runId: string; stepId: string | null; lineage: WorkflowLineage }
 
 type IssueWriteScope = {
   db: Database.Database
@@ -480,7 +551,7 @@ type IssueWriteScope = {
   noteIssue(uid: string): void             // call before the first write to that issue in this transaction
 }
 
-type IssueChange = { uid: string; before: IssueMatchFacts | null }   // null: the row did not exist
+type IssueChange = { uid: string; before: IssueMatchFacts | null; after: IssueMatchFacts }
 
 IssueStore.write<T>(now: number, work: (scope: IssueWriteScope) => T, origin?: IssueWriteOrigin): IssueWriteOutcome<T>
 IssueStore.setAfterWrite(hook: ((scope: IssueWriteScope, changes: IssueChange[]) => void) | null): void
@@ -505,10 +576,18 @@ type IssueMatchFacts = {
 - `noteIssue` reads the facts the first time it sees a uid in a transaction and ignores later calls, so `before` is always the state at the start of the transaction. `insertIssueRow` calls it before its `INSERT`, which yields `null`.
 - The four row writers call it as their first statement: `insertIssueRow`, `patchIssueRow`, `touchIssueRow` (`issues-writes.ts:64,96,140`) and `replaceIssueLabels` (`issues-labels-views.ts:54`). Label changes go through `replaceIssueLabels` only (`issues-update.ts:100-102`), which is why it is on the list.
 - `patchIssueRow` and `touchIssueRow` set `last_external_touch_at = scope.now` only when `scope.origin.kind === 'direct'`. This is the rule that the engine's own writes are not touches ([SC-4](./logic.md#triggering)). `patchIssueRow` sets `status_changed_at = scope.now` whenever `patch.status` is defined, whatever the origin.
-- After `work` returns and before `COMMIT`, `write` calls the hook with the collected changes inside `SAVEPOINT workflow_detect`.
-  - **Error behaviour:** if the hook throws, `write` rolls back to the savepoint, inserts one `workflow_detect_backlog` row per change (`before_json`, the origin, `now`), logs, and commits the issue write. A workflow bug never fails an issue write. The tick replays the backlog.
-- `IssuesService.commit` takes an optional origin and passes it through. Public methods keep their signatures and pass none, which means `direct`. After notifying listeners, `commit` calls `engine.pump()` without awaiting it.
+- **Lineage is written at insert.** `insertIssueRow` sets `automation_depth`, `automation_origin_run_id` and `automation_origin_step_id` from `scope.origin.lineage` in the `INSERT` itself. The after facts therefore already carry the depth when detection reads them.
+- After `work` returns and before `COMMIT`, `write` reads the after facts for every noted uid, then calls the hook with the changes inside `SAVEPOINT workflow_detect`.
+- `IssuesService.commit` takes an optional origin and passes it through. After notifying listeners it calls `engine.pump()` without awaiting it.
 - Engine code writes through one new method, `IssuesService.writeForWorkflow(origin, work)`, which is `commit` with a `workflow` origin. Inside it the engine calls the existing row-level functions (`addComment`, `updateIssue`, `createIssue`, `addRelation`) and its own step writes.
+
+**When detection cannot run inline.** Two cases write to `workflow_change_log` instead: the hook threw, or the log already holds an unreplayed row for the same issue (so order is kept).
+
+- `write` rolls back to the savepoint if the hook threw, then inserts one row per change with `before_json`, `after_json`, the origin, and `effective_json`. `effective_json` is read by the store with one query over `workflows` (`enabled = 1`, `archived_at IS NULL`, `live_rev IS NOT NULL`, ordered by `position`). It does not go through engine code, so it works when the engine is what failed.
+- The issue write then commits. A workflow bug never fails an issue write.
+- **Replay** runs first on every tick, in `id` order, one row per transaction. It evaluates the stored `before` and `after` facts against the definitions of the revisions named in `effective_json`, with `at` as the clock, and deletes the row in the same transaction as the runs it creates. A workflow edited, disabled or reordered after the change does not alter what the change matched.
+- Claim checks, the pause and the caps are read as they are at replay. They are state about now, not about the change, and a run created late must respect work that started in the meantime.
+- A row that throws on replay stays, is retried on the next tick, and blocks later rows for the same issue only. After five failed replays the row raises an attention notification and is kept.
 
 CONTRACT: `src/main/issues/workflows/workflow-detection.ts`
 
@@ -516,30 +595,71 @@ CONTRACT: `src/main/issues/workflows/workflow-detection.ts`
 detectMatches(scope: IssueWriteScope, changes: IssueChange[], deps: DetectionDeps): void
 
 type DetectionDeps = {
-  liveWorkflows(projectKey: string): LiveWorkflow[]         // enabled, in position order, live revision only; from memory
-  automationOriginOf(filedBy: IssueActor): { runId: string; depth: number } | null
+  liveWorkflows(projectKey: string): LiveWorkflow[]         // enabled, not archived, in position order, live revision only
+  reservationOf(db: Database.Database, issueUid: string): { holder: 'manual' | 'workflow'; holderRef: string } | null
 }
 ```
 
 For each change, in order:
 
-1. Load the after facts. If `scope.origin.kind === 'workflow'` and `before !== null`, stop: an engine change to an existing issue never matches ([SC-16](./logic.md#guards)). An engine-created issue continues.
-2. On a create, set `automation_depth` and `automation_origin_run_id`. For an engine create they come from the origin run's issue (depth + 1). For any other create they come from `automationOriginOf(filedBy)`.
-3. For each live workflow of the project, in `position` order, compute `matchedBefore = before !== null && matchesTrigger(trigger, before, scope.now)` and `matchedAfter = matchesTrigger(trigger, after, scope.now)`. Continue only when `!matchedBefore && matchedAfter`.
-4. If `after.automationDepth > 0` and the trigger does not accept automation-filed issues, write one `not-applicable` event for the issue ("Filed by automation, so workflows don't apply") and skip the workflow. No run is created ([SC-14](./logic.md#guards)).
-5. If an automatic run exists for this workflow and issue, skip ([SC-3](./logic.md#triggering) a).
-6. A claiming workflow checks the claim, in this order: an earlier workflow in this pass claimed; an in-flight claiming run exists; `after.status === 'in_progress' && after.workedByKind !== null` with no in-flight claiming run. On any of them, insert the automatic run with state `skipped` and the reason ("claimed by Hot bugs", "already being worked by Hot bugs", "already being worked by your session"). See [SC-7 to SC-9](./logic.md#choosing-the-workflow).
-7. Otherwise insert the run with its first applicable hold, checked in this order: chain depth over 3 (`chain-depth`), global pause (`paused`), workflow `paused_reason` (`workflow-paused`), branch guard applies (`branch`). With no hold, the state is `advancing`.
-8. Write a `matched` event whose summary names the workflow and the changed fields that made it match ("Workflow Hot bugs matched: priority raised to urgent").
+1. If `scope.origin.kind === 'workflow'` and `before !== null`, stop: an engine change to an existing issue never matches ([SC-16](./logic.md#guards)). An engine-created issue continues.
+2. For each live workflow of the project, in `position` order, compute `matchedBefore = before !== null && matchesTrigger(trigger, before, scope.now)` and `matchedAfter = matchesTrigger(trigger, after, scope.now)`. Continue only when `!matchedBefore && matchedAfter`.
+3. If `after.automationDepth > 0` and the trigger does not accept automation-filed issues, write one `not-applicable` event for the issue ("Filed by automation, so workflows don't apply") and skip the workflow ([SC-14](./logic.md#guards)).
+4. If an automatic run exists for this workflow and issue, skip ([SC-3](./logic.md#triggering) a).
+5. A claiming workflow checks the claim, in this order: an earlier workflow in this pass claimed; an in-flight claiming run exists; a `manual` reservation exists; `after.status === 'in_progress' && after.workedByKind !== null`. On any of them, write a `skipped` event with the reason ("claimed by Hot bugs", "already being worked by Hot bugs", "already being worked by your session") and create no run ([SC-7 to SC-9](./logic.md#choosing-the-workflow)). The automatic run is still available to a later transition.
+6. Otherwise insert the run and one `workflow_run_holds` row for **each** hold that applies: chain depth over 3 (`chain-depth`), global pause (`paused`), workflow `paused_reason` (`workflow-paused`), branch guard applies (`branch`). With no hold, the state is `advancing`.
+7. Write a `matched` event whose summary names the workflow and the changed fields that made it match ("Workflow Hot bugs matched: priority raised to urgent").
 
 - Invariant: detection reads only the database and in-memory definitions. It makes no async call and never touches a launcher.
-- `automationOriginOf` returns the run whose active or ended start-work step created the worktree or workstream the filer works in. It reads step `resource_json` by `filedBy.worktreeId`, and for workstream members asks the workstream port which workstream holds that worktree. Issues filed by an existing workstream that was only fed a todo, or by a bot, are not automation-filed, because that work is not the workflow's own.
 - `matchesTrigger` is pure. `untouchedDays` is `now - lastExternalTouchAt >= days`; `inStatusDays` is `now - statusChangedAt >= days`.
 - **Reordering** ([SC-11](./logic.md#choosing-the-workflow)) only rewrites `position`. Runs are untouched.
 
-**Manual Start work.** `startWorkOnIssue` and `claimNextReady` (`issues-claim.ts:72,43`) do not check for an existing claim today. Add one call at the top of `beginWork` (`issues-claim.ts:22`): `onManualClaim(scope, issue)`, a store-level hook the engine registers. When `scope.origin.kind === 'direct'`, it ends an in-flight claiming run that has not launched (`held`, `pending`, `queued`, or `advancing` before its first start-work step) as `dropped` with "you started work yourself". A run that already launched is left alone. This is the reverse direction of [SC-9](./logic.md#choosing-the-workflow) and is listed as an open question.
+**Lineage: what a run creates carries where it came from.** Depth is never inferred from which worktree an issue was filed in.
 
-**Time conditions.** The tick calls `detectTimeCrossings(scope)` in its own write: for each live workflow with a time condition, select issues that match the other criteria, have no automatic run for that workflow, and whose crossing time (`last_external_touch_at` or `status_changed_at` plus the days) is in `(armed_at, now]`. Each goes through steps 4 to 8 above. `armed_at` is set when a workflow is enabled and when a revision that changes the trigger goes live, which is what keeps a new workflow from backfilling ([SC-5](./logic.md#triggering)). Crossings that happened while the host was down are found on the first tick after start ([SC-4](./logic.md#triggering)).
+- Every launcher receives a `WorkflowLineage` in its origin and stores it on what it creates: the workstream record, the todo, the bot item (see [Launching and reconciling](#launching-and-reconciling)). `depth` is the triggering issue's `automation_depth + 1`.
+- An issue action's `file` writes with the `workflow` origin, which carries the same lineage.
+- For any other issue create, `IssuesService.create` resolves the lineage before it opens the transaction, through a port the runtime binds, and passes it in the `direct` origin:
+
+CONTRACT: `src/main/issues/workflows/workflow-launch-ports.ts`
+
+```
+lineageForActor(actor: IssueActor): Promise<WorkflowLineage | null>
+```
+
+  - A workstream that is **not archived** and whose record has `origin`, and that holds the actor's worktree as a member or owns the actor's session: its lineage.
+  - A todo with `origin` whose `ownerSessionId` is the actor's session: its lineage.
+  - A bot chat bound to an open item that has an external key, when the actor is that chat's session: its lineage.
+  - Otherwise null. An archived workstream gives null, so a worktree that outlives its run is ordinary again.
+- Postcondition: an issue's depth is fixed at insert and never recomputed.
+
+**Time conditions.** The tick calls `detectTimeCrossings(scope)` in its own write: for each live workflow with a time condition, select issues that match the other criteria, have no automatic run for that workflow, and whose crossing time (`last_external_touch_at` or `status_changed_at` plus the days) is in `(armed_at, now]`. Each goes through steps 3 to 7 above. `armed_at` is set when a workflow is enabled or restored and when a revision that changes the trigger goes live, which is what keeps a new workflow from backfilling ([SC-5](./logic.md#triggering)). Crossings that happened while the host was down are found on the first tick after start ([SC-4](./logic.md#triggering)).
+
+### Issue work reservation
+
+Back-links: [Firing once and guardrails](./logic.md#firing-once-and-guardrails) (manual Start work counts as a claim), [SC-9](./logic.md#choosing-the-workflow).
+
+**One row per issue says who may start work on it, and it is taken before anything launches.** Today Start work launches the agent or delivers the prompt first and records the claim afterwards (`src/renderer/src/components/issues/issue-start-work-actions.ts:55-140`, `recordStartedWork` at `:37`), and `startWorkOnIssue` checks nothing (`issues-claim.ts:72`). Without a shared reservation a workflow can launch in that gap.
+
+CONTRACT: `src/main/issues/issues-service.ts`, RPC `issues.reserveStart` and `issues.releaseStart` in `src/shared/rpc-contract/issues-params.ts`
+
+```
+reserveStart(input: { id: string; target?: IssueTarget }, actor: IssueActor): Promise<{ reservationId: string; expiresAt: number }>
+releaseStart(input: { reservationId: string }): Promise<void>
+IssueStartWorkInput.reservationId?: string
+```
+
+- `reserveStart` is one transaction over `issue_work_reservations`:
+  - no row: insert a `manual` row that expires in 10 minutes
+  - a `manual` row that has expired: replace it
+  - a live `manual` row: `IssuesError('conflict', …, { reason: 'start_in_progress' })`
+  - a `workflow` row whose run has not launched (run state `held`, `pending`, `queued`, or `advancing` before its first start-work step): end that run `dropped` with "you started work yourself", replace the row
+  - a `workflow` row whose run has launched (`launching`, `active`, `waiting`, or past a start-work step): `IssuesError('conflict', …, { reason: 'workflow_running', runId })`. The launched run is untouched.
+- The renderer's three start functions call `reserveStart` first, pass the id to `issues.startWork`, and call `releaseStart` when the launch or the send fails.
+- `startWorkOnIssue` with a `reservationId` requires the matching row and deletes it in the same transaction as `beginWork`. Without one (an older client), it takes and consumes the reservation in that transaction and fails with the same conflicts. An older client keeps today's gap between its launch and its record; nothing else can be done for it from the host.
+- `claimNextReady` (`issues-claim.ts:43`) skips issues that have a reservation row, and takes and consumes one for the issue it picks.
+- **The engine takes the same row.** A claiming run's first start-work step inserts a `workflow` row in the cap transaction that moves the step to `launching` (see [Start-work gates](#start-work-gates)). If a `manual` row is there, the run ends `dropped` with "you started work yourself". The row is deleted when the run leaves the in-flight states.
+- The tick deletes expired `manual` rows.
+- Invariant: at most one of a manual start and a workflow launch is past its reservation for an issue at any time.
 
 ### Run interpreter
 
@@ -554,9 +674,11 @@ class IssueWorkflowEngine {
   bindPorts(ports: WorkflowRuntimePorts | null): void
   start(): void; stop(): void
 
-  startRuns(input: { workflowUid: string; issueUids: string[] }, actor: IssueActor): Promise<WorkflowRunSummary[]>
-  approve(input: { runId: string; stepId: string; planHash: string }, actor: IssueActor): Promise<WorkflowRunDetail>
-  dismiss(input: { runId: string }, actor: IssueActor): Promise<WorkflowRunDetail>
+  startRuns(input: { workflowUid: string; workflowRev: number;
+                     items: { issueUid: string; stepId: string | null; planHash: string | null }[] },
+            actor: IssueActor): Promise<WorkflowRunSummary[]>
+  approve(input: { offerId: string }, actor: IssueActor): Promise<WorkflowRunDetail>
+  dismiss(input: { runId: string; offerId?: string }, actor: IssueActor): Promise<WorkflowRunDetail>
   release(input: { runId: string; mode: 'now' | 'against-base' }, actor: IssueActor): Promise<WorkflowRunDetail>
   continueWait(input: { runId: string; stepId: string }, actor: IssueActor): Promise<WorkflowRunDetail>
   retry(input: { runId: string; stepId?: string }, actor: IssueActor): Promise<WorkflowRunDetail>
@@ -572,22 +694,29 @@ class IssueWorkflowEngine {
 - **Notify:** mark the step `done`, commit, then dispatch. A crash can drop a notification and can never send it twice.
 - **Wait:** see [Waits, completion and the tick](#waits-completion-and-the-tick).
 - **Start work:** see the next section.
-- **Ending:** an output that points to `end` sets the run `done`. A `failed` output with no path sets it `failed` and leaves Retry available. A `not_met` output with no path sets it `not_met`.
-- **Failure streak:** when a run ends `failed`, increment `workflows.consecutive_failures`; any other terminal state except `canceled` and `dismissed` resets it to 0. At 3, set `paused_reason = 'failures'`, write `workflow-paused`, and raise an attention item ([SC-34](./logic.md#while-a-run-is-in-progress)). Enabling the workflow again clears both.
+- **A failed output records the failure.** When any step takes its `failed` output, set `failure_json = { stepId, reason }` on the run in that transaction, whether or not a `failed` path exists.
+- **Ending.**
+  - A step with a `failed` output and no path for it ends the run `failed` at that step.
+  - An output that points to `end` ends the run `failed` when `failure_json` is set, and `done` otherwise. A Failed path that comments and notifies therefore still ends failed ([SC-33](./logic.md#while-a-run-is-in-progress)).
+  - A `not_met` output with no path ends the run `not_met`.
+- **Failure streak:** when a run ends `failed`, increment `workflows.consecutive_failures`. A run that ends `done` or `not_met` resets it to 0. `dropped`, `dismissed` and `canceled` leave it alone. At 3, set `paused_reason = 'failures'`, write the workflow-level `workflow-paused` event, add a `workflow-paused` hold to that workflow's in-flight runs that have not launched, and send a notification ([SC-34](./logic.md#while-a-run-is-in-progress)). Enabling the workflow again clears the streak and those holds.
+- **Retry** is offered on any `failed` run, from `failure_json.stepId` by default. It clears `failure_json`, moves the cursor back to that step and re-enters it.
 
 Error behaviour for the public methods, all `IssuesError`:
 
 | Method | Code | `details.reason` | When |
 |---|---|---|---|
-| `approve` | `conflict` | `already_approved` | the step is no longer in `approval` ([SC-18](./logic.md#starting-work)) |
-| `approve` | `conflict` | `plan_changed` | `planHash` differs from `offered_plan_hash`; `details.plan` carries the new one |
+| `approve` | `conflict` | `already_approved` | the offer's status is `approved` ([SC-18](./logic.md#starting-work)) |
+| `approve` | `conflict` | `offer_superseded` | the offer was replaced; `details.offer` carries the open one, which needs its own review |
+| `approve`, `dismiss` | `conflict` | `offer_ended` | the offer is `dismissed` or `ended` |
 | `dismiss`, `cancel` | `conflict` | `already_ended` | the run is terminal |
-| `retry` | `conflict` | `issue_claimed` | another claiming run is now in flight for the issue |
+| `retry` | `conflict` | `issue_claimed` | another claiming run or a manual reservation now holds the issue |
 | `retry` | `conflict` | `not_failed` | the run is not `failed` |
-| `startRuns` | `invalid_argument` | `workflow_not_runnable` | no live revision, or the file is invalid and no revision was ever accepted |
-| any | `not_found` | | unknown run or step |
+| `startRuns` | `conflict` | `preview_stale` | `workflowRev` is not the live revision, or an item's first start-work step or plan hash differs from what the engine resolves now; `details.items` lists them and nothing is started |
+| `startRuns` | `invalid_argument` | `workflow_not_runnable` | no live revision, or the workflow is archived |
+| any | `not_found` | | unknown run, step or offer |
 
-`dismiss` covers the banner's Dismiss and Remove from queue. It is allowed in `held`, `pending` and `queued` and ends the run `dismissed`; the issue gets only the event ([SC-20](./logic.md#starting-work)).
+`dismiss` covers the banner's Dismiss and Remove from queue. It is allowed in `held`, `pending` and `queued` and ends the run `dismissed`; the issue gets only the event ([SC-20](./logic.md#starting-work)). On an approval wait, `dismiss` with that wait's `offerId` takes the wait's `not_met` output instead of ending the run.
 
 ### Start-work gates
 
@@ -596,27 +725,31 @@ Back-links: [Data flow](./logic.md#data-flow) step 3, [SC-17 to SC-25](./logic.m
 A start-work step passes four gates in order. Each gate is one transaction, so a crash leaves the step at the last gate it passed.
 
 1. **Approval.** Effective approval is the step's `approval`, else the workflow's, and always `ask` for `feed_workstream`.
-   - `ask`: resolve the plan, store it as `offered_plan_json`, set the step to `approval` and the run to `pending`, and raise the attention item. `approve` is a compare-and-set on the step state and on `planHash`; the offered plan becomes `plan_json`.
-   - `auto`: resolve the plan and pin it at once ([SC-21](./logic.md#starting-work)).
-   - A manual run pins `preapproved_plan_json` at creation for `preapproved_step_id`, the first start-work step a dry run from the issue's current state reaches. When the run reaches that step, it is approved with that plan. Any other start-work step uses its own setting ([SC-3](./logic.md#triggering), [SC-6](./logic.md#triggering)).
-   - While a step is in `approval`, a pipeline library change re-resolves its offered plan (`PipelineStore.onChanged`, `src/main/fork-workstreams/pipeline-store.ts:208`). A new hash replaces the offer and sets `offered_changed_at`, which is what the card marks as changed ([SC-19](./logic.md#starting-work) a). After approval nothing re-resolves ([SC-19](./logic.md#starting-work) b).
-2. **Caps.** In one transaction, count steps in `launching` or `active`:
+   - `ask`: resolve the plan, insert a `workflow_offers` row (`kind: 'start-work'`, the plan, its hash, the run's `workflow_rev`), set `step.offer_id`, the step to `approval` and the run to `pending`, and request attention for that offer.
+   - **An approval names its offer.** `approve({ offerId })` is a compare-and-set on the offer's status from `open` to `approved`. The offer's own `plan_json` is copied to `step.plan_json`. Nothing is re-resolved at approval, so what launches is what that offer showed.
+   - **A changed plan is a new offer.** While a step is in `approval`, a pipeline library change re-resolves the plan (`PipelineStore.onChanged`, `src/main/fork-workstreams/pipeline-store.ts:208`). A different hash marks the old offer `superseded`, inserts a new one with `replaces` set, resolves the old attention item and requests attention for the new one. The new card marks what changed ([SC-19](./logic.md#starting-work) a). An approval that arrives for the old offer gets `offer_superseded`, on every client.
+   - After approval nothing re-resolves ([SC-19](./logic.md#starting-work) b).
+   - `auto`: resolve the plan and pin it at once, with no offer ([SC-21](./logic.md#starting-work)).
+   - **Manual runs.** `startRuns` receives, per issue, the first start-work step and plan hash that the preview showed, and the workflow revision. The engine resolves them again in the creating transaction and refuses the whole call with `preview_stale` on any difference. On success each run stores `preapproved_step_id` and `preapproved_plan_json`. When the run reaches that step it is approved with that plan. Any other start-work step uses its own setting ([SC-3](./logic.md#triggering), [SC-6](./logic.md#triggering)).
+2. **Caps and reservation.** In one transaction, count steps in `launching`, `reconciling` or `active`:
    - per workflow: kinds `worktree_run`, `new_workstream`, `hand_to_bot` for runs of this workflow, against `maxActive`
    - per host: the same kinds across all projects, against `meta['workflows.host_max_active']`
    - folder project: at most one `worktree_run` per `workspaceKey` ([SC-28](./logic.md#starting-work))
    - `feed_workstream` counts toward neither and is never queued ([SC-26](./logic.md#starting-work))
-   - With room, the step goes to `launching` in that same transaction, so two steps cannot take one slot. Without room, the step goes to `queued` with `queued_at`. "1st in line" is the step's rank by `queued_at` among queued steps of its workflow.
-   - The global pause holds a step here: it stays `queued` and the run shows `held` with `paused` ([SC-25](./logic.md#starting-work)).
-3. **Re-check.** Only when this is the run's first start-work step: the issue must not be closed and `matchesTrigger` must still hold. A manual run checks only that the issue is not closed. On failure the run ends `dropped` with the reason ("the issue was canceled while queued") and the slot is released ([SC-22](./logic.md#starting-work), [SC-23](./logic.md#starting-work)). The re-check runs when the step leaves the queue, not when it enters.
+   - With room, the same transaction runs the re-check (gate 3), takes the issue work reservation for a claiming run's first start-work step, writes the launch intent and moves the step to `launching`. Two steps cannot take one slot, and a manual start cannot slip in between.
+   - Without room, the step goes to `queued` with `queued_at`. "1st in line" is the step's rank by `queued_at` among queued steps of its workflow.
+   - The global pause adds a `paused` hold to the run here; the step stays `queued` ([SC-25](./logic.md#starting-work)).
+3. **Re-check.** Only when this is the run's first start-work step: the issue must not be closed and `matchesTrigger` must still hold. A manual run checks only that the issue is not closed. On failure the run ends `dropped` with the reason ("the issue was canceled while queued") ([SC-22](./logic.md#starting-work), [SC-23](./logic.md#starting-work)). It runs when the step leaves the queue, not when it enters.
 4. **Launch.** See the next section.
 
-The queue drains whenever a step leaves `launching` or `active`, and on every tick. It takes queued steps in `queued_at` order and launches each one that fits both caps.
+The queue drains whenever a step leaves the slot-holding states, and on every tick. It takes queued steps in `queued_at` order and launches each one that fits both caps.
 
 CONTRACT: `src/main/issues/workflows/workflow-plan.ts`
 
 ```
 resolvePlan(step: StartWorkStep, issue: IssueRecord, deps: PlanDeps): Promise<PinnedPlan | PlanFailure>
 snapshotPipeline(scope: IssueWriteScope, entry: PipelineLibraryEntry): { rev: number; hash: string }
+pinnedDefinition(db: Database.Database, plan: PinnedPlan): PipelineDefinition      // from workflow_pipeline_snapshots
 
 type PlanFailure = { failed: true; code: 'pipeline_not_found' | 'pipeline_invalid' | 'repo_unavailable' | 'workstream_unavailable' | 'bot_unavailable' | 'orchestrator_unavailable'; reason: string }
 ```
@@ -629,28 +762,46 @@ type PlanFailure = { failed: true; code: 'pipeline_not_found' | 'pipeline_invali
 
 Back-links: [Key decisions](./logic.md#key-decisions-and-rationale) (step identities), [SC-35](./logic.md#while-a-run-is-in-progress), [What the action creates](./logic.md#what-the-action-creates).
 
-**The rule: write the intent, look up, create only if nothing is found, then acknowledge.** A step's identity is `(runId, stepId)`. Every launcher stores the origin on what it creates and can find it again.
+**The rule: a step has one identity, the resource carries it, and the step keeps its slot until the engine knows what happened.** Looking up before creating is not enough on its own, because a crash or a thrown error can leave an effect the engine has not seen. Three things together close that:
+
+1. **The key is on the resource and enforced where the resource is made.** Each launcher checks for the key inside its own create lock or unique index and returns the existing resource. Calling `launch` twice with one key yields one resource.
+2. **An unknown outcome is its own state.** Only a typed refusal fails a step. Anything else leaves it `reconciling`, holding its slot.
+3. **Nothing incomplete is destroyed on a guess.** A half-made resource is finished in place. It is removed only after the launcher has proved no work is running for it.
 
 SCHEMA: `src/shared/issues/workflows/workflow-run-types.ts`
 
 ```
-type WorkflowOrigin = { runId: string; stepId: string; generation: number }
+type WorkflowOrigin = {
+  stepKey: string                          // '<runId>/<stepId>'; the identity, the same on every retry
+  attempt: number                          // history only; see Retry
+  lineage: WorkflowLineage
+}
 ```
 
 CONTRACT: `src/main/issues/workflows/workflow-launch-ports.ts`
 
 ```
-type FoundWork = { resource: StepResource; generation: number; status: WorkStatus; complete: boolean }
+type LaunchResult =
+  | { status: 'started'; resource: StepResource }
+  | { status: 'refused'; code: string; reason: string }    // proven: nothing was created
+
+type FoundWork =
+  | { state: 'none' }                                      // proven: no resource carries this key
+  | { state: 'incomplete'; resource: StepResource }        // exists, not fully started
+  | { state: 'live'; resource: StepResource }
+  | { state: 'ended'; resource: StepResource; status: WorkStatus }
+  | { state: 'unknown'; reason: string }                   // the launcher could not tell
+
 type WorkStatus =
-  | { state: 'running' }
+  | { state: 'running'; attention: string | null }         // attention: why a person is needed, or null
   | { state: 'done'; prUrl: string | null }
   | { state: 'failed'; reason: string }
-  | { state: 'gone' }                       // the resource no longer exists
+  | { state: 'gone' }
 
 interface StartWorkLauncher {
-  find(key: { runId: string; stepId: string }): Promise<FoundWork | null>      // newest generation
-  launch(plan: PinnedPlan, origin: WorkflowOrigin, issue: IssueRecord, intent: LaunchIntent): Promise<StepResource>
-  discardIncomplete(found: FoundWork): Promise<void>
+  find(stepKey: string): Promise<FoundWork>
+  launch(plan: PinnedPlan, origin: WorkflowOrigin, issue: IssueRecord, intent: LaunchIntent): Promise<LaunchResult>
+  resume(resource: StepResource, plan: PinnedPlan, origin: WorkflowOrigin): Promise<LaunchResult>
   status(resource: StepResource): Promise<WorkStatus>
   describe(resource: StepResource): ContinuingWork
 }
@@ -664,36 +815,57 @@ type WorkflowRuntimePorts = {
   handToBot: StartWorkLauncher | null       // null under `quirky serve`
   review: ReviewProbe
   attention: AttentionPort
+  lineageForActor(actor: IssueActor): Promise<WorkflowLineage | null>
   pipelines: { get(id: string): Promise<PipelineLibraryEntry>; list(): Promise<PipelineLibraryEntry[]>; onChanged(l: () => void): () => void }
 }
 ```
 
-`reconcileAndLaunch(step)` in `workflow-launch-reconcile.ts`:
+- `launch` and `resume` are **idempotent on `stepKey`**: with a live or incomplete resource for the key they return it (finishing it first) and create nothing.
+- `refused` is returned only for checks that run before any effect, or after the launcher has rolled its own effects back and confirmed it. Every other failure is thrown.
+- `find` returns `none` only when the launcher's store was read successfully and holds no such key. A store that could not be read is `unknown`.
 
-1. The step is `launching` with `launch_intent_json` written in the cap transaction. The intent fixes every name the engine chooses, so a restart looks for exactly those names.
-2. `found = await launcher.find({runId, stepId})`.
-   - Found, complete, and `status.state === 'running'`: adopt it.
-   - Found and not complete (a create that crashed partway): `discardIncomplete`, then launch with the same generation.
-   - Found with a recorded end (`done`, `failed`, `gone`) and the step is being retried: launch with `generation + 1`.
-   - Not found: launch.
-3. Acknowledge in one `writeForWorkflow` transaction: step `active` with `resource_json`, run `active`, the `launched` event, and the issue claim through `beginWork` (`issues-claim.ts:22`) plus a `worktree` link when there is a worktree. The worker is `{ kind: 'agent', tool: plan.orchestratorAgent, model: plan.orchestratorModel, session: { agentSessionId }, worktreeId, branch }` and the recorder is the approver ([SC-17](./logic.md#starting-work)).
-4. A launcher that throws fails the step with the error message and releases the slot. A missing port fails it with "isn't available on this host".
+`reconcileAndLaunch(step)` in `workflow-launch-reconcile.ts`. The step is `launching` or `reconciling`, with `launch_intent_json` written in the cap transaction; the intent fixes every name the engine chooses.
 
-- Postcondition: for one `(runId, stepId)` there is at most one resource that is not ended.
-- A step still `launching` at engine start, or `launching` for more than two minutes at a tick, is run through `reconcileAndLaunch` again.
-- **Retry from this step** sets the failed step back to `launching` through the cap gate with its pinned plan and writes a `workflow_step_attempts` row. It does not ask for approval again.
+| `find` returns | Engine does |
+|---|---|
+| `none` | call `launch` |
+| `incomplete` | call `resume` on that resource |
+| `live` | acknowledge it (adopt) |
+| `ended` | record its status as the step's outcome; do not create anything |
+| `unknown` | set the step `reconciling`; try again on the next tick |
 
-Crash points, and what the next start does. Each row is a test case.
+| `launch` or `resume` | Engine does |
+|---|---|
+| returns `started` | acknowledge |
+| returns `refused` | fail the step with the reason; release the slot and the reservation |
+| throws | set the step `reconciling` and write a `reconciling` event; the slot is kept; the next tick starts again from `find` |
 
-| Launcher | Crash after | Recovery |
+- **Acknowledge** is one `writeForWorkflow` transaction: step `active` with `resource_json`, run `active`, the `launched` event, and the issue claim through `beginWork` (`issues-claim.ts:22`) plus a `worktree` link when there is a worktree. The worker is `{ kind: 'agent', tool: plan.orchestratorAgent, model: plan.orchestratorModel, session: { agentSessionId }, worktreeId, branch }` and the recorder is the approver ([SC-17](./logic.md#starting-work)).
+- A missing port is a `refused` result with "isn't available on this host".
+- A step still `launching` at engine start, or `launching` or `reconciling` at a tick, goes through `reconcileAndLaunch` again.
+- A step that has been `reconciling` for 10 minutes sets `needs_attention = 'launch-uncertain'` and notifies once. It keeps trying and keeps its slot. A person can Cancel run, which detaches the step and still keeps the slot until `find` gives a definite answer.
+- Postcondition: for one `stepKey` there is at most one resource that has not ended, and the step's slot is held from the cap transaction until the engine has recorded a `refused` result or an ended status.
+
+**Retry reuses the identity.** Retry from this step re-enters the step with the same `stepKey` and its pinned plan, without asking again, and runs `reconcileAndLaunch` ([SC-35](./logic.md#while-a-run-is-in-progress) b).
+
+- A `live` or `incomplete` resource is adopted or finished. Nothing new is made.
+- A worktree made for the step is found by the intent's branch and reused.
+- An archived ordinary workstream is reopened with `WorkstreamLifecycle.reopen` (`workstream-lifecycle.ts:358`), not replaced.
+- A one-off record and a bot item cannot be reopened once they end (`one_off_not_reopenable`; a closed item returns null from `closeItem`, `bot-runtime.ts:132-135`). For those two, and only after `find` returns `ended`, the launcher creates the next record under the same `stepKey` with `attempt + 1`, on the same worktree or for the same bot. The ended record stays as history in `workflow_step_attempts`. See the open questions.
+
+Crash points, and what the next start does. Each row is a test case, run against the real launcher adapters.
+
+| Launcher | Crash or throw after | Recovery |
 |---|---|---|
-| any | intent written, nothing created | `find` returns null; launch |
-| worktree run | worktree created, one-off not started | `find` locates the worktree by the intent's repo and branch; launch the one-off on it |
-| worktree run, new workstream | record inserted (`workstream-one-off-create.ts:297`), member not attached or pipeline not applied | `find` returns `complete: false`; `discardIncomplete`; launch |
-| worktree run, new workstream | fully created, not acknowledged | `find` returns it running; adopt |
-| feed workstream | todo added, not acknowledged | `find` locates the todo by origin; adopt |
-| hand to bot | item opened, trigger not delivered | `find` returns `complete: false`; `launch` delivers the trigger for the existing item |
-| hand to bot | trigger delivered, not acknowledged | `find` returns it running; adopt |
+| any | intent written, nothing created | `find` is `none`; launch |
+| worktree run | worktree created, one-off not started | the adapter's `launch` finds the worktree by the intent's branch and starts the one-off on it |
+| worktree run, new workstream | record inserted (`workstream-one-off-create.ts:297`), member not attached or pipeline not applied | `find` is `incomplete`; `resume` attaches, applies and launches on the same record |
+| worktree run, new workstream | orchestrator launched, `running` not yet committed (`workstream-lifecycle.ts:184-188`) | `find` is `incomplete`; `resume` asks whether the orchestrator session is alive before it launches one, and adopts it if so |
+| worktree run, new workstream | fully created, not acknowledged | `find` is `live`; adopt |
+| feed workstream | todo added, not acknowledged | `find` is `live`; adopt |
+| hand to bot | item opened, trigger not delivered | `find` is `incomplete`; `resume` delivers the trigger for that item |
+| hand to bot | trigger delivered, not acknowledged | `find` is `live`; adopt |
+| any | the launcher threw and the effect is unknown | the step is `reconciling` with its slot; `find` decides |
 | any | acknowledged | nothing to do |
 | issue action | anywhere | the action and its step commit together, so it either happened and is recorded or did neither |
 
@@ -701,9 +873,9 @@ Crash points, and what the next start does. Each row is a test case.
 
 Back-link: [SC-17](./logic.md#starting-work), [SC-28](./logic.md#starting-work), [SC-29](./logic.md#while-a-run-is-in-progress).
 
-A one-off run attaches to a workspace that already exists; `createOneOffRun` creates no worktree (`workstream-one-off-create.ts:143-226`). So this launcher has two effects.
+A one-off run attaches to a workspace that already exists; `createOneOffRun` creates no worktree (`workstream-one-off-create.ts:143-226`). So this launcher has two effects, both reconciled (accepted by the owner, 2026-12-11).
 
-1. **Worktree** (git projects only). `runtime.createManagedWorktree` (`src/main/runtime/workspaces/workspace-creation.ts:46`) with `repoSelector`, `name`, `baseBranch` and `branchNameOverride` from the intent (`src/main/runtime/runtime-managed-worktree-create-types.ts:19-27`), and no `startupAgent`. The headless automation launch is the precedent (`src/main/automations/headless-automation-agent-launch.ts:88`). The intent's name is `<issue id lowercased>-<first four words of the title, slugged>`, with the first 6 characters of the run id appended when a worktree of that name exists.
+1. **Worktree** (git projects only). `runtime.createManagedWorktree` (`src/main/runtime/workspaces/workspace-creation.ts:46`) with `repoSelector`, `name`, `baseBranch` and `branchNameOverride` from the intent (`src/main/runtime/runtime-managed-worktree-create-types.ts:19-27`), and no `startupAgent`. The headless automation launch is the precedent (`src/main/automations/headless-automation-agent-launch.ts:88`). The intent's branch is `<branch prefix>/<issue id lowercased>-<first 8 characters of the run id>`, which is unique to the step, and the adapter looks for a worktree on that branch in that repo before it creates one.
 2. **One-off run.** `service.oneOff.create(input)` (`src/main/fork-workstreams/workstream-one-off-runs.ts:15`) with the tracker `{ provider: 'quirky', key: issue.id, title, issueKind }`, so the brief comes from the issue (`workstream-tracker-brief.ts:23`), plus `origin`, `pinnedDefinition` and `startedBy: { kind: 'workflow', workflowName, runId }`.
 
 In a folder project there is no step 1. `workspaceKey` is `folderWorkspaceKey(folder.id)` (`src/shared/workspace-scope.ts:11`) and the run happens in the folder.
@@ -712,50 +884,59 @@ CONTRACT: `src/main/fork-workstreams/workstream-one-off-create.ts`, `workstream-
 
 ```
 type OneOffCreateInput = { …existing fields; origin?: WorkflowOrigin; pinnedDefinition?: PipelineDefinition }
-WorkstreamOneOffRuns.findByOrigin(key: { runId: string; stepId: string }): Workstream | null   // newest generation, archived included
-WorkstreamOneOffRuns.discardIncomplete(id: string): Promise<void>
+WorkstreamOneOffRuns.findByOrigin(stepKey: string): Workstream | null      // highest attempt, archived included
+WorkstreamOneOffRuns.resumeCreate(id: string, pinnedDefinition?: PipelineDefinition): Promise<Workstream>
 Workstream.origin?: WorkflowOrigin | null
 ```
 
 - `origin` is stored on the record. `workstreamSchema` is a `z.looseObject` (`workstream-schema.ts`), so older builds keep and ignore it. Add `'workflow'` to the starter kind's `openEnum` (`workstream-schema.ts:136-138`).
-- `findByOrigin` scans `book.all()` the way `findActiveOneOff` does (`workstream-one-off-create.ts:102-112`).
-- A record is **complete** when `pipelineRun` is set and `orchestrator.state !== 'starting'`. `discardIncomplete` calls the existing `rollbackCreatedWorkstream` (`workstream-one-off-create.ts:317`).
-- `pinnedDefinition` replaces the library lookup. `applyPipeline` reads `entry.definition` from the store at apply time (`pipeline-apply-ops.ts:52-53`); thread the optional definition through `onPipelineApplyOnCreate` (`pipeline-registration.ts:296-301`) so the run's `PipelineRun.definition` is the pinned one. The field is on the internal call only, not on the RPC schema, so no client can pin an arbitrary definition.
-- Errors from `createOneOffRun` become a failed step with their message: `one_off_run_active`, `workspace_in_other_workstream`, `pipeline_invalid`, `one_off_orchestrator_unavailable` (`workstream-one-off-create.ts:152-167,221-224`).
-- Status, from the record: `oneOff.outcome === 'finished'` is done with `oneOff.prUrl`; `'stopped'` or `'worktree-removed'` is failed with that reason; `archivedAt === null` is running; no record is gone.
+- **Idempotent create.** `createOneOffRun` runs under the create lock (`workstream-lifecycle.ts:74-86`). With an `origin`, its first act under that lock is `findByOrigin(origin.stepKey)`: an unarchived record is returned through `resumeCreate` and nothing is provisioned. `findByOrigin` scans `book.all()` the way `findActiveOneOff` does (`workstream-one-off-create.ts:102-112`).
+- A record is **live** when it has a member, a `pipelineRun`, and `orchestrator.state === 'running'`. Anything less on an unarchived record is `incomplete`.
+- `resumeCreate` finishes the same record, under `book.serialize(id)`, doing only what is missing: attach the member, apply the pipeline, launch the orchestrator.
+  - Before launching an orchestrator it asks the runtime whether the record's `orchestrator.agentSessionId` has a live session. `ports.launchOrchestrator` runs before `running` is committed (`workstream-lifecycle.ts:184-188`), so `starting` does not mean "not started". A live session is adopted by committing `running`.
+  - If liveness cannot be determined, `resumeCreate` throws and the step stays `reconciling`.
+  - It never removes the record. The existing rollback inside `createOneOffRun` (`workstream-one-off-create.ts:203-206,221-224`) still runs for failures that function sees itself, and those are `refused` results because the rollback has confirmed the removal.
+- **Pinned pipeline.** With `pinnedDefinition`, `validatePipelineBeforeCreate` and `onPipelineApplyOnCreate` (`pipeline-registration.ts:288-301`) must not read the live library. Validate the pinned definition with `validatePipelineDefinition` (`src/shared/fork-workstreams/pipeline-validation.ts:261`) and pass it to `applyPipeline` in place of `entry.definition` (`pipeline-apply-ops.ts:52-53`). A pipeline that was edited, broken or deleted after approval then cannot block or change an approved launch. The field is on the internal call only, not on the RPC schema, so no client can pin an arbitrary definition.
+- `refused` results, each proven before or by rollback: `one_off_run_active` for a different key, `workspace_in_other_workstream`, `pipeline_invalid` for the pinned definition, `one_off_orchestrator_unavailable` (`workstream-one-off-create.ts:152-167,221-224`).
+- Status, from the record:
+  - `oneOff.outcome === 'finished'` is done with `oneOff.prUrl`
+  - `'stopped'` or `'worktree-removed'` is failed with that reason
+  - unarchived is running. `attention` is set when the current stage's status is `waiting-on-you`, or `pipelineRun.orchestratorUnresponsiveSince` is not null (`workstream-pipeline-types.ts:121,267`), which is what the pipeline monitor writes when it flags a run stuck (`pipeline-monitor.ts:433-435`).
+  - no record is gone
+- A pipeline has no failed state (`PipelineRunStatus`, `workstream-pipeline-types.ts:114`). A stuck pipeline is `running` with `attention`; see [Waits, completion and the tick](#waits-completion-and-the-tick).
 
 #### New workstream
 
 - `WorkstreamLifecycle.create` (`workstream-lifecycle.ts:69`) with `name` from the intent title, the quirky tracker, `pipelineId`, `anchorRepoId: plan.repoId`, `origin` and `pinnedDefinition`. Add `origin?` and `pinnedDefinition?` to `WorkstreamCreateParams` on the internal path only.
-- `tracker_already_linked` (`workstream-lifecycle.ts:105-110`) for a workstream with a different origin fails the step with "QRK-215 is already linked to workstream <name>".
-- Complete has the same meaning as for a one-off. `discardIncomplete` uses `rollbackCreatedWorkstream`.
-- Status: `pipelineRun.status === 'completed'` is done; `archivedAt !== null` before that is failed with "the workstream was archived"; otherwise running. The PR URL is read with the same `draftPrUrlOf` rule as one-offs (`workstream-one-off-create.ts:117-129`); export that function.
+- `createLocked` (`workstream-lifecycle.ts:88`) gets the same first act under the create lock: a record with this `stepKey` is returned through a `resumeCreate` that also launches the liaison when it is missing.
+- `tracker_already_linked` (`workstream-lifecycle.ts:105-110`) for a workstream with a different key is `refused` with "QRK-215 is already linked to workstream <name>".
+- Status: `pipelineRun.status === 'completed'` is done; `archivedAt !== null` before that is failed with "the workstream was archived"; otherwise running, with `attention` by the same rule as a one-off. The PR URL is read with the same `draftPrUrlOf` rule as one-offs (`workstream-one-off-create.ts:117-129`); export that function.
 
 #### Feed workstream
 
 - `WorkstreamService.addTodo(id, { text, by, origin })` (`workstream-service.ts:387`). `Todo` gains `origin?: WorkflowOrigin`; `todoSchema` is a `z.looseObject` (`workstream-schema.ts:110`). The text is `<issue id> <title>`.
-- `find` scans the target workstream's `todos` for the origin. A todo is always complete.
-- Status: `state === 'done'` is done; the workstream archived is failed; the todo missing from the list is failed with "the todo was removed"; otherwise running.
-- A target workstream that is archived or missing at launch fails the step.
+- Inside the same record mutation, `addTodo` returns the existing todo when one has this `stepKey`. That is the idempotency.
+- Status: `state === 'done'` is done; the workstream archived is failed; otherwise running. There is no remove operation for todos, so archive is the only Failed case (accepted by the owner). A todo that is somehow missing from an unarchived workstream is reported as `gone` and fails the step.
+- A target workstream that is archived or missing at launch is `refused`.
 
 #### Hand to bot
 
-Bot items are opened only by the bot's own agent today (`bot-verb-runner.ts:182`), and a `BotTrigger` has no id (`bot-trigger-queue.ts:11-27`). The host needs its own way in.
+Bot items are opened only by the bot's own agent today (`bot-verb-runner.ts:182`), and a `BotTrigger` has no id (`bot-trigger-queue.ts:11-27`). The host gains its own way in (accepted by the owner).
 
 CONTRACT: `src/main/bots/bot-runtime.ts`, `bot-store.ts`
 
 ```
-BotRuntime.openItemForWorkflow(input: { botId: string; title: string; text: string; externalKey: string }): Promise<{ item: BotItem; delivered: boolean }>
-BotRuntime.findItemByExternalKey(externalKey: string): BotItem | null
+BotRuntime.openItemForWorkflow(input: { botId: string; title: string; text: string; externalKey: string; lineage: WorkflowLineage }): Promise<{ item: BotItem; delivered: boolean }>
+BotRuntime.findItemsByExternalKey(externalKey: string): BotItem[]
 BotRuntime.isItemDelivered(itemId: string): boolean        // a chat or a queued trigger carries this item
 BotRuntime.onItemClosed(listener: (item: BotItem) => void): () => void
 ```
 
-- `externalKey` is `<runId>/<stepId>#<generation>`, stored in a new nullable `external_key` column with a unique index. Bots schema goes from 3 to 4 (`bot-database.ts:8`).
-- `openItemForWorkflow` inserts the item or returns the existing one for that key, then calls `deliver({ botId, kind: 'home', text, title, askedBy: 'owner', itemId })` (`bot-chats.ts:268`) unless `isItemDelivered`. The bot's pause and queue apply as they do to any trigger ([SC-27](./logic.md#starting-work)).
+- `externalKey` is the `stepKey`, stored with `attempt` and the lineage in new nullable columns. A partial unique index on `external_key` over open items is the idempotency. Bots schema goes from 3 to 4 (`bot-database.ts:8`).
+- `openItemForWorkflow` inserts the item or returns the open one for that key, then calls `deliver({ botId, kind: 'home', text, title, askedBy: 'owner', itemId })` (`bot-chats.ts:268`) unless `isItemDelivered`. The bot's pause and queue apply as they do to any trigger ([SC-27](./logic.md#starting-work)).
 - `closeItem` (`bot-runtime.ts:127-162`) calls the listeners after it saves. It already returns null for an item that is closed, so a listener fires once.
 - Status: item `done` is done; `canceled` is failed with the close note; `cappedAt !== null` is failed with "the bot hit its cap"; an open item is running. A full queue closes the item as canceled (`bot-runtime.ts:164-173`), which arrives as failed.
-- `startBots` returns null in serve mode (`bot-registration.ts:225-226`), so `handToBot` is null there. Validation reports `bots_unavailable`, and a step that reaches launch fails with "Bots don't run on this host".
+- `startBots` returns null in serve mode (`bot-registration.ts:225-226`), so `handToBot` is null there. Validation reports `bots_unavailable`, and a step that reaches launch is `refused` with "Bots don't run on this host".
 
 ### Waits, completion and the tick
 
@@ -773,14 +954,19 @@ Back-links: [Data flow](./logic.md#data-flow) step 4, [SC-29 to SC-32](./logic.m
 
 On a terminal status the engine records the output in one transaction: `done` with `result_json.prUrl`, or `failed` with the reason. The step ends, the slot is released, the queue drains, and the cursor moves. A step with `detached = 1` ends the same way but moves no cursor.
 
+**Stuck work needs attention and keeps its slot.** When `status` returns `running` with an `attention` reason, the engine sets `needs_attention = 'stuck-pipeline'` with the reason, writes a `needs-attention` event and notifies once. The step stays `active`, so nothing launches over it. The banner, the Active tab and Needs you show it as Needs attention. The flag clears when `status` returns `running` with no reason.
+
 **Waits.** Entering a wait sets `wait_until = now + timeout` and evaluates the wait at once, which is how an event that already happened passes immediately ([SC-32](./logic.md#while-a-run-is-in-progress)).
 
 | `for` | Met when | Not met when |
 |---|---|---|
 | `pr_merged` | the review for the nearest earlier step's `prUrl` is `merged` | no `prUrl` ("no PR"), the review is `closed` ("closed unmerged"), or `wait_until` passed ("timed out") |
 | `branch_merged` | the launched worktree's branch is merged by the guard's rule | the branch is abandoned by the guard's rule, or timed out |
-| `approval` | the attention item is approved | it is dismissed, or timed out |
-| `days` | `days` have passed since the step was entered | never; `timeout` is ignored |
+| `approval` | its offer is approved | its offer is dismissed ("dismissed"), or timed out |
+| `days` | `days` have passed since the step was entered | `wait_until` passed first ("timed out") |
+
+- **Every wait has a timeout**, 7 days by default, and takes `not_met` when it passes. For `days`, validation requires `timeout` to be longer than `days`; a shorter one is a `schema` problem, because the wait could never be met.
+- **An approval wait has its own offer.** Entering it inserts a `workflow_offers` row with `kind: 'wait'` and no plan, sets the run `pending`, and requests attention. `approve({ offerId })` takes `met`. `dismiss` with that `offerId` takes `not_met` and the run continues on that path. A timeout marks the offer `ended`. No plan hash is involved, and nothing launches from it.
 
 `continueWait` takes the `met` output and writes `wait-overridden` with the caller as actor. The step's `output_reason` is `manual override`, never the event ([SC-44](./logic.md#where-you-see-it)).
 
@@ -788,18 +974,21 @@ CONTRACT: `src/main/issues/workflows/workflow-launch-ports.ts`
 
 ```
 interface ReviewProbe {
-  byBranch(input: { repoId: string; branch: string; knownNumber?: number | null }): Promise<ReviewProbeResult>
+  byBranch(input: { repoId: string; branch: string; headCommit: string | null; known?: ReviewIdentity | null }): Promise<ReviewProbeResult>
   byUrl(prUrl: string): Promise<ReviewProbeResult>
   containedInBase(input: { repoId: string; commit: string; baseRef: string }): Promise<'yes' | 'no' | 'unknown'>
   branchHead(input: { repoId: string; branch: string }): Promise<{ head: string } | 'missing' | 'unknown'>
 }
+type ReviewIdentity = { provider: 'github' | 'gitlab'; repo: string; number: number }
 type ReviewProbeResult =
-  | { state: 'open' | 'draft' | 'merged' | 'closed'; provider: 'github' | 'gitlab'; number: number; headSha: string | null }
+  | { state: 'open' | 'draft' | 'merged' | 'closed'; identity: ReviewIdentity; headSha: string | null }
   | { state: 'none' }
   | { state: 'unknown'; reason: string }
 ```
 
-- The runtime implementation calls `getHostedReviewForBranch` (`src/main/source-control/hosted-review.ts:27`) with the repo's path and execution host and `linkedGitHubPR: knownNumber`. It covers GitHub and GitLab (`src/shared/hosted-review.ts:11`), and it needs a repo path, not a worktree. A squash merge needs nothing special, because the provider reports `merged` for every merge method.
+- The runtime implementation calls `getHostedReviewForBranch` (`src/main/source-control/hosted-review.ts:27`) with the repo's path and execution host. It covers GitHub and GitLab (`src/shared/hosted-review.ts:11`), and it needs a repo path, not a worktree.
+- **Always pass the branch's commit as `currentHeadOid`.** A merged pull request found by branch name is hidden when the HEAD the lookup compares against is not one of its commits (`src/main/github/client/lookup/branch-lookup-resolution.ts:99-141`), and without an explicit oid the lookup reads the HEAD of the repo's main checkout, which is not the filing branch. Passing the guard's `head_commit` makes the membership check about the right commit, so a squash merge of that branch is reported as `merged`.
+- **Once a review is found, ask for it by identity.** Later probes pass `linkedGitHubPR` or `linkedGitLabMR` from the stored provider, repo and number, which an explicit link exempts from the hiding rule. A deleted branch no longer matters, and a branch name reused for new work cannot substitute its own review.
 - `containedInBase` runs `git fetch --no-tags origin <base branch>` and then `git merge-base --is-ancestor <commit> <baseRef>` through `gitExecFileAsync` (`src/main/git/command-runner/git-exec-file.ts:124`) at the repo path. Both commands name one ref, which keeps to the scan-safety rules in `docs/reference/git-workflow.md`. Exit 1 is `no`. Any other failure is `unknown`.
 - A repo on an SSH host has no local path to run git in (`createRepoGitExec` returns null for it, `src/main/source-control/repo-default-branch.ts:52`). `containedInBase` and `branchHead` return `unknown` there, and only the review state can release a guard.
 - The engine probes one review at most once per 5 minutes on the tick. The branch lookup also coalesces reads for 2 minutes (`src/main/github/client/lookup/pr-for-branch-outcome.ts:48-72`). This bounds `gh` use.
@@ -807,13 +996,14 @@ type ReviewProbeResult =
 
 **The tick.** `workflow-tick.ts`, every 60 seconds with an unref'd `setInterval` and a re-entrancy guard, as `BotScheduler` does (`src/main/bots/bot-scheduler.ts:13,79-93`). The first tick runs at `start()`. In order:
 
-1. Replay `workflow_detect_backlog`.
-2. Reconcile steps stuck in `launching`.
-3. Poll active steps.
+1. Replay `workflow_change_log`, in order.
+2. Reconcile steps in `launching` or `reconciling`.
+3. Poll active steps, and set or clear Needs attention.
 4. Probe held branch guards and evaluate waiting steps, including timeouts.
 5. `detectTimeCrossings`.
 6. Drain the queue.
-7. Refresh offered plans for steps in `approval`.
+7. Re-resolve plans for steps in `approval`, superseding offers whose plan changed.
+8. Delete expired manual reservations.
 
 Each stage is wrapped so one failure does not stop the others. The clock is injected (`IssuesServiceOptions.now`, `issues-service.ts:87`).
 
@@ -824,19 +1014,19 @@ Back-links: [SC-12](./logic.md#guards), [SC-13](./logic.md#guards), [Firing once
 **Decision: the guard reads `filedBy` and keeps its own row.** `filedBy` already persists `worktreeId`, `branch` and `commit` on the issue (`issue-types.ts:54-65`, captured by `worktreeFacts`, `quirky-runtime-issues.ts:242-251`), and nothing deletes them when a worktree goes away. The PR linker cannot serve here: it resolves its scope from a live worktree and returns silently when the worktree is gone (`pr-issue-linking.ts:112-118`), and it skips folder projects (`:122`).
 
 - **Applies** when the issue's `filedBy.kind` is not `human`, `filedBy.branch` is set, and the project key does not start with `folder:` (`issue-project-resolution.ts:15-16`). A folder project never holds ([SC-28](./logic.md#starting-work)).
-- **Row.** Detection inserts `workflow_branch_guards` with `repo_id` parsed from `filedBy.worktreeId` (a worktree id is `` `${repoId}::${path}` ``, `src/shared/worktree/types.ts:103`), `branch`, `head_commit = filedBy.commit` and `status = 'unchecked'`. The run is `held` with `hold_reason = 'branch'`.
+- **Row.** Detection inserts `workflow_branch_guards` with `repo_id` parsed from `filedBy.worktreeId` (a worktree id is `` `${repoId}::${path}` ``, `src/shared/worktree/types.ts:103`), `branch`, `head_commit = filedBy.commit` and `status = 'unchecked'`, and a `branch` row in `workflow_run_holds`.
 - **Probe**, right after commit and on each tick:
   1. Resolve `base_ref` once: the live worktree's `baseRef` when it still exists, else the repo default.
   2. If `branch` is the base branch, the status is `merged` (filed on main).
-  3. `review.byBranch`. `merged` gives `merged`. `closed` gives `abandoned` with "PR closed without merging". A found review stores its provider and number, so later probes work after the branch is deleted.
+  3. `review.byBranch` with `headCommit: head_commit` and the stored identity when there is one. `merged` gives `merged`. `closed` gives `abandoned` with "PR closed without merging". The first review found stores its provider, repo and number on the row, and every later probe asks for that review. This is what makes a deleted branch and a reused branch name safe: a review opened later on the same name is a different identity and is never read for this guard.
   4. `review.branchHead`. A head updates `head_commit`.
   5. `review.containedInBase(head_commit)`. `yes` gives `merged`.
   6. Branch `missing`, no review or a closed one, and not contained: `abandoned` with "branch deleted".
   7. Any `unknown` with no positive answer: `unknown` with "can't check the branch right now". Retry on the next tick ([SC-13](./logic.md#guards) c).
   8. Otherwise `open`.
-- **On `merged`:** write `released`, re-check the issue against the trigger, then set the run `advancing`, or `dropped` when it no longer matches.
+- **On `merged`:** write `released`, delete the `branch` hold, and re-evaluate the run's other holds. With none left, re-check the issue against the trigger and set the run `advancing`, or `dropped` when it no longer matches. With a pause still in force the run stays `held` for that reason alone.
 - **A deleted worktree** changes nothing ([SC-13](./logic.md#guards) b): the row holds the repo and branch.
-- **`release`:** `now` releases a held run whatever the guard says (Release now). `against-base` is the same call, offered on the abandoned banner as Run against main. Both write `released` with the caller as actor.
+- **`release`:** `now` removes the `branch` hold whatever the guard says (Release now), and the `chain-depth` hold when that is what holds the run. `against-base` is the same call, offered on the abandoned banner as Run against main. Both write `released` with the caller as actor. Neither removes a pause hold; only resuming does.
 - Invariant: nothing in this section launches work. A guard only moves a run from `held` to `advancing` or `dropped`.
 
 ### Workflow files and revisions
@@ -862,8 +1052,12 @@ CONTRACT: `src/main/issues/workflows/workflow-revisions.ts`
 saveWorkflow(input: { projectKey: string; slug: string | null; yaml: string; ifRevision?: number;
                       source: 'editor' | 'cli' | 'file' | 'template'; byUser: boolean }, actor: IssueActor): SaveWorkflowResult
 setEnabled(input: { workflowUid: string; enabled: boolean; byUser: boolean }, actor: IssueActor): SaveWorkflowResult
-reviewRevision(input: { workflowUid: string; rev: number; decision: 'accept' | 'reject' }, actor: IssueActor): WorkflowDetail
+reviewRevision(input: { workflowUid: string; rev: number; contentHash: string; decision: 'accept' | 'reject' }, reviewer: HumanReviewer): WorkflowDetail
 reorder(input: { projectKey: string; slugs: string[] }, actor: IssueActor): void
+setArchived(input: { workflowUid: string; archived: boolean; byUser: boolean }, actor: IssueActor): SaveWorkflowResult
+
+type HumanReviewer = { readonly human: true; actor: IssueActor; surface: 'desktop' | 'phone' }   // branded
+humanReviewerFrom(context: Pick<RpcContext, 'caller' | 'clientKind'>): HumanReviewer                  // the only constructor; throws caller_not_allowed
 
 type SaveWorkflowResult =
   | { status: 'saved'; workflow: WorkflowDetail }
@@ -880,6 +1074,9 @@ type SaveWorkflowResult =
 - A workflow has at most one `proposed` revision. A new proposal marks the old one `rejected` with the reason "replaced".
 - Going live: the previous `live` row becomes `superseded`, `live_rev` moves, the file is rewritten, and `armed_at` is set when the trigger changed.
 - `reviewRevision` accept makes the proposal live and enables the workflow when `proposes_enable = 1`. Reject marks it `rejected` and changes nothing else. The event reads as in the scenario: "Rev 5 proposed by Claude in qrk-250, accepted by you".
+- **Only a person can decide a proposal, and the revision service enforces it.** `reviewRevision` takes a `HumanReviewer`, which only `humanReviewerFrom` can build, and that function requires `hasUserTransportProvenance` (`src/main/runtime/rpc/user-transport-provenance.ts:10-15`). Every entry point, including the Needs you answer path, has to go through it. A runtime-paired caller, which `needsYou.answer` otherwise accepts (`assertActor`, `src/main/runtime/rpc/methods/needs-you.ts:107-116`), is refused here.
+- `contentHash` must equal the proposal's `content_hash`, and the proposal must still be `proposed`. Otherwise `IssuesError('conflict', …, { reason: 'proposal_changed' })`. A reviewer can only accept the text they were shown.
+- **Archive.** `setArchived(true)` sets `archived_at`, clears `enabled`, rejects an open proposal with the reason "archived", removes the workflow from the ordered list and removes its file. It is never matched again. In-flight runs finish on their pinned revision. The workflow, its revisions and its runs stay readable under Archived. `setArchived(false)` restores it disabled at the end of the list and rewrites the file. There is no hard delete. Archiving follows the review rule for agents only in the restore direction: an agent may archive, and a restored workflow comes back disabled, so neither needs a proposal.
 - A new workflow is created disabled with `position = max + 1`.
 - Invariant: only a `live` revision is ever matched, and in-flight runs keep reading the `definition_json` of their own `workflow_rev`.
 
@@ -900,7 +1097,7 @@ class WorkflowFileStore {
 - **Outside edit, valid:** `saveWorkflow` with `source: 'file'`, `byUser: false` and the actor `{ kind: 'unknown-agent' }`. An enabled workflow therefore gets a proposal, because an edit made outside Quirky cannot be shown to come from a person.
 - **Outside edit, invalid:** set `file_state = 'invalid'` and `file_problems_json`. The live revision keeps running. The editor shows the notice with Show diff (file against live revision) and Restore ([SC-38](./logic.md#editing-workflows)).
 - **New file:** a new disabled workflow whose slug is the file name.
-- **Deleted file:** `file_state = 'missing'`. The workflow keeps running and the editor offers Restore.
+- **Deleted file:** for a workflow that is not archived, `file_state = 'missing'`. The workflow keeps running and the editor offers Restore file. Deleting the file does not archive the workflow.
 - A watcher that errors is closed and re-armed on the next tick. `PipelineStore` does not re-arm (`pipeline-store.ts:190-196`); do not copy that.
 
 **Project re-key.** `applyProjectKeyRemaps` (`issues-projects.ts:229`) is the only place a project key changes, and it runs when the catalog fingerprint changes (`issues-service.ts:395-399`). Add `workflows`, `workflow_runs` and `workflow_events` to `REKEYED_TABLES` (`issues-projects.ts:226`), so the rows move in the same transaction as the issues. After that commit the engine calls `moveProject(from, to)` for each remap: rename the directory when the target does not exist, else move the files that do not collide. The move is best effort. `materialize` runs for every project at engine start and after a re-key, so a crash between the row move and the directory move heals from the revisions. A project rename that keeps its key touches nothing.
@@ -926,35 +1123,41 @@ issues.workflows.validate   { target, workflow?, yaml }                  -> { pr
 issues.workflows.save       { target, workflow?, yaml, ifRevision? }     -> SaveWorkflowResult
 issues.workflows.setEnabled { target, workflow, enabled }                -> SaveWorkflowResult
 issues.workflows.reorder    { target, workflows: string[] }              -> { workflows: WorkflowSummary[] }
-issues.workflows.review     { target, workflow, rev, decision }          -> { workflow: WorkflowDetail }      // user only
+issues.workflows.review     { target, workflow, rev, contentHash, decision } -> { workflow: WorkflowDetail }  // a person only
+issues.workflows.archive    { target, workflow }                         -> SaveWorkflowResult
+issues.workflows.restore    { target, workflow }                         -> SaveWorkflowResult
 issues.workflows.restoreFile{ target, workflow }                         -> { workflow: WorkflowDetail }
-issues.workflows.matches    { target, workflow }                         -> { matches: WorkflowMatchPreview[]; capSummary: CapSummary }
+issues.workflows.list       { target, archived: true }                   -> the archived workflows, same shape
+issues.workflows.matches    { target, workflow }                         -> { workflowRev: number; matches: WorkflowMatchPreview[]; capSummary: CapSummary }
 issues.workflows.test       { target, workflow, yaml?, issue, assume? }  -> WorkflowDryRun
 issues.workflows.settings.set { paused?, onResume?, hostMaxActive? }     -> { settings: WorkflowHostSettings }
 issues.workflows.runs.list  { target, states?, workflow?, issue?, limit?, beforeEventId? } -> { runs: WorkflowRunSummary[]; recent: WorkflowEvent[] }
 issues.workflows.runs.get   { runId }                                    -> { run: WorkflowRunDetail }
-issues.workflows.runs.start { target, workflow, issues: string[] }       -> { runs: WorkflowRunSummary[] }
-issues.workflows.runs.approve  { runId, stepId, planHash }               -> { run: WorkflowRunDetail }
-issues.workflows.runs.dismiss  { runId }                                 -> { run: WorkflowRunDetail }
+issues.workflows.runs.start { target, workflow, workflowRev, items: { issue: string; stepId: string | null; planHash: string | null }[] } -> { runs: WorkflowRunSummary[] }
+issues.workflows.runs.approve  { offerId }                               -> { run: WorkflowRunDetail }
+issues.workflows.runs.dismiss  { runId, offerId? }                       -> { run: WorkflowRunDetail }
 issues.workflows.runs.release  { runId, mode }                           -> { run: WorkflowRunDetail }
 issues.workflows.runs.continue { runId, stepId }                         -> { run: WorkflowRunDetail }
 issues.workflows.runs.retry    { runId, stepId? }                        -> { run: WorkflowRunDetail }
 issues.workflows.runs.cancel   { runId }                                 -> { run: WorkflowRunDetail; continuing: ContinuingWork[] }
 
 type WorkflowHostSettings = { paused: boolean; hostMaxActive: number; activeOnHost: number; heldByPause: number }
-type WorkflowSummary = { uid; slug; name; position; enabled; pausedReason; claimsIssue; approval; maxActive; active; liveRev;
+type WorkflowSummary = { uid; slug; name; position; enabled; archivedAt: number | null; pausedReason; claimsIssue; approval; maxActive; active; liveRev;
                          proposedRev: number | null; fileState; matchesToday: number; triggerSummary: string }
 type WorkflowDetail = WorkflowSummary & { yaml: string; definition: WorkflowDefinition; problems: WorkflowProblem[];
-                         proposed: { rev: number; yaml: string; author: IssueActor; proposesEnable: boolean; createdAt: number } | null }
-type WorkflowRunSummary = { id; workflowUid; workflowName; workflowRev; issueId; issueTitle; origin; claiming; state; holdReason;
-                         stateReason; cursorStepId; stepIndex; stepCount; queuePosition: number | null; offeredPlan: PinnedPlan | null;
-                         offeredPlanChanged: boolean; resource: StepResource | null; guard: { branch: string; status: string } | null;
+                         proposed: { rev: number; yaml: string; contentHash: string; author: IssueActor; proposesEnable: boolean; createdAt: number } | null }
+type WorkflowRunSummary = { id; workflowUid; workflowName; workflowRev; issueId; issueTitle; origin; claiming; state;
+                         holds: { reason: WorkflowHoldReason; detail: string | null }[];
+                         stateReason; cursorStepId; stepIndex; stepCount; queuePosition: number | null; offer: WorkflowOffer | null;
+                         needsAttention: string | null; failure: { stepId: string; reason: string } | null;
+                         resource: StepResource | null; guard: { branch: string; status: string } | null;
                          createdAt; updatedAt }
 type WorkflowRunDetail = WorkflowRunSummary & { definition: WorkflowDefinition; steps: WorkflowStepView[]; events: WorkflowEvent[] }
-type WorkflowStepView = { stepId; kind; state; output; outputReason; plan: PinnedPlan | null; resource: StepResource | null;
+type WorkflowStepView = { stepId; kind; state; output; outputReason; needsAttention: string | null; plan: PinnedPlan | null; resource: StepResource | null;
                          result: { prUrl?: string; filedIssueId?: string; error?: string } | null; waitUntil: number | null;
-                         attempts: { generation: number; startedAt: number; endedAt: number | null; outcome: string | null; reason: string | null }[] }
-type WorkflowMatchPreview = { issueId; title; priority; heldBy: 'branch' | null; branch: string | null; plan: PinnedPlan | null }
+                         attempts: { attempt: number; startedAt: number; endedAt: number | null; outcome: string | null; reason: string | null }[] }
+type WorkflowMatchPreview = { issueId; title; priority; heldBy: 'branch' | null; branch: string | null;
+                         stepId: string | null; plan: PinnedPlan | null }     // the first start-work step this issue would reach, and its plan
 type CapSummary = { workflowActive: number; workflowMax: number; hostActive: number; hostMax: number }
 type WorkflowDryRun = { winner: { slug: string; position: number; matching: number } | null; alsoRuns: string[];
                          skip: string | null; guard: string; path: { stepId: string; output: string; explanation: string }[];
@@ -965,12 +1168,13 @@ type WorkflowDryRun = { winner: { slug: string; position: number; matching: numb
 - Do not add these methods to the mobile routes (`src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts`); default deny keeps them off the phone. Mobile approves through `needsYou.answer`.
 - **Actor.** Every handler resolves `ctx.runtime.resolveIssueActor(ctx, params.target)` (`quirky-runtime-issues.ts:93`), as the issue methods do (`src/main/runtime/rpc/methods/issues.ts:44-51`), and the actor is recorded on the event.
 - **Person or agent.** `byUser = hasUserTransportProvenance(ctx.caller, ctx.clientKind)` (`src/main/runtime/rpc/user-transport-provenance.ts:10-15`): the desktop, or a paired device that is the mobile app. It is the test `assertUserTransport` uses for pipeline library writes (`src/main/runtime/rpc/methods/fork-workstreams/workstream-rpc-caller.ts:55`, `pipelines.ts:202`). Everything else, including `local-cli` and the avatar, is treated as an agent.
-- `issues.workflows.review` and `issues.workflows.settings.set` require `byUser`. Otherwise they throw `PublicRpcError('unauthorized', 'caller_not_allowed', …)`, built the way `needs-you.ts:64-79` builds its errors. An agent accepting its own proposal would empty the rule, and the pause and host max are the owner's spend controls.
-- Every other method is open to agents ([SC-42](./logic.md#editing-workflows) a), including `runs.approve`.
+- `issues.workflows.review` builds its `HumanReviewer` with `humanReviewerFrom(ctx)` and passes it to the revision service, which is where the rule lives. `issues.workflows.settings.set` requires `byUser`. Both throw `PublicRpcError('unauthorized', 'caller_not_allowed', …)`, built the way `needs-you.ts:64-79` builds its errors. An agent accepting its own proposal would empty the rule, and the pause and host max are the owner's spend controls.
+- Every other method is open to agents ([SC-42](./logic.md#editing-workflows) a), including `runs.approve`. That is the owner's choice: an agent may approve a run, and may not accept a revision.
+- `archive` is open to agents. `restore` returns the workflow disabled, so enabling it afterwards is what the review rule covers.
 - `IssuesError` codes map to the stable codes the issue methods already use; `conflict` exits 5 and `invalid_argument` exits 2 (`src/shared/public-rpc/error-contract.ts:19-28`).
-- `matches` lists open issues the live trigger matches now that have no in-flight run for this workflow, with the plan a manual run would pin. An issue whose filing branch is unmerged carries `heldBy: 'branch'` and is unticked by default in the dialog ([SC-6](./logic.md#triggering)).
+- `matches` lists open issues the live trigger matches now that have no in-flight run for this workflow, with the first start-work step each would reach and the plan a manual run would pin. The dialog sends `workflowRev`, and each ticked issue's `stepId` and `plan.hash`, back in `runs.start`, so the runs that start are the ones that were previewed. An issue whose filing branch is unmerged carries `heldBy: 'branch'` and is unticked by default in the dialog ([SC-6](./logic.md#triggering)).
 - `test` runs `workflow-dry-run.ts`: the same matcher, claim check, gate logic and cap count as the engine, with no writes. `assume` maps step ids to outputs and defaults to `done` and `met`. Passing `yaml` tests an unsaved draft ([SC-40](./logic.md#editing-workflows)).
-- `settings.set` with `paused: false` requires `onResume`. `start` releases runs held by `paused`; `dismiss` ends them `dismissed` ([SC-25](./logic.md#starting-work)).
+- `settings.set` with `paused: false` requires `onResume`. `start` removes the `paused` hold from every run and re-evaluates each run's other holds, so a run that is also held on a branch stays held. `dismiss` ends runs whose only hold was `paused` as `dismissed` and removes the hold from the rest ([SC-25](./logic.md#starting-work)).
 
 ### CLI
 
@@ -981,17 +1185,19 @@ Nested paths follow `issue decision …` (`src/cli/specs/issue.ts:96-130`), with
 CONTRACT: commands (`src/cli/specs/issue-workflow.ts`)
 
 ```
-quirky issue workflow list [--json]
+quirky issue workflow list [--archived] [--json]
 quirky issue workflow show <workflow> [--rev <n>] [--yaml] [--json]
 quirky issue workflow create (--file <path|-> | --template <fix-a-bug|route-to-a-workstream|follow-up-after-merge>) [--name <text>] [--json]
 quirky issue workflow edit <workflow> [--file <path|->] [--name <text>] [--max-active <n>] [--approval <ask|auto>] [--also-runs <true|false>] [--if-revision <n>] [--json]
 quirky issue workflow enable <workflow> [--json]
 quirky issue workflow disable <workflow> [--json]
+quirky issue workflow archive <workflow> [--json]
+quirky issue workflow restore <workflow> [--json]
 quirky issue workflow order <workflow> <workflow>… [--json]
 quirky issue workflow test <workflow> --issue <id> [--assume <step>=<output>]… [--file <path|->] [--json]
 quirky issue workflow run <workflow> (--issue <id>… | --matches) [--json]
 quirky issue workflow runs [--state <state,…>] [--workflow <workflow>] [--issue <id>] [--limit <n>] [--json]
-quirky issue workflow approve <run-id> [--plan <hash>] [--json]
+quirky issue workflow approve <run-id> [--offer <offer-id>] [--json]
 quirky issue workflow dismiss <run-id> [--json]
 quirky issue workflow retry <run-id> [--step <id>] [--json]
 quirky issue workflow cancel <run-id> [--json]
@@ -1000,17 +1206,19 @@ quirky issue workflow cancel <run-id> [--json]
 - `<workflow>` is the slug. All commands take the issue target flags (`--workspace`, `--project`, `--group`) through `issueTarget` (`src/cli/handlers/issue-arguments.ts`).
 - Handlers call a `workflowRequest` modelled on `issueRequest` (`src/cli/handlers/issue-request.ts:14-38`): check `status.get` for the capability, throw `RuntimeClientError('unavailable', …)` with "Update Quirky on this host to use issue workflows" when it is missing, then call with `createOrchestrationCompatibilityEnvelope(process.env)` so the host can attribute the call.
 - `edit` with field flags reads the workflow, patches the definition with `applyWorkflowPatchToYaml`, and saves with the read revision as `ifRevision`. `edit --file` replaces the YAML.
-- `approve` without `--plan` reads the run and sends its current `offeredPlan.hash`, printing the plan summary it approved. With `--plan` it sends that hash, which is how a script approves exactly what it inspected.
-- `run --matches` calls `matches` and starts a run for each match that is not held on a branch.
+- `approve` reads the run, prints its open offer's id and plan summary, and approves that offer id. With `--offer` it approves exactly that id and fails with `offer_superseded` if the plan changed since the caller looked, which is how a script approves what it inspected.
+- `run` always calls `matches` first and sends back the revision, step and plan hash it was given for each issue. `run --matches` does so for each match that is not held on a branch; `run --issue` for the named issues. It prints each distinct plan summary before it starts the runs.
+- **Every CLI caller is an agent** (owner's decision, 2026-12-11). `enable`, and `edit` of an enabled workflow, always produce a proposal, which a person accepts in the app or on the phone.
+- `archive` and `restore` are added to the logic spec's verb list by the same amendment. `src/cli/vocabulary-policy.ts` restricts only deletion synonyms (`remove`, `delete`, `destroy`, canonical `rm`, `:16-17`) and `get` (`:28-30`), so none of these verbs needs an entry.
 - Output. `--json` prints the RPC result through `printResult` (`src/cli/format.ts:72-82`). Text output:
   - `list`: one line per workflow, `<position>  <slug>  <on|off|paused>  <approval>  <active>/<max>  <name>`, plus `(rev <n> waiting for review)` when a proposal exists.
-  - `runs`: `<run-id>  <issue-id>  <slug>  <state>  <reason or step>`.
+  - `runs`: `<run-id>  <issue-id>  <slug>  <state>  <reason or step>`, with `needs attention` in place of the state when the flag is set, and every hold listed for a held run.
   - `test`: the Test panel rows from [SC-40](./logic.md#editing-workflows), one per line.
   - `cancel`: the run line, then "Still running:" and one line per continuing item.
 - Exit codes.
   - A proposal is success: exit 0, the result has `status: 'proposed'`, and stderr gets "Saved as rev <n>. It waits for review in Quirky and does not run yet."
   - Validation failure: exit 2, with each problem as `<line>:<column> <message>` on stderr.
-  - `conflict` reasons (`already_approved`, `plan_changed`, `stale_revision`, `issue_claimed`): exit 5.
+  - `conflict` reasons (`already_approved`, `offer_superseded`, `preview_stale`, `stale_revision`, `issue_claimed`): exit 5.
   - A missing capability: exit 6.
 - Flag help goes in `src/cli/issue-flag-help.ts`. Document the commands in `skills/quirky-issues/SKILL.md`, then regenerate. COMMAND: `pnpm generate:bundled-skill-guides` (`package.json:75`).
 
@@ -1021,28 +1229,36 @@ Back-links: [SC-45](./logic.md#where-you-see-it), [SC-17](./logic.md#starting-wo
 CONTRACT: `src/main/issues/workflows/workflow-attention.ts`
 
 ```
+type AttentionSubject =
+  | { kind: 'offer'; offerId: string }                                   // a start-work approval or an approval wait
+  | { kind: 'revision'; workflowUid: string; rev: number; contentHash: string }
+
 interface AttentionPort {
-  requestApproval(input: { key: string; title: string; text: string; projectLabel: string; issueId: string }): void
-  resolveApproval(key: string, outcome: 'approved' | 'dismissed' | 'ended'): void
-  notify(input: { title: string; body: string; to: ('desktop' | 'mobile')[] }): void
+  request(input: { subject: AttentionSubject; title: string; text: string; projectLabel: string; issueId: string | null }): void
+  resolve(subject: AttentionSubject, outcome: 'approved' | 'dismissed' | 'superseded' | 'ended'): void
+  notify(input: { title: string; body: string; to: ('desktop' | 'mobile')[]; attentionKey?: string }): void
 }
 ```
 
-- `key` is `step:<runId>:<stepId>` for a pending step or an approval wait, and `rev:<workflowUid>:<rev>` for a proposed revision.
-- `requestApproval` records a Needs you item through `getNeedsYouLedger()?.record(…)` (`src/main/needs-you/needs-you-ledger.ts:333`) with:
-  - `kind: 'approval'`, an existing kind whose answer shape is `approve-reject` (`src/shared/needs-you/needs-you-types.ts:89-91`), so every Needs you client can already render and answer it
-  - `source: { kind: 'issue-workflow', id: key }` (`InboxItemSource.kind` is a free string, `src/shared/avatar/avatar-types.ts:290-292`)
-  - `holdKey` from a new `ParsedHoldKey` kind `'issue-workflow'`, formatted `iwf:<hostId>:<key>` (`src/shared/avatar/avatar-hold-keys.ts:141`). `parseHoldKey` returns null for a prefix it does not know (`:68`), so older builds are unaffected.
-  - `blocked: true`, `informational: false`, `title` set to the plan summary, `originalText` set to the banner sentence
-- The blocking item is what raises the desktop notification and the phone push, through the ledger's existing alert path. Add no second notification for approvals. With no ledger, fall back to `runtime.dispatchMobileNotification`, as `alertHooklessWait` does (`src/main/needs-you/needs-you-sources.ts`).
-- **Answering.** In `needsYou.answer`, add a branch beside the chat-prompt branch (`src/main/runtime/rpc/methods/needs-you.ts:306-318`) for items whose hold key parses as `issue-workflow`. It runs before `requireAnswers`, so it does not depend on the avatar binding. `optionId: 'approve'` calls `engine.approve` with the current offered hash, or `reviewRevision` accept. `optionId: 'reject'` calls `engine.dismiss`, or reject. The ledger's `claim` (`needs-you.ts:297`) already lets one answer win; the engine's compare-and-set is the second guard, and the loser sees "Already approved".
+- **The item's identity is the thing being approved.** The hold key is a new `ParsedHoldKey` kind `'issue-workflow'`, formatted `iwf:<hostId>:offer:<offerId>` or `iwf:<hostId>:rev:<workflowUid>:<rev>:<contentHash>` (`src/shared/avatar/avatar-hold-keys.ts:141`). An offer id and a revision's hash never change, so a card can never come to mean a different plan. `parseHoldKey` returns null for a prefix it does not know (`:68`), so older builds are unaffected.
+- `request` records a Needs you item through `getNeedsYouLedger()?.record(…)` (`src/main/needs-you/needs-you-ledger.ts:333`) with:
+  - `kind: 'approval'`, an existing kind whose answer shape is `approve-reject` (`src/shared/needs-you/needs-you-types.ts:89-91`), so every Needs you client can already render and answer it. It is not a judgment kind (`src/main/avatar/avatar-hold.ts:78-80`), so the avatar's hold does not take it.
+  - `source: { kind: 'issue-workflow', id: <the subject key> }` (`InboxItemSource.kind` is a free string, `src/shared/avatar/avatar-types.ts:290-292`)
+  - `blocked: true`, `informational: false`, `title` set to the plan summary or "Rev 5 of Hot bugs", `originalText` set to the banner sentence
+- **A superseded offer gets a new item.** The ledger updates an open item in place when the hold key is the same (`needs-you-ledger.ts:84-90`). Because the key includes the offer id, a changed plan is a different key: `resolve(old, 'superseded')` ends the old card and `request` raises a new one. No card is ever edited to show another plan.
+- **Delivery is explicit.** `record` returns `'held' | 'direct'` and guarantees no notification (`needs-you-ledger.ts:84-100`). After recording, `request` dispatches the alert itself, the way `alertHooklessWait` does (`src/main/needs-you/needs-you-sources.ts:75-95`): `getActiveNotificationDeliveryService()?.dispatch(…)` when there is a delivery service, else `runtime.dispatchMobileNotification` with the item's id as `needsYouItemId`. With no ledger at all, it still dispatches. This covers start-work approvals, approval waits and proposed revisions alike ([SC-45](./logic.md#where-you-see-it)).
+- **Answering.** In `needsYou.answer`, add a branch beside the chat-prompt branch (`src/main/runtime/rpc/methods/needs-you.ts:306-318`) for items whose hold key parses as `issue-workflow`. It runs before `requireAnswers`, so it does not depend on the avatar binding.
+  - An offer: `approve` calls `engine.approve({ offerId })` with the id from the hold key, never "the current offer". `reject` calls `engine.dismiss` with that `offerId`. A superseded offer returns `offer_superseded`, which the handler maps to `item_already_resolved`; the replacement card is already waiting.
+  - A revision: the handler builds the reviewer with `humanReviewerFrom(context)` and calls `reviewRevision` with the `rev` and `contentHash` from the hold key. A runtime-paired desktop passes `assertActor` (`needs-you.ts:107-116`) and is refused here, so the review rule holds on this path too.
+  - The ledger's `claim` (`needs-you.ts:297`) lets one answer win; the offer's compare-and-set is the second guard, and the loser sees "Already approved".
 - The avatar must not answer these. In `runItemAction` (`src/main/avatar/avatar-item-actions.ts:344`), the `approval` case fails with `kind-is-yours` when the hold key is `issue-workflow`.
-- `resolveApproval` runs whenever the step leaves `approval` by any route (desktop, CLI, a canceled run), so the item never outlives its step.
+- `resolve` runs whenever the subject stops being open by any route (desktop, CLI, a canceled run, a timeout), so an item never outlives it.
 - `notify` uses `getActiveNotificationDeliveryService()?.dispatch` (`src/main/notifications/notification-delivery-service.ts:56`) with a new `NotificationEventSource` member `'issue-workflow'` (`src/shared/notification-settings-types.ts:38-47`) for desktop, and `runtime.dispatchMobileNotification` for mobile. Default text is the workflow name and the issue id.
-- Auto-pause after three failures and a held match on an abandoned branch use `notify`, not an approval item.
-- **Triage badge.** `IssueSummary.perProject[]` gains `workflowPendingCount`: runs in `pending` plus proposed revisions (`issue-types.ts:204`, `issues-triage.ts:144-164`). The existing `triageCount` is unchanged, so an older client's badge still matches its triage list. New clients add the two in `issuesTriageCount`.
+- Notify-only cases, each sent once per occurrence: auto-pause after three failures, a held match on an abandoned branch, a step that needs attention (stuck pipeline or uncertain launch), and a change-log row that keeps failing to replay.
+- **Needs attention in Needs you.** A step with `needs_attention` also records a non-blocking Needs you update keyed `iwf:<hostId>:attention:<runId>:<stepId>`, resolved when the flag clears. Which existing update kind it uses is an Ask item below.
+- **Triage badge.** `IssueSummary.perProject[]` gains `workflowPendingCount`: open offers plus proposed revisions (`issue-types.ts:204`, `issues-triage.ts:144-164`). The existing `triageCount` is unchanged, so an older client's badge still matches its triage list. New clients add the two in `issuesTriageCount`.
 
-**Issue activity.** `readActivity` (`issues-activity.ts:82`) merges `workflow_events` rows for the issue into its result as `{ type: 'workflow', body: summary, actor, at }`, ordered by time. The events live in their own table and are not written to `activity`: an older build that opens this database read-only runs `activityType` over every `activity` row and throws on a type it does not know (`issues-activity.ts:56-61`). The launch claim is a real `claim` row written by `beginWork`. No `IssueActor` kind and no `IssueLinkedWork` kind is added; both are parsed by strict unions (`issues-row-mapping.ts:28,82`).
+**Issue activity.** `readActivity` (`issues-activity.ts:82`) merges `workflow_events` rows that have this issue's uid into its result as `{ type: 'workflow', body: summary, actor, at }`, ordered by time. The events live in their own table and are not written to `activity`: an older build that opens this database read-only runs `activityType` over every `activity` row and throws on a type it does not know (`issues-activity.ts:56-61`). The launch claim is a real `claim` row written by `beginWork`. No `IssueActor` kind and no `IssueLinkedWork` kind is added; both are parsed by strict unions (`issues-row-mapping.ts:28,82`). Workflow-level events (no issue) appear in the Automation view only.
 
 ## Renderer
 
@@ -1085,11 +1301,12 @@ type WorkflowCanvasLayout = {
 All new components are in `src/renderer/src/components/issues/workflows/`. State is in `store/slices/issue-workflows.ts`, which refetches on `applyIssuesChanged` (`store/slices/issues.ts:401`). Calls go through `runtime-issue-workflows-client.ts`, gated by `runtimeEnvironmentSupportsCapability(environmentId, ISSUE_WORKFLOWS_RUNTIME_CAPABILITY)` as `runtime-issues-client.ts:136` does for issues.
 
 - **Sidebar entry.** A `ViewRow` (`IssuesViewsSidebar.tsx:28`) after Decisions (`:146-150`) with `count` set to `workflowPendingCount`, and a new `onOpenAutomation` prop. It is not rendered when the host lacks the capability ([SC-47](./logic.md#where-you-see-it)). `IssuesMainView` gains `'automation'` (`store/slices/issues.ts:31`) and `IssuesWorkspace` gains its branch (`IssuesWorkspace.tsx:82-86,167,179`).
-- **Automation view** (`AutomationView.tsx`). A header with the pause `Switch` and the host max `NumberField` (the control `PeersPane.tsx` uses), then `Tabs` for Workflows, Pending, Held, Queued, Active and Recent. Run rows reuse `IssueRow`. The editor, run view and review open in the same main area from a route kept in the slice: `{ kind: 'list' | 'editor' | 'run' | 'review'; … }`.
+- **Automation view** (`AutomationView.tsx`). A header with the pause `Switch` and the host max `NumberField` (the control `PeersPane.tsx` uses), then `Tabs` for Workflows, Pending, Held, Queued, Active and Recent. Run rows reuse `IssueRow`. A held row lists every hold. An Active row with `needsAttention` shows a Needs attention `Badge` in the warning family and sorts first. The Workflows tab ends with an Archived disclosure (`Collapsible`) that lists archived workflows read-only, each with Restore and a link to its runs and revisions; a workflow row's menu has Archive, behind a confirm `Dialog` that says in-flight runs will finish. The editor, run view and review open in the same main area from a route kept in the slice: `{ kind: 'list' | 'editor' | 'run' | 'review'; … }`.
 - **Workflow editor** (`WorkflowEditor.tsx`). Name `Input`, Also runs `Switch`, Visual and YAML `Tabs`, Save and Test workflow. Drafts sync the way the pipeline section does (`PipelinesSettingsSection.tsx:161-171`): canvas edits patch the YAML with `applyWorkflowPatchToYaml`, and YAML edits reparse. Save is disabled while `validateWorkflow` reports problems.
 - **Run view** (`WorkflowRunView.tsx`). `Tabs` for Canvas and Timeline over `runs.get`. The canvas is `WorkflowCanvas` with `readOnly` and the run's own `definition`.
 - **Issue banner** (`IssueWorkflowBanner.tsx`), mounted after `</header>` in `IssueSidePane.tsx:94`, above the scroll column (`:96`).
 - **Run workflow…** A `Button variant="outline" size="sm"` beside Start work (`IssuePropertiesRail.tsx:271`).
+- **Start work.** `IssueStartWorkDialog` reserves before it launches (see [Issue work reservation](#issue-work-reservation)). A `workflow_running` conflict shows "Workflow Hot bugs is already working this issue" with Open workflow run; `start_in_progress` shows "Someone is already starting work on this issue".
 
 ### Mock gaps
 
@@ -1114,13 +1331,13 @@ Each row is a gap from [mock/screens.md](./mock/screens.md).
 | Step timeline (`run-timeline`) | `WorkflowRunTimeline.tsx`: `WorkflowRunDetail.events` in order, in the row style of `IssueActivityFeed` |
 | Wait step and Skip wait (`wait-step`) | the wait node's inspector: what it waits for, `waitUntil` as a date and time left, and Continue without waiting |
 | Node inputs, outputs, attempts (`run-node-detail`) | `WorkflowRunStepInspector.tsx` in `FlowInspectorShell`: the pinned plan, the resource link, the result, and the attempts list with Retry from this step on a failed step |
-| Issue banner (`banner`) | `IssueWorkflowBanner.tsx`: an inline block with an icon, the sentence and one or two buttons, per the SC-43 table. Pending uses `SecuritySurface`, because it is an approval card outside a dialog (STYLEGUIDE "Picking the right primitive"). Also-runs runs sit in a `Collapsible` below. |
+| Issue banner (`banner`) | `IssueWorkflowBanner.tsx`: an inline block with an icon, the sentence and one or two buttons, per the SC-43 table plus the Needs attention state. Pending uses `SecuritySurface`, because it is an approval card outside a dialog (STYLEGUIDE "Picking the right primitive"); Approve sends the `offer.id` the card was rendered from, and a card whose offer has `replaces` set marks what changed. Also-runs runs sit in a `Collapsible` below. |
 | Mobile approval card and Approve (`approval-card`, `m-approve`) | see [Mobile](#mobile) |
 
 ### Flows with no mock
 
-- **Run workflow… on an issue** ([SC-3](./logic.md#triggering)). The button opens a `Popover` with a `Command` list of the project's workflows that have a live revision, enabled or not. Choosing one opens a confirm `Dialog` with the approval-scope block for that issue's plan and a Start run button, which calls `runs.start`. A workflow whose in-flight run already holds the issue is listed disabled with "Already running for this issue".
-- **Review of a proposed revision** ([SC-42](./logic.md#editing-workflows)). `WorkflowReviewView.tsx`, opened from the row badge or the notification: a header ("Rev 5 proposed by Claude in qrk-250", and "Also turns this workflow on" when `proposesEnable`), the Monaco `DiffEditor` in its inline mode over the live and proposed YAML (the editor `components/editor/DiffViewer.tsx` already wraps), and Accept (`primary`) and Reject (`outline`; rejecting is not destructive, STYLEGUIDE UX rule 3). Both call `review`.
+- **Run workflow… on an issue** ([SC-3](./logic.md#triggering)). The button opens a `Popover` with a `Command` list of the project's workflows that have a live revision, enabled or not. Choosing one calls `matches` for that issue and opens a confirm `Dialog` with the approval-scope block for the plan it returned and a Start run button, which calls `runs.start` with the revision, step and plan hash from that response. A `preview_stale` conflict reloads the dialog with the new plan. A workflow whose in-flight run already holds the issue is listed disabled with "Already running for this issue".
+- **Review of a proposed revision** ([SC-42](./logic.md#editing-workflows)). `WorkflowReviewView.tsx`, opened from the row badge or the notification: a header ("Rev 5 proposed by Claude in qrk-250", and "Also turns this workflow on" when `proposesEnable`), the Monaco `DiffEditor` in its inline mode over the live and proposed YAML (the editor `components/editor/DiffViewer.tsx` already wraps), and Accept (`primary`) and Reject (`outline`; rejecting is not destructive, STYLEGUIDE UX rule 3). Both call `review` with the `contentHash` of the proposal on screen; a `proposal_changed` conflict reloads the view.
 - **Cancel run dialog** ([SC-36](./logic.md#while-a-run-is-in-progress)). `Dialog` titled "Cancel this run?". With active work the body reads "This keeps running and keeps its slot until it ends:" followed by one line per `ContinuingWork`, each with a Stop link: a one-off calls `workstream.oneOffStop`, a workstream opens its dashboard, a bot item opens the bot. Buttons are Keep run and Cancel run. The list is computed on open from the run's active step through `describe`, and `cancel` returns the same list.
 
 ### Localization
@@ -1135,9 +1352,10 @@ Mobile has no issue screens and calls no `issues.*` method, so its whole surface
 
 - `NeedsYouView` (`mobile/src/needs-you/needs-you-view.ts:36-68`) gains `workflowApprovals: NeedsYouItemRow[]`: waiting rows whose `item.source.kind === 'issue-workflow'`. They leave `waiting` and still count in `count`.
 - `NeedsYouWorkflowApprovals.tsx` renders the section titled "Workflow approvals" above Waiting on you in `NeedsYouSections.tsx`. A card shows `item.title` (the plan summary), the issue id and project from `item.origin`, and two buttons.
-  - **Approve** calls `answerNeedsYouItem` with `{ optionId: 'approve' }` (`mobile/src/needs-you/needs-you-operations.ts:137`).
+  - **Approve** calls `answerNeedsYouItem` with `{ optionId: 'approve' }` for that item (`mobile/src/needs-you/needs-you-operations.ts:137`). The item's hold key names one offer or one revision text, so the host approves what the card showed or refuses.
   - **Dismiss** opens `ConfirmModal` (`mobile/src/components/ConfirmModal.tsx:21`) and then sends `{ optionId: 'reject' }`.
-  - The `already-resolved` outcome (`needs-you-operations.ts:65-70`) shows "Already approved" ([SC-18](./logic.md#starting-work)).
+  - The `already-resolved` outcome (`needs-you-operations.ts:65-70`) shows "Already approved" ([SC-18](./logic.md#starting-work)), or "This changed. Review the new one." when the item was superseded.
+  - A revision card can be accepted only from the phone app itself. A paired desktop relaying the answer is refused by the host.
 - The empty state is the existing one (`NeedsYouSections.tsx:108-119`).
 - No capability check is needed on the phone. A host without workflows records no such items, and an older phone shows these items as ordinary approvals with Approve and Reject, which do the same thing.
 
@@ -1149,7 +1367,8 @@ Mobile has no issue screens and calls no `issues.*` method, so its whole surface
 - **`IssuesService` public method signatures** (`issues-service.ts:139-341`). The PR linker, ledger translation, workstream briefs and the consult wiring depend on them. Origin is passed inside the service, never by callers.
 - **`triageCount`** (`issues-triage.ts:164`). Older clients show it beside a triage list computed the same way; adding to it would show a badge with nothing behind it.
 - **`onPipelineCompleted`** (`pipeline-registration.ts:221`, `pipeline-open-ops.ts:335`). It is a single callback that archives a finished one-off. Replacing or wrapping it would break that archive, and the engine depends on the archive to see `outcome: 'finished'`.
-- **`createOneOffRun`'s existing checks and rollback** (`workstream-one-off-create.ts:152-167,199-224`). One active run per workspace is what makes the folder cap of 1 hold even if the engine's count is wrong.
+- **`createOneOffRun`'s existing checks and rollback** (`workstream-one-off-create.ts:152-167,199-224`). One active run per workspace is what makes the folder cap of 1 hold even if the engine's count is wrong. The origin lookup is added in front of them; the rollback is not called from outside that function.
+- **`assertActor` in `needs-you.ts:107-116`.** Other Needs you items rely on a paired desktop being allowed to answer. The human-only rule for revisions lives in the revision service, not in a tightened `assertActor`.
 - **`assertUserTransport` on `pipeline.*` and `workstream.pipelineApply`** (`pipelines.ts:202`). The pinned definition reaches `applyPipeline` through the lifecycle hook, never through those RPC methods, so library edits and applies stay user-only.
 - **`PipelineCanvas` props and `PIPELINE_YAML_EDITOR_SLOT`** (`PipelineCanvas.tsx:14-23`, `PipelineYamlEditor.tsx:35`). `PipelinesSettingsSection.test.tsx` selects on them, and it is the regression gate for the extraction.
 - **`hasUserTransportProvenance`** (`user-transport-provenance.ts:10-15`). Pipeline writes and the review rule both rest on it. Do not widen it so a terminal counts as a person.
@@ -1160,6 +1379,10 @@ Mobile has no issue screens and calls no `issues.*` method, so its whole surface
   - Create runs only inside the write transaction that made the match.
   - Change `run.state` and its cursor step in one transaction.
   - Write the launch intent before any effect, and call `find` before `launch`.
+  - Keep a step's slot until a `refused` result or an ended status is recorded.
+  - Take the issue work reservation in the transaction that moves a claiming run's first start-work step to `launching`.
+  - Approve by offer id; decide a revision by `rev` and `contentHash`.
+  - Store the lineage on everything a run creates.
   - Pass a `workflow` origin on every engine write.
   - Call `scope.touch(projectKey)` on every engine write.
   - Write one `workflow_events` row per transition, with a summary that names the workflow.
@@ -1169,12 +1392,18 @@ Mobile has no issue screens and calls no `issues.*` method, so its whole surface
   - A small in-repo glob matcher for `location` (`*`, `**`, `?` over POSIX paths) or a new dependency. No glob library is a direct dependency today.
   - The exact predicate for `isItemDelivered` in the bot store.
   - What `workedBy.tool` is for a bot handoff: the bot's name is the default.
-  - Whether `src/cli/vocabulary-policy.test.ts` needs entries for `edit`, `order`, `approve`, `dismiss`, `retry` and `cancel`, or aliases.
+  - How the worktree-run and new-workstream adapters ask whether an orchestrator session is alive. The contract is a definite yes, a definite no, or a throw.
+  - How `lineageForActor` maps a bot's chat session to its item.
+  - Which existing Needs you update kind carries Needs attention.
   - Whether the editor's Visual and YAML switch is `Tabs`, as the mock says, or the `ToggleGroup` the pipeline section uses (`PipelinesSettingsSection.tsx`). Match the mock unless it reads wrong beside the pipeline editor.
   - How many Recent events to keep before paging. 200 per project is the default.
 - **Never:**
   - Run tests, typechecks, lint, builds or the app on this Mac (AGENTS.md).
   - Launch work from detection, from a guard probe or from a dry run.
+  - Fail a step, or free its slot, because a launcher threw.
+  - Remove a half-made workstream, worktree or bot item from the engine.
+  - Approve "the current offer" on behalf of a caller that named an older one.
+  - Infer automation depth from which worktree an issue was filed in.
   - Let an issue write fail because detection failed.
   - Read the live revision for a run in flight.
   - Add a Windows or Linux path (AGENTS.md, macOS only).
@@ -1193,7 +1422,8 @@ Mobile has no issue screens and calls no `issues.*` method, so its whole surface
 - **Security.**
   - No shell node exists, and templates only substitute the listed tokens.
   - The pinned pipeline definition is taken from the host's own snapshot table, never from a client.
-  - Agents can approve a run but cannot accept a revision, unpause, or raise the host max.
+  - Agents can approve a run but cannot accept a revision, unpause, or raise the host max. The revision rule is enforced in the revision service, so no transport can route around it.
+  - An approval is bound to an immutable offer, and a manual start to the previewed revision, step and plan hash.
   - The review rule is a guard against unattended drift, not a sandbox: an agent with file access to the profile directory can still edit `issues.db`. A file edit to an enabled workflow becomes a proposal for the same reason.
 - **Observability.** `workflow_events` is the audit trail and backs the Timeline, Recent and issue activity. Engine errors log with the `[issue-workflows]` prefix, as `[issues]` does (`pr-issue-linking.ts:58`). `meta['workflows.last_tick_at']` records the last completed tick.
 - **Data migration.** Version 2 is additive: four nullable or defaulted columns with a backfill, and new tables. The backfill reads `activity` once per issue.
@@ -1201,24 +1431,31 @@ Mobile has no issue screens and calls no `issues.*` method, so its whole surface
 
 ## Testing strategy
 
-All tests run in CI only. Engine tests use a real in-memory issue store (`supportsInMemory`, `issue-store.ts:31`), the real `IssuesService`, a fake clock and in-memory launcher fakes that implement the port contracts. Nothing mocks SQL or the service, and nothing sleeps (`docs/reference/test-antipatterns.md`).
+All tests run in CI only. Engine tests use a real in-memory issue store (`supportsInMemory`, `issue-store.ts:31`), the real `IssuesService` and a fake clock. Nothing mocks SQL or the service, and nothing sleeps (`docs/reference/test-antipatterns.md`).
+
+There are two tiers. Logic tests use in-memory launcher fakes that implement the port contracts. **Integration tests use the real launcher adapters**: the real `WorkstreamService` over a temp directory with the harness `workstream-one-off.test.ts` and `workstream-lifecycle.test.ts` already use, the real `BotRuntime` over an in-memory bots database, and the real engine and issue store. Only the outermost process ports are stubbed (orchestrator launch, worktree creation, trigger delivery), and those stubs are where a crash or a throw is injected. Five behaviours must be covered at the integration tier, because a fake cannot prove them: crash recovery between each effect and its acknowledgement, a manual start racing an automated one, stale approvals, stacked holds, and what a failure handler leaves the run as.
 
 | File | Must cover |
 |---|---|
 | `src/shared/issues/workflows/workflow-yaml.test.ts` | round trip of the mock's YAML; each problem code from a minimal bad file, with line numbers; comment-preserving patch |
 | `src/shared/issues/workflows/workflow-trigger-match.test.ts` | each criterion, the glob, and both time conditions at the boundary |
-| `src/main/issues/workflows/workflow-detection.test.ts` | SC-1, SC-2, SC-3a, SC-7, SC-8, SC-9, SC-11, SC-14, SC-15, SC-16 through real service calls; a throwing hook leaves the issue write committed and a backlog row that the tick replays |
-| `src/main/issues/workflows/workflow-run-engine.test.ts` | the gates in order; SC-18 with two concurrent approvals; SC-19 a and b; SC-20 to SC-25; SC-30; SC-31 a to c; SC-32; SC-33; SC-34; SC-36 keeps the slot; SC-37; manual runs and pre-approval (SC-3b, SC-6) |
-| `src/main/issues/workflows/workflow-launch-reconcile.test.ts` | every row of the crash table, by a fake that performs its effect and then throws; assert one resource per step after recovery; Retry reuses or replaces as specified |
-| `src/main/issues/workflows/workflow-branch-guard.test.ts` | SC-12 with a squash merge (review `merged`, not an ancestor); SC-13 a, b and c; filed on the base branch; folder project not held |
+| `src/main/issues/workflows/workflow-detection.test.ts` | SC-1, SC-2, SC-3a, SC-7, SC-8, SC-9, SC-11, SC-14, SC-15, SC-16 through real service calls; a skip leaves no run and a later transition still fires; depth comes from lineage and is set at insert; a throwing hook leaves the issue write committed; replay runs in order against the revisions effective at the change, including after the workflow was edited, disabled and reordered |
+| `src/main/issues/workflows/workflow-run-engine.test.ts` | the gates in order; SC-18 with two concurrent approvals of one offer; SC-19 a and b; SC-20 to SC-25; SC-30; SC-31 a to c; SC-32; SC-36 keeps the slot; SC-37; manual runs and pre-approval (SC-3b, SC-6); approval and days waits, each with Met, Not met and timeout |
+| `src/main/issues/workflows/workflow-launch-integration.test.ts` (real adapters) | every row of the crash table, by stopping after each effect and by throwing after it; after recovery exactly one unended resource carries the step key and the slot count never dropped in between; an orchestrator that started before `running` was committed is adopted, not launched twice; a thrown launch leaves the step `reconciling`; Retry reuses the worktree, reopens a workstream, and replaces a one-off or bot item only after its end is recorded; a pinned pipeline launches after the live one is edited and after it is deleted |
+| `src/main/issues/workflows/workflow-start-reservation.test.ts` (real service, real adapters) | a manual reserve and an automated launch for one issue, interleaved at every step boundary: exactly one proceeds; a not-yet-launched run is dropped; a launched run refuses the manual start; an expired manual reservation is reclaimed; an older client's `startWork` with no reservation id |
+| `src/main/issues/workflows/workflow-offers.test.ts` (real engine, real needs-you answer handler) | an approval naming a superseded offer is refused on desktop, CLI and the Needs you path, and the replacement needs its own approval; `runs.start` with a stale revision, step or plan hash starts nothing; a revision accept with a stale hash is refused; a runtime-paired caller cannot accept a revision through `needsYou.answer` and can approve a run |
+| `src/main/issues/workflows/workflow-holds.test.ts` | a run with a pause and a branch hold: merging leaves it held for the pause, resuming leaves it held for the branch, clearing both advances it once; chain depth with a pause; auto-pause adds its hold only to runs that have not launched |
+| `src/main/issues/workflows/workflow-failure-outcome.test.ts` (real adapters) | SC-33: a Failed path that comments and notifies ends the run `failed`; SC-34: three such runs pause the workflow; a `done` run resets the streak; Retry clears the failure and can end `done` |
+| `src/main/issues/workflows/workflow-attention.test.ts` | a stuck pipeline sets Needs attention, keeps the slot and blocks the next launch; the flag clears; an explicit notification is dispatched for an offer and a proposal whether the ledger answers `held` or `direct`, and when there is no ledger |
+| `src/main/issues/workflows/workflow-branch-guard.test.ts` | SC-12 with a squash merge (review `merged`, not an ancestor) and the branch commit passed as the head; SC-13 a, b and c; filed on the base branch; folder project not held; a deleted branch still resolves by stored review identity; a reused branch name with a new review does not release or abandon the guard |
 | `src/main/issues/workflows/workflow-tick.test.ts` | SC-4 including a crossing while the host was down; no backfill before `armed_at`; wait timeouts; queue drain |
-| `src/main/issues/workflows/workflow-revisions.test.ts` | the review rule matrix (SC-42); one proposal at a time; accept and reject; stale `ifRevision` |
+| `src/main/issues/workflows/workflow-revisions.test.ts` | the review rule matrix (SC-42); one proposal at a time; accept and reject; stale `ifRevision`; `reviewRevision` cannot be called without a `HumanReviewer`; archive stops matching, keeps runs finishing on their revision, and restore returns it disabled |
 | `src/main/issues/workflows/workflow-file-store.test.ts` | in a temp directory: own write ignored, valid and invalid outside edits, restore, re-key move, `materialize` after a lost directory |
 | `src/main/issues/issues-service.test.ts` (extend) | version 1 database upgraded to 2 with both backfills; engine writes do not move `last_external_touch_at`; re-key carries workflow rows |
-| `src/main/fork-workstreams/workstream-one-off.test.ts`, `workstream-lifecycle.test.ts`, `workstream-service.test.ts` (extend) | origin stored and found; `discardIncomplete`; a pinned definition is the one applied; todo origin |
-| `src/main/bots/bot-workflow-items.test.ts` | one item per external key; deliver once; the close listener fires once; cap reported |
-| `src/main/runtime/rpc/methods/issue-workflows.test.ts` | caller matrix: a desktop save goes live, a `local-cli` save to an enabled workflow is proposed, `review` and `settings.set` refuse non-users, agents may approve |
-| `src/cli/handlers/issue-workflow.test.ts` | exit codes for proposed, invalid, conflict and missing capability; `approve` sends the offered hash |
+| `src/main/fork-workstreams/workstream-one-off.test.ts`, `workstream-lifecycle.test.ts`, `workstream-service.test.ts` (extend) | a second create with the same step key returns the first record; `resumeCreate` finishes a half-made record without a second orchestrator; a pinned definition is validated and applied without the library; a second `addTodo` with the same key returns the first todo |
+| `src/main/bots/bot-workflow-items.test.ts` | one open item per external key; deliver once; the close listener fires once; cap reported |
+| `src/main/runtime/rpc/methods/issue-workflows.test.ts` | caller matrix: a desktop save goes live, a `local-cli` save to an enabled workflow is proposed, `review` and `settings.set` refuse non-users, agents may approve a run and archive |
+| `src/cli/handlers/issue-workflow.test.ts` | exit codes for proposed, invalid, conflict and missing capability; `approve` sends the offer id it printed; `run` sends back the previewed revision, step and hash |
 | `src/renderer/src/components/issues/workflows/workflow-canvas-layout.test.ts` | no overlap and every edge present, for the three starters and a branching graph |
 | `src/renderer/src/store/slices/issue-workflows.test.ts` | refetch on `issuesChanged`; nothing fetched without the capability |
 | `src/renderer/src/components/settings/pipelines/PipelinesSettingsSection.test.tsx` | passes unchanged |
@@ -1238,6 +1475,7 @@ Every scenario maps to the section that implements it.
 | SC-3b, SC-6 | [Start-work gates](#start-work-gates) (manual runs), [RPC](#rpc) (`matches`, `runs.start`), [Mock gaps](#mock-gaps) |
 | SC-10 | [Workflow definition and YAML](#workflow-definition-and-yaml) (`also_runs_starts_work`) |
 | SC-12, SC-13 | [Branch guard](#branch-guard) |
+| SC-9 (both directions) | Recording changes, [Issue work reservation](#issue-work-reservation) |
 | SC-17, SC-18 | [Start-work gates](#start-work-gates), [Launching and reconciling](#launching-and-reconciling), [Attention](#attention-notifications-needs-you-and-the-triage-badge), [Mobile](#mobile) |
 | SC-19, SC-21, SC-22, SC-23, SC-24, SC-25 | [Start-work gates](#start-work-gates) |
 | SC-20 | [Run interpreter](#run-interpreter) (`dismiss`) |
@@ -1266,23 +1504,14 @@ The logic spec's [non-goals](./logic.md#scope-and-non-goals) apply. Beyond them,
 - revisions for the pipeline library itself; the engine snapshots what it pins
 - changes to how the PR linker links or closes issues
 - a mobile Automation view, issue banner or workflow editor
-- deleting a workflow (see the open questions)
+- hard-deleting a workflow; Archive is the only removal
 - a `workstream` or `bot` kind of issue link; the run's resource is the link
 - migrating Automations or their scheduler
 
 ## Open questions for the logic spec
 
-These need the owner's answer. Where the build cannot wait, the choice made above is stated. None of them was resolved by editing `logic.md`.
+The owner's 2026-12-11 amendments settled the earlier list: the stuck pipeline, skipped matches, archive, the CLI caller, the two-stage worktree run, pipeline snapshots, bots on serve hosts, the feed step's Failed case, manual Start work against a run that has not launched, outside edits to an enabled workflow, and feed steps and the caps. Three questions are left. None was resolved by editing `logic.md`.
 
-1. **A pipeline has no failed state.** [SC-29](./logic.md#while-a-run-is-in-progress) says a worktree run takes Failed when "its pipeline fails". `PipelineRunStatus` is `'running' | 'completed' | 'stopped'` (`workstream-pipeline-types.ts:114`); a stage that runs out of attempts waits on you and the run stays `running`. Chosen: Failed means could not start, stopped, or worktree removed. A stuck pipeline stays active and keeps its slot until someone acts on it.
-2. **The worktree run launcher does not exist as one piece.** [Data flow](./logic.md#data-flow) says the launchers already exist. A one-off run attaches to an existing workspace and creates no worktree. Chosen: the engine creates the worktree first, then starts the one-off on it, as two reconciled effects.
-3. **Pipelines have no revisions.** [SC-17](./logic.md#starting-work) and [SC-19](./logic.md#starting-work) show "bug-fix rev 7". Chosen: the engine numbers the definitions it has seen, per pipeline, in its own snapshot table. The number means "the 7th version this host's workflows have seen", and the Pipelines settings page will not show it.
-4. **Bots do not run under `quirky serve`, and only a bot opens its own items.** [SC-27](./logic.md#starting-work) cannot work on a serve host. Chosen: `hand_to_bot` is a validation error there, and the host gains a way to open an item for a bot on the desktop.
-5. **A todo cannot be removed.** [SC-26](./logic.md#starting-work) says the step is Failed "if the todo is removed". There is no remove operation for todos. Chosen: the rule is implemented and can only fire through the workstream being archived, until a remove exists.
-6. **Does a skipped match use up the automatic run?** Chosen: yes. The skip is the workflow's automatic run in state `skipped`, so it never fires on its own for that issue later, which fits "you can start it by hand later" in [SC-8](./logic.md#choosing-the-workflow).
-7. **Start work by hand while a run has not launched.** [Firing once and guardrails](./logic.md#firing-once-and-guardrails) says manual Start work counts as a claim, and [SC-9](./logic.md#choosing-the-workflow) covers a match arriving second. The reverse order is not specified. Chosen: Start work proceeds, and a claiming run that has not launched ends `dropped` with "you started work yourself". A run that has launched is left running.
-8. **A person at a terminal is treated as an agent.** [SC-46](./logic.md#where-you-see-it) names "a person, script or agent" and [SC-42](./logic.md#editing-workflows) applies review to agents. The host cannot tell a person's shell from an agent's, so every CLI caller gets the review rule. A person enables a workflow from the CLI and then accepts it in the app.
-9. **A valid edit made outside Quirky to an enabled workflow.** The logic spec covers only the invalid case. Chosen: it becomes a proposed revision, because its author cannot be shown to be a person.
-10. **Deleting a workflow.** No scenario, verb or screen covers it. Chosen: v1 has no delete. A deleted file is offered Restore and the workflow keeps running; disable it to stop it.
-11. **Does feeding a workstream count toward the host max?** [SC-24](./logic.md#starting-work) counts "start-work steps". Chosen: no. A todo can sit for weeks and is not work this host is running, and [SC-26](./logic.md#starting-work) already exempts it from the workflow cap.
-12. **"Linked to the workstream"** in [SC-26](./logic.md#starting-work). The issue's linked work has no workstream kind, and adding one breaks older builds. Chosen: the link is the run's resource, shown on the banner and in the run view. The issue's own linked-work list gains nothing for a workstream or a bot item.
+1. **Start work on an issue whose workflow run has launched.** The amendment leaves a launched run untouched. With one reservation per issue, this document refuses the manual start with "Workflow Hot bugs is already working this issue" and a link to the run. The alternative is to let a second worker start beside it. Today Start work never refuses.
+2. **Retry when the earlier one-off run or bot item has ended.** [SC-35](./logic.md#while-a-run-is-in-progress) says a retry "finds the workstream if one exists and carries on with it". A worktree is reused and an ordinary workstream is reopened. A one-off run and a closed bot item cannot be reopened, so a retry makes the next record under the same step key, on the same worktree or for the same bot, after the first one's end is recorded. If that counts as "a second workstream", Retry has to be unavailable for those two once the work has ended.
+3. **"Linked to the workstream"** in [SC-26](./logic.md#starting-work). The issue's linked work has no workstream kind, and adding one makes older builds fail to read the issue. Chosen: the link is the run's resource, shown on the banner and in the run view. The issue's own linked-work list gains nothing for a workstream or a bot item.
