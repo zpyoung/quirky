@@ -30,6 +30,7 @@ on:
             workspace-folder-archive-receipt,
             workspace-phone-folder-archive,
             workspace-sidebar-removal-holds,
+            workspace-composed-mobile-budget,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -314,6 +315,29 @@ jobs:
           path: test-results/**/sidebar-removal-*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  workspace-composed-mobile-budget:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-composed-mobile-budget'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - name: Install pinned Chromium
+        run: pnpm exec playwright-core install chromium --only-shell
+      - name: Verify packaged bundle contracts and render the terminal under the shell CSP
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          config/scripts/build-mobile-web-app-bundle.test.mjs
+          config/scripts/mobile-web-app-terminal-render.test.mjs
 
   workspace-volume-identity:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-volume-identity'
