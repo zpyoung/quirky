@@ -9,6 +9,7 @@ import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { colors } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import { runRpcOperation } from '../transport/rpc-operation'
+import { MobileIssueAttachments } from './MobileIssueAttachments'
 import { MobileIssueButton } from './MobileIssueButton'
 import { MobileIssueTriage } from './MobileIssueTriage'
 import { mobileIssueCreate, mobileIssueGet, mobileIssueList } from './mobile-issues-operations'
@@ -33,8 +34,9 @@ export function MobileIssueProject({
   client,
   project,
   relayed,
-  connected
-}: Scope & { relayed: boolean; connected: boolean }) {
+  connected,
+  supportsAttachments
+}: Scope & { relayed: boolean; connected: boolean; supportsAttachments: boolean }) {
   const [view, setView] = useState<(typeof VIEWS)[number]['value']>('browse')
   const [selected, setSelected] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -61,6 +63,9 @@ export function MobileIssueProject({
         project={project}
         id={selected}
         revision={revision}
+        connected={connected}
+        supportsAttachments={supportsAttachments}
+        refresh={refresh}
         onBack={() => setSelected(null)}
       />
     )
@@ -178,8 +183,18 @@ function MobileIssueDetail({
   project,
   id,
   revision,
+  connected,
+  supportsAttachments,
+  refresh,
   onBack
-}: Scope & { id: string; revision: number; onBack: () => void }) {
+}: Scope & {
+  id: string
+  revision: number
+  connected: boolean
+  supportsAttachments: boolean
+  refresh: () => void
+  onBack: () => void
+}) {
   const read = useCallback(
     () => runRpcOperation(client, mobileIssueGet, { id, target: { project } }),
     [client, id, project]
@@ -208,6 +223,16 @@ function MobileIssueDetail({
             {issue.title}
           </Text>
           <MobileMarkdown content={issue.description} fallback="No description." />
+          {supportsAttachments ? (
+            <MobileIssueAttachments
+              client={client}
+              project={project}
+              id={id}
+              attachments={value?.attachments}
+              connected={connected}
+              refresh={refresh}
+            />
+          ) : null}
           {comments?.length ? <Text style={styles.section}>Comments</Text> : null}
           {comments?.map((comment) => (
             <View key={comment.id} style={styles.card}>

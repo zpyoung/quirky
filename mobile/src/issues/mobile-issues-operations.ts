@@ -4,7 +4,11 @@ import {
   ISSUE_PRIORITIES,
   ISSUE_STATUSES
 } from '../../../src/shared/issues/issue-types'
-import { ISSUES_RPC_METHOD } from '../../../src/shared/rpc-contract/issues-params'
+import { ISSUE_ATTACHMENT_MAX_BYTES } from '../../../src/shared/issues/issue-attachments'
+import {
+  ISSUES_ATTACHMENT_RPC_METHOD,
+  ISSUES_RPC_METHOD
+} from '../../../src/shared/rpc-contract/issues-params'
 import { folderWorkspaceKey } from '../../../src/shared/workspace-scope'
 import { defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
@@ -23,6 +27,11 @@ export type MobileIssue = z.output<typeof issueSummary>
 const issueDetail = issueSummary.extend({ description: z.string() })
 const duplicate = issueSummary.pick({ id: true, title: true, status: true })
 const activity = z.object({ id: z.string(), type: z.string(), body: z.string().optional() })
+const issueAttachment = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  byteLength: z.number().int().min(0).max(ISSUE_ATTACHMENT_MAX_BYTES)
+})
 
 function operation<Method extends RpcMethodName, Schema extends z.ZodType>(
   method: Method,
@@ -63,7 +72,11 @@ export const mobileIssueList = operation(
 )
 export const mobileIssueGet = operation(
   ISSUES_RPC_METHOD.get,
-  z.object({ issue: issueDetail, activity: z.array(activity) })
+  z.object({
+    issue: issueDetail,
+    activity: z.array(activity),
+    attachments: z.array(issueAttachment).optional()
+  })
 )
 export const mobileIssueCreate = operation(
   ISSUES_RPC_METHOD.create,
@@ -101,4 +114,28 @@ export const mobileIssueUndo = operation(ISSUES_RPC_METHOD.undo, z.object({ issu
 export const mobileIssueTriageSeen = operation(
   ISSUES_RPC_METHOD.triageSeen,
   z.object({ ok: z.literal(true) })
+)
+
+export const mobileIssueAttachmentStart = operation(
+  ISSUES_ATTACHMENT_RPC_METHOD.start,
+  issueAttachment
+)
+export const mobileIssueAttachmentAppend = operation(
+  ISSUES_ATTACHMENT_RPC_METHOD.append,
+  z.object({ ok: z.literal(true) })
+)
+export const mobileIssueAttachmentAbort = operation(
+  ISSUES_ATTACHMENT_RPC_METHOD.abort,
+  z.object({ ok: z.literal(true) })
+)
+export const mobileIssueAttachmentCommit = operation(
+  ISSUES_ATTACHMENT_RPC_METHOD.commit,
+  z.object({ issue: issueSummary })
+)
+export const mobileIssueAttachmentRead = operation(
+  ISSUES_ATTACHMENT_RPC_METHOD.read,
+  z.object({
+    contentBase64: z.string(),
+    nextOffset: z.number().int().positive().nullable()
+  })
 )

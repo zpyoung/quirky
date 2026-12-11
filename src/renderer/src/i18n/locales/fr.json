@@ -21349,6 +21349,18 @@
     "update": "Mettre à jour"
   },
   "issues": {
+    "attachments": {
+      "title": "Pièces jointes",
+      "add": "Joindre des fichiers",
+      "working": "Transfert des fichiers…",
+      "paste": "Vous pouvez aussi placer le focus sur Joindre des fichiers, puis coller.",
+      "sizeLimit": "Chaque pièce jointe doit faire au plus 24 Mo.",
+      "countLimit": "Un ticket peut contenir jusqu’à 12 pièces jointes.",
+      "preview": "Aperçu de {{name}}",
+      "download": "Télécharger {{name}}",
+      "remove": "Retirer {{name}}",
+      "closePreview": "Fermer l’aperçu"
+    },
     "activity": {
       "created": "{{who}} a créé ce ticket · {{age}}",
       "converted": "Importé de l’ancien registre · {{age}}",

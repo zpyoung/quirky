@@ -21337,6 +21337,18 @@
     "update": "Actualizar"
   },
   "issues": {
+    "attachments": {
+      "title": "Archivos adjuntos",
+      "add": "Adjuntar archivos",
+      "working": "Transfiriendo archivos…",
+      "paste": "También puedes enfocar el botón Adjuntar archivos y pegar.",
+      "sizeLimit": "Cada archivo adjunto puede ocupar hasta 24 MB.",
+      "countLimit": "Puedes adjuntar hasta 12 archivos a una incidencia.",
+      "preview": "Vista previa de {{name}}",
+      "download": "Descargar {{name}}",
+      "remove": "Quitar {{name}}",
+      "closePreview": "Cerrar la vista previa"
+    },
     "activity": {
       "created": "{{who}} registró esta incidencia · {{age}}",
       "converted": "Importada del registro anterior · {{age}}",

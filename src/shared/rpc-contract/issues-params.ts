@@ -1,5 +1,11 @@
 import { z } from 'zod'
 import {
+  ISSUE_ATTACHMENT_CHUNK_BASE64_CHARS,
+  ISSUE_ATTACHMENT_MAX_BYTES,
+  ISSUE_ATTACHMENT_MAX_PER_ISSUE
+} from '../issues/issue-attachments'
+import { isValidBase64 } from './clipboard-params'
+import {
   DECISION_STATUSES,
   ISSUE_CANCEL_REASONS,
   ISSUE_KINDS,
@@ -13,6 +19,14 @@ export const ISSUES_RUNTIME_CAPABILITY = 'issues.v1'
 export const ISSUES_CHANGED_IPC_CHANNEL = 'issues:changed'
 export type IssuesChangedPayload = { projectKeys: string[]; revision: number }
 
+export const ISSUES_ATTACHMENT_RPC_METHOD = {
+  start: 'issues.attachments.start',
+  append: 'issues.attachments.append',
+  abort: 'issues.attachments.abort',
+  commit: 'issues.attachments.commit',
+  read: 'issues.attachments.read',
+  remove: 'issues.attachments.remove'
+} as const
 export const ISSUES_RPC_METHOD = {
   list: 'issues.list',
   get: 'issues.get',
@@ -129,6 +143,42 @@ export const IssueRefSchema = z.object({
 })
 export type IssueRef = z.infer<typeof IssueRefSchema>
 
+const IssueAttachmentId = z.uuid()
+const IssueAttachmentIds = z.array(IssueAttachmentId).min(1).max(ISSUE_ATTACHMENT_MAX_PER_ISSUE)
+const IssueAttachmentOffset = z.number().int().nonnegative().max(ISSUE_ATTACHMENT_MAX_BYTES)
+
+export const IssueAttachmentStartSchema = z
+  .object({
+    target: IssueTargetSchema,
+    name: z.string().min(1).max(512),
+    byteLength: IssueAttachmentOffset
+  })
+  .strict()
+export type IssueAttachmentStart = z.infer<typeof IssueAttachmentStartSchema>
+
+export const IssueAttachmentAppendSchema = z
+  .object({
+    attachmentId: IssueAttachmentId,
+    offset: IssueAttachmentOffset,
+    contentBase64: z.string().min(4).max(ISSUE_ATTACHMENT_CHUNK_BASE64_CHARS).refine(isValidBase64)
+  })
+  .strict()
+export type IssueAttachmentAppend = z.infer<typeof IssueAttachmentAppendSchema>
+
+export const IssueAttachmentAbortSchema = z.object({ attachmentId: IssueAttachmentId }).strict()
+export const IssueAttachmentCommitSchema = IssueRefSchema.extend({
+  attachmentIds: IssueAttachmentIds
+}).strict()
+export type IssueAttachmentCommit = z.infer<typeof IssueAttachmentCommitSchema>
+export const IssueAttachmentRemoveSchema = IssueRefSchema.extend({
+  attachmentId: IssueAttachmentId
+}).strict()
+export type IssueAttachmentRemove = z.infer<typeof IssueAttachmentRemoveSchema>
+export const IssueAttachmentReadSchema = IssueAttachmentRemoveSchema.extend({
+  offset: IssueAttachmentOffset
+}).strict()
+export type IssueAttachmentRead = z.infer<typeof IssueAttachmentReadSchema>
+
 export const IssueCreateInputSchema = z.object({
   target: IssueTargetSchema,
   kind: IssueKindSchema,
@@ -138,7 +188,8 @@ export const IssueCreateInputSchema = z.object({
   labels: z.array(z.string()).optional(),
   location: IssueLocationString.optional(),
   notDuplicate: z.boolean().optional(),
-  status: z.enum(['backlog', 'todo']).optional()
+  status: z.enum(['backlog', 'todo']).optional(),
+  attachmentIds: IssueAttachmentIds.optional()
 })
 export type IssueCreateInput = z.infer<typeof IssueCreateInputSchema>
 

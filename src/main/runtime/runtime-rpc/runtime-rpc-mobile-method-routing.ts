@@ -1,6 +1,9 @@
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
-import { ISSUES_RPC_METHOD } from '../../../shared/rpc-contract/issues-params'
+import {
+  ISSUES_ATTACHMENT_RPC_METHOD,
+  ISSUES_RPC_METHOD
+} from '../../../shared/rpc-contract/issues-params'
 
 // Why: a relaying Mac sends `execution-host` calls to the host named by the call's target (itself when
 // local) and keeps `paired-desktop` calls. A route is what allowlists a phone method.
@@ -183,6 +186,11 @@ export const EXECUTION_HOST_METHODS = [
   ISSUES_RPC_METHOD.update,
   ISSUES_RPC_METHOD.relate,
   ISSUES_RPC_METHOD.undo,
+  ISSUES_ATTACHMENT_RPC_METHOD.start,
+  ISSUES_ATTACHMENT_RPC_METHOD.append,
+  ISSUES_ATTACHMENT_RPC_METHOD.abort,
+  ISSUES_ATTACHMENT_RPC_METHOD.commit,
+  ISSUES_ATTACHMENT_RPC_METHOD.read,
   'linear.resolveCurrentIssue',
   'markdown.readTab',
   'markdown.saveTab',

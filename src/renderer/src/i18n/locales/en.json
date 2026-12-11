@@ -23321,6 +23321,18 @@
     "tabTitle": "Chat"
   },
   "issues": {
+    "attachments": {
+      "title": "Attachments",
+      "add": "Attach files",
+      "working": "Transferring files…",
+      "paste": "Or focus Attach files and paste.",
+      "sizeLimit": "Each attachment must be 24 MB or smaller.",
+      "countLimit": "An issue can have up to 12 attachments.",
+      "preview": "Preview {{name}}",
+      "download": "Download {{name}}",
+      "remove": "Remove {{name}}",
+      "closePreview": "Close preview"
+    },
     "activity": {
       "created": "{{who}} filed this · {{age}}",
       "converted": "Converted from the old ledger · {{age}}",

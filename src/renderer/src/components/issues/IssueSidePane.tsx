@@ -7,6 +7,7 @@ import type { IssueDetail, IssueLabel, IssueRecord } from '../../../../shared/is
 import type { IssueFieldPatch, IssueUpdateOutcome, IssuesConflict } from '@/store/slices/issues'
 import { issueActorLabel } from './issue-display'
 import { IssueActivityFeed } from './IssueActivityFeed'
+import { IssueAttachments } from './IssueAttachments'
 import { IssueConflictPicker } from './IssueConflictPicker'
 import { IssueEditableText } from './IssueEditableText'
 import { IssuePropertiesRail } from './IssuePropertiesRail'
@@ -42,6 +43,7 @@ export function IssueSidePane({
   const takeTheirIssueEdit = useAppStore((state) => state.takeTheirIssueEdit)
   const commentOnIssue = useAppStore((state) => state.commentOnIssue)
   const requestIssueStartWork = useAppStore((state) => state.requestIssueStartWork)
+  const environmentId = useAppStore((state) => state.issuesTargets[targetKey]?.environmentId)
   const [error, setError] = useState<string | null>(null)
   const [resolving, setResolving] = useState(false)
   const activity = detail?.issue.id === issue.id ? detail.activity : []
@@ -125,6 +127,13 @@ export function IssueSidePane({
             ariaLabel={translate('issues.pane.description', 'Description')}
             placeholder={translate('issues.pane.descriptionPlaceholder', 'Add a description…')}
             onCommit={(description, base) => saveText({ description }, base)}
+          />
+          <IssueAttachments
+            key={issue.uid}
+            issue={issue}
+            attachments={detail?.issue.uid === issue.uid ? detail.attachments : undefined}
+            environmentId={environmentId}
+            readOnly={readOnly}
           />
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
           <IssueActivityFeed

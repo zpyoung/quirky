@@ -6,6 +6,7 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId
 } from '../../../src/shared/execution-host'
+import { ISSUES_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../src/shared/issues/issue-attachments'
 import { MOBILE_ISSUES_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-runtime-capabilities'
 import { useHostProtocolGates } from '../components/host-protocol-gates-context'
 import { LoadingSpinner } from '../components/LoadingSpinner'
@@ -110,6 +111,9 @@ export function MobileIssuesScreen() {
           client={activeClient}
           relayed={server !== null}
           connected={state === 'connected'}
+          supportsAttachments={activeGates.hostCapabilities.includes(
+            ISSUES_ATTACHMENTS_RUNTIME_CAPABILITY
+          )}
         />
       ) : activeGates.statusPending ? (
         <LoadingSpinner size={22} color={colors.textMuted} />
@@ -133,11 +137,13 @@ export function MobileIssuesScreen() {
 function MobileIssueScopePicker({
   client,
   relayed,
-  connected
+  connected,
+  supportsAttachments
 }: {
   client: RpcClient
   relayed: boolean
   connected: boolean
+  supportsAttachments: boolean
 }) {
   const [selection, setSelection] = useState('')
   const [open, setOpen] = useState(false)
@@ -185,6 +191,7 @@ function MobileIssueScopePicker({
         project={selected.value}
         relayed={relayed}
         connected={connected}
+        supportsAttachments={supportsAttachments}
       />
       <PickerModal
         visible={open}

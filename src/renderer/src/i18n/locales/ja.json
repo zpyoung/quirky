@@ -21331,6 +21331,18 @@
     "update": "更新"
   },
   "issues": {
+    "attachments": {
+      "title": "添付ファイル",
+      "add": "ファイルを添付",
+      "working": "ファイルを転送中…",
+      "paste": "「ファイルを添付」にフォーカスして貼り付けることもできます。",
+      "sizeLimit": "添付ファイルは 1 件あたり 24 MB までです。",
+      "countLimit": "課題には最大 12 件のファイルを添付できます。",
+      "preview": "{{name}} をプレビュー",
+      "download": "{{name}} をダウンロード",
+      "remove": "{{name}} を削除",
+      "closePreview": "プレビューを閉じる"
+    },
     "activity": {
       "created": "{{who}}がこの課題を登録しました · {{age}}",
       "converted": "以前の台帳から移行しました · {{age}}",

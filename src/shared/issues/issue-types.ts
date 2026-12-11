@@ -1,3 +1,5 @@
+import type { IssueAttachment } from './issue-attachments'
+
 export const ISSUE_KINDS = ['bug', 'task', 'test_gap', 'idea'] as const
 export type IssueKind = (typeof ISSUE_KINDS)[number]
 
@@ -136,7 +138,11 @@ export type IssueActivity = {
   from?: Record<string, unknown>
   to?: Record<string, unknown>
 }
-export type IssueDetail = { issue: IssueRecord; activity: IssueActivity[] }
+export type IssueDetail = {
+  issue: IssueRecord
+  activity: IssueActivity[]
+  attachments?: IssueAttachment[]
+}
 export type DecisionRecord = {
   uid: string
   id: string

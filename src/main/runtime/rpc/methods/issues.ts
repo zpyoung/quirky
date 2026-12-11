@@ -26,9 +26,11 @@ import {
   IssueViewSaveInputSchema,
   ISSUES_RPC_METHOD
 } from '../../../../shared/rpc-contract/issues-params'
+import { ISSUE_ATTACHMENT_METHODS, issueAttachmentOwner } from './issue-attachments'
 
 /** Agents get full rights, so these methods carry no attestation; the actor is recorded instead. */
 export const ISSUES_METHODS = [
+  ...ISSUE_ATTACHMENT_METHODS,
   defineMethod({
     name: ISSUES_RPC_METHOD.list,
     permission: 'workspace',
@@ -48,7 +50,11 @@ export const ISSUES_METHODS = [
     handler: async (params, ctx) => {
       const service = ctx.runtime.requireIssuesService()
       const actor = await ctx.runtime.resolveIssueActor(ctx, params.target)
-      return service.create(params, actor)
+      return service.create(
+        params,
+        actor,
+        params.attachmentIds ? issueAttachmentOwner(ctx) : undefined
+      )
     }
   }),
   defineMethod({

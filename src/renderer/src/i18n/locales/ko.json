@@ -21349,6 +21349,18 @@
     "update": "업데이트"
   },
   "issues": {
+    "attachments": {
+      "title": "첨부 파일",
+      "add": "파일 첨부",
+      "working": "파일 전송 중…",
+      "paste": "파일 첨부 버튼에 포커스를 두고 붙여넣을 수도 있습니다.",
+      "sizeLimit": "첨부 파일 한 개의 크기는 24 MB 이하여야 합니다.",
+      "countLimit": "이슈에 파일을 최대 12개까지 첨부할 수 있습니다.",
+      "preview": "{{name}} 미리 보기",
+      "download": "{{name}} 다운로드",
+      "remove": "{{name}} 삭제",
+      "closePreview": "미리 보기 닫기"
+    },
     "activity": {
       "created": "{{who}} 님이 이 이슈를 등록함 · {{age}}",
       "converted": "이전 원장에서 가져옴 · {{age}}",

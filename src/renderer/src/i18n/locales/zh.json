@@ -21331,6 +21331,18 @@
     "update": "更新"
   },
   "issues": {
+    "attachments": {
+      "title": "附件",
+      "add": "添加附件",
+      "working": "正在传输文件…",
+      "paste": "也可以将焦点移到“添加附件”按钮后粘贴。",
+      "sizeLimit": "单个附件不得超过 24 MB。",
+      "countLimit": "每个议题最多可添加 12 个附件。",
+      "preview": "预览 {{name}}",
+      "download": "下载 {{name}}",
+      "remove": "移除 {{name}}",
+      "closePreview": "关闭预览"
+    },
     "activity": {
       "created": "{{who}}创建了此议题 · {{age}}",
       "converted": "从旧台账导入 · {{age}}",

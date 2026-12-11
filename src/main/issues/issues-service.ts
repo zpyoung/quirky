@@ -1,9 +1,15 @@
 import { IssuesError } from '../../shared/issues/issues-error'
+import type { IssueAttachment, IssueAttachmentChunk } from '../../shared/issues/issue-attachments'
 import type {
   DecisionCreateInput,
   DecisionUpdateInput,
   IssueClaimInput,
   IssueCommentInput,
+  IssueAttachmentAppend,
+  IssueAttachmentCommit,
+  IssueAttachmentRead,
+  IssueAttachmentRemove,
+  IssueAttachmentStart,
   IssueCreateInput,
   IssueLabelSetInput,
   IssueLinkInput,
@@ -79,6 +85,15 @@ import { buildSummary, changedByAgents, markTriageSeen, triageItems } from './is
 import { addComment, undoStatusChange, updateIssue } from './issues-update'
 import { touchIssueRow } from './issues-writes'
 import { convertLedgers, emptyConversionSummary, readLastConversion } from './ledger-conversion'
+import {
+  abortIssueAttachment,
+  appendIssueAttachment,
+  attachIssueFiles,
+  beginIssueAttachment,
+  listIssueAttachments,
+  readIssueAttachmentChunk,
+  removeIssueAttachment
+} from './issues-attachments'
 
 export type IssuesServiceOptions = {
   db: IssueStore
@@ -146,12 +161,75 @@ export class IssuesService {
     const keys = await this.optionalKeys(ref.target)
     const db = this.readDb()
     const issue = requireIssue(db, findSubjectUid(db, ref.id, keys, 'issue'))
-    return { issue, activity: readActivity(db, issue.uid, issue.id) }
+    const attachments = listIssueAttachments(db, issue.uid)
+    return {
+      issue,
+      activity: readActivity(db, issue.uid, issue.id),
+      ...(attachments.length > 0 ? { attachments } : {})
+    }
   }
 
-  async create(input: IssueCreateInput, actor: IssueActor): Promise<IssueCreateResult> {
+  async create(
+    input: IssueCreateInput,
+    actor: IssueActor,
+    attachmentOwner?: string
+  ): Promise<IssueCreateResult> {
     const { key, identity } = await this.writableProject(input.target)
-    return this.commit((scope) => createIssue(scope, key, identity, input, actor)).value
+    return this.commit((scope) => {
+      const result = createIssue(scope, key, identity, input, actor)
+      if (result.kind === 'created' && input.attachmentIds?.length) {
+        if (!attachmentOwner) {
+          throw new IssuesError('invalid_argument', 'An attachment upload owner is required')
+        }
+        attachIssueFiles(scope, result.issue, input.attachmentIds, attachmentOwner)
+      }
+      return result
+    }).value
+  }
+
+  async beginAttachment(input: IssueAttachmentStart, owner: string): Promise<IssueAttachment> {
+    const { key } = await this.writableProject(input.target)
+    return this.commit((scope) => beginIssueAttachment(scope, key, owner, input)).value
+  }
+
+  appendAttachment(input: IssueAttachmentAppend, owner: string): void {
+    this.commit((scope) => appendIssueAttachment(scope, owner, input))
+  }
+
+  abortAttachment(id: string, owner: string): void {
+    this.commit((scope) => abortIssueAttachment(scope, id, owner))
+  }
+
+  async attachFiles(input: IssueAttachmentCommit, owner: string): Promise<IssueMutationResult> {
+    return this.mutateIssue(
+      input.id,
+      input.target,
+      (scope, issue) => {
+        attachIssueFiles(scope, issue, input.attachmentIds, owner)
+      },
+      true
+    )
+  }
+
+  async readAttachment(input: IssueAttachmentRead): Promise<IssueAttachmentChunk> {
+    const keys = await this.optionalKeys(input.target)
+    const db = this.readDb()
+    const issue = requireIssue(db, findSubjectUid(db, input.id, keys, 'issue'))
+    if (keys && !keys.includes(issue.projectKey)) {
+      throw new IssuesError('not_found', 'Issue attachment was not found')
+    }
+    return readIssueAttachmentChunk(db, issue.uid, input.attachmentId, input.offset)
+  }
+
+  async removeAttachment(input: IssueAttachmentRemove): Promise<IssueMutationResult> {
+    return this.mutateIssue(
+      input.id,
+      input.target,
+      (scope, issue) => {
+        removeIssueAttachment(scope, issue, input.attachmentId)
+      },
+      true
+    )
   }
 
   async update(input: IssueUpdateInput, actor: IssueActor): Promise<IssueMutationResult> {
@@ -440,12 +518,16 @@ export class IssuesService {
   private async mutateIssue(
     reference: string,
     target: IssueTarget | undefined,
-    work: (scope: IssueWriteScope, issue: IssueRecord) => void
+    work: (scope: IssueWriteScope, issue: IssueRecord) => void,
+    requireTargetMatch = false
   ): Promise<IssueMutationResult> {
     const keys = await this.optionalKeys(target)
     this.readDb()
     const { value, revision } = this.commit((scope) => {
       const issue = requireIssue(scope.db, findSubjectUid(scope.db, reference, keys, 'issue'))
+      if (requireTargetMatch && keys && !keys.includes(issue.projectKey)) {
+        throw new IssuesError('not_found', 'Issue is not in this project')
+      }
       work(scope, issue)
       return requireIssue(scope.db, issue.uid)
     })

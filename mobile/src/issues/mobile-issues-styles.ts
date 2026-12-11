@@ -109,6 +109,7 @@ export const issueStyles = themedStyleSheet(() => ({
     backgroundColor: colors.bgPanel,
     borderRadius: radii.card
   },
+  attachmentImage: { width: '100%', aspectRatio: 4 / 3, borderRadius: radii.card },
   empty: { padding: spacing.lg, color: colors.textMuted, fontSize: typography.bodySize },
   error: { padding: spacing.md, color: colors.statusRed, fontSize: typography.bodySize },
   input: {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -21,6 +21,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { ImeInput } from '@/lib/ime-text-field'
 import { issuesClientTarget, issuesTargetKey } from '@/store/slices/issues'
 import { issuesCreate } from '@/runtime/runtime-issues-client'
+import { createIssueWithFiles } from '@/runtime/runtime-issue-attachments'
+import type { IssueCreateInput } from '../../../../shared/rpc-contract/issues-params'
 import { issuesLookDuplicate } from '../../../../shared/issues/issue-similarity'
 import {
   ISSUE_KINDS,
@@ -39,6 +41,13 @@ import {
   issueStatusLabel
 } from './issue-display'
 import { IssueLabelsPicker } from './IssueLabelsPicker'
+import {
+  IssueAttachmentDraft,
+  IssueAttachmentPicker,
+  issueAttachmentSelectionMessage,
+  pastedIssueFiles,
+  useIssueAttachmentSupport
+} from './IssueAttachmentPicker'
 import {
   activeEditorIssueLocation,
   useIssueDialogTarget,
@@ -92,6 +101,10 @@ function QuickCreateForm({
     () => requestedLocation ?? activeEditorIssueLocation(useAppStore.getState(), target)
   )
   const [description, setDescription] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const attachmentSupport = useIssueAttachmentSupport(environmentId)
+  const activeSubmission = useRef<AbortController | null>(null)
+  useEffect(() => () => activeSubmission.current?.abort(), [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [openedAt] = useState(() => Date.now())
@@ -127,14 +140,27 @@ function QuickCreateForm({
   }))
   const trimmedTitle = title.trim()
 
-  const submit = async (): Promise<void> => {
-    if (!trimmedTitle || busy) {
+  const addFiles = (next: File[]): void => {
+    if (next.length === 0 || activeSubmission.current) {
       return
     }
+    const problem = issueAttachmentSelectionMessage(next, files.length + next.length)
+    setError(problem)
+    if (!problem) {
+      setFiles([...files, ...next])
+    }
+  }
+
+  const submit = async (): Promise<void> => {
+    if (!trimmedTitle || activeSubmission.current) {
+      return
+    }
+    const controller = new AbortController()
+    activeSubmission.current = controller
     setBusy(true)
     setError(null)
     try {
-      const result = await issuesCreate(issuesClientTarget(environmentId), {
+      const input: IssueCreateInput = {
         target: { workspace, project, group },
         kind,
         title: trimmedTitle,
@@ -142,7 +168,15 @@ function QuickCreateForm({
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(labels.length > 0 ? { labels } : {}),
         ...(location ? { location } : {})
-      })
+      }
+      const client = issuesClientTarget(environmentId)
+      const result =
+        files.length > 0
+          ? await createIssueWithFiles(client, input, files, controller.signal)
+          : await issuesCreate(client, input)
+      if (controller.signal.aborted) {
+        return
+      }
       if (result.kind === 'duplicates') {
         setError(
           translate(
@@ -154,9 +188,14 @@ function QuickCreateForm({
       }
       onClose()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : String(cause))
+      }
     } finally {
-      setBusy(false)
+      activeSubmission.current = null
+      if (!controller.signal.aborted) {
+        setBusy(false)
+      }
     }
   }
 
@@ -167,7 +206,14 @@ function QuickCreateForm({
   }
 
   return (
-    <>
+    <div
+      className="contents"
+      onPaste={(event) => {
+        if (attachmentSupport && !busy) {
+          addFiles(pastedIssueFiles(event))
+        }
+      }}
+    >
       <DialogHeader>
         <DialogTitle>{translate('issues.quickCreate.title', 'New issue')}</DialogTitle>
         <DialogDescription className="sr-only">
@@ -283,6 +329,25 @@ function QuickCreateForm({
           }
         }}
       />
+      {attachmentSupport ? (
+        <div className="flex flex-col items-start gap-2">
+          <div className="flex items-center gap-2">
+            <IssueAttachmentPicker disabled={busy} onFiles={addFiles} />
+            {busy && files.length > 0 ? (
+              <span className="text-xs text-muted-foreground">
+                {translate('issues.attachments.working', 'Transferring files…')}
+              </span>
+            ) : null}
+          </div>
+          {files.length ? (
+            <IssueAttachmentDraft
+              files={files}
+              disabled={busy}
+              onRemove={(index) => setFiles(files.filter((_, current) => index !== current))}
+            />
+          ) : null}
+        </div>
+      ) : null}
       {similar ? (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2 text-[13px]">
           <span className="min-w-0 flex-1">
@@ -292,7 +357,7 @@ function QuickCreateForm({
               status: issueStatusLabel(similar.status)
             })}
           </span>
-          <Button variant="ghost" size="xs" onClick={() => openSimilar(similar)}>
+          <Button variant="ghost" size="xs" disabled={busy} onClick={() => openSimilar(similar)}>
             {translate('issues.quickCreate.openSimilar', 'Open it')}
           </Button>
         </div>
@@ -315,7 +380,7 @@ function QuickCreateForm({
           </Button>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 

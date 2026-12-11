@@ -50,6 +50,7 @@ import {
 import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITIES } from './pairing-ticket-exchange-capability'
 import { FILES_RUNTIME_CAPABILITIES } from './files-runtime-capabilities'
 import { HOST_RUNTIME_CAPABILITIES } from './host-runtime-capabilities'
+import { ISSUES_ATTACHMENTS_RUNTIME_CAPABILITY } from './issues/issue-attachments'
 import { MOBILE_RUNTIME_CAPABILITIES } from './mobile-runtime-capabilities'
 import { QUIRKYD_RUNTIME_CAPABILITIES } from './quirkyd-runtime-capabilities'
 import { ORCHESTRATION_RUNTIME_CAPABILITIES } from './orchestration-runtime-capabilities'
@@ -214,6 +215,7 @@ export const RUNTIME_CAPABILITIES = [
   ...SOURCE_CONTROL_RUNTIME_CAPABILITIES,
   ...TASK_SOURCE_RUNTIME_CAPABILITIES,
   'ledger.v1',
+  ISSUES_ATTACHMENTS_RUNTIME_CAPABILITY,
   'issues.v1',
   MCP_SERVERS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY,

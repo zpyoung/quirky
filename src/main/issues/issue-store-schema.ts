@@ -1,6 +1,6 @@
 import { ISSUE_DEFAULT_STALE_DAYS } from '../../shared/issues/issue-types'
 
-export const ISSUES_DATABASE_SCHEMA_VERSION = 2
+export const ISSUES_DATABASE_SCHEMA_VERSION = 3
 
 const ISSUES_SCHEMA_V1_SQL = `
 CREATE TABLE meta (
@@ -135,7 +135,30 @@ WHERE link_key LIKE 'pr:github:%'
   AND json_type(work_json, '$.url') = 'text';
 `
 
+const ISSUES_SCHEMA_V3_SQL = `
+CREATE TABLE issue_attachments (
+  id TEXT PRIMARY KEY,
+  project_key TEXT NOT NULL,
+  issue_uid TEXT REFERENCES issues(uid) ON DELETE CASCADE,
+  uploader TEXT,
+  name TEXT NOT NULL,
+  byte_length INTEGER NOT NULL,
+  received_length INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX issue_attachments_issue ON issue_attachments (issue_uid, updated_at);
+CREATE INDEX issue_attachments_staged ON issue_attachments (updated_at) WHERE issue_uid IS NULL;
+
+CREATE TABLE issue_attachment_chunks (
+  attachment_id TEXT NOT NULL REFERENCES issue_attachments(id) ON DELETE CASCADE,
+  byte_offset INTEGER NOT NULL,
+  content BLOB NOT NULL,
+  PRIMARY KEY (attachment_id, byte_offset)
+);
+`
+
 export const ISSUES_DATABASE_MIGRATIONS: readonly string[] = [
   ISSUES_SCHEMA_V1_SQL,
-  ISSUES_SCHEMA_V2_SQL
+  ISSUES_SCHEMA_V2_SQL,
+  ISSUES_SCHEMA_V3_SQL
 ]
