@@ -18,7 +18,6 @@ import {
   normalizeComputerActionResult,
   rejectContradictedComputerAction
 } from './computer-action-verification-normalization'
-import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { validateComputerSidecarPasteText } from './computer-sidecar-paste-validation'
 import { RuntimeClientError } from './runtime-client-error'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
@@ -34,6 +33,7 @@ type ComputerSidecarMethod =
   | 'scroll'
   | 'drag'
   | 'typeText'
+  | 'typeTextElement'
   | 'pressKey'
   | 'hotkey'
   | 'pasteText'
@@ -273,11 +273,6 @@ class ComputerSidecarProcess {
   }
 
   private handleMessage(message: unknown): void {
-    // The sidecar's stdio is piped and unread, so its warnings arrive here.
-    if (isComputerSidecarDiagnostic(message)) {
-      logComputerDiagnostic(message.message)
-      return
-    }
     if (!isSidecarResponse(message)) {
       return
     }

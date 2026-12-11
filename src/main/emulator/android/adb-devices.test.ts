@@ -27,14 +27,16 @@ describe('parseAdbDevices', () => {
         state: 'device',
         isEmulator: true,
         model: 'sdk_gphone64_x86_64',
-        product: 'sdk_gphone64_x86_64'
+        product: 'sdk_gphone64_x86_64',
+        transportId: '1'
       },
       {
         serial: '0123456789ABCDEF',
         state: 'device',
         isEmulator: false,
         model: 'Nexus_5X',
-        product: 'bullhead'
+        product: 'bullhead',
+        transportId: '2'
       },
       { serial: 'FEDCBA9876543210', state: 'offline', isEmulator: false },
       { serial: 'ABCDEF0123456789', state: 'unauthorized', isEmulator: false }

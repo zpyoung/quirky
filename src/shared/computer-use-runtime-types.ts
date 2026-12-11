@@ -126,7 +126,7 @@ export type ComputerActionMetadata = {
 export type ComputerActionVerification =
   | {
       state: 'verified'
-      property: 'focusedText' | 'selection' | 'value' | 'scrollPosition'
+      property: 'focusedText' | 'elementText' | 'selection' | 'value' | 'scrollPosition'
     }
   | {
       state: 'unverified'
@@ -191,6 +191,7 @@ export type ComputerProviderCapabilities = {
     actions: {
       click: boolean
       typeText: boolean
+      typeTextElement?: boolean
       pressKey: boolean
       hotkey: boolean
       pasteText: boolean

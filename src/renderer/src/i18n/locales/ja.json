@@ -1,4 +1,20 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "右の分割ペインに新しいブラウザータブを開く"
+    }
+  },
+  "emulatorErrors": {
+    "deviceHub": "Xcode の Device Hub が動作中のため、シミュレータは Quirky のタッチ入力とキーボード入力を受け付けません。Device Hub を終了してシミュレータを停止し、再接続してください。",
+    "simulatorTools": "Xcode の Simulator ツールを利用できません。Xcode の完全版をインストールして一度起動し、`{{command}}` で選択してください。",
+    "deviceUnavailable": "選択したエミュレータを利用できません。デバイス一覧を更新し、別のデバイスを選択してください。",
+    "disabled": "モバイルエミュレータが設定で無効になっています。",
+    "androidSdk": "Android SDK が見つかりません。Android Studio をインストールし、ANDROID_HOME を設定してください。",
+    "androidBootTimeout": "Android エミュレータ「{{device}}」が制限時間内に起動しませんでした。",
+    "androidBootStopped": "Android エミュレータ「{{device}}」が起動完了前に停止しました。",
+    "list": "エミュレータのデバイス一覧を取得できませんでした。",
+    "shutdown": "エミュレータを終了できませんでした。再試行するか、エミュレータの管理ツールから停止してください。"
+  },
   "agentCliUpdate": {
     "title": "Agent CLI の更新",
     "updating": "Agent CLI を更新中",

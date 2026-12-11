@@ -1,11 +1,9 @@
 import { useCallback, useRef, type CompositionEvent, type FormEvent, type RefObject } from 'react'
-import type { HeldSimulatorInput, HeldSimulatorInputSinks } from './simulator-keyboard-input'
 
 type UseEmulatorKeyboardProxyArgs = {
   canInteract: boolean
   captureActiveRef: RefObject<boolean>
-  heldInput: HeldSimulatorInput
-  simulatorSinks: HeldSimulatorInputSinks
+  onCommitText: (text: string) => void
 }
 
 /**
@@ -15,8 +13,7 @@ type UseEmulatorKeyboardProxyArgs = {
 export function useEmulatorKeyboardProxy({
   canInteract,
   captureActiveRef,
-  heldInput,
-  simulatorSinks
+  onCommitText
 }: UseEmulatorKeyboardProxyArgs) {
   const keyboardProxyRef = useRef<HTMLTextAreaElement | null>(null)
   // A synced simulator composes dead keys itself, so the Mac's own composition of them is dropped.
@@ -29,9 +26,9 @@ export function useEmulatorKeyboardProxy({
       if (!text || !canInteract || !captureActiveRef.current) {
         return
       }
-      heldInput.commitText(text, simulatorSinks)
+      onCommitText(text)
     },
-    [canInteract, captureActiveRef, heldInput, simulatorSinks]
+    [canInteract, captureActiveRef, onCommitText]
   )
 
   const onKeyboardProxyCompositionEnd = useCallback(

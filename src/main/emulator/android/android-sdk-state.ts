@@ -21,7 +21,7 @@ export class AndroidSdkState {
   require(): AndroidSdkPaths {
     const sdk = this.resolve()
     if (!sdk) {
-      throw new EmulatorError('emulator_error', SDK_MISSING)
+      throw new EmulatorError('emulator_error', SDK_MISSING, { reason: 'android_sdk_missing' })
     }
     return sdk
   }
