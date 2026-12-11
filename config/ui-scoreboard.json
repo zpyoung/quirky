@@ -31,6 +31,13 @@
       "runId": 48868292723,
       "specs": ["tests/e2e/native-chat-terminal-mention-evidence.spec.ts"],
       "artifacts": ["terminal-mention-evidence"]
+    },
+    {
+      "id": "terminal-mentions-between-turns",
+      "sourceSha": "87db0161321307bdca36b913b1882e39212c0bba",
+      "runId": 48881423978,
+      "specs": ["tests/e2e/native-chat-terminal-mention-evidence.spec.ts"],
+      "artifacts": ["between-turn-mention-evidence"]
     }
   ]
 }
