@@ -11,6 +11,10 @@ on:
       - 'native/macos-shipit-scheduling/**'
       - 'config/scripts/macos-shipit-scheduling*'
       - 'config/electron-builder.config.cjs'
+      - 'config/scripts/macos-cli-node-bundle*'
+      - 'resources/build/entitlements.mac-cli-node.plist'
+      - 'resources/darwin/bin/quirky'
+      - 'src/cli/runtime/mac-packaged-cli*'
       - 'src/main/startup/main-process-quit*'
       - 'src/main/window/main-window-state-lifecycle*'
       - 'src/main/window/dashboard-popout-window*'
@@ -55,3 +59,9 @@ jobs:
           src/main/startup/main-process-quit-update-veto.test.ts
           src/main/window/main-window-state-lifecycle.test.ts
           src/main/window/dashboard-popout-window.test.ts
+      - name: Verify packaged CLI launch and subprocess custody
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          config/scripts/macos-cli-node-bundle.test.mjs
+          src/cli/runtime/mac-packaged-cli.test.ts
+          src/packages/process-host/src/macos-capture-custody.test.ts
