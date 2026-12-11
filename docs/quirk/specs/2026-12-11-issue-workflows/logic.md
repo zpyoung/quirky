@@ -600,6 +600,6 @@ The mock's neutral styling is only for review. The build uses STYLEGUIDE.md toke
 
 ## Status & amendments
 
-**Status:** Draft, awaiting review.
+**Status:** Approved (2026-12-11).
 
 **Amendments:** none.
