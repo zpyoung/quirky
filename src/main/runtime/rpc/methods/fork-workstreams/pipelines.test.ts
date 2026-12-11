@@ -455,6 +455,7 @@ describe('pipeline RPC caller matrix and wire projection', () => {
   })
 
   it('lets the exact owner-host brainstorm browse live member text and revokes detached members', async () => {
+    await pipelineStore.createFromStarter({ id: 'feature', name: 'Feature', starter: 'feature' })
     await call(
       'workstream.pipelineApply',
       { id: workstream.id, pipelineId: 'feature' },
