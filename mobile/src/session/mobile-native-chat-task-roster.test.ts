@@ -3,7 +3,8 @@ import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import {
   mobileNativeChatLiveTaskReports,
   mobileNativeChatTaskPlacement,
-  mobileNativeChatTaskStrip
+  mobileNativeChatTaskStrip,
+  mobileNativeChatWithoutTaskSpawnCalls
 } from './mobile-native-chat-task-roster'
 
 const roster = (
@@ -93,5 +94,39 @@ describe('mobileNativeChatTaskPlacement', () => {
         prompts: []
       })
     ).toBeNull()
+  })
+})
+
+describe('mobileNativeChatWithoutTaskSpawnCalls', () => {
+  const row = (id: string, blocks: NativeChatMessage['blocks']): NativeChatMessage => ({
+    id,
+    role: 'assistant',
+    blocks,
+    timestamp: null,
+    source: 'transcript'
+  })
+
+  it("drops a subagent's spawn call and its result, which its card row stands for", () => {
+    const spawnCall = row('c1', [
+      { type: 'tool-call', name: 'Agent', input: {}, callId: 'toolu_t3' },
+      { type: 'tool-result', output: 'Build T3 finished', callId: 'toolu_t3' }
+    ])
+    const read = row('c2', [
+      { type: 'tool-call', name: 'Read', input: {}, callId: 'toolu_read' },
+      { type: 'tool-result', output: 'ok', callId: 'toolu_read' }
+    ])
+    const subagent = row('s1', [
+      {
+        type: 'subagent',
+        id: 'T3',
+        label: 'Build T3',
+        state: 'working',
+        groupId: 'turn-1',
+        run: 'toolu_t3'
+      }
+    ])
+    expect(
+      mobileNativeChatWithoutTaskSpawnCalls([spawnCall, read], [spawnCall, read, subagent])
+    ).toEqual([read])
   })
 })

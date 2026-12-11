@@ -22,6 +22,7 @@ import {
   type NativeChatMessage
 } from '../../../src/shared/native-chat-types'
 import { isImageSourceUserTurn } from './mobile-native-chat-image-transcript-markers'
+import { mobileNativeChatWithoutTaskSpawnCalls } from './mobile-native-chat-task-roster'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 
 /** The centered empty-state copy for a chat with no messages, mirroring the
@@ -86,10 +87,13 @@ export function foldMobileNativeChatMessages(
   const unfolded = foldSubagentItems(
     prepareNativeChatMessages(
       mergeRevisedNativeChatToolCalls(
-        messages.filter(
-          (message) =>
-            (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
-            !isUndrawnProviderFrameMessage(message)
+        mobileNativeChatWithoutTaskSpawnCalls(
+          messages.filter(
+            (message) =>
+              (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
+              !isUndrawnProviderFrameMessage(message)
+          ),
+          messages
         )
       ),
       agent

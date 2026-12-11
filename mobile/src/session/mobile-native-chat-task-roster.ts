@@ -38,6 +38,39 @@ export function mobileNativeChatLiveTaskReports(
   return [...view.settledTasks, ...view.tasks].map(nativeChatBackgroundTaskReport)
 }
 
+/** Rows less the calls a task card stands for: the call that spawned a subagent or a background
+ *  task, and its result, draw only as that task's row on its card, as on desktop. `named` is every
+ *  row that may name a task, including rows the transcript does not draw itself. */
+export function mobileNativeChatWithoutTaskSpawnCalls(
+  messages: readonly NativeChatMessage[],
+  named: readonly NativeChatMessage[] = messages
+): readonly NativeChatMessage[] {
+  const spawnCalls = new Set(
+    named.flatMap((message) =>
+      nativeChatTaskSightings(message.blocks, '').flatMap((sighting) =>
+        sighting.spawnCallId === undefined ? [] : [sighting.spawnCallId]
+      )
+    )
+  )
+  if (spawnCalls.size === 0) {
+    return messages
+  }
+  return messages.flatMap((message) => {
+    const blocks = message.blocks.filter(
+      (block) =>
+        !(
+          (block.type === 'tool-call' || block.type === 'tool-result') &&
+          block.callId !== undefined &&
+          spawnCalls.has(block.callId)
+        )
+    )
+    if (blocks.length === message.blocks.length) {
+      return [message]
+    }
+    return blocks.length === 0 ? [] : [{ ...message, blocks }]
+  })
+}
+
 function isTaskBlock(block: NativeChatBlock): boolean {
   return isSubagentGroupBlock(block) || isSubagentBlock(block) || isBackgroundTaskBlock(block)
 }
