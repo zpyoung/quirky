@@ -332,6 +332,7 @@ export function MobileNativeChatView({
   // Per-turn status rows: one live indicator while the turn runs, then a settled
   // "Worked for N" row. The structured lane owns them; the bridge lane gets the live line only.
   const promptPending = ask != null || permission != null || question != null
+  const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
   const turns = useMobileNativeChatTurnDisclosure({
     messages: data,
     enabled: structuredActivityUi,
@@ -346,6 +347,7 @@ export function MobileNativeChatView({
     lineYields: promptPending,
     promptPending,
     receipts,
+    mentions,
     scopeKey: sendSurfaceId
   })
 
@@ -359,7 +361,6 @@ export function MobileNativeChatView({
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
-  const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
   const consultRows = useMemo(
     () => selectMobileConsultRows(turnJournal?.items),
     [turnJournal?.items]

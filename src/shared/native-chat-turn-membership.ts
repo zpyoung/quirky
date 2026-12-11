@@ -274,9 +274,18 @@ export function nativeChatTurnMembership(
   const running = runningStructuredAgentSessionTurnScope(journal)
   if (!hostStatesTurnScopes(journal.items)) {
     const recordKeys = namedRecordKeys(journal.items, anchors)
-    const journalKeys = nativeChatJournalOrderTurnKeys(journal.items, recordKeys)
+    const betweenTurnMentions = new Set<string>()
+    const journalKeys = nativeChatJournalOrderTurnKeys(
+      journal.items,
+      recordKeys,
+      betweenTurnMentions
+    )
     const rowKeys = nativeChatTurnRowAttribution(messages, journal.items, journalKeys)
-    const turnKeys = withoutUnsent(messages, nativeChatRowTurnKeys(messages, rowKeys, opens))
+    const turnKeys = withoutUnsent(
+      messages,
+      nativeChatRowTurnKeys(messages, rowKeys, opens),
+      betweenTurnMentions
+    )
     const runningNamed = running.kind === 'turn' ? recordKeys.get(running.turnItemId) : null
     return {
       turnKeys,
@@ -294,6 +303,25 @@ export function nativeChatTurnMembership(
     journal.items,
     new Map(journal.items.map((item) => [item.itemId, item.turnScope]))
   )
+  // A mixed journal can still hold older, unscoped mentions. Don't treat their plain status
+  // counterparts as mentions or infer turn ownership for other unscoped items.
+  let legacyMentions: Map<string, string | undefined> | undefined
+  for (const item of journal.items) {
+    if (item.body.kind === 'mention' && item.turnScope === undefined) {
+      legacyMentions ??= new Map()
+      legacyMentions.set(item.itemId, undefined)
+    }
+  }
+  if (legacyMentions) {
+    const journalKeys = nativeChatJournalOrderTurnKeys(
+      journal.items,
+      namedRecordKeys(journal.items, anchors),
+      new Set()
+    )
+    for (const itemId of legacyMentions.keys()) {
+      legacyMentions.set(itemId, journalKeys.get(itemId))
+    }
+  }
   const runningRecordLoaded = running.kind === 'turn' && scopes.has(running.turnItemId)
   const turnKeys = messages.map((message) => {
     if (message.unsent === true) {
@@ -301,7 +329,7 @@ export function nativeChatTurnMembership(
     }
     const scope = scopes.get(message.id)
     const turnKey =
-      scope?.kind === 'turn' && scope.turnItemId ? anchors.get(scope.turnItemId) : undefined
+      scope?.kind === 'turn' ? anchors.get(scope.turnItemId) : legacyMentions?.get(message.id)
     if (!opensTurn(message)) {
       return turnKey
     }
@@ -322,12 +350,16 @@ function isUnsent(message: { id: string; role: NativeChatRole }): boolean {
   return 'unsent' in message && message.unsent === true
 }
 
-/** An unsent row neither keys a turn nor inherits the one before it. */
+/** Neither an unsent row nor a between-turn mention inherits the previous turn. */
 function withoutUnsent(
   messages: readonly NativeChatTurnMember[],
-  turnKeys: (string | undefined)[]
+  turnKeys: (string | undefined)[],
+  betweenTurnMentions?: ReadonlySet<string>
 ): (string | undefined)[] {
-  return turnKeys.map((turnKey, index) => (messages[index]?.unsent === true ? undefined : turnKey))
+  return turnKeys.map((turnKey, index) => {
+    const message = messages[index]!
+    return message.unsent === true || betweenTurnMentions?.has(message.id) ? undefined : turnKey
+  })
 }
 
 /** Each root record's anchor, or null for a record that names no opener (only older hosts write

@@ -3,7 +3,10 @@
 // `mentionItemDowngradeText` words.
 
 import { z } from 'zod'
-import type { AgentJournalItemIdentity } from './agent-session-journal-types'
+import type {
+  AgentJournalItemIdentity,
+  AgentJournalRenderItem
+} from './agent-session-journal-types'
 import type { AgentMentionDelivery, AgentMentionOrigin } from './agent-mention-types'
 
 /** Client-declared: the client draws `mention` journal items. */
@@ -91,6 +94,18 @@ export function outgoingMentionItemIdentity(pingId: string): AgentJournalItemIde
 
 export function incomingMentionItemIdentity(pingId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `mention-in:${pingId}` }
+}
+
+/** The explicit scope wins; only an unscoped mention needs the old host's clock boundary. */
+export function isNativeChatBetweenTurnMention(
+  item: Pick<AgentJournalRenderItem, 'body' | 'turnScope' | 'observedAt'>,
+  completedAt: number | null | undefined
+): boolean {
+  return (
+    item.body.kind === 'mention' &&
+    (item.turnScope?.kind === 'thread' ||
+      (item.turnScope === undefined && completedAt != null && item.observedAt >= completedAt))
+  )
 }
 
 /** The status text an older client, and the phone's plain projection, draws for a mention item. */

@@ -3,6 +3,11 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
+import {
+  MAX_RETAINED_ITEMS,
+  MAX_RETAINED_OWN_ITEMS,
+  trimRetainedItems
+} from '../../../../shared/structured-agent-session-item-retention'
 import { chatBlockRowKind } from './chat-block-row-kind'
 import { projectChatTranscript } from './chat-turns'
 
@@ -616,7 +621,7 @@ describe('projectChatTurns with pings', () => {
       {
         kind: 'mention',
         direction,
-        pingId: 'ping_abcdefgh',
+        pingId: `ping_${itemId}`,
         origin: 'user',
         peer,
         text: direction === 'outgoing' ? 'check the failing test' : 'it passes now',
@@ -644,9 +649,8 @@ describe('projectChatTurns with pings', () => {
     expect(transcript.betweenTurns?.get(null)).toEqual([{ type: 'mention', item: ping }])
   })
 
-  it('places pings after a finished turn without changing turn and rewind counts', () => {
+  it('keeps in-turn work and old status rows grouped while excluding standalone pings from rewind', () => {
     const opener = user('u1')
-    const answer = reply('a1', 'Done.')
     const completed = row('t1', {
       kind: 'turn',
       turnId: 't1',
@@ -654,10 +658,32 @@ describe('projectChatTurns with pings', () => {
       userItemId: 'u1',
       completedAt: 1100
     })
+    const scope = { kind: 'turn', turnItemId: 't1' } as const
+    const tool = { ...call('tool', 'call-1', 'completed'), turnScope: scope }
+    const early = { ...mention('early', 'incoming'), observedAt: 1099 }
+    const exact = { ...mention('exact', 'outgoing'), turnScope: scope, observedAt: 1100 }
+    const answer = { ...reply('a1', 'Done.'), turnScope: scope }
+    const olderPeer = row('old-peer', { kind: 'status', text: '@neon replied: old text' })
     const scoped = { ...mention('scoped', 'outgoing'), turnScope: { kind: 'thread' } as const }
-    const legacy = { ...mention('legacy', 'incoming'), observedAt: 1100 }
+    const equal = { ...mention('equal', 'incoming'), observedAt: 1100 }
+    const later = { ...mention('later', 'incoming'), observedAt: 1101 }
+    const next = user('u2')
+    const lateExact = { ...mention('late-exact', 'outgoing'), turnScope: scope }
     const transcript = projectChatTranscript(
-      [opener, answer, completed, scoped, legacy, user('u2')],
+      [
+        opener,
+        completed,
+        tool,
+        early,
+        exact,
+        answer,
+        olderPeer,
+        scoped,
+        equal,
+        later,
+        next,
+        lateExact
+      ],
       options
     )
 
@@ -665,10 +691,50 @@ describe('projectChatTurns with pings', () => {
       { key: 'turn-u1', laterTurns: 1 },
       { key: 'turn-u2', laterTurns: 0 }
     ])
-    expect(transcript.turns[0]?.blocks.map(({ type }) => type)).toEqual(['prose'])
+    expect(transcript.turns[0]?.blocks).toMatchObject([
+      { type: 'activity', calls: [tool] },
+      { type: 'mention', item: early },
+      { type: 'mention', item: exact },
+      { type: 'prose', itemId: 'a1' },
+      { type: 'status', item: olderPeer },
+      { type: 'mention', item: lateExact }
+    ])
+    expect(transcript.turns[1]?.blocks).toEqual([])
     expect(transcript.betweenTurns?.get('turn-u1')).toEqual([
       { type: 'mention', item: scoped },
-      { type: 'mention', item: legacy }
+      { type: 'mention', item: equal },
+      { type: 'mention', item: later }
+    ])
+  })
+
+  it('does not adopt a retained mention into another turn after its exact owner scrolls out', () => {
+    const opener = user('above-window')
+    const turn = row('above-record', {
+      kind: 'turn',
+      turnId: 'above-record',
+      userItemId: opener.itemId,
+      state: 'completed'
+    })
+    const ping = {
+      ...mention('retained', 'incoming'),
+      turnScope: { kind: 'turn', turnItemId: turn.itemId } as const
+    }
+    const next = user('next')
+    const tail = Array.from({ length: MAX_RETAINED_OWN_ITEMS - 2 }, (_, index) =>
+      row(`status-${index}`, { kind: 'status', text: 'Later status' })
+    )
+    const retained = trimRetainedItems(
+      [opener, turn, ping, next, ...tail],
+      MAX_RETAINED_OWN_ITEMS,
+      MAX_RETAINED_ITEMS
+    )
+    const transcript = projectChatTranscript(retained, options)
+
+    expect(retained).toHaveLength(1024)
+    expect(retained[0]?.itemId).toBe(ping.itemId)
+    expect(transcript.betweenTurns?.get(null)).toEqual([{ type: 'mention', item: ping }])
+    expect(transcript.turns.map(({ key, laterTurns }) => [key, laterTurns])).toEqual([
+      ['turn-next', 0]
     ])
   })
 

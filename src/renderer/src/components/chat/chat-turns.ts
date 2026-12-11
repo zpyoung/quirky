@@ -194,6 +194,7 @@ export function projectChatTranscript(
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
   const draftByUserItem = new Map<string, Draft>()
+  const draftByTurnItem = new Map<string, Draft>()
   const turnRecords: {
     itemId: string
     record: AgentJournalTurnLifecycle
@@ -301,7 +302,12 @@ export function projectChatTranscript(
     const record = readAgentJournalTurn(body)
     if (record) {
       if (root) {
-        turnRecords.push({ itemId: item.itemId, record, fallback: drafts.at(-1) })
+        const fallback = drafts.at(-1)
+        turnRecords.push({ itemId: item.itemId, record, fallback })
+        const owner = record.userItemId ? draftByUserItem.get(record.userItemId) : fallback
+        if (owner) {
+          draftByTurnItem.set(item.itemId, owner)
+        }
         lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
       }
       continue
@@ -491,10 +497,17 @@ export function projectChatTranscript(
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'mention' as const, item }
         const draft = drafts.at(-1)
-        if (item.turnScope?.kind !== 'thread') {
-          draft?.turn.blocks.push(block)
+        const scope = item.turnScope
+        const owner =
+          scope?.kind === 'turn'
+            ? draftByTurnItem.get(scope.turnItemId)
+            : scope === undefined
+              ? draft
+              : undefined
+        owner?.turn.blocks.push(block)
+        if (scope?.kind !== 'turn' || !owner) {
+          mentions.push({ block, draft, first: item, attached: owner !== undefined })
         }
-        mentions.push({ block, draft, observedAt: item.observedAt })
         track('mention', identity, item, block)
       }
     } else if (isKind(item, 'status')) {
@@ -512,7 +525,6 @@ export function projectChatTranscript(
     stackPeerCardsInFinishOrder(draft.turn.blocks)
   }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
-  const draftByTurnItem = new Map<string, Draft>()
   for (const { itemId, record, fallback } of turnRecords) {
     const draft =
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback

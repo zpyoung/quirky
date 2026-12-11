@@ -186,11 +186,22 @@ test('an explicit historical terminal reply returns only to its originating chat
   const unrelatedBefore = unrelated.agent.readStdin()
   await activate(originalChat)
   const composer = chatComposer(chat)
-  await composer.click()
-  await page.keyboard.insertText(`@@${OWNER} ${MARKER}`)
-  await composer.press('Enter')
-  await expect(outgoing.getByText('· delivered', { exact: true })).toBeVisible()
+  const send = async (text: string) => {
+    await composer.click()
+    await page.keyboard.insertText(text)
+    await composer.press('Enter')
+  }
+  const log = chat.getByRole('log', { name: 'Chat' })
+  const order = log.locator(':scope > section[data-turn-key], :scope > [data-chat-row="mention"]')
+  const first = turns.first()
   await expect(turns).toHaveCount(0)
+  await send('Finish the turn before the mention exchange.')
+  await expect(first.getByText('Stub reply.', { exact: true })).toBeVisible()
+  await expect(first.locator('[data-chat-row="turn-footer"]')).toContainText('Worked for')
+  await send(`@@${OWNER} ${MARKER}`)
+  await expect(outgoing.getByText('· delivered', { exact: true })).toBeVisible()
+  await expect(turns).toHaveCount(1)
+  await expect(first.locator('[data-chat-row="mention"]')).toHaveCount(0)
   const primaryBytes = () => primary.agent.readStdin().slice(primaryBefore.length)
   await expect.poll(primaryBytes).toContain(PASTE_END)
   const acceptedFrame = primaryBytes()
@@ -216,7 +227,14 @@ test('an explicit historical terminal reply returns only to its originating chat
     ok: true,
     result: {
       item: {
-        body: { direction: 'outgoing', pingId, text: MARKER, origin: 'user' }
+        turnScope: { kind: 'thread' },
+        body: {
+          direction: 'outgoing',
+          pingId,
+          text: MARKER,
+          origin: 'user',
+          peer: { handle: OWNER, terminalHandle: primary.pane.handle }
+        }
       }
     }
   })
@@ -253,7 +271,14 @@ test('an explicit historical terminal reply returns only to its originating chat
     ok: true,
     result: {
       item: {
-        body: { direction: 'incoming', replyTo: pingId, text: REPLY, origin: 'agent' }
+        turnScope: { kind: 'thread' },
+        body: {
+          direction: 'incoming',
+          replyTo: pingId,
+          text: REPLY,
+          origin: 'agent',
+          peer: { handle: OWNER, terminalHandle: primary.pane.handle }
+        }
       }
     }
   })
@@ -263,9 +288,30 @@ test('an explicit historical terminal reply returns only to its originating chat
   await expect(incoming).toHaveCount(1)
   await expect(incoming).toContainText(REPLY)
   await expect(outgoing).toHaveCount(1)
-  await expect(turns).toHaveCount(0)
+  await expect(turns).toHaveCount(1)
+  await expect(order.nth(0)).toHaveAttribute('aria-label', 'Turn 1')
+  await expect(order.nth(1)).toHaveAttribute('data-mention-direction', 'outgoing')
+  await expect(order.nth(2)).toHaveAttribute('data-mention-direction', 'incoming')
+  await expect(outgoing.getByText(`To @@${OWNER}`, { exact: true })).toBeVisible()
+  await expect(incoming.getByText(`Reply from @@${OWNER}`, { exact: true })).toBeVisible()
+
+  await send('Finish the next turn after the mention exchange.')
+  await expect(order.nth(3)).toHaveAttribute('aria-label', 'Turn 2')
+  await expect(turns.nth(1).getByText('Stub reply.', { exact: true })).toBeVisible()
+  await expect(turns.nth(1).locator('[data-chat-row="turn-footer"]')).toContainText('Worked for')
+  await expect(log.locator('[data-chat-row="turn-footer"]')).toHaveCount(2)
+  await expect(log.getByText(/No reply|Working for/)).toHaveCount(0)
   expect(await isHidden()).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('terminal-mention-reply.png') })
+  receipt('transcript', {
+    viewport: page.viewportSize(),
+    orderedRows: await order.evaluateAll((rows) =>
+      rows.map(
+        (row) => row.getAttribute('aria-label') ?? row.getAttribute('data-mention-direction')
+      )
+    ),
+    footers: await log.locator('[data-chat-row="turn-footer"]').allTextContents()
+  })
 
   // Replace the PTY in place. Closing the tab would retire its layout identity too.
   const replacementAgent = await prepareAgent()
@@ -344,13 +390,13 @@ test('an explicit historical terminal reply returns only to its originating chat
   }
   await expect(incoming).toHaveCount(1)
   await expect(outgoing).toHaveCount(1)
-  await expect(turns).toHaveCount(0)
+  await expect(turns).toHaveCount(2)
   expect(await isHidden()).toBe(true)
   receipt('final', {
     submittedFrames: 1,
     additionalReceiverBytes: 0,
     replies: 1,
-    providerTurns: 0,
+    providerTurns: 2,
     hidden: true
   })
 })

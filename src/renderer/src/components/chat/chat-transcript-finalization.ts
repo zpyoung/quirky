@@ -1,3 +1,4 @@
+import { isNativeChatBetweenTurnMention } from '../../../../shared/agent-session-mention-item'
 import type { ChatBlock, ChatTurn } from './chat-turns'
 
 type MentionBlock = Extract<ChatBlock, { type: 'mention' }>
@@ -5,7 +6,8 @@ type MentionBlock = Extract<ChatBlock, { type: 'mention' }>
 export type ChatMentionPlacement = {
   block: MentionBlock
   draft: { turn: Pick<ChatTurn, 'key'>; completedAt?: number | null } | undefined
-  observedAt: number
+  first: MentionBlock['item']
+  attached: boolean
 }
 
 export type ChatTranscript = {
@@ -20,11 +22,8 @@ export function placeBetweenTurnMentions(mentions: readonly ChatMentionPlacement
 } {
   let betweenTurns: Map<string | null, MentionBlock[]> | undefined
   let detached: Set<ChatBlock> | undefined
-  for (const { block, draft, observedAt } of mentions) {
-    const scope = block.item.turnScope
-    const legacyBetweenTurns =
-      scope === undefined && draft?.completedAt != null && observedAt >= draft.completedAt
-    if (!draft || scope?.kind === 'thread' || legacyBetweenTurns) {
+  for (const { block, draft, first, attached } of mentions) {
+    if (!attached || isNativeChatBetweenTurnMention(first, draft?.completedAt)) {
       betweenTurns ??= new Map()
       const key = draft?.turn.key ?? null
       const rows = betweenTurns.get(key)
@@ -33,7 +32,7 @@ export function placeBetweenTurnMentions(mentions: readonly ChatMentionPlacement
       } else {
         betweenTurns.set(key, [block])
       }
-      if (legacyBetweenTurns) {
+      if (attached) {
         detached ??= new Set()
         detached.add(block)
       }

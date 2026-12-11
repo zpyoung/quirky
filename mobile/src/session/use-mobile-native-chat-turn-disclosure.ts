@@ -14,6 +14,7 @@ import {
 import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../src/shared/native-chat-messages-waiting-behind-live-turn'
 import { NATIVE_CHAT_STREAMING_ID } from '../../../src/shared/native-chat-streaming'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
 import { openMarkerRowIds } from './mobile-native-chat-consult-items'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
@@ -120,6 +121,7 @@ export function useMobileNativeChatTurnDisclosure({
   lineYields = false,
   promptPending = false,
   receipts,
+  mentions,
   scopeKey
 }: {
   messages: readonly NativeChatMessage[]
@@ -142,6 +144,7 @@ export function useMobileNativeChatTurnDisclosure({
   promptPending?: boolean
   /** Resolved prompts by row; an approval's receipt does not move the agent past its run. */
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  mentions?: ReadonlyMap<string, AgentJournalMentionItem>
   /** Host/worktree/tab identity for timing and disclosure isolation. */
   scopeKey: string
 }): {
@@ -216,9 +219,14 @@ export function useMobileNativeChatTurnDisclosure({
 
   const { active, activeTurnKey, completedByTurn } = turnStatuses
   const inLiveWorkingTurn = useCallback(
-    (index: number) =>
-      isNativeChatRowInLiveWorkingTurn(turnKeys[index], liveTurnKey, enabled && isWorking),
-    [enabled, isWorking, liveTurnKey, turnKeys]
+    (index: number) => {
+      const turnKey = turnKeys[index]
+      return (
+        isNativeChatRowInLiveWorkingTurn(turnKey, liveTurnKey, enabled && isWorking) &&
+        (turnKey !== undefined || !mentions?.has(rows[index]!.id))
+      )
+    },
+    [enabled, isWorking, liveTurnKey, mentions, rows, turnKeys]
   )
   const activeActivityText = enabled && isWorking ? (activityText ?? null) : null
   const line = useMemo(

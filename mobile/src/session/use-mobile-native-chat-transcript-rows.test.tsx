@@ -5,7 +5,12 @@ import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { NativeChatSettledTurns } from '../../../src/shared/native-chat-turn-status'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
-import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../src/shared/agent-session-journal-types'
+import { projectStructuredAgentSessionMessages } from '../../../src/shared/structured-agent-session-message-projection'
+import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 
 function PromptHarness({
   messages,
@@ -147,6 +152,157 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     const opened = read()
     expect(opened.some((row) => row.foldedAway)).toBe(false)
     expect(opened[1]).toMatchObject({ turnKey: 'u1', turnExpanded: true })
+  })
+
+  it.each([false, true])(
+    'keeps the between-turn rows clear of turn chrome (scoped: %s)',
+    (scoped) => {
+      const inTurn = scoped ? { kind: 'turn' as const, turnItemId: 't1' } : undefined
+      const thread = scoped ? { kind: 'thread' as const } : undefined
+      const peer = {
+        handle: 'neon',
+        sessionId: 'peer',
+        terminalHandle: null,
+        agent: null,
+        name: null
+      }
+      const mention = (
+        direction: 'incoming' | 'outgoing',
+        pingId: string
+      ): AgentJournalItemBody => ({
+        kind: 'mention',
+        direction,
+        pingId,
+        origin: direction === 'incoming' ? 'agent' : 'user',
+        peer,
+        text: pingId,
+        hop: 0
+      })
+      const data: [string, AgentJournalItemBody, number, AgentJournalRenderItem['turnScope']?][] = [
+        ['u1', { kind: 'message', role: 'user', blocks: userMessage('u1').blocks }, 1, thread],
+        [
+          't1',
+          {
+            kind: 'turn',
+            turnId: 't1',
+            userItemId: 'u1',
+            state: 'completed',
+            startedAt: 1,
+            completedAt: 10
+          },
+          2,
+          thread
+        ],
+        [
+          'tool',
+          { kind: 'tool-call', name: 'Read', input: { file_path: 'a.ts' }, state: 'completed' },
+          3,
+          inTurn
+        ],
+        ['inside', mention('outgoing', 'ping_inside'), scoped ? 10 : 9, inTurn],
+        ['older-peer', { kind: 'status', text: '@neon replied: old text' }, 10, inTurn],
+        [
+          'answer',
+          { kind: 'message', role: 'assistant', blocks: answer('answer').blocks },
+          9,
+          inTurn
+        ],
+        ['outgoing', mention('outgoing', 'ping_between'), 10, thread],
+        ['incoming', mention('incoming', 'ping_reply'), 11],
+        ['u2', { kind: 'message', role: 'user', blocks: userMessage('u2').blocks }, 12, thread]
+      ]
+      const items: AgentJournalRenderItem[] = data.map(
+        ([itemId, body, observedAt, turnScope], index) => ({
+          itemId,
+          body,
+          observedAt,
+          sequence: index + 1,
+          revision: 1,
+          ...(turnScope ? { turnScope } : {})
+        })
+      )
+      const messages = foldMobileNativeChatMessages(
+        projectStructuredAgentSessionMessages(items, [], []),
+        'claude'
+      )
+      act(() => {
+        renderer = create(
+          createElement(Harness, {
+            messages,
+            enabled: true,
+            isWorking: true,
+            turnJournal: { items, submissions: [] },
+            settledTurns: new Map([['u1', { startedAt: 1, workedSeconds: 1 }]])
+          })
+        )
+      })
+      const { disclosure } = renderer!.root.findByType(Result).props
+      expect(disclosure.listMessages.map(({ id }) => id)).toEqual([
+        'u1',
+        'tool',
+        'inside',
+        'older-peer',
+        'answer',
+        'outgoing',
+        'incoming',
+        'u2'
+      ])
+      const byId = new Map(
+        disclosure.listMessages.map((message, index) => [
+          message.id,
+          disclosure.resolveRow(index, message)
+        ])
+      )
+      expect(byId.get('tool')).toMatchObject({ place: 'rail' })
+      expect(byId.get('inside')).toMatchObject({ place: 'card' })
+      expect(byId.get('older-peer')).toMatchObject({ place: 'card' })
+      expect(byId.get('answer')).toMatchObject({ place: 'answer', turnEnding: 'answer' })
+      for (const id of ['outgoing', 'incoming']) {
+        const row = byId.get(id)
+        expect(row).toMatchObject({ turnStatus: null, activeTurnIsWorking: false })
+        expect(row?.place).toBeUndefined()
+        expect(row?.turnEnding).toBeUndefined()
+        expect(row?.turnKey).toBeUndefined()
+      }
+      expect(disclosure.liveFooter?.turnKey).toBe('u2')
+    }
+  )
+
+  it('does not mark a standalone reply as working while the host is between turn records', () => {
+    const item: AgentJournalRenderItem = {
+      itemId: 'reply',
+      revision: 1,
+      sequence: 1,
+      observedAt: 10,
+      turnScope: { kind: 'thread' },
+      body: {
+        kind: 'mention',
+        direction: 'incoming',
+        origin: 'agent',
+        pingId: 'ping_reply',
+        peer: { handle: 'neon', sessionId: 'peer', terminalHandle: null, agent: null, name: null },
+        text: 'Ready.',
+        hop: 1
+      }
+    }
+    const messages = projectStructuredAgentSessionMessages([item], [], [])
+    act(() => {
+      renderer = create(
+        createElement(Harness, {
+          messages,
+          enabled: true,
+          isWorking: true,
+          turnJournal: { items: [item], submissions: [] }
+        })
+      )
+    })
+    const { disclosure } = renderer!.root.findByType(Result).props
+    expect(disclosure.listMessages.map(({ id }) => id)).toEqual(['reply'])
+    expect(disclosure.resolveRow(0, messages[0]!)).toMatchObject({
+      activeTurnIsWorking: false,
+      turnStatus: null
+    })
+    expect(disclosure.liveFooter).toBeNull()
   })
 
   it('closes each turn with a footer on its last drawn row, copying the answer', () => {

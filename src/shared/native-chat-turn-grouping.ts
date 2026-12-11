@@ -3,6 +3,7 @@
 // row grouped differently on each surface is the same bug twice.
 
 import type { AgentJournalRenderItem } from './agent-session-journal-types'
+import { isNativeChatBetweenTurnMention } from './agent-session-mention-item'
 import { readAgentJournalTurn } from './agent-session-turn-record'
 import type { NativeChatRole } from './native-chat-types'
 
@@ -50,16 +51,19 @@ export function nativeChatRowTurnKeys(
  */
 export function nativeChatJournalOrderTurnKeys(
   items: readonly AgentJournalRenderItem[],
-  recordKeys: ReadonlyMap<string, string | null>
+  recordKeys: ReadonlyMap<string, string | null>,
+  betweenTurnMentions?: Set<string>
 ): ReadonlyMap<string, string> {
   const openers = new Set([...recordKeys.values()].filter((key) => key !== null))
   const keys = new Map<string, string>()
   let currentKey: string | null = null
+  let completedAt: number | null | undefined
   // User items folded into the current turn, held until a later row proves the turn continued.
   let pendingUserItemIds: string[] = []
   for (const item of items) {
     if (recordKeys.has(item.itemId)) {
       currentKey = recordKeys.get(item.itemId) ?? null
+      completedAt = readAgentJournalTurn(item.body)?.completedAt
       pendingUserItemIds = []
       continue
     }
@@ -72,6 +76,11 @@ export function nativeChatJournalOrderTurnKeys(
       } else if (currentKey !== null) {
         pendingUserItemIds.push(item.itemId)
       }
+      continue
+    }
+    if (betweenTurnMentions && isNativeChatBetweenTurnMention(item, completedAt)) {
+      betweenTurnMentions.add(item.itemId)
+      // A display-only ping does not prove the previous turn continued after a queued send.
       continue
     }
     if (currentKey !== null) {
