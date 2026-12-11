@@ -21,6 +21,7 @@ import {
   BotsSlackConfigureParams,
   BotsSlackConnectParams,
   BotsSlackDisconnectParams,
+  BotsSoulSettleParams,
   BotsTidyNowParams,
   BotsUpdateParams,
   type BotSummary,
@@ -35,6 +36,7 @@ import {
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
 import { getBotServices, type BotServices } from '../../../bots/bot-services'
+import { BotSoulError } from '../../../bots/bot-soul'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
@@ -93,6 +95,16 @@ function requireBot(bound: BotServices, botId: string): BotDefinition {
     throw notFound('That bot')
   }
   return bot
+}
+
+function soulRefusal(error: unknown): unknown {
+  if (!(error instanceof BotSoulError)) {
+    return error
+  }
+  if (error.code === 'not_found') {
+    return notFound('That bot')
+  }
+  return new PublicRpcError('conflict', error.code, [], undefined, error.message)
 }
 
 function summarize(bound: BotServices, bot: BotDefinition): BotSummary {
@@ -159,7 +171,9 @@ export const BOT_METHODS = [
           : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
-        homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null
+        homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null,
+        soulPending: await bound.soul.pending(bot),
+        soulPath: bound.soulPath(bot.id)
       }
     }
   }),
@@ -239,11 +253,38 @@ export const BOT_METHODS = [
     params: BotsUpdateParams,
     handler: async ({ botId, ...patch }, context): Promise<BotsBotResult> => {
       assertBotOwner(context)
-      const bot = await requireBots(context).runtime.update(botId, patch)
+      // pressing a settings control is your confirmation, so the change is recorded as yours
+      const bot = await requireBots(context).runtime.update(botId, patch, { by: 'owner' })
       if (bot === null) {
         throw notFound('That bot')
       }
       return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.soulApply',
+    permission: 'workspace',
+    params: BotsSoulSettleParams,
+    handler: async ({ botId, hash }, context): Promise<BotsBotResult> => {
+      assertBotOwner(context)
+      try {
+        return { bot: await requireBots(context).soul.apply(botId, hash) }
+      } catch (error) {
+        throw soulRefusal(error)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'bots.soulDiscard',
+    permission: 'workspace',
+    params: BotsSoulSettleParams,
+    handler: async ({ botId, hash }, context): Promise<BotsBotResult> => {
+      assertBotOwner(context)
+      try {
+        return { bot: await requireBots(context).soul.discard(botId, hash) }
+      } catch (error) {
+        throw soulRefusal(error)
+      }
     }
   }),
   defineMethod({

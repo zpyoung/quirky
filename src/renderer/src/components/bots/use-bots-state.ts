@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
 import type { BotGmailBindingInput } from '../../../../shared/bots/bot-gmail-config'
 import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
+import type { BotChannel } from '../../../../shared/bots/bot-types'
 import type {
   BotsCreateParams,
   BotsGetResult,
@@ -240,4 +241,19 @@ export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: strin
 
 export function readBotHomeChat(botId: string): Promise<BotsHomeChatResult> {
   return callRuntimeRpc<BotsHomeChatResult>(LOCAL, 'bots.homeChat', { botId })
+}
+
+/** Switching a channel in Settings is your confirmation; the host records it as yours. */
+export function updateBotChannels(botId: string, channels: BotChannel[]): Promise<unknown> {
+  return mutate('bots.update', { botId, channels })
+}
+
+/** Makes the SOUL.md edit you saw, named by its hash, the bot's instructions from its next run. */
+export function applyBotSoul(botId: string, hash: string): Promise<unknown> {
+  return mutate('bots.soulApply', { botId, hash })
+}
+
+/** Puts SOUL.md back to the instructions the bot runs on. */
+export function discardBotSoul(botId: string, hash: string): Promise<unknown> {
+  return mutate('bots.soulDiscard', { botId, hash })
 }
