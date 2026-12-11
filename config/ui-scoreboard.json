@@ -24,6 +24,13 @@
       "runId": 48861938307,
       "specs": ["tests/e2e/paired-client-hosted-browser.spec.ts"],
       "artifacts": ["admitted-browser-profile-refresh"]
+    },
+    {
+      "id": "blank-browser-address-focus",
+      "sourceSha": "f3622fe616a57556a1b151daf96a91106b03ca64",
+      "runId": 48871813128,
+      "specs": ["tests/e2e/paired-client-hosted-browser.spec.ts"],
+      "artifacts": ["blank-browser-address-focus"]
     }
   ]
 }
