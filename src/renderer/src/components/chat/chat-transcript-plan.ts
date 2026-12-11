@@ -99,6 +99,22 @@ function blockKind(block: ChatBlock): NativeChatTranscriptEntryKind {
   }
 }
 
+/** When the host first saw what a block draws, for a run's closing boundary. */
+function blockObservedAt(block: ChatBlock): number | undefined {
+  if ('item' in block) {
+    return block.item.observedAt
+  }
+  switch (block.type) {
+    case 'prose':
+    case 'reasoning':
+      return block.observedAt
+    case 'activity':
+      return block.calls[0]?.observedAt
+    default:
+      return undefined
+  }
+}
+
 function blockProducer(block: ChatBlock): string {
   return 'item' in block
     ? nativeChatProducerKey(agentJournalItemSubagentId(block.item))
@@ -162,7 +178,17 @@ export function planChatTranscript(
         block.type === 'ask' && block.item.body.kind === 'approval'
           ? { answered: block.item.body.resolution.state !== 'pending' }
           : {}
-      push(key, kind, producerKey, { kind: 'block', block }, answered)
+      const observedAt = blockObservedAt(block)
+      push(
+        key,
+        kind,
+        producerKey,
+        { kind: 'block', block },
+        {
+          ...answered,
+          ...(observedAt === undefined ? {} : { observedAt })
+        }
+      )
     }
     leading.forEach(pushBlock)
     if (turn.user) {
@@ -177,8 +203,15 @@ export function planChatTranscript(
     rest.forEach(pushBlock)
   }
   const rowsByTurn = new Map<string, NativeChatTranscriptRow[]>()
+  const turnEndedAt = new Map<string, number>()
+  for (const turn of turns) {
+    if (turn.end?.completedAt !== undefined) {
+      turnEndedAt.set(turn.key, turn.end.completedAt)
+    }
+  }
   const rows = planNativeChatTranscript(entries, {
-    turnStarts: turns.map((turn) => ({ turnKey: turn.key, at: turn.startedAt }))
+    turnStarts: turns.map((turn) => ({ turnKey: turn.key, at: turn.startedAt })),
+    turnEndedAt
   })
   for (const row of rows) {
     const list = rowsByTurn.get(row.turnKey)

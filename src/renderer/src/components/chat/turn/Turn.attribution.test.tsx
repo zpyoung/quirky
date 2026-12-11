@@ -77,6 +77,7 @@ function renderTurn(from: AgentMessageSource | undefined): void {
         isWorking={false}
         rows={plan.rowsByTurn.get(drawn.key) ?? []}
         sources={plan.sources}
+        workDetail="compact"
       />
     </ChatTurnEnvContext.Provider>
   )

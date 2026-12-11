@@ -37,10 +37,11 @@ import { ChatReviewCard } from '../cards/ChatReviewCard'
 import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat-types'
 import { ChatCompactionMarker } from './ChatCompactionMarker'
-import type { ChatBlock, ChatTurn, ChatTurnEnd, RenderItemOf } from '../chat-turns'
+import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
 import type { ChatTranscriptSource } from '../chat-transcript-plan'
 import { chatBlockRowKind } from '../chat-block-row-kind'
-import { Activity } from './Activity'
+import { WorkRun } from './Activity'
+import type { NativeChatWorkDetail } from '../../../../../shared/native-chat-appearance-settings'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
 import { ErrorRow } from './ErrorRow'
@@ -161,15 +162,12 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
 
 function BlockView({
   block,
-  inRun = false,
   lastPart = true,
   turnEnded,
   turnId,
   agent
 }: {
   block: ChatBlock
-  /** Drawn as a step of a work run, whose rail already draws the left border. */
-  inRun?: boolean
   /** The last bubble of its reply item, which carries the item's fork action. */
   lastPart?: boolean
   turnEnded: boolean
@@ -232,7 +230,8 @@ function BlockView({
         />
       )
     case 'activity':
-      return <Activity calls={block.calls} turnEnded={turnEnded} inRail={inRun} />
+      // the plan splits every activity into one step per call, so none reaches here
+      return null
     case 'file-change':
       return <FileChange item={block.item} />
     case 'test-result':
@@ -363,53 +362,6 @@ const VERDICT_OF_END: Record<ChatTurnEnd['state'], AgentTurnOutcome> = {
   interrupted: 'interruption'
 }
 
-/** One work run: its steps in order, consecutive calls drawn as one activity list for now. */
-function WorkRun({
-  stepKeys,
-  sources,
-  turnEnded,
-  turnId,
-  agent
-}: {
-  stepKeys: readonly string[]
-  sources: ReadonlyMap<string, ChatTranscriptSource>
-  turnEnded: boolean
-  turnId: string | null
-  agent: string
-}): React.JSX.Element {
-  const steps: React.JSX.Element[] = []
-  let calls: { key: string; calls: RenderItemOf<'tool-call'>[] } | null = null
-  const flush = (): void => {
-    if (calls) {
-      steps.push(<Activity key={calls.key} calls={calls.calls} turnEnded={turnEnded} inRail />)
-      calls = null
-    }
-  }
-  for (const key of stepKeys) {
-    const source = sources.get(key)
-    if (source?.kind === 'call') {
-      calls ??= { key, calls: [] }
-      calls.calls.push(source.call)
-      continue
-    }
-    flush()
-    if (source?.kind === 'block') {
-      steps.push(
-        <BlockView
-          key={key}
-          block={source.block}
-          inRun
-          turnEnded={turnEnded}
-          turnId={turnId}
-          agent={agent}
-        />
-      )
-    }
-  }
-  flush()
-  return <>{steps}</>
-}
-
 /**
  * One turn: the planned rows in order (a time stamp after a pause, the owner's bubble, the
  * agent's bubbles, work runs, cards and notices), then a footer for how it ended. Nothing in a
@@ -421,7 +373,8 @@ export function Turn({
   isLatest,
   isWorking,
   rows,
-  sources
+  sources,
+  workDetail
 }: {
   turn: ChatTurn
   index: number
@@ -430,6 +383,8 @@ export function Turn({
   /** This turn's planned rows, from the whole transcript's plan. */
   rows: readonly NativeChatTranscriptRow[]
   sources: ReadonlyMap<string, ChatTranscriptSource>
+  /** How settled runs open by default. */
+  workDetail: NativeChatWorkDetail
 }): React.JSX.Element {
   const end = turn.end
   const leadCount = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
@@ -463,6 +418,11 @@ export function Turn({
     }
   }
   const turnEnded = end !== null
+  const turnLive = !turnEnded && (turn.recordRunning || (isLatest && isWorking))
+  const lastRowKey = rows.findLast((row) => row.kind !== 'stamp')?.key
+  const renderStep = (block: ChatBlock): React.ReactNode => (
+    <BlockView block={block} turnEnded={turnEnded} turnId={turn.turnId} agent={turn.agent} />
+  )
 
   const drawn = rows.map((row) => {
     if (row.kind === 'stamp') {
@@ -474,9 +434,12 @@ export function Turn({
           <WorkRun
             stepKeys={row.stepKeys}
             sources={sources}
+            boundaryAt={row.boundaryAt}
+            live={turnLive}
+            trailing={row.key === lastRowKey}
             turnEnded={turnEnded}
-            turnId={turn.turnId}
-            agent={turn.agent}
+            workDetail={workDetail}
+            renderBlock={renderStep}
           />
         </TurnBlockFrame>
       )

@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../../../shared/agent-session-journal-types'
+import type { NativeChatWorkDetail } from '../../../../../shared/native-chat-appearance-settings'
+import { projectChatTurns } from '../chat-turns'
+import { planChatTranscript } from '../chat-transcript-plan'
+import {
+  ChatWorkRunOverridesProvider,
+  useChatWorkRunOverridesStore
+} from '../chat-work-run-overrides'
+import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
+import { WorkRun } from './Activity'
+
+afterEach(cleanup)
+
+const env: ChatTurnEnv = {
+  sessionId: 'session-1',
+  target: { kind: 'local' },
+  roster: new Map(),
+  rewind: undefined,
+  answerableAskIds: new Set(),
+  respond: async () => undefined,
+  cancelAsk: () => {},
+  markdown: { assets: undefined, onOpenLink: () => {} },
+  onOpenPlan: undefined,
+  onOpenVisual: undefined,
+  onSendComments: undefined,
+  hostServesV1ChatMethods: true
+}
+
+let sequence = 0
+function row(itemId: string, body: AgentJournalItemBody): AgentJournalRenderItem {
+  sequence += 1
+  return { itemId, revision: 1, body, sequence, observedAt: 1_000 * sequence }
+}
+
+const command = (itemId: string, exitCode = 0) =>
+  row(itemId, {
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: `echo ${itemId}` },
+    callId: itemId,
+    state: exitCode === 0 ? 'completed' : 'failed',
+    exitCode
+  })
+
+/** SC-5's run: eight commands, the sixth exiting 1, then a reply that closes the run. */
+function sc5Items(): AgentJournalRenderItem[] {
+  return [
+    row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+    ...['c1', 'c2', 'c3', 'c4', 'c5'].map((id) => command(id)),
+    command('c6', 1),
+    command('c7'),
+    command('c8'),
+    row('a1', { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] })
+  ]
+}
+
+function Runs({
+  items,
+  workDetail,
+  live
+}: {
+  items: AgentJournalRenderItem[]
+  workDetail: NativeChatWorkDetail
+  live: boolean
+}): React.JSX.Element {
+  const overrides = useChatWorkRunOverridesStore('session-1')
+  const turns = projectChatTurns(items, { sessionAgent: 'claude' })
+  const plan = planChatTranscript(turns, { sessionId: 'session-1', epoch: 1 })
+  const runs = turns.flatMap(
+    (turn) => plan.rowsByTurn.get(turn.key)?.filter((planned) => planned.kind === 'run') ?? []
+  )
+  return (
+    <ChatTurnEnvContext.Provider value={env}>
+      <ChatWorkRunOverridesProvider value={overrides}>
+        {runs.map((run) => (
+          <WorkRun
+            key={run.key}
+            stepKeys={run.stepKeys}
+            sources={plan.sources}
+            boundaryAt={run.boundaryAt}
+            live={live}
+            trailing={false}
+            turnEnded={!live}
+            workDetail={workDetail}
+            renderBlock={() => null}
+          />
+        ))}
+      </ChatWorkRunOverridesProvider>
+    </ChatTurnEnvContext.Provider>
+  )
+}
+
+const drawnSteps = (): HTMLElement[] =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-run-step]'))
+
+describe('WorkRun', () => {
+  it('folds a Compact run to its failed step, open, and reveals the rest in order', () => {
+    render(<Runs items={sc5Items()} workDetail="compact" live={false} />)
+    const [failed] = drawnSteps()
+    expect(drawnSteps()).toHaveLength(1)
+    expect(failed).toHaveAttribute('data-step-failed', 'true')
+    expect(failed?.querySelector('details')).toHaveAttribute('open')
+    expect(screen.getByText('exit 1')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 7 more steps' }))
+    expect(drawnSteps().map((step) => step.textContent)).toEqual(
+      ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'].map((id) =>
+        expect.stringContaining(`echo ${id}`)
+      )
+    )
+  })
+
+  it('opens every step in Detailed with only the failed output open', () => {
+    render(<Runs items={sc5Items()} workDetail="detailed" live={false} />)
+    const open = drawnSteps().filter((step) => step.querySelector('details[open]'))
+    expect(drawnSteps()).toHaveLength(8)
+    expect(open).toHaveLength(1)
+    expect(open[0]).toHaveAttribute('data-step-failed', 'true')
+  })
+
+  it('keeps a run the reader opened while live open once the turn settles', () => {
+    const items = sc5Items().filter(
+      (item) => item.body.kind !== 'tool-call' || item.itemId !== 'c6'
+    )
+    const { rerender } = render(<Runs items={items} workDetail="compact" live />)
+    const header = screen.getByRole('button', { expanded: false })
+    fireEvent.click(header)
+    rerender(<Runs items={items} workDetail="compact" live={false} />)
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(drawnSteps()).toHaveLength(7)
+  })
+
+  it('reads a settled run as worked time and counts, with a dot for its tool kind', () => {
+    render(<Runs items={sc5Items()} workDetail="compact" live={false} />)
+    // eight observations pass between the first call and the reply that closes the run
+    expect(screen.getByRole('button', { expanded: false })).toHaveTextContent(
+      'Worked for 8s · ran 8 commands'
+    )
+  })
+})

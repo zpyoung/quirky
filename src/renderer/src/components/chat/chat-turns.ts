@@ -22,6 +22,8 @@ export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalR
 export type ChatTurnEnd = {
   state: 'done' | 'stopped' | 'failed' | 'interrupted'
   durationMs?: number
+  /** The host's clock when the turn was seen to end; absent when the end was not verified. */
+  completedAt?: number
 }
 
 export type ChatBlock =
@@ -32,8 +34,18 @@ export type ChatBlock =
       part: number
       text: string
       streaming: boolean
+      /** Host clock when the reply item was first seen. */
+      observedAt: number
     }
-  | { type: 'reasoning'; itemId: string; text: string; streaming: boolean; durationMs?: number }
+  | {
+      type: 'reasoning'
+      itemId: string
+      text: string
+      streaming: boolean
+      durationMs?: number
+      observedAt: number
+      completedAt?: number
+    }
   | { type: 'activity'; calls: RenderItemOf<'tool-call'>[] }
   | { type: 'file-change'; item: RenderItemOf<'diff'> }
   | { type: 'test-result'; item: RenderItemOf<'test-result'> }
@@ -161,7 +173,12 @@ function endOf(record: AgentJournalTurnLifecycle): ChatTurnEnd | null {
         : verdict === 'cancellation' || verdict === 'superseded'
           ? 'stopped'
           : 'done'
-  return { state, ...(durationMs === undefined ? {} : { durationMs }) }
+  const { completedAt } = record
+  return {
+    state,
+    ...(durationMs === undefined ? {} : { durationMs }),
+    ...(verdict === 'unconfirmed' || completedAt === undefined ? {} : { completedAt })
+  }
 }
 
 function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
@@ -366,7 +383,8 @@ export function projectChatTurns(
             itemId: item.itemId,
             part,
             text,
-            streaming: streaming && index === parts.length - 1
+            streaming: streaming && index === parts.length - 1,
+            observedAt: item.observedAt
           })
         }
       } else if (item.body.role === 'reasoning') {
@@ -379,9 +397,10 @@ export function projectChatTurns(
             itemId: item.itemId,
             text,
             streaming,
+            observedAt: item.observedAt,
             ...(completedAt === undefined
               ? {}
-              : { durationMs: Math.max(0, completedAt - item.observedAt) })
+              : { durationMs: Math.max(0, completedAt - item.observedAt), completedAt })
           })
         }
       } else if (item.body.role === 'system' && textOf(blocks).trim() !== '') {

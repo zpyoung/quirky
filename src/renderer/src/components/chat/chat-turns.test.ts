@@ -171,7 +171,7 @@ describe('projectChatTurns', () => {
       })
     ]
     const [turn] = projectChatTurns(items, options)
-    expect(turn?.end).toEqual({ state: 'interrupted', durationMs: 3000 })
+    expect(turn?.end).toEqual({ state: 'interrupted', durationMs: 3000, completedAt: 4000 })
   })
 
   it('maps failures and stops to their own end states and leaves a running turn open', () => {
@@ -238,9 +238,18 @@ describe('projectChatTurns', () => {
           itemId: 'r1',
           text: 'Checking the timer',
           streaming: false,
-          durationMs: 8000
+          durationMs: 8000,
+          observedAt: 5000,
+          completedAt: 13_000
         },
-        { type: 'prose', itemId: 'a1', part: 0, text: 'Done.', streaming: false }
+        {
+          type: 'prose',
+          itemId: 'a1',
+          part: 0,
+          text: 'Done.',
+          streaming: false,
+          observedAt: expect.any(Number)
+        }
       ])
     })
 
@@ -262,8 +271,22 @@ describe('projectChatTurns', () => {
         options
       )
       expect(turn?.blocks).toEqual([
-        { type: 'prose', itemId: 'a1', part: 0, text: 'Reading the parser.', streaming: false },
-        { type: 'prose', itemId: 'a1', part: 2, text: 'The bug is in the offset.', streaming: true }
+        {
+          type: 'prose',
+          itemId: 'a1',
+          part: 0,
+          text: 'Reading the parser.',
+          streaming: false,
+          observedAt: expect.any(Number)
+        },
+        {
+          type: 'prose',
+          itemId: 'a1',
+          part: 2,
+          text: 'The bug is in the offset.',
+          streaming: true,
+          observedAt: expect.any(Number)
+        }
       ])
     })
 
@@ -278,8 +301,20 @@ describe('projectChatTurns', () => {
         options
       )
       expect(turn?.blocks).toEqual([
-        { type: 'reasoning', itemId: 'r2', text: '', streaming: true },
-        { type: 'reasoning', itemId: 'r3', text: 'Comparing runners', streaming: true }
+        {
+          type: 'reasoning',
+          itemId: 'r2',
+          text: '',
+          streaming: true,
+          observedAt: expect.any(Number)
+        },
+        {
+          type: 'reasoning',
+          itemId: 'r3',
+          text: 'Comparing runners',
+          streaming: true,
+          observedAt: expect.any(Number)
+        }
       ])
     })
 
