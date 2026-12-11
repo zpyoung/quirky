@@ -5,10 +5,11 @@
 // other field is sent as kept. An item still past a page is shortened to fit and marked
 // rather than replaced, so its row and its "show full" stay readable.
 
-import type {
-  AgentJournalBoundedPayload,
-  AgentJournalItemBody,
-  AgentJournalRenderItem
+import {
+  readAvatarHostBriefing,
+  type AgentJournalBoundedPayload,
+  type AgentJournalItemBody,
+  type AgentJournalRenderItem
 } from '../../../shared/agent-session-journal-types'
 import {
   boundToolInput,
@@ -77,9 +78,22 @@ export function shortenedAgentJournalItem(
   return body === null ? null : { ...item, body, shortened: true }
 }
 
+/** The journal keeps the seed for provider delivery, but it is never expandable transcript text. */
+export function transcriptAgentJournalItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
+  if (item.body.kind !== 'message') {
+    return item
+  }
+  const avatarHostBriefing = readAvatarHostBriefing(item.body)
+  return avatarHostBriefing
+    ? { ...item, body: { kind: 'message', role: 'user', blocks: [], avatarHostBriefing } }
+    : item
+}
+
 function wireItem(item: AgentJournalRenderItem): HistoryItemForm {
-  const body = wireBody(item.body)
-  const sent = body === item.body ? item : { ...item, body, shortened: true as const }
+  const transcript = transcriptAgentJournalItem(item)
+  const body = wireBody(transcript.body)
+  const sent =
+    body === transcript.body ? transcript : { ...transcript, body, shortened: true as const }
   const bytes = jsonBytes(sent)
   const fitted = shortenedAgentJournalItem(sent, CLIENT_ITEM_MAX_BYTES, bytes) ?? sent
   return { item: fitted, bytes: fitted === sent ? bytes : jsonBytes(fitted) }

@@ -46,10 +46,9 @@ export function agentSessionSendFields(
   return { body: agentSessionMessagePayload(send.body), ...agentSessionSendControlFields(send) }
 }
 
-/** What every send fingerprint covers: the message without its sender, which never reaches the
- *  provider, so its echo still matches. A body with no sender hashes exactly as it always has. */
+/** Exclude host-only attribution so the provider's echo still matches the submitted message. */
 export function agentSessionMessagePayload(body: AgentJournalMessageItem): AgentJournalMessageItem {
-  const { from: _sender, ...payload } = body
+  const { from: _sender, avatarHostBriefing: _briefing, ...payload } = body
   return payload
 }
 

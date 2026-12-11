@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalRenderItem
+import {
+  readAvatarHostBriefing,
+  type AgentJournalMessageItem,
+  type AgentJournalRenderItem
 } from '../../../../../shared/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../../../../shared/agent-turn-outcome'
 import {
@@ -96,6 +97,16 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   const user = turn.user
   if (!user || user.body.kind !== 'message') {
     return null
+  }
+  const briefing = readAvatarHostBriefing(user.body)
+  if (briefing) {
+    return (
+      <p data-chat-row="avatar-host-briefing" className="text-xs text-chat-foreground-faint">
+        {briefing === 'startup'
+          ? translate('components.avatar.blocks.startupBriefing', 'Startup briefing from Quirky')
+          : translate('components.avatar.blocks.refreshBriefing', 'Refresh briefing from Quirky')}
+      </p>
+    )
   }
   const sent = userText(user.body)
   const ping = readNativeChatPingTurn({ from: user.body.from, text: sent })

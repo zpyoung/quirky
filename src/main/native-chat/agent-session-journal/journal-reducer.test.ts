@@ -251,6 +251,37 @@ describe('submission and dispatch state machine', () => {
     expect(items[0]?.revision).toBe(1)
   })
 
+  it('preserves the host receipt through a provider echo without tagging identical owner speech', () => {
+    const body = userText('Standing instructions:\nFixture input')
+    const briefing = { ...body, avatarHostBriefing: 'startup' as const }
+    const state = fold([
+      {
+        ...submission,
+        body: briefing,
+        payloadFingerprint: agentSessionSendBodyFingerprint('session-1', briefing)
+      },
+      { kind: 'item', itemId: 'codex:thread-1:turn-1:0', revision: 1, body, ...base(2) },
+      {
+        ...submission,
+        clientMessageId: 'cm_2',
+        body,
+        payloadFingerprint: sendFingerprint(body),
+        ...base(3)
+      },
+      { kind: 'item', itemId: 'codex:thread-1:turn-2:0', revision: 1, body, ...base(4) }
+    ])
+    expect(
+      renderJournalState(state).items.map(({ itemId, revision, body: message }) => [
+        itemId,
+        revision,
+        message
+      ])
+    ).toEqual([
+      [agentJournalSubmissionKey('cm_1'), 1, briefing],
+      [agentJournalSubmissionKey('cm_2'), 1, body]
+    ])
+  })
+
   it('durably accepts a pending submission from the provider echo row itself', () => {
     const body = userText('hi')
     const state = fold([

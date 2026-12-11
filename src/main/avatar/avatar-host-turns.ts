@@ -73,7 +73,8 @@ export async function sendAvatarHostTurn(
   host: AvatarSessionHost,
   sessionId: string,
   text: string,
-  operationId: string
+  operationId: string,
+  avatarHostBriefing?: 'refresh'
 ): Promise<AvatarHostTurnResult> {
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
@@ -81,7 +82,12 @@ export async function sendAvatarHostTurn(
     sessionId,
     callerKey: AVATAR_WAKE_CALLER_KEY,
     turn: {
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text }],
+        ...(avatarHostBriefing ? { avatarHostBriefing } : {})
+      },
       operationId,
       expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
       delivery: 'now'

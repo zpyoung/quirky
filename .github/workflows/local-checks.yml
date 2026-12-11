@@ -386,6 +386,9 @@ jobs:
           src/renderer/src/components/native-chat/use-structured-agent-session.clear-send.test.tsx
           src/renderer/src/components/native-chat/use-structured-agent-session-read.test.tsx
           src/main/avatar/avatar-runtime.test.ts
+          src/main/native-chat/agent-session-journal/journal-reducer.test.ts
+          src/main/native-chat/agent-session-wire/agent-session-item-wire-form.test.ts
+          src/main/runtime/rpc/methods/agent-launch-structured-prompt.test.ts
           src/main/runtime/agent-session-conversation-clear-commit.test.ts
           src/main/runtime/rpc/methods/avatar.test.ts
       - name: Typecheck Avatar owner polling and rendered surfaces
@@ -413,6 +416,20 @@ jobs:
           src/renderer/src/components/native-chat/use-structured-agent-session-read.ts
           src/renderer/src/components/native-chat/use-structured-agent-session-transport.ts
           src/main/runtime/agent-session-conversation-command-record.ts
+          src/main/agent-launch/host-chat-launch.ts
+          src/main/avatar/avatar-host-turn-queue.ts
+          src/main/avatar/avatar-host-turns.ts
+          src/main/avatar/avatar-registration.ts
+          src/main/avatar/avatar-runtime.test.ts
+          src/main/native-chat/agent-session-journal/journal-reducer.test.ts
+          src/main/native-chat/agent-session-wire/agent-session-item-wire-form.ts
+          src/main/native-chat/agent-session-wire/agent-session-item-wire-form.test.ts
+          src/main/runtime/rpc/methods/agent-launch-structured-prompt.ts
+          src/main/runtime/rpc/methods/agent-launch-structured-prompt.test.ts
+          src/main/runtime/rpc/methods/structured-agent-session-item.ts
+          src/shared/agent-session-conversation-outline.ts
+          src/shared/agent-session-journal-types.ts
+          src/shared/structured-agent-session-send-mutation.ts
           src/shared/agent-session-context-clear.ts
           src/shared/agent-session-journal-schemas.ts
           src/shared/agent-session-provider-context.ts

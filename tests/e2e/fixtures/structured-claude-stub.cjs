@@ -286,6 +286,22 @@ function startTurn(frame) {
         avatarContextTokens = 90_000
         writeAssistant('Full context measured.', undefined, avatarContextTokens)
         writeResult('Full context measured.', undefined, 100_000)
+      } else if (
+        avatarTools.length > 0 &&
+        prompt.includes('Standing instructions:') &&
+        prompt.includes('Log, last 24 hours:') &&
+        prompt.includes('avatar-fixture-startup-seed-only')
+      ) {
+        if (!prompt.includes('Your earlier context was cleared.')) {
+          finishTurn('Startup seed reached the provider.')
+        } else if (
+          prompt.includes('avatar-fixture-refresh-seed-only') &&
+          prompt.includes('invoice-rounding-regression-without-spaces')
+        ) {
+          finishTurn('Refresh seed reached the provider.')
+        } else {
+          finishTurn('Refresh seed was incomplete.')
+        }
       } else {
         finishTurn('Stub reply.')
       }

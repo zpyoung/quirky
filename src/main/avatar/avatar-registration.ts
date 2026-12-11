@@ -115,7 +115,8 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
           [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
           ...(model ? { model } : {})
         },
-        role: 'avatar'
+        role: 'avatar',
+        avatarHostBriefing: 'startup'
       })
       await nameAvatarChat(sessionId)
       return launched
