@@ -219,6 +219,7 @@ export type TerminalHandleRecord = {
   leafId: string
   ptyId: string | null
   ptyGeneration: number
+  ptyIncarnationId?: string | null
 }
 
 export type OrchestrationCompatibilityTerminalAuthority = {

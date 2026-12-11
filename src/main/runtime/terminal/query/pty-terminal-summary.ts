@@ -22,6 +22,7 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-swi
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/runtime-types'
 import { terminalAgentSessionId } from '../identity/terminal-agent-session-id'
+import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
 
 export type LiveTerminalPty = ReturnType<
   QuirkyRuntimeWithBuildPtyTerminalSummary['getLivePtyForHandle']
@@ -162,9 +163,12 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
   }
 
   /** The terminal a handle names: its runtime PTY, the PTY its retained handle was issued for, or the PTY its window pane shows. */
-  protected getTerminalPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord } {
+  protected getTerminalPtyForHandle(
+    handle: string,
+    mode?: 'observation'
+  ): { pty: RuntimePtyWorktreeRecord } {
     const pty =
-      this.getLivePtyForHandle(handle)?.pty ??
+      this.getLivePtyForHandle(handle, mode)?.pty ??
       this.getRetainedHandlePty(handle) ??
       this.ptysById.get(this.getLiveLeafForHandle(handle).leaf.ptyId ?? '')
     if (!pty) {
@@ -189,7 +193,10 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
     return this.handles.has(handle) || named !== undefined
   }
 
-  protected getLivePtyForHandle(handle: string): {
+  protected getLivePtyForHandle(
+    handle: string,
+    mode?: 'observation'
+  ): {
     record: TerminalHandleRecord
     pty: RuntimePtyWorktreeRecord
   } | null {
@@ -215,20 +222,35 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
     if (
       !record.tabId.startsWith('pty:') &&
       !this.windowlessOwnHandle(handle, record) &&
-      // A list/read race can leave the exported handle's old tab record behind after the PTY
-      // became surface-less. Only its own registered handle can bypass the stale pane record.
-      !(
-        this.handleByPtyId.get(record.ptyId) === handle &&
-        record.worktreeId === pty.worktreeId &&
-        !this.leafExistsForPty(record.ptyId) &&
-        !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
-      )
+      !(mode === 'observation' && this.canObserveDetachedLocalPty(record, pty))
     ) {
       return null
     }
     // Why: renderer adoption can race with CLI reads; keep ptyId → handle populated so summaries don't mint a second handle for the same terminal.
     this.setPtyHandle(record.ptyId, handle)
     return { record, pty }
+  }
+
+  private canObserveDetachedLocalPty(
+    record: TerminalHandleRecord,
+    pty: RuntimePtyWorktreeRecord
+  ): boolean {
+    // A fallback list row describes a process, not permission to reuse its former pane.
+    return (
+      this.handleByPtyId.get(pty.ptyId) === record.handle &&
+      record.worktreeId === pty.worktreeId &&
+      !pty.worktreeInferredFromCwd &&
+      pty.incarnationId !== null &&
+      record.ptyIncarnationId === pty.incarnationId &&
+      !pty.connectionId &&
+      !pty.isWsl &&
+      !pty.wslDistro &&
+      getPtyExecutionHost(pty.ptyId) === null &&
+      !this.pendingPtyRegistrationIncarnations.has(pty.ptyId) &&
+      !this.leaves.has(this.getLeafKey(record.tabId, record.leafId)) &&
+      !this.leafExistsForPty(pty.ptyId) &&
+      !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
+    )
   }
 
   /**

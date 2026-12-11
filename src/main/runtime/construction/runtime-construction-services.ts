@@ -232,7 +232,10 @@ export abstract class RuntimeConstructionServices {
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
-  protected abstract getTerminalPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord }
+  protected abstract getTerminalPtyForHandle(
+    handle: string,
+    mode?: 'observation'
+  ): { pty: RuntimePtyWorktreeRecord }
   protected abstract getRetainedHandlePty(handle: string): RuntimePtyWorktreeRecord | undefined
   protected abstract getOrchestrationMailboxTerminal(
     ptyId: string

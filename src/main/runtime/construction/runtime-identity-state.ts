@@ -409,7 +409,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     {
       ...this.tuiIdleEvidenceSource,
       defaultTimeoutMs: TUI_IDLE_DEFAULT_TIMEOUT_MS,
-      getTerminalPty: (handle) => this.getTerminalPtyForHandle(handle),
+      getTerminalPty: (handle) => this.getTerminalPtyForHandle(handle, 'observation'),
       startVisibleReadProbe: (waiter, waiterTimeoutMs, agent) =>
         this.startTuiIdleVisibleReadProbe(waiter, waiterTimeoutMs, agent)
     },

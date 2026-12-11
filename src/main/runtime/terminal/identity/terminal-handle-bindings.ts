@@ -107,7 +107,8 @@ export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRu
       tabId: leaf.tabId,
       leafId: leaf.leafId,
       ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
+      ptyGeneration: leaf.ptyGeneration,
+      ptyIncarnationId: this.ptysById.get(leaf.ptyId)?.incarnationId ?? null
     })
     this.handleByLeafKey.set(leafKey, preAllocated)
     return preAllocated

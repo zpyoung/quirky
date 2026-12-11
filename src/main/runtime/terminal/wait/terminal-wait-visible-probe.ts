@@ -150,7 +150,7 @@ export abstract class QuirkyRuntimeWithStartTuiIdleVisibleReadProbe extends Quir
     handle: string,
     blockedReason: RuntimeTerminalWaitBlockedReason | null
   ): RuntimeTerminalWait {
-    const { pty } = this.getTerminalPtyForHandle(handle)
+    const { pty } = this.getTerminalPtyForHandle(handle, 'observation')
     return blockedReason
       ? buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, blockedReason)
       : buildPtyTerminalWaitResult(handle, 'tui-idle', pty)

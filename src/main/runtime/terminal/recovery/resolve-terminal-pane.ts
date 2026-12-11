@@ -255,13 +255,21 @@ export abstract class QuirkyRuntimeWithResolveTerminalPane extends QuirkyRuntime
       const target = await starting
       return { ...(await this.readTerminal(target, opts, providerSnapshot)), handle }
     }
-    const pty = this.getLivePtyForHandle(handle)
+    const pty = this.getLivePtyForHandle(handle, 'observation')?.pty
     if (pty) {
-      const read = this.readPtyTerminal(handle, pty.pty, opts)
+      const { ptyId, incarnationId, worktreeId } = pty
+      const read = this.readPtyTerminal(handle, pty, opts)
       const visibleRead = opts.screen
-        ? await this.readRenderedScreen(pty.pty.ptyId, read, opts)
-        : await this.withVisibleSnapshotFallback(pty.pty.ptyId, read, opts, providerSnapshot)
-      this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
+        ? await this.readRenderedScreen(ptyId, read, opts)
+        : await this.withVisibleSnapshotFallback(ptyId, read, opts, providerSnapshot)
+      const current = this.getTerminalPtyForHandle(handle, 'observation').pty
+      if (
+        current.ptyId !== ptyId ||
+        current.incarnationId !== incarnationId ||
+        current.worktreeId !== worktreeId
+      ) {
+        throw new Error('terminal_handle_stale')
+      }
       return labelTerminalReadSource(visibleRead)
     }
 

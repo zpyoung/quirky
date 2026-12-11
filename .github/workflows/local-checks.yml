@@ -385,7 +385,15 @@ jobs:
           set -euo pipefail
           files=(
             src/main/runtime/agent-prompt-submission-omp-atomic.test.ts
+            src/main/runtime/construction/runtime-construction-services.ts
+            src/main/runtime/construction/runtime-identity-state.ts
             src/main/runtime/launched-agent-foreground.ts
+            src/main/runtime/runtime-terminal-contracts.ts
+            src/main/runtime/terminal-launched-handle-continuity.test.ts
+            src/main/runtime/terminal/identity/terminal-handle-bindings.ts
+            src/main/runtime/terminal/query/pty-terminal-summary.ts
+            src/main/runtime/terminal/recovery/resolve-terminal-pane.ts
+            src/main/runtime/terminal/wait/terminal-wait-visible-probe.ts
             src/main/runtime/workspaces/workspace-activation.ts
             src/main/runtime/rpc/methods/orchestration/worker/deliver-worker-dispatch-preamble.ts
             src/main/runtime/rpc/methods/orchestration/worker/worker-start-readiness-settlement.ts
@@ -409,6 +417,9 @@ jobs:
             src/main/daemon/daemon-pty-router-legacy-owner.test.ts
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
             src/main/runtime/agent-prompt-submission-omp-atomic.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/runtime/terminal-launched-handle-continuity.test.ts \
+            src/main/runtime/quirky-runtime-terminal-close-continuity.test.ts
 
   terminal-clipboard-per-gesture:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-clipboard-per-gesture'
