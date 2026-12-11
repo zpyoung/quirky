@@ -108,9 +108,7 @@ export async function runGateCommands(
         ranAt: now().toISOString(),
         via: 'local',
         ciRunUrl: null,
-        outputTail,
-        waitingForSlotSince: null,
-        degraded: null
+        outputTail
       })
     }
   }

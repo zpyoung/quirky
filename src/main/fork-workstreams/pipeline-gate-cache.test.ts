@@ -27,9 +27,7 @@ function entry(status: GateCacheEntry['status']): GateCacheEntry {
     ranAt: '2026-12-10T00:00:00.000Z',
     via: 'local',
     ciRunUrl: null,
-    outputTail: null,
-    waitingForSlotSince: null,
-    degraded: null
+    outputTail: null
   }
 }
 

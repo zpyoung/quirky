@@ -68,6 +68,7 @@ export function mapZodIssue(
       isPlainRecord(rawStage) && typeof rawStage.id === 'string' ? rawStage.id : undefined
     const section = typeof path[2] === 'string' ? path[2] : undefined
     const lastSegment = path.at(-1)
+    const tabKey = path[3]
     const field =
       typeof lastSegment === 'string'
         ? lastSegment
@@ -76,7 +77,7 @@ export function mapZodIssue(
           : undefined
     return {
       ...(stageId !== undefined ? { stageId } : {}),
-      tab: tabForStagePathSegment(section, path[3]),
+      tab: tabForStagePathSegment(section, typeof tabKey === 'symbol' ? undefined : tabKey),
       ...(field !== undefined ? { field } : {}),
       code: issue.code,
       message: issue.message

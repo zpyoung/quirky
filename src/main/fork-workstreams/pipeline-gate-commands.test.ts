@@ -121,9 +121,7 @@ describe('runGateCommands', () => {
       ranAt: '2026-12-09T00:00:00.000Z',
       via: 'local',
       ciRunUrl: null,
-      outputTail: null,
-      waitingForSlotSince: null,
-      degraded: null
+      outputTail: null
     }
     const cache = recordCacheEntry(undefined, treeHash!, 'exit 1', cached)
     const { record, cacheUpdates } = await runGateCommands(input({ commands: ['exit 1'], cache }))
@@ -139,9 +137,7 @@ describe('runGateCommands', () => {
       ranAt: '2026-12-09T00:00:00.000Z',
       via: 'local',
       ciRunUrl: null,
-      outputTail: null,
-      waitingForSlotSince: null,
-      degraded: null
+      outputTail: null
     })
     const { record } = await runGateCommands(input({ commands: ['exit 1'], cache }))
     expect(record.result).toBe('failed')
@@ -155,9 +151,7 @@ describe('runGateCommands', () => {
       ranAt: '2026-12-09T00:00:00.000Z',
       via: 'local',
       ciRunUrl: null,
-      outputTail: null,
-      waitingForSlotSince: null,
-      degraded: null
+      outputTail: null
     })
     writeFileSync(join(repo, 'dirty.txt'), 'x\n', 'utf8')
     const failing = await runGateCommands(input({ commands: ['exit 1'], cache }))
