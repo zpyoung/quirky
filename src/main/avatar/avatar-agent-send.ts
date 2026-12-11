@@ -42,10 +42,9 @@ export function avatarAgentMessageText(
 
 /**
  * Sends the avatar's text, or a bot's when `speaker` names one, into a structured chat as a host
- * turn attributed to that speaker, queued
- * behind the chat's current turn. Pass the caller's `operationId` so a retried request replays the
- * host's recorded answer instead of sending twice. Throws `avatar_verb_refused` when the chat
- * isn't running or refuses the send.
+ * turn attributed to that speaker, queued behind the chat's current turn. Pass the caller's
+ * `operationId` so a retried request replays the host's recorded answer instead of sending twice.
+ * Throws `avatar_verb_refused` when the chat isn't running or refuses the send.
  */
 export async function sendAvatarAgentMessage(
   deps: AvatarAgentSendDeps,

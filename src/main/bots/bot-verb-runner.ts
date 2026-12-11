@@ -218,25 +218,26 @@ export class BotVerbRunner {
           throw refuse(`Item ${itemId} waits for your owner's answer; it moves on when they reply.`)
         }
         const waiting = status === 'waiting'
-        const watched =
-          status === 'watching' ? (waitingOn ?? note ?? 'no action until ready for review') : null
+        const nextWaitingOn = waiting
+          ? (waitingOn ?? note ?? 'something to happen')
+          : status === 'watching'
+            ? (waitingOn ?? note ?? 'no action until ready for review')
+            : null
         const next = this.moveItem(
           item,
           {
             status,
             chatId: role.chatId,
-            waitingOn: waiting ? (waitingOn ?? note ?? 'something to happen') : watched,
+            waitingOn: nextWaitingOn,
             ...(waiting && item.status !== 'waiting'
               ? { waitingSince: this.now(), checkedBackAt: null }
               : {}),
             ...(waiting ? {} : { waitingSince: null }),
             question: null
           },
-          waiting
-            ? `Waiting: ${waitingOn ?? note ?? 'something to happen'}`
-            : watched !== null
-              ? `Watching: ${watched}`
-              : `Moved to ${status}`
+          nextWaitingOn === null
+            ? `Moved to ${status}`
+            : `${waiting ? 'Waiting' : 'Watching'}: ${nextWaitingOn}`
         )
         if (note !== undefined) {
           store.addActivity(item.id, 'note', note)

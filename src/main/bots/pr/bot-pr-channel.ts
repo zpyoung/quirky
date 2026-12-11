@@ -17,10 +17,9 @@ import type {
   PRRefreshOutcome
 } from '../../../shared/github/pull-request-refresh-types'
 import type { PRInfo } from '../../../shared/github/pull-request-types'
-import { projectGroupIdFromRepoId } from '../../../shared/folder-workspace-worktree'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import type { BotRuntime } from '../bot-runtime'
 import { isViewer } from './bot-pr-viewer'
+import { isLocalGitRepo } from './bot-pr-worktrees'
 
 const HOUR_MS = 60 * 60_000
 
@@ -50,16 +49,6 @@ export type BotPRChannelDeps = {
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
 
-/** A refresh of a local git worktree; folder workspaces and remote hosts are out of v1. */
-function isLocalGitCandidate(candidate: GitHubPRRefreshCandidate): boolean {
-  return (
-    candidate.repoKind === 'git' &&
-    projectGroupIdFromRepoId(candidate.repoId) === null &&
-    !candidate.connectionId &&
-    (candidate.executionHostId == null || candidate.executionHostId === LOCAL_EXECUTION_HOST_ID)
-  )
-}
-
 /**
  * The Pull requests channel. Every PR refresh outcome is compared with the last state Quirky saw
  * of that PR; a change becomes one PR event, and each bot with the channel wakes once on its item
@@ -81,7 +70,13 @@ export class BotPRChannel {
       return
     }
     this.stop = this.deps.observe((candidate, outcome) => {
-      if (outcome.kind !== 'found' || !isLocalGitCandidate(candidate)) {
+      const repo = {
+        id: candidate.repoId,
+        kind: candidate.repoKind,
+        connectionId: candidate.connectionId,
+        executionHostId: candidate.executionHostId
+      }
+      if (outcome.kind !== 'found' || !isLocalGitRepo(repo)) {
         return
       }
       const snapshot = snapshotFromPR(outcome.pr, candidate.worktreeId !== undefined)

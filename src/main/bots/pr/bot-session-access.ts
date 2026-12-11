@@ -1,5 +1,6 @@
 import {
   AVATAR_MESSAGE_HEADER,
+  BOT_MESSAGE_HEADER_PREFIX,
   type AgentTarget
 } from '../../../shared/avatar/avatar-agent-contract'
 import { sanitizePRText } from '../../../shared/bots/bot-pr-events'
@@ -87,7 +88,6 @@ export type BotSessionAccessDeps = {
 }
 
 const CHAT_TAB_PREFIX = structuredAgentSessionTabId('')
-const BOT_HEADER_PREFIX = 'From your bot '
 
 function messageText(blocks: unknown): string {
   return Array.isArray(blocks)
@@ -129,7 +129,7 @@ export function chatTurnsFromItems(
           ? 'person'
           : text.startsWith(AVATAR_MESSAGE_HEADER)
             ? 'avatar'
-            : text.startsWith(BOT_HEADER_PREFIX)
+            : text.startsWith(BOT_MESSAGE_HEADER_PREFIX)
               ? 'bot'
               : 'agent'
     return [{ role, from, at: item.observedAt, text }]

@@ -26,6 +26,7 @@ import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AvatarGateError, type AvatarGateResult } from './avatar-gate-contract'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { createKeyedPromiseQueue } from '../keyed-promise-queue'
 
 const MERGE_RULE_VERB = 'hostedReview.merge'
 
@@ -38,20 +39,7 @@ export const OUTSIDER_REFUSED_PR_VERBS: ReadonlySet<string> = new Set([
 ])
 
 // one message decision per session at a time, so two bots can't both pass the rate floor
-const sessionLocks = new Map<string, Promise<unknown>>()
-
-function withSessionLock<T>(targetKey: string, body: () => Promise<T>): Promise<T> {
-  const previous = sessionLocks.get(targetKey) ?? Promise.resolve()
-  const next = previous.then(body, body)
-  const settled = next.catch(() => undefined)
-  sessionLocks.set(targetKey, settled)
-  void settled.then(() => {
-    if (sessionLocks.get(targetKey) === settled) {
-      sessionLocks.delete(targetKey)
-    }
-  })
-  return next
-}
+const withSessionLock = createKeyedPromiseQueue()
 
 function requirePRs(svc: AvatarGateServices, frame: CallFrame, bots: GateBotPort): GateBotPRPort {
   if (bots.prs === undefined) {

@@ -29,7 +29,12 @@ export type BotPRWorktree = {
 }
 
 /** Whether the PR channel may read this repo: a local git repo, not a folder or a remote host's. */
-export function isLocalGitRepo(repo: BotPRRepo): boolean {
+export function isLocalGitRepo(repo: {
+  id: string
+  kind?: Repo['kind']
+  connectionId?: string | null
+  executionHostId?: string | null
+}): boolean {
   return (
     !isFolderRepo(repo) &&
     projectGroupIdFromRepoId(repo.id) === null &&

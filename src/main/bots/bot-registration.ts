@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { app, powerMonitor, shell } from 'electron'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
@@ -29,7 +28,7 @@ import { setHostsBots } from './bot-capability'
 import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
 import { botOrphanInput } from './bot-orphan'
-import { botHomePath, ensureBotHome, type BotSoulMarker } from './bot-home'
+import { botHomePath, botSoulPath, ensureBotHome, type BotSoulMarker } from './bot-home'
 import { BotRuntime, type BotAvatarPort, type BotChatLauncher } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
 import { BotSoul } from './bot-soul'
@@ -352,7 +351,7 @@ export function startBots(
     runtime: botRuntime,
     scheduler,
     soul,
-    soulPath: (botId) => join(botHomePath(store.getProfileStorageDirectory(), botId), 'SOUL.md'),
+    soulPath: (botId) => botSoulPath(botHomePath(store.getProfileStorageDirectory(), botId)),
     slack,
     pickCredentials: pickBotChannelCredentialFile,
     gmail,

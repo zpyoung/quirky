@@ -14,6 +14,7 @@ import { BOT_MEMORY_SEED } from '../../shared/bots/bot-memory-lines'
 import { withFiledLines } from '../../shared/bots/bot-tidy-up'
 import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
 import type { AvatarHomeRuntime } from '../avatar/avatar-home'
+import { createKeyedPromiseQueue } from '../keyed-promise-queue'
 
 export const BOTS_GROUP_NAME = 'Bots'
 
@@ -111,21 +112,8 @@ export function soulIsPending(
   )
 }
 
-const soulLocks = new Map<string, Promise<unknown>>()
-
 /** Runs `body` after every earlier SOUL.md write for this home, so checks and writes never interleave. */
-export function withSoulLock<T>(folderPath: string, body: () => Promise<T>): Promise<T> {
-  const previous = soulLocks.get(folderPath) ?? Promise.resolve()
-  const next = previous.then(body, body)
-  const settled = next.catch(() => undefined)
-  soulLocks.set(folderPath, settled)
-  void settled.then(() => {
-    if (soulLocks.get(folderPath) === settled) {
-      soulLocks.delete(folderPath)
-    }
-  })
-  return next
-}
+export const withSoulLock = createKeyedPromiseQueue()
 
 /** Writes SOUL.md through the same atomic path Quirky uses for every home file. */
 export function writeSoul(folderPath: string, text: string): Promise<void> {
