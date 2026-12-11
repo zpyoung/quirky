@@ -143,9 +143,16 @@ describe('Claude MCP elicitation in Needs You', () => {
     })
     expect(h.snapshot()).toEqual([])
     expect(h.currentItem()).toBeNull()
+    expect(h.row()).toHaveProperty('claudeElicitationPending', true)
 
     h.server.ingestRemote(event, 'fixture-ssh')
     expect(h.snapshot()).toMatchObject([DIALOGUE])
+
+    h.server.clearStatusEntriesForConnection('fixture-ssh')
+    expect(h.snapshot()).toEqual([])
+    h.server.ingestRemote({ ...event, isReplay: true }, 'fixture-ssh')
+    expect(h.snapshot()).toEqual([])
+    expect(h.currentItem()).toBeNull()
   })
 
   it('does not open a dialogue from a retired launch in a reused pane', async () => {

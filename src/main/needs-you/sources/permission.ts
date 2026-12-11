@@ -94,7 +94,12 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
       hookless: false
     }
   }
-  if (row.claudeElicitationPending) {
+  // A replay can restate a dialog whose result never reached this host.
+  if (
+    row.claudeElicitationPending &&
+    row.observation?.origin === 'hook' &&
+    row.observation.kind === 'transition'
+  ) {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,

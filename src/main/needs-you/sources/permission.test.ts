@@ -133,23 +133,6 @@ describe('PermissionSource', () => {
     dispose()
   })
 
-  it('surfaces an explicitly identified Claude MCP dialog with no tool', () => {
-    const { source, state, open, dispose } = setup()
-    state.row = row({
-      state: 'waiting',
-      agentType: 'claude',
-      claudeElicitationPending: true,
-      toolName: undefined,
-      toolInput: undefined
-    })
-
-    source.observe(moved('needs-you'))
-
-    expect(open()).toHaveLength(1)
-    expect(open()[0]).toMatchObject({ title: 'Claude needs your input' })
-    dispose()
-  })
-
   it('updates the one item when the same wait changes its command', () => {
     const { source, state, open, dispose } = setup()
     source.observe(moved('needs-you'))
