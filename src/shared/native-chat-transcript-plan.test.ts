@@ -19,8 +19,8 @@ const LETTERS: Record<string, NativeChatTranscriptEntryKind> = {
   '-': 'invisible'
 }
 
-/** One letter per entry (`a` answered approval, `A` open one); `|` starts the next turn and `/`
- *  switches producer within it. Keys are the entry's position. */
+/** One letter per entry (`a` answered approval, `A` open one, `Q` open question); `|` starts the
+ *  next turn and `/` switches producer within it. Keys are the entry's position. */
 function entriesOf(pattern: string): NativeChatTranscriptEntry[] {
   let turn = 0
   let producer = 0
@@ -35,12 +35,13 @@ function entriesOf(pattern: string): NativeChatTranscriptEntry[] {
       continue
     }
     const approval = char === 'a' || char === 'A'
+    const prompt = approval || char === 'q' || char === 'Q'
     entries.push({
       key: String(entries.length),
       turnKey: `t${turn}`,
       producerKey: `p${producer}`,
-      kind: approval ? 'approval' : LETTERS[char]!,
-      ...(approval ? { answered: char === 'a' } : {})
+      kind: approval ? 'approval' : char === 'Q' ? 'question' : LETTERS[char]!,
+      ...(prompt ? { answered: char === 'a' || char === 'q' } : {})
     })
   }
   return entries
@@ -81,11 +82,21 @@ describe('planNativeChatTranscript', () => {
     expect(plan('tcsat')).toEqual(['R[0,1,2,3,4]'])
   })
 
-  it('ends a run at an open approval, a question, a card or a notice', () => {
-    expect(plan('cAc')).toEqual(['R[0]', 'C1', 'R[2]'])
+  it('ends a run at an answered question, a card or a notice', () => {
     expect(plan('cqc')).toEqual(['R[0]', 'C1', 'R[2]'])
     expect(plan('ckc')).toEqual(['R[0]', 'C1', 'R[2]'])
     expect(plan('cnc')).toEqual(['R[0]', 'N1', 'R[2]'])
+  })
+
+  it('draws no open prompt in the transcript, so the run around it stays whole (SC-13, SC-14)', () => {
+    expect(plan('cAc')).toEqual(['R[0,2]'])
+    expect(plan('cQc')).toEqual(['R[0,2]'])
+    expect(plan('pQ')).toEqual(['B0'])
+  })
+
+  it('makes an answered approval a step of its own producer, a subagent included (SC-13)', () => {
+    expect(plan('cc/a|c')).toEqual(['R[0,1]', 'R[2]', 'R[3]'])
+    expect(plan('cac')).toEqual(['R[0,1,2]'])
   })
 
   it('lets invisible entries neither join nor end a run', () => {

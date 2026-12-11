@@ -47,6 +47,7 @@ describe('summarizeNativeChatWorkRun', () => {
       tool('2', 'Grep'),
       { key: 'a', kind: 'approval', decision: 'allowed' },
       { key: 'd', kind: 'approval', decision: 'denied' },
+      { key: 'c', kind: 'approval', decision: 'cancelled' },
       { key: 's', kind: 'skill' }
     ])
     expect(summary).toMatchObject({
@@ -55,6 +56,8 @@ describe('summarizeNativeChatWorkRun', () => {
       commands: 0,
       allowed: 1,
       denied: 1,
+      cancelled: 1,
+      decided: 0,
       skills: 1,
       categories: ['search']
     })

@@ -19,6 +19,8 @@ export type NativeChatWorkRunSummary = {
   denied: number
   /** Answered approvals whose option names neither allow nor deny. */
   decided: number
+  /** Approvals withdrawn without an answer. */
+  cancelled: number
   commands: number
   reads: number
   searches: number
@@ -50,6 +52,7 @@ export function summarizeNativeChatWorkRun(
     allowed: 0,
     denied: 0,
     decided: 0,
+    cancelled: 0,
     commands: 0,
     reads: 0,
     searches: 0,
@@ -88,6 +91,8 @@ export function summarizeNativeChatWorkRun(
           summary.allowed += 1
         } else if (step.decision === 'denied') {
           summary.denied += 1
+        } else if (step.decision === 'cancelled') {
+          summary.cancelled += 1
         } else {
           summary.decided += 1
         }
@@ -140,6 +145,7 @@ export type NativeChatWorkRunPhrase =
   | 'allowed'
   | 'denied'
   | 'decided'
+  | 'cancelled'
 
 /** The phrases a summary reads as, in a fixed order, each with its count. */
 export function nativeChatWorkRunPhrases(
@@ -157,7 +163,8 @@ export function nativeChatWorkRunPhrases(
     ['usedTools', summary.otherTools],
     ['allowed', summary.allowed],
     ['denied', summary.denied],
-    ['decided', summary.decided]
+    ['decided', summary.decided],
+    ['cancelled', summary.cancelled]
   ]
   return all.flatMap(([phrase, count]) => (count > 0 ? [{ phrase, count }] : []))
 }
@@ -194,5 +201,7 @@ export function nativeChatWorkRunPhraseEnglish(
       return `denied ${n('request', 'requests')}`
     case 'decided':
       return `answered ${n('request', 'requests')}`
+    case 'cancelled':
+      return `cancelled ${n('request', 'requests')}`
   }
 }

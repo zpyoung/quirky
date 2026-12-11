@@ -25,7 +25,8 @@ export type NativeChatTranscriptEntry = {
   producerKey: string
   kind: NativeChatTranscriptEntryKind
   observedAt?: number
-  /** For an approval: answered approvals are steps, open ones keep their own row. */
+  /** For an approval or a question. An open one (`false`) waits above the composer and draws
+   *  nothing here; an answered approval is a step and an answered question its own row. */
   answered?: boolean
 }
 
@@ -81,6 +82,12 @@ export function nativeChatLegacyTranscriptKey(messageId: string, part?: string |
   return JSON.stringify(part === undefined ? [messageId] : [messageId, part])
 }
 
+/** An open approval or question: drawn only above the composer, so it neither joins nor ends a
+ *  run. */
+function isOpenPrompt(entry: NativeChatTranscriptEntry): boolean {
+  return (entry.kind === 'approval' || entry.kind === 'question') && entry.answered === false
+}
+
 /** Thoughts, calls, skill uses and answered approvals: what a work run holds. */
 export function isNativeChatTranscriptStep(entry: NativeChatTranscriptEntry): boolean {
   switch (entry.kind) {
@@ -116,7 +123,8 @@ function ownRow(entry: NativeChatTranscriptEntry): NativeChatTranscriptRow {
  *
  * Every prose entry is its own bubble, so adjacent blocks stay separate. A work run is any
  * nonempty stretch of steps; a visible non-step, a turn change or a producer change ends it, and
- * an invisible entry neither joins nor ends one. A turn's stamp, when it has one, sits before the
+ * an invisible entry or an open prompt neither joins nor ends one. An answered question is a row
+ * of its own, so it ends the run before it. A turn's stamp, when it has one, sits before the
  * turn's first visible row, so recomputing after a page of older turns arrives moves it with them.
  */
 export function planNativeChatTranscript(
@@ -142,7 +150,7 @@ export function planNativeChatTranscript(
     run = null
   }
   for (const entry of entries) {
-    if (entry.kind === 'invisible') {
+    if (entry.kind === 'invisible' || isOpenPrompt(entry)) {
       continue
     }
     if (!stamped.has(entry.turnKey)) {

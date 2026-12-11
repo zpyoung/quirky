@@ -22,7 +22,9 @@ export type NativeChatWorkRunToolOutcome =
   | 'interrupted'
   | 'unverifiable'
 
-export type NativeChatApprovalDecision = 'allowed' | 'denied' | 'other'
+/** `cancelled`: the prompt was withdrawn without an answer, which says nothing about allow or
+ *  deny. */
+export type NativeChatApprovalDecision = 'allowed' | 'denied' | 'cancelled' | 'other'
 
 export type NativeChatWorkRunStep =
   | {
@@ -95,11 +97,14 @@ export function nativeChatWorkRunStepRunning(step: NativeChatWorkRunStep): boole
 }
 
 /** Which way an answered approval went, from the chosen option's intent. Never inferred from a
- *  cancellation: a cancelled or pending prompt reads as `other`. */
+ *  cancellation: a cancelled prompt reads as `cancelled` and a pending one as `other`. */
 export function nativeChatApprovalDecision(body: {
   options: readonly AgentJournalPromptOption[]
   resolution: AgentJournalResolution
 }): NativeChatApprovalDecision {
+  if (body.resolution.state === 'cancelled') {
+    return 'cancelled'
+  }
   if (body.resolution.state !== 'resolved') {
     return 'other'
   }

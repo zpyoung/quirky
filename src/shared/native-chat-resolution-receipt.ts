@@ -57,6 +57,51 @@ export function nativeChatReceiptAnswers(
   return [{ question: null, answer: option?.label ?? null }]
 }
 
+/** One question of an answered or cancelled question prompt, as its receipt bubble lists it. */
+export type NativeChatReceiptChoice = {
+  question: string
+  /** Every offered option in order, numbered from 1, with the picked ones marked. */
+  options: { number: number; label: string; selected: boolean }[]
+  /** What the owner typed instead of or beside a pick: '' for an explicitly empty answer, null
+   *  when none was typed. */
+  other: string | null
+  /** The recorded answer names an option this prompt never offered. */
+  unreadable: boolean
+}
+
+/**
+ * A question prompt's options with the owner's picks, per question: the host's structured answers
+ * first, else the packed form older hosts record. A cancelled or pending prompt marks nothing, so
+ * its receipt shows what was asked and never implies an answer.
+ */
+export function nativeChatReceiptChoices(
+  body: AgentJournalQuestionItem
+): NativeChatReceiptChoice[] {
+  const selected = body.resolution.selectedOptionId
+  const answers =
+    body.resolution.state !== 'resolved'
+      ? null
+      : (body.resolution.answers ??
+        (selected ? legacyAgentSessionQuestionAnswers(body, selected) : null))
+  return agentSessionPromptQuestions(body).map((question) => {
+    const answer = answers?.find((entry) => entry.questionId === question.id)
+    const picked = new Set(answer?.optionIds ?? [])
+    return {
+      question: question.question,
+      options: question.options.map((option, index) => ({
+        number: index + 1,
+        label: option.label,
+        selected: picked.has(option.id)
+      })),
+      other: answer?.other === undefined ? null : answer.other.trim() ? answer.other : '',
+      unreadable:
+        body.resolution.state === 'resolved' &&
+        (answer === undefined ||
+          [...picked].some((id) => !question.options.some((option) => option.id === id)))
+    }
+  })
+}
+
 /** Null for an approval, which shows its title instead. */
 export function nativeChatReceiptSubject(
   body: NativeChatResolvedPrompt
