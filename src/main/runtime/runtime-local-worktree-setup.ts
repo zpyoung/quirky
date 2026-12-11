@@ -69,9 +69,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
         yaml: yamlHooks,
         contentHash: request.approvedSetupHash,
         trusted: args.trusted,
-        explicit:
-          request.runHooks ||
-          (request.cliProvenance?.kind === 'created-by-cli' && requested === 'run')
+        explicit: request.runHooks
       }))
   const effectiveDecision = approved ? requested : 'skip'
   if (!approved) {

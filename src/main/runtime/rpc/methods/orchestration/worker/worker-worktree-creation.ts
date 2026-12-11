@@ -131,7 +131,9 @@ export async function createWorkerWorktree(args: {
     // setupDecision runs setup without the legacy runHooks activation side effect.
     runHooks: false,
     setupDecision,
-    requireSavedSetupApproval: true,
+    requireSavedSetupApproval: source.setupApprovalRepo ?? {
+      ...(await runtime.showRepo(source.repoSelector))
+    },
     awaitTerminalProvisioning: true,
     observeSetupCompletion: true,
     createdWithAgent: args.agent,

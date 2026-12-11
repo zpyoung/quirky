@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { getSetupTrustContent } from '../shared/quirky-hook-setup-config'
 import { lstat, mkdtemp, readdir, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -17,6 +17,7 @@ import { loadHooks, runResolvedHook } from './hooks'
 import { getSetupRunnerEnvVars } from './setup-hook-env-vars'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
+import { hashQuirkyHookTrustContent } from './created-worktree-setup-trust'
 import { getErrorCode } from './git/worktree-operation-options'
 
 export type FolderHookWorkspace = {
@@ -87,21 +88,27 @@ export async function removeFolderWorkspaceSetupRunner(workspaceId: string): Pro
 function readFolderSetup(repo: Repo, approval: HookApproval) {
   const yaml = loadHooks(repo.path)
   const command = getEffectiveHooksFromConfig(repo, yaml)?.scripts.setup
-  const shared = yaml?.scripts.setup?.trim()
+  // Folder creates do not launch YAML default tabs, so their review includes only the scripts.
+  const scriptContent = getSetupTrustContent(yaml && { scripts: yaml.scripts })
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(repo.hookSettings?.scripts.setup?.trim())
   })
-  if (!command || !shared || policy === 'local-only') {
+  if (!command || !scriptContent || policy === 'local-only') {
     return { command, approved: true }
   }
   const saved = approval.uniqueRepoId ? approval.trusted?.[repo.id] : undefined
-  const hash = createHash('sha256').update(shared).digest('hex')
+  const hash = hashQuirkyHookTrustContent(scriptContent)
+  const setupTrustMismatch =
+    approval.contentHash !== undefined && hash !== approval.contentHash
+      ? { scriptContent, contentHash: hash }
+      : undefined
   return {
     command,
     approved:
       approval.contentHash !== undefined
-        ? hash === approval.contentHash
-        : approval.explicit || Boolean(saved?.all) || hash === saved?.setup?.contentHash
+        ? !setupTrustMismatch
+        : approval.explicit || Boolean(saved?.all) || hash === saved?.setup?.contentHash,
+    setupTrustMismatch
   }
 }
 
@@ -111,7 +118,7 @@ export async function prepareFolderWorkspaceSetup(args: {
   decision?: SetupDecision
   approval: HookApproval
   runInProcess?: boolean
-}): Promise<Pick<CreateWorktreeResult, 'setup' | 'warning'>> {
+}): Promise<Pick<CreateWorktreeResult, 'setup' | 'warning' | 'setupTrustMismatch'>> {
   const { repo, workspace, decision, approval } = args
   if (!isRepoOnCatalogHost(repo) || decision === 'skip') {
     return {}
@@ -120,12 +127,15 @@ export async function prepareFolderWorkspaceSetup(args: {
     return {}
   }
   try {
-    const { command, approved } = readFolderSetup(repo, approval)
+    const { command, approved, setupTrustMismatch } = readFolderSetup(repo, approval)
     if (!command) {
       return {}
     }
     if (!approved) {
-      return { warning: 'Setup did not run: the shared setup script has not been approved.' }
+      return {
+        warning: 'Setup did not run: the shared setup script has not been approved.',
+        ...(setupTrustMismatch ? { setupTrustMismatch } : {})
+      }
     }
     if (args.runInProcess) {
       const result = await runResolvedHook('setup', workspace.path, repo, command, {

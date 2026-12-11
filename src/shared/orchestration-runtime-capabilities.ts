@@ -8,7 +8,7 @@ export const ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY =
 export const ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY =
   'orchestration.worker-launch-preferences.v1' as const
 export const ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY =
-  'orchestration.worker-setup-approval.v1' as const
+  'orchestration.worker-setup-approval.v2' as const
 export const ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY =
   'orchestration.federation-structured-read.v1' as const
 export const ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY =

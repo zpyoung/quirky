@@ -58,13 +58,13 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         createsWorktree,
         runtime
       })
-      if (createsWorktree) {
-        await assertOrchestrationWorktreeCreationSupported({
-          runtime,
-          repoSelector: params.repo as string,
-          existingPlacement: 'an exact existing folder workspace'
-        })
-      }
+      const setupApprovalRepo = createsWorktree
+        ? await assertOrchestrationWorktreeCreationSupported({
+            runtime,
+            repoSelector: params.repo as string,
+            existingPlacement: 'an exact existing folder workspace'
+          })
+        : undefined
 
       const db = runtime.getOrchestrationDb()
       db.createRemoteDispatchAttachment({
@@ -104,6 +104,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             params,
             agent,
             launchPreferences: launch.preferences,
+            setupApprovalRepo,
             ...(params.branch ? { branch: params.branch } : {}),
             ...(existing ? { worktree: existing } : {}),
             setupSource,

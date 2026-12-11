@@ -149,9 +149,7 @@ export async function createRuntimeFolderWorktree(args: {
       !deps.ptySpawnAvailable &&
       (request.runHooks === true || request.cliProvenance?.kind === 'created-by-cli'),
     approval: {
-      explicit:
-        request.runHooks === true ||
-        (request.cliProvenance?.kind === 'created-by-cli' && request.setupDecision === 'run'),
+      explicit: request.runHooks === true,
       contentHash: request.approvedSetupHash,
       trusted: savedApprovals,
       uniqueRepoId: Boolean(
@@ -162,7 +160,14 @@ export async function createRuntimeFolderWorktree(args: {
   const shouldActivate = request.activate === true || request.runHooks === true
   let warning = prepared.warning
   let returnedSetup = prepared.setup
-  let setupReceipt: CreateWorktreeResult['setupReceipt']
+  let setupReceipt: CreateWorktreeResult['setupReceipt'] = prepared.setupTrustMismatch
+    ? {
+        requested: 'skip',
+        hookFound: true,
+        startupPolicy: 'start-immediately',
+        state: 'skipped'
+      }
+    : undefined
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Switch point: main starts the agent even with no terminal service, so its pane shows why not.
@@ -296,6 +301,7 @@ export async function createRuntimeFolderWorktree(args: {
     },
     ...(returnedSetup ? { setup: returnedSetup } : {}),
     ...(setupReceipt ? { setupReceipt } : {}),
+    ...(prepared.setupTrustMismatch ? { setupTrustMismatch: prepared.setupTrustMismatch } : {}),
     ...(startupTerminal ? { startupTerminal } : {}),
     ...(warning ? { warning } : {}),
     ...(portBlock === null && isPortRangeExhausted(deps.store)

@@ -22,6 +22,7 @@ import {
   type FederationEffect
 } from './federation-effects'
 import type { FederationAttachStartInput } from './federation-start-schema'
+import type { Repo } from '../../../../../../shared/repo-types'
 
 const TERMINAL_ONLY_MESSAGE = 'A federated worker starts a terminal agent only.'
 
@@ -31,6 +32,7 @@ export async function launchFederatedWorkerAgent(args: {
   params: FederationAttachStartInput
   agent: TuiAgent | undefined
   launchPreferences: AgentLaunchPreferences | undefined
+  setupApprovalRepo?: Repo
   /** Names the new worktree's branch; absent leaves the host to derive it from the name. */
   branch?: string
   /** The workspace to start in; absent creates the new top-level worktree the params describe. */
@@ -92,7 +94,9 @@ export async function launchFederatedWorkerAgent(args: {
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
           setupDecision,
-          requireSavedSetupApproval: true,
+          requireSavedSetupApproval: args.setupApprovalRepo ?? {
+            ...(await runtime.showRepo(repo))
+          },
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true,
           createdWithAgent: agent,

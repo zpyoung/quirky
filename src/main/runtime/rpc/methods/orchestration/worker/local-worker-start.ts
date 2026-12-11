@@ -151,18 +151,18 @@ export async function startLocalWorker(args: {
     openCodeModelLaunchSupported
   })
 
-  if (creationSource) {
-    await assertOrchestrationWorktreeCreationSupported({
-      runtime,
-      repoSelector: creationSource.repoSelector,
-      existingPlacement: 'current or an exact existing folder workspace'
-    })
-  }
+  const setupApprovalRepo = creationSource
+    ? await assertOrchestrationWorktreeCreationSupported({
+        runtime,
+        repoSelector: creationSource.repoSelector,
+        existingPlacement: 'current or an exact existing folder workspace'
+      })
+    : undefined
   const workstream =
     creationSource && boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
   let workstreamWorktree: { workstreamId: string; hostId: string; branch: string } | undefined
-  if (workstream && creationSource) {
-    const repo = await runtime.showRepo(creationSource.repoSelector)
+  if (workstream && setupApprovalRepo) {
+    const repo = setupApprovalRepo
     const hostId = getRepoExecutionHostId(repo)
     workstreamWorktree = {
       workstreamId: workstream.workstreamId,
@@ -272,7 +272,7 @@ export async function startLocalWorker(args: {
       dispatchId: started.dispatch.id,
       taskId: task.id,
       params,
-      creationSource,
+      creationSource: creationSource && { ...creationSource, setupApprovalRepo },
       resolvedWorktree,
       mode,
       agent,

@@ -102,6 +102,9 @@ export class RuntimeOrchestrationFederation {
         )
       }
     }
+    const runtimeFence: [expectedRuntimeId?: string] = internal?.expectedEnvironmentRuntimeId
+      ? [internal.expectedEnvironmentRuntimeId]
+      : []
     const response = await this.transport.call(
       selector,
       method,
@@ -110,7 +113,8 @@ export class RuntimeOrchestrationFederation {
       method.startsWith('orchestration.')
         ? { ...envelope, orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION }
         : envelope,
-      internal?.expectedEnvironmentPairingRevision
+      internal?.expectedEnvironmentPairingRevision,
+      ...runtimeFence
     )
     if (response.ok === false) {
       throw new OrchestrationError(response.error.code, response.error.message, response.error.data)

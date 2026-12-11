@@ -91,15 +91,19 @@ describe('orchestration RPC methods', () => {
       })
       ctx = { ...ctx, orchestrationCompatibilityEvidence: attestedEvidence }
       const task = db.createTask({ spec: 'mismatched caller' })
+      const create = vi.spyOn(runtime, 'createManagedWorktree')
 
       await expect(
         call('orchestration.workerStart', {
           task: task.id,
           from: 'term_other',
-          agent: 'codex'
+          agent: 'codex',
+          worktree: 'new-child',
+          setup: 'run'
         })
       ).rejects.toMatchObject({ code: 'consumer_fenced' })
       expect(db.getDispatchContext(task.id)).toBeUndefined()
+      expect(create).not.toHaveBeenCalled()
     })
 
     it('deliberately permits present but unverifiable restored-terminal evidence', async () => {

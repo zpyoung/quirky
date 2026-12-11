@@ -75,7 +75,17 @@ describe('createWorkerWorktree naming', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createWorkerWorktree only records stages on the db.
       db: { recordWorkerStage: vi.fn() } as never,
       dispatchId: 'ctx_1',
-      source: { repoSelector: 'id:repo', parentWorktreeId: 'repo::/repo' },
+      source: {
+        repoSelector: 'id:repo',
+        parentWorktreeId: 'repo::/repo',
+        setupApprovalRepo: {
+          id: 'repo',
+          path: '/repo',
+          addedAt: 0,
+          displayName: 'Repo',
+          badgeColor: '#000000'
+        }
+      },
       params: { name, from: 'term_coord' },
       agent: 'codex',
       withAgentTerminal: true,

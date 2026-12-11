@@ -58,6 +58,13 @@ function launch(f: ReturnType<typeof fakes>, worktree?: { id: string }, params =
     params,
     agent: 'claude',
     launchPreferences: { model: 'opus' },
+    setupApprovalRepo: {
+      id: 'repo',
+      path: '/repo',
+      addedAt: 0,
+      displayName: 'Repo',
+      badgeColor: '#000000'
+    },
     ...(worktree ? { worktree } : {}),
     setupSource: 'orchestration_default',
     effects,
@@ -95,6 +102,7 @@ describe('a federated worker through the launch executor', () => {
         comment: undefined,
         runHooks: false,
         setupDecision: 'skip',
+        requireSavedSetupApproval: expect.objectContaining({ id: 'repo', path: '/repo' }),
         awaitTerminalProvisioning: true,
         observeSetupCompletion: true,
         createdWithAgent: 'claude',

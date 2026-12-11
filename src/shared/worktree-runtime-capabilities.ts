@@ -22,6 +22,8 @@ export const FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY =
 export const WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
   'worktree.create-idempotency.v1' as const
 export const WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY = 'worktree.create-replay.v1' as const
+export const WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY =
+  'worktree.cli-setup-approval.v1' as const
 export const WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY = 'worktree.branch-intent.v1' as const
 // Scope of the claim: a hook that RUNS and fails cannot delete the checkout. It does not promise
 // the hook was found — an SSH host whose quirky.yaml cannot be read answers "no hook" and the removal
@@ -82,6 +84,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_REPLAY_RUNTIME_CAPABILITY,
+  WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY,
   WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,

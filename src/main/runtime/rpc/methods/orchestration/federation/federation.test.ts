@@ -26,6 +26,7 @@ describe('orchestration federation', () => {
   let workerCapabilities: string[]
   let workerPeerFingerprint: string
   let loseNextAckResponse: boolean
+  let replaceRuntimeAfterSetupPreflight: boolean
 
   beforeEach(() => {
     homeDb = new OrchestrationDb(':memory:')
@@ -40,6 +41,7 @@ describe('orchestration federation', () => {
     workerCapabilities = [...(workerRuntime.getStatus().capabilities ?? [])]
     workerPeerFingerprint = 'windows_peer_fingerprint'
     loseNextAckResponse = false
+    replaceRuntimeAfterSetupPreflight = false
     const transport: OrchestrationEnvironmentTransport = {
       resolve: () => ({
         environmentId: 'environment_windows',
@@ -47,13 +49,37 @@ describe('orchestration federation', () => {
         peerFingerprint: workerPeerFingerprint,
         pairingRevision: 73
       }),
-      call: async (_selector, method, params, _timeoutMs, envelope) => {
+      call: async (
+        _selector,
+        method,
+        params,
+        _timeoutMs,
+        envelope,
+        _pairingRevision,
+        expectedRuntimeId
+      ) => {
         if (method === 'status.get') {
+          const status = workerRuntime.getStatus()
+          const result = { ...status, capabilities: workerCapabilities }
+          if (replaceRuntimeAfterSetupPreflight) {
+            replaceRuntimeAfterSetupPreflight = false
+            restartWorkerRuntime()
+          }
           return {
             id: 'status',
             ok: true,
-            result: { ...workerRuntime.getStatus(), capabilities: workerCapabilities },
-            _meta: { runtimeId: workerRuntime.getRuntimeId() }
+            result,
+            _meta: { runtimeId: status.runtimeId }
+          }
+        }
+        if (expectedRuntimeId !== undefined && expectedRuntimeId !== workerRuntime.getRuntimeId()) {
+          return {
+            id: method,
+            ok: false,
+            error: {
+              code: 'runtime_environment_changed',
+              message: 'Runtime was replaced before send.'
+            }
           }
         }
         const response = await workerDispatcher.dispatch({
@@ -218,16 +244,37 @@ describe('orchestration federation', () => {
     expect(workerRuntime.sendTerminalAgentPrompt).toHaveBeenCalledOnce()
   })
 
-  it('refuses to provision setup on a worker host that cannot check the approval', async () => {
-    workerCapabilities = workerCapabilities.filter(
-      (capability) => capability !== ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY
-    )
+  it('refuses to provision setup on a v1 worker host but still allows explicit skip', async () => {
+    workerCapabilities = [
+      ...workerCapabilities.filter(
+        (capability) => capability !== ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY
+      ),
+      'orchestration.worker-setup-approval.v1'
+    ]
     const task = createHomeTask()
     await expect(
       homeDispatcher.dispatch(startRequest(task.id, { setup: 'run' }))
     ).resolves.toMatchObject({
       ok: false,
       error: { code: 'capability_unsupported' }
+    })
+    expect(workerRuntime.createManagedWorktree).not.toHaveBeenCalled()
+    await expect(
+      homeDispatcher.dispatch({
+        ...startRequest(task.id, { setup: 'skip' }),
+        orchestrationRequestId: 'request_windows_worker_without_setup'
+      })
+    ).resolves.toMatchObject({ ok: true, result: { setup: { effective: 'skip' } } })
+  })
+
+  it('does not send setup to a different runtime incarnation after capability discovery', async () => {
+    const task = createHomeTask()
+    replaceRuntimeAfterSetupPreflight = true
+    await expect(
+      homeDispatcher.dispatch(startRequest(task.id, { setup: 'run' }))
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { state: 'failed', lastError: 'Runtime was replaced before send.' }
     })
     expect(workerRuntime.createManagedWorktree).not.toHaveBeenCalled()
   })

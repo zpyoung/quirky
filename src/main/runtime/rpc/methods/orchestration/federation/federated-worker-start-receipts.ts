@@ -21,7 +21,8 @@ export function isKnownRemoteStartFailure(code: string): boolean {
     'agent_unconfigured',
     'worktree_not_found_on_server',
     'terminal_worktree_mismatch',
-    'capability_unsupported'
+    'capability_unsupported',
+    'runtime_environment_changed'
   ].includes(code)
 }
 

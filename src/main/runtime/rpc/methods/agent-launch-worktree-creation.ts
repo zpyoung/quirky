@@ -93,7 +93,7 @@ export function agentLaunchWorkspaceFactory(
               }),
               creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
             },
-            context
+            { ...context, resolvedRepo: repo }
           ),
           ...(agentArgs !== undefined ? { startupAgentArgs: agentArgs } : {}),
           ...(startupPrompt

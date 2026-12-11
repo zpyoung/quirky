@@ -27,6 +27,7 @@ import {
   shouldRouteSubscriptionBySupport,
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
+import { sendSupportRoutedCallOnRuntime } from './runtime-environment-runtime-pinned-send'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 
@@ -87,6 +88,16 @@ export async function callRuntimeEnvironment(
         endpoint = pairedConnection.endpoint
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
         const sharedControlEnvelope = shouldUseSharedControlEnvelope(method, params, envelope)
+        if (envelope && !sharedControlEnvelope && options?.expectedEnvironmentRuntimeId) {
+          const response = await sendSupportRoutedCallOnRuntime(
+            { environment: currentEnvironment, connection: pairedConnection },
+            { method, params, timeoutMs: effectiveTimeoutMs, envelope, signal: options.signal },
+            options.expectedEnvironmentRuntimeId,
+            'one-shot'
+          )
+          markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
+          return response
+        }
         if (envelope && !sharedControlEnvelope) {
           const response = await sendRemoteRuntimeRequestAbortable(
             pairedConnection,

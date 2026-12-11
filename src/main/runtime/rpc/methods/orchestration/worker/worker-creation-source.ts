@@ -2,11 +2,13 @@ import { isFloatingWorkspaceSelector } from '../../../../../../shared/floating-w
 import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import type { Repo } from '../../../../../../shared/repo-types'
 
 /** What a worktree-creating worker start builds from: the repo, and the parent when there is one. */
 export type WorkerCreationSource = {
   repoSelector: string
   parentWorktreeId: string | undefined
+  setupApprovalRepo?: Repo
 }
 
 /**

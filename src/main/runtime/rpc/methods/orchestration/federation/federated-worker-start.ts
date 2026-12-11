@@ -117,10 +117,12 @@ export async function startFederatedWorker(args: {
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
+  const requiresSetupApproval =
+    createsWorktree && resolveWorkerSetupDecision(params.setup) !== 'skip'
   if (
-    createsWorktree &&
-    resolveWorkerSetupDecision(params.setup) !== 'skip' &&
-    !status.capabilities.includes(ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY)
+    requiresSetupApproval &&
+    (!status.runtimeId ||
+      !status.capabilities.includes(ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY))
   ) {
     throw new OrchestrationError(
       'capability_unsupported',
@@ -274,7 +276,11 @@ export async function startFederatedWorker(args: {
         },
         budgets.attachDeadlineMs,
         { orchestrationRequestId: orchestrationMutation.requestId },
-        { contractVerified: true, ...pairingFence }
+        {
+          contractVerified: true,
+          ...pairingFence,
+          ...(requiresSetupApproval ? { expectedEnvironmentRuntimeId: status.runtimeId } : {})
+        }
       )
     )
     if (remote.dispatchId !== started.dispatch.id) {

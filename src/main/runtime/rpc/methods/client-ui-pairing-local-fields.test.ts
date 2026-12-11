@@ -40,6 +40,29 @@ describe('client UI RPC pairing-local field seams', () => {
     expect(runtime.updateUIState).toHaveBeenCalledWith({ sidebarWidth: 280 })
   })
 
+  it.each([{ kind: 'local-cli' }, { kind: 'paired-device', deviceId: 'remote-cli' }] as const)(
+    'does not let $kind replace the owner’s stored hook grant',
+    async (caller) => {
+      const trustedQuirkyHooks = {
+        repo: { setup: { contentHash: 'a'.repeat(64), approvedAt: 1 } }
+      }
+      let state = { ...getDefaultUIState(), trustedQuirkyHooks }
+      const runtime = {
+        getRuntimeId: () => 'test-runtime',
+        updateUIState: (updates: Partial<typeof state>) => (state = { ...state, ...updates })
+      } as unknown as QuirkyRuntimeService
+      const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+      await dispatcher.dispatch(
+        makeRequest('ui.set', {
+          sidebarWidth: 280,
+          trustedQuirkyHooks: { repo: { setup: { contentHash: 'b'.repeat(64), approvedAt: 2 } } }
+        }),
+        { caller }
+      )
+      expect(state).toMatchObject({ trustedQuirkyHooks, sidebarWidth: 280 })
+    }
+  )
+
   // Driven off the census so a field added to PAIRING_LOCAL_UI_FIELDS without wiring a seam
   // fails here rather than shipping. Sample values are what a paired web client actually sends.
   const pairingLocalSamples: Record<(typeof PAIRING_LOCAL_UI_FIELDS)[number], unknown> = {

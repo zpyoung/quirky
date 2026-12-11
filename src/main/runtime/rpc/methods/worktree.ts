@@ -158,7 +158,7 @@ export const WORKTREE_METHODS = [
                   }),
                   creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
                 },
-                context
+                { ...context, resolvedRepo: repo }
               )
             )
             finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)

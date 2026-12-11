@@ -11,6 +11,7 @@ import {
 } from '../../shared/runtime-source-env'
 import { RuntimeClient, RuntimeClientError } from '../runtime-client'
 import { resolveFencedRuntimeSource } from './runtime-source-fence'
+import { WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/worktree-runtime-capabilities'
 
 const SOURCE_A = '11111111-1111-4111-8111-111111111111'
 const SOURCE_B = '22222222-2222-4222-8222-222222222222'
@@ -46,6 +47,7 @@ type FakeRuntime = { userDataPath: string; methods: string[]; expectations: unkn
 async function startRuntime(args: {
   runtimeId: string
   installationId?: string
+  capabilities?: readonly string[]
 }): Promise<FakeRuntime> {
   const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-source-fence-'))
   const isWindows = process.platform === 'win32'
@@ -72,6 +74,7 @@ async function startRuntime(args: {
         request.method === 'status.get'
           ? {
               runtimeId: args.runtimeId,
+              capabilities: args.capabilities,
               ...(args.installationId
                 ? { hostDescriptor: { installationId: args.installationId } }
                 : {})
@@ -176,6 +179,43 @@ describe('RuntimeClient runtime-source fence', () => {
 
     await client.call('worktree.list')
     expect(runtime.methods).toEqual(['worktree.list'])
+  })
+
+  it.each([
+    ['worktree.create', { repo: 'id:repo', setupDecision: 'run' }],
+    ['worktree.create', { repo: 'id:repo', setupDecision: 'skip' }],
+    ['agent.launchReplay', { target: { kind: 'create-worktree', create: { repo: 'id:repo' } } }]
+  ] as const)(
+    'refuses %s before effects on a host that cannot enforce setup approval',
+    async (method, params) => {
+      const runtime = await startRuntime({ runtimeId: 'old-cli-host' })
+      launchedBy(SOURCE_A, 'old-cli-host')
+      const client = new RuntimeClient(runtime.userDataPath, 2_000, null, null, 'quirky')
+      await expectRefusal(client.call(method, params), 'incompatible_runtime')
+      expect(runtime.methods).toEqual(['status.get'])
+    }
+  )
+
+  it('creates on a current local host and keeps receipt-only replay available on old hosts', async () => {
+    const runtime = await startRuntime({
+      runtimeId: 'current-cli-host',
+      capabilities: [WORKTREE_CLI_SETUP_APPROVAL_RUNTIME_CAPABILITY]
+    })
+    launchedBy(SOURCE_A, 'current-cli-host')
+    const params = { repo: 'id:repo', setupDecision: 'skip' }
+    await new RuntimeClient(runtime.userDataPath, 2_000, null, null, 'quirky').call(
+      'worktree.create',
+      params
+    )
+    expect(runtime.methods).toEqual(['status.get', 'worktree.create'])
+
+    const old = await startRuntime({ runtimeId: 'old-cli-host' })
+    launchedBy(SOURCE_A, 'old-cli-host')
+    await new RuntimeClient(old.userDataPath, 2_000, null, null, 'quirky').call(
+      'worktree.createReplay',
+      params
+    )
+    expect(old.methods).toEqual(['worktree.createReplay'])
   })
 
   it('still fences a terminal whose CLI fell back to the platform default profile', () => {

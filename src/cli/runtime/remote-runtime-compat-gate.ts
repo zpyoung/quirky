@@ -12,6 +12,10 @@ import type {
   sendWebSocketRequest,
   sendWebSocketRequestWithStatusPreflight
 } from './websocket-transport'
+import {
+  assertWorkspaceSetupCapability,
+  requiredWorkspaceSetupCapability
+} from './workspace-setup-capability'
 
 type WebSocketTransport = {
   sendWebSocketRequest: typeof sendWebSocketRequest
@@ -34,7 +38,8 @@ export class RemoteRuntimeCompatGate {
     timeoutMs: number
     envelope?: RuntimeOrchestrationEnvelope
   }): Promise<RuntimeRpcResponse<TResult>> {
-    if (this.checked || args.method === 'status.get') {
+    const setupCapability = requiredWorkspaceSetupCapability(args.method, args.params)
+    if ((this.checked && !setupCapability) || args.method === 'status.get') {
       return args.transport.sendWebSocketRequest<TResult>(
         args.connection,
         args.method,
@@ -51,6 +56,9 @@ export class RemoteRuntimeCompatGate {
       (response) => {
         if (response.ok === false) {
           throw new RuntimeRpcFailureError(response)
+        }
+        if (setupCapability) {
+          assertWorkspaceSetupCapability(response, setupCapability)
         }
         this.noteVerifiedStatus(response.result)
         if (this.environmentSelector) {

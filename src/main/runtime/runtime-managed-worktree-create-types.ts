@@ -15,6 +15,7 @@ import type { TaskSourceContext } from '../../shared/task-source-context'
 import type { WorktreeStartupDraftPaste } from './runtime-worktree-agent-startup'
 import type { RuntimeNavigationTarget } from '../../shared/runtime-navigation'
 import type { RuntimeRepoSelector } from './runtime-repo-selector'
+import type { Repo } from '../../shared/repo-types'
 
 export type RuntimeManagedWorktreeCreateArgs = {
   repoSelector: RuntimeRepoSelector
@@ -50,8 +51,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   setupDecision?: 'run' | 'skip' | 'inherit'
   /** SHA-256 of the setup content the client approved; see CreateWorktreeArgs. */
   approvedSetupHash?: string
-  /** A worker create cannot mint an approval; use this host's saved, exact grant instead. */
-  requireSavedSetupApproval?: true
+  /** Non-interactive creates use the catalog's grant for this exact registration, never a wire hash. */
+  requireSavedSetupApproval?: Repo
   setupOnly?: boolean
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean

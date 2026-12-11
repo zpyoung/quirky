@@ -166,7 +166,7 @@ export const CLIENT_UI_METHODS = [
     // Why the fields are dropped here rather than removed from the schema: UiUpdate is strict, so
     // an unlisted key would make the dispatcher reject an old client's ENTIRE payload.
     handler: (params, context) => {
-      const { workspaceNotificationMute, ...preferences } = params
+      const { workspaceNotificationMute, trustedQuirkyHooks, ...preferences } = params
       let notificationMutes: PersistedUIState['notificationsMutedByWorktree'] | undefined
       if (workspaceNotificationMute) {
         const { workspaceId, muted } = workspaceNotificationMute
@@ -184,6 +184,9 @@ export const CLIENT_UI_METHODS = [
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: UiUpdate is checked key-for-key against PersistedUIState (ui-state-schema-parity-checks.ts); only optionality differs.
       const updates = {
         ...omitPairingLocalUiFields(preferences),
+        ...(context.caller?.kind === 'desktop' && trustedQuirkyHooks !== undefined
+          ? { trustedQuirkyHooks }
+          : {}),
         ...ownPhoneFilter,
         ...(notificationMutes ? { notificationsMutedByWorktree: notificationMutes } : {})
       } as Partial<PersistedUIState>

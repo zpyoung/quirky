@@ -1,12 +1,17 @@
 import type { CallerHint } from '../../shared/public-rpc/caller-hint'
 import type { RuntimeMetadata } from '../../shared/runtime-bootstrap'
 import type { RuntimeOrchestrationEnvelope } from '../../shared/runtime-rpc-envelope'
+import type { RuntimeStatus } from '../../shared/runtime-types'
 import { isRequestUnsent } from './client-error-recovery'
 import { readMetadata } from './metadata'
 import { isUnsentConnectFailure } from './runtime-restart-wait'
 import type { RuntimeSourceFence } from './runtime-source-fence'
 import { sendRequest } from './transport'
 import { RuntimeClientError, type RuntimeRpcResponse } from './types'
+import {
+  assertWorkspaceSetupCapability,
+  requiredWorkspaceSetupCapability
+} from './workspace-setup-capability'
 
 export type LocalRuntimeSendAttempt<TResult> =
   | { kind: 'sent'; metadata: RuntimeMetadata; response: RuntimeRpcResponse<TResult> }
@@ -43,6 +48,17 @@ export async function attemptLocalRuntimeSend<TResult>(
     throw error
   }
   try {
+    const setupCapability = requiredWorkspaceSetupCapability(method, request.params)
+    if (setupCapability) {
+      // The same per-runtime auth token fences both sends. A restart reprobes.
+      const status = await sendRequest<RuntimeStatus>(
+        metadata,
+        'status.get',
+        undefined,
+        request.timeoutMs
+      )
+      assertWorkspaceSetupCapability(status, setupCapability)
+    }
     const response = await sendRequest<TResult>(
       metadata,
       method,

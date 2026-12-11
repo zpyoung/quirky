@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto'
 import { resolveHookCommandSourcePolicy } from '../shared/hook-command-source-policy'
-import { getSetupTrustContent } from '../shared/quirky-hook-setup-config'
+import { isRepoOnCatalogHost } from '../shared/execution-host'
+import {
+  getSetupTrustContent,
+  NO_SHARED_SETUP_APPROVAL_HASH
+} from '../shared/quirky-hook-setup-config'
 import type { QuirkyHooks } from '../shared/quirky-yaml-hook-types'
 import type { Repo } from '../shared/repo-types'
 import type { PersistedUIState } from '../shared/persisted-ui-state-types'
@@ -14,24 +18,30 @@ export function hashQuirkyHookTrustContent(content: string): string {
   return createHash('sha256').update(content.trim()).digest('hex')
 }
 
-const NO_SHARED_SETUP_APPROVAL = hashQuirkyHookTrustContent('')
-
 /** Non-interactive create may reuse a saved, exact approval on the owning host. */
 export function savedWorktreeSetupApproval(
   store: Pick<RuntimeStore, 'getRepos'> & {
     getUI?: () => Pick<PersistedUIState, 'trustedQuirkyHooks'>
   },
-  repoId: string
+  target: Pick<Repo, 'id' | 'path' | 'addedAt' | 'kind' | 'connectionId' | 'executionHostId'>
 ): string {
-  const grant = store.getUI?.().trustedQuirkyHooks?.[repoId]?.setup?.contentHash
-  if (
-    grant &&
-    /^[a-f0-9]{64}$/.test(grant) &&
-    store.getRepos().filter((repo) => repo.id === repoId).length === 1
-  ) {
-    return grant
+  if (isRepoOnCatalogHost(target)) {
+    const matches = store.getRepos().filter((repo) => repo.id === target.id)
+    const repo = matches.length === 1 ? matches[0] : undefined
+    if (
+      repo &&
+      isRepoOnCatalogHost(repo) &&
+      repo.path === target.path &&
+      repo.addedAt === target.addedAt &&
+      repo.kind === target.kind
+    ) {
+      const grant = store.getUI?.().trustedQuirkyHooks?.[repo.id]?.setup
+      if (grant && grant.approvedAt >= repo.addedAt && /^[a-f0-9]{64}$/.test(grant.contentHash)) {
+        return grant.contentHash
+      }
+    }
   }
-  return NO_SHARED_SETUP_APPROVAL
+  return NO_SHARED_SETUP_APPROVAL_HASH
 }
 
 /**

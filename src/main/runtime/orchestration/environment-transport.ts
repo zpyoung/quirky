@@ -15,6 +15,7 @@ export type OrchestrationWorkerServer = {
 export type OrchestrationEnvironmentCallOptions = {
   contractVerified?: boolean
   expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentRuntimeId?: string
 }
 
 export type OrchestrationEnvironmentTransport = {
@@ -25,7 +26,8 @@ export type OrchestrationEnvironmentTransport = {
     params: unknown,
     timeoutMs?: number,
     envelope?: RuntimeOrchestrationEnvelope,
-    expectedEnvironmentPairingRevision?: number
+    expectedEnvironmentPairingRevision?: number,
+    expectedEnvironmentRuntimeId?: string
   ): Promise<RuntimeRpcResponse<unknown>>
 }
 

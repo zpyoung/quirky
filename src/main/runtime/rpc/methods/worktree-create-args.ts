@@ -6,6 +6,7 @@ import { hostQualifiedRepoSelector, type RuntimeRepoSelector } from '../../runti
 import type { WorktreeCreate } from '../../../../shared/rpc-contract/worktree-create-params'
 import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import type { RpcContext } from '../core'
+import type { Repo } from '../../../../shared/repo-types'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type ManagedWorktreeCreateArgs = Parameters<QuirkyRuntimeService['createManagedWorktree']>[0]
@@ -27,7 +28,7 @@ export function buildManagedWorktreeCreateArgs(
   params: WorktreeCreateParams,
   provenance: CreateProvenance,
   origin?: Parameters<typeof terminalImageViewerSupported>[0] &
-    Pick<RpcContext, 'caller' | 'pairedDeviceId' | 'clientKind'>
+    Pick<RpcContext, 'caller' | 'pairedDeviceId' | 'clientKind'> & { resolvedRepo?: Repo }
 ): ManagedWorktreeCreateArgs {
   if (origin) {
     assertRpcLaunchPermissionMode(
@@ -36,6 +37,13 @@ export function buildManagedWorktreeCreateArgs(
     )
   }
   const viewerSupported = origin && terminalImageViewerSupported(origin)
+  const requireSavedSetupApproval =
+    !provenance.automationProvenance &&
+    (origin?.caller?.kind === 'local-cli' || params.cliProvenanceRequest !== undefined)
+  const setupApprovalRepo = requireSavedSetupApproval ? origin?.resolvedRepo : undefined
+  if (requireSavedSetupApproval && !setupApprovalRepo) {
+    throw new Error('repo_not_found')
+  }
   return {
     repoSelector: worktreeCreateRepoSelector(params),
     // A phone's retry key is the identity of its creation.
@@ -91,7 +99,9 @@ export function buildManagedWorktreeCreateArgs(
       defaultTarget: 'host'
     }),
     setupDecision: params.setupDecision,
-    approvedSetupHash: params.approvedSetupHash,
+    ...(setupApprovalRepo
+      ? { requireSavedSetupApproval: { ...setupApprovalRepo } }
+      : { approvedSetupHash: params.approvedSetupHash }),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
     ...provenance,

@@ -32,6 +32,8 @@ import {
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
 import { PORT_RANGE_EXHAUSTED_WARNING } from '../../../shared/worktree/port-block-types'
 import { savedWorktreeSetupApproval } from '../../created-worktree-setup-trust'
+import { getRepoExecutionHostId } from '../../../shared/execution-host'
+import { hostQualifiedRepoSelector } from '../runtime-repo-selector'
 
 export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost {
   protected abstract resolveLineageForWorktreeCreate(
@@ -72,7 +74,12 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       args.startupLaunchPreferences
     )
 
-    const repo = await this.resolveRepoSelector(args.repoSelector)
+    const target = args.requireSavedSetupApproval
+    const repo = await this.resolveRepoSelector(
+      target
+        ? hostQualifiedRepoSelector(`id:${target.id}`, getRepoExecutionHostId(target))
+        : args.repoSelector
+    )
     // Listed from here: a create refused before its project resolved has nothing to show.
     const creation = this.workspaceCreations?.open({ creationId: args.creationId, repoId: repo.id })
     try {
@@ -90,10 +97,15 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
     events: RuntimeWorkspaceCreateEvents
   ): Promise<CreateWorktreeResult> {
     const store = this.requireStore()
+    const savedSetupTarget = request.requireSavedSetupApproval
     const args =
-      request.requireSavedSetupApproval || request.cliProvenance?.kind === 'created-by-cli'
-        ? { ...request, approvedSetupHash: savedWorktreeSetupApproval(store, repo.id) }
+      savedSetupTarget && request.setupDecision === 'skip' && request.runHooks
+        ? { ...request, runHooks: false }
         : request
+    const setupRequest = () =>
+      savedSetupTarget && args.setupDecision !== 'skip'
+        ? { ...args, approvedSetupHash: savedWorktreeSetupApproval(store, savedSetupTarget) }
+        : args
     const onWorkspaceCreated = (worktreeId: string): void => {
       creation?.named(worktreeId)
       args.onWorkspaceCreated?.(worktreeId)
@@ -119,7 +131,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
     if (isFolderRepo(repo)) {
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
       return createRuntimeFolderWorktree({
-        request: args,
+        request: setupRequest(),
         repo,
         startup: effectiveStartup,
         startupFollowup: effectiveStartupFollowup,
@@ -198,7 +210,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       shouldRunSetup,
       didStartInProcessSetupHook
     } = await prepareRuntimeLocalWorktreeSetup({
-      request: args,
+      request: setupRequest(),
       repo,
       worktreePath,
       settings,
