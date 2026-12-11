@@ -1,5 +1,8 @@
 import type { StateCreator } from 'zustand'
-import type { AgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
+import type {
+  AgentAttentionUnreadReason,
+  StoredAgentAttentionUnread
+} from '@/attention/agent-attention-contract'
 import { emitAgentSubjectReads } from '@/attention/agent-subject-read-actions'
 import type { AppState } from '../../types'
 import type { WorkspaceAttentionSlice } from './workspace-attention-contract'
@@ -18,6 +21,14 @@ import {
 import { workspaceMarkerTabIds } from './workspace-live-markers'
 import { isTabOnScreen } from '@/hooks/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
+
+function shouldMarkUnreadSurface(
+  current: StoredAgentAttentionUnread | undefined,
+  reason: AgentAttentionUnreadReason
+): boolean {
+  // Completions have a separate marker. Keep the bell when the same surface has both.
+  return current === undefined || (reason === 'terminal-bell' && current === 'agent-completion')
+}
 
 export const createWorkspaceAttentionSlice: StateCreator<
   AppState,
@@ -42,16 +53,16 @@ export const createWorkspaceAttentionSlice: StateCreator<
     }
     // Why: a marker stays until its tab is read on screen, Marked as read, or closed.
     set((s) =>
-      s.unreadTerminalTabs[tabId]
-        ? s
-        : { unreadTerminalTabs: { ...s.unreadTerminalTabs, [tabId]: reason } }
+      shouldMarkUnreadSurface(s.unreadTerminalTabs[tabId], reason)
+        ? { unreadTerminalTabs: { ...s.unreadTerminalTabs, [tabId]: reason } }
+        : s
     )
   }
   const markPaneUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {
     set((s) =>
-      s.unreadTerminalPanes[paneKey]
-        ? s
-        : { unreadTerminalPanes: { ...s.unreadTerminalPanes, [paneKey]: reason } }
+      shouldMarkUnreadSurface(s.unreadTerminalPanes[paneKey], reason)
+        ? { unreadTerminalPanes: { ...s.unreadTerminalPanes, [paneKey]: reason } }
+        : s
     )
   }
   const markCompletionUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {

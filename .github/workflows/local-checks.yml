@@ -230,6 +230,9 @@ jobs:
           src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts
           src/renderer/src/store/slices/workspace-attention/workspace-unread-flag-host-raises.test.ts
           src/renderer/src/store/slices/agent-status-batch.test.ts
+          src/renderer/src/store/slices/workspace-attention/workspace-unread-characterization.test.ts
+          src/renderer/src/store/slices/workspace-attention/workspace-unread-removal-characterization.test.ts
+          src/renderer/src/store/slices/workspace-attention/workspace-unread-source.test.ts
       - name: Lint and typecheck the named unread-turn files
         run: |
           files=(
@@ -242,6 +245,7 @@ jobs:
             src/renderer/src/store/slices/agent-status-live-actions.ts
             src/renderer/src/store/slices/workspace-attention/agent-turn-start.ts
             src/renderer/src/store/slices/workspace-attention/attention-removal-follow-up.ts
+            src/renderer/src/store/slices/workspace-attention/workspace-attention-slice.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-flag.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-flag-host-raises.test.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts

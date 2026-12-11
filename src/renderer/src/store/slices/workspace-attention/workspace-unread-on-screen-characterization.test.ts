@@ -319,18 +319,26 @@ describe('the flag follows its markers', () => {
     expect(dismissedPaneKeys()).toEqual([[first.paneKey], [second.paneKey]])
   })
 
-  it('leaves a same-pane bell marker and flag after the completion is superseded', () => {
-    const { store } = createAttentionStore({ experimental: true })
-    const pane = addLiveTerminalTab(store, WS_A, 'tab-a1')
-    ringBell(store, pane)
-    completeAgentTurn(store, pane)
+  it.each(['before', 'after'] as const)(
+    'keeps a same-pane bell raised %s the superseded completion',
+    (order) => {
+      const { store } = createAttentionStore({ experimental: true })
+      const pane = addLiveTerminalTab(store, WS_A, 'tab-a1')
+      if (order === 'before') {
+        ringBell(store, pane)
+      }
+      completeAgentTurn(store, pane)
+      if (order === 'after') {
+        ringBell(store, pane)
+      }
 
-    reportAgentWorking(store, pane, { updatedAt: 2000 })
-    expect(store.getState().unreadAgentCompletionPanes).toEqual({})
-    expect(store.getState().unreadTerminalPanes).toEqual({ [pane.paneKey]: 'terminal-bell' })
-    expect(store.getState().worktreesByRepo.repo1[0]!.isUnread).toBe(true)
-    expect(dismiss).not.toHaveBeenCalled()
-  })
+      reportAgentWorking(store, pane, { updatedAt: 2000 })
+      expect(store.getState().unreadAgentCompletionPanes).toEqual({})
+      expect(store.getState().unreadTerminalPanes).toEqual({ [pane.paneKey]: 'terminal-bell' })
+      expect(store.getState().worktreesByRepo.repo1[0]!.isUnread).toBe(true)
+      expect(dismiss).not.toHaveBeenCalled()
+    }
+  )
 
   it('leaves a manual flag after the last prior completion marker is retired', () => {
     const { store } = createAttentionStore()
