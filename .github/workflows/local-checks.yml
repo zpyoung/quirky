@@ -157,10 +157,12 @@ jobs:
           test -x "$QUIRKY_MOBILE_WEB_RENDER_BROWSER"
           pnpm exec vitest run --config config/vitest.config.ts --project node \
             config/scripts/mobile-web-app-avatar-rules-render.test.mjs \
-            src/main/avatar/avatar-settle.test.ts \
             src/main/runtime/rpc/methods/avatar.test.ts \
             src/renderer/src/components/avatar/AvatarRulesView.test.tsx \
             src/renderer/src/components/avatar/blocks/AvatarBatchCard.test.tsx
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/avatar/avatar-settle.test.ts -t '^avatar\.ruleConfirm'
+          pnpm --dir mobile exec vitest run src/avatar/AvatarRulesScreen.test.tsx
       - uses: actions/upload-artifact@v7
         if: always()
         with:

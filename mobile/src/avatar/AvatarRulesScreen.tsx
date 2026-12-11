@@ -103,6 +103,7 @@ function RuleRow({
   useMobileColorScheme()
   const proposed = rule.state === 'proposed'
   const proposedKinds = rule.kind === 'judgment' ? (rule.coversKinds ?? []) : []
+  const choosingCoverage = proposed && proposedKinds.length > 0
   const [chosenKinds, setChosenKinds] = useState<AvatarCoverableKind[]>(proposedKinds)
   const coverage = coverageText(rule)
   const details = actionDetails(rule)
@@ -114,10 +115,8 @@ function RuleRow({
         <Text style={styles.tag}>{enforcementLabel(rule)}</Text>
         {proposed ? <Text style={[styles.tag, styles.proposed]}>Proposed</Text> : null}
       </View>
-      {proposed && proposedKinds.length > 0 ? (
-        <Text style={styles.coverage}>Can settle:</Text>
-      ) : null}
-      {proposed && proposedKinds.length > 0 ? (
+      {choosingCoverage ? <Text style={styles.coverage}>Can settle:</Text> : null}
+      {choosingCoverage ? (
         <View style={styles.tags}>
           {proposedKinds.map((kind) => {
             const checked = chosenKinds.includes(kind)
@@ -137,7 +136,9 @@ function RuleRow({
                   )
                 }
               >
-                <Text style={[styles.tag, !checked && styles.disabled]}>
+                <Text
+                  style={[styles.tag, checked && styles.selectedCoverage, busy && styles.disabled]}
+                >
                   {checked ? '✓ ' : ''}
                   {AVATAR_ITEM_KIND_LABELS[kind]}
                 </Text>
@@ -150,7 +151,7 @@ function RuleRow({
           {coverage}
         </Text>
       ) : null}
-      {proposed && proposedKinds.length > 0 && chosenKinds.length === 0 ? (
+      {choosingCoverage && chosenKinds.length === 0 ? (
         <Text style={styles.coverage}>With nothing chosen, this rule can’t settle anything.</Text>
       ) : null}
       {details.map((detail) => (
@@ -345,6 +346,7 @@ const styles = themedStyleSheet(() => ({
     borderWidth: 1,
     borderColor: colors.borderSubtle
   },
+  selectedCoverage: { backgroundColor: colors.bgRaised, color: colors.textPrimary },
   proposed: { color: colors.statusAmber, borderColor: colors.statusAmber },
   coverage: { fontSize: typography.metaSize, color: colors.textSecondary },
   actions: { flexDirection: 'row', gap: spacing.sm },
