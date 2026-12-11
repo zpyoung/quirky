@@ -37,8 +37,10 @@ describe('E2EE v2 host latch', () => {
   it.each([null, '[]'])(
     'permits existing legacy compatibility only after loading %s',
     async (stored) => {
-      const { promise, resolve } = Promise.withResolvers<InventoryRows>()
-      vi.mocked(AsyncStorage.multiGet).mockReturnValueOnce(promise)
+      let resolve!: (rows: InventoryRows) => void
+      vi.mocked(AsyncStorage.multiGet).mockReturnValueOnce(
+        new Promise<InventoryRows>((done) => (resolve = done))
+      )
       const policy = createDirectE2EEFramingPolicy(hostPin)
       policy.noteV2HelloRefused()
       expect(getHostE2EEV2Requirement(hostPin)).toBe('loading')

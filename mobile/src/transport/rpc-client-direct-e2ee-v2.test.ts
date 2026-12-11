@@ -418,8 +418,10 @@ describe('direct connections use E2EE v2 framing', () => {
   })
 
   it('does not exhaust the auth budget on an old host while the latch store is still loading', async () => {
-    const loading = Promise.withResolvers<[string, string | null][]>()
-    vi.mocked(AsyncStorage.multiGet).mockReturnValueOnce(loading.promise)
+    let resolveStorage!: (rows: [string, string | null][]) => void
+    vi.mocked(AsyncStorage.multiGet).mockReturnValueOnce(
+      new Promise<[string, string | null][]>((done) => (resolveStorage = done))
+    )
     const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
     let socket = sockets[0]!
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -430,7 +432,7 @@ describe('direct connections use E2EE v2 framing', () => {
     }
     expect(client.getState()).not.toBe('auth-failed')
 
-    loading.resolve([
+    resolveStorage([
       ['quirky:e2ee-v2-hosts', null],
       ['quirky:e2ee-v2-hosts:fail-closed', null]
     ])
