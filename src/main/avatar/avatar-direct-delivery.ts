@@ -4,12 +4,13 @@ import type {
 } from '../../shared/notification-settings-types'
 import type {
   AvatarDeliveryReceipt,
-  DirectNotice,
   DirectNoticeRequest,
   InboxItem
 } from '../../shared/avatar/avatar-types'
 import type { AvatarDirectDeliveryReason } from './avatar-hold'
 import type { AvatarDeliveryReceipts } from './avatar-hold-persistence'
+
+type StoredNotice = NonNullable<InboxItem['directNotice']>
 
 /** A native notice as offer sites store it: the dispatch request the source would have sent, with its text. */
 export type NativeDirectNotice = NotificationDispatchRequest & { title: string; body: string }
@@ -86,7 +87,7 @@ export function avatarItemNotificationId(itemId: string): string {
 }
 
 /** An avatar-sourced notice has no id at the offer site; it takes one from its item here. */
-function stampedNotice(item: InboxItem, notice: DirectNotice): DirectNotice {
+function stampedNotice(item: InboxItem, notice: StoredNotice): StoredNotice {
   const request = notice.request
   if (
     request === null ||
@@ -99,7 +100,7 @@ function stampedNotice(item: InboxItem, notice: DirectNotice): DirectNotice {
   return { ...notice, request: { ...request, notificationId: avatarItemNotificationId(item.id) } }
 }
 
-function notificationIdOf(notice: DirectNotice): string | null {
+function notificationIdOf(notice: StoredNotice): string | null {
   const request = notice.request
   if (request === null) {
     return null
@@ -112,7 +113,7 @@ function notificationIdOf(notice: DirectNotice): string | null {
 
 async function sendOnChannel(
   channels: AvatarDirectDeliveryChannels,
-  notice: DirectNotice,
+  notice: StoredNotice,
   late: boolean
 ): Promise<boolean> {
   const request = notice.request

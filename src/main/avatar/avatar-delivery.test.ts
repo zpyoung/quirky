@@ -528,7 +528,7 @@ describe('AvatarPass delivery across a crash', () => {
     expect(unreachable.stores.inbox.get(offline)).toMatchObject({ state: 'held', batchId: null })
   })
 
-  it('dismisses a batch notification once, after every item in it resolves', async () => {
+  it('dismisses a batch after every item resolves and does not dismiss it again after restart', async () => {
     const process = passProcess()
     const { local, remote } = heldItems(process)
     const { batchId } = await process.pass.pass({ itemIds: [local, remote] })
@@ -546,5 +546,11 @@ describe('AvatarPass delivery across a crash', () => {
     process.pass.dismissResolved()
     process.pass.dismissResolved()
     expect(process.dismissed).toEqual([avatarBatchNotificationId(batchId)])
+
+    process.stores.database.close()
+    const restarted = passProcess()
+    restarted.pass.dismissResolved()
+    expect(restarted.dismissed).toEqual([])
+    restarted.stores.database.close()
   })
 })

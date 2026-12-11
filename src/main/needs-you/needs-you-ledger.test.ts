@@ -48,7 +48,14 @@ function loopCap(overrides: Partial<InboxItemInput> = {}): InboxItemInput {
     blocked: false,
     informational: false,
     holdKey: 'loop:loop_1:cap-iterations',
-    directNotice: { channel: 'native', request: null },
+    directNotice: {
+      channel: 'native',
+      request: {
+        title: 'Loop cap reached',
+        body: 'Raise the docs-sweep cap to 30?',
+        notificationId: 'loop:loop_1:cap-iterations'
+      }
+    },
     ...overrides
   }
 }

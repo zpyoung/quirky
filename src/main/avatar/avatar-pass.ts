@@ -37,7 +37,6 @@ function batchSummary(items: readonly (InboxItem | null)[]): string | null {
  * other path is never notified again.
  */
 export class AvatarPass {
-  private readonly dismissed = new Set<string>()
   private sending: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: AvatarPassDeps) {}
@@ -101,17 +100,14 @@ export class AvatarPass {
   /** Dismisses each sent batch's notification once every item in it has resolved. */
   dismissResolved(): void {
     const { stores } = this.deps
-    for (const batch of stores.deliveries.listSentBatches()) {
-      if (this.dismissed.has(batch.batchId)) {
-        continue
-      }
+    for (const batch of stores.deliveries.listUndismissedSentBatches()) {
       const open = batch.itemIds.some((id) => {
         const state = stores.inbox.get(id)?.state
         return state !== undefined && OPEN_STATES.includes(state)
       })
       if (!open) {
-        this.dismissed.add(batch.batchId)
         this.deps.dismiss(avatarBatchNotificationId(batch.batchId))
+        stores.deliveries.markBatchDismissed(batch.batchId)
       }
     }
   }

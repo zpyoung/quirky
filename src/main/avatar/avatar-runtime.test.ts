@@ -288,7 +288,10 @@ describe('AvatarRuntime', () => {
       blocked: false,
       informational: false,
       holdKey,
-      directNotice: { channel: 'native' as const, request: null }
+      directNotice: {
+        channel: 'native' as const,
+        request: { title: kind, body: holdKey, notificationId: holdKey }
+      }
     })
     expect(hold!.offer(offered('loop-paused', 'loop:nightly:paused'))).toBe('held')
     expect(hold!.offer(offered('heimdall-escalation', 'heimdall:w1:e1'))).toBe('held')

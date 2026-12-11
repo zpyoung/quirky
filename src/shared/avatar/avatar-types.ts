@@ -284,7 +284,7 @@ export type DirectNoticeRequest =
 /** How to notify you about a held item without the avatar: persisted so delivery survives a restart. */
 export type DirectNotice = {
   channel: DirectNoticeChannel
-  request: DirectNoticeRequest | null
+  request: DirectNoticeRequest
 }
 
 export type InboxItemSource = {
@@ -328,7 +328,7 @@ export type InboxItemInput = {
   blocked: boolean
   informational: boolean
   holdKey: string
-  /** Null only when `informational`. */
+  /** Null when the source owns delivery or the item is informational. */
   directNotice: DirectNotice | null
   /** Optional so rows and peers from before Needs you still parse. */
   origin?: InboxItemOrigin
@@ -341,7 +341,9 @@ export type InboxItemInput = {
   context?: string
 }
 
-export type InboxItem = InboxItemInput & {
+export type InboxItem = Omit<InboxItemInput, 'directNotice'> & {
+  /** Old persisted or mirrored items can have an incomplete notice. */
+  directNotice: (Omit<DirectNotice, 'request'> & { request: DirectNoticeRequest | null }) | null
   /** 'itm_' + ulid */
   id: string
   hostId: string

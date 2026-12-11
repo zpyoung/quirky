@@ -75,11 +75,13 @@ export class AvatarDeliveryStore {
       .filter((batch): batch is AvatarBatchRecord => batch !== null)
   }
 
-  /** Sent batches still kept, oldest first, for dismissing a batch's notification once it resolves. */
-  listSentBatches(): AvatarBatchRecord[] {
+  /** Sent batches with an alert still to dismiss, oldest first. */
+  listUndismissedSentBatches(): AvatarBatchRecord[] {
     return this.database
       .connection()
-      .prepare("SELECT * FROM avatar_batches WHERE state = 'sent' ORDER BY created_ms")
+      .prepare(
+        "SELECT * FROM avatar_batches WHERE state = 'sent' AND dismissed_ms IS NULL ORDER BY created_ms"
+      )
       .all()
       .map(toBatch)
       .filter((batch): batch is AvatarBatchRecord => batch !== null)
@@ -100,6 +102,14 @@ export class AvatarDeliveryStore {
     this.database.write((db) =>
       db
         .prepare("UPDATE avatar_batches SET state = 'sent', sent_ms = ? WHERE batch_id = ?")
+        .run(this.now(), batchId)
+    )
+  }
+
+  markBatchDismissed(batchId: string): void {
+    this.database.write((db) =>
+      db
+        .prepare("UPDATE avatar_batches SET dismissed_ms = ? WHERE batch_id = ? AND state = 'sent'")
         .run(this.now(), batchId)
     )
   }

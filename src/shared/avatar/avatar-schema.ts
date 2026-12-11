@@ -169,16 +169,17 @@ const notificationDispatchRequestSchema = z.custom<NotificationDispatchRequest>(
   { message: 'invalid notification dispatch request' }
 )
 
-export const directNoticeSchema: z.ZodType<DirectNotice, unknown> = z.looseObject({
+const directNoticeFields = {
   channel: openEnum(DIRECT_NOTICE_CHANNEL_VALUES, 'delivery-service'),
-  request: z
-    .union([
-      notificationDispatchRequestSchema,
-      z.looseObject({ title: z.string(), body: z.string(), notificationId: z.string() }),
-      z.looseObject({ workstreamId: z.string(), decisionId: z.string() })
-    ])
-    .nullable()
-})
+  request: z.union([
+    notificationDispatchRequestSchema,
+    z.looseObject({ title: z.string(), body: z.string(), notificationId: z.string() }),
+    z.looseObject({ workstreamId: z.string(), decisionId: z.string() })
+  ])
+}
+
+export const directNoticeSchema: z.ZodType<DirectNotice, unknown> =
+  z.looseObject(directNoticeFields)
 
 const inboxItemSourceSchema: z.ZodType<InboxItemSource, unknown> = z.looseObject({
   kind: z.string(),
@@ -232,6 +233,9 @@ export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> =
 
 export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
   ...inboxItemInputShape,
+  directNotice: z
+    .looseObject({ ...directNoticeFields, request: directNoticeFields.request.nullable() })
+    .nullable(),
   id: z.string(),
   hostId: z.string(),
   remoteItemId: z.string().nullable(),
