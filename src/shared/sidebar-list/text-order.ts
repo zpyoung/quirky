@@ -23,18 +23,7 @@ function codePointLength(code: number): number {
 
 /** Code-point order; plain `<` on strings compares UTF-16 units, which misplaces astral characters. */
 export function compareCodePoints(left: string, right: string): number {
-  let i = 0
-  let j = 0
-  while (i < left.length && j < right.length) {
-    const a = left.codePointAt(i) ?? 0
-    const b = right.codePointAt(j) ?? 0
-    if (a !== b) {
-      return a < b ? -1 : 1
-    }
-    i += codePointLength(a)
-    j += codePointLength(b)
-  }
-  return i < left.length ? 1 : j < right.length ? -1 : 0
+  return compareText(left, right, false)
 }
 
 function digitRunEnd(text: string, start: number): number {
@@ -53,14 +42,14 @@ function skipLeadingZeros(text: string, start: number, end: number): number {
   return index
 }
 
-/** Digit runs compare as numbers ("w2" < "w10"); everything else by code point. */
-function compareNatural(left: string, right: string): number {
+/** Numeric ordering treats digit runs as numbers ("w2" < "w10") without converting them to floats. */
+function compareText(left: string, right: string, numeric: boolean): number {
   let i = 0
   let j = 0
   while (i < left.length && j < right.length) {
     const a = left.codePointAt(i) ?? 0
     const b = right.codePointAt(j) ?? 0
-    if (isAsciiDigit(a) && isAsciiDigit(b)) {
+    if (numeric && isAsciiDigit(a) && isAsciiDigit(b)) {
       const leftEnd = digitRunEnd(left, i)
       const rightEnd = digitRunEnd(right, j)
       const leftStart = skipLeadingZeros(left, i, leftEnd)
@@ -70,12 +59,11 @@ function compareNatural(left: string, right: string): number {
         return lengthDelta < 0 ? -1 : 1
       }
       // Same digit count without leading zeros, so digit-wise order is numeric order.
-      const byDigits = compareCodePoints(
-        left.slice(leftStart, leftEnd),
-        right.slice(rightStart, rightEnd)
-      )
-      if (byDigits !== 0) {
-        return byDigits
+      for (let offset = 0; offset < leftEnd - leftStart; offset++) {
+        const delta = left.charCodeAt(leftStart + offset) - right.charCodeAt(rightStart + offset)
+        if (delta !== 0) {
+          return delta < 0 ? -1 : 1
+        }
       }
       i = leftEnd
       j = rightEnd
@@ -84,8 +72,9 @@ function compareNatural(left: string, right: string): number {
     if (a !== b) {
       return a < b ? -1 : 1
     }
-    i += codePointLength(a)
-    j += codePointLength(b)
+    const width = codePointLength(a)
+    i += width
+    j += width
   }
   return i < left.length ? 1 : j < right.length ? -1 : 0
 }
@@ -99,7 +88,7 @@ function compareFoldedThenCanonical(
     return 0
   }
   return (
-    compareNatural(fold(left), fold(right)) ||
+    compareText(fold(left), fold(right), true) ||
     // Why: "Alpha"/"alpha", "éclair"/"eclair" and "w02"/"w2" fold equal but must still order alike.
     compareCodePoints(left.normalize('NFC'), right.normalize('NFC'))
   )
