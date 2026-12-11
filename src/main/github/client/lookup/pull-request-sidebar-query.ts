@@ -217,6 +217,73 @@ export async function readPullRequestSidebarQuery(
   return parsePullRequestSidebarResponse(repository, number, options, response)
 }
 
+export async function readPullRequestCheckRollup(
+  repository: GitHubApiRepository,
+  number: number,
+  head: string,
+  options: GhExecOptions
+): Promise<unknown[] | undefined> {
+  const response = await readQuery(repository, options, CHECKS_QUERY, ['-F', `number=${number}`])
+  if (response.failure) {
+    throw response.failure.error
+  }
+  const parsed = checksEnvelopeSchema.safeParse(response.payload)
+  const pr =
+    parsed.success && !parsed.data.errors?.length ? parsed.data.data.repository.pullRequest : null
+  const commit = pr?.commits.nodes[0]?.commit
+  if (pr?.number !== number || !commit || commit.oid !== head) {
+    return undefined
+  }
+  const read = await completeCheckRollup(repository, number, options, commit)
+  return read?.complete ? read.rollup : undefined
+}
+
+async function completeCheckRollup(
+  repository: GitHubApiRepository,
+  number: number,
+  options: GhExecOptions,
+  commit: z.infer<typeof commitsSchema>['nodes'][number]['commit'] | undefined
+): Promise<{ rollup: unknown[]; complete: boolean } | undefined> {
+  let contexts = commit?.statusCheckRollup?.contexts
+  const rollup: unknown[] = []
+  let complete = commit !== undefined
+  const cursors = new Set<string>()
+  for (;;) {
+    for (const node of contexts?.nodes ?? []) {
+      if (node) {
+        rollup.push(node)
+      } else {
+        complete = false
+      }
+    }
+    if (!contexts?.pageInfo.hasNextPage) {
+      return { rollup, complete }
+    }
+    const cursor = contexts.pageInfo.endCursor
+    if (!cursor || cursors.has(cursor) || cursors.size >= 19) {
+      return undefined
+    }
+    cursors.add(cursor)
+    const page = await readQuery(repository, options, CHECKS_QUERY, [
+      '-F',
+      `number=${number}`,
+      '-f',
+      `checksCursor=${cursor}`
+    ])
+    if (page.failure) {
+      throw page.failure.error
+    }
+    const parsed = checksEnvelopeSchema.safeParse(page.payload)
+    const pr =
+      parsed.success && !parsed.data.errors?.length ? parsed.data.data.repository.pullRequest : null
+    const next = pr?.commits.nodes[0]?.commit
+    if (pr?.number !== number || !next?.statusCheckRollup || next.oid !== commit?.oid) {
+      return undefined
+    }
+    contexts = next.statusCheckRollup.contexts
+  }
+}
+
 export async function parsePullRequestSidebarResponse(
   repository: GitHubApiRepository,
   number: number,
@@ -263,42 +330,10 @@ export async function parsePullRequestSidebarResponse(
   if (pr.number !== number) {
     return undefined
   }
-  let contexts = pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts
-  const statusCheckRollup = contexts?.nodes.flatMap((node) => (node ? [node] : [])) ?? []
-  const cursors = new Set<string>()
-  while (contexts?.pageInfo.hasNextPage) {
-    const cursor = contexts.pageInfo.endCursor
-    if (!cursor || cursors.has(cursor)) {
-      return undefined
-    }
-    cursors.add(cursor)
-    const page = await readQuery(repository, options, CHECKS_QUERY, [
-      '-F',
-      `number=${number}`,
-      '-f',
-      `checksCursor=${cursor}`
-    ])
-    if (page.failure) {
-      throw page.failure.error
-    }
-    const parsedPage = checksEnvelopeSchema.safeParse(page.payload)
-    if (!parsedPage.success) {
-      return undefined
-    }
-    const next = parsedPage.data
-    if (
-      next.errors?.length ||
-      next.data.repository.pullRequest.number !== number ||
-      next.data.repository.pullRequest.commits.nodes[0]?.commit.oid !==
-        pr.commits.nodes[0]?.commit.oid
-    ) {
-      return undefined
-    }
-    contexts = next.data.repository.pullRequest.commits.nodes[0]?.commit.statusCheckRollup?.contexts
-    if (!contexts) {
-      return undefined
-    }
-    statusCheckRollup.push(...contexts.nodes.flatMap((node) => (node ? [node] : [])))
+  const commit = pr.commits.nodes[0]?.commit
+  const checks = await completeCheckRollup(repository, number, options, commit)
+  if (!checks) {
+    return undefined
   }
   const stack = stackSchema.safeParse(pr.stack)
   const entry = stackEntrySchema.safeParse(pr.stackEntry)
@@ -310,7 +345,8 @@ export async function parsePullRequestSidebarResponse(
     ...metadata,
     baseRefOid: pr.baseRefOid ?? undefined,
     headRefOid: pr.headRefOid ?? undefined,
-    statusCheckRollup,
+    statusCheckRollup: checks.rollup,
+    checksUnavailable: !checks.complete || commit?.oid !== pr.headRefOid,
     stackMetadataChecked,
     stack:
       stackMetadataChecked && validStack

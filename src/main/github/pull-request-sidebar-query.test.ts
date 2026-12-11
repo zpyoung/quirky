@@ -12,6 +12,9 @@ import { derivePRRefreshData } from './client/lookup/branch-lookup-derived-data'
 import { _resetPRStackSummaryCacheForTests } from './client/lookup/pr-stack-summary-cache'
 import { _resetMergeQueueCacheForTests } from './client/detect/repository-merge-metadata-cache'
 import { readPullRequestSidebarQuery } from './client/lookup/pull-request-sidebar-query'
+import { hydrateBranchLookupWithExactPR } from './client/lookup/pr-branch-lookup'
+import { summarizePRCheckRollup } from '../../shared/pr-check-status'
+import { getProviderChecksOutcome } from '../../shared/provider-check-summary'
 import { deriveCheckStatus } from './mappers'
 
 const repository = { owner: 'acme', repo: 'widgets', host: 'github.com' }
@@ -306,6 +309,45 @@ describe('sidebar PR query', () => {
     })
     expect(exec).toHaveBeenCalledTimes(1)
   })
+
+  it.each([true, false])(
+    'renders branch fallback cancellations only for the same head (%s)',
+    async (sameHead) => {
+      const cancelled = { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'CANCELLED' }
+      exec.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'pr' && args[1] === 'view') {
+          throw new Error('Exact view unavailable')
+        }
+        return response({
+          number: fields.number,
+          commits: commits([cancelled], undefined, sameHead ? fields.headRefOid : 'c'.repeat(40))
+        })
+      })
+      const data = await hydrateBranchLookupWithExactPR(
+        repository,
+        {
+          number: fields.number,
+          title: fields.title,
+          url: fields.url,
+          state: 'OPEN',
+          checksUnavailable: true,
+          statusCheckRollup: [cancelled],
+          headRefOid: fields.headRefOid,
+          mergeable: 'UNKNOWN',
+          updatedAt: fields.updatedAt
+        },
+        options,
+        'local:host'
+      )
+      const presentation = getProviderChecksOutcome(
+        data?.checksUnavailable === false
+          ? summarizePRCheckRollup(data.statusCheckRollup)
+          : undefined,
+        'failure'
+      )
+      expect(presentation).toBe(sameHead ? 'cancelled' : 'failure')
+    }
+  )
 
   it('keeps a failure beyond the first 100 checks and reuses the first page', async () => {
     const failingCheck = { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }

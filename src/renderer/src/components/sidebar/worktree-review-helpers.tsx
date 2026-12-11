@@ -3,7 +3,7 @@ import { GitMerge } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getReviewStateIcon } from '@/components/github/review-state-presentation'
 import { PullRequestIcon } from './WorktreeCardHelpers'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
 
 export function getReviewLabel(review: WorktreeCardPrDisplay): 'MR' | 'PR' {
   return review.provider === 'gitlab' ? 'MR' : 'PR'
@@ -28,6 +28,9 @@ export function getReviewChecksTone(status: WorktreeCardPrDisplay['status']): st
   if (status === 'pending') {
     return 'text-amber-500/85'
   }
+  if (status === 'cancelled') {
+    return 'text-muted-foreground'
+  }
   if (status === 'success') {
     return 'text-emerald-500/80'
   }
@@ -38,7 +41,7 @@ function getCheckTone(review: WorktreeCardPrDisplay): string | null {
   if ((review.state && review.state !== 'open') || (!review.state && review.status === 'success')) {
     return null
   }
-  return getReviewChecksTone(review.status)
+  return getReviewChecksTone(getCardReviewChecksStatus(review))
 }
 
 function getStateTone(state: WorktreeCardPrDisplay['state']): string {
