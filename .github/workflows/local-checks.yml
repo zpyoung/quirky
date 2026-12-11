@@ -375,8 +375,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
+      - run: pnpm run build:packages
       - name: Verify scoped clipboard code and the existing AppKit addon
         shell: bash
         run: |
@@ -385,6 +384,7 @@ jobs:
             src/main/window/clipboard-ipc-handlers.ts
             src/main/window/macos-pasteboard-change-count.ts
             src/renderer/src/components/terminal-pane/terminal-pane-paste-listeners.ts
+            src/renderer/src/lib/app-menu-paste.ts
             tests/e2e/terminal-clipboard-per-gesture.spec.ts
           )
           ./node_modules/.bin/oxfmt --check .github/workflows/{local-checks,e2e}.yml "${files[@]}" \
@@ -396,6 +396,7 @@ jobs:
           export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
           export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
           mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          export npm_config_nodedir="$(dirname "$(dirname "$(node -p 'process.execPath')")")"
           node - "$scratch" <<'JS'
           const { buildMacNativeAddon } = require('./config/scripts/macos-native-addon.cjs')
           const addon = require(buildMacNativeAddon(
@@ -410,7 +411,8 @@ jobs:
             src/main/window/clipboard-macos-image-paste.test.ts \
             src/main/window/terminal-clipboard-capture.test.ts \
             src/renderer/src/components/terminal-pane/terminal-clipboard-paste.test.ts \
-            src/renderer/src/components/terminal-pane/terminal-clipboard-event-paste.test.ts
+            src/renderer/src/components/terminal-pane/terminal-clipboard-event-paste.test.ts \
+            src/renderer/src/lib/app-menu-paste.test.ts
 
   terminal-partial-paste:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-partial-paste'

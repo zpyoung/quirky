@@ -13,7 +13,7 @@ import {
   getDesktopTerminalClipboardReader,
   pasteTerminalClipboard
 } from './terminal-clipboard-paste'
-import { APP_MENU_PASTE_EVENT } from '@/lib/app-menu-paste'
+import { APP_MENU_PASTE_EVENT, isDispatchedAppMenuPaste } from '@/lib/app-menu-paste'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
   type AppMenuSelectionAction
@@ -167,7 +167,7 @@ export function registerTerminalPanePasteListeners({
   }
 
   const onAppMenuPaste = (event: Event): void => {
-    if (event.defaultPrevented) {
+    if (event.defaultPrevented || !isDispatchedAppMenuPaste(event)) {
       return
     }
     const activeElementAtDispatch = document.activeElement

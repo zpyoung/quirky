@@ -7,6 +7,7 @@ import { createTextControlRejectedResult } from './text-control-paste-diagnostic
 import { findOwnedTextControlPasteTarget } from './text-control-paste-ownership'
 
 export const APP_MENU_PASTE_EVENT = 'quirky-app-menu-paste'
+const dispatchedAppMenuPastes = new WeakSet<Event>()
 
 export type AppMenuPasteRequestResult =
   | { status: 'handled'; target: 'terminal' | 'text-control' }
@@ -38,8 +39,14 @@ export function dispatchAppMenuPasteEvent(
     bubbles: false,
     cancelable: true
   })
+  dispatchedAppMenuPastes.add(event)
   target.dispatchEvent(event)
+  dispatchedAppMenuPastes.delete(event)
   return event.defaultPrevented
+}
+
+export function isDispatchedAppMenuPaste(event: Event): boolean {
+  return dispatchedAppMenuPastes.has(event)
 }
 
 function findFocusedAppMenuTextControlPasteTarget(

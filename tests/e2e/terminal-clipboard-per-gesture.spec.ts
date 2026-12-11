@@ -103,6 +103,7 @@ test('terminal paste delivers only the generation sampled by its gesture', async
       })
     )
     target.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true }))
+    window.dispatchEvent(new CustomEvent('quirky-app-menu-paste', { cancelable: true }))
   }, mod)
   expect(await readFixture()).toEqual({ reads: 0, legacyReads: 0, writes: [] })
 
@@ -146,7 +147,13 @@ test('terminal paste delivers only the generation sampled by its gesture', async
     await paste()
     await expect.poll(readFixture).toEqual({ reads, legacyReads: 0, writes: [first, image] })
   }
-  await paste()
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    const [host] = BrowserWindow.getAllWindows()
+    if (!host) {
+      throw new Error('Missing hidden app window')
+    }
+    host.webContents.send('ui:appMenuPaste')
+  })
   await expect.poll(readFixture).toEqual({
     reads: 6,
     legacyReads: 0,
