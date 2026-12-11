@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   hostTestState,
+  replaceHostTestState,
   adapter,
   attach,
   seedApproval,
@@ -15,7 +16,10 @@ import {
 import { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import { claudeAndCodexDeclared } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
 import { openTestAgentSessionRecordStore } from './agent-session-record-store-test-harness'
-import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
+import {
+  closeTestJournalHostDatabase,
+  openTestJournalHostDatabase
+} from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import {
   RuntimeMobileNotificationController,
   type MobileNotificationEvent
@@ -83,6 +87,18 @@ describe('prompt delivery after host recovery', () => {
     }
     unsubscribe()
     await original.closeDismissals()
+
+    // Drop the old writer as a crash would, without asking it to settle the recovered turn.
+    h.host.stopDelivery()
+    const { lifetime, runtimeState, sessions } = h.host.collaboratorsForTests()
+    await lifetime.idleSweep.dispose()
+    await runtimeState.stopLeaseRenewal()
+    await h.host.flushStreamedEvents(SESSION)
+    runtimeState.discardEventSink(SESSION)
+    await sessions.get(SESSION)?.journal.close()
+    sessions.delete(SESSION)
+    closeTestJournalHostDatabase(h.root)
+
     const restarted = new RuntimeMobileNotificationController()
     restarted.configureDismissalStore(h.root)
     const events: MobileNotificationEvent[] = []
@@ -99,6 +115,7 @@ describe('prompt delivery after host recovery', () => {
       probeOwner: async () => ({ outcome: 'pid-absent' }),
       now: () => NOW
     })
+    replaceHostTestState({ store, host })
     const stop = wire(host, restarted)
     try {
       await host.reconcileRestartLeases()
@@ -108,6 +125,8 @@ describe('prompt delivery after host recovery', () => {
       expect(
         history.ok ? history.page.items.find((item) => item.itemId === prompt.itemId)?.body : null
       ).toMatchObject({ resolution: { state: 'cancelled' } })
+      expect(store.getRecord(SESSION)?.lease.claimStatus).toBe('released')
+      expect(h.log.scopes()).not.toContain('exit-settlement')
       expect(events.filter((event) => event.type === 'notification')).toEqual([])
       expect(events.filter((event) => event.type === 'dismiss')).toEqual([
         expect.objectContaining({ dismissedDelivery: identity })
@@ -121,7 +140,7 @@ describe('prompt delivery after host recovery', () => {
       expect(events.filter((event) => event.type === 'dismiss')).toHaveLength(1)
     } finally {
       stop()
-      await host.flushAllStreamedEvents()
+      await restarted.closeDismissals()
     }
   })
 })
