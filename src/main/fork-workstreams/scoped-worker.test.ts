@@ -210,6 +210,41 @@ describe('dispatch (git member)', () => {
   })
 })
 
+describe('dispatch launch failure', () => {
+  const launchError = new Error('launch refused')
+  const failingLaunch = (): Promise<{ sessionId: string }> => Promise.reject(launchError)
+
+  it('removes the new worktree and branch and rethrows the launch error', async () => {
+    useWorker({ launchWorker: failingLaunch })
+
+    await expect(dispatchGit()).rejects.toBe(launchError)
+
+    expect(
+      existsSync(join(userDataDir, 'workstream-pipelines', 'ws_0123456789', 'tasks', 'T1-a1'))
+    ).toBe(false)
+    expect(git(repo, ['branch', '--list', 'quirky/*'])).toBe('')
+  })
+
+  it('keeps the reused worktree of a retry when the launch fails', async () => {
+    const first = await dispatchGit()
+    useWorker({ launchWorker: failingLaunch })
+
+    await expect(dispatchGit({ attempt: 2, record: first })).rejects.toBe(launchError)
+
+    expect(existsSync(worktreeOf(first))).toBe(true)
+    expect(git(repo, ['branch', '--list', 'quirky/*'])).not.toBe('')
+  })
+
+  it('rethrows the launch error even when cleanup also fails', async () => {
+    useWorker({
+      launchWorker: failingLaunch,
+      git: { removeTaskWorktree: () => Promise.reject(new Error('cleanup failed')) }
+    })
+
+    await expect(dispatchGit()).rejects.toBe(launchError)
+  })
+})
+
 describe('evaluateReturn (git member)', () => {
   it('accepts an in-scope change and commits exactly the audited tree', async () => {
     const base = await headOf(repo)
@@ -362,6 +397,17 @@ describe('evaluateReturn (git member)', () => {
     expect(result).toEqual({ outcome: 'tree-mismatch' })
   })
 
+  it('reports tree-mismatch when a no-change task has acceptance write a file', async () => {
+    const record = await dispatchGit()
+
+    const result = await worker.evaluateReturn(record, {
+      ...gitSpec,
+      acceptance: ['echo leak > leak.txt']
+    })
+
+    expect(result).toEqual({ outcome: 'tree-mismatch' })
+  })
+
   it('accepts a task that changed nothing without committing', async () => {
     const record = await dispatchGit()
 
@@ -406,6 +452,25 @@ describe('merge', () => {
     expect(result.record).toMatchObject({ status: 'merged', mergeCommit: result.mergeCommit })
     expect(existsSync(worktreeOf(record))).toBe(false)
     expect(git(repo, ['branch', '--list', 'quirky/*'])).toBe('')
+  })
+
+  it('returns success with cleanupError when removing the worktree fails after the merge', async () => {
+    const record = await acceptedTask()
+    const integrationHead = await headOf(repo)
+    useWorker({ git: { removeTaskWorktree: () => Promise.reject(new Error('worktree busy')) } })
+
+    const result = await worker.merge(record, idle(integrationHead))
+
+    if ('error' in result) {
+      throw new Error(`expected merge, got ${result.error}`)
+    }
+    expect(result.cleanupError).toBe('worktree busy')
+    expect(result.mergeCommit).toBe(await headOf(repo))
+    expect(existsSync(worktreeOf(record))).toBe(true)
+
+    useWorker()
+    await worker.discard(record, repo)
+    expect(existsSync(worktreeOf(record))).toBe(false)
   })
 
   it('refuses with main-tree-moved when the integration head advanced', async () => {
@@ -552,6 +617,18 @@ describe('folder member', () => {
     })
 
     expect(result).toMatchObject({ outcome: 'acceptance-failed', command: 'false' })
+  })
+
+  it('reports tree-mismatch, not scope-violation, when acceptance writes a file in the folder', async () => {
+    const record = await dispatchFolder()
+    writeFileSync(join(folder, 'plan.md'), 'final\n')
+
+    const result = await worker.evaluateReturn(record, {
+      ...folderSpec,
+      acceptance: ['echo leak > leak.md']
+    })
+
+    expect(result).toEqual({ outcome: 'tree-mismatch' })
   })
 
   it('does not try to remove a worktree when discarding', async () => {

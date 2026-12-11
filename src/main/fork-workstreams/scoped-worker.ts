@@ -99,7 +99,7 @@ export type MergeTarget = {
 }
 
 export type MergeResult =
-  | { mergeCommit: string; record: TaskRunRecord }
+  | { mergeCommit: string; record: TaskRunRecord; cleanupError?: string }
   | { error: 'main-tree-dirty' | 'main-tree-moved' | 'member-busy' | 'conflict' }
 
 export type ScopedWorker = {
@@ -271,6 +271,7 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
     let branch: string | null = null
     let headAtDispatch: string | null = null
     let baseline: Map<string, string> | null = null
+    let createdWorktree = false
 
     if (isFolder) {
       baseline = await takeSnapshot(input.memberPath)
@@ -284,25 +285,36 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
         worktreePath = join(deps.userDataDir, 'workstream-pipelines', workstream.id, 'tasks', name)
         branch = `quirky/${workstream.id.slice(0, 8)}/${name}`
         await git.addTaskWorktree(input.memberPath, worktreePath, branch, input.base)
+        createdWorktree = true
       }
       headAtDispatch = await git.headOf(worktreePath)
     }
 
-    const { sessionId } = await deps.launchWorker({
-      workstream,
-      stage: input.stage,
-      role: input.kind === 'fix' ? 'fix' : 'work',
-      member: input.member,
-      memberPath: worktreePath,
-      surface: 'chat',
-      agent: input.cast.agent,
-      model: input.cast.model,
-      effort: input.cast.effort,
-      brief: buildBrief(input),
-      readOnly: false,
-      interactive: false,
-      additionalDirectories: []
-    })
+    const { sessionId } = await deps
+      .launchWorker({
+        workstream,
+        stage: input.stage,
+        role: input.kind === 'fix' ? 'fix' : 'work',
+        member: input.member,
+        memberPath: worktreePath,
+        surface: 'chat',
+        agent: input.cast.agent,
+        model: input.cast.model,
+        effort: input.cast.effort,
+        brief: buildBrief(input),
+        readOnly: false,
+        interactive: false,
+        additionalDirectories: []
+      })
+      .catch(async (error: unknown) => {
+        // a retry reuses the previous attempt's worktree, which holds work worth keeping
+        if (createdWorktree) {
+          await git
+            .removeTaskWorktree(input.memberPath, worktreePath, branch)
+            .catch(() => undefined)
+        }
+        throw error
+      })
 
     if (baseline) {
       const path = snapshotPath(sessionId)
@@ -336,15 +348,17 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
     const path = snapshotPath(requireField(record.sessionId, 'sessionId'))
     const baseline = parseSnapshot(await readFile(path, 'utf8'))
     const allowed = new Set(spec.scopeFiles)
-    const outside = diffFolder(baseline, await takeSnapshot(folder)).filter(
-      (changed) => !allowed.has(changed)
-    )
+    const audited = await takeSnapshot(folder)
+    const outside = diffFolder(baseline, audited).filter((changed) => !allowed.has(changed))
     if (outside.length > 0) {
       return { outcome: 'scope-violation', outside }
     }
     const acceptance = await runAcceptance(spec.acceptance, folder, null, undefined)
     if (acceptance.failed) {
       return { outcome: 'acceptance-failed', ...acceptance.failed, cacheUpdates: {} }
+    }
+    if (diffFolder(audited, await takeSnapshot(folder)).length > 0) {
+      return { outcome: 'tree-mismatch' }
     }
     await rm(path, { force: true })
     return {
@@ -392,6 +406,12 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
       }
     }
 
+    // acceptance must leave the audited paths untouched; commitAudited re-checks their contents
+    const afterAcceptance = await git.changedPaths(worktree, base)
+    if (afterAcceptance.join('\0') !== changed.join('\0')) {
+      return { outcome: 'tree-mismatch' }
+    }
+
     // nothing changed, so there is no tree to commit; head is already the audited tree
     let commit: string
     if (changed.length === 0) {
@@ -435,14 +455,16 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
     if ('error' in merged) {
       return { error: 'conflict' }
     }
+    let cleanupError: string | undefined
     try {
       await git.removeTaskWorktree(target.repoPath, worktreePath, branch)
-    } catch {
-      // the merge already landed; a leftover worktree is retried by discard
+    } catch (error) {
+      cleanupError = error instanceof Error ? error.message : String(error)
     }
     return {
       mergeCommit: merged.mergeCommit,
-      record: { ...record, status: 'merged', mergeCommit: merged.mergeCommit }
+      record: { ...record, status: 'merged', mergeCommit: merged.mergeCommit },
+      ...(cleanupError === undefined ? {} : { cleanupError })
     }
   }
 
