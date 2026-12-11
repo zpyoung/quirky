@@ -35,7 +35,7 @@ export async function runWorktreeDeleteWithToast(
 ): Promise<boolean> {
   const worktreeId = target.id
   const approval = options.sidebarApproval ?? (await reviewSidebarWorkspaceRemoval(target))
-  if ('status' in approval && approval.status !== 'clear') {
+  if (!('receipt' in approval)) {
     useAppStore.getState().clearWorktreeDeleteState(worktreeId, target.executionHostId ?? undefined)
     toast.error(sidebarRemovalBlocker(approval.status))
     return false

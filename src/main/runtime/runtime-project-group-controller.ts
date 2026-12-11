@@ -428,7 +428,7 @@ export class RuntimeProjectGroupController {
 
   private async removeFolderRegistration(
     folderWorkspaceId: string,
-    options: Parameters<typeof archiveProjectGroupFolderWorkspace>[3]
+    options: FolderRemovalOptions
   ): Promise<{ deleted: boolean } & RemoveWorktreeResult> {
     const store = this.deps.getStore()
     if (!store?.removeFolderWorkspace) {
