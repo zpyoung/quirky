@@ -314,6 +314,7 @@ jobs:
             src/main/daemon/daemon-hello-protocol.ts
             src/main/daemon/daemon-pty-session-input.ts
             src/main/daemon/daemon-request-router.ts
+            src/main/daemon/pty-subprocess/rust-pty-bridge-input.ts
             src/main/daemon/pty-subprocess/rust-pty-handle.ts
             src/main/daemon/pty-subprocess/rust-pty-host-client.ts
             src/main/daemon/pty-subprocess/rust-pty-wire.ts

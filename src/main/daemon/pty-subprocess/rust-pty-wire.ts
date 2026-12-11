@@ -12,6 +12,11 @@ const DATA_PREFIX_BYTES = 8 // ptyId, foreground process group
 export const WRITE_PREFIX_BYTES = HEADER_BYTES + 4
 export const SETTLED_WRITE_PREFIX_BYTES = WRITE_PREFIX_BYTES + 8
 
+export type PendingRustPtyReply = {
+  reply(message: { ok?: unknown; error?: unknown; payload?: unknown }): void
+  fail(error: unknown): void
+}
+
 function allocateFrame(kind: number, bytes: number): Buffer {
   if (bytes > MAX_PAYLOAD_BYTES) {
     throw new RangeError(`quirky-terminal-host command exceeds ${MAX_PAYLOAD_BYTES} bytes`)
