@@ -189,7 +189,9 @@ describe('startLensRound', () => {
     expect(h.launchedWorkers).toHaveLength(0)
     expect(reviewState().review?.rounds).toEqual([])
     const decisions = h.getWorkstream().decisions
-    if (!decisions) throw new Error('expected workstream decisions')
+    if (!decisions) {
+      throw new Error('expected workstream decisions')
+    }
     expect(decisions.some((d) => d.stage?.kind === 'cast-fallback')).toBe(true)
   })
 
@@ -461,7 +463,9 @@ describe('relaunchLens', () => {
     ).rejects.toMatchObject({ reason: 'relaunches_exhausted' })
 
     const decisions = h.getWorkstream().decisions
-    if (!decisions) throw new Error('expected workstream decisions')
+    if (!decisions) {
+      throw new Error('expected workstream decisions')
+    }
     const filed = decisions.filter((d) => d.stage?.kind === 'relaunches-exhausted')
     expect(filed).toHaveLength(1)
     expect(reviewState().relaunches).toBe(2)
