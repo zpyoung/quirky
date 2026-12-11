@@ -194,3 +194,83 @@ it('streams a phone’s approved main panel in bounded reads and revokes it when
   expect(stopped).toHaveBeenCalledOnce()
   expect(revoked).toHaveBeenCalledOnce()
 })
+
+it('keeps a reopened phone panel usable when the previous open finishes late', async () => {
+  const opening = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const tokens = new Map<string, string>()
+  const oldToken = 'a'.repeat(43)
+  const nextToken = 'b'.repeat(43)
+  let first = true
+  // SAFETY: only these controller operations and lifecycle subscriptions are used by the RPCs.
+  setPluginServiceForRpc({
+    whenReady: async () => undefined,
+    panels: {
+      async open(owner: string) {
+        const token = first ? oldToken : nextToken
+        if (first) {
+          first = false
+          opening.resolve()
+          await release.promise
+        }
+        tokens.set(owner, token)
+        return { html: '<p>Panel</p>', sessionToken: token }
+      },
+      revokeOwner: (owner: string) => tokens.delete(owner),
+      execute: async (owner: string, call: { sessionToken: string }) =>
+        tokens.get(owner) === call.sessionToken
+          ? { ok: true, value: { replied: true } }
+          : { ok: false, code: 'invalid_request', error: 'invalid panel session' }
+    },
+    onChanged: () => () => undefined,
+    panelPush: { subscribe: () => () => undefined }
+  } as unknown as PluginService)
+  const open = eraseRpcMethods(PLUGIN_METHODS).find(
+    ({ name }) => name === 'plugins.mobile.panelOpen'
+  )
+  if (!open || !('stream' in open)) {
+    throw new Error('missing phone panel stream')
+  }
+  const parent = { ...context('phone-reopen'), clientKind: 'mobile' as const }
+  const old = new AbortController()
+  const next = new AbortController()
+  const params = {
+    handle: '55759716-8886-496c-9ada-e0638d7485da',
+    pluginKey: 'quirky-samples.demo',
+    panelId: 'dashboard'
+  }
+  const closed = method('plugins.mobile.panelClose')
+  const emitOld = vi.fn()
+  const emitNext = vi.fn()
+  const pending = open.handler(params, { ...parent, signal: old.signal }, emitOld)
+  let active: Promise<unknown> | undefined
+  try {
+    await opening.promise
+    await closed.handler({ handle: params.handle }, parent)
+    active = open.handler(params, { ...parent, signal: next.signal }, emitNext)
+    await vi.waitFor(() =>
+      expect(emitNext).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'ready', sessionToken: nextToken })
+      )
+    )
+    release.resolve()
+    await pending
+    old.abort()
+    const action = method('plugins.mobile.panelAction')
+    const call = { handle: params.handle, action: 'commands.invoke', params: { id: 'ping' } }
+    await expect(action.handler({ ...call, sessionToken: nextToken }, parent)).resolves.toEqual({
+      outcome: { ok: true, value: { replied: true } }
+    })
+    await expect(
+      action.handler({ ...call, sessionToken: oldToken }, parent)
+    ).resolves.toMatchObject({
+      outcome: { ok: false, code: 'invalid_request' }
+    })
+    expect(emitOld).not.toHaveBeenCalled()
+  } finally {
+    release.resolve()
+    old.abort()
+    next.abort()
+    await Promise.all([pending, active])
+  }
+})

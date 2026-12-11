@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   MOBILE_PANEL_BRIDGE_MAX_CHARS,
   MOBILE_PANEL_CATALOG_LIMIT,
@@ -105,7 +106,7 @@ export function mobilePluginPanelMethods(
         }
         const signal = context.signal
         const service = serviceForCall()
-        const controllerOwner = `mobile-panel:${key}`
+        const controllerOwner = `mobile-panel:${randomUUID()}`
         let stopPush: (() => void) | undefined
         let stopChanges: (() => void) | undefined
         let done: () => void = () => undefined
@@ -129,6 +130,9 @@ export function mobilePluginPanelMethods(
         signal.addEventListener('abort', close, { once: true })
         try {
           await service.whenReady()
+          if (live.get(key) !== session) {
+            return
+          }
           const { pluginKey, panelId } = params
           let entry = await service.panels.open(controllerOwner, pluginKey, panelId, 'main')
           if (live.get(key) !== session) {
