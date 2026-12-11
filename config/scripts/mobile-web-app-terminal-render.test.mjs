@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
 import {
+  COLS,
   escapeDenseStream,
   FIRST_MARKER,
   LAST_MARKER,
-  MIN_STREAM_BYTES
+  MIN_STREAM_BYTES,
+  ROWS
 } from './mobile-web-app-terminal-probe-route.mjs'
 import {
   CONTROL_ROUTE,
@@ -143,6 +145,64 @@ describeRender(
       expect(await page.evaluate(() => globalThis.__quirkyTerminalEngineErrors)).toEqual([])
       expect(errors).toEqual([])
       await page.close()
+    }, 300_000)
+
+    it('reports exact terminal link taps from painted soft wraps, hard wraps and OSC cells', async () => {
+      const soft = `https://terminal.invalid/${'a'.repeat(60)}/tail`
+      const firstHardRow = '│ doc │ https://terminal.invalid/aaaaa │'
+      const continuation = '│     │ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb │'
+      const hard = `https://terminal.invalid/aaaaa${'b'.repeat(30)}`
+      const osc = (uri, label) => `\u001b]8;;${uri}\u0007${label}\u001b]8;;\u0007`
+      const { errors, page } = await openTerminal({ hasTouch: true })
+      try {
+        await openProbeTerminal(
+          page,
+          [
+            soft,
+            '',
+            firstHardRow,
+            continuation,
+            '│ doc │ README                        │',
+            '',
+            'see src/button.ts:12:7 here',
+            osc('file:///tmp/result%3A8.json#L12C3-L14C2', 'artifact'),
+            osc('https://terminal.invalid/target', 'ticket'),
+            osc('file://other.invalid/tmp/result.json', 'src/not-a-file.ts'),
+            osc('mailto:team@terminal.invalid', 'https://terminal.invalid/decoy')
+          ].join('\r\n')
+        )
+
+        const screen = await page.locator('#terminal-surface .xterm-screen').boundingBox()
+        expect(screen).not.toBeNull()
+        const tap = (row, col) =>
+          page.touchscreen.tap(
+            screen.x + ((col + 0.5) * screen.width) / COLS,
+            screen.y + ((row + 0.5) * screen.height) / ROWS
+          )
+        const readTaps = () => page.evaluate(() => globalThis.__quirkyTerminalLinkTaps)
+        expect(await readTaps()).toEqual([])
+        await tap(1, 2)
+        await tap(4, 9)
+        await tap(4, 0)
+        await tap(7, 9)
+        await tap(8, 7)
+        await tap(8, 8)
+        await tap(9, 3)
+        await tap(10, 6)
+        await tap(11, 6)
+        const taps = await readTaps()
+        expect(taps).toEqual([
+          { kind: 'url', url: soft },
+          { kind: 'url', url: hard },
+          { kind: 'file', pathText: 'src/button.ts', line: 12, column: 7 },
+          { kind: 'file', pathText: '/tmp/result:8.json', line: 12, column: 3 },
+          { kind: 'url', url: 'https://terminal.invalid/target' }
+        ])
+        console.log('[terminal-link-taps]', JSON.stringify(taps))
+        expect(errors).toEqual([])
+      } finally {
+        await page.close()
+      }
     }, 300_000)
 
     it('leaves the page its own window.onerror across mount and dispose', async () => {

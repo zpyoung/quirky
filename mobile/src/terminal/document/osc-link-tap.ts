@@ -1,18 +1,16 @@
 import { cellColToStringIndex, getLineText } from './cell-geometry'
-import { viewportToCell } from './viewport-cell'
+import {
+  resolveTerminalOscLinkTarget,
+  type TerminalOscLinkTarget
+} from '../terminal-osc-link-target'
 import type {
   TerminalDocumentLine,
   TerminalDocumentScope,
   TerminalInitialOscLink,
   TerminalOscLinkService
 } from './document-scope'
-import { resolveTerminalOscFileTap } from '../terminal-file-url-tap'
-import type { TappedFilePath } from '../terminal-path-tap'
 
-/** What a tapped OSC 8 link resolves to: a URL to open, or a file to reveal. */
-export type TerminalOscLinkTarget =
-  | { kind: 'url'; url: string }
-  | { kind: 'file'; fileTap: TappedFilePath }
+const UNAVAILABLE_OSC_TARGET = { kind: 'unavailable' } as const
 
 // Why: OSC 8 links can render as labels like "#1234"; the URI lives in
 // xterm's internal link service, so every access is guarded and falls through.
@@ -30,37 +28,28 @@ export function oscLinkService(scope: TerminalDocumentScope): TerminalOscLinkSer
   }
 }
 
-export function oscLinkAtViewportPoint(
+export function oscLinkAtCell(
   scope: TerminalDocumentScope,
-  clientX: number,
-  clientY: number
-) {
+  row: number,
+  col: number
+): TerminalOscLinkTarget | typeof UNAVAILABLE_OSC_TARGET | null {
+  const line = scope.term?.buffer.active.getLine(row)
+  const urlId = line && oscLinkIdAtCell(line, col)
+  if (!urlId) {
+    return initialOscLinkAtCell(scope, row, col)
+  }
   try {
-    const cell = viewportToCell(scope, clientX, clientY)
-    if (!cell) {
-      return null
+    const uri = oscLinkService(scope)?.getLinkData?.(urlId)?.uri
+    if (uri === undefined) {
+      return initialOscLinkAtCell(scope, row, col) ?? UNAVAILABLE_OSC_TARGET
     }
-    const line = scope.term!.buffer.active.getLine(cell.row)
-    if (!line) {
-      return null
-    }
-    const urlId = oscLinkIdAtCell(line, cell.col)
-    if (!urlId) {
-      return initialOscLinkAtCell(scope, cell.row, cell.col)
-    }
-    const svc = oscLinkService(scope)
-    if (!svc || !svc.getLinkData) {
-      return initialOscLinkAtCell(scope, cell.row, cell.col)
-    }
-    const data = svc.getLinkData(urlId)
-    const uri = data && data.uri
-    return terminalOscLinkTarget(uri)
+    return resolveTerminalOscLinkTarget(uri) ?? UNAVAILABLE_OSC_TARGET
   } catch {
-    return null
+    return UNAVAILABLE_OSC_TARGET
   }
 }
 
-export function initialOscLinkAtCell(scope: TerminalDocumentScope, row: number, col: number) {
+function initialOscLinkAtCell(scope: TerminalDocumentScope, row: number, col: number) {
   for (let i = 0; i < scope.initialOscLinks.length; i++) {
     const link = scope.initialOscLinks[i]
     if (!link || typeof link.uri !== 'string') {
@@ -76,21 +65,10 @@ export function initialOscLinkAtCell(scope: TerminalDocumentScope, row: number, 
       col < link.endCol &&
       initialOscLinkTextStillMatches(scope, link, shiftedRow)
     ) {
-      return terminalOscLinkTarget(link.uri)
+      return resolveTerminalOscLinkTarget(link.uri) ?? UNAVAILABLE_OSC_TARGET
     }
   }
   return null
-}
-
-export function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | null {
-  if (typeof uri !== 'string') {
-    return null
-  }
-  if (/^https?:/i.test(uri)) {
-    return { kind: 'url', url: uri }
-  }
-  const fileTap = resolveTerminalOscFileTap(uri)
-  return fileTap ? { kind: 'file', fileTap: fileTap } : null
 }
 
 export function captureInitialOscLinkTexts(scope: TerminalDocumentScope) {

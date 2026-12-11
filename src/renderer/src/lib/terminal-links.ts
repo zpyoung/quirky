@@ -236,13 +236,18 @@ export function resolveTerminalFileLink(
   return resolveExplicitFileLinkTarget(parsed, cwd, homePath)
 }
 
+export function parseTerminalFileLinkText(linkText: string): ParsedTerminalFileLink | undefined {
+  return extractTerminalFileLinks(linkText).find(
+    (link) => link.startIndex === 0 && link.endIndex === linkText.length
+  )
+}
+
 export function resolveTerminalFileLinkText(
   linkText: string,
   cwd: string,
   homePath?: string | null
 ): ResolvedTerminalFileLink | null {
-  const links = extractTerminalFileLinks(linkText)
-  const exactLink = links.find((link) => link.startIndex === 0 && link.endIndex === linkText.length)
+  const exactLink = parseTerminalFileLinkText(linkText)
   return exactLink ? resolveTerminalFileLink(exactLink, cwd, homePath) : null
 }
 

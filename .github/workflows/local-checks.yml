@@ -30,6 +30,7 @@ on:
             terminal-clipboard-per-gesture,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
+            terminal-link-rules,
             terminal-mobile-atlas-clear,
             terminal-partial-paste,
             terminal-quick-command-policy,
@@ -522,6 +523,55 @@ jobs:
             src/renderer/src/components/terminal-pane/terminal-clipboard-paste.test.ts \
             src/renderer/src/components/terminal-pane/terminal-clipboard-event-paste.test.ts \
             src/renderer/src/lib/app-menu-paste.test.ts
+
+  terminal-link-rules:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-link-rules'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Enforce the original mobile web budget
+        run: pnpm run build:mobile-web
+      - name: Verify terminal link recognition and gesture routing
+        run: |
+          files=(
+            mobile/src/session/{mobile-file-tap-open,use-mobile-file-tap-handlers,use-mobile-file-tap-handlers.test}.ts
+            mobile/src/terminal/{terminal-osc-link-target,terminal-osc-link-target.test,terminal-path-tap.test,terminal-webview-tap-routing.test}.ts
+            mobile/src/terminal/document/{osc-link-tap,surface-tap}.ts
+            src/renderer/src/components/terminal-pane/{terminal-link-buffer-hit-testing,terminal-url-link-hit-testing}.ts
+            src/renderer/src/lib/terminal-links.ts
+            config/scripts/mobile-web-app-terminal-{probe-route,render-fixture,render.test}.mjs
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/renderer/src/components/terminal-pane/terminal-url-link-click.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-url-link-hit-testing.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-link-osc-file-targets.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-link-osc-url-routing.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-runtime-host-link-routing.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-link-paired-click-fallback.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-link-click-fallback.test.ts \
+            src/shared/terminal-file-url-target.test.ts
+          pnpm --dir mobile exec vitest run --reporter=verbose \
+            src/session/use-mobile-file-tap-handlers.test.ts \
+            src/terminal/terminal-osc-link-target.test.ts \
+            src/terminal/terminal-path-tap.test.ts \
+            src/terminal/terminal-webview-tap-routing.test.ts
+      - name: Touch the mounted terminal in Chromium
+        run: |
+          pnpm exec playwright-core install chromium
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            config/scripts/mobile-web-app-terminal-render.test.mjs -t 'reports exact terminal link taps'
 
   terminal-mobile-atlas-clear:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-mobile-atlas-clear'

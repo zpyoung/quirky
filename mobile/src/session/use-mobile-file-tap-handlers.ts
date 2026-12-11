@@ -138,6 +138,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
           activationSeq,
           latestActivationSeq:
             optionsRef.current.client === current.client &&
+            optionsRef.current.hostId === current.hostId &&
             optionsRef.current.worktreeId === current.worktreeId
               ? activationSeqRef.current
               : -1,

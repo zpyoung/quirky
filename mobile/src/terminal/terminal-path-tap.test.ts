@@ -4,7 +4,6 @@ import {
   columnForTerminalFileLinkTap
 } from '../../../src/shared/terminal-file-link-conformance'
 import { findPrintedTerminalLink } from './document/printed-terminal-links'
-import { parsePathWithOptionalLineColumn } from './terminal-path-tap'
 
 function printedRows(text: string[]) {
   const rows = text.map((line, index) => ({
@@ -14,40 +13,6 @@ function printedRows(text: string[]) {
   }))
   return { getLine: (index: number) => rows[index] }
 }
-
-describe('parsePathWithOptionalLineColumn', () => {
-  it('splits trailing :line:col suffixes', () => {
-    expect(parsePathWithOptionalLineColumn('src/a.ts')).toEqual({
-      pathText: 'src/a.ts',
-      line: null,
-      column: null
-    })
-    expect(parsePathWithOptionalLineColumn('src/a.ts:42')).toEqual({
-      pathText: 'src/a.ts',
-      line: 42,
-      column: null
-    })
-    expect(parsePathWithOptionalLineColumn('src/a.ts:42:7')).toEqual({
-      pathText: 'src/a.ts',
-      line: 42,
-      column: 7
-    })
-  })
-
-  it('rejects directory-only paths and drops a zero line or column', () => {
-    expect(parsePathWithOptionalLineColumn('src/')).toBeNull()
-    expect(parsePathWithOptionalLineColumn('src/a.ts:0')).toEqual({
-      pathText: 'src/a.ts',
-      line: null,
-      column: null
-    })
-    expect(parsePathWithOptionalLineColumn('src/a.ts:12:0')).toEqual({
-      pathText: 'src/a.ts',
-      line: 12,
-      column: null
-    })
-  })
-})
 
 describe('mobile printed terminal links', () => {
   it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)(

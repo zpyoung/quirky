@@ -5,7 +5,7 @@ import {
   getMouseTrackingMode,
   isClickMouseTrackingMode
 } from './mouse-input-encoding'
-import { oscLinkAtViewportPoint } from './osc-link-tap'
+import { oscLinkAtCell } from './osc-link-tap'
 import { findPrintedTerminalLink } from './printed-terminal-links'
 import { viewportToCell } from './viewport-cell'
 
@@ -15,8 +15,9 @@ export function notifyTerminalSurfaceTap(
   originY: number,
   focusKeyboard: boolean
 ) {
-  const tappedOscLink = oscLinkAtViewportPoint(scope, originX, originY)
-  if (tappedOscLink && tappedOscLink.kind === 'file') {
+  const cell = viewportToCell(scope, originX, originY)
+  const tappedOscLink = cell && oscLinkAtCell(scope, cell.row, cell.col)
+  if (tappedOscLink?.kind === 'file') {
     notify(scope, {
       type: 'terminal-file-tap',
       pathText: tappedOscLink.fileTap.pathText,
@@ -29,8 +30,8 @@ export function notifyTerminalSurfaceTap(
     notify(scope, { type: 'open-url', url: tappedOscLink.url })
     return
   }
-  const cell = viewportToCell(scope, originX, originY)
-  if (scope.term && cell) {
+  // An unsupported OSC target does not make its visible label a printed link.
+  if (scope.term && cell && !tappedOscLink) {
     const printed = findPrintedTerminalLink(
       scope.term.buffer.active,
       { x: cell.col + 1, y: cell.row + 1 },

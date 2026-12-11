@@ -1,5 +1,4 @@
-import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
-import type { IBufferLine, IBufferRange, IDisposable, Terminal } from '@xterm/xterm'
+import type { IBufferLine, IDisposable, Terminal } from '@xterm/xterm'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { isTerminalHttpLinkActivation } from './terminal-http-link-activation'
 import {
@@ -7,10 +6,7 @@ import {
   type TerminalLinkPtyMouseSuppression
 } from './terminal-link-pty-mouse-suppression'
 import { getTerminalBufferPositionForMouseEvent } from './terminal-mouse-buffer-position'
-import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
-import { rangeForParsedFileLink } from './wrapped-terminal-link-ranges'
-import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-http-logical-lines'
-import { terminalLogicalLinkHasOscLink } from './terminal-osc-link-cells'
+import { findTerminalHttpLinkAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { isTerminalLinkifierHoverActive } from '@/lib/pane-manager/terminal-linkifier-hover-reset'
 import {
   buildHttpLinkActions,
@@ -127,7 +123,7 @@ export function findHttpLinkAtTerminalMouseEvent(
   }
   const position = getTerminalBufferPositionForMouseEvent(terminal, event)
   return position
-    ? findHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols)
+    ? findTerminalHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols)
     : null
 }
 
@@ -137,7 +133,8 @@ export function isTerminalLinkAtMouseEvent(terminal: Terminal, event: MouseEvent
   }
   const position = getTerminalBufferPositionForMouseEvent(terminal, event)
   return Boolean(
-    position && findHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols)
+    position &&
+    findTerminalHttpLinkAtBufferPosition(terminal.buffer.active, position, terminal.cols)
   )
 }
 
@@ -197,56 +194,10 @@ export function openHttpLinkAtBufferPosition(
   terminalColumns: number,
   deps: UrlLinkHitTestDeps
 ): boolean {
-  const url = findHttpLinkAtBufferPosition(buffer, position, terminalColumns)
+  const url = findTerminalHttpLinkAtBufferPosition(buffer, position, terminalColumns)
   if (!url) {
     return false
   }
   openRoutedHttpLink(url, deps)
   return true
-}
-
-function findHttpLinkAtBufferPosition(
-  buffer: { getLine(y: number): IBufferLine | undefined },
-  position: { x: number; y: number },
-  terminalColumns: number
-): string | null {
-  const logicalLines = buildTerminalHttpLogicalLines(buffer, position.y)
-  if (logicalLines.length === 0) {
-    return null
-  }
-
-  for (const logicalLine of logicalLines) {
-    for (const parsed of extractTerminalHttpLinks(logicalLine.text)) {
-      const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
-      const rowRange = rangeForParsedLinkOnRow(
-        logicalLine,
-        parsed.startIndex,
-        parsed.endIndex,
-        position.y
-      )
-      if (
-        !range ||
-        (hasHardWrappedRows(logicalLine) && range.start.y === range.end.y) ||
-        !rowRange ||
-        !rangeContainsBufferPosition(rowRange, position, terminalColumns) ||
-        terminalLogicalLinkHasOscLink(buffer, logicalLine, parsed.startIndex, parsed.endIndex)
-      ) {
-        continue
-      }
-      return parsed.url
-    }
-  }
-
-  return null
-}
-
-function rangeContainsBufferPosition(
-  range: IBufferRange,
-  position: { x: number; y: number },
-  terminalColumns: number
-): boolean {
-  const lower = range.start.y * terminalColumns + range.start.x
-  const upper = range.end.y * terminalColumns + range.end.x
-  const current = position.y * terminalColumns + position.x
-  return lower <= current && current <= upper
 }

@@ -110,7 +110,7 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
   for (const fallback of options.fallbacks ?? []) {
     if (
       !resolved ||
-      (resolved.exists && !resolved.isDirectory) ||
+      resolved.exists ||
       !shouldActivateOpenedMobileSessionTab(options.getActivationState(false))
     ) {
       break

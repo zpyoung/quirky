@@ -135,9 +135,15 @@ export async function startTerminalRenderFixture({ browserArgs = [] } = {}) {
 
   async function openPage(
     pathname,
-    { errorSentinel = false, listeners = false, scheduler = false, beforeNavigate } = {}
+    {
+      errorSentinel = false,
+      listeners = false,
+      scheduler = false,
+      hasTouch = false,
+      beforeNavigate
+    } = {}
   ) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch })
     await beforeNavigate?.(page)
     if (scheduler) {
       await page.addInitScript(installSchedulerRecorder)
@@ -203,11 +209,11 @@ export async function startTerminalRenderFixture({ browserArgs = [] } = {}) {
  * here is the order a session screen uses, and each step is waited for rather than assumed —
  * `.xterm` before `init` would time out on a page that was working perfectly.
  */
-export async function openProbeTerminal(page) {
+export async function openProbeTerminal(page, data = '') {
   await page.locator('#terminal-container').waitFor({ state: 'attached', timeout: 30_000 })
   await page.evaluate(
-    ([cols, rows]) => globalThis.__quirkyTerminalProbe.init(cols, rows, ''),
-    [COLS, ROWS]
+    ([cols, rows, initialData]) => globalThis.__quirkyTerminalProbe.init(cols, rows, initialData),
+    [COLS, ROWS, data]
   )
   // Attached rather than visible: the replacement surface is hidden until its writes drain, and
   // the commit that reveals it is the last step of the same rAF chain `awaitReady` waits on.

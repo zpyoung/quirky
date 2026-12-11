@@ -281,6 +281,23 @@ describe('terminal WebView tap routing', () => {
     })
   })
 
+  it.each(['mailto:team@terminal.invalid', 'file://127.0.0.1/tmp/result.json'])(
+    'does not reinterpret the printed label of a rejected snapshot target (%s)',
+    async (uri) => {
+      const label = 'src/decoy.ts'
+      const { posted } = boot(label, [{ row: 0, startCol: 0, endCol: label.length, uri }])
+      await settle()
+
+      fireTouch('touchstart', [{ x: screenXForCol(5), y: tapY }])
+      fireTouch('touchend', [])
+
+      expect(posted.filter((m) => m.type === 'open-url' || m.type === 'terminal-file-tap')).toEqual(
+        []
+      )
+      expect(posted.filter((m) => m.type === 'terminal-tap')).toHaveLength(1)
+    }
+  )
+
   it('does not open snapshot OSC links from adjacent terminal cells', async () => {
     const oscLinks = [{ row: 0, startCol: 6, endCol: 11, uri: 'https://example.com/issue/1234' }]
     const { posted } = boot('issue #1234 done', oscLinks)

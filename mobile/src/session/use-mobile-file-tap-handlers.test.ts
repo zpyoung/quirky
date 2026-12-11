@@ -145,6 +145,43 @@ describe('useMobileFileTapHandlers', () => {
     )
   })
 
+  it('does not try an alternate path when the owning host found a directory', async () => {
+    const sendRequest = vi.fn(async () => ok({ exists: true, isDirectory: true }))
+    act(() => {
+      renderer = create(createElement(Harness, { options: createOptions(sendRequest) }))
+    })
+
+    handlers!.handleFileTap('terminal-1', 'logs.md', null, null, [
+      { pathText: 'other.md', line: null, column: null }
+    ])
+    await act(async () => {})
+
+    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('does not try an alternate path after a host switch with a reused sender', async () => {
+    const { promise, resolve } = Promise.withResolvers<RpcSuccess>()
+    const sendRequest = vi.fn(() => promise)
+    const options = createOptions(sendRequest)
+    act(() => {
+      renderer = create(createElement(Harness, { options }))
+    })
+    handlers!.handleFileTap('terminal-1', 'logs.md', null, null, [
+      { pathText: 'other.md', line: null, column: null }
+    ])
+
+    act(() => {
+      renderer!.update(createElement(Harness, { options: { ...options, hostId: 'host-2' } }))
+    })
+    await act(async () => {
+      resolve(ok({ exists: false, isDirectory: false }))
+    })
+
+    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('ignores terminal taps from a non-active handle', () => {
     const sendRequest = vi.fn()
     act(() => {

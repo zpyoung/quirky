@@ -69,7 +69,14 @@ export default function TerminalProbeRoute() {
   const onEngineError = useCallback((message) => {
     globalThis.__quirkyTerminalEngineErrors.push(message)
   }, [])
+  const onOpenUrl = useCallback((url) => {
+    globalThis.__quirkyTerminalLinkTaps.push({ kind: 'url', url })
+  }, [])
+  const onFileTap = useCallback((pathText, line, column) => {
+    globalThis.__quirkyTerminalLinkTaps.push({ kind: 'file', pathText, line, column })
+  }, [])
   useEffect(() => {
+    globalThis.__quirkyTerminalLinkTaps = []
     globalThis.__quirkyTerminalEngineErrors = globalThis.__quirkyTerminalEngineErrors ?? []
     globalThis.__quirkyTerminalBeforeInput = []
     globalThis.__quirkyTerminalProbe = {
@@ -105,6 +112,8 @@ export default function TerminalProbeRoute() {
             onWebReady={onWebReady}
             onEngineError={onEngineError}
             onSelectionCopy={onSelectionCopy}
+            onOpenUrl={onOpenUrl}
+            onFileTap={onFileTap}
           />
         ) : null}
       </View>
