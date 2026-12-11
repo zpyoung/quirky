@@ -229,6 +229,7 @@ test('attributes startup closed listeners and does not accumulate them on recrea
     expect(counts[0]?.listeners).toBeGreaterThan(0)
     expect(counts[0]?.origins.length).toBeGreaterThan(0)
     console.log('Packaged BrowserWindow closed-listener registrations:', counts[0])
+    expect(counts[0]?.origins).toContainEqual(expect.stringMatching(/\bat [\w.]{12,}\s+\(/))
     expect(counts.slice(1)).toEqual([counts[0], counts[0]])
   })
 })

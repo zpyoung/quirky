@@ -33,8 +33,8 @@ jobs:
       - name: Build a private ad-hoc package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          # Preserve the real listener registration function names in the packaged stack traces.
-          QUIRKY_UNMINIFIED_MAIN: '1'
+          # Keep owner names without disabling the normal package minifier.
+          QUIRKY_MAIN_KEEP_NAMES: '1'
         run: |
           pnpm run build:release
           node config/scripts/pinned-node-downloads.mjs darwin-arm64
