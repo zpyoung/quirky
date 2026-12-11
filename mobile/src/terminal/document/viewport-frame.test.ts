@@ -103,6 +103,15 @@ describe("the document's frame on the page", () => {
     expect(page).toEqual(native)
   })
 
+  it.each([Number.NaN, Infinity, -Infinity])(
+    'does not map a non-finite position (%s) to a cell',
+    (invalid) => {
+      const scope = scopeWithGrid(pageHost())
+      expect(viewportToCell(scope, invalid, 150)).toBeNull()
+      expect(viewportToMouseReportCell(scope, 30, invalid)).toBeNull()
+    }
+  )
+
   it('keeps the fit at 1 while the host is hidden and measures 0x0', () => {
     // react-native-screens hides an inactive screen with display:none, so its host has no box.
     const scope = scopeWithGrid({

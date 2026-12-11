@@ -21,7 +21,7 @@ export function viewportToMouseReportCell(
   }
   const cellW = getCellWidth(scope)
   const cellH = getCellHeight(scope)
-  if (cellW <= 0 || cellH <= 0) {
+  if (!(cellW > 0 && cellH > 0)) {
     return null
   }
   const frame = scope.viewportRect()
@@ -40,6 +40,14 @@ export function viewportToMouseReportCell(
   let sy = (point.y - scope.panY) / total
   const maxX = Math.max(0, scope.term.cols * cellW - 1)
   const maxY = Math.max(0, scope.term.rows * cellH - 1)
+  if (
+    !Number.isFinite(sx) ||
+    !Number.isFinite(sy) ||
+    !Number.isFinite(maxX) ||
+    !Number.isFinite(maxY)
+  ) {
+    return null
+  }
   if (sx < 0) {
     sx = 0
   }

@@ -74,7 +74,7 @@ function mountSendSites(client: ReturnType<typeof clientFixture>, handle = 'term
     ptyModesRef: ref(new Map([[handle, { altScreen: true }]])),
     terminalGestureInputBucketsRef: ref(new Map()),
     terminalGestureInputQueuesRef: ref(new Map()),
-    terminalGestureInputInFlightRef: ref(new Set()),
+    terminalGestureInputInFlightRef: ref(new Map()),
     bufferedTerminalDraftState: {
       input: 'command',
       beginBufferedTerminalDraftSend: vi.fn(),

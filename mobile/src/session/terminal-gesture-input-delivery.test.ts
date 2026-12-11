@@ -42,7 +42,7 @@ function fixture() {
     ptyModesRef: ref(new Map([[handle, { altScreen: true }]])),
     terminalGestureInputBucketsRef: ref(new Map()),
     terminalGestureInputQueuesRef: ref(new Map()),
-    terminalGestureInputInFlightRef: ref(new Set()),
+    terminalGestureInputInFlightRef: ref(new Map()),
     deviceTokenRef: ref('synthetic-device')
   }
   let actions!: ReturnType<typeof useMobileSessionTerminalInput>
@@ -149,4 +149,32 @@ it('retains gesture validation and the per-sequence rate limit', async () => {
   await settle()
   expect(request).toHaveBeenCalledTimes(2)
   expect(request.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ text: down.repeat(32) }))
+})
+
+it('does not append to a full movement backlog after its rate bucket refills', async () => {
+  const release = holdFirstRequest()
+  const { actions } = fixture()
+  await actions.handleTerminalInput(handle, up)
+  await actions.handleTerminalInput(handle, down.repeat(32))
+  await vi.advanceTimersByTimeAsync(100)
+  await actions.handleTerminalInput(handle, up.repeat(5))
+  release()
+  await settle()
+  expect(request.mock.calls.map((call) => call[1])).toEqual([
+    expect.objectContaining({ text: up }),
+    expect.objectContaining({ text: down.repeat(32) })
+  ])
+})
+
+it('does not flush queued movement after the preceding delivery becomes unknown', async () => {
+  const send = Promise.withResolvers<typeof accepted>()
+  request.mockReturnValueOnce(send.promise)
+  const { actions } = fixture()
+  await actions.handleTerminalInput(handle, up)
+  await actions.handleTerminalInput(handle, down)
+  send.reject(new Error('connection interrupted'))
+  await settle()
+  expect(request).toHaveBeenCalledTimes(1)
+  await actions.handleTerminalInput(handle, up)
+  expect(request.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ text: up }))
 })

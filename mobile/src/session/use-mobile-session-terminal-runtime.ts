@@ -45,7 +45,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const ptyModesRef = useRef<Map<string, TerminalModes>>(new Map())
   const terminalGestureInputBucketsRef = useRef<Map<string, TerminalGestureInputBucket>>(new Map())
   const terminalGestureInputQueuesRef = useRef<Map<string, TerminalGestureInputQueue>>(new Map())
-  const terminalGestureInputInFlightRef = useRef<Set<string>>(new Set())
+  const terminalGestureInputInFlightRef = useRef<Map<string, TerminalGestureInputQueue>>(new Map())
   const terminalCwdRef = useRef<Map<string, string>>(new Map())
   const initialModesSeenRef = useRef<Set<string>>(new Set())
   const deviceTokenRef = useRef<string | null>(clientId)

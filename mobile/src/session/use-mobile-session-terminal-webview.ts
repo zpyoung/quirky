@@ -51,10 +51,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
           }
         })
         terminalGestureInputBucketsRef.current.delete(handle)
-        const queued = terminalGestureInputQueuesRef.current.get(handle)
-        if (queued?.timer) {
-          clearTimeout(queued.timer)
-        }
         terminalGestureInputQueuesRef.current.delete(handle)
         terminalGestureInputInFlightRef.current.delete(handle)
       }

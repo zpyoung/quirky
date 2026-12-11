@@ -148,11 +148,6 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     if (connState === 'connected') {
       return
     }
-    for (const queued of terminalGestureInputQueuesRef.current.values()) {
-      if (queued.timer) {
-        clearTimeout(queued.timer)
-      }
-    }
     terminalGestureInputQueuesRef.current.clear()
     terminalGestureInputInFlightRef.current.clear()
   }, [connState])

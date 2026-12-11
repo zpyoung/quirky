@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { QuirkyRuntimeService } from '../../../quirky-runtime'
 
-// Why bounded: one entry per (PTY, client input session); a session evicted here has been idle
-// behind thousands of newer ones, so it holds no input still awaiting acknowledgement.
+// Only settled sessions are evictable: an eviction must never turn an in-flight duplicate into a fresh write.
 export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS = 4096
+const MAX_PENDING_INPUTS_PER_SESSION = 128
+const MAX_PENDING_INPUT_BYTES = 8 * 1024 * 1024
 
 /**
  * What one write did. `refused` proved nothing reached the terminal; `delivery-unknown` may have
@@ -26,6 +27,7 @@ export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_UNKNOWN_SEQS = 256
 type Session = {
   appliedSeq: number
   tail: Promise<void>
+  pending: number
   // Why kept past the ack: that ack can die with its connection, and a duplicate must not read as applied.
   unknownSeqs: Set<number>
   unknownForgottenThrough: number
@@ -42,24 +44,47 @@ export class TerminalInputSequenceLedger {
   // clients drop input of unknown delivery instead of replaying it into a ledger that forgot it.
   readonly id = randomUUID()
   private readonly sessions = new Map<string, Session>()
+  private readonly idleSessionKeys = new Set<string>()
+  private pendingBytes = 0
 
   admit(
     ptyId: string,
     inputSessionId: string,
     seq: number,
-    write: () => Promise<TerminalInputWriteOutcome>
+    write: () => Promise<TerminalInputWriteOutcome>,
+    byteLength = 0
   ): Promise<TerminalInputAdmission> {
     const key = `${ptyId}\u0000${inputSessionId}`
-    // Why a new session starts at any sequence: the client numbers input per pane, not per PTY.
-    const session = this.sessions.get(key) ?? {
-      appliedSeq: seq - 1,
-      tail: Promise.resolve(),
-      unknownSeqs: new Set<number>(),
-      unknownForgottenThrough: seq - 1
+    let session = this.sessions.get(key)
+    if (
+      this.pendingBytes + byteLength > MAX_PENDING_INPUT_BYTES ||
+      (session && session.pending >= MAX_PENDING_INPUTS_PER_SESSION)
+    ) {
+      return Promise.resolve({ kind: 'resend', appliedSeq: session?.appliedSeq ?? seq - 1 })
     }
-    this.sessions.delete(key)
-    this.sessions.set(key, session)
-    this.evictOverflow()
+    if (!session) {
+      if (this.sessions.size >= TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS) {
+        const oldest = this.idleSessionKeys.values().next()
+        if (oldest.done) {
+          return Promise.resolve({ kind: 'resend', appliedSeq: seq - 1 })
+        }
+        this.idleSessionKeys.delete(oldest.value)
+        this.sessions.delete(oldest.value)
+      }
+      // An existing client may continue numbering input across PTY changes.
+      session = {
+        appliedSeq: seq - 1,
+        tail: Promise.resolve(),
+        pending: 0,
+        unknownSeqs: new Set<number>(),
+        unknownForgottenThrough: seq - 1
+      }
+      this.sessions.set(key, session)
+    }
+    this.idleSessionKeys.delete(key)
+    session.pending += 1
+    this.pendingBytes += byteLength
+    const admittedSession = session
     const run = session.tail.then(async (): Promise<TerminalInputAdmission> => {
       if (seq <= session.appliedSeq) {
         // Why this seq, not the latest: the client settles each write from its own ack only.
@@ -69,7 +94,12 @@ export class TerminalInputSequenceLedger {
       if (seq > session.appliedSeq + 1) {
         return { kind: 'resend', appliedSeq: session.appliedSeq }
       }
-      const outcome = await write().catch((): TerminalInputWriteOutcome => 'delivery-unknown')
+      let outcome: TerminalInputWriteOutcome
+      try {
+        outcome = await write()
+      } catch {
+        outcome = 'delivery-unknown'
+      }
       if (outcome === 'refused') {
         return { kind: 'resend', appliedSeq: session.appliedSeq }
       }
@@ -79,18 +109,14 @@ export class TerminalInputSequenceLedger {
       }
       return { kind: outcome, appliedSeq: seq }
     })
-    session.tail = run.then(() => undefined)
-    return run
-  }
-
-  private evictOverflow(): void {
-    while (this.sessions.size > TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS) {
-      const oldest = this.sessions.keys().next()
-      if (oldest.done) {
-        return
+    const settled = run.finally(() => {
+      this.pendingBytes -= byteLength
+      if (--admittedSession.pending === 0) {
+        this.idleSessionKeys.add(key)
       }
-      this.sessions.delete(oldest.value)
-    }
+    })
+    session.tail = settled.then(() => undefined)
+    return settled
   }
 }
 

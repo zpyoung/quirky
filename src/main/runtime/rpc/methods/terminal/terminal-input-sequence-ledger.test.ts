@@ -150,6 +150,22 @@ describe('TerminalInputSequenceLedger', () => {
     expect(writes.filter((text) => text.endsWith('dup'))).toEqual(['evicted-dup'])
   })
 
+  it('does not make a blocked original writable twice under churn at the session limit', async () => {
+    const ledger = new TerminalInputSequenceLedger()
+    const { writes, write } = recordingWrites()
+    const blocked = gatedWrite(writes, 'once')
+    const original = ledger.admit('pty-1', 'first', 1, blocked.write)
+    for (let index = 0; index < TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS; index++) {
+      void ledger.admit('pty-2', `session-${index}`, 1, write('other'))
+    }
+    const duplicate = ledger.admit('pty-1', 'first', 1, write('duplicate'))
+    await Promise.resolve()
+    blocked.release()
+    await expect(Promise.all([original, duplicate])).resolves.toEqual([applied(1), applied(1)])
+    expect(writes).toContain('once')
+    expect(writes).not.toContain('duplicate')
+  })
+
   it('settles a duplicate only after the original write it repeats', async () => {
     const ledger = new TerminalInputSequenceLedger()
     const writes: string[] = []

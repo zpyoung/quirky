@@ -66,6 +66,6 @@ export function handleMultiplexInputFrame(
   // Why every frame is answered, duplicates too: the client resends until acked, and an earlier
   // ack may have died with its connection. A refusal asks this live stream to resend, never remounts.
   void inputSequenceLedger
-    .admit(stream.ptyId, inputSessionId, frame.seq, deliver)
+    .admit(stream.ptyId, inputSessionId, frame.seq, deliver, frame.payload.byteLength)
     .then((admission) => state.sendInputAck(stream, admission.appliedSeq, admission.kind))
 }

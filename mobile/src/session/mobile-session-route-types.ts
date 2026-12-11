@@ -164,6 +164,5 @@ export type TerminalGestureInputBucket = {
 export type TerminalGestureInputQueue = {
   bytes: string
   sequenceCount: number
-  timer: ReturnType<typeof setTimeout> | null
-  lastUpdatedMs: number
+  queuedAtMs: number
 }

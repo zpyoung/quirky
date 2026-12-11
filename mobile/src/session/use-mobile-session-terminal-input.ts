@@ -72,10 +72,6 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     if (!queued) {
       return
     }
-    if (queued.timer) {
-      clearTimeout(queued.timer)
-      queued.timer = null
-    }
     if (terminalGestureInputInFlightRef.current.has(handle)) {
       return
     }
@@ -83,13 +79,14 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     terminalGestureInputQueuesRef.current.delete(handle)
     const isActive =
       handle === activeHandleRef.current && activeSessionTabTypeRef.current === 'terminal'
-    const isFresh = Date.now() - queued.lastUpdatedMs <= TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS
+    const isFresh = Date.now() - queued.queuedAtMs <= TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS
     const rpc = clientRef.current
     if (!rpc || connStateRef.current !== 'connected' || !isActive || !isFresh) {
       return
     }
 
-    terminalGestureInputInFlightRef.current.add(handle)
+    terminalGestureInputInFlightRef.current.set(handle, queued)
+    let accepted = false
     try {
       // Why: gesture arrows parked across a reconnect would move a TUI long after the swipe.
       const response = await terminalInputSend.request(
@@ -102,22 +99,22 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
         }),
         TERMINAL_INPUT_SEND_OPTIONS
       )
-      if (terminalInputSend.interpret(response) === true) {
+      accepted = terminalInputSend.interpret(response) === true
+      if (accepted) {
         reportWorkerTerminalUserInput(rpc, handle)
       }
     } catch {
-      // Transient failure
+      // A failed request may already have moved the TUI; do not play its dependent suffix.
     } finally {
-      terminalGestureInputInFlightRef.current.delete(handle)
-      const next = terminalGestureInputQueuesRef.current.get(handle)
-      if (next) {
-        if (Date.now() - next.lastUpdatedMs > TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS) {
-          if (next.timer) {
-            clearTimeout(next.timer)
+      if (terminalGestureInputInFlightRef.current.get(handle) === queued) {
+        terminalGestureInputInFlightRef.current.delete(handle)
+        const next = terminalGestureInputQueuesRef.current.get(handle)
+        if (next) {
+          if (!accepted || Date.now() - next.queuedAtMs > TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS) {
+            terminalGestureInputQueuesRef.current.delete(handle)
+          } else {
+            void flushTerminalGestureInput(handle)
           }
-          terminalGestureInputQueuesRef.current.delete(handle)
-        } else {
-          void flushTerminalGestureInput(handle)
         }
       }
     }
@@ -126,14 +123,17 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
   const enqueueTerminalGestureInput = useCallback(
     (handle: string, bytes: string, sequenceCount: number) => {
       const now = Date.now()
-      const current = terminalGestureInputQueuesRef.current.get(handle)
+      let current = terminalGestureInputQueuesRef.current.get(handle)
+      if (current && now - current.queuedAtMs > TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS) {
+        terminalGestureInputQueuesRef.current.delete(handle)
+        current = undefined
+      }
       if (
         current &&
         current.sequenceCount + sequenceCount <= TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES
       ) {
         current.bytes += bytes
         current.sequenceCount += sequenceCount
-        current.lastUpdatedMs = now
         if (!terminalGestureInputInFlightRef.current.has(handle)) {
           void flushTerminalGestureInput(handle)
         }
@@ -141,16 +141,10 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       }
 
       if (current) {
-        if (current.timer) {
-          clearTimeout(current.timer)
-        }
         if (!terminalGestureInputInFlightRef.current.has(handle)) {
           void flushTerminalGestureInput(handle)
         } else {
-          // Why: cap is a soft guideline — append instead of dropping queued bytes; the in-flight flush picks up the merged queue.
-          current.bytes += bytes
-          current.sequenceCount += sequenceCount
-          current.lastUpdatedMs = now
+          // Do not grow a stalled send's backlog beyond the bounded prefix.
           return
         }
       }
@@ -158,8 +152,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       const queued: TerminalGestureInputQueue = {
         bytes,
         sequenceCount,
-        timer: null,
-        lastUpdatedMs: now
+        queuedAtMs: now
       }
       terminalGestureInputQueuesRef.current.set(handle, queued)
       // Send the leading edge now; an in-flight request's acknowledgement drains later movement.

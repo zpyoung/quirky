@@ -68,11 +68,6 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     appliedSnapshotMarkerRef.current = { epoch: null, version: -1 }
     closedTabTombstonesRef.current.clear()
     bufferedTerminalDraftState.resetDrafts()
-    for (const queued of terminalGestureInputQueuesRef.current.values()) {
-      if (queued.timer) {
-        clearTimeout(queued.timer)
-      }
-    }
     terminalGestureInputQueuesRef.current.clear()
     terminalGestureInputInFlightRef.current.clear()
     setActiveHandle(null)

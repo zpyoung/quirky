@@ -56,7 +56,7 @@ export function sessionTerminalGestureMountAdapters(
 
       const buckets = { current: new Map<string, TerminalGestureInputBucket>() }
       const queues = { current: new Map<string, TerminalGestureInputQueue>() }
-      const inFlight = { current: new Set<string>() }
+      const inFlight = { current: new Map<string, TerminalGestureInputQueue>() }
       let input: ReturnType<typeof useTerminalInput> | undefined
       const screen = hookScreenMount(() => {
         input = useTerminalInput(

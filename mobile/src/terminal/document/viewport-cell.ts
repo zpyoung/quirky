@@ -18,7 +18,7 @@ export function viewportToCell(scope: TerminalDocumentScope, clientX: number, cl
   }
   const cellW = getCellWidth(scope)
   const cellH = getCellHeight(scope)
-  if (cellW <= 0 || cellH <= 0) {
+  if (!(cellW > 0 && cellH > 0)) {
     return null
   }
   let total = getTotalScale(scope)
@@ -28,6 +28,9 @@ export function viewportToCell(scope: TerminalDocumentScope, clientX: number, cl
   const point = viewportPoint(scope, clientX, clientY)
   const sx = (point.x - scope.panX) / total
   const sy = (point.y - scope.panY) / total
+  if (!Number.isFinite(sx) || !Number.isFinite(sy)) {
+    return null
+  }
   let col = Math.floor(sx / cellW)
   let viewportRow = Math.floor(sy / cellH)
   if (col < 0) {
