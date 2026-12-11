@@ -3,6 +3,8 @@ import type { AppState } from '../types'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
 import {
   diffCommentChangesBetween,
+  diffCommentMatchesDelivery,
+  type DiffCommentDeliverySnapshot,
   type DiffCommentChanges
 } from '../../../../shared/diff-comment-changes'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -114,7 +116,6 @@ export function enqueueDiffCommentPersist(
       (key) => lastMutationNextByQueue.get(key) === mutation.previous
     ) ?? diffCommentFloorKey(queueKey, mutation.twin)
   floorKeysByQueue.set(queueKey, (floorKeysByQueue.get(queueKey) ?? new Set()).add(floorKey))
-  const prior = persistQueueByWorktree.get(queueKey) ?? Promise.resolve()
   // Why: an idle queue means disk still holds the pre-mutation list, so that list is this burst's rollback floor.
   // Why: a `previous` that isn't the last mutation's `next` means something outside the mutators replaced the list
   //      (hydration, folderWorkspaces refresh, remote push), so the old floor predates that state and must be re-seeded.
@@ -135,7 +136,7 @@ export function enqueueDiffCommentPersist(
     const seedEpoch = floorSeedEpochByQueue.get(floorKey)
     // Why: roll back to the same array instance to keep note selectors stable.
     let stateList: DiffComment[] | undefined
-    let writeChanges: (changes: DiffCommentChanges) => Promise<void>
+    let writeChanges: (changes: DiffCommentChanges) => Promise<unknown>
     try {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder') {
@@ -210,6 +211,11 @@ export function enqueueDiffCommentPersist(
       lastPersistedByQueue.set(floorKey, stateList)
     }
   }
+  return enqueueDiffCommentWrite(queueKey, run)
+}
+
+function enqueueDiffCommentWrite(queueKey: string, run: () => Promise<void>): Promise<void> {
+  const prior = persistQueueByWorktree.get(queueKey) ?? Promise.resolve()
   const next = prior.then(run, run)
   persistQueueByWorktree.set(queueKey, next)
   // Why: clear the queue entry only if still the tail, so later enqueues chain onto the real in-flight promise.
@@ -228,6 +234,94 @@ export function enqueueDiffCommentPersist(
   }
   next.then(cleanup, cleanup)
   return next
+}
+
+export function enqueueDeliveredDiffCommentCleanup(
+  set: Parameters<StateCreator<AppState>>[0],
+  get: () => AppState,
+  worktreeId: string,
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  hostId?: ExecutionHostId
+): Promise<void> {
+  const scope = parseWorkspaceKey(worktreeId)
+  const folderId = scope?.type === 'folder' ? scope.folderWorkspaceId : undefined
+  const state = get()
+  const folderHost = folderId
+    ? (hostId ?? getExecutionHostIdForFolderWorkspace(state, folderId))
+    : undefined
+  const ids = new Set(snapshots.map((snapshot) => snapshot.id))
+  const originalRows = folderId
+    ? undefined
+    : findDiffCommentRows(state, worktreeId, { commentIds: ids, hostId })
+  const queueKey = persistQueueKey(worktreeId, folderHost)
+  return enqueueDiffCommentWrite(queueKey, async () => {
+    if (!folderId && !originalRows) {
+      return
+    }
+    const stateAtWrite = get()
+    const folder = folderId
+      ? findFolderWorkspaceOwner(stateAtWrite, folderId, folderHost)
+      : undefined
+    const rows = originalRows
+      ? findDiffCommentRows(stateAtWrite, worktreeId, {
+          twin: originalRows.twin,
+          hostId: originalRows.hostId,
+          commentIds: ids
+        })
+      : undefined
+    const current = folder?.diffComments ?? (rows ? diffCommentRowNotes(rows) : undefined)
+    if (!current?.length) {
+      return
+    }
+    const byId = new Map(current.map((note) => [note.id, note]))
+    const removal = snapshots.filter((snapshot) => {
+      const note = byId.get(snapshot.id)
+      return note && diffCommentMatchesDelivery(note, snapshot)
+    })
+    if (!removal.length) {
+      return
+    }
+    const changes = { upsert: [], remove: [], removeDelivered: removal }
+    const saved = folder
+      ? await writeFolderDiffCommentsToHost(stateAtWrite, folder.id, changes, folderHost)
+      : await writeWorktreeDiffCommentsToHost(
+          stateAtWrite,
+          worktreeId,
+          changes,
+          originalRows?.hostId
+        )
+    const removeIds = new Set(removal.map((snapshot) => snapshot.id))
+    const accepted = new Map(
+      saved?.filter((note) => removeIds.has(note.id)).map((note) => [note.id, note])
+    )
+    const remaining = current.flatMap((note) => {
+      if (!removeIds.has(note.id)) {
+        return [note]
+      }
+      const edited = accepted.get(note.id)
+      return edited ? [edited] : []
+    })
+    // A newer renderer or catalog change owns its state; never overwrite it with this reply.
+    set((latest) => {
+      if (folder) {
+        return latest.folderWorkspaces.some((row) => row === folder)
+          ? {
+              folderWorkspaces: latest.folderWorkspaces.map((row) =>
+                row === folder ? { ...row, diffComments: remaining } : row
+              )
+            }
+          : latest
+      }
+      const repoId = getRepoIdFromWorktreeId(worktreeId)
+      const list = latest.worktreesByRepo[repoId] ?? []
+      const updated = list.map((row) =>
+        rows?.worktrees.includes(row) && row.diffComments === current
+          ? { ...row, diffComments: remaining }
+          : row
+      )
+      return { worktreesByRepo: { ...latest.worktreesByRepo, [repoId]: updated } }
+    })
+  })
 }
 
 // Why: derive the next list inside the `set` updater so concurrent writes can't clobber each other via a stale closure.

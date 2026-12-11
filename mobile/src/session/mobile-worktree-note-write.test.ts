@@ -62,4 +62,24 @@ describe('mobile review note writes', () => {
     ).rejects.toThrow('The workspace host did not return its review notes.')
     expect(sendRequest).toHaveBeenCalledOnce()
   })
+
+  it('never retries a delivered snapshot as an unconditional overwrite on an older host', async () => {
+    const sendRequest = vi.fn().mockResolvedValue({
+      id: 'reply',
+      ok: true,
+      result: {
+        diffCommentChangesApplied: true,
+        worktree: { id: 'workspace-1', diffComments: [note('edited elsewhere')] }
+      }
+    })
+    await expect(
+      saveMobileWorktreeNotes(
+        { sendRequest },
+        'workspace-1',
+        { upsert: [], remove: [], removeDelivered: [note('sent')] },
+        'Save failed'
+      )
+    ).rejects.toThrow('could not safely clear')
+    expect(sendRequest).toHaveBeenCalledOnce()
+  })
 })

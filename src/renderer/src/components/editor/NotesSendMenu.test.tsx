@@ -1,7 +1,7 @@
 import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildNotesSendTargetModeId, NotesSendMenu } from './NotesSendMenu'
-import type { DiffCommentDeliverySnapshot } from '@/store/slices/diffComments'
+import type { DiffCommentDeliverySnapshot } from '../../../../shared/diff-comment-changes'
 import { resetNotesInFlightForTests } from '@/lib/notes-send-in-flight'
 
 type ReactElementLike = {
@@ -24,6 +24,7 @@ const hookRuntime = vi.hoisted(() => ({
 const storeMocks = vi.hoisted(() => ({
   openAgentSendPopoverTargetMode: vi.fn(),
   closeAgentSendPopoverTargetMode: vi.fn(),
+  clearDeliveredDiffComments: vi.fn().mockResolvedValue(true),
   state: {
     agentSendPopoverTargetMode: null as { id: string } | null
   }
@@ -71,6 +72,7 @@ vi.mock('@/store', () => ({
       openAgentSendPopoverTargetMode: storeMocks.openAgentSendPopoverTargetMode,
       closeAgentSendPopoverTargetMode: storeMocks.closeAgentSendPopoverTargetMode,
       agentSendPopoverTargetMode: storeMocks.state.agentSendPopoverTargetMode,
+      clearDeliveredDiffComments: storeMocks.clearDeliveredDiffComments,
       agentStatusByPaneKey: {},
       agentStatusEpoch: 0,
       tabsByWorktree: {},
@@ -244,7 +246,6 @@ function renderMenu(
           formatPrompt: () => 'prompt-all'
         }
       ]}
-      onDelivered={vi.fn()}
       {...overrides}
     />
   )
@@ -304,8 +305,7 @@ describe('NotesSendMenu', () => {
   })
 
   it('opens and closes target mode with the default scope', () => {
-    const onDelivered = vi.fn()
-    const tree = renderMenu({ onDelivered })
+    const tree = renderMenu()
     expect(findByType(tree, 'button').props['aria-label']).toBe('Send notes to an agent')
     const dropdown = findByType(tree, 'DropdownMenu')
 
@@ -325,7 +325,11 @@ describe('NotesSendMenu', () => {
     const delivered = storeMocks.openAgentSendPopoverTargetMode.mock.calls[0][0]
       .onPromptDelivered as () => void
     delivered()
-    expect(onDelivered).toHaveBeenCalledWith([note('note-1')])
+    expect(storeMocks.clearDeliveredDiffComments).toHaveBeenCalledWith(
+      'wt-1',
+      [note('note-1')],
+      undefined
+    )
 
     ;(dropdown.props.onOpenChange as (open: boolean) => void)(false)
     expect(storeMocks.closeAgentSendPopoverTargetMode).toHaveBeenCalledWith(
@@ -489,16 +493,16 @@ describe('NotesSendMenu notes in flight', () => {
     resetHookRuntime()
     storeMocks.openAgentSendPopoverTargetMode.mockReset()
     storeMocks.state.agentSendPopoverTargetMode = null
+    storeMocks.clearDeliveredDiffComments.mockReset().mockResolvedValue(true)
     resetNotesInFlightForTests()
   })
 
   it('sends only a note added while an earlier send to a new agent is still on its way', async () => {
-    const onDelivered = vi.fn()
     let deliverA!: (result: { delivered: boolean }) => void
-    const first = contentProps(renderMenu({ scopes: scopeOf([noteA]), onDelivered }))
+    const first = contentProps(renderMenu({ scopes: scopeOf([noteA]) }))
     first.onPromptHandedOff(new Promise((resolve) => (deliverA = resolve)))
 
-    const second = contentProps(renderMenu({ scopes: scopeOf([noteA, noteB]), onDelivered }))
+    const second = contentProps(renderMenu({ scopes: scopeOf([noteA, noteB]) }))
     expect(second.prompt).toBe('note-b')
     second.onPromptHandedOff(new Promise(() => undefined))
 
@@ -508,9 +512,30 @@ describe('NotesSendMenu notes in flight', () => {
     await Promise.resolve()
 
     // Each send clears only its own note; a repeated clear of A is a no-op for its owner.
-    expect(onDelivered).not.toHaveBeenCalledWith([noteA, noteB])
-    expect(onDelivered).toHaveBeenCalledWith([noteA])
-    expect(onDelivered).toHaveBeenCalledWith([noteB])
+    expect(storeMocks.clearDeliveredDiffComments).not.toHaveBeenCalledWith(
+      'wt-1',
+      [noteA, noteB],
+      undefined
+    )
+    expect(storeMocks.clearDeliveredDiffComments).toHaveBeenCalledWith('wt-1', [noteA], undefined)
+    expect(storeMocks.clearDeliveredDiffComments).toHaveBeenCalledWith('wt-1', [noteB], undefined)
+  })
+
+  it('offers cleanup rather than resending once delivery succeeded and the host write failed', async () => {
+    storeMocks.clearDeliveredDiffComments.mockResolvedValueOnce(false)
+    contentProps(renderMenu({ scopes: scopeOf([noteA]) })).onPromptDelivered()
+    await Promise.resolve()
+    const tree = renderMenu({ scopes: scopeOf([noteA]) })
+    expect(findAllByType(tree, 'ReviewNotesSendMenuContent')).toHaveLength(0)
+    const retry = findByType(tree, 'DropdownMenuItem')
+    expect(retry.props.children).toBe('Retry clearing sent notes')
+    ;(retry.props.onSelect as () => void)()
+    expect(storeMocks.clearDeliveredDiffComments).toHaveBeenCalledTimes(2)
+    expect(storeMocks.clearDeliveredDiffComments).toHaveBeenLastCalledWith(
+      'wt-1',
+      [noteA],
+      undefined
+    )
   })
 
   it('leaves the notes out of the running-agent target mode too', () => {
@@ -563,13 +588,12 @@ describe('NotesSendMenu notes in flight', () => {
 
   // A failed new chat's Retry delivers them after the send's own callback is gone.
   it('clears notes whose send reports delivery later', async () => {
-    const onDelivered = vi.fn()
     const delivered = Promise.resolve({ delivered: true })
-    contentProps(renderMenu({ scopes: scopeOf([noteA]), onDelivered })).onPromptHandedOff(delivered)
+    contentProps(renderMenu({ scopes: scopeOf([noteA]) })).onPromptHandedOff(delivered)
 
     await delivered
     await Promise.resolve()
 
-    expect(onDelivered).toHaveBeenCalledWith([noteA])
+    expect(storeMocks.clearDeliveredDiffComments).toHaveBeenCalledWith('wt-1', [noteA], undefined)
   })
 })

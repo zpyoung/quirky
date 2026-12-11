@@ -1,8 +1,29 @@
 import type { DiffComment } from './diff-comment-types'
 
+export type DiffCommentDeliverySnapshot = Pick<
+  DiffComment,
+  'body' | 'filePath' | 'id' | 'lineNumber' | 'selectedText' | 'source' | 'startLine'
+>
+
+export function diffCommentMatchesDelivery(
+  comment: DiffComment,
+  snapshot: DiffCommentDeliverySnapshot
+): boolean {
+  return (
+    comment.id === snapshot.id &&
+    comment.body === snapshot.body &&
+    comment.filePath === snapshot.filePath &&
+    comment.lineNumber === snapshot.lineNumber &&
+    comment.startLine === snapshot.startLine &&
+    comment.selectedText === snapshot.selectedText &&
+    comment.source === snapshot.source
+  )
+}
+
 export type DiffCommentChanges = {
   upsert: DiffComment[]
   remove: string[]
+  removeDelivered?: DiffCommentDeliverySnapshot[]
 }
 
 export function diffCommentChangesBetween(
@@ -45,6 +66,12 @@ export function applyDiffCommentChanges(
   }
   for (const id of changes.remove) {
     notes.delete(id)
+  }
+  for (const snapshot of changes.removeDelivered ?? []) {
+    const note = notes.get(snapshot.id)
+    if (note && diffCommentMatchesDelivery(note, snapshot)) {
+      notes.delete(snapshot.id)
+    }
   }
   return [...notes.values()]
 }

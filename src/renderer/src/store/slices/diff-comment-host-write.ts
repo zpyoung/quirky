@@ -23,7 +23,7 @@ export async function writeFolderDiffCommentsToHost(
   folderWorkspaceId: string,
   changes: DiffCommentChanges,
   folderExecutionHostId?: ExecutionHostId
-): Promise<void> {
+): Promise<DiffComment[] | undefined> {
   const executionHostId =
     folderExecutionHostId ?? getExecutionHostIdForFolderWorkspace(state, folderWorkspaceId)
   const runtimeEnvironmentId = getRuntimeEnvironmentIdForFolderWorkspace(
@@ -42,16 +42,21 @@ export async function writeFolderDiffCommentsToHost(
       diffCommentChanges?: DiffCommentChanges
       diffComments?: DiffComment[]
     }) =>
-      callHostRoute<{ folderWorkspace: FolderWorkspace | null; diffCommentChangesApplied?: true }>(
-        route,
-        'folderWorkspace.update',
-        { folderWorkspaceId, updates },
-        { timeoutMs: 15_000 }
-      )
+      callHostRoute<{
+        folderWorkspace: FolderWorkspace | null
+        diffCommentChangesApplied?: true
+        diffCommentDeliveryApplied?: true
+      }>(route, 'folderWorkspace.update', { folderWorkspaceId, updates }, { timeoutMs: 15_000 })
     const result = await update({ diffCommentChanges: changes })
     if (result.folderWorkspace?.id === folderWorkspaceId) {
+      if (changes.removeDelivered?.length) {
+        if (result.diffCommentDeliveryApplied) {
+          return result.folderWorkspace.diffComments
+        }
+        throw new Error('The host could not safely clear delivered notes.')
+      }
       if (result.diffCommentChangesApplied) {
-        return
+        return result.folderWorkspace.diffComments
       }
       if (!isHostIdentityFenceCurrent(fence)) {
         throw new Error('The workspace host changed; review notes were not saved.')
@@ -59,7 +64,7 @@ export async function writeFolderDiffCommentsToHost(
       const diffComments = applyDiffCommentChanges(result.folderWorkspace.diffComments, changes)
       const saved = await update({ diffComments })
       if (saved.folderWorkspace?.id === folderWorkspaceId) {
-        return
+        return saved.folderWorkspace.diffComments
       }
     }
   } else {
@@ -68,7 +73,7 @@ export async function writeFolderDiffCommentsToHost(
       updates: { diffCommentChanges: changes }
     })
     if (updated?.id === folderWorkspaceId) {
-      return
+      return updated.diffComments
     }
   }
   throw new Error('Failed to persist folder workspace review notes')
@@ -79,7 +84,7 @@ export async function writeWorktreeDiffCommentsToHost(
   worktreeId: string,
   changes: DiffCommentChanges,
   writeHostId?: ExecutionHostId
-): Promise<void> {
+): Promise<DiffComment[] | undefined> {
   const target = runtimeTargetForWorkspaceOwner(state, {
     workspaceId: worktreeId,
     hostId: writeHostId
@@ -98,13 +103,14 @@ export async function writeWorktreeDiffCommentsToHost(
     if (!meta) {
       throw new Error('This computer did not save the review notes.')
     }
-    return
+    return meta.diffComments
   }
   const revision = getRuntimeEnvironmentRevision(target.environmentId)
-  await writeRuntimeWorktreeNoteChanges(worktreeId, changes, (params) =>
+  const worktree = await writeRuntimeWorktreeNoteChanges(worktreeId, changes, (params) =>
     callRuntimeRpc(target, 'worktree.set', params, {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: revision
     })
   )
+  return worktree?.diffComments
 }

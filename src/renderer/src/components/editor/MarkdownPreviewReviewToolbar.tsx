@@ -13,13 +13,8 @@ export function MarkdownPreviewReviewToolbar({
   reviewActions: MarkdownPreviewReviewActions
   filePath: string
 }): React.JSX.Element {
-  const {
-    markdownReviewNotes,
-    reviewNotesCopied,
-    sourceWorktree,
-    unsentMarkdownReviewScope,
-    clearDeliveredDiffComments
-  } = foundation
+  const { markdownReviewNotes, reviewNotesCopied, sourceWorktree, unsentMarkdownReviewScope } =
+    foundation
   const { scrollToReviewNote, handleCopyMarkdownReviewNotes } = reviewActions
 
   return (
@@ -72,7 +67,6 @@ export function MarkdownPreviewReviewToolbar({
           modeIdParts={['markdown-notes', sourceWorktree.id, filePath, 'preview-toolbar']}
           scopes={unsentMarkdownReviewScope}
           triggerClassName="markdown-review-icon-button"
-          onDelivered={(notes) => void clearDeliveredDiffComments(sourceWorktree.id, notes)}
         />
       ) : null}
     </div>

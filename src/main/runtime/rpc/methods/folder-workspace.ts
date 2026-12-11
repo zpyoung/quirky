@@ -43,6 +43,9 @@ export const FOLDER_WORKSPACE_METHODS = [
         ...(folderWorkspace && params.updates.diffCommentChanges
           ? { diffCommentChangesApplied: true }
           : {}),
+        ...(folderWorkspace && params.updates.diffCommentChanges?.removeDelivered
+          ? { diffCommentDeliveryApplied: true }
+          : {}),
         ...(warnings.length > 0 ? { warnings } : {})
       }
     }

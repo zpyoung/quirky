@@ -4,7 +4,7 @@ import {
   type DiffCommentChanges
 } from '../../../src/shared/diff-comment-changes'
 import { DiffCommentSchema } from '../../../src/shared/diff-comment-schema'
-import type { MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc-client'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
@@ -168,6 +168,7 @@ const sessionWorktreeNotesWrite = bindDeferredRpcOperation(
 )
 
 const worktreeNotesDeltaAck = z.object({ diffCommentChangesApplied: z.literal(true) })
+const worktreeNotesDeliveryAck = z.object({ diffCommentDeliveryApplied: z.literal(true) })
 const legacyWorktreeNotesReply = z.object({
   worktree: z.object({
     id: z.string(),
@@ -181,9 +182,10 @@ export async function saveMobileWorktreeNotes(
   changes: DiffCommentChanges,
   refusalMessage: string,
   reviewState?: MobileDiffReviewState
-): Promise<void> {
+): Promise<DiffComment[] | undefined> {
   const worktree = `id:${worktreeId}`
-  const hasChanges = changes.upsert.length > 0 || changes.remove.length > 0
+  const hasDelivery = Boolean(changes.removeDelivered?.length)
+  const hasChanges = changes.upsert.length > 0 || changes.remove.length > 0 || hasDelivery
   if (!hasChanges && !reviewState) {
     return
   }
@@ -199,6 +201,17 @@ export async function saveMobileWorktreeNotes(
     ...(hasChanges ? { diffCommentChanges: changes } : {}),
     ...(reviewState ? { mobileDiffReview: reviewState } : {})
   })
+  if (hasDelivery) {
+    const saved = legacyWorktreeNotesReply.safeParse(result)
+    if (
+      worktreeNotesDeliveryAck.safeParse(result).success &&
+      saved.success &&
+      saved.data.worktree.id === worktreeId
+    ) {
+      return saved.data.worktree.diffComments
+    }
+    throw new Error('The host could not safely clear delivered notes.')
+  }
   if (!hasChanges || worktreeNotesDeltaAck.safeParse(result).success) {
     return
   }

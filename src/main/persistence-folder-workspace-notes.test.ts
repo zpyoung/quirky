@@ -152,6 +152,27 @@ describe('Store', () => {
     ])
   })
 
+  it('removes only delivered snapshots that still match the notes on disk', async () => {
+    const store = await createStore()
+    const group = store.createProjectGroup({
+      name: 'Platform',
+      parentPath: '/workspace/platform',
+      createdFrom: 'folder-scan'
+    })
+    const workspace = store.createFolderWorkspace({ projectGroupId: group.id })
+    const delivered = makeFolderNote('same', 'Delivered text', workspace.id)
+    const stale = makeFolderNote('edited', 'Original text', workspace.id)
+    const edited = { ...stale, body: 'Changed while the notes were sending' }
+    store.updateFolderWorkspace(workspace.id, { diffComments: [delivered, edited] })
+    store.updateFolderWorkspace(workspace.id, {
+      diffCommentChanges: { upsert: [], remove: [], removeDelivered: [delivered, stale] }
+    })
+    store.flush()
+    expect((readDataFile() as PersistedState).folderWorkspaceDiffComments?.[workspace.id]).toEqual([
+      edited
+    ])
+  })
+
   it('keeps folder-workspace review notes across a previous-build rollback and re-upgrade', async () => {
     const store = await createStore()
     const group = store.createProjectGroup({

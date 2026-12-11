@@ -255,6 +255,7 @@ export const WORKTREE_METHODS = [
       return {
         worktree,
         ...(params.diffCommentChanges ? { diffCommentChangesApplied: true } : {}),
+        ...(params.diffCommentChanges?.removeDelivered ? { diffCommentDeliveryApplied: true } : {}),
         ...(warnings.length > 0 ? { warnings } : {})
       }
     }
