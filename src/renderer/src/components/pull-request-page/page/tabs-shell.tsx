@@ -47,6 +47,8 @@ export function PullRequestPageTabs({
   detailsLoaded,
   details,
   detailsCacheKey,
+  refreshingDetails,
+  refreshDetails,
   pendingViewedPaths,
   invalidateCurrentDetailsCache,
   appendOptimisticComment,
@@ -71,6 +73,8 @@ export function PullRequestPageTabs({
   details: GitHubWorkItemDetails | null
   detailsCacheKey: string | null
   pendingViewedPaths: Set<string>
+  refreshingDetails: boolean
+  refreshDetails: () => void
   invalidateCurrentDetailsCache: () => void
   appendOptimisticComment: (comment: PRComment) => void
   handlePRFileViewedChange: (path: string, viewed: boolean) => Promise<boolean>
@@ -165,6 +169,8 @@ export function PullRequestPageTabs({
             checks={checks}
             loading={loading || !detailsLoaded}
             variant="page"
+            refreshingDetails={refreshingDetails}
+            onRefreshDetails={refreshDetails}
             onChecksUpdated={(nextChecks) => {
               if (detailsCacheKey) {
                 patchCachedPRChecks(detailsCacheKey, nextChecks)
@@ -185,7 +191,12 @@ export function PullRequestPageTabs({
                   "Couldn't load changed files."
                 )}
               </div>
-              <Button variant="outline" size="sm" onClick={invalidateCurrentDetailsCache}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={refreshDetails}
+                disabled={refreshingDetails}
+              >
                 <RefreshCw className="size-3.5" />
                 {translate('auto.components.PullRequestPage.filesRetry', 'Retry')}
               </Button>

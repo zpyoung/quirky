@@ -40,7 +40,8 @@ async function getPRChecksForDetails(
   headSha: string | undefined,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  userRefresh = false
 ): Promise<PRCheckDetail[]> {
   if (!repository) {
     return []
@@ -51,7 +52,7 @@ async function getPRChecksForDetails(
       prNumber,
       headSha,
       repository,
-      undefined,
+      userRefresh ? { noCache: true } : undefined,
       connectionId,
       ...localGitOptionArgs(localGitOptions)
     )
@@ -68,7 +69,8 @@ export async function getWorkItemDetails(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference,
-  repositoryOverride?: unknown
+  repositoryOverride?: unknown,
+  userRefresh = false
 ): Promise<GitHubWorkItemDetails | null> {
   let issueRepositoryOverride: GitHubApiRepository | null = null
   if (type === 'issue' && repositoryOverride != null) {
@@ -181,17 +183,31 @@ export async function getWorkItemDetails(
       ({ metadata }) =>
         metadata ??
         withWorkItemDetailsPermit(() =>
-          getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+          getPRMetadata(
+            repoPath,
+            item.number,
+            resolvedRepository,
+            connectionId,
+            localGitOptions,
+            userRefresh
+          )
         )
     ),
     withWorkItemDetailsPermit(() =>
-      getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+      getPRFiles(
+        repoPath,
+        item.number,
+        resolvedRepository,
+        connectionId,
+        localGitOptions,
+        userRefresh
+      )
     ),
     resolvedRepository
       ? getPRComments(
           repoPath,
           item.number,
-          { prRepo: resolvedRepository },
+          { prRepo: resolvedRepository, ...(userRefresh ? { noCache: true } : {}) },
           connectionId,
           ...localGitOptionArgs(localGitOptions)
         )
@@ -216,7 +232,8 @@ export async function getWorkItemDetails(
       metadata.headSha,
       resolvedRepository,
       connectionId,
-      localGitOptions
+      localGitOptions,
+      userRefresh
     )
   ])
 

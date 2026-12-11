@@ -50,7 +50,8 @@ export async function getPRMetadata(
   prNumber: number,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  userRefresh = false
 ): Promise<PRDetailMetadata> {
   if (!repository) {
     return { body: '' }
@@ -65,7 +66,11 @@ export async function getPRMetadata(
   try {
     noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
     const { stdout } = await ghExecFileAsync(
-      ['api', '--cache', '60s', `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}`],
+      [
+        'api',
+        ...(userRefresh ? [] : ['--cache', '60s']),
+        `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}`
+      ],
       ghOptions
     )
     const data = JSON.parse(stdout) as {
@@ -89,7 +94,8 @@ export async function getPRFiles(
   prNumber: number,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  userRefresh = false
 ): Promise<GitHubPRFile[] | null> {
   if (!repository) {
     return null
@@ -98,6 +104,7 @@ export async function getPRFiles(
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
   }
+  const cacheArgs = userRefresh ? [] : ['--cache', '60s']
   try {
     const data: RESTPRFile[] = []
     for (let page = 1; data.length < MAX_PR_FILES; page += 1) {
@@ -109,8 +116,7 @@ export async function getPRFiles(
       const { stdout } = await ghExecFileAsync(
         [
           'api',
-          '--cache',
-          '60s',
+          ...cacheArgs,
           `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
         ],
         ghOptions

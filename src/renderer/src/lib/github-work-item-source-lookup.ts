@@ -30,6 +30,7 @@ type GitHubWorkItemDetailsLookupArgs = {
   number: number
   type: 'issue' | 'pr'
   ownerRepo?: GitHubOwnerRepo | null
+  userRefresh?: boolean
 }
 
 function runtimeRepoId(args: Pick<GitHubWorkItemLookupArgs, 'repoId' | 'sourceContext'>): string {
@@ -105,7 +106,8 @@ export function lookupGitHubWorkItemDetailsForSource(
       {
         repo: getGitHubRuntimeRepoId(sourceContext, args.repoId),
         number: args.number,
-        type: args.type
+        type: args.type,
+        ...(args.userRefresh ? { userRefresh: true } : {})
       },
       { timeoutMs: 30_000 }
     )
@@ -116,6 +118,7 @@ export function lookupGitHubWorkItemDetailsForSource(
     sourceContext,
     number: args.number,
     type: args.type,
-    ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {})
+    ...(args.ownerRepo ? { ownerRepo: args.ownerRepo } : {}),
+    ...(args.userRefresh ? { userRefresh: true } : {})
   })
 }
