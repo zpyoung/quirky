@@ -57,4 +57,5 @@ export function findMaterializedWebRuntimeBrowserTab(
       return tab
     }
   }
+  return undefined
 }

@@ -39,8 +39,8 @@ export type CmdJQuickActionContext = {
   activeGroupId: string | null
   openNewBrowserTab: AppState['openNewBrowserTabInActiveWorkspace']
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
-  openNewMarkdownFile: (groupId: string) => Promise<void>
-  openNewTerminalTab: (groupId: string) => Promise<void>
+  openNewMarkdownFile: (groupId: string) => Promise<unknown>
+  openNewTerminalTab: (groupId: string) => Promise<unknown>
   openCreateWorkspace: () => void
   deleteActiveWorkspace: () => void
   openAddQuickCommand: () => void

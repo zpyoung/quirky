@@ -110,6 +110,7 @@ export function createMarkdownPreviewActions(
         )?.id
       } catch (err) {
         toast.error(extractIpcErrorMessage(err, 'Failed to create untitled markdown file.'))
+        return undefined
       }
     },
 
