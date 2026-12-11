@@ -28,7 +28,13 @@ const reply = (itemId: string, ...texts: string[]) =>
   })
 
 const call = (itemId: string) =>
-  row(itemId, { kind: 'tool-call', name: 'Bash', input: { command: 'ls' }, callId: itemId })
+  row(itemId, {
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: 'ls' },
+    callId: itemId,
+    state: 'completed'
+  })
 
 /** Each planned row as what it draws: `user`, `prose:<itemId>`, `run:<itemIds>`, `stamp`. */
 function drawn(plan: ChatTranscriptPlan, turnKey: string): string[] {
