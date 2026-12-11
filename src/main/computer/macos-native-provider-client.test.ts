@@ -321,35 +321,37 @@ describe('MacOSNativeProviderClient', () => {
     await expect(secondCall).resolves.toMatchObject({ protocolVersion: 1 })
   })
 
-  it('rejects actions that the native provider does not advertise', async () => {
-    const { MacOSNativeProviderClient } = await loadClientModule()
-    const client = new MacOSNativeProviderClient()
+  it.each([
+    { method: 'setValue', action: { value: 'draft' }, advertised: { setValue: false } },
+    { method: 'typeTextElement', action: { text: 'draft' }, advertised: {} }
+  ] as const)(
+    'does not send $method to a helper lacking that capability',
+    async ({ method, action, advertised }) => {
+      const { MacOSNativeProviderClient } = await loadClientModule()
+      const client = new MacOSNativeProviderClient()
 
-    const call = client.action('setValue', {
-      app: 'TextEdit',
-      elementIndex: 0,
-      value: 'draft'
-    })
-    await vi.waitFor(() => expect(sockets).toHaveLength(1))
-    const socket = sockets[0]!
-    await vi.waitFor(() => expect(socket.writes).toHaveLength(1))
-    const handshakeRequest = JSON.parse(socket.writes[0]!) as { id: number }
+      const call = client.action(method, { app: 'TextEdit', elementIndex: 0, ...action })
+      await vi.waitFor(() => expect(sockets).toHaveLength(1))
+      const socket = sockets[0]!
+      await vi.waitFor(() => expect(socket.writes).toHaveLength(1))
+      const handshakeRequest = JSON.parse(socket.writes[0]!) as { id: number }
 
-    socket.emit(
-      'data',
-      `${JSON.stringify({
-        id: handshakeRequest.id,
-        ok: true,
-        result: macOSProviderCapabilities({ setValue: false })
-      })}\n`
-    )
+      socket.emit(
+        'data',
+        `${JSON.stringify({
+          id: handshakeRequest.id,
+          ok: true,
+          result: macOSProviderCapabilities(advertised)
+        })}\n`
+      )
 
-    await expect(call).rejects.toMatchObject({
-      code: 'unsupported_capability',
-      message: expect.stringContaining('actions.setValue')
-    })
-    expect(socket.writes).toHaveLength(1)
-  })
+      await expect(call).rejects.toMatchObject({
+        code: 'unsupported_capability',
+        message: expect.stringContaining(`actions.${method}`)
+      })
+      expect(socket.writes).toHaveLength(1)
+    }
+  )
 
   it('rejects malformed action payloads before starting the native helper', async () => {
     const { MacOSNativeProviderClient } = await loadClientModule()

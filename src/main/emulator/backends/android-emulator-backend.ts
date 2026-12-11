@@ -8,6 +8,7 @@ import type {
 } from './emulator-backend'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
+import { AndroidDeviceSystemMetadata } from '../android/android-device-system-metadata'
 import { parseWmSize, wmSizeArgs } from '../android/adb-devices'
 import { emuKillArgs } from '../android/avd-manager'
 import type { DeviceScreenSize } from '../android/android-input-mapping'
@@ -27,6 +28,7 @@ import { ensureAdbOk } from '../android/android-adb-result'
 import {
   findRunningAvdSerial,
   listAndroidDevices,
+  listConfirmedAdbDevices,
   listRunningAdbDevices
 } from '../android/android-device-inventory'
 import {
@@ -77,6 +79,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   private readonly runner: AndroidCommandRunner
+  private readonly systemMetadata: AndroidDeviceSystemMetadata
   private readonly sdkState: AndroidSdkState
   private readonly bootTimeoutMs: number
   private readonly pollIntervalMs: number
@@ -91,6 +94,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   constructor(options: AndroidEmulatorBackendOptions = {}) {
     this.runner = options.runner ?? execFileAndroidCommandRunner
+    this.systemMetadata = new AndroidDeviceSystemMetadata(this.runner)
     this.sdkState = new AndroidSdkState(options.sdk !== undefined, options.sdk ?? null)
     this.bootTimeoutMs = options.bootTimeoutMs ?? ANDROID_AVD_BOOT_TIMEOUT_MS
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
@@ -141,7 +145,13 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async listDevices(): Promise<EmulatorDevice[]> {
     const sdk = this.sdkState.resolve()
-    return sdk ? listAndroidDevices(this.runner, sdk) : []
+    return sdk ? listAndroidDevices(this.runner, sdk, this.systemMetadata) : []
+  }
+
+  async listPresentDeviceIds(): Promise<ReadonlySet<string> | null> {
+    const sdk = this.sdkState.resolve()
+    const devices = sdk ? await listConfirmedAdbDevices(this.runner, sdk, 5_000) : null
+    return devices ? new Set(devices.map(({ serial }) => serial)) : null
   }
 
   async ownsDevice(id: string): Promise<boolean> {
@@ -149,7 +159,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
       return false
     }
     const sdk = this.requireSdk()
-    const devices = await listAndroidDevices(this.runner, sdk, { includeSystemMetadata: false })
+    const devices = await listAndroidDevices(this.runner, sdk)
     return devices.some((device) => device.id === id || device.name === id)
   }
 

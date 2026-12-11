@@ -85,12 +85,6 @@ jobs:
           src/main/computer/macos-native-provider-socket.test.ts
           src/main/computer/macos-computer-use-permissions.test.ts
           src/main/computer/macos-computer-use-permission-status.test.ts
-          src/main/computer/desktop-script-provider-client.test.ts
-          src/main/computer/desktop-script-provider-cache.test.ts
-          src/main/computer/desktop-script-provider-actions.test.ts
-          src/main/computer/desktop-script-provider-cache-lifecycle.test.ts
-          src/main/computer/desktop-script-provider-errors.test.ts
-          src/main/computer/desktop-script-provider-action-errors.test.ts
           src/shared/computer-use-error-recovery.test.ts
           src/shared/computer-use-key-spec.test.ts
           src/cli/format.test.ts

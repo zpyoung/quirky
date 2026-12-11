@@ -330,6 +330,8 @@ final class Provider {
             return try actionResult(params: params) { try setValue(params: $0) }
         case "typeText":
             return try actionResult(params: params) { try typeText(params: $0) }
+        case "typeTextElement":
+            return try actionResult(params: params) { try typeTextElement(params: $0) }
         case "pressKey":
             return try actionResult(params: params) { try pressKey(params: $0) }
         case "hotkey":
@@ -824,6 +826,7 @@ final class Provider {
                 "actions": [
                     "click": true,
                     "typeText": true,
+                    "typeTextElement": true,
                     "pressKey": true,
                     "hotkey": true,
                     "pasteText": true,
@@ -1373,6 +1376,23 @@ final class Provider {
             actionName: "typeText",
             verification: insertion?.verification() ?? unverifiedAction(reason: "synthetic_input")
         )
+    }
+
+    private func typeTextElement(params: [String: JSONValue]) throws -> [String: Any] {
+        let index = try requiredInteger(params, "elementIndex")
+        let text = try requiredString(params, "text")
+        let snapshot = try currentSnapshot(params: params)
+        let record = try element(snapshot, index)
+        try requireEnabled(record, snapshot: snapshot)
+        try requireNotFileNameField(record)
+        // Refuse rather than synthesizing keys at an unrelated focused field.
+        guard let verification = try TextInput.replaceSelection(record.element, with: text, property: "elementText") else {
+            throw ProviderError.coded("value_not_settable", "text insertion into element \(index) could not be confirmed; run get-app-state before retrying")
+        }
+        let result = verification["state"] as? String != "verified" && AXSnapshotReader().isSecureTextElement(record.element)
+            ? unverifiedAction(reason: "readback_unsupported")
+            : verification
+        return actionMetadata(path: "accessibility", actionName: "AXReplaceSelection", verification: result)
     }
 
     private func pressKey(params: [String: JSONValue]) throws -> [String: Any] {
@@ -3964,7 +3984,7 @@ private enum Input {
 }
 
 private enum TextInput {
-    static func replaceSelection(_ element: AXUIElement, with text: String) throws -> [String: Any]? {
+    static func replaceSelection(_ element: AXUIElement, with text: String, property: String = "focusedText") throws -> [String: Any]? {
         // Why: Chromium applies AX value writes without the input events pages listen to; a contenteditable gets none, so editors like Discord's never see the text.
         guard !BackgroundInputTransport.isChromiumNode(element),
               !isFileNameField(element),
@@ -3999,7 +4019,7 @@ private enum TextInput {
         guard readback == next else {
             return unverifiedAction(reason: "accessibility_action_unasserted")
         }
-        return verifiedAction(property: "focusedText")
+        return verifiedAction(property: property)
     }
 
     /// Text sent as keys or a paste: what the focused field should read once it lands.
@@ -5218,7 +5238,8 @@ private final class SocketListener: @unchecked Sendable {
             }
             close(fd)
         }
-        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true
+        let authorizedPeer = peerProcessId(fd).map(isAuthorizedAgentPeer) == true &&
+            ComputerPeerSigning.helper.acceptsPeer(on: fd)
         let decoder = JSONDecoder()
         AgentConnectionRequestLoop.run(readLine: { readLine(from: fd) }) { line in
             guard let data = line.data(using: .utf8),
