@@ -1509,7 +1509,7 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky refused to pair from this page: it is plain http on another machine, so anyone on the network path could replace it and take the pairing code. Open the web client over https, at localhost on this computer, or through an SSH tunnel. To allow it anyway, the server operator can restart Quirky with QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1.",
         "deviceDowngraded": "This Quirky server no longer supports this browser’s sign-in key (it may have been downgraded). Update the server, or pair this browser again.",
-        "e2eeV2Required": "This Quirky server requires E2EE v2, but this browser could not connect using it. Reload this page and try again. If it still fails, ask the server operator to check the connection.",
+        "e2eeV2Required": "This server requires end-to-end encryption v2. Reload this page to get the latest Quirky web client, then try again in an up-to-date browser. If it still fails, ask the server operator to update Quirky.",
         "unauthorized": "Unauthorized. Pair this web client again.",
         "unauthorizedLinkUsedOrExpired": "Unauthorized. This pairing link may have expired or already been used. Create a new pairing link in Quirky and open it."
       }

@@ -28,7 +28,7 @@ import { WebTokenFraming } from './web-token-framing'
 const UNSUPPORTED_HELLO_CLOSE_CODE = 4001
 
 export type WebRuntimeConnectionLifecycle = {
-  onStateChanged?: (state: WebRuntimeConnectionState) => void
+  onStateChanged?: (state: WebRuntimeConnectionState, refusal?: WebRuntimeClientError) => void
   reconnect?: boolean
   credential?: WebRuntimeCredentialSource
   // Why: only the primary socket registers a key; helper sockets reuse it once active.

@@ -17,6 +17,7 @@ import type { WebRuntimeTransportSubscription } from './web-runtime-subscription
 import { WebRuntimeSubscriptionRegistry } from './web-runtime-subscription-registry'
 import { WebRuntimeRequestRegistry } from './web-runtime-request-registry'
 import { WebRuntimeConnectionWaiters } from './web-runtime-connection-waiters'
+import type { WebRuntimeClientError } from './web-runtime-client-error'
 
 const CONNECT_TIMEOUT_MS = 12_000
 const HANDSHAKE_TIMEOUT_MS = 10_000
@@ -147,7 +148,7 @@ export class WebRuntimeConnectionTransport {
     const outcome = await this.auth.rejected(reply)
     if (outcome.kind === 'failed') {
       this.intentionallyClosed = true
-      this.setState('auth-failed')
+      this.setState('auth-failed', outcome.error)
       this.requestRegistry.rejectAll(outcome.error)
       this.subscriptionRegistry.notifyError('unauthorized', outcome.error.message)
     }
@@ -174,7 +175,7 @@ export class WebRuntimeConnectionTransport {
     this.scheduleReconnect()
   }
 
-  setState(next: WebRuntimeConnectionState): void {
+  setState(next: WebRuntimeConnectionState, refusal?: WebRuntimeClientError): void {
     this.state = next
     if (next === 'connected') {
       this.requestRegistry.connectionOpened()
@@ -182,9 +183,9 @@ export class WebRuntimeConnectionTransport {
       this.heartbeat.start()
       this.connectionWaiters.resolveAll()
     } else if (next === 'auth-failed') {
-      this.connectionWaiters.rejectAll(this.auth.failureError())
+      this.connectionWaiters.rejectAll(refusal ?? this.auth.failureError())
     }
-    this.lifecycle.onStateChanged?.(next)
+    this.lifecycle.onStateChanged?.(next, refusal)
   }
 
   private openConnection(): void {

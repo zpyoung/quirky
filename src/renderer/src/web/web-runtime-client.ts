@@ -62,8 +62,10 @@ export class WebRuntimeClient {
         reconnect: options.reconnect,
         credential: options.credential,
         allowKeyMigration: options.allowKeyMigration,
-        onStateChanged: (state) => {
-          if (state === 'auth-failed') {
+        onStateChanged: (state, refusal) => {
+          if (refusal?.reason === 'e2ee-v2-required') {
+            this.statusOwner?.authenticationRejected(refusal.message, 'protocol_version_mismatch')
+          } else if (refusal) {
             this.statusOwner?.authenticationRejected()
           }
           this.statusOwner?.connectionChanged(

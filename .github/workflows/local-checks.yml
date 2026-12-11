@@ -140,23 +140,69 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 32
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
       - run: pnpm run build:packages
-      - name: Check workstation test refusal
-        run: |
-          status=0
-          output=$(env -u CI -u QUIRKY_ALLOW_LOCAL_TESTS node config/scripts/reject-local-vitest-run.mjs 2>&1) || status=$?
-          test "$status" -eq 1
-          grep -F 'Run tests in GitHub Actions with the PR marked ready.' <<<"$output"
-      - name: Check isolated macOS fixtures
+      - name: Check sealed browser auth and paired status
         run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          config/scripts/main-entry-facade.test.ts
-          src/main/macos-press-and-hold-default.defaults-domain.test.ts
-          src/main/startup/run-electron-vite-dev-web.test.ts
-          src/main/window/clipboard-macos-image-paste.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/renderer/src/web/web-runtime-auth-verdict.test.ts
+          src/renderer/src/web/web-runtime-client.test.ts
+          src/renderer/src/web/web-preload-api-runtime-environment.test.ts
+          src/shared/runtime-host-status-owner.test.ts
+      - name: Check named source and fixtures
+        run: |
+          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          files=(
+            src/renderer/src/web/web-runtime-client.ts
+            src/renderer/src/web/web-runtime-client-error.ts
+            src/renderer/src/web/web-runtime-connection-auth.ts
+            src/renderer/src/web/web-runtime-connection-transport.ts
+            src/renderer/src/web/web-runtime-client.test.ts
+            tests/e2e/paired-web-e2ee-upgrade.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  paired-web-e2ee-upgrade:
+    if: inputs.diagnostics == 'macos-contracts'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      QUIRKY_E2E_WEB_E2EE_UPGRADE: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Build hosted web client
+        run: pnpm run build:web
+      - name: Install headless Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Render the fixed paired status fixture
+        run: |
+          cat > tests/playwright.web-e2ee.config.ts <<'EOF'
+          import { defineConfig } from '@stablyai/playwright-test'
+          export default defineConfig({
+            testDir: './e2e',
+            testMatch: 'paired-web-e2ee-upgrade.spec.ts',
+            captureGitInfo: { commit: false, diff: false },
+            timeout: 60_000,
+            use: { trace: 'off', screenshot: 'off' }
+          })
+          EOF
+          pnpm exec playwright test --config tests/playwright.web-e2ee.config.ts --workers=1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paired-web-e2ee-upgrade
+          path: test-results/**/paired-web-e2ee-upgrade.png
+          if-no-files-found: error
+          retention-days: 7
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

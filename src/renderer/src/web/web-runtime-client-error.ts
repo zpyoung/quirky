@@ -40,7 +40,7 @@ function webRuntimeAuthFailureMessage(reason: WebRuntimeAuthFailureReason): stri
     case 'e2ee-v2-required':
       return translate(
         'auto.web.runtimeAuth.e2eeV2Required',
-        'This Quirky server requires E2EE v2, but this browser could not connect using it. Reload this page and try again. If it still fails, ask the server operator to check the connection.'
+        'This server requires end-to-end encryption v2. Reload this page to get the latest Quirky web client, then try again in an up-to-date browser. If it still fails, ask the server operator to update Quirky.'
       )
     case 'device-revoked':
       return translate(

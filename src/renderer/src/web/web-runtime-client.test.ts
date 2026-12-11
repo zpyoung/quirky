@@ -5,7 +5,12 @@ import { createFixedKeyLegacyHandshakeForTest } from '../../../shared/paired-e2e
 import WebSocket, { WebSocketServer } from 'ws'
 import { WebRuntimeClient } from './web-runtime-client'
 import { encryptBytes } from './web-e2ee'
-import { resetWebE2EEV2HostLatchForTests, webE2EEFramingPolicy } from './web-e2ee-v2-host-latch'
+import {
+  isWebHostLatchedToE2EEV2,
+  latchWebHostToE2EEV2,
+  resetWebE2EEV2HostLatchForTests,
+  webE2EEFramingPolicy
+} from './web-e2ee-v2-host-latch'
 import {
   decrypt,
   deriveSharedKey,
@@ -27,7 +32,7 @@ class FakeWebSocket {
   binaryType = 'arraybuffer'
   onopen: (() => void) | null = null
   onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: (() => void) | null = null
+  onclose: ((event?: Pick<CloseEvent, 'code'>) => void) | null = null
   onerror: (() => void) | null = null
   close = vi.fn()
   send = vi.fn()
