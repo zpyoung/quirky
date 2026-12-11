@@ -144,7 +144,7 @@ export function createDaemonPtySubprocessHandle(args: {
       : {}),
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
-        return
+        return undefined
       }
       try {
         proc.write(data)
@@ -154,6 +154,7 @@ export function createDaemonPtySubprocessHandle(args: {
         }
         failIo('write')
       }
+      return undefined
     },
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {
