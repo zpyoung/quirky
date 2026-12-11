@@ -128,6 +128,17 @@ input.on('line', (line) => {
       status = 'inProgress'
       reply({ turn: turn() })
       notify('turn/started', { turn: turn() })
+      if (approvalFixture) {
+        notify('item/completed', {
+          turnId,
+          item: {
+            type: 'userMessage',
+            id: `fixture-input-${turnNumber}`,
+            clientId: request.params.clientUserMessageId,
+            content: request.params.input
+          }
+        })
+      }
       notify('item/started', { turnId, item: item() })
       if (approvalFixture) {
         const prompt = request.params.input.find(({ type }) => type === 'text')?.text
