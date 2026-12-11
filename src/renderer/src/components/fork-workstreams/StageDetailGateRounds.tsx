@@ -16,21 +16,43 @@ const GATE_RESULT_BADGE: Record<
   MemberGateCheckStatus,
   { label: string; variant: 'outline' | 'destructive'; dot?: string }
 > = {
-  passed: { label: 'passed', variant: 'outline', dot: 'size-1.5 rounded-full bg-status-success' },
-  failed: { label: 'failed', variant: 'destructive' },
-  'check-error': { label: 'check error', variant: 'destructive' },
+  passed: {
+    label: translate('auto.components.fork.workstreams.StageDetailGateRounds.1fa60b042d', 'passed'),
+    variant: 'outline',
+    dot: 'size-1.5 rounded-full bg-status-success'
+  },
+  failed: {
+    label: translate('auto.components.fork.workstreams.StageDetailGateRounds.365c62c444', 'failed'),
+    variant: 'destructive'
+  },
+  'check-error': {
+    label: translate(
+      'auto.components.fork.workstreams.StageDetailGateRounds.f9217b468a',
+      'check error'
+    ),
+    variant: 'destructive'
+  },
   'commit-first': {
-    label: 'commit first',
+    label: translate(
+      'auto.components.fork.workstreams.StageDetailGateRounds.8b26a126ce',
+      'commit first'
+    ),
     variant: 'outline',
     dot: 'size-1.5 rounded-full bg-status-warning'
   },
   'member-busy': {
-    label: 'member busy',
+    label: translate(
+      'auto.components.fork.workstreams.StageDetailGateRounds.76ceeac54a',
+      'member busy'
+    ),
     variant: 'outline',
     dot: 'size-1.5 rounded-full bg-status-warning'
   },
   'not-applicable': {
-    label: "doesn't apply here",
+    label: translate(
+      'auto.components.fork.workstreams.StageDetailGateRounds.dabf6255d7',
+      "doesn't apply here"
+    ),
     variant: 'outline',
     dot: 'size-1.5 rounded-full bg-status-warning'
   }
@@ -108,14 +130,34 @@ export function StageGateResultsCard({
                                 : 'size-1.5 rounded-full bg-status-warning'
                             }
                           />
-                          {verdict.status === 'pass' ? 'PASS' : 'NEEDS_FIXES'}
+                          {verdict.status === 'pass'
+                            ? translate(
+                                'auto.components.fork.workstreams.StageDetailGateRounds.7b2a4a350f',
+                                'PASS'
+                              )
+                            : translate(
+                                'auto.components.fork.workstreams.StageDetailGateRounds.c8c6695284',
+                                'NEEDS_FIXES'
+                              )}
                         </Badge>
-                        <span className="text-muted-foreground">round {verdict.round}</span>
+                        <span className="text-muted-foreground">
+                          {translate(
+                            'auto.components.fork.workstreams.StageDetailGateRounds.5678a70557',
+                            'round '
+                          )}
+                          {verdict.round}
+                        </span>
                       </div>
                     </div>
                     <div className="text-muted-foreground">
                       {session ? formatBindingHeader(session) : verdict.bySessionId}
-                      {verdict.relayedBy ? ' (relayed)' : ''} · {verdict.summary}
+                      {verdict.relayedBy
+                        ? translate(
+                            'auto.components.fork.workstreams.StageDetailGateRounds.de5dc29c28',
+                            ' (relayed)'
+                          )
+                        : ''}{' '}
+                      · {verdict.summary}
                     </div>
                   </div>
                 )
@@ -207,7 +249,15 @@ export function StageRoundsCard({
                     key={`${verdict.bySessionId}:${verdict.memberKey}:${verdict.at}`}
                     className="text-muted-foreground"
                   >
-                    {verdict.status === 'pass' ? 'PASS' : 'NEEDS_FIXES'}
+                    {verdict.status === 'pass'
+                      ? translate(
+                          'auto.components.fork.workstreams.StageDetailGateRounds.7b2a4a350f',
+                          'PASS'
+                        )
+                      : translate(
+                          'auto.components.fork.workstreams.StageDetailGateRounds.c8c6695284',
+                          'NEEDS_FIXES'
+                        )}
                     {verdict.findingKeys.length > 0
                       ? ` · ${translate(`${K}.roundFindings`, '{{count}} findings', { count: verdict.findingKeys.length })}`
                       : ''}{' '}

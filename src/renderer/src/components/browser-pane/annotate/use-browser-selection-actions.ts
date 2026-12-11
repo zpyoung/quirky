@@ -79,7 +79,10 @@ export function useBrowserSelectionActions({
                   'auto.components.browser.pane.annotate.use.browser.page.grab.annotations.0c7b9b2b7a',
                   'Copied'
                 ),
-            'success',
+            translate(
+              'auto.components.browser.pane.annotate.use.browser.selection.actions.fd03f8ef0b',
+              'success'
+            ),
             targets.at(-1)
           )
         },
@@ -87,7 +90,10 @@ export function useBrowserSelectionActions({
           if (grab.isCurrentOperationToken(token)) {
             showToast(
               translate('browser.annotateSelection.copyFailed', 'Could not copy selection'),
-              'error',
+              translate(
+                'auto.components.browser.pane.annotate.use.browser.selection.actions.2aaf91c859',
+                'error'
+              ),
               targets.at(-1)
             )
           }

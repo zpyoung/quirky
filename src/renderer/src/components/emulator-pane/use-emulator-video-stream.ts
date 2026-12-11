@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createBrowserUuid } from '@/lib/browser-uuid'
+import { translate } from '@/i18n/i18n'
 
 // Decodes the Android H.264 stream (scrcpy access units forwarded over the
 // emulator:videoStream* IPC) with WebCodecs and paints it to a <canvas>. The
@@ -233,7 +234,10 @@ export function useEmulatorVideoStream(
   if (enabled && deviceId && !hasWebCodecs()) {
     return {
       canvasRef,
-      error: 'This build does not support WebCodecs H.264 decoding.'
+      error: translate(
+        'auto.components.emulator.pane.use.emulator.video.stream.c3fb77cb87',
+        'This build does not support WebCodecs H.264 decoding.'
+      )
     }
   }
   return { canvasRef, error: failure?.identity === streamIdentity ? failure.message : null }

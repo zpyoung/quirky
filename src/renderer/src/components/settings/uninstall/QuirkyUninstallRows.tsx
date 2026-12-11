@@ -265,7 +265,12 @@ export function QuirkyUninstallRows({ model }: { model: RowsModel }): React.JSX.
         icon={<Server className="size-3.5" />}
         label={
           <>
-            <code className="font-mono text-xs">quirky serve</code>{' '}
+            <code className="font-mono text-xs">
+              {translate(
+                'auto.components.settings.uninstall.QuirkyUninstallRows.d2d9bd90ba',
+                'quirky serve'
+              )}
+            </code>{' '}
             {translate('settings.uninstall.rows.serviceSuffix', 'server')}
           </>
         }

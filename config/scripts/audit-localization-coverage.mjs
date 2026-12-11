@@ -562,7 +562,7 @@ async function readAllowlist(root, allowlistPath) {
   return JSON.parse(raw)
 }
 
-function findNewCandidates(reports, allowlist) {
+export function findNewCandidates(reports, allowlist) {
   const allowedCounts = new Map(
     allowlist.map((entry) => [
       JSON.stringify({

@@ -120,7 +120,10 @@ function DetailsForm({
           id="mcp-server-name"
           value={draft.name}
           onChange={(event) => onChange({ ...draft, name: event.target.value })}
-          placeholder="github"
+          placeholder={translate(
+            'auto.components.settings.mcp.servers.McpServerEditorDialog.8184bac265',
+            'github'
+          )}
         />
       </div>
       <Tabs
@@ -147,7 +150,10 @@ function DetailsForm({
             id="mcp-server-url"
             value={draft.url}
             onChange={(event) => onChange({ ...draft, url: event.target.value })}
-            placeholder="https://mcp.example.com/mcp"
+            placeholder={translate(
+              'auto.components.settings.mcp.servers.McpServerEditorDialog.c4f2008bcb',
+              'https://mcp.example.com/mcp'
+            )}
           />
         </div>
       ) : (
@@ -160,7 +166,10 @@ function DetailsForm({
               id="mcp-server-command"
               value={draft.command}
               onChange={(event) => onChange({ ...draft, command: event.target.value })}
-              placeholder="npx"
+              placeholder={translate(
+                'auto.components.settings.mcp.servers.McpServerEditorDialog.45d4371248',
+                'npx'
+              )}
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -172,7 +181,10 @@ function DetailsForm({
               rows={3}
               value={draft.args}
               onChange={(event) => onChange({ ...draft, args: event.target.value })}
-              placeholder={'-y\n@modelcontextprotocol/server-filesystem'}
+              placeholder={translate(
+                'auto.components.settings.mcp.servers.McpServerEditorDialog.f8c05af90a',
+                '-y\n@modelcontextprotocol/server-filesystem'
+              )}
             />
           </div>
         </>
@@ -229,7 +241,17 @@ function DetailsForm({
               className="flex-1"
               value={row.key}
               aria-label={translate('components.settings.mcpServers.rowName', 'Name')}
-              placeholder={http ? 'Authorization' : 'API_KEY'}
+              placeholder={
+                http
+                  ? translate(
+                      'auto.components.settings.mcp.servers.McpServerEditorDialog.98cd770103',
+                      'Authorization'
+                    )
+                  : translate(
+                      'auto.components.settings.mcp.servers.McpServerEditorDialog.ae7decaa37',
+                      'API_KEY'
+                    )
+              }
               onChange={(event) => setRow(index, { key: event.target.value })}
             />
             <Input
