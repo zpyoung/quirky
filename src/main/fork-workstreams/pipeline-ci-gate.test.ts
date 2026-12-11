@@ -46,7 +46,7 @@ function fakeClock() {
       return () => timers.delete(fire)
     },
     fireDeadline: () => {
-      for (const fire of [...timers]) {
+      for (const fire of Array.from(timers)) {
         fire()
       }
     }
