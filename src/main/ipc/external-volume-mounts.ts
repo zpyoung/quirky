@@ -1,11 +1,12 @@
 import { watch, type FSWatcher } from 'node:fs'
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, opendir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const VOLUMES = '/Volumes'
+const MAX_VOLUME_ENTRIES = 256
 const listeners = new Set<(volumes: ReadonlySet<string>) => void>()
 let watcher: FSWatcher | undefined
-let previous: Map<string, string> | undefined
+let previous: Map<string, string | undefined> | undefined
 let reading = false
 let changed = false
 
@@ -13,7 +14,75 @@ export function getExternalVolumeRoot(path: string): string | undefined {
   return /^\/Volumes\/[^/]+/.exec(path)?.[0].normalize('NFC')
 }
 
+async function scanVolumeIdentities(
+  owner: FSWatcher
+): Promise<Map<string, string | undefined> | undefined> {
+  const directory = await opendir(VOLUMES, { bufferSize: 16 })
+  const identities = new Map<string, string | undefined>()
+  let visited = 0
+  for await (const entry of directory) {
+    if (watcher !== owner || changed || ++visited > MAX_VOLUME_ENTRIES) {
+      return
+    }
+    if (!entry.isDirectory()) {
+      continue
+    }
+    const path = join(VOLUMES, entry.name)
+    const key = path.normalize('NFC')
+    if (identities.has(key)) {
+      identities.set(key, undefined)
+      continue
+    }
+    const stat = await lstat(path, { bigint: true }).catch(() => undefined)
+    identities.set(
+      key,
+      stat?.isDirectory() ? `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` : undefined
+    )
+  }
+  return identities
+}
+
+function publishVolumeChanges(next: Map<string, string | undefined>, owner: FSWatcher): void {
+  const mounted = new Set<string>()
+  for (const [path, witness] of next) {
+    const last = previous?.get(path)
+    if (witness === undefined) {
+      // A listed entry we couldn't identify is not an observed unmount.
+      next.set(path, last)
+    } else if (witness !== last) {
+      mounted.add(path)
+    }
+  }
+  previous = next
+  if (mounted.size) {
+    for (const listener of listeners) {
+      if (watcher !== owner) {
+        return
+      }
+      try {
+        listener(mounted)
+      } catch (error) {
+        console.warn('[volume-watch] could not deliver mounted volumes', error)
+      }
+    }
+  }
+}
+
+async function observeVolumes(owner: FSWatcher): Promise<void> {
+  try {
+    const next = await scanVolumeIdentities(owner)
+    if (next && watcher === owner && !changed) {
+      publishVolumeChanges(next, owner)
+    }
+  } catch (error) {
+    console.warn('[volume-watch] could not observe mounted volumes', error)
+  }
+}
+
 async function readVolumes(owner: FSWatcher): Promise<void> {
+  if (watcher !== owner) {
+    return
+  }
   if (reading) {
     changed = true
     return
@@ -22,42 +91,8 @@ async function readVolumes(owner: FSWatcher): Promise<void> {
   try {
     do {
       changed = false
-      const entries = await readdir(VOLUMES, { withFileTypes: true })
-      const identities = await Promise.all(
-        entries
-          .filter((entry) => entry.isDirectory())
-          .map(async ({ name }) => {
-            const path = join(VOLUMES, name)
-            const stat = await lstat(path, { bigint: true }).catch(() => undefined)
-            return stat?.isDirectory()
-              ? ([path.normalize('NFC'), `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`] as const)
-              : undefined
-          })
-      )
-      if (watcher !== owner) {
-        return
-      }
-      const next = new Map<string, string>()
-      const mounted = new Set<string>()
-      for (const identity of identities) {
-        if (!identity) {
-          continue
-        }
-        const [path, witness] = identity
-        next.set(path, witness)
-        if (previous?.get(path) !== witness) {
-          mounted.add(path)
-        }
-      }
-      previous = next
-      if (mounted.size) {
-        for (const listener of listeners) {
-          listener(mounted)
-        }
-      }
-    } while (changed)
-  } catch (error) {
-    console.warn('[volume-watch] could not observe mounted volumes', error)
+      await observeVolumes(owner)
+    } while (watcher === owner && changed)
   } finally {
     reading = false
     if (watcher && watcher !== owner) {
@@ -80,7 +115,6 @@ export function onExternalVolumesMounted(
         owner.close()
         if (watcher === owner) {
           watcher = undefined
-          previous = undefined
         }
       })
       watcher = owner
@@ -94,9 +128,10 @@ export function onExternalVolumesMounted(
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
-      watcher?.close()
+      const owner = watcher
       watcher = undefined
       previous = undefined
+      owner?.close()
     }
   }
 }

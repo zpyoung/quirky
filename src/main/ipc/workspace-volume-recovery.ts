@@ -1,13 +1,15 @@
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import { splitWorktreeId } from '../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
 import type { Store } from '../persistence'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getExternalVolumeRoot, onExternalVolumesMounted } from './external-volume-mounts'
 import { computeWorkspaceRoot, getWorktreePathSettings } from './worktree-logic'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
 export function watchWorkspaceVolumes(
-  store: Store,
+  store: Pick<
+    Store,
+    'getRepos' | 'getSettings' | 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'
+  >,
   onAffected: (repoIds: readonly string[]) => void
 ): () => void {
   return onExternalVolumesMounted((volumes) => {
@@ -17,7 +19,7 @@ export function watchWorkspaceVolumes(
       return volume !== undefined && volumes.has(volume)
     }
     for (const id of Object.keys(readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID))) {
-      const locator = splitWorktreeId(id)
+      const locator = splitWorktreeIdForFilesystem(id)
       if (locator && mounted(locator.worktreePath)) {
         affected.add(locator.repoId)
       }
@@ -33,7 +35,6 @@ export function watchWorkspaceVolumes(
         mounted(repo.path) ||
         mounted(computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings)))
       ) {
-        runWorktreeChangeInvalidators(repo.id)
         changed.push(repo.id)
       }
     }

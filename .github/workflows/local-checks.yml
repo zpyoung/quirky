@@ -26,6 +26,7 @@ on:
             workspace-setup-grants,
             codex-history-reference-index,
             workspace-removal-identity,
+            workspace-volume-identity,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -222,6 +223,25 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/quirky-runtime.test.ts
           -t 'fresh, single-use confirmation|clean phone worktree'
+
+  workspace-volume-identity:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-volume-identity'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Verify simulated volume identity and workspace recovery
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/ipc/external-volume-mounts.test.ts
+          src/main/ipc/watched-worktree-catalog-notification.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

@@ -47,20 +47,29 @@ export function waitForMountedWatcherRoot(rootPath: string): WaitForLocalWatcher
   return (retry) => {
     let cancelled = false
     let checking = false
+    let checkAgain = false
     const check = async (): Promise<void> => {
-      if (cancelled || checking) {
+      if (cancelled) {
+        return
+      }
+      if (checking) {
+        checkAgain = true
         return
       }
       checking = true
-      const accessible = await stat(rootPath).then(
-        (stats) => stats.isDirectory(),
-        () => false
-      )
+      do {
+        checkAgain = false
+        const accessible = await stat(rootPath).then(
+          (stats) => stats.isDirectory(),
+          () => false
+        )
+        if (!cancelled && accessible) {
+          cancel()
+          await retry()
+          return
+        }
+      } while (!cancelled && checkAgain)
       checking = false
-      if (!cancelled && accessible) {
-        cancel()
-        await retry()
-      }
     }
     const unsubscribe = onExternalVolumesMounted((volumes) => {
       if (volumes.has(root)) {

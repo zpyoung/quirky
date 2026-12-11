@@ -391,7 +391,7 @@ async function startQuirkydRuntime(
   registerCleanup(
     watchWorkspaceVolumes(profileStore, (repoIds) => {
       for (const repoId of repoIds) {
-        runtime.publishWorktreeRemovalChange(repoId)
+        runtime.notifyWorktreeCatalogChangedForRemoteClients(repoId)
       }
     })
   )
