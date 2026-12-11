@@ -6,7 +6,7 @@ import {
   emptyLinearIssueAttributeFilter,
   isEmptyLinearIssueAttributeFilter,
   linearIssueAttributeFilterSignature,
-  parseLinearIssueAttributeFilter,
+  optionalParsedLinearIssueAttributeFilter,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_ID_MAX_LENGTH,
   type LinearIssueAttributeFilter
 } from './issue-attribute-filter'
@@ -81,16 +81,15 @@ function normalizeFiltersByWorkspaceId(value: unknown): Record<string, LinearIss
     if (!isSafeWorkspaceKey(workspaceId)) {
       continue
     }
-    let parsed: LinearIssueAttributeFilter
     try {
-      parsed = parseLinearIssueAttributeFilter(filter)
+      const parsed = optionalParsedLinearIssueAttributeFilter(filter)
+      if (parsed) {
+        next[workspaceId] = parsed
+      }
     } catch {
+      // a stale filter must not discard the valid settings of other workspaces.
       continue
     }
-    if (isEmptyLinearIssueAttributeFilter(parsed)) {
-      continue
-    }
-    next[workspaceId] = parsed
   }
   return next
 }
