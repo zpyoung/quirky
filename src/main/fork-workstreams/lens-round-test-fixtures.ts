@@ -7,7 +7,7 @@ import type {
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type { PipelineStage } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { PipelineRuntimeContext } from './pipeline-context'
-import { createHarness, makeStage, MEMBER_API } from './pipeline-test-harness'
+import { type createHarness, makeStage, MEMBER_API } from './pipeline-test-harness'
 import { createEmptyStageState } from './pipeline-stage-helpers'
 import { recordLensReport, startLensRound, type StartLensRoundInput } from './lens-round'
 

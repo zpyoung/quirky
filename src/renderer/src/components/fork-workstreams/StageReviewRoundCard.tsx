@@ -229,11 +229,13 @@ function RoundHeader({
   )
 }
 
+const NO_LEDGER_ENTRIES: LedgerEntry[] = []
+
 /** Review round progress for a stage detail sheet: lens status, findings digest with rulings, fix packets. */
 export function StageReviewRoundCard({
   summary,
   workstreamId,
-  ledger = []
+  ledger = NO_LEDGER_ENTRIES
 }: {
   summary: WorkstreamStageSummary
   workstreamId?: string
@@ -248,7 +250,7 @@ export function StageReviewRoundCard({
   const lenses = config?.lenses ?? []
   const threshold = config?.threshold ?? 'HIGH'
   const roundCap = config?.roundCap ?? review.rounds.length
-  const round = review.rounds[review.rounds.length - 1] ?? null
+  const round = review.rounds.at(-1) ?? null
   const lensStates = round ? Object.entries(round.lenses) : []
   const anyBlocked = lensStates.some(([, lens]) => lens.status === 'blocked')
   const open = countOpenAtThreshold(ledger, threshold)

@@ -161,7 +161,7 @@ function gateTone(result: GateRecordResult): Tone {
 }
 
 function latestGateFor(gates: GateRecord[], memberKey: string): GateRecord | null {
-  return [...gates].reverse().find((gate) => gate.memberKey === memberKey) ?? null
+  return gates.toReversed().find((gate) => gate.memberKey === memberKey) ?? null
 }
 
 function scopeSummary(files: string[]): string {
