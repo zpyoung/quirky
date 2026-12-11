@@ -6,6 +6,8 @@ import { pairMobileClient } from './helpers/paired-mobile-client'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 
+const HOST_PROBE = 'host.platform'
+
 for (const viewport of [
   { label: 'normal', width: 1280, height: 900 },
   { label: 'narrow', width: 560, height: 720 }
@@ -59,7 +61,7 @@ for (const viewport of [
 
     const control = pairMobileClient(await createDesktopMobilePairingOffer(page))
     try {
-      await control.call('worktree.list')
+      const hostPlatform = await control.call(HOST_PROBE)
       await expect(notice).toBeVisible()
       const controlIds = await pairedIds()
       expect(controlIds).toHaveLength(1)
@@ -71,7 +73,7 @@ for (const viewport of [
       await expect(send).toBeEnabled()
       const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
       try {
-        await phone.call('worktree.list')
+        await expect(phone.call(HOST_PROBE)).resolves.toEqual(hostPlatform)
         await expect(notice).toBeInViewport({ ratio: 1 })
         await expect(composer).toBeFocused()
         const beforeRevoke = await pairedIds()
@@ -107,8 +109,8 @@ for (const viewport of [
         await capture('keyboard-revoke')
         await page.keyboard.press('Enter')
         await expect.poll(pairedIds).toEqual(controlIds)
-        await expect(phone.request('worktree.list')).rejects.toMatchObject({ code: 'unauthorized' })
-        expect(await control.request('worktree.list')).toMatchObject({ ok: true })
+        await expect(phone.request(HOST_PROBE)).rejects.toMatchObject({ code: 'unauthorized' })
+        await expect(control.call(HOST_PROBE)).resolves.toEqual(hostPlatform)
         expect(await hostWindow.evaluate((win) => win.isVisible())).toBe(false)
       } finally {
         phone.dispose()
