@@ -1,8 +1,7 @@
 import { z } from 'zod'
-import { isQualifiedPluginKey } from '../plugins/plugin-manifest'
+import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
 import { isPluginManifestId } from '../plugins/plugin-id-format'
-import { panelSessionTokenSchema } from '../plugins/plugin-panel-bridge'
-import { mobilePluginActions } from '../plugins/mobile-plugin-panel-wire'
+import { mobilePluginActions, panelSessionTokenSchema } from '../plugins/plugin-panel-session-wire'
 
 export const MobilePluginPanelClose = z.strictObject({ handle: z.uuid() })
 export const MobilePluginPanelRead = MobilePluginPanelClose.extend({

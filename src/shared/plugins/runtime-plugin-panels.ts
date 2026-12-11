@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isPluginManifestId } from './plugin-id-format'
 import { isQualifiedPluginKey, pluginPanelTabKey } from './plugin-tab-key'
-import { panelSessionTokenSchema } from './plugin-panel-bridge'
+import { panelSessionTokenSchema } from './plugin-panel-session-wire'
 import { pluginPanelPushSchema } from './plugin-panel-push'
 import { PLUGIN_PANEL_CSP } from './plugin-panel-shell'
 

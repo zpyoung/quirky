@@ -4,7 +4,7 @@ import {
   MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY
 } from './managed-runtime-install'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from './remote-server-update'
-import { MOBILE_PLUGIN_PANELS_CAPABILITY } from './plugins/mobile-plugin-panel-wire'
+import { MOBILE_PLUGIN_PANELS_CAPABILITY } from './mobile-runtime-capabilities'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from './ssh-target-management'
 
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const

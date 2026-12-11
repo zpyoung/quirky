@@ -4121,9 +4121,9 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "3828408538": "Remove {{value0}}",
             "mergedStatus": "Merged",
             "unchangedStatus": "No new commits",
-            "3828408538": "Remove {{value0}}",
             "352f15d6fc": "Last active",
             "cbf2f664e2": "Delete",
             "b6bae1eed1": "Cancel",
@@ -12694,7 +12694,8 @@
             "panelInvoke": "Let the plugin's panels run its own commands, open its panels, and receive its updates",
             "service": "Run its declared background programs on your computer and talk to them",
             "browserOpen": "Open web pages in browser tabs in Quirky",
-            "shellOpenExternal": "Open links in your default browser or other apps"
+            "shellOpenExternal": "Open links in your default browser or other apps",
+            "projectVisibility": "Hide or show projects on this host"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "serviceEnv": "Receive these environment variables",
@@ -20919,7 +20920,51 @@
         "badgeKeySealed": "Key encrypted",
         "codexDelivery": "Give these servers to Codex terminals",
         "codexChatDelivery": "Give these servers to Codex chats and terminals",
-        "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server."
+        "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server.",
+        "folderSsh": "Agents in this folder run over SSH, so they don’t get the host’s MCP servers.",
+        "folderDescription": "These switches take effect immediately for new agent sessions in this folder.",
+        "folderSwitch": "Give {{name}} to agents in this folder",
+        "restartTitle": "Restart {{name}}?",
+        "restartNote": "Quirky will try to resume this conversation with the current MCP settings. Working terminals and unsent input are left alone.",
+        "restart": "Restart",
+        "restartUnavailable": "Could not verify a safe restart. The terminal was left running.",
+        "restartParked": "Open the terminal to resume with the updated MCP servers.",
+        "restartRequested": "Terminal resume requested.",
+        "restartFailed": "The terminal did not confirm the restart.",
+        "staleTerminals": "Terminals with older MCP settings ({{count}})",
+        "refreshTerminals": "Refresh terminals",
+        "restartNotIdle": "Not idle",
+        "oauth": {
+          "connected": "Signed in",
+          "signOut": "Sign out",
+          "signIn": "Sign in",
+          "signOutTitle": "Sign out of {{name}}?",
+          "signOutDescription": "New connections will stop using the saved sign-in.",
+          "signedIn": "MCP server signed in.",
+          "failed": "Sign-in did not complete. Try again.",
+          "lost": "Sign-in ended or the host is no longer reachable.",
+          "title": "Sign in to {{name}}",
+          "description": "Quirky saves the sign-in on the MCP server’s host and supplies it to agents through the host bridge.",
+          "issuer": "Authorization server (optional)",
+          "issuerHint": "Leave blank when the provider signs in on the same site as the MCP server.",
+          "response": "Callback address",
+          "responseHint": "If the browser cannot reach Quirky after sign-in, copy the full address from the browser and paste it here.",
+          "start": "Prepare sign-in",
+          "finish": "Finish sign-in"
+        },
+        "moveTitle": "Move {{name}}?",
+        "moveDescription": "Add this server to the host list and remove it from the agent configurations that contain it. Quirky keeps a private backup beside each edited file.",
+        "move": "Move",
+        "moveIncomplete": "The server is on the host list. Quirky could not update every agent config. Check the original files and their backups.",
+        "fileConsent": "Allow Quirky to update {{agent}}’s MCP file?",
+        "fileConsentDescription": "Quirky adds its own entries to {{path}}. It does not put secrets in the file. Entries only give tools to terminals Quirky launches, and you can turn this off at any time.",
+        "fileConsentAllow": "Allow file updates",
+        "fileConsentReview": "Quirky did not overwrite an edited or unreadable agent config. Review the file before trying again.",
+        "fileConsentError": "Could not change file delivery on this host.",
+        "fileTitle": "Agents that use their own config files",
+        "fileDescription": "Turning this off removes Quirky’s unchanged entries. Your other entries and edits stay in place.",
+        "fileRetry": "Retry",
+        "fileDeliveryFor": "Enable file delivery for {{agent}}"
       },
       "hostScope": {
         "fallbackServerName": "this server",
@@ -22016,6 +22061,12 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      }
+    },
+    "skills": {
+      "guardedUpdate": {
+        "retained": "Quirky kept an earlier copy of {{name}}",
+        "show": "Show saved copy"
       }
     }
   },
@@ -23692,5 +23743,16 @@
       "updateNotice": "Faster dictation is ready to install"
     },
     "update": "Update"
+  },
+  "plugins": {
+    "runtimePanel": {
+      "menu": "Host plugin: {{name}}",
+      "loading": "Loading the host’s plugin panel…",
+      "update": "Update Quirky on this host to see its plugin panels.",
+      "unavailable": "This host’s plugin panel is unavailable."
+    }
+  },
+  "appRail": {
+    "reloadPanel": "Reload"
   }
 }

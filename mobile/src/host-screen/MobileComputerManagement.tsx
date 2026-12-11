@@ -6,6 +6,7 @@ import {
   MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY,
   MOBILE_HOST_UPDATES_RUNTIME_CAPABILITY,
   MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY,
+  MOBILE_PLUGIN_PANELS_CAPABILITY,
   MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/mobile-runtime-capabilities'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../src/shared/remote-server-update'
@@ -18,7 +19,6 @@ import { MobileProjectAdmission } from './MobileProjectAdmission'
 import { MobileMcpServers } from './MobileMcpServers'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
 import { MobilePluginPanelsControl } from './MobilePluginPanelsControl'
-import { MOBILE_PLUGIN_PANELS_CAPABILITY } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
 
 export function MobileComputerManagement({
   hostId,

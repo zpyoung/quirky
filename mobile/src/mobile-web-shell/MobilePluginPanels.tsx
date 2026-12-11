@@ -3,20 +3,18 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'rea
 import { randomUUID } from 'expo-crypto'
 import { WebView } from 'react-native-webview'
 import { z } from 'zod'
-import {
-  MOBILE_PANEL_BRIDGE_MAX_CHARS,
-  mobilePluginActions
-} from '../../../src/shared/plugins/mobile-plugin-panel-wire'
+import { MOBILE_PANEL_BRIDGE_MAX_CHARS } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
+import { mobilePluginActions } from '../../../src/shared/plugins/plugin-panel-session-wire'
 import {
   PANEL_ACTION_RESULT_TYPE,
   PANEL_PUSH_TYPE,
   panelActionRequestSchema
 } from '../../../src/shared/plugins/plugin-panel-bridge'
 import {
+  PANEL_DESIGN_TOKEN_ALLOWLIST,
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
 } from '../../../src/shared/plugins/plugin-panel-shell'
-import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../../src/shared/plugins/plugin-panel-shell'
 import type { RuntimePluginPanel } from '../../../src/shared/plugins/runtime-plugin-panels'
 import { inlineScriptLiteral } from '../components/inline-script-json'
 import { computerMaintenanceStyles as controls } from '../host-screen/computer-maintenance-styles'

@@ -1,7 +1,5 @@
-import {
-  MOBILE_PANEL_BRIDGE_MAX_CHARS,
-  mobilePluginActions
-} from '../../../src/shared/plugins/mobile-plugin-panel-wire'
+import { MOBILE_PANEL_BRIDGE_MAX_CHARS } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
+import { mobilePluginActions } from '../../../src/shared/plugins/plugin-panel-session-wire'
 import { PANEL_ACTION_REQUEST_TYPE } from '../../../src/shared/plugins/plugin-panel-bridge'
 import { PLUGIN_PANEL_CSP } from '../../../src/shared/plugins/plugin-panel-shell'
 import { containRuntimePluginPanelHtml } from '../../../src/shared/plugins/runtime-plugin-panels'
