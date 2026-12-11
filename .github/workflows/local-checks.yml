@@ -260,6 +260,7 @@ jobs:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           child=7ffafef1ce02102b65d0582fcde00720fcba546a
+          retained=7732c5ad0f3ae796c9fa823ac61c443ed4873cb1
           main=54dbed318bae5e38fab7931061f491ce15aadfc3
           baseline=f8fd63fb91900d3794cc6d67a873695428475290
           test "$GITHUB_REF" = refs/heads/zpyoung/overnight-quirky-issues
@@ -267,8 +268,10 @@ jobs:
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
           test "$EXPECTED_SHA" = "$WORKFLOW_SHA"
           test "$EXPECTED_SHA" = "$(git rev-parse HEAD)"
-          test "$(git rev-parse HEAD^)" = "$child"
+          git merge-base --is-ancestor "$retained" HEAD
+          test "$(git rev-parse "$retained^")" = "$child"
           test "$(git merge-tree --write-tree "$child" "$main")" = "$baseline"
+          test "$(git merge-tree --write-tree "$retained" "$main")" = 0af095603d0eed315854217b2bdd10e49830d102
           tree="$(git merge-tree --write-tree HEAD "$main")"
           changed="$(git diff --name-only "$baseline" "$tree")"
           test "$changed" = $'.github/workflows/local-checks.yml\nconfig/scripts/mobile-issues-contained-netns.sh\nconfig/scripts/mobile-issues-paired.ts'

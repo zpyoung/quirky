@@ -13,7 +13,14 @@ fail() {
 script="$(realpath "$0")"
 netns() { readlink /proc/self/ns/net; }
 
-assert_topology() {
+readonly -a forwarding_and_proxy=(
+  ipv4/ip_forward ipv6/conf/all/forwarding
+  ipv4/conf/{all,default,lo}/{forwarding,proxy_arp,proxy_arp_pvlan}
+  ipv6/conf/{default,lo}/forwarding ipv6/conf/{all,default,lo}/proxy_ndp
+)
+readonly -a firewall_commands=(iptables-nft ip6tables-nft)
+
+assert_routes() {
   ip -j -d address show | jq -e '
     length == 1 and .[0].ifname == "lo" and .[0].link_type == "loopback"
     and (.[0].flags | index("UP") != null and index("LOOPBACK") != null)
@@ -30,10 +37,77 @@ assert_topology() {
   ip -4 -j route get 127.0.0.1 | jq -e '
     length == 1 and .[0].dev == "lo" and .[0].type == "local" and .[0].gateway == null
   ' >/dev/null || fail 'advertised address does not route locally over loopback'
-  local setting
-  for setting in ipv4/ip_forward ipv4/conf/{all,lo}/proxy_arp ipv6/conf/{all,lo}/{forwarding,proxy_ndp}; do
-    [[ $(</proc/sys/net/"$setting") == 0 ]] || fail 'IP forwarding or proxying is enabled'
+}
+
+read_setting() {
+  local setting=$1 value
+  value=$(cat "/proc/sys/net/$setting") || fail "net.${setting//\//.} unavailable"
+  [[ $value =~ ^[0-9]+$ ]] || fail "net.${setting//\//.} did not return an integer"
+  printf '%s\n' "$value"
+}
+
+assert_topology() {
+  assert_routes
+  local setting value
+  for setting in "${forwarding_and_proxy[@]}"; do
+    value=$(read_setting "$setting") || exit 1
+    [[ $value == 0 ]] || fail "net.${setting//\//.}=$value; expected 0"
   done
+}
+
+assert_firewall() {
+  local inside=$1 scratch=$2 firewall rules
+  local expected=$'-P INPUT DROP\n-P FORWARD DROP\n-P OUTPUT DROP\n-A INPUT -i lo -j ACCEPT\n-A OUTPUT -o lo -j ACCEPT'
+  [[ $(netns) == "$inside" ]] || fail 'firewall inspection entered the wrong namespace'
+  for firewall in "${firewall_commands[@]}"; do
+    rules=$(XTABLES_LOCKFILE="$scratch/xtables.lock" "$firewall" -S) || fail "cannot inspect $firewall sandbox policy"
+    [[ $rules == "$expected" ]] || fail "$firewall policy is not loopback-only with default DROP"
+  done
+}
+
+initialize_network() {
+  local runner_ns=$1 scratch=$2 inside setting value firewall
+  local -a enabled=()
+  inside=$(netns)
+  [[ $$ == 1 && $(id -u) == 0 && $runner_ns =~ ^net:\[[0-9]+\]$ && $inside =~ ^net:\[[0-9]+\]$ &&
+    $(readlink /proc/self/fd/0) == "$runner_ns" && $(readlink /proc/1/ns/net) == "$inside" &&
+    $inside != "$runner_ns" ]] || fail 'not in a fresh PID and network namespace distinct from the pinned runner'
+  ip link set dev lo up || fail 'cannot bring up disposable loopback'
+  assert_routes
+  assert_empty
+  printf 'Namespace initialization: runner=%s isolated=%s; loopback only and no external routes\n' "$runner_ns" "$inside"
+
+  for setting in "${forwarding_and_proxy[@]}"; do
+    value=$(read_setting "$setting") || exit 1
+    if [[ $value != 0 ]]; then
+      printf 'Inherited net.%s=%s in %s; requires 0\n' "${setting//\//.}" "$value" "$inside"
+      enabled+=("$setting")
+    fi
+  done
+  for firewall in "${firewall_commands[@]}"; do
+    command -v "$firewall-restore" >/dev/null || fail "$firewall-restore unavailable"
+  done
+  for setting in "${enabled[@]}"; do
+    value=$(read_setting "$setting") || exit 1
+    # Changing global forwarding may already have reset a per-interface setting.
+    if [[ $value != 0 ]]; then
+      printf '0\n' >"/proc/sys/net/$setting" || fail "cannot set net.${setting//\//.}=0 in $inside"
+    fi
+  done
+  for firewall in "${firewall_commands[@]}"; do
+    XTABLES_LOCKFILE="$scratch/xtables.lock" "$firewall-restore" --noflush <<'RULES' || fail "cannot install $firewall sandbox policy"
+*filter
+:INPUT DROP [0:0]
+:FORWARD DROP [0:0]
+:OUTPUT DROP [0:0]
+-A INPUT -i lo -j ACCEPT
+-A OUTPUT -o lo -j ACCEPT
+COMMIT
+RULES
+  done
+  assert_topology
+  assert_firewall "$inside" "$scratch"
+  printf 'Namespace initialized: %s; no forwarding/proxy, default DROP except loopback input/output\n' "$inside"
 }
 
 assert_empty() {
@@ -112,6 +186,7 @@ observe() {
     [[ $inside == "$pinned_ns" && $("${root[@]}" readlink "/proc/$anchor/ns/net") == "$inside" ]] || fail 'disposable namespace changed'
     local -a inspect=("${root[@]}" nsenter --target "$anchor" --net -- /bin/bash "$script")
     "${inspect[@]}" topology
+    "${inspect[@]}" firewall "$inside" "$path"
     if [[ $phase == preboot ]]; then
       "${inspect[@]}" empty
     else
@@ -127,7 +202,7 @@ observe() {
       outside=$(ss -H -lntpe "sport = :$port") || fail 'cannot check runner listener table'
       [[ -z $outside ]] || fail 'same port is listening in the runner namespace'
     fi
-    printf 'Outside checkpoint %s: runner=%s isolated=%s host-pid=%s port=%s inode=%s; loopback-only, no forward/proxy, RPC absent from runner\n' \
+    printf 'Outside checkpoint %s: runner=%s isolated=%s host-pid=%s port=%s inode=%s; loopback-only, no forward/proxy, default DROP, RPC absent from runner\n' \
       "$phase" "$runner_ns" "$inside" "${host_owner:-none}" "$port" "$inode"
     printf '%s %s %s\n' "$phase" "$inside" "$inode" >"$path/approved"
   done
@@ -135,15 +210,15 @@ observe() {
 
 case "$1" in
   topology) assert_topology ;;
+  firewall) assert_firewall "$2" "$3" ;;
   empty) assert_empty ;;
   socket) socket_row "$2" ;;
   observe) observe "${@:2}" ;;
   checkpoint) checkpoint "${@:2}" ;;
   isolate)
     mode=$2 uid=$3 gid=$4 runner_ns=$5 scratch=$6 node=$7
-    [[ $(id -u) == 0 && $uid != 0 && $(netns) != "$runner_ns" && $$ == 1 ]] || fail 'not in a fresh PID and network namespace'
-    ip link set dev lo up
-    assert_topology
+    [[ $uid =~ ^[1-9][0-9]*$ && ( $mode == fixtures || $mode == run ) ]] || fail 'invalid isolation mode or runner UID'
+    initialize_network "$runner_ns" "$scratch"
     isolated=(
       /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs --bounding-set=-all
       /usr/bin/env -i PATH=/usr/bin:/bin HOME="$scratch/home" TMPDIR="$scratch/tmp" XDG_RUNTIME_DIR="$scratch/run"
@@ -161,7 +236,6 @@ case "$1" in
         src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
         src/main/quirkyd/quirkyd-duplicate-pty-repair-startup.test.ts </dev/null
     fi
-    [[ $mode == run ]] || fail 'unexpected isolation mode'
     exec "${isolated[@]}" \
       QUIRKY_ISSUES_PAIRED_PROOF_DIR="$9" QUIRKY_ISSUES_OUTER_NETNS="$runner_ns" QUIRKY_ISSUES_CHECKPOINT_DIR="$scratch" \
       "$node" node_modules/vitest/vitest.mjs run --config config/vitest.mobile-issues-paired.config.ts </dev/null
@@ -169,6 +243,7 @@ case "$1" in
   run|fixtures)
     [[ $(uname -s) == Linux && ${RUNNER_ENVIRONMENT:-} == github-hosted && $(id -u) != 0 ]] || fail 'expected non-root Linux GitHub-hosted runner'
     mode=$1 uid=$(id -u) gid=$(id -g) runner_ns=$(netns)
+    [[ $(readlink /proc/1/ns/net) == "$runner_ns" ]] || fail 'entry point not in runner namespace'
     scratch=$(mktemp -d "$RUNNER_TEMP/paired-issues.XXXXXX")
     trap 'rm -rf "$scratch"' EXIT
     mkdir -m 700 "$scratch"/{home,tmp,run}
@@ -178,7 +253,7 @@ case "$1" in
       /bin/bash "$script" isolate "$mode" "$uid" "$gid" "$runner_ns" "$scratch" "$runner_node"
     )
     if [[ $mode == fixtures ]]; then
-      "${isolate[@]}" "$2"
+      "${isolate[@]}" "$2" </proc/self/ns/net
       exit
     fi
     mkdir -m 700 "$2"
@@ -186,7 +261,7 @@ case "$1" in
     env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 timeout 150s /bin/bash "$script" observe "$scratch" "$runner_ns" "$uid" "$gid" &
     observer=$!
     status=0
-    "${isolate[@]}" "$3" "$2" || status=$?
+    "${isolate[@]}" "$3" "$2" </proc/self/ns/net || status=$?
     if ((status != 0)); then
       kill "$observer" 2>/dev/null || true
       wait "$observer" || true
