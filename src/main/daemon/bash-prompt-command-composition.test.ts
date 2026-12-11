@@ -9,10 +9,14 @@ import { getBashShellReadyRcfileContent } from '../providers/local-pty-shell-rea
 const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
 const bashMajor = hasBash
-  ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[0]}"']).stdout)
+  ? Number(
+      spawnSync('bash', ['--noprofile', '--norc', '-c', 'printf %s "${BASH_VERSINFO[0]}"']).stdout
+    )
   : 0
 const bashMinor = hasBash
-  ? Number(spawnSync('bash', ['-lc', 'printf %s "${BASH_VERSINFO[1]}"']).stdout)
+  ? Number(
+      spawnSync('bash', ['--noprofile', '--norc', '-c', 'printf %s "${BASH_VERSINFO[1]}"']).stdout
+    )
   : 0
 // macOS /bin/bash 3.2 runs DEBUG for prompt substitutions differently under functrace
 const itWithModernBash = hasBash && bashMajor >= 4 ? it : it.skip
@@ -34,15 +38,29 @@ function runInteractiveBash(
   writeFileSync(rcfile, rcfileContent)
   const result = spawnSync(
     bash,
-    ['-lc', '"$BASH" --noprofile --rcfile "$1" -i 2>&1', 'bash', rcfile],
+    [
+      '--noprofile',
+      '--norc',
+      '-c',
+      'exec "$BASH" --noprofile --rcfile "$1" -i 2>&1',
+      'bash',
+      rcfile
+    ],
     {
       input,
       encoding: 'utf8',
-      env: { ...process.env, HOME: tempHome, QUIRKY_SHELL_FEATURES: 'ready', TERM: 'xterm' },
+      env: {
+        ...process.env,
+        BASH_ENV: '',
+        HOME: tempHome,
+        QUIRKY_SHELL_FEATURES: 'ready',
+        TERM: 'xterm'
+      },
       timeout: 5000
     }
   )
-  expect(result.error).toBeUndefined()
+  expect(result.error, result.stdout?.slice(-4096)).toBeUndefined()
+  expect(result.signal, result.stdout?.slice(-4096)).toBeNull()
   expect(result.status, result.stdout).toBe(0)
   return result.stdout
 }
