@@ -1,7 +1,8 @@
 import type { Locator, Page } from '@stablyai/playwright-test'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type {} from '../../src/renderer/src/env'
+import fr from '../../src/renderer/src/i18n/locales/fr.json'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
@@ -151,8 +152,9 @@ test('restores a current rewind after reload and explains expiry after later cha
   })
 })
 
-test('requires fresh approval for Rewind to here and header file restores with editor buffers', async ({
+test('requires fresh approval for Rewind to here and localized header file restores', async ({
   quirkyPage: page,
+  electronApp,
   claudeStub,
   testRepoPath,
   registerPostElectronShutdownCleanup
@@ -309,18 +311,25 @@ test('requires fresh approval for Rewind to here and header file restores with e
   await expect.poll(() => readFile(file, 'utf8')).toBe(before)
   await expect(editor.locator('.view-lines')).toHaveText(before)
 
-  const headerSaveNote = 'Save your open edits in this workspace before restoring files.'
-  const undo = page.getByRole('button', { name: 'Undo chat rewind', exact: true })
-  const redo = page.getByRole('button', { name: 'Redo chat rewind', exact: true })
-  const undoDialog = page.getByRole('dialog', { name: 'Undo chat rewind', exact: true })
-  const redoDialog = page.getByRole('dialog', { name: 'Redo chat rewind', exact: true })
-  const undoConfirm = undoDialog.getByRole('button', { name: 'Undo chat and file rewind' })
-  const redoConfirm = redoDialog.getByRole('button', { name: 'Redo chat and file rewind' })
+  const header = fr.components.chat.header
+  await page.evaluate(() => window.__store?.getState().updateSettingsOrThrow({ uiLanguage: 'fr' }))
+  const undo = page.getByRole('button', { name: header.undoRewind, exact: true })
+  const redo = page.getByRole('button', { name: header.redoRewind, exact: true })
+  const undoDialog = page.getByRole('dialog', { name: header.undoRewind, exact: true })
+  const redoDialog = page.getByRole('dialog', { name: header.redoRewind, exact: true })
+  const undoConfirm = undoDialog.getByRole('button', {
+    name: header.undoRewindAndFiles,
+    exact: true
+  })
+  const redoConfirm = redoDialog.getByRole('button', {
+    name: header.redoRewindAndFiles,
+    exact: true
+  })
 
   await append(firstEdit)
   await expectBuffer(file, before + firstEdit)
   await undo.click()
-  await expect(page.getByText(headerSaveNote, { exact: true })).toBeVisible()
+  await expect(page.getByText(header.rewindSaveEdits, { exact: true })).toBeVisible()
   await expect(undoDialog).toBeHidden()
   await expect(prompt).toHaveCount(0)
   expect(await readFile(file, 'utf8')).toBe(before)
@@ -329,10 +338,28 @@ test('requires fresh approval for Rewind to here and header file restores with e
   await save(before + firstEdit)
   await undo.click()
   await expect(undoConfirm).toBeVisible()
-  await undoDialog.screenshot({
-    path: testInfo.outputPath('appearance-screenshots/header-undo-review.png'),
-    animations: 'disabled'
-  })
+  await expect(undoDialog.getByText(header.undoRewindFilesNote, { exact: true })).toBeVisible()
+  const win = await electronApp.browserWindow(page)
+  expect(await win.evaluate((window) => [window.isVisible(), window.isFocused()])).toEqual([
+    false,
+    false
+  ])
+  const bounds = await undoDialog.boundingBox()
+  if (!bounds) {
+    throw new Error('The French undo confirmation is not visible')
+  }
+  const screenshot = testInfo.outputPath('appearance-screenshots/header-undo-review-fr.png')
+  await mkdir(dirname(screenshot), { recursive: true })
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { ...bounds, scale: 1 }
+    })
+    await writeFile(screenshot, Buffer.from(data, 'base64'))
+  } finally {
+    await cdp.detach()
+  }
   await setReviewEdit(lateEdit)
   await expectBuffer(file, before + firstEdit + lateEdit)
   await undoConfirm.click()
@@ -368,9 +395,7 @@ test('requires fresh approval for Rewind to here and header file restores with e
     .toBe(true)
   await redoConfirm.click()
   await expect(redoDialog).toBeHidden()
-  await expect(
-    page.getByText('Workspace editor buffers changed after review. Review the restore again.')
-  ).toBeVisible()
+  await expect(page.getByText(header.rewindReviewAgain, { exact: true })).toBeVisible()
   await expect(prompt).toBeVisible()
   await expect(reply).toBeVisible()
   expect(await readFile(file, 'utf8')).toBe(latest)
@@ -386,6 +411,7 @@ test('requires fresh approval for Rewind to here and header file restores with e
   await expect(editor.locator('.view-lines')).toHaveText(before)
 
   expect(await readFile(siblingFile, 'utf8')).toBe(siblingDisk)
+  await page.evaluate(() => window.__store?.getState().updateSettingsOrThrow({ uiLanguage: 'en' }))
   await selectWorktree(secondary.id)
   await expect(page.locator('.editor-header-path:visible')).toContainText(secondary.path)
   await expect(editor.locator('.view-lines')).toHaveText(siblingDisk + siblingEdit)

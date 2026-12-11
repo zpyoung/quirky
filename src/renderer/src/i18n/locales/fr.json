@@ -20480,6 +20480,9 @@
         "testsTotal": "{{count}} au total",
         "testsRunning": "Exécution des tests"
       },
+      "spokenReplies": {
+        "stop": "Arrêter la lecture à voix haute"
+      },
       "fork": {
         "commandDescription": "Dupliquer la discussion jusqu’à la dernière réponse terminée",
         "fromResponse": "Dupliquer à partir de cette réponse",
@@ -20520,6 +20523,10 @@
         "undoRewind": "Annuler le retour en arrière de la discussion",
         "undoRewindExpired": "Une nouvelle activité dans la discussion empêche d’annuler le retour en arrière.",
         "undoRewindFailed": "Impossible d’annuler le retour en arrière de la discussion.",
+        "undoRewindFilesNote": "La discussion et les fichiers enregistrés juste avant le retour en arrière seront restaurés. Les modifications ultérieures des fichiers de cet espace de travail seront écrasées.",
+        "undoRewindAndFiles": "Annuler le retour en arrière de la discussion et des fichiers",
+        "rewindSaveEdits": "Enregistrez les modifications en cours dans cet espace de travail avant de restaurer les fichiers.",
+        "rewindReviewAgain": "Le contenu ouvert dans l’éditeur a changé depuis la vérification. Vérifiez à nouveau la restauration.",
         "redoRewind": "Rétablir le retour en arrière de la discussion",
         "redoRewindFailed": "Impossible de rétablir le retour en arrière de la discussion.",
         "redoRewindFilesNote": "Les fichiers de l’espace de travail seront ramenés au même point de restauration, y compris ceux dont vous avez enregistré les modifications depuis l’annulation.",

@@ -20359,6 +20359,9 @@
         "testsTotal": "총 {{count}}개",
         "testsRunning": "테스트 실행 중"
       },
+      "spokenReplies": {
+        "stop": "읽어주기 중지"
+      },
       "fork": {
         "commandDescription": "마지막으로 완료된 답변까지 포함하여 분기",
         "fromResponse": "이 답변에서 분기",
@@ -20399,6 +20402,10 @@
         "undoRewind": "채팅 되감기 실행 취소",
         "undoRewindExpired": "채팅에 새 활동이 있어 되감기를 취소할 수 없습니다.",
         "undoRewindFailed": "채팅 되감기를 취소하지 못했습니다.",
+        "undoRewindFilesNote": "되감기 직전의 채팅과 그때 저장된 파일을 복원합니다. 그 뒤에 이 워크스페이스의 파일에 가한 변경 사항은 덮어씁니다.",
+        "undoRewindAndFiles": "채팅 및 파일 되감기 실행 취소",
+        "rewindSaveEdits": "파일을 복원하기 전에 이 워크스페이스의 편집 내용을 저장하세요.",
+        "rewindReviewAgain": "검토 후 편집기에 열려 있는 내용이 변경되었습니다. 복원 내용을 다시 검토하세요.",
         "redoRewind": "채팅 되감기 다시 실행",
         "redoRewindFailed": "채팅 되감기를 다시 실행하지 못했습니다.",
         "redoRewindFilesNote": "작업 공간의 파일을 같은 체크포인트로 다시 되돌립니다. 실행 취소 이후에 저장한 변경 사항도 되돌아갑니다.",

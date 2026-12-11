@@ -20347,6 +20347,9 @@
         "testsTotal": "{{count}} en total",
         "testsRunning": "Ejecutando pruebas"
       },
+      "spokenReplies": {
+        "stop": "Detener la lectura en voz alta"
+      },
       "fork": {
         "commandDescription": "Bifurcar el chat hasta la última respuesta terminada",
         "fromResponse": "Bifurcar desde esta respuesta",
@@ -20387,6 +20390,10 @@
         "undoRewind": "Deshacer el rebobinado del chat",
         "undoRewindExpired": "Ya no se puede deshacer el rebobinado porque hubo actividad en el chat.",
         "undoRewindFailed": "No se pudo deshacer el rebobinado del chat.",
+        "undoRewindFilesNote": "Se restaurarán el chat y los archivos guardados justo antes del rebobinado. Se sobrescribirán los cambios posteriores en los archivos de este espacio de trabajo.",
+        "undoRewindAndFiles": "Deshacer el rebobinado del chat y los archivos",
+        "rewindSaveEdits": "Guarda los cambios pendientes en este espacio de trabajo antes de restaurar los archivos.",
+        "rewindReviewAgain": "El contenido abierto en el editor cambió después de la revisión. Vuelve a revisar la restauración.",
         "redoRewind": "Rehacer el rebobinado del chat",
         "redoRewindFailed": "No se pudo rehacer el rebobinado del chat.",
         "redoRewindFilesNote": "Se restaurarán otra vez los archivos del espacio de trabajo al mismo punto de control, incluidos los que hayas guardado desde que deshiciste el rebobinado.",

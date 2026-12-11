@@ -26,6 +26,7 @@ on:
             native-chat-downgrade,
             native-chat-relay-cursor,
             native-chat-acp-reattach-posture,
+            native-chat-interface-locales,
             native-chat-attachments,
             native-chat-history,
             native-chat-fork-history,
@@ -561,6 +562,31 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: '["tests/e2e/native-chat-fork-history.spec.ts","tests/e2e/native-chat-fork-side.spec.ts"]'
+
+  native-chat-interface-locales:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-interface-locales'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Verify extracted Chat keys and shipped catalog parity
+        env:
+          QUIRKY_I18N_EXTRACTION_OUTPUT: ${{ runner.temp }}/native-chat-extraction/{{language}}.json
+        run: |
+          git log -1 --format='Native Chat locale source: %H' HEAD
+          pnpm exec i18next-cli --config config/i18next.config.ts extract --sync-primary --quiet
+          node config/scripts/check-native-chat-localization.mjs "$RUNNER_TEMP/native-chat-extraction/en.json"
+
+  native-chat-interface-locales-renderer:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-interface-locales'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: '["tests/e2e/native-chat-undo-rewind.spec.ts"]'
 
   native-chat-rewind-buffer:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-rewind-buffer'
