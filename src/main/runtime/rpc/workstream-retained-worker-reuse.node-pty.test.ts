@@ -34,7 +34,7 @@ const INERT_COMPOSER = String.raw`
     const frame = /\x1b\[200~([\s\S]*?)\x1b\[201~\r/.exec(pending)
     if (!frame) return
     pending = pending.slice(frame.index + frame[0].length)
-    const tag = frame[1].match(/fixture brief [a-z]+/)?.[0]
+    const tag = frame[1].match(/fixture brief [a-z]+|A follow-up from your coordinator/)?.[0]
     if (tag) process.stdout.write('Received ' + tag + '\r\n' + ready)
   })
 `
@@ -231,7 +231,6 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
     const first = task('first')
     const created = await start(first.id, {
       agent: 'gemini',
-      surface: 'terminal',
       ...(scenario === 'auto-release' ? {} : { keepOpen: true })
     })
     const firstDispatch = db.getDispatchContextById(readyDispatchId(created))
@@ -254,8 +253,14 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
       result: { lifecycle: { action: 'completed', dispatchId: firstDispatch.id } }
     })
     expect(db.getTask(first.id)?.status).toBe('completed')
-    const next = task('second')
-    const reuse = (worktree?: string) => start(next.id, { terminal: handle, worktree })
+    const followUp = (from = coordinator.handle) =>
+      call('send', {
+        from,
+        to: `dispatch:${firstDispatch.id}`,
+        type: 'dispatch',
+        subject: 'Second brief',
+        body: 'Perform the second inert fixture task'
+      })
 
     if (scenario === 'auto-release') {
       const deadline = db.getLiveWorkerTerminalAutoReleaseAt(firstDispatch.id)
@@ -274,8 +279,11 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
       await owner.closed
     }
     if (scenario !== 'retained') {
-      expect(await reuse()).toMatchObject({ ok: false })
-      expect(db.getTask(next.id)?.status).toBe('ready')
+      expect(await followUp()).toMatchObject({
+        ok: false,
+        error: { code: 'dispatch_inactive', data: { effectsApplied: false } }
+      })
+      expect(owner.output).not.toContain('Received A follow-up from your coordinator')
       return
     }
 
@@ -289,20 +297,37 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
       }
     })
     expect(owner.output).not.toContain('\x1b]0;')
-    expect(await reuse(other)).toMatchObject({
+    const wrong = task('wrong')
+    expect(await start(wrong.id, { terminal: handle, worktree: other })).toMatchObject({
       ok: false,
       error: { code: 'terminal_worktree_mismatch' }
     })
+    expect(db.getTask(wrong.id)?.status).toBe('ready')
+    const outsider = await runtime.createTerminal(other, { surfaceOwner: false })
+    expect(await followUp(outsider.handle)).toMatchObject({
+      ok: false,
+      error: { code: 'consumer_fenced' }
+    })
     ptys.denyEvidence(owner.inventory.id)
     try {
-      expect(await reuse()).toMatchObject({ ok: false, error: { code: 'agent_unconfigured' } })
-      expect(db.getTask(next.id)?.status).toBe('ready')
-      expect(owner.output).not.toContain('Received fixture brief second')
+      expect(await followUp()).toMatchObject({ ok: false })
     } finally {
       ptys.denyEvidence(undefined)
     }
+    expect(owner.output).not.toContain('Received A follow-up from your coordinator')
 
-    const second = db.getDispatchContextById(readyDispatchId(await reuse()))
+    const receipt = await followUp()
+    expect(receipt).toMatchObject({ ok: true })
+    const result = receipt.ok ? receipt.result : null
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('followUpDispatchId' in result) ||
+      typeof result.followUpDispatchId !== 'string'
+    ) {
+      throw new Error('No supervised follow-up in the send receipt')
+    }
+    const second = db.getDispatchContextById(result.followUpDispatchId)
     expect(second).toMatchObject({
       assignee_handle: handle,
       assignee_pane_key: firstDispatch.assignee_pane_key,
@@ -310,7 +335,15 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
       host_scope: firstDispatch.host_scope
     })
     if (!second) throw new Error('No supervised second attachment')
-    await vi.waitFor(() => expect(owner.output).toContain('Received fixture brief second'))
+    expect(second.id).not.toBe(firstDispatch.id)
+    expect(db.getWorkerDispatch(second.id)?.state).toBe('ready')
+    await vi.waitFor(() =>
+      expect(owner.output).toContain('Received A follow-up from your coordinator')
+    )
+    expect(await call('check', { from: handle })).toMatchObject({
+      ok: true,
+      result: { messages: [expect.objectContaining({ subject: 'Second brief' })] }
+    })
     const third = task('third')
     expect(await start(third.id, { terminal: handle })).toMatchObject({
       ok: false,
@@ -318,12 +351,13 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
     })
     expect(db.getTask(third.id)?.status).toBe('ready')
     expect(owner.output).not.toContain('Received fixture brief third')
-    expect(await complete(next.id, second.id)).toMatchObject({
+    expect(await complete(second.task_id, second.id)).toMatchObject({
       ok: true,
       result: { lifecycle: { action: 'completed', dispatchId: second.id } }
     })
   } finally {
     scheduler.stop()
+    runtime.stopOrchestrationFederationRelay()
     await ptys.close()
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: true })
     db.close()
