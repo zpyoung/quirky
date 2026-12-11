@@ -20403,7 +20403,7 @@
         "undoRewindExpired": "채팅에 새 활동이 있어 되감기를 취소할 수 없습니다.",
         "undoRewindFailed": "채팅 되감기를 취소하지 못했습니다.",
         "undoRewindFilesNote": "되감기 직전의 채팅과 그때 저장된 파일을 복원합니다. 그 뒤에 이 워크스페이스의 파일에 가한 변경 사항은 덮어씁니다.",
-        "undoRewindAndFiles": "채팅 및 파일 되감기 실행 취소",
+        "undoRewindAndFiles": "채팅 및 파일 복원",
         "rewindSaveEdits": "파일을 복원하기 전에 이 워크스페이스의 편집 내용을 저장하세요.",
         "rewindReviewAgain": "검토 후 편집기에 열려 있는 내용이 변경되었습니다. 복원 내용을 다시 검토하세요.",
         "redoRewind": "채팅 되감기 다시 실행",

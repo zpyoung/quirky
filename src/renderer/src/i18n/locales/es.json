@@ -20391,7 +20391,7 @@
         "undoRewindExpired": "Ya no se puede deshacer el rebobinado porque hubo actividad en el chat.",
         "undoRewindFailed": "No se pudo deshacer el rebobinado del chat.",
         "undoRewindFilesNote": "Se restaurarán el chat y los archivos guardados justo antes del rebobinado. Se sobrescribirán los cambios posteriores en los archivos de este espacio de trabajo.",
-        "undoRewindAndFiles": "Deshacer el rebobinado del chat y los archivos",
+        "undoRewindAndFiles": "Restaurar el chat y los archivos",
         "rewindSaveEdits": "Guarda los cambios pendientes en este espacio de trabajo antes de restaurar los archivos.",
         "rewindReviewAgain": "El contenido abierto en el editor cambió después de la revisión. Vuelve a revisar la restauración.",
         "redoRewind": "Rehacer el rebobinado del chat",

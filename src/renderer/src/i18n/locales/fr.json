@@ -20524,7 +20524,7 @@
         "undoRewindExpired": "Une nouvelle activité dans la discussion empêche d’annuler le retour en arrière.",
         "undoRewindFailed": "Impossible d’annuler le retour en arrière de la discussion.",
         "undoRewindFilesNote": "La discussion et les fichiers enregistrés juste avant le retour en arrière seront restaurés. Les modifications ultérieures des fichiers de cet espace de travail seront écrasées.",
-        "undoRewindAndFiles": "Annuler le retour en arrière de la discussion et des fichiers",
+        "undoRewindAndFiles": "Restaurer la discussion et les fichiers",
         "rewindSaveEdits": "Enregistrez les modifications en cours dans cet espace de travail avant de restaurer les fichiers.",
         "rewindReviewAgain": "Le contenu ouvert dans l’éditeur a changé depuis la vérification. Vérifiez à nouveau la restauration.",
         "redoRewind": "Rétablir le retour en arrière de la discussion",

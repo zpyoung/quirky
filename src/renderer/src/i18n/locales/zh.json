@@ -20390,7 +20390,7 @@
         "undoRewindExpired": "聊天有了新活动，无法再撤销回退。",
         "undoRewindFailed": "无法撤销聊天回退。",
         "undoRewindFilesNote": "聊天和文件将恢复到回退前最后保存的状态。此工作区之后的文件改动会被覆盖。",
-        "undoRewindAndFiles": "撤销聊天和文件回退",
+        "undoRewindAndFiles": "恢复聊天和文件",
         "rewindSaveEdits": "恢复文件前，请先保存此工作区中尚未保存的编辑内容。",
         "rewindReviewAgain": "预览后，编辑器中打开的内容已发生变化。请重新检查要恢复的内容。",
         "redoRewind": "重做聊天回退",

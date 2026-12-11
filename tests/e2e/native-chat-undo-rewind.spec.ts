@@ -348,6 +348,18 @@ test('requires fresh approval for Rewind to here and localized header file resto
   if (!bounds) {
     throw new Error('The French undo confirmation is not visible')
   }
+  const cancel = undoDialog.getByRole('button', {
+    name: fr.components['native-chat'].rewind.cancel,
+    exact: true
+  })
+  for (const button of [cancel, undoConfirm]) {
+    const buttonBounds = await button.boundingBox()
+    if (!buttonBounds) {
+      throw new Error('A French undo action is not visible')
+    }
+    expect(buttonBounds.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(buttonBounds.x + buttonBounds.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+  }
   const screenshot = testInfo.outputPath('appearance-screenshots/header-undo-review-fr.png')
   await mkdir(dirname(screenshot), { recursive: true })
   const cdp = await page.context().newCDPSession(page)
