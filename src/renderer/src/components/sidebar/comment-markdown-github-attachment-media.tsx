@@ -1,10 +1,12 @@
 import React from 'react'
+import type { CommentMarkdownLinkClickHandler } from './comment-markdown-element-renderers'
 import {
   githubAttachmentAssetId,
   resolveGitHubAttachmentImageSource,
   type GitHubAttachmentImageUrls
 } from '../../../../shared/github/attachment-images'
 
+export const InsideMarkdownAnchorContext = React.createContext(false)
 export const GitHubAttachmentImagesContext = React.createContext<
   GitHubAttachmentImageUrls | undefined
 >(undefined)
@@ -42,20 +44,36 @@ export function isGitHubUserAttachmentVideoLink(
 
 // Shared fallback link for attachments that can't render inline (see the image
 // note below on why load failures drop to a session-scoped link).
-function AttachmentFallbackLink({
+export function AttachmentFallbackLink({
   href,
-  children
+  children,
+  onLinkClick,
+  className = 'break-all text-primary underline underline-offset-2 hover:text-primary/80'
 }: {
   href: string
   children: React.ReactNode
+  onLinkClick?: CommentMarkdownLinkClickHandler
+  className?: string
 }): React.ReactElement {
+  if (React.useContext(InsideMarkdownAnchorContext)) {
+    return <span>{children}</span>
+  }
   return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="break-all text-primary underline underline-offset-2 hover:text-primary/80"
-      onClick={(e) => e.stopPropagation()}
+      className={className}
+      onClick={(event) => {
+        event.stopPropagation()
+        onLinkClick?.(event, href)
+      }}
+      onAuxClick={(event) => {
+        if (event.button === 1) {
+          event.stopPropagation()
+          onLinkClick?.(event, href)
+        }
+      }}
     >
       {children}
     </a>
@@ -64,15 +82,21 @@ function AttachmentFallbackLink({
 
 export function GitHubUserAttachmentVideo({
   href,
-  children
+  children,
+  onLinkClick
 }: {
   href: string
   children: React.ReactNode
+  onLinkClick?: CommentMarkdownLinkClickHandler
 }): React.ReactElement {
   const [failed, setFailed] = React.useState(false)
 
   if (failed) {
-    return <AttachmentFallbackLink href={href}>{children}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={href} onLinkClick={onLinkClick}>
+        {children}
+      </AttachmentFallbackLink>
+    )
   }
 
   return (
@@ -85,9 +109,9 @@ export function GitHubUserAttachmentVideo({
       onClick={(e) => e.stopPropagation()}
       onError={() => setFailed(true)}
     >
-      <a href={href} target="_blank" rel="noreferrer">
+      <AttachmentFallbackLink href={href} onLinkClick={onLinkClick}>
         {children}
-      </a>
+      </AttachmentFallbackLink>
     </video>
   )
 }
@@ -95,28 +119,33 @@ export function GitHubUserAttachmentVideo({
 export function GitHubUserAttachmentImage({
   src,
   alt,
-  compact = false
+  compact = false,
+  onLinkClick
 }: {
   src: string
   alt: string | undefined
   compact?: boolean
+  onLinkClick?: CommentMarkdownLinkClickHandler
 }): React.ReactElement {
   const images = React.useContext(GitHubAttachmentImagesContext)
   const imageSource = resolveGitHubAttachmentImageSource(src, images)
   const [failedSource, setFailedSource] = React.useState<string>()
   const label = alt?.trim() || src
 
+  // Compact reviews never fetch the canonical private URL without an owner-provided image.
   if (failedSource === imageSource || (compact && imageSource === src)) {
-    return <AttachmentFallbackLink href={src}>{label}</AttachmentFallbackLink>
+    return (
+      <AttachmentFallbackLink href={src} onLinkClick={onLinkClick}>
+        {label}
+      </AttachmentFallbackLink>
+    )
   }
 
   return (
-    <a
+    <AttachmentFallbackLink
       href={src}
-      target="_blank"
-      rel="noreferrer"
+      onLinkClick={onLinkClick}
       className="inline-block max-w-full"
-      onClick={(e) => e.stopPropagation()}
     >
       <img
         src={imageSource}
@@ -129,6 +158,6 @@ export function GitHubUserAttachmentImage({
         }
         onError={() => setFailedSource(imageSource)}
       />
-    </a>
+    </AttachmentFallbackLink>
   )
 }

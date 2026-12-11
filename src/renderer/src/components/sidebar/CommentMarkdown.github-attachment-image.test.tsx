@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act } from 'react'
+import { act, type ComponentProps, type MouseEvent } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CommentMarkdown from './CommentMarkdown'
@@ -24,20 +24,16 @@ let container: HTMLDivElement | null = null
 
 function renderCommentMarkdown(
   content: string,
-  attachmentImageUrls?: Record<string, string>,
-  variant: 'compact' | 'document' = 'document'
+  options: Pick<
+    ComponentProps<typeof CommentMarkdown>,
+    'attachmentImageUrls' | 'onLinkClick' | 'variant'
+  > = {}
 ): HTMLDivElement {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   act(() => {
-    root?.render(
-      <CommentMarkdown
-        variant={variant}
-        content={content}
-        attachmentImageUrls={attachmentImageUrls}
-      />
-    )
+    root?.render(<CommentMarkdown variant="document" content={content} {...options} />)
   })
   return container
 }
@@ -86,22 +82,58 @@ describe('CommentMarkdown GitHub attachment images', () => {
   })
 
   it.each(['document', 'compact'] as const)(
-    'loads a signed asset but keeps the canonical link in %s reviews',
+    'loads an owner-provided signed asset but keeps the canonical link in %s reviews',
     (variant) => {
-      const mounted = renderCommentMarkdown(
-        `![Private screenshot](${attachmentUrl})`,
-        { [assetId]: signedUrl },
+      const mounted = renderCommentMarkdown(`![Private screenshot](${attachmentUrl})`, {
+        attachmentImageUrls: { [assetId]: signedUrl },
         variant
-      )
-      const img = mounted.querySelector('img')
-      expect(img?.getAttribute('src')).toBe(signedUrl)
-      expect(img?.getAttribute('referrerpolicy')).toBe('no-referrer')
-      expect(img?.closest('a')?.getAttribute('href')).toBe(attachmentUrl)
+      })
+      const image = mounted.querySelector('img')
+      expect(image?.getAttribute('src')).toBe(signedUrl)
+      expect(image?.getAttribute('referrerpolicy')).toBe('no-referrer')
+      expect(image?.closest('a')?.getAttribute('href')).toBe(attachmentUrl)
       act(() => {
-        img?.dispatchEvent(new window.Event('error'))
+        image?.dispatchEvent(new window.Event('error'))
       })
       expect(mounted.querySelector('a')?.getAttribute('href')).toBe(attachmentUrl)
       expect(mounted.querySelector('img')).toBeNull()
     }
   )
+
+  it('keeps the canonical attachment link without auto-fetching it in compact reviews', () => {
+    const mounted = renderCommentMarkdown(`![Private screenshot](${attachmentUrl})`, {
+      variant: 'compact'
+    })
+    expect(mounted.querySelector('img')).toBeNull()
+    expect(mounted.querySelector('a')?.getAttribute('href')).toBe(attachmentUrl)
+  })
+
+  it('keeps a linked image and its fallback inside the one authored link', () => {
+    const mounted = renderCommentMarkdown(
+      `[![Screenshot](${attachmentUrl})](https://example.com/task)`,
+      { attachmentImageUrls: { [assetId]: signedUrl } }
+    )
+    expect(mounted.querySelectorAll('a')).toHaveLength(1)
+    const image = mounted.querySelector('img')
+    expect(image?.getAttribute('src')).toBe(signedUrl)
+    act(() => {
+      image?.dispatchEvent(new window.Event('error'))
+    })
+    expect(mounted.querySelectorAll('a')).toHaveLength(1)
+    expect(mounted.querySelector('a')?.getAttribute('href')).toBe('https://example.com/task')
+    expect(mounted.querySelector('a')?.textContent).toBe('Screenshot')
+  })
+
+  it('routes a failed document image through the comment link handler', () => {
+    const open = vi.fn((event: MouseEvent<HTMLElement>) => event.preventDefault())
+    const imageUrl = 'https://example.com/image.png'
+    const mounted = renderCommentMarkdown(`![Screenshot](${imageUrl})`, { onLinkClick: open })
+    act(() => {
+      mounted.querySelector('img')?.dispatchEvent(new window.Event('error'))
+    })
+    act(() => {
+      mounted.querySelector('a')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    expect(open).toHaveBeenCalledExactlyOnceWith(expect.anything(), imageUrl)
+  })
 })
