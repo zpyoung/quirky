@@ -15,6 +15,8 @@ import { PipelineCastField } from './PipelineCastField'
 
 const DEFAULT_CI_GATE: CiGateSpec = { provider: 'github', workflow: '', inputs: {} }
 
+const DEFAULT_FULL_SUITE_COMMAND = 'pnpm test'
+
 function GateCommandInput({
   label,
   placeholder,
@@ -70,10 +72,13 @@ export function StageEditorTasksTab({
   const toggleCi = (): void =>
     updateGate(
       runOnCi
-        ? { mergeGateCi: null, fullSuite: { ...config.gate.fullSuite, ci: null } }
+        ? {
+            mergeGateCi: null,
+            fullSuite: { ...config.gate.fullSuite, ci: null, command: DEFAULT_FULL_SUITE_COMMAND }
+          }
         : {
             mergeGateCi: { ...DEFAULT_CI_GATE },
-            fullSuite: { ...config.gate.fullSuite, ci: { ...DEFAULT_CI_GATE } }
+            fullSuite: { ...config.gate.fullSuite, ci: { ...DEFAULT_CI_GATE }, command: null }
           }
     )
 
@@ -147,11 +152,13 @@ export function StageEditorTasksTab({
           value={config.gate.testGlob}
           onChange={(testGlob) => updateGate({ testGlob })}
         />
-        <GateCommandInput
-          label={translate('settings.pipelines.tasks.fullSuite', 'Full suite (final gate)')}
-          value={config.gate.fullSuite.command}
-          onChange={(command) => updateGate({ fullSuite: { ...config.gate.fullSuite, command } })}
-        />
+        {runOnCi ? null : (
+          <GateCommandInput
+            label={translate('settings.pipelines.tasks.fullSuite', 'Full suite (final gate)')}
+            value={config.gate.fullSuite.command}
+            onChange={(command) => updateGate({ fullSuite: { ...config.gate.fullSuite, command } })}
+          />
+        )}
         <SettingsSwitchRow
           label={translate('settings.pipelines.tasks.runOnCi', 'Run gates on CI')}
           description={translate(

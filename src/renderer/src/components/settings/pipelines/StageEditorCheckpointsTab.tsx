@@ -61,7 +61,7 @@ export function StageEditorCheckpointsTab({
               value={config.checkpoints.maxOpen}
               defaultValue={2}
               min={1}
-              max={8}
+              max={4}
               integer
               onChange={(maxOpen) => update({ maxOpen })}
             />
