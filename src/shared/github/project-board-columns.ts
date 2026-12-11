@@ -7,77 +7,74 @@ import type {
 } from './project-types'
 
 export type ProjectBoardColumn = {
-  /** Stable key used for React reconciliation. */
+  /** Stable key for rendering the column across updates. */
   key: string
   label: string
-  /** GitHub single-select color token ('GREEN', …) when the column is one. */
+  /** GitHub's single-select color token, if available. */
   color: string | null
-  /** undefined is read-only; null clears the field. */
+  /** Null clears the field on drop. Undefined makes the column read-only. */
   dropValue: GitHubProjectFieldMutationValue | null | undefined
   rows: GitHubProjectRow[]
 }
 
 export function resolveBoardColumnField(view: GitHubProjectView): GitHubProjectField | null {
-  const vertical = view.verticalGroupByFields?.[0]
-  // Non-select fields must never expose clear-only drop targets.
-  if (vertical && (vertical.kind === 'single-select' || vertical.kind === 'iteration')) {
-    return vertical
+  const grouping = view.verticalGroupByFields?.[0]
+  if (grouping?.kind === 'single-select' || grouping?.kind === 'iteration') {
+    return grouping
   }
-  // Older hosts omit vertical grouping; Status is GitHub's default.
-  const singleSelects = view.fields.filter((field) => field.kind === 'single-select')
-  return singleSelects.find((field) => /^status$/i.test(field.name)) ?? singleSelects[0] ?? null
+
+  // Older hosts can omit vertical grouping. Use GitHub's Status default when available.
+  let firstSelect: GitHubProjectField | null = null
+  for (const field of view.fields) {
+    if (field.kind === 'single-select') {
+      if (/^status$/i.test(field.name)) {
+        return field
+      }
+      firstSelect ??= field
+    }
+  }
+  return firstSelect
 }
 
-/** Includes empty options, deleted-option buckets, and a final unset bucket. */
+/** Includes every configured option, followed by read-only leftovers and the unset column. */
 export function buildBoardColumns(
   field: GitHubProjectField,
   rowsInOrder: GitHubProjectRow[]
 ): ProjectBoardColumn[] {
+  const groups = new Map<string, GitHubProjectRow[]>()
   const buckets = groupRowsByField(field, rowsInOrder)
-  const bucketsByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]))
+  for (const bucket of buckets) {
+    groups.set(bucket.key, bucket.rows)
+  }
   const columns: ProjectBoardColumn[] = []
+  const addColumn = (
+    key: string,
+    label: string,
+    color: string | null,
+    dropValue: ProjectBoardColumn['dropValue']
+  ): void => {
+    columns.push({ key, label, color, dropValue, rows: groups.get(key) ?? [] })
+    groups.delete(key)
+  }
+
   if (field.kind === 'single-select') {
-    for (const option of field.options) {
-      columns.push({
-        key: option.id,
-        label: option.name,
-        color: option.color || null,
-        dropValue: { kind: 'single-select', optionId: option.id },
-        rows: bucketsByKey.get(option.id)?.rows ?? []
-      })
-      bucketsByKey.delete(option.id)
+    for (const { id, name, color } of field.options) {
+      addColumn(id, name, color || null, { kind: 'single-select', optionId: id })
     }
   } else if (field.kind === 'iteration') {
-    for (const iteration of field.iterations) {
-      columns.push({
-        key: iteration.id,
-        label: iteration.title,
-        color: null,
-        dropValue: { kind: 'iteration', iterationId: iteration.id },
-        rows: bucketsByKey.get(iteration.id)?.rows ?? []
-      })
-      bucketsByKey.delete(iteration.id)
+    for (const { id, title } of field.iterations) {
+      addColumn(id, title, null, { kind: 'iteration', iterationId: id })
     }
   }
-  // Preserve deleted options as read-only columns.
-  for (const bucket of buckets) {
-    if (!bucketsByKey.has(bucket.key) || bucket.key === EMPTY_PROJECT_GROUP_KEY) {
-      continue
+
+  // rows for deleted options stay visible but must not accept drops.
+  for (const { key, label, rows } of buckets) {
+    if (key !== EMPTY_PROJECT_GROUP_KEY && groups.has(key)) {
+      columns.push({ key, label, color: null, dropValue: undefined, rows })
     }
-    columns.push({
-      key: bucket.key,
-      label: bucket.label,
-      color: null,
-      dropValue: undefined,
-      rows: bucket.rows
-    })
   }
-  columns.push({
-    key: EMPTY_PROJECT_GROUP_KEY,
-    label: `No ${field.name}`,
-    color: null,
-    dropValue: field.kind === 'single-select' || field.kind === 'iteration' ? null : undefined,
-    rows: bucketsByKey.get(EMPTY_PROJECT_GROUP_KEY)?.rows ?? []
-  })
+  // non-select fields must never expose clear-only drop targets.
+  const canClear = field.kind === 'single-select' || field.kind === 'iteration'
+  addColumn(EMPTY_PROJECT_GROUP_KEY, `No ${field.name}`, null, canClear ? null : undefined)
   return columns
 }
