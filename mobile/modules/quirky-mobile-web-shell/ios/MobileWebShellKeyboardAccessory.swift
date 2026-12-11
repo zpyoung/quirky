@@ -6,6 +6,7 @@ import WebKit
 /// keyboard event the shell publishes counts it, so the page lifted by the bar as well. WebKit
 /// exposes no switch, so the content view is moved onto a subclass whose `inputAccessoryView` is
 /// nil, the same technique react-native-webview's `hideKeyboardAccessoryView` uses.
+@MainActor
 func hideKeyboardAccessoryBar(of webView: WKWebView) {
   guard
     let content = webView.scrollView.subviews.first(where: {
@@ -36,6 +37,7 @@ func hideKeyboardAccessoryBar(of webView: WKWebView) {
 /// Stops WKWebView reacting to the keyboard itself. It listens for the keyboard's frame and scrolls
 /// the document to reveal the focused field, on top of the lift the page already applies from the
 /// height the shell sends, so the page moved twice. The shell's own listeners are unaffected.
+@MainActor
 func ignoreKeyboardNotifications(in webView: WKWebView) {
   for name in [
     UIResponder.keyboardWillShowNotification,

@@ -180,7 +180,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
       'native.audio.read',
       'native.audio.stop'
     ],
-    // At the route grant ceiling, attachments use type-based names instead of `native.media.name`.
+    // Session attachments can opt into filenames on `native.media.pick` without another grant.
     optionalGrants: ['externalNavigation', 'native.speech.act', 'native.pdf.view']
   }
 ]

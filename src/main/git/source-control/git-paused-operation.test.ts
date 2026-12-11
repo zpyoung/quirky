@@ -64,18 +64,22 @@ it('marks an exact working file resolved and completes the same merge', async ()
     if (operation?.kind !== 'merge') {
       throw new Error('Expected a paused merge')
     }
+    await expect(
+      updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
+    ).rejects.toThrow('remaining conflict markers')
+    expect(git(['ls-files', '-u'])).toContain('file.txt')
     await rm(join(repo, 'file.txt'))
     await expect(
       updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
     ).rejects.toThrow('working file is missing')
-    await writeFile(join(repo, 'file.txt'), 'resolved\n')
+    await writeFile(join(repo, 'file.txt'), 'resolved with trailing space \n')
     await updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
     await expect(
       updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
     ).rejects.toThrow('no longer has an unresolved conflict')
     await updateGitPausedOperation(repo, { action: 'continue', operation })
     expect(git(['rev-parse', 'HEAD^2'])).toBe(git(['rev-parse', 'incoming']))
-    expect(git(['show', 'HEAD:file.txt'])).toBe('resolved')
+    expect(git(['show', 'HEAD:file.txt'])).toBe('resolved with trailing space')
   })
 })
 

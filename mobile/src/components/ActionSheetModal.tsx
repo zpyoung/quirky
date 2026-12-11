@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { ActivityIndicator, View, Text, Pressable, StyleSheet } from 'react-native'
 import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
-import { colors, spacing, typography } from '../theme/mobile-theme'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { BottomDrawer } from './BottomDrawer'
@@ -25,6 +25,7 @@ type Props = {
   message?: string
   children?: ReactNode
   actions: ActionSheetAction[]
+  layout?: 'list' | 'tiles'
   onClose: () => void
 }
 
@@ -44,11 +45,20 @@ type ContentProps = {
   /** Drawn between the header and the actions. */
   children?: ReactNode
   actions: ActionSheetAction[]
+  layout?: Props['layout']
   onClose?: () => void
 }
 
-export function ActionSheetContent({ title, message, children, actions, onClose }: ContentProps) {
+export function ActionSheetContent({
+  title,
+  message,
+  children,
+  actions,
+  layout,
+  onClose
+}: ContentProps) {
   useMobileColorScheme()
+  const tiled = layout === 'tiles'
   return (
     <>
       {(title || message) && (
@@ -64,19 +74,21 @@ export function ActionSheetContent({ title, message, children, actions, onClose 
 
       {children}
 
-      <View style={styles.actionGroup}>
+      <View style={[styles.actionGroup, tiled && styles.tileGroup]}>
         {actions.map((action, i) => {
           const Icon = iconForAction(action.label, action.destructive, action.icon)
           const customIcon = action.renderIcon?.()
           return (
-            <View key={action.label}>
-              {i > 0 && <View style={styles.separator} />}
+            <View key={action.label} style={tiled ? styles.tileCell : undefined}>
+              {!tiled && i > 0 && <View style={styles.separator} />}
               <Pressable
                 style={({ pressed }) => [
                   styles.action,
+                  tiled && styles.tileAction,
                   action.disabled && styles.actionDisabled,
                   pressed && !action.disabled && !action.loading && styles.actionPressed
                 ]}
+                accessibilityRole={tiled ? 'button' : undefined}
                 disabled={action.disabled || action.loading}
                 onPress={() => {
                   action.onPress()
@@ -91,7 +103,7 @@ export function ActionSheetContent({ title, message, children, actions, onClose 
                     color={action.destructive ? colors.statusRed : colors.textSecondary}
                   />
                 )}
-                <View style={styles.actionTextBlock}>
+                <View style={tiled ? styles.tileTextBlock : styles.actionTextBlock}>
                   <Text
                     style={[
                       styles.actionText,
@@ -115,7 +127,15 @@ export function ActionSheetContent({ title, message, children, actions, onClose 
   )
 }
 
-export function ActionSheetModal({ visible, title, message, actions, onClose, children }: Props) {
+export function ActionSheetModal({
+  visible,
+  title,
+  message,
+  actions,
+  layout,
+  onClose,
+  children
+}: Props) {
   const pendingActionRef = useRef<(() => void) | null>(null)
   const sequencedActions = actions.map((action) =>
     action.closeBeforePress
@@ -145,6 +165,7 @@ export function ActionSheetModal({ visible, title, message, actions, onClose, ch
         title={title}
         message={message}
         actions={sequencedActions}
+        layout={layout}
         onClose={onClose}
       >
         {children}
@@ -173,6 +194,17 @@ const styles = themedStyleSheet(() => ({
     borderRadius: 12,
     overflow: 'hidden'
   },
+  tileGroup: {
+    backgroundColor: 'transparent',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: -spacing.xs,
+    rowGap: spacing.sm
+  },
+  tileCell: {
+    width: '50%',
+    paddingHorizontal: spacing.xs
+  },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,
@@ -185,6 +217,14 @@ const styles = themedStyleSheet(() => ({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md + 2
   },
+  tileAction: {
+    flex: 1,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.bgPanel,
+    borderRadius: radii.card
+  },
   actionDisabled: {
     opacity: 0.58
   },
@@ -195,6 +235,7 @@ const styles = themedStyleSheet(() => ({
     flex: 1,
     minWidth: 0
   },
+  tileTextBlock: { alignSelf: 'stretch' },
   actionText: {
     fontSize: typography.bodySize,
     fontWeight: '500',
