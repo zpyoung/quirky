@@ -174,6 +174,7 @@ export function buildDefaultSettings(args: {
     sourceControlViewMode: 'list',
     sourceControlGroupOrder: DEFAULT_SOURCE_CONTROL_GROUP_ORDER,
     sourceControlCompareAgainstUpstream: false,
+    reviewRefreshFloorMinutes: 0,
     showTitlebarAppName: true,
     showTasksButton: true,
     showAutomationsButton: true,

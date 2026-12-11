@@ -1,3 +1,4 @@
+import { normalizeReviewRefreshFloor } from '../../../shared/review-refresh-policy'
 import { appThemeSettingsUpdate } from '../../../shared/app-theme-settings'
 import { normalizeAgentNativeChatPermissionModes } from '../../../shared/agent-chat-permission-mode'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
@@ -216,6 +217,11 @@ export function updateSettings(
   if ('sourceControlGroupOrder' in updates) {
     sanitizedUpdates.sourceControlGroupOrder = normalizeSourceControlGroupOrder(
       updates.sourceControlGroupOrder
+    )
+  }
+  if ('reviewRefreshFloorMinutes' in updates) {
+    sanitizedUpdates.reviewRefreshFloorMinutes = normalizeReviewRefreshFloor(
+      updates.reviewRefreshFloorMinutes
     )
   }
   if ('appIcon' in updates) {

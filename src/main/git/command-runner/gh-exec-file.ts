@@ -1,3 +1,4 @@
+import { resolveGhProjectAccount } from './gh-project-account-scope'
 import {
   classifyGhRateLimitBucket,
   createGhRateLimitBlockedError,
@@ -106,6 +107,9 @@ export async function ghExecFileWithScopeAsync(
   options: GhExecOptions = {},
   lifetimeHooks?: GhCaptureLifetimeHooks
 ): Promise<{ stdout: string; stderr: string; rateLimitScope: string }> {
+  if (args[0] !== 'auth') {
+    options = resolveGhProjectAccount(options)
+  }
   const idempotent = options.idempotent ?? argsLookIdempotent(args)
   // Why: legacy github.com ownerRepos omit `host`; bound calls still need a pinned
   // options.host before token-var selection and argv qualification.

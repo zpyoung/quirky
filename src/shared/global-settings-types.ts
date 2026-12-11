@@ -1,6 +1,7 @@
 import type { AvatarSettings } from './avatar/avatar-types'
 import type { BrowserProfileScope } from './browser-profile-scope'
 import type { GlobalSettingsBase } from './global-settings-base'
+import type { ReviewRefreshFloorMinutes } from './review-refresh-policy'
 import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
 import type { EditorEndOfLine } from './editor-end-of-line'
@@ -305,6 +306,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   sourceControlGroupOrder: SourceControlGroupOrder
   /** Compare base defaults to the branch upstream instead of the repo default; affects only the compare/diff view, not the PR/rebase target. Per-user. */
   sourceControlCompareAgainstUpstream: boolean
+  /** Minimum time between automatic hosted-review checks. Zero uses the normal adaptive intervals. */
+  reviewRefreshFloorMinutes?: ReviewRefreshFloorMinutes
   /** Whether to show the Quirky app name in the titlebar. */
   showTitlebarAppName: boolean
   /** Hides the Tasks sidebar button (also removes it from keyboard navigation). */
