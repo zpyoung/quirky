@@ -7,15 +7,14 @@ import {
   CommentMarkdownDocumentPre
 } from './comment-markdown-code-renderers'
 import {
-  AttachmentFallbackLink,
+  GitHubUserAttachmentImage,
   GitHubUserAttachmentVideo,
-  InsideMarkdownAnchorContext,
+  isGitHubUserAttachmentUrl,
   isGitHubUserAttachmentVideoLink
 } from './comment-markdown-github-attachment-media'
 import { ExpandableMarkdownImage } from './MarkdownImageLightbox'
 import { MarkdownGitHubCallout } from '@/components/markdown-github-callout'
 import { readGitHubCalloutKind } from '@/lib/remark-github-callouts'
-import { DocumentCommentImage } from './comment-markdown-document-image'
 
 export type CommentMarkdownLinkClickHandler = (
   event: React.MouseEvent<HTMLElement>,
@@ -44,7 +43,7 @@ export function isTrustedCompactImageSrc(src: string | undefined): src is string
 }
 
 function handleMarkdownAnchorClick(
-  event: React.MouseEvent<HTMLElement>,
+  event: React.MouseEvent<HTMLAnchorElement>,
   href: string | undefined,
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
 ): void {
@@ -71,6 +70,18 @@ function handleMarkdownAnchorAuxClick(
   }
 }
 
+function handleMarkdownImageClick(
+  event: React.MouseEvent<HTMLImageElement>,
+  src: string | undefined,
+  onLinkClick: CommentMarkdownLinkClickHandler | undefined
+): void {
+  if (!onLinkClick) {
+    return
+  }
+  event.stopPropagation()
+  onLinkClick(event, src)
+}
+
 export function createCompactCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   expandImages = false
@@ -88,7 +99,7 @@ export function createCompactCommentMarkdownComponents(
         onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
         onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
       >
-        <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
+        {children}
       </a>
     ),
     // Why: react-markdown calls the `code` component for both inline `code`
@@ -176,18 +187,24 @@ export function createCompactCommentMarkdownComponents(
     // like "Image #1"; compact cards inline app-managed thumbnails without
     // auto-fetching arbitrary remote image URLs.
     img: ({ alt, src }) => {
+      if (isGitHubUserAttachmentUrl(src)) {
+        return <GitHubUserAttachmentImage src={src} alt={alt} compact />
+      }
       if (!isTrustedCompactImageSrc(src)) {
         if (!src) {
           return alt ? <span>{alt}</span> : null
         }
         return (
-          <AttachmentFallbackLink
-            href={src}
-            onLinkClick={(event, href) => handleMarkdownAnchorClick(event, href, onLinkClick)}
+          <a
+            href={src || undefined}
+            target="_blank"
+            rel="noreferrer"
             className="underline underline-offset-2 text-foreground/80 hover:text-foreground"
+            onClick={(e) => handleMarkdownAnchorClick(e, src, onLinkClick)}
+            onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, src, onLinkClick)}
           >
             {alt || src}
-          </AttachmentFallbackLink>
+          </a>
         )
       }
 
@@ -246,9 +263,7 @@ export function createDocumentCommentMarkdownComponents(
       isGitHubUserAttachmentVideoLink(href, children) ? (
         // Why: GitHub's API returns uploaded videos as bare attachment links;
         // GitHub.com upgrades them to media embeds in its own renderer.
-        <GitHubUserAttachmentVideo key={href} href={href} onLinkClick={onLinkClick}>
-          {children}
-        </GitHubUserAttachmentVideo>
+        <GitHubUserAttachmentVideo href={href}>{children}</GitHubUserAttachmentVideo>
       ) : (
         <a
           href={href || undefined}
@@ -258,7 +273,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
+          {children}
         </a>
       ),
     code: CommentMarkdownDocumentCode,
@@ -304,7 +319,38 @@ export function createDocumentCommentMarkdownComponents(
         </blockquote>
       )
     },
-    img: ({ alt, src }) => <DocumentCommentImage alt={alt} src={src} onLinkClick={onLinkClick} />,
+    img: ({ alt, src }) => {
+      if (isGitHubUserAttachmentUrl(src)) {
+        return <GitHubUserAttachmentImage src={src} alt={alt} />
+      }
+      if (!src) {
+        return alt ? <span>{alt}</span> : null
+      }
+      // Why: Jira/Linear/GitHub document bodies often embed screenshots; open a
+      // viewport-centered lightbox so the preview is not trapped in the drawer.
+      if (onLinkClick) {
+        const imageClassName = [
+          'my-3 max-h-96 max-w-full rounded-md object-contain',
+          'outline outline-1 outline-black/10 dark:outline-white/10',
+          'cursor-pointer'
+        ].join(' ')
+        return (
+          <img
+            src={src}
+            alt={alt ?? ''}
+            className={imageClassName}
+            onClick={(e) => handleMarkdownImageClick(e, src, onLinkClick)}
+          />
+        )
+      }
+      return (
+        <ExpandableMarkdownImage
+          src={src}
+          alt={alt}
+          className="max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-black/10 dark:outline-white/10"
+        />
+      )
+    },
     // Why: GitHub issue/PR bodies commonly contain GFM tables. The dashboard
     // dialog is wide enough to show them, but still needs overflow containment.
     table: ({ children }) => (
