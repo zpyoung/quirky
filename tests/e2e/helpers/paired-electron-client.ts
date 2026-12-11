@@ -8,6 +8,7 @@ import {
   type Page,
   type TestInfo
 } from '@stablyai/playwright-test'
+import type { RuntimePairingReach } from '../../../src/shared/runtime-pairing-reach'
 
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getQuirkyElectronLaunchArgs } from './electron-launch-args'
@@ -92,12 +93,14 @@ async function removeProfile(userDataDir: string): Promise<void> {
 }
 
 export async function createRuntimeDesktopPairingOffer(
-  hubPage: Page
+  hubPage: Page,
+  reach?: RuntimePairingReach
 ): Promise<RuntimeDesktopPairingOffer> {
-  return hubPage.evaluate(async () => {
+  return hubPage.evaluate(async (reach) => {
     const offer = await window.api.mobile.getRuntimePairingUrl({
       address: '127.0.0.1',
-      rotate: true
+      rotate: true,
+      reach
     })
     if (!offer.available || !offer.pairingUrl) {
       throw new Error('HUB runtime did not provide a desktop pairing URL')
@@ -106,7 +109,7 @@ export async function createRuntimeDesktopPairingOffer(
       pairingUrl: offer.pairingUrl,
       ...(offer.webClientUrl ? { webClientUrl: offer.webClientUrl } : {})
     }
-  })
+  }, reach)
 }
 
 /** The phone QR a desktop shows in Settings, minted over LAN. */

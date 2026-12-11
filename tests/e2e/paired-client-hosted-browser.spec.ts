@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
+import { BROWSER_GUEST_EDIT_REPORT_CHANNEL } from '../../src/shared/browser-guest-discard-protection'
 import { expect, test } from './helpers/quirky-app'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import {
@@ -11,6 +12,7 @@ import {
   type RuntimeDesktopPairingOffer
 } from './helpers/paired-electron-client'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { assertOnlyLoopbackListeners } from './helpers/paired-browser-dialog-viewer'
 import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
 
@@ -42,10 +44,25 @@ async function startBrowserFixture(): Promise<BrowserFixture> {
         ? { 'set-cookie': 'paired-memory-saver=kept; Path=/; HttpOnly' }
         : {})
     })
+    const childPath =
+      url.pathname === '/memory-dirty' || url.pathname === '/memory-witness'
+        ? '/memory-draft-frame'
+        : url.pathname === '/memory-guard'
+          ? '/memory-guard-frame'
+          : null
     response.end(`<!doctype html><html><head><title>${marker}</title></head><body>
       <h1 id="marker">${marker}</h1>
       <a href="${url.pathname === '/memory-first' ? '/memory-next' : '/next'}">next</a>
-      <input id="keyboard-target" aria-label="Draft">
+      ${childPath ? `<iframe title="Draft frame" src="${childPath}"></iframe>` : ''}
+      ${url.pathname === '/memory-draft-frame' ? '<form><input aria-label="Draft"><button type="reset">Clear draft</button></form>' : ''}
+      ${
+        url.pathname === '/memory-guard-frame'
+          ? `<script>window.onbeforeunload = (event) => {
+               event.preventDefault()
+               event.returnValue = ''
+             }</script>`
+          : ''
+      }
     </body></html>`)
   })
   await new Promise<void>((resolve, reject) => {
@@ -317,6 +334,98 @@ async function expectGuestFreed(
     .toBe(true)
 }
 
+async function editDraftFrame(
+  app: ElectronTestDriver,
+  id: number,
+  frameUrl: string
+): Promise<void> {
+  await expect
+    .poll(() =>
+      app.evaluate(
+        async ({ webContents }, { id, frameUrl }) => {
+          const frame = webContents
+            .fromId(id)
+            ?.mainFrame.frames.find((child) => child.url === frameUrl)
+          return frame?.executeJavaScript('Boolean(document.querySelector("input"))')
+        },
+        { id, frameUrl }
+      )
+    )
+    .toBe(true)
+  const received = await app.evaluate(
+    async ({ webContents }, { id, frameUrl, reportChannel }) => {
+      const guest = webContents.fromId(id)
+      const frame = guest?.mainFrame.frames.find((child) => child.url === frameUrl)
+      if (!guest || !frame || guest.debugger.isAttached()) {
+        throw new Error('Expected an unclaimed guest with a loaded draft frame')
+      }
+      const report = Promise.withResolvers<boolean>()
+      const timer = setTimeout(() => report.resolve(false), 5_000)
+      const observeEdit = (event: Electron.IpcMainEvent, channel: string, ...args: unknown[]) => {
+        if (channel === reportChannel && event.sender === guest && event.senderFrame === frame) {
+          report.resolve(args.length === 0)
+        }
+      }
+      guest.on('ipc-message', observeEdit)
+      try {
+        await frame.executeJavaScript('document.querySelector("input")?.focus()')
+        guest.debugger.attach('1.3')
+        try {
+          await guest.debugger.sendCommand('Input.insertText', { text: 'keep my draft' })
+        } finally {
+          guest.debugger.detach()
+        }
+        return await report.promise
+      } finally {
+        clearTimeout(timer)
+        guest.off('ipc-message', observeEdit)
+      }
+    },
+    { id, frameUrl, reportChannel: BROWSER_GUEST_EDIT_REPORT_CHANNEL }
+  )
+  expect(received, 'the exact child frame reported a trusted edit without form data').toBe(true)
+}
+
+async function replaceClearedDraftFrame(
+  app: ElectronTestDriver,
+  id: number,
+  frameUrl: string
+): Promise<void> {
+  const prior = await app.evaluate(
+    async ({ webContents }, { id, frameUrl }) => {
+      const frame = webContents.fromId(id)?.mainFrame.frames.find((child) => child.url === frameUrl)
+      const clearedAt = await frame?.executeJavaScript(`
+      document.querySelector('button[type=reset]').click()
+      document.querySelector('input').value === '' && performance.timeOrigin
+    `)
+      if (typeof clearedAt !== 'number' || !frame?.reload()) {
+        throw new Error('The fixture did not clear its draft before reloading the child')
+      }
+      return { timeOrigin: clearedAt, node: frame.frameTreeNodeId }
+    },
+    { id, frameUrl }
+  )
+  await expect
+    .poll(() =>
+      app.evaluate(
+        async ({ webContents }, { id, frameUrl, prior }) => {
+          const guest = webContents.fromId(id)
+          const frame = guest?.mainFrame.frames.find((child) => child.url === frameUrl)
+          return (
+            guest?.isLoading() === false &&
+            frame?.frameTreeNodeId === prior.node &&
+            (await frame.executeJavaScript(`
+            performance.timeOrigin !== ${prior.timeOrigin} &&
+              document.querySelector('input')?.value === ''
+          `))
+          )
+        },
+        { id, frameUrl, prior }
+      )
+    )
+    .toBe(true)
+}
+
 async function qualifyPairedGuestMemorySaver(
   { app, page, environmentId }: PairedElectronClient<ElectronTestDriver>,
   worktreeId: string,
@@ -328,7 +437,8 @@ async function qualifyPairedGuestMemorySaver(
   const nextUrl = urlFor('/memory-next')
   const dirtyUrl = urlFor('/memory-dirty')
   const witnessUrl = urlFor('/memory-witness')
-  const draft = 'keep my draft'
+  const draftFrameUrl = urlFor('/memory-draft-frame')
+  const guardUrl = urlFor('/memory-guard')
   const openGuest = async (url: string, marker: string) => {
     await createProductBrowserPage(page, url)
     const tab = await waitForMirroredBrowserPage(page, worktreeId, url)
@@ -348,30 +458,20 @@ async function qualifyPairedGuestMemorySaver(
     await window.__store?.getState().updateSettings({ browserClientHostedRemoteEnabled: true })
   })
   const dirty = await openGuest(dirtyUrl, 'memory-dirty-marker')
-  await app.evaluate(
-    async ({ webContents }, { id, draft }) => {
-      const guest = webContents.fromId(id)
-      if (!guest || guest.debugger.isAttached()) {
-        throw new Error('Expected an unclaimed guest for the dirty-page fixture')
-      }
-      await guest.executeJavaScript('document.querySelector("input")?.focus()')
-      guest.debugger.attach('1.3')
-      try {
-        await guest.debugger.sendCommand('Input.insertText', { text: draft })
-      } finally {
-        guest.debugger.detach()
-      }
-    },
-    { id: dirty.guest.id, draft }
-  )
-
+  await editDraftFrame(app, dirty.guest.id, draftFrameUrl)
+  const guard = await openGuest(guardUrl, 'memory-guard-marker')
+  const readGuard = () =>
+    app.evaluate(({ webContents }, id) => {
+      const frame = webContents.fromId(id)?.mainFrame.frames[0]
+      return frame?.executeJavaScript('typeof window.onbeforeunload === "function"')
+    }, guard.guest.id)
   const readDraft = () =>
-    app.evaluate(
-      async ({ webContents }, id): Promise<string | undefined> =>
-        webContents.fromId(id)?.executeJavaScript('document.querySelector("input")?.value'),
-      dirty.guest.id
-    )
-  await expect.poll(readDraft).toBe(draft)
+    app.evaluate(({ webContents }, id) => {
+      const frame = webContents.fromId(id)?.mainFrame.frames[0]
+      return frame?.executeJavaScript('document.querySelector("input")?.value === "keep my draft"')
+    }, dirty.guest.id)
+  await expect.poll(readGuard).toBe(true)
+  await expect.poll(readDraft).toBe(true)
 
   const clean = await openGuest(firstUrl, 'memory-first-marker')
   await app.evaluate(async ({ webContents }, id) => {
@@ -389,34 +489,49 @@ async function qualifyPairedGuestMemorySaver(
   expect(savedState.cookie).toBe('kept')
 
   const witness = await openGuest(witnessUrl, 'memory-witness-marker')
-  expect(
-    await app.evaluate(({ webContents }, id) => {
-      const guest = webContents.fromId(id)
-      return guest
-        ? { capture: guest.isBeingCaptured(), debugger: guest.debugger.isAttached() }
-        : null
-    }, witness.guest.id)
-  ).toEqual({ capture: false, debugger: false })
+  // This frame had real edit evidence; its same-URL replacement is a clean control.
+  await editDraftFrame(app, witness.guest.id, draftFrameUrl)
+  await replaceClearedDraftFrame(app, witness.guest.id, draftFrameUrl)
   await focusMirroredBrowserPage(page, worktreeId, clean.tab.localPageId)
   await expect(overlay(clean.tab)).toHaveCSS('opacity', '1')
   await expect(overlay(witness.tab)).toHaveCSS('opacity', '0')
   await expect(overlay(dirty.tab)).toHaveCSS('opacity', '0')
+  await expect(overlay(guard.tab)).toHaveCSS('opacity', '0')
+  expect(
+    await app.evaluate(
+      ({ webContents }, ids) =>
+        ids.map((id) => {
+          const guest = webContents.fromId(id)
+          return (
+            guest &&
+            !guest.isBeingCaptured() &&
+            !guest.debugger.isAttached() &&
+            !guest.isCurrentlyAudible() &&
+            !guest.isLoading() &&
+            !guest.isDevToolsOpened()
+          )
+        }),
+      [dirty.guest.id, guard.guest.id, witness.guest.id]
+    )
+  ).toEqual([true, true, true])
   await page.evaluate(async () => {
     await window.__store?.getState().updateSettings({
       browserGuestWorktreeRetentionBudget: true,
       browserMemorySaverHours: 1
     })
   })
-  await expectGuestFreed(app, witness.guest.id, 'witness')
+  await expectGuestFreed(app, witness.guest.id, 'same-URL frame replacement')
   expect(await readMemoryGuest(app, nextUrl)).toEqual(saved)
-  expect(await readDraft()).toBe(draft)
+  expect(await readDraft()).toBe(true)
+  expect(await readGuard()).toBe(true)
 
   await focusMirroredBrowserPage(page, worktreeId, fallbackTab.localPageId)
   await expect(fallback).toBeVisible()
   await expect(overlay(clean.tab)).toHaveCSS('opacity', '0')
   await expectGuestFreed(app, originalId, 'navigated')
   expect(await readOwnedPageUrls(app, nextUrl)).toHaveLength(0)
-  expect(await readDraft()).toBe(draft)
+  expect(await readDraft()).toBe(true)
+  expect(await readGuard()).toBe(true)
   expect(await findMirroredBrowserPage(page, worktreeId, nextUrl)).toEqual(clean.tab)
 
   expect(
@@ -565,7 +680,8 @@ test('hosts a paired browser on the viewing desktop and keeps the kill switch ne
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
   await ensureTerminalVisible(quirkyPage)
-  const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
+  const offer = await createRuntimeDesktopPairingOffer(quirkyPage, 'this-computer')
+  assertOnlyLoopbackListeners(electronApp.process().pid)
   await runClientHostedBrowserJourney({
     hostApp: electronApp,
     offer,
@@ -579,8 +695,9 @@ test('hosts a paired browser from a headless server and preserves server fallbac
   testRepoPath
 }, testInfo) => {
   test.setTimeout(300_000)
-  const host = await launchHeadlessPairedRuntimeHost()
+  const host = await launchHeadlessPairedRuntimeHost({ loopbackOnly: true })
   try {
+    assertOnlyLoopbackListeners(host.app.process().pid)
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
     await host.client.call('terminal.create', {
       worktree: `path:${testRepoPath}`,
