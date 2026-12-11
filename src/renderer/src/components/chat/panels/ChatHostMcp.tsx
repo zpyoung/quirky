@@ -8,6 +8,7 @@ import { useMcpServers } from '@/components/settings/mcp-servers/use-mcp-servers
 import { CHAT_HOST_MCP_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers-capability'
 import { chatMcpServers } from '../../../../../shared/mcp-servers/mcp-servers'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 type Props = { target: RuntimeClientTarget; worktreeId: string; agent: string }
 
@@ -57,6 +58,7 @@ export function ChatHostMcp(props: Props): React.JSX.Element | null {
     CHAT_HOST_MCP_RUNTIME_CAPABILITY
   )
   const [open, setOpen] = useState(false)
+  const scope = useChatAppearanceScopeProps('space-y-2')
   if (!supported || props.agent === 'pi') {
     return null
   }
@@ -71,7 +73,7 @@ export function ChatHostMcp(props: Props): React.JSX.Element | null {
           </Button>
         </PopoverTrigger>
         {open ? (
-          <PopoverContent aria-label={title} align="start" className="space-y-2">
+          <PopoverContent aria-label={title} align="start" {...scope}>
             <p className="text-sm font-medium">{title}</p>
             <HostMcpList {...props} />
           </PopoverContent>

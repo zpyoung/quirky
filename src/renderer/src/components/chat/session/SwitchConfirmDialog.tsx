@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionSwitchBackgroundSummary } from '../../../../../shared/rpc-contract/structured-agent-session-switch-params'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 export type SwitchConfirmPrompt = { kind: 'approval' | 'question'; text: string }
 
@@ -69,10 +70,12 @@ function confirmWords(facts: SwitchConfirmFacts, submitting: boolean): string {
 export function SwitchConfirmDialog(props: SwitchConfirmDialogProps): React.JSX.Element {
   const { open, fromLabel, toLabel, submitting, onConfirm, onCancel } = props
   const confirmButton = useRef<HTMLButtonElement>(null)
+  const scope = useChatAppearanceScopeProps()
   const vars = { from: fromLabel, to: toLabel }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !submitting && onCancel()}>
       <DialogContent
+        {...scope}
         showCloseButton={false}
         data-switch-confirm=""
         onOpenAutoFocus={(event) => {

@@ -13,6 +13,7 @@ import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
 import { forkFailureWords } from '../session/use-chat-fork'
 import { useChatTurnEnv } from './chat-turn-env'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 /**
  * What can be done from one turn once the chat has changed harness: rewind to it, fork a new chat
@@ -28,6 +29,7 @@ export function TurnActionsMenu({
 }): React.JSX.Element | null {
   const env = useChatTurnEnv()
   const confirm = useConfirmationDialog()
+  const scope = useChatAppearanceScopeProps()
   const user = turn.user
   if (!user) {
     return null
@@ -78,7 +80,7 @@ export function TurnActionsMenu({
           <MoreHorizontal className="size-3.5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" {...scope}>
         {rewindSurface ? (
           <DropdownMenuItem
             disabled={rewindSurface.disabledReason !== null}

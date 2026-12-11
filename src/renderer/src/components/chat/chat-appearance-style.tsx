@@ -144,6 +144,27 @@ export function useChatAppearanceStyle(): ChatAppearanceStyle {
 /** The scope a chat's portaled content (dialogs, menus) re-opens, so it reads as the chat does. */
 export const ChatAppearanceContext = createContext<ChatAppearanceStyle | null>(null)
 
+/** What re-opens the chat's appearance scope on an element. */
+export type ChatAppearanceScopeProps = {
+  className: string | undefined
+  style: ChatAppearanceStyle | undefined
+  'data-native-chat-scheme': string | undefined
+}
+
+/**
+ * Props that re-open the chat's appearance scope on a portaled surface itself (a menu, popover,
+ * sheet or dialog), so its padding, text and palette follow the chat rather than the app. Outside
+ * a chat they carry only `className`.
+ */
+export function useChatAppearanceScopeProps(className?: string): ChatAppearanceScopeProps {
+  const style = useContext(ChatAppearanceContext)
+  return {
+    className: style ? cn(CHAT_APPEARANCE_CLASS, className) : className,
+    style: style ?? undefined,
+    'data-native-chat-scheme': style?.colorScheme
+  }
+}
+
 /** A block that re-opens the chat's appearance scope inside portaled content, so a dialog's body
  *  reads at the chat's text size and palette; outside a chat it is a plain block. */
 export function ChatAppearanceScope({
@@ -153,14 +174,5 @@ export function ChatAppearanceScope({
   children: React.ReactNode
   className?: string
 }): React.JSX.Element {
-  const style = useContext(ChatAppearanceContext)
-  return (
-    <div
-      className={style ? cn(CHAT_APPEARANCE_CLASS, className) : className}
-      style={style ?? undefined}
-      data-native-chat-scheme={style?.colorScheme}
-    >
-      {children}
-    </div>
-  )
+  return <div {...useChatAppearanceScopeProps(className)}>{children}</div>
 }

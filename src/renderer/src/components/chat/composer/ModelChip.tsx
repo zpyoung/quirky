@@ -24,6 +24,7 @@ import type {
 import { HarnessSection } from './HarnessSection'
 import { settingCaptionText } from './picker-caption-text'
 import { modelPopoverControls, selectedChoice } from './settings-options'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 const ROW_CLASS =
   'flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50'
@@ -221,6 +222,7 @@ export function ModelChip({
   const snapshot = useSyncExternalStore(subscribe, () => surface.getSnapshot())
   const content = useRef<HTMLDivElement>(null)
   const [showMore, setShowMore] = useState(false)
+  const scope = useChatAppearanceScopeProps('w-64')
 
   const modelLabel = modelChipLabel(snapshot)
   if (modelLabel === null && !engineChoice && !harness) {
@@ -288,7 +290,7 @@ export function ModelChip({
               event.preventDefault()
             }
           }}
-          className="w-64"
+          {...scope}
           aria-label={translate('components.chat.composer.modelPopover', 'Model and effort')}
         >
           <div className="scrollbar-sleek flex max-h-96 flex-col overflow-y-auto p-1.5">
