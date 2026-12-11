@@ -7,14 +7,15 @@ import {
 } from '../../../../shared/avatar/avatar-types'
 import type {
   AvatarAnswerParams,
+  AvatarLogResult,
   AvatarRuleConfirmParams,
   AvatarRulesResult,
   AvatarStateResult,
   AvatarThreadResult
 } from '../../../../shared/rpc-contract/avatar-params'
+import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope'
 import type { z } from 'zod'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import {
   ensureLocalRuntimeCapabilities,
   subscribeLocalRuntimeCapabilitiesKnown
@@ -35,7 +36,10 @@ export type AvatarDesktopData = {
   thread: AvatarThreadResult | null
 }
 
-const EMPTY: AvatarDesktopData = {
+type AvatarDesktopSnapshot = AvatarDesktopData & { runtimeId: string | null }
+
+const EMPTY: AvatarDesktopSnapshot = {
+  runtimeId: null,
   available: false,
   state: null,
   rules: null,
@@ -43,7 +47,7 @@ const EMPTY: AvatarDesktopData = {
   thread: null
 }
 
-export const useAvatarDesktopStore = create<AvatarDesktopData>(() => EMPTY)
+export const useAvatarDesktopStore = create<AvatarDesktopSnapshot>(() => EMPTY)
 
 let stateReaders = 0
 let detailReaders = 0
@@ -51,19 +55,24 @@ let timer: ReturnType<typeof setInterval> | null = null
 let stopCapabilityWatch: (() => void) | null = null
 let inFlight: Promise<void> | null = null
 
-function isNoAvatar(error: unknown): boolean {
-  return (
-    error instanceof RuntimeRpcCallError &&
-    (error.code === 'method_not_found' || error.code === 'forbidden')
-  )
-}
-
-async function readOrNull<T>(method: string, params: object): Promise<T | null> {
+async function readAvatar<T>(
+  method: string,
+  params: object
+): Promise<RuntimeRpcResponse<T> | null> {
   try {
-    return await callRuntimeRpc<T>(LOCAL, method, params)
+    // SAFETY: T is the registered method's result; retain the local envelope for its runtime ID.
+    return (await window.api.runtime.call({ method, params })) as RuntimeRpcResponse<T>
   } catch {
     return null
   }
+}
+
+function clearSnapshot(available: boolean): void {
+  useAvatarDesktopStore.setState((current) =>
+    current.runtimeId === null && current.available === available
+      ? current
+      : { ...EMPTY, available }
+  )
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -91,56 +100,70 @@ function sameSnapshot(before: unknown, after: unknown): boolean {
 
 async function poll(): Promise<void> {
   const capabilities = await ensureLocalRuntimeCapabilities()
-  const available = capabilities?.includes(AVATAR_RUNTIME_CAPABILITY) === true
-  if (!available) {
-    const store = useAvatarDesktopStore.getState()
-    if (store.available || store.state !== null) {
-      useAvatarDesktopStore.setState(EMPTY)
-    }
+  if (capabilities?.includes(AVATAR_RUNTIME_CAPABILITY) !== true) {
+    clearSnapshot(false)
     return
   }
-  let state: AvatarStateResult | null
-  try {
-    state = await callRuntimeRpc<AvatarStateResult>(LOCAL, 'avatar.state', {})
-  } catch (error) {
-    if (isNoAvatar(error)) {
-      useAvatarDesktopStore.setState(EMPTY)
-    }
-    return
-  }
-  if (detailReaders === 0) {
-    useAvatarDesktopStore.setState((current) =>
-      current.available && sameSnapshot(current.state, state) ? current : { available, state }
+  const reply = await readAvatar<AvatarStateResult>('avatar.state', {})
+  if (!reply?.ok) {
+    const code = reply?.error.code
+    clearSnapshot(
+      code !== 'method_not_found' &&
+        code !== 'forbidden' &&
+        useAvatarDesktopStore.getState().available
     )
     return
   }
-  const [rules, log, located] = await Promise.all([
-    readOrNull<AvatarRulesResult>('avatar.rules', {}),
-    readOrNull<{ entries: AvatarLogEntry[] }>('avatar.log', { limit: AVATAR_LOG_READ_LIMIT_MAX }),
-    state.session.status === 'down' || !state.session.sessionId
-      ? Promise.resolve(null)
-      : readOrNull<AvatarThreadResult>('avatar.thread', {})
-  ])
-  const thread = located?.sessionId === state.session.sessionId ? located : null
+
+  const {
+    result: state,
+    _meta: { runtimeId }
+  } = reply
+  const { sessionId, status } = state.session
+  const details =
+    detailReaders === 0
+      ? null
+      : await Promise.all([
+          readAvatar<AvatarRulesResult>('avatar.rules', {}),
+          readAvatar<AvatarLogResult>('avatar.log', { limit: AVATAR_LOG_READ_LIMIT_MAX }),
+          status === 'down' || !sessionId
+            ? null
+            : readAvatar<AvatarThreadResult>('avatar.thread', {})
+        ])
+  if (
+    details?.some((part) => part?._meta?.runtimeId != null && part._meta.runtimeId !== runtimeId)
+  ) {
+    clearSnapshot(true)
+    return
+  }
+
+  const [rulesRead, logRead, threadRead] = details ?? []
+  const rules = rulesRead?.ok ? rulesRead.result : null
+  const log = logRead?.ok ? logRead.result.entries : EMPTY.log
+  const thread =
+    threadRead?.ok && threadRead.result.sessionId === sessionId ? threadRead.result : null
+
   useAvatarDesktopStore.setState((current) => {
+    const sameOwner =
+      current.runtimeId === runtimeId &&
+      current.state?.session.sessionId === sessionId &&
+      (details === null || sameSnapshot(current.thread, thread))
+    if (!sameOwner) {
+      return { available: true, runtimeId, state, rules, log, thread }
+    }
+
     const nextState = sameSnapshot(current.state, state) ? current.state : state
-    const nextRules = rules === null || sameSnapshot(current.rules, rules) ? current.rules : rules
-    // Log rows are append-only. IDs suffice without comparing or serializing their bodies.
-    const entries = log?.entries
+    const nextRules = details === null || sameSnapshot(current.rules, rules) ? current.rules : rules
+    // The owner appends log rows; the bounded sequence of IDs identifies the window.
     const nextLog =
-      entries === undefined ||
-      (entries.length === current.log.length &&
-        entries.every((entry, i) => entry.id === current.log[i]?.id))
+      details === null ||
+      (log.length === current.log.length &&
+        log.every((entry, i) => entry.id === current.log[i]?.id))
         ? current.log
-        : entries
-    const nextThread = sameSnapshot(current.thread, thread) ? current.thread : thread
-    return current.available &&
-      current.state === nextState &&
-      current.rules === nextRules &&
-      current.log === nextLog &&
-      current.thread === nextThread
+        : log
+    return current.state === nextState && current.rules === nextRules && current.log === nextLog
       ? current
-      : { available, state: nextState, rules: nextRules, log: nextLog, thread: nextThread }
+      : { state: nextState, rules: nextRules, log: nextLog }
   })
 }
 
@@ -176,7 +199,7 @@ function retain(detail: boolean): () => void {
  * The avatar's state on this machine's host, polled while any caller is mounted. `detail` also
  * reads its rules, log and chat, which only the pane and the Rules view need.
  */
-export function useAvatarState(options: { detail?: boolean } = {}): AvatarDesktopData {
+export function useAvatarState(options: { detail?: boolean } = {}): AvatarDesktopSnapshot {
   const detail = options.detail === true
   useEffect(() => retain(detail), [detail])
   const available = useAvatarDesktopStore((s) => s.available)
@@ -184,7 +207,8 @@ export function useAvatarState(options: { detail?: boolean } = {}): AvatarDeskto
   const rules = useAvatarDesktopStore((s) => s.rules)
   const log = useAvatarDesktopStore((s) => s.log)
   const thread = useAvatarDesktopStore((s) => s.thread)
-  return { available, state, rules, log, thread }
+  const runtimeId = useAvatarDesktopStore((s) => s.runtimeId)
+  return { available, state, rules, log, thread, runtimeId }
 }
 
 /** Whether the local host runs an avatar, without starting a poll of its own. */

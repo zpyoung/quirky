@@ -81,7 +81,6 @@ function AvatarChat({
   const screen = useNextSendScreenContext()
   return (
     <ChatSession
-      key={thread.sessionId}
       tabId={thread.tabId}
       sessionId={thread.sessionId}
       target={target}
@@ -125,7 +124,7 @@ function DisabledComposer(): React.JSX.Element {
  * the screen-context chip, and the down banner with direct items when it isn't running.
  */
 export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): React.JSX.Element {
-  const { state, rules, log, thread } = useAvatarState({ detail: true })
+  const { state, rules, log, thread, runtimeId } = useAvatarState({ detail: true })
   useBotsAvailable(sidebarOpen)
   const botDrafts = useBotsStore((state) => state.list?.drafts)
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
@@ -146,6 +145,7 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
     >
       {live ? (
         <AvatarChat
+          key={JSON.stringify([runtimeId, thread.sessionId, thread.tabId, thread.worktreeId])}
           thread={thread}
           engine={state?.session.engine ?? null}
           sidebarOpen={sidebarOpen}

@@ -31,7 +31,8 @@ on:
             avatar-inbox-toggle,
             avatar-target-settlement,
             avatar-resolved-dismissals,
-            avatar-transcript-screen-context
+            avatar-transcript-screen-context,
+            avatar-unchanged-poll-stability
           ]
         default: contracts
 permissions:
@@ -337,6 +338,35 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/renderer/src/components/chat/turn/Turn.attribution.test.tsx
+
+  avatar-unchanged-poll-stability:
+    if: inputs.diagnostics == 'avatar-unchanged-poll-stability'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check Avatar polling through the chat transcript
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
+          src/renderer/src/components/avatar/AvatarPane.test.tsx
+          src/renderer/src/components/avatar/AvatarRulesView.test.tsx
+          src/renderer/src/components/avatar/AvatarStatusSegment.test.tsx
+          src/renderer/src/components/avatar/use-avatar-state.test.ts
+          src/renderer/src/components/avatar/blocks/avatar-block-feed.test.ts
+          src/renderer/src/components/chat/turn/Turn.attribution.test.tsx
+      - run: pnpm run build:packages
+      - name: Typecheck Avatar owner polling and transcript fixture
+        run: >-
+          pnpm typecheck:files --
+          src/renderer/src/components/avatar/use-avatar-state.ts
+          src/renderer/src/components/avatar/use-avatar-state.test.ts
+          src/renderer/src/components/avatar/AvatarPane.tsx
+          src/renderer/src/components/avatar/AvatarPane.poll-stability.test.tsx
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
