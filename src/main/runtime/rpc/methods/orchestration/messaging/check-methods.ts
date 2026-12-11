@@ -50,8 +50,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
       })
       const paneKey = caller.paneKey ?? undefined
       const audience = readStructuredTurnMailAudience(orchestrationCaller)
-      const audienceRun = audience?.mailbox.startsWith('run:')
-        ? audience.mailbox.slice(4)
+      const audienceRun = audience?.notice.mailbox.startsWith('run:')
+        ? audience.notice.mailbox.slice(4)
         : undefined
       const runId = params.run ?? audienceRun
       const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
@@ -73,7 +73,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           checkingMail: true
         })
       }
-      if (runId || (boundRun && !audience?.mailbox.startsWith('dispatch:'))) {
+      if (runId || (boundRun && !audience?.notice.mailbox.startsWith('dispatch:'))) {
         if (audience) {
           const selectedRun = runId ? db.getRun(runId) : boundRun
           assertStructuredTurnMailAudience(
@@ -93,6 +93,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           signal,
           legacyCoordinatorRunId,
           revalidateLegacyCoordinator,
+          revalidateTurn: audience?.revalidate,
           orchestrationCompatibilityEvidence,
           recordMutationReceipt,
           acknowledgeOnly
@@ -141,6 +142,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           signal,
           activeDispatch,
           remoteAttachment,
+          revalidateConsumer: audience?.revalidate,
           recordMutationReceipt,
           acknowledgeOnly
         })

@@ -141,7 +141,7 @@ export function createStructuredMailboxPointerHost(): StructuredMailboxPointerHo
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
               }
-              const activeNotice = host.readRunningMailNotice(input.sessionId)
+              const activeNotice = host.readRunningMailNotice(input.sessionId)?.notice
               if (
                 activeNotice &&
                 (activeNotice.mailbox !== input.body.from.orchestration.mailbox ||

@@ -26,6 +26,7 @@ export async function checkRunMailbox(args: {
   signal: AbortSignal | undefined
   legacyCoordinatorRunId: string | undefined
   revalidateLegacyCoordinator: (() => string) | undefined
+  revalidateTurn?: () => void
   orchestrationCompatibilityEvidence: RpcContext['orchestrationCompatibilityEvidence']
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   acknowledgeOnly: boolean
@@ -93,6 +94,7 @@ export async function checkRunMailbox(args: {
         'This mailbox consumer was replaced while routing pending mail.'
       )
     }
+    args.revalidateTurn?.()
   }
   revalidateConsumer()
 

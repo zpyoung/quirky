@@ -510,7 +510,10 @@ export class StructuredAgentSessionHost {
   readTurnProgress = this.clientDelivery.readTurnProgress
   readCurrentApproval = this.clientDelivery.readCurrentApproval
   readRunningMailNotice = (sessionId: string) =>
-    readRunningStructuredMailNotice(this.sessions.get(sessionId)?.journal)
+    readRunningStructuredMailNotice(
+      this.sessions.get(sessionId)?.journal,
+      this.currentWork(sessionId)?.activeTurn()?.item
+    )
 
   /** Whether the chat's own agent is working (a running turn or a send it owes); a closed chat
    *  is opened to read it. */

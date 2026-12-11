@@ -77,6 +77,7 @@ export function createSessionCallerHarness(hostRef: SessionHostRef): SessionCall
     [SESSION_Y, sessionRecord(SESSION_Y)]
   ])
   hostRef.current = {
+    readRunningMailNotice: () => undefined,
     deps: {
       store: {
         getRecord: (sessionId: string) => records.get(sessionId) ?? null,

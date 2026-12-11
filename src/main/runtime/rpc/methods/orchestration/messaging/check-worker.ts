@@ -265,6 +265,7 @@ export async function checkWorkerMailbox(args: {
     if (readCurrentGeneration() !== workerMailbox.generation) {
       throw dispatchFenced()
     }
+    args.revalidateConsumer?.()
   } catch (error) {
     if (acknowledgedId && error instanceof OrchestrationError) {
       return {

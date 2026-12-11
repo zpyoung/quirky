@@ -278,10 +278,9 @@ describe('structured mailbox pointer host', () => {
         return { ok: true, value: { submission: { dispatchState: 'accepted' } } }
       },
       readRunningMailNotice: () => ({
-        message: 'mail-notice',
-        mailbox: 'run:older',
-        dispatchId: null,
-        messages: []
+        epoch: 'epoch-1',
+        turnItemId: 'turn-1',
+        notice: { message: 'mail-notice', mailbox: 'run:older', dispatchId: null, messages: [] }
       })
     }
     await expect(

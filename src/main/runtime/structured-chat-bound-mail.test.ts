@@ -2,8 +2,6 @@ import './rpc/unused-default-rpc-methods.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import { formatQuirkySessionAddress } from '../../shared/quirky-session-address'
 import { testQuirkySessionId } from '../../shared/quirky-session-address-test-fixture'
-import { localOrchestrationCliCommand } from './orchestration/cli-command'
-import { formatMessagePointer } from './orchestration/formatter'
 import { idOf } from './rpc/orchestration-session-caller-test-fixture'
 import {
   COORDINATOR,
@@ -17,8 +15,10 @@ import {
   finishWorker,
   host,
   openChat,
+  ptyPointer,
   request,
   runtime,
+  sendUserMessage,
   turnText
 } from './structured-chat-coordinator-mail-rig.test-fixture'
 
@@ -30,18 +30,16 @@ function insertMail(runId: string, mailbox: string, subject: string) {
   return db.insertMessage({ from: 'term_worker', to: mailbox, runId, subject, type: 'status' })
 }
 
-async function openMailTurn(
+async function observeTurn(
   sessionId: string,
   index: number,
-  mailbox: string,
-  turnId = `turn-${index + 1}`,
-  ack?: string
+  text: string,
+  turnId = `turn-${index + 1}`
 ) {
   const chat = connectionFor(sessionId)
   await vi.waitFor(() => expect(chat.turns).toHaveLength(index + 1), WAIT)
   const turn = chat.turns[index]!
-  const text = turnText(turn)
-  expect(text).toBe(formatMessagePointer(1, mailbox, localOrchestrationCliCommand(), ack).trim())
+  expect(turnText(turn)).toBe(text)
   const notify = (method: string, params: unknown) => chat.handlers.onNotification?.(method, params)
   notify('turn/started', { turn: { id: turnId } })
   notify('item/completed', {
@@ -79,10 +77,15 @@ describe('structured turn mailbox audience', () => {
     const { runId, taskId } = await coordinatorRunAndTask()
     const mailbox = `run:${runId}`
     await finishWorker(taskId)
-    const endFirst = await openMailTurn(COORDINATOR, 0, mailbox)
+    const endFirst = await observeTurn(COORDINATOR, 0, ptyPointer(mailbox))
     const next = idOf(
-      (await call('orchestration.runCreate', { objective: 'next turn' }, { sessionId: COORDINATOR }))
-        .run
+      (
+        await call(
+          'orchestration.runCreate',
+          { objective: 'next turn' },
+          { sessionId: COORDINATOR }
+        )
+      ).run
     )
     const nextMailbox = `run:${next}`
     const nextMail = insertMail(next, nextMailbox, 'next turn mail')
@@ -108,7 +111,7 @@ describe('structured turn mailbox audience', () => {
     expect(db.getMessageById(nextMail.id)).toMatchObject({ read: 0, delivered_at: null })
 
     await endFirst()
-    const endNext = await openMailTurn(COORDINATOR, 1, nextMailbox)
+    const endNext = await observeTurn(COORDINATOR, 1, ptyPointer(nextMailbox))
     const late = insertMail(runId, mailbox, 'late mail for the prior Run')
     runtime.notifyMessageArrived(mailbox, late.type)
     await expect(pending).resolves.toMatchObject(FENCED)
@@ -137,7 +140,7 @@ describe('structured turn mailbox audience', () => {
     const { runId, taskId } = await coordinatorRunAndTask()
     const mailbox = `run:${runId}`
     await finishWorker(taskId)
-    const endFirst = await openMailTurn(COORDINATOR, 0, mailbox)
+    const endFirst = await observeTurn(COORDINATOR, 0, ptyPointer(mailbox))
     await expect(check(PEER_CHAT, { run: runId })).resolves.toMatchObject(FENCED)
     await expect(check(COORDINATOR)).resolves.toMatchObject({
       ok: true,
@@ -150,6 +153,8 @@ describe('structured turn mailbox audience', () => {
     expect(db.getRun(runId)?.consumer_generation).toBe(before + 1)
 
     const next = insertMail(runId, mailbox, 'successor owner only')
+    runtime.notifyMessageArrived(mailbox, next.type)
+    const endNext = await observeTurn(PEER_CHAT, 0, ptyPointer(mailbox), 'turn-2')
     const batch = db.getOrCreateRunDelivery({ runId, consumerGeneration: before + 1 })!
     await expect(check(COORDINATOR, { run: runId, ack: batch.delivery.id })).resolves.toMatchObject(
       FENCED
@@ -158,8 +163,6 @@ describe('structured turn mailbox audience', () => {
     expect(db.getDeliveryRaw(batch.delivery.id)?.status).toBe('outstanding')
     await endFirst()
 
-    runtime.notifyMessageArrived(mailbox, next.type)
-    const endNext = await openMailTurn(PEER_CHAT, 0, mailbox, 'turn-2', batch.delivery.id)
     await expect(check(PEER_CHAT, { run: runId })).resolves.toMatchObject({
       ok: true,
       result: { runId, count: 1, messages: [{ id: next.id }] }
@@ -183,7 +186,7 @@ describe('structured turn mailbox audience', () => {
     const mailbox = `dispatch:${first}`
     const initial = insertMail(runId, mailbox, 'first assignment')
     runtime.notifyMessageArrived(mailbox, initial.type)
-    const endFirst = await openMailTurn(PEER_CHAT, 0, mailbox)
+    const endFirst = await observeTurn(PEER_CHAT, 0, ptyPointer(mailbox))
     await expect(check(PEER_CHAT)).resolves.toMatchObject({
       ok: true,
       result: { runId, dispatchId: first, count: 1, messages: [{ id: initial.id }] }
@@ -191,7 +194,8 @@ describe('structured turn mailbox audience', () => {
     db.completeDispatch(first)
 
     const task = idOf(
-      (await call('orchestration.taskCreate', { spec: 'new task' }, { sessionId: COORDINATOR })).task
+      (await call('orchestration.taskCreate', { spec: 'new task' }, { sessionId: COORDINATOR }))
+        .task
     )
     const second = idOf(
       (await call('orchestration.dispatch', { task, to }, { sessionId: COORDINATOR })).dispatch
@@ -203,7 +207,7 @@ describe('structured turn mailbox audience', () => {
     await endFirst()
 
     runtime.notifyMessageArrived(nextMailbox, next.type)
-    const endNext = await openMailTurn(PEER_CHAT, 1, nextMailbox)
+    const endNext = await observeTurn(PEER_CHAT, 1, ptyPointer(nextMailbox))
     await expect(check(PEER_CHAT)).resolves.toMatchObject({
       ok: true,
       result: { runId, dispatchId: second, count: 1, messages: [{ id: next.id }] }
@@ -211,6 +215,41 @@ describe('structured turn mailbox audience', () => {
     await expect(check(PEER_CHAT)).resolves.toMatchObject({
       ok: true,
       result: { runId, dispatchId: second, count: 0, messages: [] }
+    })
+    await endNext()
+  })
+
+  it('does not let a parked Dispatch check consume after its turn ends, even with the same assignment', async () => {
+    await openChat(COORDINATOR)
+    await openChat(PEER_CHAT)
+    const { runId, taskId } = await coordinatorRunAndTask()
+    const to = formatQuirkySessionAddress(testQuirkySessionId(PEER_CHAT))
+    const dispatchId = idOf(
+      (await call('orchestration.dispatch', { task: taskId, to }, { sessionId: COORDINATOR }))
+        .dispatch
+    )
+    const mailbox = `dispatch:${dispatchId}`
+    const initial = insertMail(runId, mailbox, 'first turn')
+    runtime.notifyMessageArrived(mailbox, initial.type)
+    const endFirst = await observeTurn(PEER_CHAT, 0, ptyPointer(mailbox))
+    await expect(check(PEER_CHAT)).resolves.toMatchObject({
+      ok: true,
+      result: { dispatchId, count: 1, messages: [{ id: initial.id }] }
+    })
+    const { pending } = await parkCheck(PEER_CHAT, mailbox)
+
+    await endFirst()
+    expect(await sendUserMessage(PEER_CHAT, 'continue the same assignment')).toMatchObject({
+      ok: true
+    })
+    const endNext = await observeTurn(PEER_CHAT, 1, 'continue the same assignment')
+    const late = insertMail(runId, mailbox, 'next turn')
+    runtime.notifyMessageArrived(mailbox, late.type)
+    await expect(pending).resolves.toMatchObject(FENCED)
+    expectUnreadIn(late.id, mailbox)
+    await expect(check(PEER_CHAT)).resolves.toMatchObject({
+      ok: true,
+      result: { runId, dispatchId, count: 1, messages: [{ id: late.id }] }
     })
     await endNext()
   })
