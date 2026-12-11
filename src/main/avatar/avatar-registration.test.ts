@@ -337,6 +337,7 @@ it('requires the exact Home session and a live local owner before acting as Avat
       await expect(invoke(id)).rejects.toMatchObject({ code: 'caller_not_allowed' })
     }
     const noThread = async () => {
+      expect(avatar.wake({ batchId: 'inert', items: [], userActions: [], openedAt: 1 })).toBe(false)
       expect(await read('avatar.thread')).toMatchObject({ ok: false })
       expect(await read('avatar.state')).toMatchObject({
         ok: true,

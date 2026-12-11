@@ -86,6 +86,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     })
     this.hostTurns = new AvatarHostTurnQueue({
       status: () => this.current.status,
+      canSend: (sessionId) => this.threadSessionId() === sessionId,
       setStatus: (status) => this.update({ status }),
       pendingWakes: () => this.current.pendingWakes,
       setPendingWakes: (pendingWakes) => this.update({ pendingWakes }),
@@ -175,7 +176,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
     this.hostTurns.oweRefresh(reason)
     await this.serialized(async () => {
-      const sessionId = this.current.sessionId
+      const sessionId = this.threadSessionId()
       if (!sessionId || this.current.status !== 'running') {
         return
       }
@@ -185,16 +186,16 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /**
    * Queues an inbox batch; it goes to the chat as one host turn once the session is idle, holding
-   * only the items still held then. False when the avatar is down and nothing was queued.
+   * only the items still held then. False when there is no exact registered chat.
    */
   wake(batch: InboxBatch): boolean {
-    if (this.current.status === 'down') {
+    if (this.threadSessionId() === null) {
       return false
     }
     this.turns.rememberBatch(batch)
     this.hostTurns.enqueue(batch)
     void this.serialized(async () => {
-      const sessionId = this.current.sessionId
+      const sessionId = this.threadSessionId()
       if (sessionId) {
         await this.hostTurns.flush(await this.host(), sessionId)
       }
@@ -207,7 +208,7 @@ export class AvatarRuntime implements AvatarSessionPort {
    * False when no turn is running or the host refused, so they wait for the next wake instead.
    */
   async steerUserActions(userActions: InboxBatch['userActions']): Promise<boolean> {
-    const sessionId = this.current.sessionId
+    const sessionId = this.currentSessionId()
     if (!sessionId || this.current.status !== 'running' || this.turns.current() === null) {
       return false
     }
@@ -286,7 +287,7 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** Your turn goes straight to the chat, so a rules change since the last turn is steered into it. */
   private steerRulesUpdate(turn: AvatarTurnOriginRecord): void {
-    const sessionId = this.current.sessionId
+    const sessionId = this.currentSessionId()
     if (sessionId && turn.origin === 'user') {
       void this.host()
         .then((host) => this.hostTurns.steerRulesUpdate(host, sessionId))
@@ -356,13 +357,15 @@ export class AvatarRuntime implements AvatarSessionPort {
     const health = sessionId
       ? this.deps.launcher.sessionHealth(sessionId, homeWorkspaceKey)
       : 'missing'
-    if (sessionId && (health === 'alive' || health === 'idle' || health === 'unverified')) {
+    if (sessionId && (health === 'alive' || health === 'idle')) {
       const home = await this.deps.launcher.ensureHome()
       this.usageSeen = newestSequence(await readAvatarTail(host, sessionId))
       this.update({ homeWorkspaceKey: home.workspaceKey, engine: 'claude' })
       this.markUp('resumed')
     } else if (sessionId && health === 'crashed') {
       await this.restart(sessionId, 'crashed')
+    } else if (health === 'unverified') {
+      await this.goDown('crashed')
     } else {
       await this.launchFresh('fresh')
     }
@@ -390,7 +393,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     this.log('down', { sessionId, reason })
     if (
       sessionId &&
-      this.deps.launcher.sessionHealth(sessionId, this.current.homeWorkspaceKey) !== 'missing'
+      this.deps.launcher.sessionHealth(sessionId, this.current.homeWorkspaceKey) === 'alive'
     ) {
       await this.closeSession(sessionId)
     }

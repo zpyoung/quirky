@@ -193,6 +193,7 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node \
             src/main/avatar/avatar-registration.test.ts \
             src/main/avatar/avatar-runtime.test.ts \
+            src/main/avatar/avatar-inbox.test.ts \
             src/main/avatar/avatar-engine-launch.test.ts \
             src/main/avatar/avatar-gate-recheck.test.ts \
             src/main/avatar/avatar-wiring.test.ts \

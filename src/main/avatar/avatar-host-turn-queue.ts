@@ -24,6 +24,7 @@ import {
 
 export type AvatarHostTurnQueueDeps = {
   status(): AvatarSessionStatus
+  canSend(sessionId: string): boolean
   setStatus(status: 'running' | 'refreshing'): void
   pendingWakes(): Record<string, string>
   setPendingWakes(pendingWakes: Record<string, string>): void
@@ -86,7 +87,7 @@ export class AvatarHostTurnQueue {
     if (reason === null || this.seedOwed || this.deps.status() !== 'running') {
       return false
     }
-    if (await host.isWorking(sessionId)) {
+    if ((await host.isWorking(sessionId)) || !this.deps.canSend(sessionId)) {
       return false
     }
     this.deps.setStatus('refreshing')
@@ -242,6 +243,9 @@ export class AvatarHostTurnQueue {
     text: string,
     wakeId: string
   ): Promise<boolean> {
+    if (!this.deps.canSend(sessionId)) {
+      return false
+    }
     const operationId = mintAvatarOperationId(this.deps.now())
     this.deps.setPendingWakes({ ...this.deps.pendingWakes(), [operationId]: wakeId })
     let result: AvatarHostTurnResult
