@@ -117,10 +117,11 @@ export function forwardedUrlForRemoteUrl(
   return forwardedTargetForRemoteUrl(rawUrl, forwards)?.url ?? null
 }
 
-/** The forward of a remote loopback URL's port and the local URL through it. */
+/** The matching forward and its local URL. An exact owner may only reuse the same remote bind. */
 export function forwardedTargetForRemoteUrl(
   rawUrl: string,
-  forwards: readonly PortForwardEntry[]
+  forwards: readonly PortForwardEntry[],
+  exactOwner?: { connectionId: string }
 ): { url: string; forward: PortForwardEntry } | null {
   let url: URL
   try {
@@ -131,15 +132,23 @@ export function forwardedTargetForRemoteUrl(
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return null
   }
-  const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
-  const key = forwardMatchKey(url.hostname, port)
-  const forward = forwards.find(
-    (entry) => forwardMatchKey(entry.remoteHost, entry.remotePort) === key
-  )
-  if (!forward) {
+  const port = url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port)
+  if (port === 0) {
     return null
   }
   const hostname = loopbackMatchName(url.hostname)
+  const key = exactOwner ? null : forwardMatchKey(hostname, port)
+  const forward = exactOwner
+    ? forwards.find(
+        (entry) =>
+          entry.connectionId === exactOwner.connectionId &&
+          entry.remotePort === port &&
+          loopbackMatchName(entry.remoteHost) === hostname
+      )
+    : forwards.find((entry) => forwardMatchKey(entry.remoteHost, entry.remotePort) === key)
+  if (!forward) {
+    return null
+  }
   // Keep the page's own localhost name for its Host header, cookies and redirect URIs; opening it
   // through its forward names 127.0.0.1 instead when another local app holds [::1] on the port.
   if (hostname !== 'localhost' && !hostname.endsWith('.localhost') && hostname !== '127.0.0.1') {

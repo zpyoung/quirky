@@ -59,10 +59,7 @@ export async function openExistingLoopbackInSystemBrowser(
     ) {
       return
     }
-    const target = forwardedTargetForRemoteUrl(
-      url,
-      forwards?.filter((entry) => entry.connectionId === connectionId) ?? []
-    )
+    const target = forwardedTargetForRemoteUrl(url, forwards ?? [], { connectionId })
     if (!target || !window.api.shell.openForwardedUrl) {
       showPortForwardFailure(port, host)
       return

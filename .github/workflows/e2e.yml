@@ -555,6 +555,8 @@ jobs:
             src/renderer/src/components/tab-bar/BrowserTab.test.tsx
             src/renderer/src/components/tab-bar/browser-tab-external-open.ts
             src/renderer/src/lib/server-port-forward-open.ts
+            src/renderer/src/lib/workspace-port-urls.ts
+            src/renderer/src/lib/workspace-port-urls.test.ts
             tests/e2e/paired-browser-tab-menu.spec.ts
           )
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
@@ -563,7 +565,8 @@ jobs:
             src/preload/api-types.ts tests/e2e/helpers/runtime-types.ts
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/ports/forwarded-url-system-browser.test.ts \
-            src/renderer/src/components/tab-bar/BrowserTab.test.tsx
+            src/renderer/src/components/tab-bar/BrowserTab.test.tsx \
+            src/renderer/src/lib/workspace-port-urls.test.ts
 
       - name: Run paired browser E2E specs
         env:
