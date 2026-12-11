@@ -22,6 +22,9 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
     setTasksRefreshing,
     setTaskRefreshNonce,
     setPages,
+    setIssueSourcePreference,
+    selectedReposKey,
+    workItemsInvalidationNonce,
     selectedWorkItemsCacheEntries
   } = model
   const patchTaskPageWorkItemRows = useCallback(
@@ -59,6 +62,63 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
   const perRepoSourceState = useMemo<TaskPageRepoSourceState[]>(
     () => buildTaskPageRepoSourceState(selectedRepos, selectedWorkItemsCacheEntries),
     [selectedRepos, selectedWorkItemsCacheEntries]
+  )
+  const [previousSources, setPreviousSources] = useState<{
+    selection: string
+    invalidation: number
+    rows: TaskPageRepoSourceState[]
+  } | null>(null)
+  const displayedGitHubSourceState = useMemo(() => {
+    if (
+      previousSources?.selection !== selectedReposKey ||
+      previousSources.invalidation !== workItemsInvalidationNonce
+    ) {
+      return perRepoSourceState
+    }
+    return perRepoSourceState.map((row, index) =>
+      !row.sources && previousSources.rows[index]?.sourceKey === row.sourceKey
+        ? { ...row, sources: previousSources.rows[index].sources }
+        : row
+    )
+  }, [perRepoSourceState, previousSources, selectedReposKey, workItemsInvalidationNonce])
+  useEffect(() => {
+    if (
+      taskSource === 'github' &&
+      githubMode === 'items' &&
+      perRepoSourceState.some((row) => row.sources)
+    ) {
+      setPreviousSources((previous) => {
+        const sameScope =
+          previous?.selection === selectedReposKey &&
+          previous.invalidation === workItemsInvalidationNonce
+        return {
+          selection: selectedReposKey,
+          invalidation: workItemsInvalidationNonce,
+          rows: sameScope ? displayedGitHubSourceState : perRepoSourceState
+        }
+      })
+    }
+    // Why: only a new query result is a publication, not the fallback projection itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [perRepoSourceState, selectedReposKey, workItemsInvalidationNonce, taskSource, githubMode])
+
+  const githubSourceWrite = useRef(false)
+  const [githubSourcePreferenceSaving, setGithubSourcePreferenceSaving] = useState(false)
+  const saveGitHubIssueSourcePreference = useCallback<typeof setIssueSourcePreference>(
+    async (...args) => {
+      if (githubSourceWrite.current) {
+        return
+      }
+      githubSourceWrite.current = true
+      setGithubSourcePreferenceSaving(true)
+      try {
+        await setIssueSourcePreference(...args)
+      } finally {
+        githubSourceWrite.current = false
+        setGithubSourcePreferenceSaving(false)
+      }
+    },
+    [setIssueSourcePreference]
   )
 
   // Why: repos that fetched but resolved no GitHub source (#9660) show empty like a genuine zero-result; surface them explicitly with Retry.
@@ -137,6 +197,10 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
     patchTaskPageWorkItemRows: typeof patchTaskPageWorkItemRows
     handleDialogReviewRequestsChange: typeof handleDialogReviewRequestsChange
     perRepoSourceState: typeof perRepoSourceState
+    displayedGitHubSourceState: typeof displayedGitHubSourceState
+    saveGitHubIssueSourcePreference: typeof saveGitHubIssueSourcePreference
+    githubSourcePreferenceSaving: typeof githubSourcePreferenceSaving
+    githubSourceWrite: typeof githubSourceWrite
     unresolvedSourceRepos: typeof unresolvedSourceRepos
     fellBackToastedRef: typeof fellBackToastedRef
     retryingSourceKeys: typeof retryingSourceKeys
@@ -147,6 +211,10 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
   nextModel.patchTaskPageWorkItemRows = patchTaskPageWorkItemRows
   nextModel.handleDialogReviewRequestsChange = handleDialogReviewRequestsChange
   nextModel.perRepoSourceState = perRepoSourceState
+  nextModel.displayedGitHubSourceState = displayedGitHubSourceState
+  nextModel.saveGitHubIssueSourcePreference = saveGitHubIssueSourcePreference
+  nextModel.githubSourcePreferenceSaving = githubSourcePreferenceSaving
+  nextModel.githubSourceWrite = githubSourceWrite
   nextModel.unresolvedSourceRepos = unresolvedSourceRepos
   nextModel.fellBackToastedRef = fellBackToastedRef
   nextModel.retryingSourceKeys = retryingSourceKeys

@@ -97,7 +97,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     : contextChanged
       ? 0
       : currentPageRef.current
-  const liveTargetItems = pagesRef.current[targetPage]
+  const liveTargetItems = contextChanged ? null : pagesRef.current[targetPage]
   const cachedTargetPage = liveTargetItems
     ? {
         items: liveTargetItems,
@@ -156,9 +156,11 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
   currentPageRef.current = targetPage
   setPages(landingPages)
   setCurrentPage(targetPage)
-  setCountedTotalPages(null)
-  countedTotalPagesRef.current = null
-  setProvenPageLimit(null)
+  if (contextChanged) {
+    setCountedTotalPages(null)
+    countedTotalPagesRef.current = null
+    setProvenPageLimit(null)
+  }
   setTasksError(null)
   setFailedCount(0) // reset so a prior failure banner doesn't linger
   // reset so a prior failure banner doesn't linger

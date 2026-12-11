@@ -6,6 +6,7 @@ import type {
   WorkItemsCacheSources
 } from '@/store/github/cache-model'
 import type { GitHubWorkItem } from '../../../shared/github/work-item-types'
+import type { TaskSourceContext } from '../../../shared/task-source-context'
 import {
   taskPageWorkItemKey,
   taskPageWorkItemStatusSignature,
@@ -42,6 +43,21 @@ export type TaskPageRepoSourceState = {
   sourceKey: string
   sources: WorkItemsCacheSources | null
   error: WorkItemsCacheError | null
+}
+
+export function projectGitHubTaskSourceContexts(
+  contexts: readonly TaskSourceContext[],
+  sources: readonly TaskPageRepoSourceState[],
+  kind: 'issues' | 'prs'
+): TaskSourceContext[] {
+  const byOwner = new Map(sources.map((row) => [`${row.hostId}\0${row.repoId}`, row.sources]))
+  return contexts.map((context) => {
+    const source = byOwner.get(`${context.hostId}\0${context.repoId}`)?.[kind]
+    return {
+      ...context,
+      providerIdentity: source ? { provider: 'github', ...source } : null
+    }
+  })
 }
 
 export type TaskPageWorkItemsFetchOptions = {

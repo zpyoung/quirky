@@ -8,6 +8,7 @@ import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../shared/linear/workspace-types'
 import {
   buildTaskPageRepoSourceState,
+  projectGitHubTaskSourceContexts,
   selectTaskPageUnresolvedSourceRepos,
   deriveTaskPageGitHubWorkItemsFetchOptions,
   findTaskPageDialogWorkItem,
@@ -47,6 +48,54 @@ describe('task page cache selectors', () => {
       force: false,
       noCache: false
     })
+  })
+
+  it('names the current tab’s resolved repo rather than a saved project identity or a host twin', () => {
+    const owner = {
+      kind: 'task-source',
+      provider: 'github',
+      projectId: 'project',
+      repoId: 'twin',
+      hostId: 'runtime:box',
+      providerIdentity: { provider: 'github', owner: 'saved-upstream', repo: 'project' }
+    } as const
+    const origin = { owner: 'fork', repo: 'project' }
+    const upstream = { owner: 'upstream', repo: 'project' }
+    const rows = buildTaskPageRepoSourceState(
+      [
+        { id: 'twin', path: '/app' },
+        { id: 'twin', path: '/app', executionHostId: 'runtime:box' }
+      ],
+      [
+        {
+          ...entry([]),
+          sources: {
+            issues: upstream,
+            prs: upstream,
+            originCandidate: null,
+            upstreamCandidate: null
+          }
+        },
+        {
+          ...entry([]),
+          sources: {
+            issues: origin,
+            prs: upstream,
+            originCandidate: origin,
+            upstreamCandidate: upstream
+          }
+        }
+      ]
+    )
+    expect(projectGitHubTaskSourceContexts([owner], rows, 'issues')[0].providerIdentity).toEqual({
+      provider: 'github',
+      ...origin
+    })
+    expect(projectGitHubTaskSourceContexts([owner], rows, 'prs')[0].providerIdentity).toEqual({
+      provider: 'github',
+      ...upstream
+    })
+    expect(projectGitHubTaskSourceContexts([owner], [], 'issues')[0].providerIdentity).toBeNull()
   })
 
   it('reconciles a changed neutral check count', () => {
