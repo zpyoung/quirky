@@ -1,31 +1,37 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/runtime-environment-revision'
 import { readRuntimeFilePreview } from '@/runtime/runtime-file-read-client'
 import { AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import { readChatAttachment, type ChatAttachment } from './chat-attachment-reader'
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({
+vi.mock(import('@/runtime/runtime-rpc-client'), async (importOriginal) => ({
+  ...(await importOriginal()),
   callRuntimeRpc: vi.fn(),
   runtimeEnvironmentSupportsCapability: vi.fn()
 }))
-vi.mock('@/runtime/runtime-environment-revision', () => ({
-  getRuntimeEnvironmentRevision: () => 7
+vi.mock(import('@/runtime/runtime-file-read-client'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  readRuntimeFilePreview: vi.fn()
 }))
-vi.mock('@/runtime/runtime-file-read-client', () => ({ readRuntimeFilePreview: vi.fn() }))
 
+const pairing = { id: 'fixture-host', createdAt: 7 }
 const text: ChatAttachment = {
   name: 'notes.txt',
   path: '/fixture/agent-session-attachments/0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01/notes.txt',
   image: false,
-  target: { kind: 'environment', environmentId: 'fixture-host' },
+  target: { kind: 'environment', environmentId: pairing.id },
   sessionId: 'fixture-chat',
-  pairingRevision: 7
+  pairingRevision: pairing.createdAt
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
+  replaceRuntimeEnvironmentRevisions([pairing])
   vi.mocked(runtimeEnvironmentSupportsCapability).mockResolvedValue(false)
 })
+
+afterEach(() => replaceRuntimeEnvironmentRevisions([]))
 
 describe('attachment previews on older paired hosts', () => {
   it('offers an update rather than inventing a text preview without range support', async () => {
