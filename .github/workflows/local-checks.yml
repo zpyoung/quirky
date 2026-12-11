@@ -212,6 +212,11 @@ jobs:
         with:
           native-runtime: node
       - run: pnpm run build:packages
+      - name: Dispatch an exact current native chat turn
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/claude-structured-session-integration.test.ts
+          --testNamePattern 'reads the verified chat’s finish when its exact next turn is dispatched$'
       - name: Check the host producer, sidebar, and renderer fallback
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts
@@ -222,11 +227,6 @@ jobs:
           src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts
           src/renderer/src/store/slices/workspace-attention/workspace-unread-flag-host-raises.test.ts
           src/renderer/src/store/slices/agent-status-batch.test.ts
-      - name: Dispatch an exact current native chat turn
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/runtime/claude-structured-session-integration.test.ts
-          --testNamePattern 'reads the verified chat’s finish when its exact next turn is dispatched$'
       - name: Lint and typecheck the named unread-turn files
         run: |
           files=(

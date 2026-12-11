@@ -107,12 +107,21 @@ function createHeadlessHost({ folderOnly = false } = {}) {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unread path reads only these members.
   const runtime = new QuirkyRuntimeService(store as unknown as RuntimeStore)
+  const graphWorkspace = folderOnly ? FOLDER : WT
   runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, {
-    tabs: [{ tabId: 'tab-1', worktreeId: WT, title: 'Agent', activeLeafId: LEAF, layout: null }],
+    tabs: [
+      {
+        tabId: 'tab-1',
+        worktreeId: graphWorkspace,
+        title: 'Agent',
+        activeLeafId: LEAF,
+        layout: null
+      }
+    ],
     leaves: [
       {
         tabId: 'tab-1',
-        worktreeId: WT,
+        worktreeId: graphWorkspace,
         leafId: LEAF,
         paneRuntimeId: 1,
         ptyId: 'pty-1',

@@ -199,7 +199,8 @@ export class AgentTransitionDetector {
       : undefined
     const workspace = row && worktreeId ? agentPaneWorkspace(worktreeId, row.connectionId) : null
     const observed = row ? hookRowAgentPhase(row) : 'rest'
-    const restored = !!row && (seed || !!row.restoredUnconfirmed || !!row.isReplay)
+    const replayedHook = row?.observation?.origin === 'hook' && row.observation.kind === 'snapshot'
+    const restored = !!row && (seed || !!row.restoredUnconfirmed || !!row.isReplay || replayedHook)
     if (row && workspace && restored) {
       this.leaveIfMoved(paneKey, workspace, now)
       this.emit({ kind: 'seeded', paneKey, workspace, phase: observed, at: row.stateStartedAt })

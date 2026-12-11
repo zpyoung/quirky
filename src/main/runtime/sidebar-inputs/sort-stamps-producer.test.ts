@@ -681,21 +681,27 @@ describe('SortStampsProducer: unread flag', () => {
     expect(current?.turnStartedAt).toBe(Date.now())
     expect(h.sshMeta.get(WT)).toMatchObject({ isUnread: false, unreadSource: null })
     expect(h.meta.get(WT)?.isUnread).toBeUndefined()
+
+    relay('done', 'fixture-current')
+    relay('working', 'fixture-foreign')
+    relay('done', 'fixture-foreign')
+    relay('working', 'fixture-foreign')
+    expect(h.sshMeta.get(WT)?.isUnread).toBe(true)
   })
 
   it('does not let a replacement PTY consume the previous PTY’s unread finish', () => {
     const h = unwatched()
-    h.sideEffects([title('Claude Code')])
+    h.sideEffects([title('Codex')])
     advance(2_000)
-    h.sideEffects([title('✳ Claude Code')])
+    h.sideEffects([title('⠋ Codex working')])
     advance(2_000)
-    h.sideEffects([title('Claude Code')])
+    h.sideEffects([title('Codex')])
     expect(h.meta.get(WT)?.isUnread).toBe(true)
 
     advance(2_000)
-    h.sideEffects([title('Claude Code')], { ptyId: 'replacement' })
+    h.sideEffects([title('Codex')], { ptyId: 'replacement' })
     advance(2_000)
-    h.sideEffects([title('✳ Claude Code')], { ptyId: 'replacement' })
+    h.sideEffects([title('⠋ Codex working')], { ptyId: 'replacement' })
     expect(h.meta.get(WT)?.isUnread).toBe(true)
   })
 

@@ -116,7 +116,7 @@ function unreadPaneOwner(
 
 type UnreadAgentNews = {
   workspace: AgentPaneWorkspace
-  panes: Map<string, UnreadPaneOwner>
+  panes: Map<string, UnreadPaneOwner | null>
   hasBell: boolean
 }
 
@@ -415,7 +415,12 @@ export class SortStampsProducer {
         }
       } else if (paneKey !== null && owner !== null) {
         if (news) {
-          news.panes.set(paneKey, owner)
+          const previous = news.panes.get(paneKey)
+          // A reused pane can have unread news from both owners; neither may consume the other.
+          news.panes.set(
+            paneKey,
+            previous === undefined || (previous && sameNewerOwner(previous, owner)) ? owner : null
+          )
         } else if (raised) {
           this.unreadAgentNews.set(key, {
             workspace,
