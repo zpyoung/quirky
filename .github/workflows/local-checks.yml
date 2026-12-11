@@ -42,7 +42,6 @@ jobs:
     timeout-minutes: 15
     env:
       QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
-      QUIRKY_MOBILE_ASK_SCREENSHOTS: ${{ runner.temp }}/mobile-ask-render
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,6 +62,7 @@ jobs:
       - name: Render and answer the mobile session ask in Chrome
         run: |
           export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome || command -v google-chrome-stable)"
+          export QUIRKY_MOBILE_ASK_SCREENSHOTS="$RUNNER_TEMP/mobile-ask-render"
           "$QUIRKY_MOBILE_WEB_RENDER_BROWSER" --version
           mkdir -p "$QUIRKY_MOBILE_ASK_SCREENSHOTS"
           pnpm exec vitest run --config config/vitest.config.ts --project node \
