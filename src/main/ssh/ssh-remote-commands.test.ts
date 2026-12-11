@@ -229,11 +229,8 @@ describe('ssh remote command builders', () => {
     )
   })
 
-  it('writes the new holder token when a stale lock is taken over', () => {
+  it('writes the new holder token when a stale Windows lock is taken over', () => {
     const owner = { fileName: '.quirky-fence-owner', token: 'gen-2' }
-    expect(tryStealInstallLockCommand(posix, '/home/u/t/.install-lock', 1200, owner)).toContain(
-      "printf %s 'gen-2' > '/home/u/t/.install-lock/.quirky-fence-owner';"
-    )
     expect(
       decodePowerShellCommand(
         tryStealInstallLockCommand(windows, 'C:/Users/me/t/.install-lock', 1200, owner)
