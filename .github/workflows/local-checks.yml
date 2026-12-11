@@ -35,7 +35,8 @@ on:
             needs-you-claude-elicitation,
             native-chat-ask-dock,
             coordinator-ask-routing,
-            asks-unread-turn
+            asks-unread-turn,
+            optional-retired-notification-settings
           ]
         default: contracts
 permissions:
@@ -249,6 +250,55 @@ jobs:
             src/renderer/src/store/slices/workspace-attention/workspace-unread-flag.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-flag-host-raises.test.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  optional-retired-notification-settings:
+    if: inputs.diagnostics == 'optional-retired-notification-settings'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check profile load, settings merge, onboarding, and notification consumers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/persistence/applying-settings/notification-settings-normalization.test.ts
+          src/main/persistence-floating-terminal-trust.test.ts
+          src/main/persistence-load-repair-durability.test.ts
+          src/main/persistence-settings-update.test.ts
+          src/main/notifications/notification-delivery-service.test.ts
+          src/main/runtime/workspace-notification-mute.test.ts
+          src/renderer/src/components/feature-wall/feature-wall-setup-progress.test.ts
+          src/renderer/src/components/onboarding/NotificationStep.test.tsx
+          src/renderer/src/components/onboarding/use-onboarding-flow-persistence.test.ts
+          src/renderer/src/components/settings/NotificationsPane.test.tsx
+          src/renderer/src/components/setup-guide/use-setup-guide-progress.test.ts
+      - name: Lint and typecheck the named notification settings files
+        run: |
+          files=(
+            src/shared/notification-settings-types.ts
+            src/shared/notification-settings-defaults.ts
+            src/main/persistence/applying-settings/onboarding-normalization.ts
+            src/main/persistence/applying-settings/notification-settings-normalization.test.ts
+            src/main/persistence-floating-terminal-trust.test.ts
+            src/main/persistence-load-repair-durability.test.ts
+            src/main/persistence-settings-update.test.ts
+            src/main/notifications/notification-delivery-service.test.ts
+            src/renderer/src/components/feature-wall/feature-wall-setup-progress.ts
+            src/renderer/src/components/feature-wall/feature-wall-setup-progress.test.ts
+            src/renderer/src/components/onboarding/NotificationStep.test.tsx
+            src/renderer/src/components/onboarding/use-onboarding-flow-persistence.ts
+            src/renderer/src/components/onboarding/use-onboarding-flow-persistence.test.ts
+            tests/e2e/setup-guide-sidebar.spec.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

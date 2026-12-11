@@ -43,9 +43,7 @@ export function buildCompletedOnboardingNotificationSettings(
 ): GlobalSettings['notifications'] {
   return {
     ...notifications,
-    enabled: true,
-    agentTaskComplete: true,
-    terminalBell: true
+    enabled: true
   }
 }
 

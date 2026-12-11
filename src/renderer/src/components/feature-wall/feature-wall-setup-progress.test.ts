@@ -7,6 +7,8 @@ import {
   getFirstIncompleteFeatureWallSetupStepId
 } from '../../../../shared/feature-wall-setup-steps'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
+import { getDefaultNotificationSettings } from '../../../../shared/notification-settings-defaults'
 
 function makeInput(
   overrides: Partial<FeatureWallSetupProgressInput> = {}
@@ -81,10 +83,7 @@ describe('getFeatureWallSetupProgress', () => {
   it('auto-selects incomplete parallel work after setup steps are complete', () => {
     const progress = getFeatureWallSetupProgress(
       makeInput({
-        settings: {
-          defaultTuiAgent: 'claude',
-          notifications: { enabled: true, agentTaskComplete: true }
-        } as never,
+        settings: createGlobalSettingsFixture({ defaultTuiAgent: 'claude' }),
         hasConnectedTaskSource: true,
         hasSetupScript: true,
         gitRepoCount: 2,
@@ -114,10 +113,7 @@ describe('getFeatureWallSetupProgress', () => {
   it('marks all active steps complete without historical terminal split interaction', () => {
     const progress = getFeatureWallSetupProgress(
       makeInput({
-        settings: {
-          defaultTuiAgent: 'claude',
-          notifications: { enabled: true, agentTaskComplete: true }
-        } as never,
+        settings: createGlobalSettingsFixture({ defaultTuiAgent: 'claude' }),
         featureInteractions: {
           browser: { firstInteractedAt: 1_700_000_000_000, interactionCount: 1 }
         },
@@ -136,6 +132,19 @@ describe('getFeatureWallSetupProgress', () => {
 
     expect(progress.coreDoneCount).toBe(8)
     expect(Object.values(progress.stepDone).every(Boolean)).toBe(true)
+  })
+
+  it.each([
+    { enabled: true, agentTaskComplete: false, terminalBell: false },
+    { enabled: false, agentTaskComplete: true, terminalBell: true }
+  ])('uses only the master preference for notification setup progress (%j)', (preferences) => {
+    const settings = createGlobalSettingsFixture({
+      notifications: { ...getDefaultNotificationSettings(), ...preferences }
+    })
+
+    expect(getFeatureWallSetupProgress(makeInput({ settings })).stepDone.notifications).toBe(
+      preferences.enabled
+    )
   })
 
   it('does not mark the step complete from the main checkout alone', () => {

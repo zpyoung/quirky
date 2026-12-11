@@ -5,6 +5,21 @@ import {
 } from './onboarding-normalization'
 import { getDefaultNotificationSettings } from '../../../shared/notification-settings-defaults'
 
+describe('retired notification preferences', () => {
+  it.each([
+    {},
+    { agentTaskComplete: false },
+    { terminalBell: true },
+    { agentTaskComplete: false, terminalBell: true }
+  ])('keeps optional booleans as stored (%j)', (legacy) => {
+    const persisted = { ...getDefaultNotificationSettings(), customSoundId: 'none', ...legacy }
+    const normalized = normalizeNotificationSettings(persisted)
+
+    expect(normalized).toStrictEqual(persisted)
+    expect(persistedNotificationSettingsRepaired(persisted, normalized)).toBe(false)
+  })
+})
+
 describe('muted notification machines', () => {
   it('keeps valid machine ids once and drops anything else', () => {
     const normalized = normalizeNotificationSettings({

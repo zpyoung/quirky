@@ -16,8 +16,6 @@ import type {
 function makeSettings(overrides: Partial<NotificationSettings> = {}): NotificationSettings {
   return {
     enabled: true,
-    agentTaskComplete: true,
-    terminalBell: true,
     suppressWhenFocused: false,
     customSoundId: 'system',
     customSoundPath: null,
@@ -97,20 +95,23 @@ describe('createNotificationDeliveryService', () => {
     expect(harness.order).toEqual(['mobile'])
   })
 
-  it('never alerts for an update: a finished agent or a terminal bell reaches nobody', () => {
-    const harness = makeHarness(makeSettings())
-    const service = createNotificationDeliveryService(harness.deps)
+  it.each([{}, { agentTaskComplete: true, terminalBell: true }])(
+    'never alerts for a finished agent or terminal bell with retired preferences %j',
+    (legacy) => {
+      const harness = makeHarness(makeSettings(legacy))
+      const service = createNotificationDeliveryService(harness.deps)
 
-    for (const update of [
-      makeRequest({ agentState: 'done' }),
-      makeRequest({ agentState: undefined }),
-      makeRequest({ source: 'terminal-bell', agentState: undefined })
-    ]) {
-      expect(service.dispatch(update)).toEqual({ delivered: false, reason: 'source-disabled' })
+      for (const update of [
+        makeRequest({ agentState: 'done' }),
+        makeRequest({ agentState: undefined }),
+        makeRequest({ source: 'terminal-bell', agentState: undefined })
+      ]) {
+        expect(service.dispatch(update)).toEqual({ delivered: false, reason: 'source-disabled' })
+      }
+      expect(harness.dispatchMobileNotification).not.toHaveBeenCalled()
+      expect(harness.deliverNative).not.toHaveBeenCalled()
     }
-    expect(harness.dispatchMobileNotification).not.toHaveBeenCalled()
-    expect(harness.deliverNative).not.toHaveBeenCalled()
-  })
+  )
 
   it('pushes a pending ask to the phone with its own title, body and worktree', () => {
     const harness = makeHarness(makeSettings())

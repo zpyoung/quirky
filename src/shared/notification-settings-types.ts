@@ -5,9 +5,8 @@ import type { NotificationSourceId } from './notification-source'
 
 export type NotificationSettings = {
   enabled: boolean
-  /** Ignored: a finished agent is an update and no longer notifies. Kept so saved settings still parse. */
+  /** Legacy settings only. Finished agents and terminal bells are updates, not alerts. */
   agentTaskComplete?: boolean
-  /** Ignored: a terminal bell is an update and no longer notifies. Kept so saved settings still parse. */
   terminalBell?: boolean
   suppressWhenFocused: boolean
   customSoundId:

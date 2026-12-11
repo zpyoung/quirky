@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import type { GlobalSettings } from '../shared/global-settings-types'
 import type { PersistedState } from '../shared/persisted-state-types'
 import { getDefaultWorkspaceSession } from '../shared/constants'
+import { getDefaultNotificationSettings } from '../shared/notification-settings-defaults'
 
 import {
   getLocalWorktreeScanGeneration,
@@ -584,18 +585,26 @@ describe('Store', () => {
     ])
   })
 
-  it('updateSettings deep-merges and clamps notification custom sound volume', async () => {
+  it('keeps stored retired preferences when an active notification update omits them', async () => {
+    const legacy = { agentTaskComplete: false, terminalBell: true }
+    writeDataFile({ settings: { notifications: legacy } })
     const store = await createStore()
-    const updated = store.updateSettings({
-      notifications: {
-        ...store.getSettings().notifications,
-        customSoundVolume: -20
-      }
-    })
+    const notifications = {
+      ...getDefaultNotificationSettings(),
+      customSoundId: 'none' as const,
+      customSoundVolume: -20,
+      suppressWhenFocused: false
+    }
 
-    expect(updated.notifications.customSoundVolume).toBe(0)
-    expect(updated.notifications.enabled).toBe(true)
-    expect(updated.notifications.customSoundPath).toBeNull()
+    store.updateSettings({ notifications })
+    store.flush()
+
+    const reopened = await createStore()
+    expect(reopened.getSettings().notifications).toStrictEqual({
+      ...notifications,
+      ...legacy,
+      customSoundVolume: 0
+    })
   })
 
   it('updateSettings toggles editorAutoSave', async () => {

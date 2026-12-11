@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
+import { getDefaultNotificationSettings } from '../../../../shared/notification-settings-defaults'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { NotificationStep } from './NotificationStep'
 import { resolveMacNotificationPermissionState } from '../notifications/mac-notification-permission-card'
@@ -7,18 +9,13 @@ import { resolveMacNotificationPermissionState } from '../notifications/mac-noti
 function createSettings(
   notificationOverrides: Partial<GlobalSettings['notifications']> = {}
 ): GlobalSettings {
-  return {
+  return createGlobalSettingsFixture({
     notifications: {
-      enabled: true,
-      agentTaskComplete: true,
-      terminalBell: true,
-      suppressWhenFocused: true,
-      customSoundId: 'system',
-      customSoundPath: null,
+      ...getDefaultNotificationSettings(),
       customSoundVolume: 80,
       ...notificationOverrides
     }
-  } as GlobalSettings
+  })
 }
 
 describe('NotificationStep', () => {

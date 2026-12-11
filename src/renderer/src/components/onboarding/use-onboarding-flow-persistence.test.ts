@@ -1,35 +1,31 @@
 import { describe, expect, it } from 'vitest'
+import type { NotificationSettings } from '../../../../shared/notification-settings-types'
 import {
   buildCompletedOnboardingNotificationSettings,
   onboardingChatPermissionSetting
 } from './use-onboarding-flow-persistence'
 
 describe('onboarding flow persistence', () => {
-  it('preserves explicit focus notification suppression when completing onboarding', () => {
-    const notifications = buildCompletedOnboardingNotificationSettings({
-      enabled: false,
-      agentTaskComplete: false,
-      terminalBell: false,
-      suppressWhenFocused: false,
-      customSoundId: 'two-tone',
-      customSoundPath: null,
-      customSoundVolume: 60,
-      mutedNotificationSourceIds: [],
-      notifyHiddenWorkspaces: false
-    })
+  it.each([{}, { agentTaskComplete: false, terminalBell: false }])(
+    'enables notifications without rewriting current or retired preferences (%j)',
+    (legacy) => {
+      const notifications: NotificationSettings = {
+        enabled: false,
+        suppressWhenFocused: false,
+        customSoundId: 'two-tone',
+        customSoundPath: null,
+        customSoundVolume: 60,
+        mutedNotificationSourceIds: ['runtime:m4air'],
+        notifyHiddenWorkspaces: true,
+        ...legacy
+      }
 
-    expect(notifications).toEqual({
-      enabled: true,
-      agentTaskComplete: true,
-      terminalBell: true,
-      suppressWhenFocused: false,
-      customSoundId: 'two-tone',
-      customSoundPath: null,
-      customSoundVolume: 60,
-      mutedNotificationSourceIds: [],
-      notifyHiddenWorkspaces: false
-    })
-  })
+      expect(buildCompletedOnboardingNotificationSettings(notifications)).toStrictEqual({
+        ...notifications,
+        enabled: true
+      })
+    }
+  )
 
   // Yolo mode says agents run without asking, chats included; a replay left untouched keeps them.
   it('sets new chats from a flipped Yolo mode, keeping a custom mode and an untouched replay', () => {

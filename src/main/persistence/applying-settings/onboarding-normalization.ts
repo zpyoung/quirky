@@ -46,14 +46,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       : defaults.customSoundVolume
   // Why field-by-field: a blanket spread let a type-flipped value on disk through, so `enabled: "false"`
   // stayed truthy and `customSoundPath: 42` reached the sound loader.
-  const booleanOr = <Fallback extends boolean | undefined>(
-    raw: unknown,
-    fallback: Fallback
-  ): boolean | Fallback => (typeof raw === 'boolean' ? raw : fallback)
-  return {
+  const booleanOr = (raw: unknown, fallback: boolean): boolean =>
+    typeof raw === 'boolean' ? raw : fallback
+  const notifications: NotificationSettings = {
     enabled: booleanOr(candidate.enabled, defaults.enabled),
-    agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
-    terminalBell: booleanOr(candidate.terminalBell, defaults.terminalBell),
     suppressWhenFocused: booleanOr(candidate.suppressWhenFocused, defaults.suppressWhenFocused),
     customSoundId,
     customSoundPath:
@@ -69,6 +65,13 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       defaults.notifyHiddenWorkspaces
     )
   }
+  if (typeof candidate.agentTaskComplete === 'boolean') {
+    notifications.agentTaskComplete = candidate.agentTaskComplete
+  }
+  if (typeof candidate.terminalBell === 'boolean') {
+    notifications.terminalBell = candidate.terminalBell
+  }
+  return notifications
 }
 
 function normalizeMutedNotificationSourceIds(
@@ -107,8 +110,12 @@ export function persistedNotificationSettingsRepaired(
     return true
   }
   const raw = value as Record<string, unknown>
-  return Object.entries(normalized).some(
-    ([key, normalizedValue]) => !sameNotificationSettingValue(raw[key], normalizedValue)
+  return (
+    raw.agentTaskComplete !== normalized.agentTaskComplete ||
+    raw.terminalBell !== normalized.terminalBell ||
+    Object.entries(normalized).some(
+      ([key, normalizedValue]) => !sameNotificationSettingValue(raw[key], normalizedValue)
+    )
   )
 }
 

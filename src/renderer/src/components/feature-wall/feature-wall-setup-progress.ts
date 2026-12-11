@@ -71,9 +71,7 @@ export function getFeatureWallSetupProgress(
     'default-agent':
       Boolean(input.settings?.defaultTuiAgent) && input.settings?.defaultTuiAgent !== 'blank',
     'add-two-repos': input.gitRepoCount >= 2,
-    notifications:
-      input.settings?.notifications.enabled === true &&
-      input.settings.notifications.agentTaskComplete === true,
+    notifications: input.settings?.notifications.enabled === true,
     'two-worktrees': countAvailableNonMainWorktrees(input.worktreesByRepo) >= 1,
     // Why: the 'browser' interaction fires when a non-blank page is viewed, so
     // opening any real page in Quirky's browser durably completes this milestone.

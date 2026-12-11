@@ -251,13 +251,14 @@ describe('Store', () => {
     })
 
     const store = await createStore()
-    expect(store.getSettings().notifications).toMatchObject({
+    expect(store.getSettings().notifications).toStrictEqual({
       enabled: true,
-      agentTaskComplete: true,
-      terminalBell: false,
       suppressWhenFocused: true,
+      customSoundId: 'custom',
       customSoundPath: '/Users/kaylee/Downloads/Note_block_pling.ogg',
-      customSoundVolume: 100
+      customSoundVolume: 100,
+      mutedNotificationSourceIds: [],
+      notifyHiddenWorkspaces: false
     })
   })
 

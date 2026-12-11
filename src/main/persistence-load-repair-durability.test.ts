@@ -100,4 +100,26 @@ describe('load-time normalization durability', () => {
 
     expect(persisted.settings.notifications.enabled).toBe(true)
   })
+
+  it.each(['agentTaskComplete', 'terminalBell'] as const)(
+    'only removes malformed %s from the persisted notification block',
+    async (field) => {
+      const settled = await settledProfile()
+      const validNotifications = {
+        ...settled.settings.notifications,
+        ...(field === 'agentTaskComplete' ? { terminalBell: true } : { agentTaskComplete: false })
+      }
+      writeDataFile({
+        ...settled,
+        settings: {
+          ...settled.settings,
+          notifications: { ...validNotifications, [field]: 'false' }
+        }
+      })
+
+      const persisted = await reloadAndSettleWrites()
+
+      expect(persisted.settings.notifications).toStrictEqual(validNotifications)
+    }
+  )
 })
