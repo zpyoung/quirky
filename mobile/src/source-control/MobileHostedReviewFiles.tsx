@@ -44,44 +44,37 @@ export function MobileHostedReviewFiles<T extends ReviewFile>({
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   const [limit, setLimit] = useState(FILE_PAGE_SIZE)
-  const rows = useMemo(() => {
+  const rows = useMemo<readonly (T | string)[]>(() => {
+    if (scope === 'All' && layout === 'List') {
+      return files ?? []
+    }
     const entries =
       files?.filter(
-        (file) =>
+        ({ status }) =>
           scope === 'All' ||
-          (scope === 'Added'
-            ? file.status === 'added'
-            : scope === 'Removed'
-              ? file.status === 'removed'
-              : file.status !== 'added' && file.status !== 'removed')
+          scope === (status === 'added' ? 'Added' : status === 'removed' ? 'Removed' : 'Changed')
       ) ?? []
     if (layout === 'List') {
-      return entries.map((file) => ({ kind: 'file' as const, file, label: file.path, depth: 0 }))
+      return entries
     }
-    const tree: (
-      | { kind: 'folder'; path: string; label: string; depth: number }
-      | { kind: 'file'; file: T; label: string; depth: number }
-    )[] = []
+    const tree: (T | string)[] = []
     const folders = new Set<string>()
     entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     for (const file of entries) {
-      const parts = file.path.split('/')
-      let folder = ''
-      let hidden = false
-      for (let depth = 0; depth + 1 < parts.length; depth++) {
-        const label = parts[depth]
-        folder += folder ? `/${label}` : label
+      let slash = file.path.indexOf('/')
+      while (slash !== -1) {
+        const folder = file.path.slice(0, slash)
         if (!folders.has(folder)) {
           folders.add(folder)
-          tree.push({ kind: 'folder', path: folder, label, depth })
+          tree.push(folder)
         }
         if (closed.has(folder)) {
-          hidden = true
           break
         }
+        slash = file.path.indexOf('/', slash + 1)
       }
-      if (!hidden) {
-        tree.push({ kind: 'file', file, label: parts.at(-1) ?? file.path, depth: parts.length - 1 })
+      if (slash === -1) {
+        tree.push(file)
       }
     }
     return tree
@@ -93,77 +86,61 @@ export function MobileHostedReviewFiles<T extends ReviewFile>({
       {loading ? (
         <MobileReviewFilesSkeleton />
       ) : files == null ? (
-        <View style={styles.fileStack}>
-          <Text style={styles.muted}>Could not load changed files.</Text>
-          {onRetry ? (
-            <Pressable accessibilityRole="button" onPress={onRetry} style={styles.control}>
-              <Text style={styles.active}>Retry</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <MobileReviewFileNotice onRetry={onRetry}>
+          Could not load changed files.
+        </MobileReviewFileNotice>
       ) : (
         <>
-          <View style={styles.controlRow} accessibilityLabel="File scope">
-            {SCOPES.map((value) => (
-              <Pressable
-                key={value}
-                accessibilityRole="button"
-                accessibilityState={{ selected: scope === value }}
-                style={styles.control}
-                onPress={() => {
-                  setScope(value)
-                  setLimit(FILE_PAGE_SIZE)
-                }}
-              >
-                <Text style={scope === value ? styles.active : styles.muted}>{value}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.controlRow} accessibilityLabel="File layout">
-            {LAYOUTS.map((value) => (
-              <Pressable
-                key={value}
-                accessibilityRole="button"
-                accessibilityState={{ selected: layout === value }}
-                style={styles.control}
-                onPress={() => {
-                  setLayout(value)
-                  setLimit(FILE_PAGE_SIZE)
-                }}
-              >
-                <Text style={layout === value ? styles.active : styles.muted}>{value}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <ReviewFileOptions
+            label="File scope"
+            options={SCOPES}
+            selected={scope}
+            onSelect={(value) => {
+              setScope(value)
+              setLimit(FILE_PAGE_SIZE)
+            }}
+          />
+          <ReviewFileOptions
+            label="File layout"
+            options={LAYOUTS}
+            selected={layout}
+            onSelect={(value) => {
+              setLayout(value)
+              setLimit(FILE_PAGE_SIZE)
+            }}
+          />
           {rows.length === 0 ? <Text style={styles.muted}>No files in this scope.</Text> : null}
           {rows.slice(0, limit).map((row) => {
-            const indentation = Math.min(row.depth, 12) * 10
-            if (row.kind === 'folder') {
-              const hidden = closed.has(row.path)
+            const path = typeof row === 'string' ? row : row.path
+            const parts = layout === 'Tree' ? path.split('/') : undefined
+            const label = parts?.at(-1) ?? path
+            const indentation = parts ? Math.min(parts.length - 1, 12) * 10 : 0
+            if (typeof row === 'string') {
+              const hidden = closed.has(path)
               const Icon = hidden ? ChevronRight : ChevronDown
               return (
                 <Pressable
-                  key={`folder:${row.path}`}
+                  key={`folder:${path}`}
                   accessibilityRole="button"
-                  accessibilityLabel={row.path}
+                  accessibilityLabel={path}
                   accessibilityState={{ expanded: !hidden }}
                   style={[styles.fileRow, { paddingLeft: indentation }]}
                   onPress={() =>
                     setClosed((prior) => {
                       const next = new Set(prior)
-                      if (!next.delete(row.path)) {
-                        next.add(row.path)
+                      if (!next.delete(path)) {
+                        next.add(path)
                       }
                       return next
                     })
                   }
                 >
                   <Icon size={14} color={colors.textSecondary} />
-                  <Text style={styles.file}>{row.label}</Text>
+                  <Text style={styles.file}>{label}</Text>
                 </Pressable>
               )
             }
-            const file = row.file
+            const file = row
             const open = selected === file.path
             return (
               <View key={`file:${file.path}`}>
@@ -175,7 +152,7 @@ export function MobileHostedReviewFiles<T extends ReviewFile>({
                   onPress={() => setSelected(open ? null : file.path)}
                 >
                   <Text style={styles.file} numberOfLines={2}>
-                    {row.label}
+                    {label}
                   </Text>
                   <Text style={styles.muted}>
                     +{file.additions} −{file.deletions}
@@ -202,6 +179,55 @@ export function MobileHostedReviewFiles<T extends ReviewFile>({
           ) : null}
         </>
       )}
+    </View>
+  )
+}
+
+function ReviewFileOptions<T extends string>({
+  label,
+  options,
+  selected,
+  onSelect
+}: {
+  label: string
+  options: readonly T[]
+  selected: T
+  onSelect: (value: T) => void
+}) {
+  return (
+    <View style={styles.controlRow} accessibilityLabel={label}>
+      {options.map((value) => (
+        <Pressable
+          key={value}
+          accessibilityRole="button"
+          accessibilityState={{ selected: selected === value }}
+          style={styles.control}
+          onPress={() => onSelect(value)}
+        >
+          <Text style={selected === value ? styles.active : styles.muted}>{value}</Text>
+        </Pressable>
+      ))}
+    </View>
+  )
+}
+
+export function MobileReviewFileNotice({
+  children,
+  onRetry,
+  retryLabel = 'Retry'
+}: {
+  children: ReactNode
+  onRetry?: () => void
+  retryLabel?: string
+}) {
+  return (
+    <View style={styles.fileStack}>
+      <Text style={styles.muted}>{children}</Text>
+      {onRetry ? (
+        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.control}>
+          <Text style={styles.active}>{retryLabel}</Text>
+        </Pressable>
+      ) : null}
     </View>
   )
 }

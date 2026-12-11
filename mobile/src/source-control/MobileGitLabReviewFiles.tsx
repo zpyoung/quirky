@@ -8,7 +8,11 @@ import { gitlabItemDetailRead } from '../tasks/mobile-task-item-detail-operation
 import type { MobileGitLabWorkItemDetails } from '../tasks/task-item-detail-reply-schema'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { colors, spacing } from '../theme/mobile-theme'
-import { MobileHostedReviewFiles, MobileReviewPatch } from './MobileHostedReviewFiles'
+import {
+  MobileHostedReviewFiles,
+  MobileReviewFileNotice,
+  MobileReviewPatch
+} from './MobileHostedReviewFiles'
 import { mobileRepoSelectorFromWorktreeId } from './mobile-hosted-review-service'
 import { openMobilePrUrl } from '../components/mobile-pr-url'
 
@@ -123,12 +127,12 @@ export function MobileGitLabReviewFiles({
             file.diff ? (
               <MobileReviewPatch text={file.diff.slice(0, 28_000)} />
             ) : (
-              <Text style={{ color: colors.textSecondary }}>Diff unavailable.</Text>
+              <MobileReviewFileNotice>Diff unavailable.</MobileReviewFileNotice>
             )
           }
         />
       ) : (
-        <Text style={{ color: colors.textSecondary }}>No merge request for this branch.</Text>
+        <MobileReviewFileNotice>No merge request for this branch.</MobileReviewFileNotice>
       )}
     </ScrollView>
   )

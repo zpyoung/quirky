@@ -26,6 +26,13 @@ const actions = {
 const allRefs = 'all'
 type Page = Extract<MobileScmResult, { kind: 'graph' }>['page']
 type Details = Extract<MobileScmResult, { kind: 'details' }>
+type CommitActionReceipt = {
+  action: GitGraphCommitAction
+  commit: string
+  head: GitScmHead
+  client: RpcClient
+  target: GitScmTarget
+}
 
 export function MobileGitGraph({
   client,
@@ -65,12 +72,7 @@ export function MobileGitGraph({
     null
   )
   const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState<{
-    action: GitGraphCommitAction
-    commit: string
-    head: GitScmHead
-    client: RpcClient
-  } | null>(null)
+  const [pending, setPending] = useState<CommitActionReceipt | null>(null)
   const [busy, setBusy] = useState(false)
   const [retry, setRetry] = useState(0)
   const [paging, setPaging] = useState(false)
@@ -209,69 +211,64 @@ export function MobileGitGraph({
     }
   }
 
-  const prepare = async (action: GitGraphCommitAction) => {
-    setShowActions(false)
-    if (!client || !scope || !commit || actionRequest.current) {
-      return
+  const runAction = async (request: GitGraphCommitAction | CommitActionReceipt) => {
+    const receipt = typeof request === 'string' ? null : request
+    if (receipt) {
+      setPending(null)
+    } else {
+      setShowActions(false)
     }
-    const lease = ++actionLease.current
-    actionRequest.current = true
-    setBusy(true)
-    try {
-      const result = mobileScmRead.interpret(
-        await mobileScmRead.request(client, { target: scope, command: { kind: 'branches' } })
-      )
-      if (lease === actionLease.current && result.kind === 'branches' && result.head?.oid) {
-        setPending({ action, commit, head: result.head, client })
-      }
-    } catch (err) {
-      if (lease === actionLease.current) {
-        setError(err instanceof Error ? err.message : 'Could not verify the current checkout.')
-      }
-    } finally {
-      if (lease === actionLease.current) {
-        setBusy(false)
-        actionRequest.current = false
-      }
-    }
-  }
-
-  const apply = async () => {
     if (
-      !pending ||
-      pending.client !== client ||
-      pending.commit !== commit ||
-      actionRequest.current
+      !client ||
+      !scope ||
+      !commit ||
+      actionRequest.current ||
+      (receipt &&
+        (receipt.client !== client || receipt.target !== scope || receipt.commit !== commit))
     ) {
       return
     }
-    setPending(null)
     const lease = ++actionLease.current
     actionRequest.current = true
     setBusy(true)
     try {
-      mobileGraphCommitWrite.interpret(
-        await mobileGraphCommitWrite.request(
-          client,
-          {
-            target,
-            command: {
-              kind: 'commit-action',
-              action: pending.action,
-              commit: pending.commit,
-              expectedHead: pending.head
-            }
-          },
-          { timeoutMs: 30_000 }
+      if (typeof request === 'string') {
+        const result = mobileScmRead.interpret(
+          await mobileScmRead.request(client, { target: scope, command: { kind: 'branches' } })
         )
-      )
-      if (lease === actionLease.current) {
-        setRetry((value) => value + 1)
-        onChanged?.()
+        if (lease === actionLease.current && result.kind === 'branches' && result.head?.oid) {
+          setPending({ action: request, commit, head: result.head, client, target: scope })
+        }
+      } else {
+        mobileGraphCommitWrite.interpret(
+          await mobileGraphCommitWrite.request(
+            client,
+            {
+              target: scope,
+              command: {
+                kind: 'commit-action',
+                action: request.action,
+                commit: request.commit,
+                expectedHead: request.head
+              }
+            },
+            { timeoutMs: 30_000 }
+          )
+        )
+        if (lease === actionLease.current) {
+          setRetry((value) => value + 1)
+          onChanged?.()
+        }
       }
     } catch (err) {
       if (lease === actionLease.current) {
-        setError(err instanceof Error ? err.message : 'Commit action failed.')
+        setError(
+          err instanceof Error
+            ? err.message
+            : receipt
+              ? 'Commit action failed.'
+              : 'Could not verify the current checkout.'
+        )
       }
     } finally {
       if (lease === actionLease.current) {
@@ -426,7 +423,7 @@ export function MobileGitGraph({
           ]}
           onSelect={(value) => {
             if (value === 'detach' || value === 'cherry-pick' || value === 'revert') {
-              void prepare(value)
+              void runAction(value)
             }
           }}
           onClose={() => setShowActions(false)}
@@ -439,7 +436,7 @@ export function MobileGitGraph({
           message={`${actions[pending.action]} ${pending.commit.slice(0, 12)} from ${pending.head.ref?.replace(/^refs\/heads\//, '') ?? 'detached HEAD'}?`}
           confirmLabel={actions[pending.action]}
           destructive
-          onConfirm={() => void apply()}
+          onConfirm={() => void runAction(pending)}
           onCancel={() => setPending(null)}
         />
       ) : null}

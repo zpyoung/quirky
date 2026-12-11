@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import type { GitHubPRFile } from '../../../src/shared/github/pull-request-types'
 import { mobileRepoSelectorFromWorktreeId } from './mobile-hosted-review-service'
 import {
   MobileHostedReviewFiles,
+  MobileReviewFileNotice,
   MobileReviewFilesSkeleton,
   MobileReviewPatch
 } from './MobileHostedReviewFiles'
@@ -12,7 +12,8 @@ import { isPrSidebarDetailsPlaceholder } from '../session/mobile-pr-sidebar-stat
 import type { RpcClient } from '../transport/rpc-client'
 import { githubPullRequestFileContentsRead } from '../tasks/mobile-task-item-state-operations'
 import { buildGitHubPrFileDiffPreview } from '../tasks/github-pr-file-diff'
-import { colors } from '../theme/mobile-theme'
+
+const DIFF_UNAVAILABLE = 'Could not load the file diff.'
 
 export function MobileGithubReviewFiles({
   client,
@@ -48,7 +49,7 @@ export function MobileGithubReviewFiles({
             base={base}
           />
         ) : (
-          <Text style={{ color: colors.textSecondary }}>File revision unavailable.</Text>
+          <MobileReviewFileNotice>File revision unavailable.</MobileReviewFileNotice>
         )
       }
     />
@@ -71,13 +72,7 @@ function GithubReviewFileDiff({
   base: string
 }) {
   const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState<
-    | { kind: 'text'; text: string }
-    | { kind: 'binary' }
-    | { kind: 'large' }
-    | { kind: 'error' }
-    | null
-  >(null)
+  const [result, setResult] = useState<string | { text: string } | null>(null)
   useEffect(() => {
     let stale = false
     void githubPullRequestFileContentsRead
@@ -97,18 +92,18 @@ function GithubReviewFileDiff({
         }
         const contents = githubPullRequestFileContentsRead.interpret(reply)
         if (contents.originalIsBinary || contents.modifiedIsBinary) {
-          setResult({ kind: 'binary' })
+          setResult('Binary file.')
           return
         }
         if (contents.originalTooLarge || contents.modifiedTooLarge) {
-          setResult({ kind: 'large' })
+          setResult('This file is too large to preview.')
           return
         }
         if (
           (contents.original === undefined && file.status !== 'added') ||
           (contents.modified === undefined && file.status !== 'removed')
         ) {
-          setResult({ kind: 'error' })
+          setResult(DIFF_UNAVAILABLE)
           return
         }
         const { lines, totalLineCount } = buildGitHubPrFileDiffPreview(
@@ -122,7 +117,6 @@ function GithubReviewFileDiff({
           )
           .join('\n')
         setResult({
-          kind: 'text',
           text:
             totalLineCount > lines.length
               ? `${text}\n… ${totalLineCount - lines.length} more lines`
@@ -131,7 +125,7 @@ function GithubReviewFileDiff({
       })
       .catch(() => {
         if (!stale) {
-          setResult({ kind: 'error' })
+          setResult(DIFF_UNAVAILABLE)
         }
       })
     return () => {
@@ -152,27 +146,21 @@ function GithubReviewFileDiff({
   if (!result) {
     return <MobileReviewFilesSkeleton label="Loading file diff" />
   }
-  if (result.kind === 'text') {
-    return <MobileReviewPatch text={result.text} />
-  }
-  if (result.kind === 'binary') {
-    return <Text style={{ color: colors.textSecondary }}>Binary file.</Text>
-  }
-  if (result.kind === 'large') {
-    return <Text style={{ color: colors.textSecondary }}>This file is too large to preview.</Text>
-  }
-  return (
-    <View>
-      <Text style={{ color: colors.textSecondary }}>Could not load the file diff.</Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          setResult(null)
-          setAttempt((n) => n + 1)
-        }}
-      >
-        <Text style={{ color: colors.accent }}>Retry diff</Text>
-      </Pressable>
-    </View>
+  return typeof result === 'string' ? (
+    <MobileReviewFileNotice
+      retryLabel="Retry diff"
+      onRetry={
+        result === DIFF_UNAVAILABLE
+          ? () => {
+              setResult(null)
+              setAttempt((n) => n + 1)
+            }
+          : undefined
+      }
+    >
+      {result}
+    </MobileReviewFileNotice>
+  ) : (
+    <MobileReviewPatch text={result.text} />
   )
 }
