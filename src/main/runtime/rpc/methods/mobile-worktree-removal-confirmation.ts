@@ -6,6 +6,7 @@ import {
 } from '../../runtime-mobile-worktree-removal'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
+import type { WorktreeCheckoutIdentity } from '../../../worktree-checkout-identity'
 
 const CONFIRMATION_TTL_MS = 5 * 60_000
 const MAX_REVIEW_BYTES = 16 * 1024
@@ -14,6 +15,7 @@ type PendingRemoval = {
   token: string
   scope: string
   fingerprint: string
+  checkoutIdentity: WorktreeCheckoutIdentity
   archiveHookRan: boolean
   expiresAt: number
 }
@@ -55,7 +57,11 @@ export function mobileWorktreeRemovalConfirmation(
       throw new InvalidArgumentError('Review the workspace’s uncommitted files before deleting it.')
     }
     offers.delete(device)
-    review = { approvedFingerprint: offer.fingerprint, archiveHookRan: offer.archiveHookRan }
+    review = {
+      approvedFingerprint: offer.fingerprint,
+      approvedCheckout: offer.checkoutIdentity,
+      archiveHookRan: offer.archiveHookRan
+    }
   } else if (device) {
     offers.delete(device)
   }
@@ -66,9 +72,11 @@ export function mobileWorktreeRemovalConfirmation(
         throw error
       }
       const fullList = Buffer.byteLength(error.dirtyStatus) <= MAX_REVIEW_BYTES
-      const confirmationToken = device && fullList ? randomUUID() : undefined
+      const checkoutIdentity = error.checkoutIdentity
+      const confirmationToken =
+        device && fullList && checkoutIdentity?.gitdir ? randomUUID() : undefined
       if (device) {
-        if (confirmationToken) {
+        if (confirmationToken && checkoutIdentity) {
           const now = Date.now()
           for (const [key, offer] of offers) {
             if (offer.expiresAt <= now) {
@@ -79,6 +87,7 @@ export function mobileWorktreeRemovalConfirmation(
             token: confirmationToken,
             scope,
             fingerprint: error.fingerprint,
+            checkoutIdentity,
             archiveHookRan: error.archiveHookRan,
             expiresAt: now + CONFIRMATION_TTL_MS
           })

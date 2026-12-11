@@ -20,6 +20,7 @@ export type WorktreeRemovalRecord = {
   worktreePath: string
   /** Short branch name the checkout had; empty when detached. */
   branch: string
+  repoAddedAt?: number
   /** Branch head when the removal was accepted; empty when unknown. */
   head: string
   deleteBranch: boolean
@@ -90,6 +91,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     repoId: value.repoId,
     repoPath: value.repoPath,
     worktreePath: value.worktreePath,
+    ...(typeof value.repoAddedAt === 'number' ? { repoAddedAt: value.repoAddedAt } : {}),
     branch: value.branch,
     head: value.head,
     deleteBranch: value.deleteBranch,
@@ -98,7 +100,13 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     ...(isRecord(identity) &&
     typeof identity.directory === 'string' &&
     (typeof identity.marker === 'string' || identity.marker === null)
-      ? { checkoutIdentity: { directory: identity.directory, marker: identity.marker } }
+      ? {
+          checkoutIdentity: {
+            directory: identity.directory,
+            marker: identity.marker,
+            ...(typeof identity.gitdir === 'string' ? { gitdir: identity.gitdir } : {})
+          }
+        }
       : {}),
     ...(typeof value.stagingId === 'string' && /^[0-9a-f]{32}$/.test(value.stagingId)
       ? { stagingId: value.stagingId }

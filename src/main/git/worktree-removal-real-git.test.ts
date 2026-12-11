@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '../../shared/windows-transient-lock-removal'
 import { classifyWorktreeForceDeleteReason } from '../../shared/worktree/removal'
 import { formatWorktreeRemovalError } from '../ipc/worktree-logic'
@@ -16,6 +16,11 @@ import { areWorktreePathsEqual } from './worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../local-worktree-removal-recovery'
 import { sweepStaleWorktreeTrash, WORKTREE_TRASH_DIR_NAME } from '../worktree-trash'
+import * as gitRunner from './runner'
+import {
+  assertWorktreeCheckoutIdentity,
+  readWorktreeCheckoutIdentity
+} from '../worktree-checkout-identity'
 
 const execFileAsync = promisify(execFile)
 
@@ -71,6 +76,35 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(worktreePath)).toBe(false)
     expect(await isRegistered(worktreePath)).toBe(false)
     expect(existsSync(join(workspaceRoot, 'repo', WORKTREE_TRASH_DIR_NAME))).toBe(false)
+  })
+
+  it('preserves a replacement that appears after Git really removed the checked checkout', async () => {
+    const checkout = await readWorktreeCheckoutIdentity(worktreePath)
+    const runGit = gitRunner.gitExecFileAsync
+    const withReplacement = vi
+      .spyOn(gitRunner, 'gitExecFileAsync')
+      .mockImplementation(async (args, options) => {
+        const result = await runGit(args, options)
+        if (args.at(-1) === worktreePath && args.includes('remove')) {
+          await mkdir(worktreePath)
+          await git(['init', '-q'], worktreePath)
+          await writeFile(join(worktreePath, 'kept.txt'), 'new repository\n')
+        }
+        return result
+      })
+    try {
+      await expect(
+        removeWorktree(repoPath, worktreePath, true, {
+          assertCheckoutCurrent: () => assertWorktreeCheckoutIdentity(worktreePath, checkout)
+        })
+      ).rejects.toThrow('left it in place')
+    } finally {
+      withReplacement.mockRestore()
+    }
+    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(await readFile(join(worktreePath, 'kept.txt'), 'utf8')).toBe('new repository\n')
+    expect((await git(['rev-parse', '--show-toplevel'], worktreePath)).trim()).toBe(worktreePath)
+    expect(await git(['branch', '--list', 'feature'], repoPath)).not.toBe('')
   })
 
   it('leaves sibling worktrees registered', async () => {

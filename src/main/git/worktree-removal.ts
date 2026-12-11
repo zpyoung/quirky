@@ -3,6 +3,7 @@ import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import { assertWorktreeUnlockedForRemoval } from '../../shared/worktree/removal'
 import { windowsLongPathGitArgs } from '../../shared/windows-long-path-git-args'
 import { removeHostTree } from '../host-tree-removal'
+import { WorktreeCheckoutChangedError } from '../worktree-checkout-identity'
 import { withSpan } from '../observability/tracer'
 import { parseWslPath } from '../wsl'
 import { gitExecFileAsync } from './runner'
@@ -220,6 +221,10 @@ async function removeCheckoutLeftByGit(
       return
     }
     throw error
+  }
+  // A successful native Git removal no longer owns anything at the old pathname.
+  if (options.assertCheckoutCurrent && process.platform !== 'win32') {
+    throw new WorktreeCheckoutChangedError(worktreePath)
   }
   console.warn(`[git] worktree remove left files at "${worktreePath}"; deleting them`)
   await removeHostTree(worktreePath)

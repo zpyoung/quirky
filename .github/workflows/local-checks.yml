@@ -25,6 +25,7 @@ on:
             macos-contracts,
             workspace-setup-grants,
             codex-history-reference-index,
+            workspace-removal-identity,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -175,6 +176,32 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/codex/codex-history-reference-index.test.ts
+
+  workspace-removal-identity:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-removal-identity'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Verify workspace removal identity and compatibility
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/git/worktree-removal-real-git.test.ts
+          src/main/ipc/worktrees-remove-preflight.test.ts
+          src/main/runtime/runtime-failed-local-worktree-removal.test.ts
+          src/main/runtime/runtime-interrupted-local-worktree-removal.test.ts
+          src/main/runtime/quirky-runtime-tests/worktree-removal-and-reconciliation-part-04.spec.ts
+          src/main/worktree-background-removal-records.test.ts
+          src/main/worktree-failed-removal.test.ts
+          src/renderer/src/store/slices/workspace-cleanup-removal-preflight.test.ts
+          src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal-guard.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

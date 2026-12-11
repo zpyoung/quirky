@@ -7,16 +7,19 @@ import { findExistingWorktreeSymlinkPaths } from '../ipc/worktree-symlinks'
 import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
 
+import type { WorktreeCheckoutIdentity } from '../worktree-checkout-identity'
 export type MobileWorktreeRemovalReview = {
   approvedFingerprint?: string
   archiveHookRan?: boolean
+  approvedCheckout?: WorktreeCheckoutIdentity
 }
 
 export class MobileWorktreeDirtyError extends Error {
   constructor(
     readonly dirtyStatus: string,
     readonly fingerprint: string,
-    readonly archiveHookRan: boolean
+    readonly archiveHookRan: boolean,
+    readonly checkoutIdentity: WorktreeCheckoutIdentity | undefined
   ) {
     super('This workspace has uncommitted or untracked files.')
   }
@@ -27,13 +30,15 @@ function confirmReviewedDirtyWorktree({
   worktree,
   dirtyStatus,
   review,
-  archiveHookRan
+  archiveHookRan,
+  checkoutIdentity
 }: {
   target: RuntimeWorktreeRemovalTarget
   worktree: GitWorktreeInfo
   dirtyStatus: string
   review: MobileWorktreeRemovalReview
   archiveHookRan: boolean
+  checkoutIdentity: WorktreeCheckoutIdentity | undefined
 }): true {
   const fingerprint = createHash('sha256')
     .update(JSON.stringify([target.id, worktree.path, worktree.head, worktree.branch, dirtyStatus]))
@@ -41,7 +46,7 @@ function confirmReviewedDirtyWorktree({
   if (review.approvedFingerprint === fingerprint) {
     return true
   }
-  throw new MobileWorktreeDirtyError(dirtyStatus, fingerprint, archiveHookRan)
+  throw new MobileWorktreeDirtyError(dirtyStatus, fingerprint, archiveHookRan, checkoutIdentity)
 }
 
 export async function preflightRegisteredWorktreeRemoval(
@@ -51,6 +56,7 @@ export async function preflightRegisteredWorktreeRemoval(
     markerMissing: boolean
     linkedPaths: readonly string[]
     force: boolean
+    checkoutIdentity?: WorktreeCheckoutIdentity
     mobileReview?: MobileWorktreeRemovalReview
   },
   worktree: GitWorktreeInfo,
@@ -74,6 +80,7 @@ export async function preflightRegisteredWorktreeRemoval(
   } catch (error) {
     if (mobileReview && error instanceof DirtyWorktreeRemovalError) {
       return confirmReviewedDirtyWorktree({
+        checkoutIdentity: args.checkoutIdentity,
         target,
         worktree,
         dirtyStatus: error.stdout,

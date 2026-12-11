@@ -5,7 +5,7 @@ import { parseGitdirMarkerPayload } from '../shared/gitdir-marker-payload'
 import { resolveGitMetadataPath } from '../shared/git-metadata-path'
 import { isDefinitiveAbsence } from '../shared/definitive-filesystem-absence'
 
-export type WorktreeCheckoutIdentity = { directory: string; marker: string | null }
+export type WorktreeCheckoutIdentity = { directory: string; marker: string | null; gitdir?: string }
 
 export async function directoryIdentity(path: string): Promise<string | undefined> {
   try {
@@ -20,7 +20,8 @@ export async function directoryIdentity(path: string): Promise<string | undefine
 }
 
 export async function readWorktreeCheckoutIdentity(
-  path: string
+  path: string,
+  markerBasePath = path
 ): Promise<WorktreeCheckoutIdentity | undefined> {
   const stats = await lstat(path).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
@@ -36,6 +37,7 @@ export async function readWorktreeCheckoutIdentity(
   }
   const directory = `${stats.dev}:${stats.ino}:${stats.birthtimeMs}`
   let marker: string | null = null
+  let gitdirIdentity: string | undefined
   const gitfile = await open(
     join(path, '.git'),
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -52,7 +54,7 @@ export async function readWorktreeCheckoutIdentity(
         throw new WorktreeCheckoutChangedError(path)
       }
       const pointer = parseGitdirMarkerPayload(await gitfile.readFile('utf8'))
-      const gitdir = pointer && resolveGitMetadataPath(path, pointer)
+      const gitdir = pointer && resolveGitMetadataPath(markerBasePath, pointer)
       if (!gitdir) {
         throw new WorktreeCheckoutChangedError(path)
       }
@@ -62,6 +64,7 @@ export async function readWorktreeCheckoutIdentity(
         stat.ino.toString(),
         stat.birthtimeNs.toString()
       ])
+      gitdirIdentity = await directoryIdentity(gitdir)
     } finally {
       await gitfile.close()
     }
@@ -69,7 +72,7 @@ export async function readWorktreeCheckoutIdentity(
   if ((await directoryIdentity(path)) !== directory) {
     throw new WorktreeCheckoutChangedError(path)
   }
-  return { directory, marker }
+  return { directory, marker, ...(gitdirIdentity ? { gitdir: gitdirIdentity } : {}) }
 }
 
 export class WorktreeCheckoutChangedError extends Error {
@@ -85,7 +88,11 @@ export async function assertWorktreeCheckoutIdentity(
   expected: WorktreeCheckoutIdentity | undefined
 ): Promise<void> {
   const current = await readWorktreeCheckoutIdentity(path)
-  if (current?.directory !== expected?.directory || current?.marker !== expected?.marker) {
+  if (
+    current?.directory !== expected?.directory ||
+    current?.marker !== expected?.marker ||
+    current?.gitdir !== expected?.gitdir
+  ) {
     throw new WorktreeCheckoutChangedError(path)
   }
 }

@@ -13,7 +13,12 @@ import {
   persistWorktreeRemovalRecords,
   worktreeCheckoutExists
 } from './worktree-removal-table'
-import { directoryIdentity, WorktreeCheckoutChangedError } from './worktree-checkout-identity'
+import {
+  directoryIdentity,
+  readWorktreeCheckoutIdentity,
+  WorktreeCheckoutChangedError,
+  type WorktreeCheckoutIdentity
+} from './worktree-checkout-identity'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -104,7 +109,7 @@ export async function hasStagedRemovalLeftover(record: WorktreeRemovalRecord): P
  * folder a failed delete left, naming first any worktree in `registeredWorktrees` inside it.
  */
 export async function assertOnlyRemovalLeftoverAtPath(
-  record: { repoPath: string; worktreePath: string },
+  record: { repoPath: string; worktreePath: string; checkoutIdentity?: WorktreeCheckoutIdentity },
   leftover: string | undefined,
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
 ): Promise<void> {
@@ -117,11 +122,32 @@ export async function assertOnlyRemovalLeftoverAtPath(
   assertWorktreeDoesNotContainRegisteredWorktree(record.worktreePath, registeredWorktrees)
   if (
     !leftover ||
-    (await directoryIdentity(record.worktreePath)) !== leftover ||
+    !(await isSameRemovalLeftover(record.worktreePath, record, leftover)) ||
     !(await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
   ) {
     throw unregisteredFolderRefusal(record.worktreePath)
   }
+}
+
+async function isSameRemovalLeftover(
+  path: string,
+  record: { worktreePath: string; checkoutIdentity?: WorktreeCheckoutIdentity },
+  leftover: string
+): Promise<boolean> {
+  const current = await readWorktreeCheckoutIdentity(path, record.worktreePath).catch(
+    (error: unknown) => {
+      if (error instanceof WorktreeCheckoutChangedError) {
+        return undefined
+      }
+      throw error
+    }
+  )
+  // Git can remove the marker and admin directory, but cannot replace either with another one.
+  return (
+    current?.directory === leftover &&
+    (current.marker === null ||
+      (current.marker === record.checkoutIdentity?.marker && current.gitdir === undefined))
+  )
 }
 
 /**
@@ -130,9 +156,13 @@ export async function assertOnlyRemovalLeftoverAtPath(
  * the error names the processes working in it instead of racing them.
  */
 export async function removeUnregisteredRemovalLeftover(
-  record: Pick<WorktreeRemovalRecord, 'repoPath' | 'worktreePath' | 'stagingId'>,
+  record: Pick<
+    WorktreeRemovalRecord,
+    'repoPath' | 'worktreePath' | 'stagingId' | 'checkoutIdentity'
+  >,
   leftover: string,
-  registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+  registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
+  assertOwnerAndHolds: () => void
 ): Promise<void> {
   await assertOnlyRemovalLeftoverAtPath(record, leftover, registeredWorktrees)
   const staging = stagedRemovalDirectory(record)
@@ -151,6 +181,7 @@ export async function removeUnregisteredRemovalLeftover(
       }
     })
     await assertOnlyRemovalLeftoverAtPath(record, leftover, registeredWorktrees)
+    assertOwnerAndHolds()
     await rename(record.worktreePath, staged)
   }
   if (!(await directoryIdentity(staging))) {
@@ -161,10 +192,11 @@ export async function removeUnregisteredRemovalLeftover(
   assertWorktreeDoesNotContainRegisteredWorktree(record.worktreePath, refreshed)
   if (
     refreshed.some(({ path }) => areWorktreePathsEqual(path, staged)) ||
-    (await directoryIdentity(staged)) !== leftover
+    !(await isSameRemovalLeftover(staged, record, leftover))
   ) {
     throw new Error(`Workspace changed during deletion. Its files were kept at ${staged}.`)
   }
+  assertOwnerAndHolds()
   try {
     await removeHostTree(staged)
   } catch (error) {

@@ -101,6 +101,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const checkoutIdentity = background
     ? await readWorktreeCheckoutIdentity(canonicalPath)
     : undefined
+  if (args.mobileRemovalReview?.approvedCheckout) {
+    await assertWorktreeCheckoutIdentity(canonicalPath, args.mobileRemovalReview.approvedCheckout)
+  }
   const reviewed = args.requireArchiveApproval
     ? archiveCommandReview(getEffectiveHooks(repo)?.scripts.archive)
     : null
@@ -126,6 +129,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     target: args.target,
     localOptions: args.hasLocalOptions ? localOptions : undefined,
     markerMissing,
+    checkoutIdentity,
     linkedPaths,
     force: args.force,
     mobileReview: args.mobileRemovalReview
@@ -244,6 +248,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       worktreeId: args.target.id,
       repoId: repo.id,
       repoPath: repo.path,
+      repoAddedAt: repo.addedAt,
       worktree: refreshed,
       deleteBranch: args.deleteBranch,
       force,
@@ -276,7 +281,11 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
-> & { target: { id: string }; checkoutIdentity?: WorktreeCheckoutIdentity }
+> & {
+  target: { id: string }
+  checkoutIdentity?: WorktreeCheckoutIdentity
+  assertRemovalCurrent?: () => void
+}
 
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
 export async function finishRuntimeLocalWorktreeRemoval(
@@ -298,8 +307,11 @@ export async function finishRuntimeLocalWorktreeRemoval(
           ...localOptions,
           ...(removesInBackground(canonicalPath, localOptions)
             ? {
-                assertCheckoutCurrent: () =>
-                  assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
+                assertCheckoutCurrent: async () => {
+                  await assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
+                  assertWorkspaceNotHeldForRemoval(args.target.id)
+                  args.assertRemovalCurrent?.()
+                }
               }
             : {}),
           ...(checkoutDeleteSignal ? { checkoutDeleteSignal } : {})

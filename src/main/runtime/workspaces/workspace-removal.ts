@@ -40,6 +40,10 @@ import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
 import { runBeforeWorktreeRemovalHook } from './before-worktree-removal-hook'
 import { assertWorkspaceNotHeldForRemoval } from '../../workspace-cleanup-holds'
 import { getCleanupPrunableRegistrationHead } from '../../workspace-cleanup-prunable-registration'
+import {
+  assertWorktreeCheckoutIdentity,
+  WorktreeCheckoutChangedError
+} from '../../worktree-checkout-identity'
 import { isFolderRepo } from '../../../shared/repo-kind'
 import {
   assertWslMoveWorkspaceWritable,
@@ -149,6 +153,13 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         }
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
+        const approvedCheckout = options.mobileRemovalReview?.approvedCheckout
+        if (approvedCheckout) {
+          if (!repo || isFolderRepo(repo) || removalHostId !== LOCAL_EXECUTION_HOST_ID) {
+            throw new WorktreeCheckoutChangedError(removalTarget.path)
+          }
+          await assertWorktreeCheckoutIdentity(removalTarget.path, approvedCheckout)
+        }
         const expectedRegistrationHead = options.prunableRegistrationHead
         if (
           expectedRegistrationHead &&

@@ -2,7 +2,7 @@
 // come from Git and disk, whatever point the earlier run reached.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -15,6 +15,7 @@ import type * as HostTreeRemoval from '../host-tree-removal'
 import { removeHostTree } from '../host-tree-removal'
 import { listWorktreesStrict } from '../git/worktree'
 import { areWorktreePathsEqual } from '../git/worktree-path-comparison'
+import { setWorkspaceCleanupWorkstreamMembership } from '../workspace-cleanup-holds'
 import {
   acquireWatcherRemovalGate,
   beginTerminalInstall,
@@ -38,6 +39,8 @@ import {
   type WorktreeCheckoutIdentity
 } from '../worktree-checkout-identity'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
+import { removeRuntimeRegisteredLocalWorktree } from './runtime-registered-local-worktree-removal'
+import type { RuntimeStore } from './runtime-store-contract'
 
 vi.mock('../project-runtime-git-options', () => ({
   getLocalProjectWorktreeGitOptions: () => ({})
@@ -88,6 +91,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  setWorkspaceCleanupWorkstreamMembership(null)
   _resetPendingWorktreeRemovalsForTests()
   vi.mocked(removeHostTree).mockClear()
   await removeTree(scratchDir)
@@ -98,7 +102,14 @@ type FinishOutcome =
   | { status: 'failed'; error: string }
 
 async function finishAfterRestart(
-  options: { repoGone?: boolean; head?: string; force?: boolean; legacyRecord?: boolean } = {}
+  options: {
+    repoGone?: boolean
+    currentRepo?: Repo
+    head?: string
+    force?: boolean
+    legacyRecord?: boolean
+    stagingId?: string
+  } = {}
 ): Promise<{
   outcome: FinishOutcome
   purged: string[]
@@ -109,12 +120,14 @@ async function finishAfterRestart(
     worktreeId: `repo-1::${worktreePath}`,
     repoId: 'repo-1',
     repoPath,
+    repoAddedAt: repo.addedAt,
     worktreePath,
     branch: 'feature',
     head: options.head ?? (await git(['rev-parse', 'feature'])).trim(),
     deleteBranch: true,
     force: options.force ?? false,
     requestedAt: 1,
+    ...(options.stagingId ? { stagingId: options.stagingId } : {}),
     ...(options.legacyRecord ? {} : { checkoutIdentity })
   }
   await writeWorktreeRemovalRecords(recordsDir, () => [record])
@@ -127,8 +140,9 @@ async function finishAfterRestart(
   expect(() => beginWatcherInstall(worktreePath)).toThrow(/being removed/)
 
   const storeStub = {
-    getRepo: (id: string) => (id === repo.id && !options.repoGone ? repo : undefined),
-    getRepos: () => (options.repoGone ? [] : [repo]),
+    getRepo: (id: string) =>
+      id === repo.id && !options.repoGone ? (options.currentRepo ?? repo) : undefined,
+    getRepos: () => (options.repoGone ? [] : [options.currentRepo ?? repo]),
     getWorktreeMeta: () => undefined
   }
   const purged: string[] = []
@@ -292,6 +306,149 @@ describe('finishing an interrupted worktree removal after a restart', () => {
     expect(existsSync(join(worktreePath, 'unsaved.txt'))).toBe(true)
     expect(await isRegistered(worktreePath)).toBe(true)
     expect(purged).toEqual([])
+  })
+
+  it.each(['directory', 'marker', 'gitdir'] as const)(
+    'keeps the same branch and HEAD when the %s was replaced',
+    async (replacement) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const head = (await git(['rev-parse', 'feature'])).trim()
+      const markerPath = join(worktreePath, '.git')
+      const marker = await readFile(markerPath, 'utf8')
+      if (replacement === 'directory') {
+        await rename(worktreePath, join(scratchDir, 'old-checkout'))
+        await cp(join(scratchDir, 'old-checkout'), worktreePath, { recursive: true })
+      } else if (replacement === 'marker') {
+        await rename(markerPath, join(scratchDir, 'old-marker'))
+        await writeFile(markerPath, marker)
+      } else {
+        const gitdir = (await git(['rev-parse', '--absolute-git-dir'], worktreePath)).trim()
+        const saved = join(scratchDir, 'old-gitdir')
+        await rename(gitdir, saved)
+        await cp(saved, gitdir, { recursive: true })
+      }
+      await writeFile(join(worktreePath, 'replacement.txt'), 'keep this replacement\n')
+
+      const { outcome, purged } = await finishAfterRestart({ head, force: true })
+
+      expect(outcome).toMatchObject({
+        status: 'failed',
+        error: expect.stringContaining('left it in place')
+      })
+      expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe(
+        'keep this replacement\n'
+      )
+      expect(await readFile(markerPath, 'utf8')).toBe(marker)
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect((await git(['rev-parse', 'feature'])).trim()).toBe(head)
+      expect(purged).toEqual([])
+    }
+  )
+
+  it.each([
+    { addedAt: 1 },
+    { kind: 'folder' as const },
+    { executionHostId: 'runtime:replacement' as const }
+  ])('refuses to replay on a replaced owner (%j)', async (changes) => {
+    const currentRepo = { ...repo, ...changes }
+    const { outcome, purged } = await finishAfterRestart({ currentRepo, force: true })
+
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('left it in place')
+    })
+    expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await isRegistered(worktreePath)).toBe(true)
+    expect(purged).toEqual([])
+  })
+
+  it('keeps an exact workstream member during unattended recovery', async () => {
+    setWorkspaceCleanupWorkstreamMembership((id) => id === `${repo.id}::${worktreePath}`)
+
+    const { outcome, purged } = await finishAfterRestart({ force: true })
+
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('open workstream')
+    })
+    expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await isRegistered(worktreePath)).toBe(true)
+    expect(purged).toEqual([])
+  })
+
+  it('keeps a repository created inside the same staged directory before recovery', async () => {
+    const stagingId = '2'.repeat(32)
+    const staged = join(worktreePath, '..', `.quirky-removal-${stagingId}`, 'checkout')
+    await mkdir(join(staged, '..'))
+    const gitdir = (await git(['rev-parse', '--absolute-git-dir'], worktreePath)).trim()
+    await rename(worktreePath, staged)
+    await rename(gitdir, join(scratchDir, 'unregistered-gitdir'))
+    await rename(join(staged, '.git'), join(scratchDir, 'old-marker'))
+    await git(['init', '-q'], staged)
+    await writeFile(join(staged, 'replacement.txt'), 'replacement in the staged directory\n')
+
+    const { outcome, purged } = await finishAfterRestart({ force: true, stagingId })
+
+    expect(outcome).toMatchObject({ status: 'failed', error: expect.stringContaining(staged) })
+    expect(await readFile(join(staged, 'replacement.txt'), 'utf8')).toBe(
+      'replacement in the staged directory\n'
+    )
+    expect((await git(['rev-parse', '--show-toplevel'], staged)).trim()).toBe(staged)
+    expect(removeHostTree).not.toHaveBeenCalled()
+    expect(purged).toEqual([])
+  })
+
+  it('does not let manual force removal adopt a replacement from PTY teardown', async () => {
+    const worktree = (await listWorktreesStrict(repoPath)).find(
+      ({ path }) => path === worktreePath
+    )!
+    const markerPath = join(worktreePath, '.git')
+    const marker = await readFile(markerPath, 'utf8')
+    const finishRemoval = vi.fn()
+    const storeStub = {
+      getRepo: () => repo,
+      getRepos: () => [repo],
+      getWorktreeMeta: () => undefined
+    }
+    await expect(
+      removeRuntimeRegisteredLocalWorktree({
+        repo,
+        target: { id: `${repo.id}::${worktreePath}`, repoId: repo.id, path: worktreePath },
+        registeredWorktree: worktree,
+        removedPushTarget: undefined,
+        // SAFETY: project options are stubbed and the guard precedes persistent effects.
+        store: storeStub as unknown as RuntimeStore,
+        localOptions: {},
+        hasLocalOptions: false,
+        force: true,
+        runHooks: false,
+        allowFailedArchiveHook: false,
+        allowUnverifiedPtyStop: false,
+        deleteBranch: true,
+        acquireWatcherRemoval: async (path) => {
+          const gate = acquireWatcherRemovalGate(path)
+          return { finish: async () => gate.release() }
+        },
+        stopPtys: async () => {
+          await rename(markerPath, join(scratchDir, 'old-marker'))
+          await writeFile(markerPath, marker)
+          await writeFile(join(worktreePath, 'replacement.txt'), 'keep manual replacement\n')
+        },
+        closeWatchers: async () => {},
+        preserveBranchHead: (result) => result ?? {},
+        finishRemoval,
+        onRemoved: () => {},
+        publish: () => {}
+      })
+    ).rejects.toThrow('left it in place')
+
+    expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe(
+      'keep manual replacement\n'
+    )
+    expect(await readFile(markerPath, 'utf8')).toBe(marker)
+    expect(await isRegistered(worktreePath)).toBe(true)
+    expect(finishRemoval).not.toHaveBeenCalled()
+    beginTerminalInstall(worktreePath)()
   })
 
   it.each([{ legacyRecord: true }, { head: '' }])(

@@ -148,7 +148,11 @@ export async function recoverPartialLocalWorktreeRemoval(
     if (!args.localWorktreeGitOptions.wslDistro && !parseWslPath(args.canonicalWorktreePath)) {
       // Refresh after closing the watcher: both a nested checkout and a restored checkout can appear while it drains.
       await assertOnlyRemovalLeftoverAtPath(
-        { repoPath: args.repoPath, worktreePath: args.canonicalWorktreePath },
+        {
+          repoPath: args.repoPath,
+          worktreePath: args.canonicalWorktreePath,
+          checkoutIdentity: args.checkoutIdentity
+        },
         args.checkoutIdentity?.directory,
         args.checkoutIdentity
           ? await listWorktreesStrict(args.repoPath, {

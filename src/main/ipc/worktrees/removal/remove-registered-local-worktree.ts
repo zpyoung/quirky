@@ -235,6 +235,7 @@ export async function removeRegisteredLocalWorktree(
     removal: {
       worktreeId: args.worktreeId,
       repoId,
+      repoAddedAt: repo.addedAt,
       repoPath: repo.path,
       worktree: refreshedRegisteredWorktree,
       checkoutIdentity,

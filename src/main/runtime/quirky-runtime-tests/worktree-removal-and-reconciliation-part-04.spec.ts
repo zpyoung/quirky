@@ -1,3 +1,4 @@
+import { realpath, rename } from 'node:fs/promises'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE } from '../../providers/ssh-host-not-served-error'
 import { archiveCommandReview } from '../../archive-hook-approval'
@@ -214,13 +215,28 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('requires a fresh, single-use confirmation of the phone’s dirty files before invoking the archive or deleting', async () => {
-    const runtime = createWorktreeRemovalRuntime()
+    const scratch = await realpath(await mkdtemp(join(tmpdir(), 'quirky-phone-removal-')))
+    onTestFinished(() => rm(scratch, { recursive: true, force: true }))
+    const scratchRepo = { ...store.getRepos()[0], path: join(scratch, 'repo') }
+    const path = join(scratch, 'worktree')
+    const gitdir = join(scratchRepo.path, '.git', 'worktrees', 'worktree')
+    await mkdir(gitdir, { recursive: true })
+    await mkdir(path)
+    await writeFile(join(path, '.git'), `gitdir: ${gitdir}\n`)
+    const gitWorktree = { ...MOCK_GIT_WORKTREES[0], path }
+    vi.mocked(listWorktrees).mockResolvedValue([gitWorktree])
+    vi.mocked(listWorktreesStrict).mockResolvedValue([gitWorktree])
+    const runtime = createWorktreeRemovalRuntime({
+      ...store,
+      getRepo: (id: string) => (id === scratchRepo.id ? scratchRepo : undefined),
+      getRepos: () => [scratchRepo]
+    })
     const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
     const archive = 'pnpm worktree:archive'
     vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { archive } })
     const archiveHash = archiveCommandReview(archive).hash
     const params = {
-      worktree: `id:${TEST_WORKTREE_ID}`,
+      worktree: `id:${scratchRepo.id}::${path}`,
       hostId: 'local',
       runHooks: true,
       approvedArchiveHash: archiveHash
@@ -267,12 +283,24 @@ describe('QuirkyRuntimeService', () => {
     expect(removeWorktree).not.toHaveBeenCalled()
     await expect(remove(force)).resolves.toMatchObject({ ok: false })
 
+    const savedGitdir = `${gitdir}-old`
+    await rename(gitdir, savedGitdir)
+    await mkdir(gitdir)
+    await writeFile(join(path, 'replacement.txt'), 'replacement\n')
+    await expect(remove({ force: true, dirtyConfirmationToken: updated })).resolves.toMatchObject({
+      ok: false
+    })
+    expect(runResolvedHook).not.toHaveBeenCalled()
+    expect(removeWorktree).not.toHaveBeenCalled()
+    expect(await lstat(join(path, 'replacement.txt'))).toMatchObject({ size: 12 })
+    const replacementOffer = tokenFrom(await remove({ force: true }), dirty)
+
     vi.mocked(runResolvedHook).mockImplementationOnce(async () => {
       dirty += '?? archive-report.txt\n'
       return { success: true, output: '' }
     })
     const afterArchive = tokenFrom(
-      await remove({ force: true, dirtyConfirmationToken: updated }),
+      await remove({ force: true, dirtyConfirmationToken: replacementOffer }),
       dirty
     )
     expect(runResolvedHook).toHaveBeenCalledTimes(1)
@@ -283,12 +311,7 @@ describe('QuirkyRuntimeService', () => {
       result: { removed: true }
     })
     expect(runResolvedHook).toHaveBeenCalledTimes(1)
-    expect(removeWorktree).toHaveBeenCalledWith(
-      TEST_REPO_PATH,
-      TEST_WORKTREE_PATH,
-      true,
-      expect.anything()
-    )
+    expect(removeWorktree).toHaveBeenCalledWith(scratchRepo.path, path, true, expect.anything())
     await expect(remove(confirmed)).resolves.toMatchObject({ ok: false })
     expect(removeWorktree).toHaveBeenCalledTimes(1)
   })
