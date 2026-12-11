@@ -10,136 +10,20 @@ import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import { claimBackgroundTaskTwins } from '../../../../shared/native-chat-background-task-row'
-import { isAskUserQuestionTool } from '../../../../shared/agent-question-answered-intent'
-import { parseAskFromToolInput } from '../../../../shared/native-chat-ask'
-import { structuredQuestionKey } from '../../../../shared/structured-agent-question-projection'
-import {
-  nativeChatTaskSightings,
-  type NativeChatTaskSighting
-} from '../../../../shared/native-chat-task-roster'
-import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
+import { nativeChatTaskSightings } from '../../../../shared/native-chat-task-roster'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
-import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
-
-export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
-  body: Extract<AgentJournalItemBody, { kind: K }>
-}
-
-export type ChatTurnEnd = {
-  state: 'done' | 'stopped' | 'failed' | 'interrupted'
-  durationMs?: number
-  /** The host's clock when the turn was seen to end; absent when the end was not verified. */
-  completedAt?: number
-}
-
-export type ChatBlock =
-  | {
-      type: 'prose'
-      itemId: string
-      /** Which of the item's text blocks this is; each block draws as its own bubble. */
-      part: number
-      text: string
-      streaming: boolean
-      /** Host clock when the reply item was first seen. */
-      observedAt: number
-    }
-  | {
-      type: 'reasoning'
-      itemId: string
-      text: string
-      streaming: boolean
-      durationMs?: number
-      observedAt: number
-      completedAt?: number
-    }
-  | {
-      type: 'activity'
-      calls: RenderItemOf<'tool-call'>[]
-      /** A call revised by a later journal item: the first item's id, by the newest item's id. */
-      firstItemIds?: Map<string, string>
-    }
-  | { type: 'file-change'; item: RenderItemOf<'diff'> }
-  | { type: 'test-result'; item: RenderItemOf<'test-result'> }
-  | { type: 'ask'; item: RenderItemOf<'approval'> | RenderItemOf<'question'> }
-  | { type: 'changes'; item: RenderItemOf<'turn-changes'> }
-  | { type: 'plan'; item: RenderItemOf<'plan'> }
-  | { type: 'visual'; item: RenderItemOf<'visual'> }
-  | { type: 'brainstorm-step'; item: RenderItemOf<'brainstorm-step'> }
-  | {
-      type: 'agents'
-      /** The subagents this card lists, first seen in this turn. */
-      agentIds: string[]
-      /** Every journal report of the tasks this card lists, subagents and background tasks
-       *  alike, in journal order, wherever a later report sat. */
-      tasks: NativeChatTaskSighting[]
-    }
-  | { type: 'mode'; item: RenderItemOf<'mode'> }
-  | { type: 'fork'; item: RenderItemOf<'fork'> }
-  | { type: 'switch'; item: RenderItemOf<'switch'> }
-  | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
-  | { type: 'mention'; item: RenderItemOf<'mention'> }
-  | {
-      type: 'peer-card'
-      item: RenderItemOf<'peer-card'>
-      /** The last card of an owner's consult that a failed peer paused before its lead turn. */
-      continueToLead: boolean
-    }
-  | {
-      type: 'debate-round'
-      item: RenderItemOf<'debate-round'>
-      /** The debate's newest round, the one its controls act on. */
-      latest: boolean
-    }
-  | { type: 'open-point'; item: RenderItemOf<'open-point'> }
-  | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
-  | { type: 'error'; item: RenderItemOf<'status'> }
-  | { type: 'workstream-activity'; entry: ActivityEntry }
-  | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
-  | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
-  | { type: 'avatar-day'; dayStart: number; recap: AvatarDayRecap }
-  | { type: 'avatar-action'; entry: AvatarLogEntry }
-  | { type: 'avatar-batch'; batchId: string; at: number; itemIds: string[]; items: InboxItem[] }
-  | { type: 'avatar-settled'; entry: AvatarLogEntry; reopened: boolean }
-  | { type: 'avatar-refreshed'; itemId: string; at: number }
-  | { type: 'avatar-rule-suggestion'; rule: AvatarRule }
-  | { type: 'avatar-rule-confirm'; rule: AvatarRule }
-
-/** What the avatar's log holds between the previous turn and the first turn of a new local day. */
-export type AvatarDayRecap = {
-  /** Start of the window the counts cover, or null when it reaches back to the first entry. */
-  since: number | null
-  actions: number
-  passed: number
-  settled: number
-  refused: number
-  youActed: number
-}
-
-export type ChatTurn = {
-  key: string
-  at: number
-  /** When the turn began: the record's start, else the send, else its first row. */
-  startedAt: number
-  user: AgentJournalRenderItem | null
-  blocks: ChatBlock[]
-  end: ChatTurnEnd | null
-  /** The harness that made this turn. */
-  agent: string
-  /** A later switch moved the chat off the harness that made this turn. */
-  beforeSwitch: boolean
-  /** The chat has changed harness at least once, so each turn says which one made it. */
-  switched: boolean
-  /** How many turns follow this one; what a rewind to it would remove. */
-  laterTurns: number
-  /** The host's record says the turn is still running, which `end: null` alone cannot tell from
-   *  a turn with no record. */
-  recordRunning: boolean
-  /** The host's turn id from the turn's record, or null when the turn has no record. */
-  turnId: string | null
-}
-
+import type { ChatBlock, ChatTurn, ChatTurnEnd, RenderItemOf } from './chat-turn-types'
+import { foldMarkers, withoutPromptedAskCalls } from './chat-turn-activity'
+export type {
+  AvatarDayRecap,
+  ChatBlock,
+  ChatTurn,
+  ChatTurnEnd,
+  RenderItemOf
+} from './chat-turn-types'
+export { chatCallStepItemId, foldMarkers } from './chat-turn-activity'
 function isKind<K extends AgentJournalItemBody['kind']>(
   item: AgentJournalRenderItem,
   kind: K
@@ -644,78 +528,4 @@ function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | u
     }
   }
   return undefined
-}
-
-/** A turn's blocks less one AskUserQuestion call per question prompt that asks the same, since the
- *  prompt's receipt already says what was asked and answered. */
-function withoutPromptedAskCalls(blocks: ChatBlock[]): ChatBlock[] {
-  const prompted = new Map<string, number>()
-  for (const block of blocks) {
-    if (block.type !== 'ask' || block.item.body.kind !== 'question') {
-      continue
-    }
-    const { body } = block.item
-    const key = structuredQuestionKey(body.questions?.length ? body.questions : [body])
-    if (key !== null) {
-      prompted.set(key, (prompted.get(key) ?? 0) + 1)
-    }
-  }
-  if (prompted.size === 0) {
-    return blocks
-  }
-  const asked = (call: RenderItemOf<'tool-call'>): boolean => {
-    if (call.body.state === 'failed' || !isAskUserQuestionTool(call.body.name)) {
-      return false
-    }
-    const prompt = parseAskFromToolInput(call.body.name, call.body.input)
-    const key = prompt ? structuredQuestionKey(prompt.questions) : null
-    const left = key === null ? 0 : (prompted.get(key) ?? 0)
-    if (key === null || left === 0) {
-      return false
-    }
-    prompted.set(key, left - 1)
-    return true
-  }
-  return blocks.flatMap((block): ChatBlock[] => {
-    if (block.type !== 'activity') {
-      return [block]
-    }
-    const calls = block.calls.filter((call) => !asked(call))
-    return calls.length === block.calls.length
-      ? [block]
-      : calls.length > 0
-        ? [{ ...block, calls }]
-        : []
-  })
-}
-
-/** The journal item a call's step is keyed by: its first revision's, so a revision written as a
- *  separate item keeps the step, its run and any choice made on them. */
-export function chatCallStepItemId(
-  block: Extract<ChatBlock, { type: 'activity' }>,
-  call: RenderItemOf<'tool-call'>
-): string {
-  return block.firstItemIds?.get(call.itemId) ?? call.itemId
-}
-
-/** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */
-export function foldMarkers(blocks: ChatBlock[]): ChatBlock[] {
-  const folded: ChatBlock[] = []
-  for (const block of blocks) {
-    const last = folded.at(-1)
-    if (block.type === 'activity' && last?.type === 'activity') {
-      const firstItemIds =
-        last.firstItemIds || block.firstItemIds
-          ? new Map([...(last.firstItemIds ?? []), ...(block.firstItemIds ?? [])])
-          : undefined
-      folded[folded.length - 1] = {
-        type: 'activity',
-        calls: [...last.calls, ...block.calls],
-        ...(firstItemIds ? { firstItemIds } : {})
-      }
-    } else {
-      folded.push(block)
-    }
-  }
-  return folded
 }
