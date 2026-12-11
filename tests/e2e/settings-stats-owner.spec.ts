@@ -104,6 +104,13 @@ test('reads Stats only from the paired owner selected in Settings', async ({
         await expect(localProvider).toHaveCount(0)
       }
       const screenshot = async (name: string) => {
+        await stats.scrollIntoViewIfNeeded()
+        // A visible locator can resolve before the hidden window has painted Settings.
+        await page.evaluate(() => {
+          const { promise, resolve } = Promise.withResolvers<void>()
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          return promise
+        })
         const cdp = await page.context().newCDPSession(page)
         try {
           const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
