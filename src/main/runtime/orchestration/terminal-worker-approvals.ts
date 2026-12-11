@@ -16,6 +16,7 @@ import type { DispatchContextRow, OrchestrationDb } from './db'
 import { CURRENT_CONTRACT_VERSION } from './db/contract-constants'
 import { replaceDispatchCapabilities } from './worker-terminal-redaction'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal-control-character-escape'
+import type { WorkerApprovalPreview } from '../../../shared/orchestration-worker-approval'
 
 export const CLAUDE_TERMINAL_APPROVAL_PREFIX = 'terminal-approval:'
 const SCREEN_POLL_MS = 500
@@ -53,6 +54,7 @@ type Approval = {
   shown: boolean
   answering: boolean
   allowAvailable: boolean
+  preview: ApprovalPreview
   deadline: number
   timer?: NodeJS.Timeout
 }
@@ -140,8 +142,19 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     const detail = redacted === undefined ? undefined : escapeTerminalControlCharacters(redacted)
     const allowAvailable =
       detail !== undefined && detail.length <= PREVIEW_LIMIT && redacted === rawDetail
+    const id = `${CLAUDE_TERMINAL_APPROVAL_PREFIX}${randomUUID()}`
+    const preview: ApprovalPreview = {
+      id,
+      title: allowAvailable
+        ? `Allow ${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)}?`
+        : `${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)} permission request (preview incomplete; deny only)`,
+      detail:
+        detail && !allowAvailable
+          ? `${detail.slice(0, PREVIEW_LIMIT)}\n[Preview incomplete. Review the worker's terminal to allow.]`
+          : detail
+    }
     const hold: Approval = {
-      id: `${CLAUDE_TERMINAL_APPROVAL_PREFIX}${randomUUID()}`,
+      id,
       paneKey,
       handle,
       launchTokenHash,
@@ -154,20 +167,11 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       shown: false,
       answering: false,
       allowAvailable,
+      preview,
       deadline: Date.now() + SCREEN_START_BUDGET_MS
     }
     this.byPane.set(paneKey, hold)
     this.byId.set(hold.id, hold)
-    const preview = {
-      id: hold.id,
-      title: allowAvailable
-        ? `Allow ${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)}?`
-        : `${escapeTerminalControlCharacters(replaceDispatchCapabilities(tool).value)} permission request (preview incomplete; deny only)`,
-      detail:
-        detail && !allowAvailable
-          ? `${detail.slice(0, PREVIEW_LIMIT)}\n[Preview incomplete. Review the worker's terminal to allow.]`
-          : detail
-    }
     this.scheduleScreen(hold, preview)
     return true
   }
@@ -247,6 +251,22 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   hasOpenForPane(paneKey: string, dispatchId: string): boolean {
     const hold = this.byPane.get(paneKey)
     return hold?.dispatch.id === dispatchId && hold.shown
+  }
+
+  readPreview(paneKey: string, dispatchId: string): WorkerApprovalPreview | null {
+    const hold = this.byPane.get(paneKey)
+    if (!hold?.shown || hold.answering || hold.dispatch.id !== dispatchId || !this.current(hold)) {
+      return null
+    }
+    return {
+      dispatchId,
+      consumerGeneration: hold.dispatch.consumer_generation,
+      promptId: hold.id,
+      title: hold.preview.title,
+      detail: hold.preview.detail,
+      canAllow: hold.allowAvailable,
+      canDeny: true
+    }
   }
 
   hasHeldForPane(paneKey: string, dispatchId: string): boolean {

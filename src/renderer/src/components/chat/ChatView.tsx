@@ -32,6 +32,7 @@ import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
 import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
 import { projectChatTranscript } from './chat-turns'
 import { ChatQuestionBand } from './turn/AskRow'
+import { WorkerApprovalBand } from './turn/WorkerApprovalBand'
 import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
 import { ChatSubagentSheet } from './panels/ChatSubagentSheet'
@@ -482,6 +483,13 @@ export function ChatView({
                       </div>
                     ) : null}
                     <ChatQuestionBand prompts={prompts} />
+                    {composer && (
+                      <WorkerApprovalBand
+                        sessionId={sessionId}
+                        target={target}
+                        isWorking={controller.isWorking}
+                      />
+                    )}
                     {composer}
                   </div>
                   {reviewView}

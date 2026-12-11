@@ -21739,6 +21739,12 @@
         "peerWaiting": "{{agent}} is waiting for 1 peer",
         "peersWaiting": "{{agent}} is waiting for {{n}} peers"
       },
+      "workerApproval": {
+        "heading": "Worker permission request",
+        "allowOnce": "Allow once",
+        "deny": "Deny",
+        "answerFailed": "Could not answer the worker."
+      },
       "session": {
         "switchBackgroundSubagent": "Subagent",
         "switchBackgroundShell": "Shell",

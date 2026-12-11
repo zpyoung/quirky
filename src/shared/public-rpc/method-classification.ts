@@ -90,6 +90,12 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'automation.delete': legacyDestructive('automations', 'workspace-delete'),
   'orchestration.reset': legacyDestructive('orchestration', 'workspace-delete'),
   'orchestration.approvalAnswer': legacyDestructive('orchestration', 'permission-answers'),
+  'orchestration.approvalList': internal(
+    'live worker permission previews scoped to the coordinator’s chat'
+  ),
+  'orchestration.approvalRespond': internal(
+    'one-off answer from a verified coordinator chat preview'
+  ),
   'skills.delete': legacyDestructive('skills', 'file-overwrite-delete'),
   'mcpServers.remove': legacyDestructive('mcp', 'workspace-delete'),
   'projectHostSetup.delete': legacyDestructive('project', 'workspace-delete'),

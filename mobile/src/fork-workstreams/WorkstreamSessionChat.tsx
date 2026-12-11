@@ -1,11 +1,13 @@
 import { useMemo, useRef } from 'react'
 import { Text, View } from 'react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
+import { ORCHESTRATION_WORKER_APPROVAL_LIST_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration-runtime-capabilities'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import type { MobileNativeChatTab } from '../session/mobile-native-chat-eligibility'
 import { mobileNativeChatScopeKey } from '../session/mobile-native-chat-scope-key'
 import { structuredAgentSessionHostSupport } from '../session/mobile-structured-agent-session-host-support'
 import { MobileNativeChatOverlay } from '../session/MobileNativeChatOverlay'
+import { MobileWorkerApprovalBand } from '../session/MobileWorkerApprovalBand'
 import { useMobileNativeChatController } from '../session/use-mobile-native-chat-controller'
 import { useMobileNativeChatFileAttachments } from '../session/use-mobile-native-chat-file-attachments'
 import { useMobileNativeChatImageAttachments } from '../session/use-mobile-native-chat-image-attachments'
@@ -146,6 +148,18 @@ export function WorkstreamSessionChat({
       onClearSendError={sendError.clear}
       sendSurfaceId={scopeKey ?? ''}
       sessionId={sessionId}
+      composerAccessory={
+        client &&
+        connected &&
+        hostCapabilities.includes(ORCHESTRATION_WORKER_APPROVAL_LIST_RUNTIME_CAPABILITY) ? (
+          <MobileWorkerApprovalBand
+            client={client}
+            sessionId={sessionId}
+            isWorking={controller.nativeChatAgentWorking}
+            onError={sendError.show}
+          />
+        ) : undefined
+      }
       getSendCompletionGeneration={getSendCompletionGeneration}
       keyboardInset={keyboardInset}
       onConsultError={sendError.show}

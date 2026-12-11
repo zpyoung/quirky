@@ -11,11 +11,13 @@ import { ORCHESTRATION_GATE_METHODS } from './orchestration/gates/gates'
 import { ORCHESTRATION_RESET_METHODS } from './orchestration/runs/reset-methods'
 import { ORCHESTRATION_CALLER_METHODS } from './orchestration/caller-show'
 import { ORCHESTRATION_WORKER_APPROVAL_METHODS } from './orchestration/worker-approval-answer'
+import { ORCHESTRATION_WORKER_APPROVAL_LIST } from './orchestration/worker-approval-list'
 
 export const ORCHESTRATION_METHODS = [
   ...ORCHESTRATION_RUN_METHODS,
   ...ORCHESTRATION_WORKER_METHODS,
   ...ORCHESTRATION_WORKER_APPROVAL_METHODS,
+  ORCHESTRATION_WORKER_APPROVAL_LIST,
   ...ORCHESTRATION_FEDERATION_METHODS,
   ...ORCHESTRATION_MUTATION_REQUEST_METHODS,
   ...ORCHESTRATION_SEND_METHODS,

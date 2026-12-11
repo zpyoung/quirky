@@ -146,11 +146,19 @@ describe('Claude terminal worker permission requests', () => {
   it('answers one exact live prompt once and ignores an unrelated tool result', async () => {
     await withWorker(async ({ approvals, open, channel, dispatchId, approvalId }) => {
       expect(approvals.admit(event(), open, { file_path: 'hello.txt' })).toBe(true)
+      expect(approvals.readPreview(PANE, dispatchId)).toBeNull()
       expect(approvals.observe(event(), false)).toBe(false)
       approvals.observe(event({ hookEventName: 'PostToolUse', toolUseId: 'unrelated' }))
       approvals.observe(event({ hookEventName: 'PostToolUse', toolUseId: undefined }))
       await vi.advanceTimersByTimeAsync(500)
       const answer = { dispatchId, approvalId: approvalId(), decision: 'allow' as const }
+      expect(approvals.readPreview(PANE, dispatchId)).toMatchObject({
+        promptId: answer.approvalId,
+        detail: '{"file_path":"hello.txt"}',
+        canAllow: true,
+        canDeny: true
+      })
+      expect(approvals.readPreview(PANE, 'other')).toBeNull()
       expect(await approvals.answer({ ...answer, dispatchId: 'other' })).toBe(false)
       const [first, second] = await Promise.all([
         approvals.answer(answer),
@@ -158,6 +166,7 @@ describe('Claude terminal worker permission requests', () => {
       ])
       expect([first, second]).toEqual([true, false])
       expect(channel.answer).toHaveBeenCalledExactlyOnceWith('allow')
+      expect(approvals.readPreview(PANE, dispatchId)).toBeNull()
     })
   })
 
@@ -167,6 +176,10 @@ describe('Claude terminal worker permission requests', () => {
       expect(approvals.admit(request, open, { new_string: 'x'.repeat(1_200) })).toBe(true)
       await vi.advanceTimersByTimeAsync(500)
       expect(previewTitle()).toContain('preview incomplete; deny only')
+      expect(approvals.readPreview(PANE, dispatchId)).toMatchObject({
+        canAllow: false,
+        canDeny: true
+      })
       const prompt = { dispatchId, approvalId: approvalId() }
       expect(await approvals.answer({ ...prompt, decision: 'allow' })).toBe(false)
       expect(await approvals.answer({ ...prompt, decision: 'deny' })).toBe(true)
@@ -188,6 +201,7 @@ describe('Claude terminal worker permission requests', () => {
               paneKey: PANE,
               processIncarnation: 'pty-approval:run-2'
             })
+            expect(approvals.readPreview(PANE, dispatchId)).toBeNull()
           } else if (cause === 'dismissed') {
             setScreen(['❯ Enter a prompt'])
           } else if (cause === 'disabled') {

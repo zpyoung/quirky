@@ -668,7 +668,11 @@ import {
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications-params'
-import { ApprovalAnswerParams } from './orchestration-approval-params'
+import {
+  ApprovalAnswerParams,
+  WorkerApprovalListParams,
+  WorkerApprovalRespondParams
+} from './orchestration-approval-params'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
@@ -1660,6 +1664,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.unregisterPush': null,
   'notifications.unsubscribe': NotificationUnsubscribeParams,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
+  'orchestration.approvalList': WorkerApprovalListParams,
+  'orchestration.approvalRespond': WorkerApprovalRespondParams,
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,

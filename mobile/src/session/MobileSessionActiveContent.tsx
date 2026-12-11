@@ -6,6 +6,8 @@ import { TerminalPaneView } from './TerminalPaneView'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { MobileChatHostMcp } from './MobileChatHostMcp'
+import { MobileWorkerApprovalBand } from './MobileWorkerApprovalBand'
+import { ORCHESTRATION_WORKER_APPROVAL_LIST_RUNTIME_CAPABILITY } from '../../../src/shared/orchestration-runtime-capabilities'
 import { CHAT_HOST_MCP_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers-capability'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
@@ -127,6 +129,19 @@ export function MobileSessionActiveContent({
         {...(mcpRequest && mcpRequest.sessionId === chatSessionId
           ? { openRequest: mcpRequest }
           : {})}
+      />
+    ) : null
+  const workerApproval =
+    client &&
+    chatSessionId &&
+    activeTab?.type === 'agent-session' &&
+    connState === 'connected' &&
+    controller.hostCapabilities.includes(ORCHESTRATION_WORKER_APPROVAL_LIST_RUNTIME_CAPABILITY) ? (
+      <MobileWorkerApprovalBand
+        client={client}
+        sessionId={chatSessionId}
+        isWorking={nativeChatController.nativeChatAgentWorking}
+        onError={nativeChatSendError.show}
       />
     ) : null
   // This route opens the paired host's Accounts, not the server behind a relayed workspace.
@@ -378,9 +393,10 @@ export function MobileSessionActiveContent({
         {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         {...(hostCommands ? { hostCommands } : {})}
         composerAccessory={
-          chatMcp || usageLimitContinuation ? (
+          chatMcp || usageLimitContinuation || workerApproval ? (
             <>
               {chatMcp}
+              {workerApproval}
               {usageLimitContinuation ? (
                 <MobileChatUsageLimitActions
                   action={usageLimitContinuation}
