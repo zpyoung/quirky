@@ -144,8 +144,9 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
   return (
     <div className="space-y-6">
-      <section className="space-y-3">
+      <section data-settings-row="" className="space-y-3">
         <SettingsSubsectionHeader
+          settingKeys={['visibleTaskProviders', 'defaultTaskSource']}
           title={translate(
             'auto.components.settings.TasksPane.setupTitle',
             'Task management setup'

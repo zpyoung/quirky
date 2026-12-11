@@ -11,6 +11,7 @@ import { getChatBehaviorEntriesByKey } from './chat-behavior-search'
 import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { useHostOwnedSettings } from './use-host-owned-settings'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 
 type NativeChatShellEnvironmentSettingProps = {
   settings: GlobalSettings
@@ -21,10 +22,12 @@ const NAME_INPUT_ID = 'settings-native-chat-shell-environment-name'
 
 function ShellEnvironmentNamesField({
   savedNames,
-  onChange
+  onChange,
+  local
 }: {
   savedNames: readonly string[]
   onChange: (names: string[]) => void
+  local: boolean
 }): React.JSX.Element {
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -49,12 +52,13 @@ function ShellEnvironmentNamesField({
   }
 
   return (
-    <div className="space-y-2">
+    <div data-settings-row="" className="space-y-2">
       <Label htmlFor={NAME_INPUT_ID}>
         {translate(
           'auto.components.settings.ExperimentalPane.nativeChat.shellEnvNamesLabel',
           'Variables to pass from your shell'
         )}
+        {local && <AgentSettingChangeDot setting="nativeChatShellEnvironmentVariables" />}
       </Label>
       <div className="flex items-center gap-2">
         <Input
@@ -154,6 +158,7 @@ export function NativeChatShellEnvironmentSetting({
   return (
     <div className="space-y-3 pb-3">
       <SettingsSwitchRow
+        settingKey={scope.target.kind === 'local' ? 'nativeChatInheritShellEnvironment' : undefined}
         className="pb-0"
         label={entry.title}
         description={entry.description}
@@ -167,6 +172,7 @@ export function NativeChatShellEnvironmentSetting({
       {inheritAll ? null : (
         <ShellEnvironmentNamesField
           savedNames={savedNames}
+          local={scope.target.kind === 'local'}
           onChange={(names) => void host.update({ nativeChatShellEnvironmentVariables: names })}
         />
       )}
