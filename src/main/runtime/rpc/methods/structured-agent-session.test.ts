@@ -255,6 +255,7 @@ describe('capability gating', () => {
       expect(hostCalls.send).toHaveBeenCalledOnce()
       expect(hostCalls.waitForSendSettlement).toHaveBeenCalledExactlyOnceWith(SESSION, OPERATION, {
         until: 'turn-id',
+        epoch: 'epoch-a',
         budgetMs: STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS
       })
       expect(replies).toMatchObject([

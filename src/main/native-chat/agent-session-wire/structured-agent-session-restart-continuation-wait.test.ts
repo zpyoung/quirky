@@ -18,7 +18,7 @@ const journal = {
   submissions: (): AgentJournalSubmission[] => [submission],
   cursor: () => ({ epoch: 'epoch-1', sequence: 1 }),
   activeTurnId: () => null,
-  turnIdForSubmission: () => null
+  turnForSubmission: () => null
 }
 
 beforeEach(() => {

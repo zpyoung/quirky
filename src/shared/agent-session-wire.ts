@@ -362,8 +362,12 @@ export type AgentSessionQueuedSendReceipt = {
 
 export type AgentSessionSendResult = {
   clientMessageId: string
-  /** Public send receipt: null when queued or no turn was confirmed within the reply window. */
+  /** Public send receipt: null when this send has no confirmed turn. */
   turnId?: string | null
+  /** The exact journal row, for correlating events when providers reuse a turn id. */
+  turnItemId?: string
+  /** Public send receipt: an unsent message's stable id, never a turn id. Null if not queued. */
+  queuedMessageId?: string | null
 } & ({ submission: AgentJournalSubmission } | { queued: AgentSessionQueuedSendReceipt })
 
 /** The submission arm's payload; undefined for a queued answer. For callers that

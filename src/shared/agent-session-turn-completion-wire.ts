@@ -26,6 +26,8 @@ export type AgentSessionTurnCompletion = {
   /** The request's identity: the root turn's id, or for a send refused before any turn, that
    *  send's journal item key. Neither is minted here. */
   turnId: string
+  /** The journal row for the turn, or for the send refused before a turn. */
+  requestItemId?: string
   outcome: AgentJournalTurnOutcome
   /** Execution host's clock at journal commit. */
   completedAt: number
@@ -44,6 +46,9 @@ export type AgentSessionPromptAttention = {
   sessionId: string
   /** The prompt's journal item id. */
   promptId: string
+  /** Present only when the prompt names a root turn in this journal. */
+  turnId?: string
+  requestItemId?: string
   /** Execution host's clock at journal commit. */
   raisedAt: number
 }

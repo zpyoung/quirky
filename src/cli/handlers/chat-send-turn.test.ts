@@ -9,27 +9,37 @@ const SESSION_ROW = { sessionId: SESSION, workspaceId: 'wt-1', agent: 'claude', 
 
 type Frame = { type: string; [key: string]: unknown }
 
-function historyPage(items: unknown[]) {
-  return { ok: true, page: { epoch: 'e1', fence: 7, items, hasOlder: false, window: {} } }
+function historyPage(items: unknown[], submissions?: unknown[]) {
+  return {
+    ok: true,
+    page: { epoch: 'e1', fence: 7, items, submissions, hasOlder: false, window: {} }
+  }
 }
 
 function turnRow(turnId: string, userItemId: string) {
   return { itemId: `item-${turnId}`, body: { kind: 'turn', turnId, state: 'running', userItemId } }
 }
 
-function finished(turnId: string, seq: number): Frame {
+function finished(turnId: string, seq: number, scope?: Record<string, string>): Frame {
   return {
     seq,
     at: 1000 + seq,
     topic: 'chat',
     type: 'turn.finished',
-    data: { sessionId: SESSION, turnId }
+    data: { sessionId: SESSION, turnId, ...scope }
   } as Frame
 }
 
 /** A host whose journal holds `before` until the send is accepted and `after` from then on. */
 function host(
-  journal: { before: unknown[]; after: unknown[]; turnId?: string | null },
+  journal: {
+    before: unknown[]
+    after: unknown[]
+    turnId?: string | null
+    turnItemId?: string
+    queuedMessageId?: string | null
+    submissionState?: () => 'pending' | 'accepted'
+  },
   events: Frame[] = []
 ) {
   let accepted = false
@@ -46,10 +56,19 @@ function host(
             cursor: { epoch: 'e1', sequence: 1 },
             value: {
               clientMessageId: 'op-1',
-              ...(journal.turnId !== undefined ? { turnId: journal.turnId } : {})
+              ...(journal.turnId !== undefined ? { turnId: journal.turnId } : {}),
+              ...(journal.turnItemId === undefined ? {} : { turnItemId: journal.turnItemId }),
+              ...(journal.queuedMessageId === undefined
+                ? {}
+                : { queuedMessageId: journal.queuedMessageId })
             }
           }
-        : historyPage(accepted ? journal.after : journal.before)
+        : historyPage(
+            accepted ? journal.after : journal.before,
+            accepted && journal.submissionState
+              ? [{ clientMessageId: 'op-1', dispatchState: journal.submissionState() }]
+              : undefined
+          )
     return { id: 'r', ok: true as const, result, _meta: { runtimeId: 'rt' } }
   })
   const stream = vi.fn(
@@ -95,7 +114,10 @@ beforeEach(() => {
   output = vi.spyOn(console, 'log').mockImplementation(() => {})
 })
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 function printedResult(): Record<string, unknown> {
   const parsed: unknown = JSON.parse(String(output.mock.calls.at(-1)?.[0]))
@@ -128,6 +150,129 @@ describe('chat send turn id', () => {
       ])
     }
   )
+
+  it('prints the queued message separately in JSON and text without a history lookup after the write', async () => {
+    const client = host({
+      before: [],
+      after: [turnRow('wrong', MESSAGE_KEY)],
+      turnId: null,
+      queuedMessageId: 'op-1'
+    })
+    await CHAT_HANDLERS['chat send'](sendContext(client, {}))
+    expect(printedResult()).toEqual({
+      sessionId: SESSION,
+      clientMessageId: 'op-1',
+      turnId: null,
+      queuedMessageId: 'op-1'
+    })
+    expect(client.call.mock.calls.map(([method]) => method)).toEqual([
+      'agentSession.history',
+      'agentSession.send'
+    ])
+
+    const textClient = host({ before: [], after: [], turnId: null, queuedMessageId: 'op-1' })
+    await CHAT_HANDLERS['chat send']({ ...sendContext(textClient, {}), json: false })
+    expect(output).toHaveBeenLastCalledWith(
+      `sessionId: ${SESSION}\nclientMessageId: op-1\nqueuedMessageId: op-1`
+    )
+  })
+
+  it('--wait uses the exact host row and epoch without a post-send lookup', async () => {
+    const client = host(
+      {
+        before: [],
+        after: [],
+        turnId: 'reused',
+        turnItemId: 'my-turn',
+        queuedMessageId: null
+      },
+      [
+        finished('reused', 2, { epoch: 'e1', requestItemId: 'other-provider' }),
+        finished('reused', 3, { epoch: 'e2', requestItemId: 'my-turn' }),
+        finished('reused', 4, {
+          epoch: 'e1',
+          requestItemId: 'my-turn',
+          sessionId: 'other-session'
+        }),
+        {
+          seq: 5,
+          at: 1005,
+          topic: 'chat',
+          type: 'turn.needs-input',
+          data: {
+            epoch: 'e1',
+            sessionId: SESSION,
+            turnId: 'reused',
+            requestItemId: 'my-turn',
+            requestId: 'approval-1'
+          }
+        }
+      ]
+    )
+    await CHAT_HANDLERS['chat send'](sendContext(client, { wait: true, timeout: '1000' }))
+    expect(printedResult()).toMatchObject({
+      turnId: 'reused',
+      status: 'needs-input',
+      requestId: 'approval-1'
+    })
+    expect(client.call.mock.calls.map(([method]) => method)).toEqual([
+      'agentSession.history',
+      'agentSession.history',
+      'agentSession.send'
+    ])
+  })
+
+  it('--wait follows only the queued submission once accepted, not a prior finish or subagent turn', async () => {
+    vi.useFakeTimers()
+    let state: 'pending' | 'accepted' = 'pending'
+    const client = host(
+      {
+        before: [],
+        after: [
+          { ...turnRow('child', MESSAGE_KEY), agentId: 'subagent' },
+          turnRow('mine', MESSAGE_KEY)
+        ],
+        turnId: null,
+        queuedMessageId: 'op-1',
+        submissionState: () => state
+      },
+      [
+        { seq: 2, at: 1002, topic: 'chat', type: 'turn.needs-input', data: { sessionId: SESSION } },
+        finished('earlier', 3, { epoch: 'e1', requestItemId: 'item-earlier' }),
+        finished('child', 4, { epoch: 'e1', requestItemId: 'item-child' }),
+        finished('mine', 5, { epoch: 'e1', requestItemId: 'item-mine' })
+      ]
+    )
+    const pending = CHAT_HANDLERS['chat send'](sendContext(client, { wait: true, timeout: '1000' }))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(output).not.toHaveBeenCalled()
+    state = 'accepted'
+    await vi.advanceTimersByTimeAsync(250)
+    await pending
+    expect(printedResult()).toMatchObject({ turnId: 'mine', status: 'finished' })
+    expect(
+      client.call.mock.calls.filter(([method]) => method === 'agentSession.send')
+    ).toHaveLength(1)
+  })
+
+  it('does not send again or try reading another turn when its reply is lost', async () => {
+    const client = host({ before: [], after: [turnRow('wrong', MESSAGE_KEY)] })
+    const answer = client.call.getMockImplementation()
+    client.call.mockImplementation(async (method) => {
+      if (method === 'agentSession.send') {
+        throw new Error('disconnected after sending')
+      }
+      return answer!(method)
+    })
+    await expect(CHAT_HANDLERS['chat send'](sendContext(client, {}))).rejects.toThrow(
+      'disconnected after sending'
+    )
+    expect(client.call.mock.calls.map(([method]) => method)).toEqual([
+      'agentSession.history',
+      'agentSession.send'
+    ])
+    expect(output).not.toHaveBeenCalled()
+  })
 
   it('--wait settles on the turn it started, not on an earlier one finishing first', async () => {
     const client = host(

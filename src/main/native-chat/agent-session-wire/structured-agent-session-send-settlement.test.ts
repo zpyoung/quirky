@@ -7,7 +7,7 @@ import {
 function journal(dispatchState: 'pending' | 'accepted' | 'unknown'): SendSettlementJournal {
   return {
     activeTurnId: () => null,
-    turnIdForSubmission: () => null,
+    turnForSubmission: () => null,
     cursor: () => ({ epoch: 'epoch-1', sequence: dispatchState === 'pending' ? 1 : 2 }),
     submissions: () => [
       {
@@ -27,7 +27,7 @@ function journal(dispatchState: 'pending' | 'accepted' | 'unknown'): SendSettlem
 function emptyJournal(): SendSettlementJournal {
   return {
     activeTurnId: () => null,
-    turnIdForSubmission: () => null,
+    turnForSubmission: () => null,
     cursor: () => ({ epoch: 'epoch-1', sequence: 2 }),
     submissions: () => []
   }
@@ -38,7 +38,7 @@ function queuedJournal(activeTurnId: string | null, handedOver = false): SendSet
   return {
     cursor: () => ({ epoch: 'epoch-1', sequence: handedOver ? 3 : 2 }),
     activeTurnId: () => activeTurnId,
-    turnIdForSubmission: () => null,
+    turnForSubmission: () => null,
     submissions: () => [
       {
         clientMessageId: 'client-1',
@@ -107,18 +107,32 @@ describe('structured send settlement compatibility wait', () => {
     const settlements = new StructuredAgentSessionSendSettlement(() => reading)
     const pending = settlements.wait('session-1', 'client-1', { until: 'turn-id' })
 
-    const turnIdForSubmission = vi.fn(() => 'connected-turn')
-    settlements.publish('session-1', { ...reading, turnIdForSubmission })
+    const turnForSubmission = vi.fn(() => ({ turnId: 'connected-turn', turnItemId: 'turn-key' }))
+    settlements.publish('session-1', { ...reading, turnForSubmission })
     await expect(pending).resolves.toMatchObject({
       value: { clientMessageId: 'client-1', turnId: 'connected-turn' }
     })
-    expect(turnIdForSubmission).toHaveBeenCalledExactlyOnceWith('client-1')
+    expect(turnForSubmission).toHaveBeenCalledExactlyOnceWith('client-1')
   })
 
   it('does not erase a public receipt if its journal is replaced before its turn opens', async () => {
     const settlements = new StructuredAgentSessionSendSettlement(() => journal('pending'))
     const pending = settlements.wait('session-1', 'client-1', { until: 'turn-id' })
     settlements.publish('session-1', emptyJournal())
+    await expect(pending).resolves.toBeUndefined()
+  })
+
+  it('does not use the same message id from a replacement epoch', async () => {
+    const settlements = new StructuredAgentSessionSendSettlement(() => journal('pending'))
+    const pending = settlements.wait('session-1', 'client-1', {
+      until: 'turn-id',
+      epoch: 'epoch-1'
+    })
+    settlements.publish('session-1', {
+      ...journal('accepted'),
+      cursor: () => ({ epoch: 'epoch-2', sequence: 2 }),
+      turnForSubmission: () => ({ turnId: 'replacement-turn', turnItemId: 'replacement-key' })
+    })
     await expect(pending).resolves.toBeUndefined()
   })
 

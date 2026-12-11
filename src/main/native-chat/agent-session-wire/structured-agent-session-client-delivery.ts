@@ -315,7 +315,7 @@ export class StructuredAgentSessionClientDelivery {
       submissions: () =>
         journal.submissions().map(this.currentWork(sessionId, journal).publishedSubmission),
       cursor: () => journal.cursor(),
-      turnIdForSubmission: journal.turnIdForSubmission,
+      turnForSubmission: journal.turnForSubmission,
       activeTurnId: () => this.currentWork(sessionId, journal).activeTurnId()
     }
   }

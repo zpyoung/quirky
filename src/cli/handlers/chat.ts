@@ -18,19 +18,17 @@ import { createStructuredAgentSessionId } from '../../shared/structured-agent-se
 import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import {
-  awaitMessageTurnId,
   buildPromptResponse,
-  createSendTurnTracker,
   invalid,
   mutateSession,
   publicCallOptions,
   readCheckpoint,
   readPendingRequests,
-  readRecentTurnIds,
   readStatusSessions,
   type ChatClient,
   type PromptChoice
 } from './chat-mutation-envelope'
+import { awaitMessageTurnId, createSendTurnTracker, readRecentTurnIds } from './chat-send-turn'
 
 const DEFAULT_WAIT_TIMEOUT_MS = 600_000
 const TURN_ID_LOOKUP_BUDGET_MS = 3_000
@@ -323,7 +321,12 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
                 budgetMs: TURN_ID_LOOKUP_BUDGET_MS,
                 intervalMs: TURN_ID_POLL_INTERVAL_MS
               })
-      printFields(ctx, { sessionId, clientMessageId, turnId }, response)
+      const queuedMessageId = stringField(value, 'queuedMessageId')
+      printFields(
+        ctx,
+        { sessionId, clientMessageId, turnId, ...(queuedMessageId ? { queuedMessageId } : {}) },
+        response
+      )
       return
     }
     // events are held until the turn id lookup ends, then judged again through the same stream callback
@@ -334,14 +337,28 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       intervalMs: TURN_ID_POLL_INTERVAL_MS,
       redeliver: (event) => deliverFrame(event)
     })
+    const deadline = Date.now() + timeoutMs
     const sendAndTrack = () =>
       send().then((sent) => {
         const reportedTurn = readField(sent.value, 'turnId')
+        const queuedMessageId = readField(sent.value, 'queuedMessageId')
+        const epoch =
+          queuedMessageId === null || typeof queuedMessageId === 'string'
+            ? stringField(readField(sent.response.result, 'cursor'), 'epoch')
+            : undefined
+        const turnItemId = stringField(sent.value, 'turnItemId')
         tracker.accepted(
           stringField(sent.value, 'clientMessageId'),
-          reportedTurn === null || typeof reportedTurn === 'string' ? reportedTurn : undefined
+          reportedTurn === null || typeof reportedTurn === 'string' ? reportedTurn : undefined,
+          epoch === undefined
+            ? undefined
+            : {
+                epoch,
+                ...(turnItemId === undefined ? {} : { turnItemId }),
+                waitBudgetMs: Math.max(0, deadline - Date.now())
+              }
         )
-        return sent
+        return { ...sent, exact: epoch !== undefined }
       })
     try {
       const settled = await waitForEvent(
@@ -368,7 +385,9 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
         {
           sessionId,
           clientMessageId: stringField(settled.result.value, 'clientMessageId') ?? null,
-          turnId: stringField(event.data, 'turnId') ?? tracker.turnId,
+          turnId: settled.result.exact
+            ? tracker.turnId
+            : (stringField(event.data, 'turnId') ?? tracker.turnId),
           status: TURN_STATUS.get(event.type),
           requestId: stringField(event.data, 'requestId'),
           lastAssistantMessage: summary?.lastAssistantMessage ?? null

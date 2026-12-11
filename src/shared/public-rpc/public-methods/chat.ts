@@ -59,10 +59,20 @@ export const ChatHistoryResultSchema = z.looseObject({
   page: z.looseObject({
     epoch: z.string(),
     fence: z.number().optional(),
+    submissions: z
+      .array(
+        z.looseObject({
+          clientMessageId: z.string(),
+          dispatchState: z.string(),
+          providerItemId: z.string().nullable().optional()
+        })
+      )
+      .optional(),
     items: z
       .array(
         z.looseObject({
           itemId: z.string(),
+          agentId: z.string().optional(),
           sequence: z.number().optional(),
           turnScope: z
             .looseObject({ kind: z.string(), turnItemId: z.string().optional() })
@@ -162,7 +172,12 @@ export const CHAT_PUBLIC_METHODS: readonly PublicMethodSpec[] = [
     effect: 'mutate',
     params: SendParams,
     result: mutationResult(
-      z.looseObject({ clientMessageId: z.string(), turnId: z.string().nullable().optional() })
+      z.looseObject({
+        clientMessageId: z.string(),
+        turnId: z.string().nullable().optional(),
+        turnItemId: z.string().optional(),
+        queuedMessageId: z.string().nullable().optional()
+      })
     ),
     errors: ['invalid_argument', 'not_found', 'conflict', 'unavailable', 'timeout', 'unauthorized']
   }),

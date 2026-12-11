@@ -41,8 +41,9 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'session', 'text', 'wait', 'timeout'],
     positionalArgs: ['session', 'text'],
     notes: [
-      'Returns {clientMessageId, turnId} once the host accepts the message. turnId is null when the host has not opened the turn within about 3 seconds, as when the chat is still busy with an earlier turn.',
-      '--wait blocks until the turn finishes, fails or needs input, then prints the status and the final assistant message. Exits 6 if --timeout (default 600000) elapses first.'
+      'Returns clientMessageId and the turnId confirmed by the host. If the message is still waiting to be sent, queuedMessageId identifies the queued message, not a turn. turnId is null when no turn was confirmed.',
+      'Older hosts can omit the turn receipt. The CLI checks recent history for up to about 3 seconds and does not send the message again.',
+      '--wait blocks until the turn finishes, fails or needs input, then prints its status and the latest assistant message. Exits 6 if --timeout (default 600000) elapses first.'
     ],
     examples: ['quirky chat send claude_0b1c2d3e_4f5a "summarize the diff" --wait']
   },
@@ -269,7 +270,8 @@ export const CHAT_COMMAND_SURFACES: ReadonlyMap<string, CommandSurface> = new Ma
       result: z.object({
         sessionId: z.string(),
         clientMessageId: nullableString,
-        turnId: nullableString.describe('null until the host has opened the turn'),
+        turnId: nullableString.describe('null when no turn has been confirmed'),
+        queuedMessageId: z.string().optional().describe('queued message id, not a turn id'),
         status: z.enum(['finished', 'failed', 'needs-input']).optional().describe('with --wait'),
         requestId: z.string().optional().describe('the request a needs-input turn waits on'),
         lastAssistantMessage: nullableString.optional().describe('with --wait')

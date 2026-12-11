@@ -12,7 +12,7 @@ import { isStructuredAgentSessionCommandTurnId } from '../../../shared/structure
  *  never reads as waiting behind a command an ended generation left. */
 export type SendSettlementJournal = Pick<
   AgentSessionJournal,
-  'submissions' | 'cursor' | 'turnIdForSubmission'
+  'submissions' | 'cursor' | 'turnForSubmission'
 > & {
   activeTurnId: () => string | null
 }
@@ -37,11 +37,14 @@ export type SendSettlementWaitOptions = {
   /** How long to observe; unanswered by then resolves undefined. */
   budgetMs?: number
   until?: SendSettlementPoint
+  /** The epoch that admitted a public send, not a replacement journal. */
+  epoch?: string
 }
 
 type SendSettlementWaiter = {
   clientMessageId: string
   until: SendSettlementPoint
+  epoch?: string
   resolve: (result: SettledSend | undefined) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
@@ -61,25 +64,33 @@ const MAX_SEND_SETTLEMENT_WAITERS = 1_024
 function settledSend(
   journal: SendSettlementJournal,
   clientMessageId: string,
-  until: SendSettlementPoint,
-  submission: AgentJournalSubmission | undefined = journal
-    .submissions()
-    .find((candidate) => candidate.clientMessageId === clientMessageId)
+  { until, epoch }: { until: SendSettlementPoint; epoch?: string },
+  submission: AgentJournalSubmission | undefined,
+  final = false
 ): SendSettlement {
+  if (epoch !== undefined && journal.cursor().epoch !== epoch) {
+    return 'missing'
+  }
   if (!submission) {
     return 'missing'
   }
   if (until === 'turn-id') {
+    const turn =
+      submission.dispatchState === 'accepted' ? journal.turnForSubmission(clientMessageId) : null
+    const queuedMessageId = isQueuedAgentJournalSubmission(submission)
+      ? (submission.queuedMessageId ?? clientMessageId)
+      : null
     const canHaveTurn =
       submission.dispatchState === 'pending' || submission.dispatchState === 'accepted'
-    const turnId =
+    return !final &&
+      turn === null &&
       canHaveTurn &&
-      (submission.dispatchState === 'accepted' || submission.handedOverAt !== undefined)
-        ? journal.turnIdForSubmission(clientMessageId)
-        : null
-    return turnId === null && canHaveTurn
+      !(queuedMessageId !== null && journal.activeTurnId() !== null)
       ? 'pending'
-      : { cursor: journal.cursor(), value: { clientMessageId, submission, turnId } }
+      : {
+          cursor: journal.cursor(),
+          value: { clientMessageId, submission, turnId: null, queuedMessageId, ...turn }
+        }
   }
   const waiting =
     until === 'answered'
@@ -122,8 +133,20 @@ export class StructuredAgentSessionSendSettlement {
     if (signal?.aborted) {
       return Promise.reject(abortError(signal))
     }
-    const journal = this.journalFor(sessionId, until)
-    const immediate = journal ? settledSend(journal, clientMessageId, until) : 'missing'
+    const observation = { until, ...(options.epoch === undefined ? {} : { epoch: options.epoch }) }
+    const read = (final = false): SendSettlement => {
+      const journal = this.journalFor(sessionId, until)
+      return journal
+        ? settledSend(
+            journal,
+            clientMessageId,
+            observation,
+            journal.submissions().find((entry) => entry.clientMessageId === clientMessageId),
+            final
+          )
+        : 'missing'
+    }
+    const immediate = read()
     if (immediate === 'missing') {
       if (until === 'turn-id') {
         return Promise.resolve(undefined)
@@ -138,17 +161,19 @@ export class StructuredAgentSessionSendSettlement {
       this.waiterCount >= MAX_SEND_SETTLEMENT_WAITERS ||
       (existingSession?.size ?? 0) >= MAX_SEND_SETTLEMENT_WAITERS_PER_SESSION
     ) {
-      return Promise.resolve(undefined)
+      const result = until === 'turn-id' ? read(true) : 'pending'
+      return Promise.resolve(typeof result === 'string' ? undefined : result)
     }
     return new Promise((resolve, reject) => {
       const waiter: SendSettlementWaiter = {
         clientMessageId,
-        until,
+        ...observation,
         resolve,
         reject,
         timer: setTimeout(() => {
           this.remove(sessionId, waiter)
-          resolve(undefined)
+          const result = until === 'turn-id' ? read(true) : 'pending'
+          resolve(typeof result === 'string' ? undefined : result)
         }, options.budgetMs ?? SEND_SETTLEMENT_WAIT_TIMEOUT_MS)
       }
       waiter.timer.unref?.()
@@ -183,7 +208,7 @@ export class StructuredAgentSessionSendSettlement {
       const result = settledSend(
         journal,
         waiter.clientMessageId,
-        waiter.until,
+        waiter,
         submissions.get(waiter.clientMessageId)
       )
       if (result !== 'pending') {

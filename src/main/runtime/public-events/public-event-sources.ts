@@ -165,19 +165,35 @@ function tapAgentSessionHost(host: AgentSessionHostTaps, bus: PublicEventBus): (
           includePrompts: true,
           emit: (event) => {
             if (event.type === 'completion') {
-              const { sessionId, turnId, outcome, scope } = event.completion
+              const { sessionId, turnId, outcome, scope, journalCursor, requestItemId } =
+                event.completion
               publish({
                 topic: 'chat',
                 type: outcome === 'failure' ? 'turn.failed' : 'turn.finished',
-                data: { sessionId, turnId, outcome, worktreeId: scope.workspaceId }
+                data: {
+                  sessionId,
+                  turnId,
+                  outcome,
+                  worktreeId: scope.workspaceId,
+                  ...(requestItemId === undefined ? {} : { requestItemId }),
+                  ...(journalCursor ? { epoch: journalCursor.epoch } : {})
+                }
               })
             } else if (event.type === 'prompt') {
-              const { sessionId, promptId, scope } = event.prompt
+              const { sessionId, promptId, scope, turnId, journalCursor, requestItemId } =
+                event.prompt
               needsInputPublished.add(sessionId)
               publish({
                 topic: 'chat',
                 type: 'turn.needs-input',
-                data: { sessionId, requestId: promptId, worktreeId: scope.workspaceId }
+                data: {
+                  sessionId,
+                  requestId: promptId,
+                  worktreeId: scope.workspaceId,
+                  ...(turnId === undefined ? {} : { turnId }),
+                  ...(requestItemId === undefined ? {} : { requestItemId }),
+                  ...(journalCursor ? { epoch: journalCursor.epoch } : {})
+                }
               })
             }
           }

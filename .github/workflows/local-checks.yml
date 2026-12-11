@@ -27,6 +27,7 @@ on:
             native-chat-relay-cursor,
             native-chat-attachments,
             native-chat-history,
+            native-chat-turn-receipt,
             native-chat-rewind-buffer,
             e2e-types,
             lint-ratchets,
@@ -234,6 +235,73 @@ jobs:
             src/main/claude/claude-relay-sdk-child.test.ts \
             src/main/claude/claude-kept-relay-protocol.test.ts \
             src/main/claude/claude-relay-connection.test.ts
+
+  native-chat-turn-receipt:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-turn-receipt'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check the turn receipt and its callers
+        shell: bash
+        run: |
+          files=(
+            src/cli/handlers/chat-mutation-envelope.ts
+            src/cli/handlers/chat-mutation-envelope.test.ts
+            src/cli/handlers/chat-send-turn.ts
+            src/cli/handlers/chat-send-turn.test.ts
+            src/cli/handlers/chat.ts
+            src/cli/specs/chat.ts
+            src/main/native-chat/agent-session-journal/journal-store.ts
+            src/main/native-chat/agent-session-journal/journal-submission-turn.ts
+            src/main/native-chat/agent-session-journal/journal-submission-turn.test.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-client-delivery.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-restart-continuation-wait.test.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-send-settlement.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-send-settlement.test.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-turn-completion-feed.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-turn-completion-feed.test.ts
+            src/main/runtime/public-events/public-event-sources.ts
+            src/main/runtime/rpc/methods/structured-agent-session-send-compatibility.ts
+            src/main/runtime/rpc/methods/structured-agent-session-turn-receipt.test.ts
+            src/main/runtime/rpc/methods/structured-agent-session.test.ts
+            src/shared/agent-session-turn-completion-wire.ts
+            src/shared/agent-session-wire.ts
+            src/shared/public-rpc/public-methods/chat.ts
+            src/shared/structured-agent-session-latest-request.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify the receipt with synthetic journal and CLI fixtures
+        shell: bash
+        run: |
+          git log -1 --format='receipt source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/cli/handlers/chat.test.ts \
+            src/cli/handlers/chat-mutation-envelope.test.ts \
+            src/cli/handlers/chat-send-turn.test.ts \
+            src/main/native-chat/agent-session-journal/journal-submission-turn.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-accept-then-deliver.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-restart-continuation-wait.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-send-settlement.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-turn-completion-feed.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session-turn-receipt.test.ts \
+            src/shared/structured-agent-session-latest-request.test.ts \
+            src/shared/structured-agent-session-message-projection.test.ts
 
   native-chat-attachments:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-attachments'

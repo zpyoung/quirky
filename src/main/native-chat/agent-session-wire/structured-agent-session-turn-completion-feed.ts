@@ -18,6 +18,8 @@ import type {
   AgentSessionRecord
 } from '../../../shared/agent-session-record'
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
+import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import type {
   AgentSessionTurnCompletion,
   AgentSessionTurnCompletionEvent
@@ -71,7 +73,7 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
   ) => StructuredAgentSessionStatusState | null
 }
 
-type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
+type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'itemId'>
 
 /** Per-session baseline. `settled` is the last settled request this feed has accounted for and
  *  `prompts` the prompts already pending; absence of the whole entry — not an empty field — is
@@ -84,7 +86,9 @@ type SessionBaseline = CompletionFeedCursor & {
 }
 
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
-  return request && request.turnState !== 'running' ? { kind: request.kind, id: request.id } : null
+  return request && request.turnState !== 'running'
+    ? { kind: request.kind, itemId: request.itemId }
+    : null
 }
 
 export class StructuredAgentSessionTurnCompletionFeed {
@@ -209,6 +213,12 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (raised === undefined) {
       return
     }
+    const scope = session.journal.item?.(raised)?.turnScope
+    const turnItem = scope?.kind === 'turn' ? session.journal.item?.(scope.turnItemId) : undefined
+    const turnId =
+      turnItem && isRootAgentJournalItem(turnItem)
+        ? readAgentJournalTurn(turnItem.body)?.turnId
+        : undefined
     this.broadcast(
       {
         type: 'prompt',
@@ -216,6 +226,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
           scope: session.params.location,
           sessionId,
           promptId: raised,
+          ...(turnId !== undefined && turnItem ? { turnId, requestItemId: turnItem.itemId } : {}),
           journalCursor: cursor,
           raisedAt: this.deps.now()
         }
@@ -285,7 +296,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (
       state.owesWork ||
       !request ||
-      (baseline.settled?.kind === request.kind && baseline.settled.id === request.id)
+      (baseline.settled?.kind === request.kind && baseline.settled.itemId === request.itemId)
     ) {
       return null
     }
@@ -299,6 +310,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       scope: session.params.location,
       sessionId,
       turnId: request.id,
+      requestItemId: request.itemId,
       outcome: request.outcome,
       completedAt: this.deps.now(),
       // Stated here, not joined from the status stream: remote clients receive the two unordered.

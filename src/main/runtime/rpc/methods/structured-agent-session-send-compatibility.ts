@@ -56,18 +56,28 @@ export async function sendStructuredAgentSessionForClient(
       'submission' in result.value
         ? await host.waitForSendSettlement(
             params.envelope.sessionId,
-            result.value.clientMessageId,
+            result.value.submission.clientMessageId,
             {
               until: 'turn-id',
+              epoch: result.cursor.epoch,
               budgetMs: STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS,
               ...(context.signal ? { signal: context.signal } : {})
             }
           )
         : undefined
+    const draft = 'queued' in result.value ? result.value.queued : undefined
     return {
       ...result,
       ...(settled ? { cursor: settled.cursor } : {}),
-      value: { ...(settled?.value ?? result.value), turnId: settled?.value.turnId ?? null }
+      value: {
+        ...(settled?.value ?? result.value),
+        clientMessageId: result.value.clientMessageId,
+        turnId: settled?.value.turnId ?? null,
+        queuedMessageId:
+          draft?.state === 'waiting' || draft?.state === 'returned'
+            ? draft.messageId
+            : (settled?.value.queuedMessageId ?? null)
+      }
     }
   }
   const capabilities = context.clientCapabilities ?? []

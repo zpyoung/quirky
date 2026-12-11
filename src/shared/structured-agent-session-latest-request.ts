@@ -29,6 +29,7 @@ import type { NativeChatBlock } from './native-chat-types'
 
 export type StructuredAgentSessionLatestRequest = {
   kind: 'turn' | 'refused-send'
+  itemId: string
   /** The turn's id, or the refused send's journal item key. Unique only within its kind. */
   id: string
   /** The turn's lifecycle state: what the host observed of it. Null for a refused send. */
@@ -75,6 +76,7 @@ export function latestStructuredAgentSessionRequest(
     if (turn) {
       return {
         kind: 'turn',
+        itemId: item.itemId,
         id: turn.turnId,
         turnState: turn.state,
         outcome: readAgentJournalTurnOutcome(turn),
@@ -90,6 +92,7 @@ export function latestStructuredAgentSessionRequest(
     ) {
       return {
         kind: 'refused-send',
+        itemId: item.itemId,
         id: item.itemId,
         turnState: null,
         outcome: 'failure',

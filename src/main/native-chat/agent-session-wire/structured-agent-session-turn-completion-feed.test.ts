@@ -160,6 +160,7 @@ describe('StructuredAgentSessionTurnCompletionFeed', () => {
           scope: LOCATION,
           sessionId: 'session-1',
           turnId: 'turn-1',
+          requestItemId: turnItem(turn('turn-1', 'completed', 'success'), 1).itemId,
           outcome: 'success',
           completedAt: 1_700,
           journalCursor: { epoch: 'epoch-1', sequence: 2 }
@@ -424,6 +425,7 @@ describe('a request the agent or its start refused', () => {
           scope: LOCATION,
           sessionId: 'session-1',
           turnId: M1,
+          requestItemId: M1,
           outcome: 'failure',
           completedAt: 1_700,
           journalCursor: { epoch: 'epoch-1', sequence: 2 }
@@ -665,7 +667,12 @@ describe('a request that settles while the user is asked something', () => {
     const accepted = [sent('m1', { dispatchState: 'accepted' })]
     h.setJournal([user, turnItem(turn('t1', 'running'), 2)], accepted)
     h.observe()
-    h.setJournal([user, turnItem(turn('t1', 'running'), 2), approval('a1', 3, 'pending')], accepted)
+    const running = turnItem(turn('t1', 'running'), 2)
+    const asked = {
+      ...approval('a1', 3, 'pending'),
+      turnScope: { kind: 'turn', turnItemId: running.itemId }
+    } as const
+    h.setJournal([user, running, asked], accepted)
     h.observe()
     expect(h.events).toEqual([
       {
@@ -674,6 +681,8 @@ describe('a request that settles while the user is asked something', () => {
           scope: LOCATION,
           sessionId: 'session-1',
           promptId: 'a1',
+          turnId: 't1',
+          requestItemId: running.itemId,
           raisedAt: 1_700,
           journalCursor: { epoch: 'epoch-1', sequence: 2 }
         }
