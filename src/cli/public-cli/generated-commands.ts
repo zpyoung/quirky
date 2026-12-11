@@ -7,6 +7,7 @@ import { getOptionalJsonFlag, rejectValuelessFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
 import { readCallerHintFromEnv } from '../../shared/public-rpc/caller-hint'
 import type { PublicMethodSpec } from '../../shared/public-rpc/public-method-spec'
+import { applyFileWriteContent } from './file-write-content'
 
 export type GeneratedCommands = {
   specs: CommandSpec[]
@@ -247,6 +248,9 @@ async function runGeneratedCommand(
   ctx: HandlerContext
 ): Promise<void> {
   const params = buildParams(plans, ctx.flags)
+  if (spec.method === 'files.write') {
+    await applyFileWriteContent(ctx, params)
+  }
   validateParams(spec, plans, params)
   const yes = ctx.flags.has('yes')
   const requestParams = spec.params ? params : undefined
@@ -287,9 +291,11 @@ function buildHandler(spec: PublicMethodSpec): CommandHandler {
 function buildSpec(spec: PublicMethodSpec): CommandSpec {
   const plans = planParams(spec)
   const mutates = spec.effect === 'mutate' || spec.destructive !== undefined
+  const fileWrite = spec.method === 'files.write'
   const flags = [
     ...plans.positionals.map((plan) => plan.flag),
     ...plans.params.map((plan) => plan.flag),
+    ...(fileWrite ? ['content-file'] : []),
     'params-json',
     ...(mutates ? ['yes'] : []),
     ...(spec.streaming ? [] : ['full'])
@@ -306,6 +312,7 @@ function buildSpec(spec: PublicMethodSpec): CommandSpec {
       `quirky ${spec.cliPath.join(' ')}`,
       ...positionalUsage,
       ...flagUsage,
+      ...(fileWrite ? ['[--content-file <path>]'] : []),
       `[--params-json '<json>']`,
       ...(mutates ? ['[--yes]'] : []),
       '[--json]'
@@ -317,6 +324,9 @@ function buildSpec(spec: PublicMethodSpec): CommandSpec {
     notes: [
       `Calls ${spec.method} (${spec.stability}). Run \`quirky schema ${spec.cliPath.join(' ')}\` for the params and result JSON Schema.`,
       ...(spec.streaming ? ['Prints one JSON line per streamed frame until the stream ends.'] : []),
+      ...(fileWrite
+        ? ['--content-file reads UTF-8 from a local file instead of content in --params-json.']
+        : []),
       'Nested params go in --params-json; named flags override matching keys in it.'
     ]
   }

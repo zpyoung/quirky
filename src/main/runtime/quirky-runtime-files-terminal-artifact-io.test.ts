@@ -81,6 +81,48 @@ describe('RuntimeFileCommands', () => {
       ).rejects.toThrow('terminal_file_grant_mismatch')
     })
 
+    it('pages unaligned ranges and EOF through the same grant after an editor save', async () => {
+      const split = 64 * 1024
+      const initial = `${'a'.repeat(split - 2)}abcd${'a'.repeat(split)}`
+      const saved = `${'z'.repeat(split - 2)}wxyz${'z'.repeat(split)}`
+      const artifactPath = await tempFile('result.txt', initial)
+      const { commands } = createRuntimeFileCommands({ path: '/repo' })
+      resolveAuthorizedPathMock.mockImplementation(async (p: string) => p)
+      const target = absoluteFileTarget(await resolveTerminalArtifactPath(commands, artifactPath))
+      const page = (offset: number, length: number) =>
+        commands.readTerminalArtifactChunk(
+          'id:wt-1',
+          target.grantId,
+          target.absolutePath,
+          offset,
+          length,
+          'client-a'
+        )
+
+      await expect(page(split - 2, 4)).resolves.toEqual({
+        contentBase64: Buffer.from('abcd').toString('base64'),
+        bytesRead: 4,
+        eof: false
+      })
+      await commands.writeTerminalArtifactFile(
+        'id:wt-1',
+        target.grantId,
+        target.absolutePath,
+        saved,
+        'client-a'
+      )
+      await expect(page(split - 2, 4)).resolves.toEqual({
+        contentBase64: Buffer.from('wxyz').toString('base64'),
+        bytesRead: 4,
+        eof: false
+      })
+      await expect(page(saved.length - 1, 4)).resolves.toEqual({
+        contentBase64: Buffer.from('z').toString('base64'),
+        bytesRead: 1,
+        eof: true
+      })
+    })
+
     it('revokes absolute terminal artifact grants when the owning client disconnects', async () => {
       const artifactPath = await tempFile('result.json', '{}')
       const { commands } = createRuntimeFileCommands({ path: '/repo' })

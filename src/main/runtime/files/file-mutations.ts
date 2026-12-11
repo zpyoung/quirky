@@ -1,5 +1,6 @@
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
 import { formatEditorText } from '../../editor/format-editor-text'
+import { SSH_FORMATTER_UNSUPPORTED_MESSAGE } from '../../../shared/editor-formatter'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
@@ -41,7 +42,7 @@ export class RuntimeFileMutations {
     )
     return formatEditorText(this.host.requireStore(), target, text, () => {
       if (runtimeFileRouteForTarget(target).kind !== 'local') {
-        throw new Error('Format on Save does not support SSH-hosted files yet.')
+        throw new Error(SSH_FORMATTER_UNSUPPORTED_MESSAGE)
       }
     })
   }

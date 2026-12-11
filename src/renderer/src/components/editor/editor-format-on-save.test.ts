@@ -16,6 +16,7 @@ import { editorFormatOnSave, resetEditorFormatterSupportForTests } from './edito
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { bumpEditorDiscardEpoch, EditorSaveDiscardedError } from './editor-discard-epoch'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { SSH_FORMATTER_UNSUPPORTED_MESSAGE } from '../../../../shared/editor-formatter'
 
 vi.mock('@/lib/connection-context', () => ({ getConnectionIdForFile: () => undefined }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn() }))
@@ -124,6 +125,39 @@ describe('format on the guarded save path', () => {
       expect.stringContaining('syntax error'),
       expect.any(Object)
     )
+  })
+
+  it('notifies only once per SSH file while leaving ordinary formatter errors visible', async () => {
+    vi.mocked(callRuntimeRpc).mockRejectedValue(
+      new RuntimeRpcCallError({
+        id: 'format-ssh',
+        ok: false,
+        error: { code: 'internal', message: SSH_FORMATTER_UNSUPPORTED_MESSAGE }
+      })
+    )
+    const context = {
+      target: { kind: 'environment', environmentId: 'owner-host' },
+      worktreeId: 'wt-1',
+      worktreePath: '/repo',
+      connectionId: 'ssh-id'
+    } as const
+    expect(await editorFormatOnSave(store, file(), context, 'user', 'first', () => {})).toBe(
+      'first'
+    )
+    expect(await editorFormatOnSave(store, file(), context, 'user', 'second', () => {})).toBe(
+      'second'
+    )
+    expect(toast.error).toHaveBeenCalledTimes(1)
+
+    const other = { ...file(), id: 'b', filePath: '/repo/b.ts', relativePath: 'b.ts' }
+    await editorFormatOnSave(store, other, context, 'user', 'other', () => {})
+    expect(toast.error).toHaveBeenCalledTimes(2)
+
+    vi.mocked(callRuntimeRpc).mockRejectedValue(new Error('formatter failed'))
+    await editorFormatOnSave(store, file(), context, 'user', 'third', () => {})
+    expect(toast.error).toHaveBeenLastCalledWith(expect.stringContaining('formatter failed'), {
+      id: 'format-on-save:a'
+    })
   })
 
   it('keeps edits made during formatting dirty while saving only the formatted snapshot', async () => {
