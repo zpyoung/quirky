@@ -303,7 +303,10 @@ export function DelayedRemoteRuntimeReconnectBanner({
     return null
   }
   const serverNotice = dedicatedAction ? null : shared.ownNotice
-  if (!needsAction && !serverNotice && (shared.quiet || notice?.shownAt == null)) {
+  if (
+    !serverNotice &&
+    ((!dedicatedAction && shared.quiet) || (!needsAction && notice?.shownAt == null))
+  ) {
     return null
   }
   // A ready control connection is not proof that the terminal has reattached.

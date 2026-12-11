@@ -609,15 +609,20 @@ jobs:
         run: |
           terminal=src/renderer/src/components/terminal-pane
           files=(
-            "$terminal"/{TerminalPaneRuntimePortals,TerminalRemoteRuntimeReconnectBanner,TerminalRemoteRuntimeReconnectBanner.test}.tsx
+            "$terminal"/{TerminalPaneRuntimePortals,TerminalPaneRuntimePortals.test,TerminalRemoteRuntimeReconnectBanner,TerminalRemoteRuntimeReconnectBanner.test}.tsx
             "$terminal"/remote-server-reconnect-notices.ts
             tests/e2e/terminal-managed-reconnect-feedback.spec.ts
           )
           ./node_modules/.bin/oxfmt --check .github/workflows/{local-checks,e2e}.yml "${files[@]}"
           node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
           node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-managed-reconnect.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
-            "$terminal"/{TerminalRemoteRuntimeReconnectBanner,TerminalSshReconnectOverlay}.test.tsx \
+            "$terminal"/{TerminalPaneRuntimePortals,TerminalRemoteRuntimeReconnectBanner,TerminalSshReconnectOverlay}.test.tsx \
             "$terminal"/{use-managed-pairing-refused,terminal-remote-runtime-recovery-ui-state,remote-runtime-ssh-sign-in-recovery,remote-runtime-outage-toast-flood-and-stuck-reconnect}.test.ts \
             src/shared/calm-reconnect-notice.test.ts
 

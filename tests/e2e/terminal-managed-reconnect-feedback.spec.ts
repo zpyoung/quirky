@@ -7,6 +7,7 @@ import {
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForActivePanePtyId } from './helpers/terminal'
 import { REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS } from '../../src/renderer/src/components/terminal-pane/remote-runtime-pty-recovery-limits'
+import type { PublicKnownRuntimeEnvironment } from '../../src/shared/runtime-environments'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot
@@ -34,10 +35,12 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
         )
         const originalSubscribe = ipcMain._invokeHandlers.get('runtimeEnvironments:subscribe')
         const originalConnect = ipcMain._invokeHandlers.get('runtimeEnvironments:connect')
+        const originalList = ipcMain._invokeHandlers.get('runtimeEnvironments:list')
         if (
           !viewer ||
           typeof originalSubscribe !== 'function' ||
-          typeof originalConnect !== 'function'
+          typeof originalConnect !== 'function' ||
+          typeof originalList !== 'function'
         ) {
           throw new Error('Missing paired viewer transport')
         }
@@ -45,6 +48,26 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
         let dropped = false
         let attempts = 0
         const connects: string[] = []
+        ipcMain.removeHandler('runtimeEnvironments:list')
+        ipcMain.handle('runtimeEnvironments:list', async (event) => {
+          const catalog: PublicKnownRuntimeEnvironment[] = await originalList(event)
+          if (event.sender !== viewer.webContents) {
+            return catalog
+          }
+          return catalog.map((owner) =>
+            owner.id === environmentId
+              ? {
+                  ...owner,
+                  quirkydDeployment: {
+                    sshTargetId: 'fixture-ssh',
+                    sshTargetGeneration: 1,
+                    localPort: 1,
+                    remotePort: 1
+                  }
+                }
+              : owner
+          )
+        })
         ipcMain.removeHandler('runtimeEnvironments:subscribe')
         ipcMain.handle(
           'runtimeEnvironments:subscribe',
@@ -124,31 +147,16 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
       )
       .toBe(true)
     const pairingRevision = await page.evaluate(
-      ({ worktreeId, environmentId }) => {
+      async ({ worktreeId, environmentId }) => {
+        const catalog = await window.api.runtimeEnvironments.list()
         const state = window.__store?.getState()
-        const owner = state?.runtimeEnvironments.find((entry) => entry.id === environmentId)
-        const snapshot = state?.runtimeStatusByEnvironmentId.get(environmentId)?.snapshot
-        if (!state || !owner || !snapshot) {
-          throw new Error('Missing fixture owner or status')
+        const owner = catalog.find((entry) => entry.id === environmentId)
+        if (!state || !owner?.quirkydDeployment) {
+          throw new Error('Missing inert fixture deployment descriptor')
         }
-        // Only the inert deployment descriptor is replaced; the real workspace and pane are paired.
-        state.setRuntimeEnvironments(
-          state.runtimeEnvironments.map((entry) =>
-            entry === owner
-              ? {
-                  ...entry,
-                  quirkydDeployment: {
-                    sshTargetId: 'fixture-ssh',
-                    sshTargetGeneration: 1,
-                    localPort: 1,
-                    remotePort: 1
-                  }
-                }
-              : entry
-          )
-        )
+        state.setRuntimeEnvironments(catalog)
         state.setActiveWorktree(worktreeId, `runtime:${environmentId}`)
-        return snapshot.pairingRevision
+        return owner.pairingRevision ?? owner.createdAt
       },
       { worktreeId, environmentId }
     )
@@ -200,13 +208,14 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
 
       const beforeAction = await info()
       expect(beforeAction.connects).toEqual([])
-      for (const [blockedReason, sequence] of [
-        ['access-revoked', 100_000],
-        ['server-replaced', 100_001]
-      ] as const) {
-        await app.evaluate(({ ipcMain }, snapshot) => ipcMain.emit('qrk269:publish', snapshot), {
+      const publish = (
+        blockedReason: 'access-revoked' | 'server-replaced',
+        sequence: number,
+        revision = pairingRevision
+      ) =>
+        app.evaluate(({ ipcMain }, snapshot) => ipcMain.emit('qrk269:publish', snapshot), {
           environmentId,
-          pairingRevision,
+          pairingRevision: revision,
           sequence,
           checkedAt: Date.now(),
           status: null,
@@ -214,6 +223,13 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
           transport: 'disconnected',
           blockedReason
         } satisfies RuntimeHostStatusSnapshot)
+      // A stale revision must not consume the owner sequence or replace the active pane's action.
+      await publish('server-replaced', 100_002, pairingRevision - 1)
+      for (const [blockedReason, sequence] of [
+        ['access-revoked', 100_000],
+        ['server-replaced', 100_001]
+      ] as const) {
+        await publish(blockedReason, sequence)
         const action = blockedReason === 'access-revoked' ? 'Reconnect' : 'Open server settings'
         await expect(banner.getByRole('button', { name: action })).toBeEnabled()
         await expect(banner).toHaveAttribute(
