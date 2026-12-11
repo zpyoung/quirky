@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { QuirkyRuntimeService } from '../../../quirky-runtime'
+import { readRunMailboxWakeSnapshot } from '../../../orchestration/db/maintenance/orchestration-mailbox-reader'
 import { projectWorkerListFleet } from './worker/worker-list-projection'
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
@@ -66,9 +67,14 @@ export function withAnswerNext<T extends object>(receipt: T): T & { next: string
 /** A worker still runs and worker-list owes no action: each running worker's stop or exit sends mail. */
 async function awaitsWorkerReports(runtime: QuirkyRuntimeService, runId: string): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
-  const rows = db.listWorkerTerminalResources({ runId })
+  const snapshot = await readRunMailboxWakeSnapshot(db, runId, Date.now())
+  if (!snapshot) {
+    return false
+  }
+  const { rows, attentionFacts } = snapshot
   const { workers } = await projectWorkerListFleet(runtime, rows, {
     limit: rows.length,
+    attentionFacts,
     completeProjection: true
   })
   return (

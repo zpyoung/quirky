@@ -67,6 +67,7 @@ const WORKER_THREAD_ENTRY_NAMES = [
   'warp-theme-parser-worker',
   'foreign-sqlite-reader-entry',
   'keyed-json-row-cache-worker-entry',
+  'orchestration-mailbox-reader-entry',
   'main-thread-hang-watchdog-entry',
   'port-scan-command-worker-entry',
   'worker-thread-child-process-entry',

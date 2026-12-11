@@ -3,6 +3,7 @@ import { attachOrchestrationDbMethods } from './attach-orchestration-db-methods'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import { hardenOrchestrationDatabaseFiles } from './database-file-permissions'
 import { backfillFederatedStubHomeRuns } from './federation/federated-stub-home-run-backfill'
+import { stopRunMailboxReader } from './maintenance/orchestration-mailbox-reader'
 import type { OrchestrationDbMethods } from './orchestration-db-methods'
 import {
   createCoordinatorMailRoutingTrigger,
@@ -52,8 +53,8 @@ class OrchestrationDbCore {
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
   workerAutoReleaseEnabled: (() => boolean) | undefined
 
-  constructor(dbPath: (string & {}) | ':memory:') {
-    this.db = new Database(dbPath)
+  constructor(readonly filename: string) {
+    this.db = new Database(filename)
     // Before WAL and any table, so a new file returns free pages in bounded steps; an existing one keeps its mode.
     this.db.pragma('auto_vacuum = INCREMENTAL')
     this.db.pragma('journal_mode = WAL')
@@ -69,10 +70,11 @@ class OrchestrationDbCore {
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)
-    hardenOrchestrationDatabaseFiles(dbPath)
+    hardenOrchestrationDatabaseFiles(filename)
   }
 
   close(): void {
+    stopRunMailboxReader(this)
     this.db.close()
   }
 }

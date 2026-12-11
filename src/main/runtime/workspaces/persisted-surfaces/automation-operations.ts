@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/automation-list-scope'
 import { OrchestrationDb } from '../../orchestration/db'
 import { OrchestrationDbMaintenance } from '../../orchestration/db/maintenance/orchestration-db-maintenance'
+import { stopRunMailboxReader } from '../../orchestration/db/maintenance/orchestration-mailbox-reader'
 import { isOrchestrationRunRetentionEnabled } from '../../../../shared/orchestration-run-retention'
 import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RunPartyLiveness } from '../../orchestration/db/maintenance/settled-run-retirement'
@@ -215,6 +216,9 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
   setOrchestrationDb(db: OrchestrationDb): void {
     this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
+    if (this._orchestrationDb) {
+      stopRunMailboxReader(this._orchestrationDb)
+    }
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this._orchestrationDb = db
@@ -291,6 +295,7 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
     this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
     if (this._orchestrationDb) {
+      stopRunMailboxReader(this._orchestrationDb)
       getWorkerTerminalAutoReleaseScheduler(this).stop()
     }
   }

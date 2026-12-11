@@ -28,7 +28,7 @@ export type WorkerAttentionFacts = {
 }
 
 export function getWorkerAttentionFactsForDispatches(
-  this: OrchestrationDb,
+  this: Pick<OrchestrationDb, 'db'>,
   dispatchIds: readonly string[],
   authorityNow: number
 ): Map<string, WorkerAttentionFacts> {

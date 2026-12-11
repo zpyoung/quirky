@@ -47,7 +47,7 @@ function buildInventoryScope(params: WorkerTerminalInventoryParams): {
  *  SQL, the verdict from the one TS state machine, so no second copy can drift from it.
  *  Ordered newest first because the filtered listing pages by slicing this scan. */
 export function scanWorkerTerminalStates(
-  this: OrchestrationDb,
+  this: Pick<OrchestrationDb, 'db'>,
   where: string[],
   values: (string | number)[]
 ): WorkerTerminalStateRow[] {

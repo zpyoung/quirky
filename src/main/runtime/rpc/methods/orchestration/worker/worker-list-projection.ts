@@ -136,7 +136,12 @@ function applyWorkerActivity(
 export async function projectWorkerListFleet(
   runtime: QuirkyRuntimeService,
   rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>,
-  options: { limit: number; completeProjection?: boolean; includeRemote?: boolean }
+  options: {
+    limit: number
+    completeProjection?: boolean
+    includeRemote?: boolean
+    attentionFacts?: ReturnType<OrchestrationDb['getWorkerAttentionFactsForDispatches']>
+  }
 ) {
   const db = runtime.getOrchestrationDb()
   const now = Date.now()
@@ -144,7 +149,8 @@ export async function projectWorkerListFleet(
   const fleet = projectWorkerFleet({
     rows,
     db,
-    attentionFacts: db.getWorkerAttentionFactsForDispatches(dispatchIds, now),
+    attentionFacts:
+      options.attentionFacts ?? db.getWorkerAttentionFactsForDispatches(dispatchIds, now),
     statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(),
     limit: options.limit,
     now,

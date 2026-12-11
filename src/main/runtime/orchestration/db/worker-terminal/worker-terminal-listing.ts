@@ -61,7 +61,7 @@ export const WORKER_LIST_CURSOR_EXPIRED_MESSAGE =
 /** The anchor must still belong to the filtered set. An anchor from another Run resolved to a
  *  rowid past this Run's rows, so the page read as a finished, empty inventory. */
 function resolveAnchorRowId(
-  this: OrchestrationDb,
+  this: Pick<OrchestrationDb, 'db'>,
   after: WorkerTerminalOrderingKey,
   runId: string | undefined
 ): number {
@@ -85,7 +85,7 @@ function resolveAnchorRowId(
 }
 
 export function listWorkerTerminalResources(
-  this: OrchestrationDb,
+  this: Pick<OrchestrationDb, 'db'>,
   params: {
     runId?: string
     limit?: number

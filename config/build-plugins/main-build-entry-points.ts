@@ -18,6 +18,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'keyed-json-row-cache-worker-entry': resolve(
     'src/main/sqlite/keyed-json-row-cache-worker-entry.ts'
   ),
+  'orchestration-mailbox-reader-entry': resolve(
+    'src/main/runtime/orchestration/db/maintenance/orchestration-mailbox-reader-entry.ts'
+  ),
   'session-scanner-service-entry': resolve('src/main/ai-vault/session-scanner-service-entry.ts'),
   'wsl-transcript-fs-process-entry': resolve(
     'src/main/native-chat/wsl-transcript-fs-process-entry.ts'
