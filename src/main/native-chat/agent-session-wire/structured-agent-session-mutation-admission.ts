@@ -71,6 +71,7 @@ export type AgentSessionMutationRequest<TValue> = {
   agents: StructuredAgentRegistry
   logger: StructuredAgentSessionLogger
   callerKey: string
+  attachmentPublisherKey?: string
   envelope: AgentSessionMutationEnvelope
   plan: MutationPlan<TValue>
   /** Journal of the attached session, read after `prepareSession`; absent when this host holds none. */

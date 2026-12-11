@@ -33,6 +33,7 @@ export function mutationTurnContext<TValue>(
         })
         .then(() => undefined),
     resolvedBy: request.callerKey,
+    attachmentPublisherKey: request.attachmentPublisherKey,
     publish: () => request.publish(journal),
     now: () => request.now()
   }

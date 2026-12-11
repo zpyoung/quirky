@@ -44,7 +44,7 @@ async function storeUpload(name: string): Promise<string> {
     openTestJournalHostDatabase(rig.root).db,
     UPLOAD,
     SESSION,
-    CALLER.callerKey
+    CALLER.attachmentPublisherKey
   )
   return storedPath(name)
 }

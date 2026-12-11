@@ -16,6 +16,7 @@ import {
   hostTestMessage,
   hostTestOperationId
 } from './structured-agent-session-host-test-data'
+import type { StructuredAgentSessionCaller } from './structured-agent-session-host-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/structured-agent-session-send-mutation'
 import {
   readQueuePublication,
@@ -84,7 +85,7 @@ function hold(
   messageId: string,
   action: 'acquire' | 'renew' | 'release' = 'acquire',
   editId = 'edit-1',
-  caller = QUEUED_RIG_CALLER
+  caller: StructuredAgentSessionCaller = QUEUED_RIG_CALLER
 ) {
   const common = { sessionId: HOST_TEST_SESSION, messageId, editId }
   return rig.host.queuedMessageEditHold(
@@ -219,7 +220,7 @@ describe("saving a queued card's images", () => {
       openTestJournalHostDatabase(rig.root).db,
       uploadId,
       HOST_TEST_SESSION,
-      QUEUED_RIG_CALLER.callerKey
+      QUEUED_RIG_CALLER.attachmentPublisherKey
     )
   }
 

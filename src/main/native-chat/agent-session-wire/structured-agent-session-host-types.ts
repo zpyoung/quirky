@@ -34,7 +34,12 @@ import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-
 import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
 import type { StructuredChatAccountSelection } from './structured-chat-account-selection'
 
-export type StructuredAgentSessionCaller = { callerKey: string; paired?: true }
+export type StructuredAgentSessionCaller = {
+  callerKey: string
+  paired?: true
+  /** Host-authenticated upload identity, separate from the durable mutation receipt key. */
+  attachmentPublisherKey?: string
+}
 
 /** What the host believes about a session it just made addressable again. The workspace and agent
  *  come from the record, so a caller publishes the host's view rather than a client's assertion.

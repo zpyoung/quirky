@@ -53,6 +53,7 @@ export type AgentSessionTurnContext = {
   persistOptions: (options: Readonly<Record<string, string>>) => Promise<void>
   /** Opaque client identity recorded as the resolver of a prompt. */
   resolvedBy: string
+  attachmentPublisherKey?: string
   /** Republishes state kept outside the journal, such as the record's options or rewind phase.
    *  Journal appends reach readers on their own. */
   publish: () => void
@@ -143,7 +144,7 @@ export async function performSend(
     await ctx.journal.appendSubmission(
       {
         ...submission,
-        attachmentPublisherKey: ctx.resolvedBy,
+        attachmentPublisherKey: ctx.attachmentPublisherKey,
         options: captured.options,
         fence: ctx.fence,
         ...(inPlace ? {} : { handoverRecorded: true as const })

@@ -171,7 +171,7 @@ export async function maybeQueueStructuredAgentSessionSend(
     | 'agents'
     | 'agent'
     | 'persistedOptions'
-    | 'resolvedBy'
+    | 'attachmentPublisherKey'
   >,
   params: {
     envelope: { clientOperationId: string }
@@ -268,7 +268,7 @@ export async function maybeQueueStructuredAgentSessionSend(
         // In the session that will send it: the reducer aliases the provider's echo by exactly this.
         fingerprint: agentSessionSendBodyFingerprint(ctx.sessionId, params.body),
         hostInstance: structuredAgentSessionHostInstance(),
-        attachmentPublisherKey: ctx.resolvedBy,
+        attachmentPublisherKey: ctx.attachmentPublisherKey,
         // Applied when the card goes out, to the turn it starts.
         options: captured.options,
         ...(agent ? { agent } : {}),

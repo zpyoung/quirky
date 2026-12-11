@@ -38,7 +38,7 @@ import {
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { claudeAndCodexDeclared } from './structured-agent-session-adapter-router-test-support'
 
-export const QUEUED_RIG_CALLER = { callerKey: 'client-1' }
+export const QUEUED_RIG_CALLER = { callerKey: 'client-1', attachmentPublisherKey: 'device-1' }
 type RigSendOptions = {
   internal?: true
   from?: AgentMessageSource

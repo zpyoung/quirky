@@ -140,6 +140,7 @@ export function structuredCallerFor(
 ): StructuredAgentSessionCaller {
   return {
     ...(purpose === 'harness-transition' && isPairedLaunchCaller(ctx) ? { paired: true } : {}),
+    attachmentPublisherKey: ctx.caller && rpcCallerOperationKey(ctx.caller),
     callerKey:
       ctx.caller?.kind === 'paired-device'
         ? rpcCallerOperationKey(ctx.caller)

@@ -98,6 +98,7 @@ export function runStructuredAgentSessionMutation<TValue>(
     agents: context.deps.agents,
     logger: context.deps.logger,
     callerKey: caller.callerKey,
+    attachmentPublisherKey: caller.attachmentPublisherKey,
     envelope,
     plan,
     journal: () => context.sessions.get(envelope.sessionId)?.journal,

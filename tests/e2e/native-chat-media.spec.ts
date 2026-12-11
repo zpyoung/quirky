@@ -96,3 +96,62 @@ test('attaches a long paste and publishes a numbered marked copy in the chat gal
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('status').filter({ hasText: '2 / 2' })).toBeVisible()
 })
+
+test('reads a scoped draft upload only for its own chat', async ({
+  quirkyPage: page,
+  claudeStub
+}) => {
+  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
+  await waitForSessionReady(page)
+  const worktreeId = await waitForActiveWorktree(page)
+  await page.evaluate(async (command) => {
+    await window.__store
+      ?.getState()
+      .updateSettings({ defaultTuiAgent: 'claude', agentCmdOverrides: { claude: command } })
+  }, buildFakeAgentCommandOverride(claudeStub.command))
+  const owner = await createChatOnHost(page, worktreeId)
+  const other = await createChatOnHost(page, worktreeId)
+  const text = Buffer.from('Scoped attachment fixture')
+  const contentBase64 = text.toString('base64')
+  const [owned, unrelated] = await page.evaluate(
+    async ({ owner, other, byteLength, contentBase64 }) => {
+      const call = (method: string, params: Record<string, unknown>) =>
+        window.api.runtime.call({ method: `agentSessionAttachment.${method}`, params })
+      const start = await call('uploadStart', { sessionId: owner, name: 'scope.txt', byteLength })
+      if (
+        !start.ok ||
+        !start.result ||
+        typeof start.result !== 'object' ||
+        !('uploadId' in start.result) ||
+        typeof start.result.uploadId !== 'string'
+      ) {
+        throw new Error(`Could not start fixture upload: ${JSON.stringify(start)}`)
+      }
+      const { uploadId } = start.result
+      const append = await call('uploadAppend', { uploadId, offset: 0, contentBase64 })
+      if (!append.ok) {
+        throw new Error(`Could not write fixture upload: ${JSON.stringify(append)}`)
+      }
+      const commit = await call('uploadCommit', { uploadId })
+      if (
+        !commit.ok ||
+        !commit.result ||
+        typeof commit.result !== 'object' ||
+        !('path' in commit.result) ||
+        typeof commit.result.path !== 'string'
+      ) {
+        throw new Error(`Could not commit fixture upload: ${JSON.stringify(commit)}`)
+      }
+      const { path } = commit.result
+      return Promise.all(
+        [owner, other].map((sessionId) => call('read', { path, sessionId, offset: 0 }))
+      )
+    },
+    { owner, other, byteLength: text.length, contentBase64 }
+  )
+  expect(owned).toMatchObject({ ok: true, result: { contentBase64 } })
+  expect(unrelated).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining('Attachment was not found in this chat') }
+  })
+})
