@@ -20,6 +20,8 @@ export type ProcessSpec = {
   stdio?: SpawnOptions['stdio']
   serialization?: SpawnOptions['serialization']
   terminationBarrier?: boolean | ProcessTerminationBarrier
+  macosCaptureCustody?: true
+  macosExecHandoff?: true
   onChildTerminated?: () => void
   onStderr?: (chunk: Buffer | string) => void
 }

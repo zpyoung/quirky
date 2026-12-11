@@ -26,7 +26,7 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
     return {
       file: '/bin/sh',
       args: ['-c', 'exec -- "$@"', 'quirky-exec', spec.program, ...args],
-      options: base
+      options
     }
   }
 

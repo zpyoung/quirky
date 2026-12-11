@@ -52,19 +52,23 @@ export async function forceTerminateProcessTree(child: ChildProcess): Promise<bo
   const pid = child.pid
   if (process.platform === 'win32' || !pid) return true
 
+  return waitForPosixProcessGroupQuiescence(pid)
+}
+
+export async function waitForPosixProcessGroupQuiescence(pid: number, ps = 'ps'): Promise<boolean> {
   const deadline = Date.now() + probeTimeoutMs
   do {
-    if ((await probeGroup(pid)) ?? !groupExists(pid)) return true
+    if ((await probeGroup(pid, ps)) ?? !groupExists(pid)) return true
     if (Date.now() >= deadline) return false
     await new Promise(resolve => setTimeout(resolve, 25))
   } while (true)
 }
 
-function probeGroup(pid: number): Promise<boolean | null> {
+function probeGroup(pid: number, ps: string): Promise<boolean | null> {
   return new Promise(resolve => {
     let probe: ChildProcess
     try {
-      probe = spawn('ps', ['-axo', 'pgid=,state='], {
+      probe = spawn(ps, ['-axo', 'pgid=,state='], {
         stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: false
       })
     } catch {

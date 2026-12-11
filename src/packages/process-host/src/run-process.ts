@@ -10,6 +10,9 @@ import { forceTerminateProcessTree, signalProcessTree } from './process-tree-ter
 import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
 import { resolveSpawn, type ResolvedSpawn } from './spawn-resolution'
 import { inFlightWindowsTreeKill } from './windows-tree-kill'
+import {
+  forceMacosCaptureTree, macosCaptureTerminationError, spawnMacosCaptureGuardian, verifyMacosCaptureTree
+} from './macos-capture-custody'
 
 export { WindowsCmdLineBreakError } from './windows-command-line'
 
@@ -41,12 +44,13 @@ export function runProcess(spec: ProcessSpec, outputCapture: 'head' | 'tail' = '
     return Promise.resolve({ code: null, signal: null, stdout: '', stderr: '', timedOut: false })
   }
   const limit = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES
+  const custody = process.platform === 'darwin' && spec.macosCaptureCustody === true && spec.terminationBarrier === true
 
   return new Promise((resolve, reject) => {
     const reporter = createChildTerminationReporter(spec.onChildTerminated)
     let child: ChildProcess
     try {
-      child = spawnProcess(spec)
+      child = custody ? spawnMacosCaptureGuardian(spec, spawnProcess) : spawnProcess(spec)
     } catch (error) {
       reporter.report()
       reject(error)
@@ -89,12 +93,13 @@ export function runProcess(spec: ProcessSpec, outputCapture: 'head' | 'tail' = '
     }
 
     function finishBarrier() {
-      if (error) settle(() => reject(error))
+      if (custody && state !== 'verified') settle(() => reject(macosCaptureTerminationError()))
+      else if (error) settle(() => reject(error))
       else finish(...(close ?? exit ?? [null, null]))
     }
 
     function advanceBarrier() {
-      if (state === 'verified' || (exitedBeforeStop && (close || exit))) {
+      if (state === 'verified' || (!custody && exitedBeforeStop && (close || exit))) {
         finishBarrier()
       } else if (state === 'unverified') {
         deadline ??= unrefTimeout(finishBarrier, unverifiedGraceMs)
@@ -123,14 +128,16 @@ export function runProcess(spec: ProcessSpec, outputCapture: 'head' | 'tail' = '
           confirmTermination()
         } else {
           state = 'unverified'
-          if (!windows || !inFlightWindowsTreeKill(child)) killRoot(child, 'SIGKILL')
+          if (!custody && (!windows || !inFlightWindowsTreeKill(child))) killRoot(child, 'SIGKILL')
           advanceBarrier()
         }
       }
       if (windows && !custom) {
         void first.then(afterEscalation)
       } else {
-        const forced = custom ? custom.force(child) : forceTerminateProcessTree(child)
+        const forced = custody
+          ? forceMacosCaptureTree(child)
+          : custom ? custom.force(child) : forceTerminateProcessTree(child)
         void Promise.all([first, forced.catch(() => false)]).then(([signaled, killed]) => {
           afterEscalation(killed || (windows && signaled))
         })
@@ -143,7 +150,12 @@ export function runProcess(spec: ProcessSpec, outputCapture: 'head' | 'tail' = '
         if (state === 'running') state = 'stopping'
         if (!initialSignal) {
           const custom = barrier()
-          initialSignal = (custom ? custom.signal(child, undefined) : signalProcessTree(child)).catch(() => false)
+          if (custody) {
+            child.kill()
+            initialSignal = Promise.resolve(false)
+          } else {
+            initialSignal = (custom ? custom.signal(child, undefined) : signalProcessTree(child)).catch(() => false)
+          }
           if (windows) void initialSignal.then(proven => { if (proven) confirmTermination() })
         }
         if (windows) void inFlightWindowsTreeKill(child)?.then(verdict => {
@@ -189,15 +201,26 @@ export function runProcess(spec: ProcessSpec, outputCapture: 'head' | 'tail' = '
       if (state === 'running') exitedBeforeStop = true
       else advanceBarrier()
     })
-    child.once('close', (...result: Exit) => {
+    function onClose(result: Exit) {
       reporter.report()
       if (state === 'running') {
         exitedBeforeStop = true
         finish(...result)
       } else {
         close = result
-        advanceBarrier()
+        if (custody) confirmTermination()
+        else advanceBarrier()
       }
+    }
+    child.once('close', (...result: Exit) => {
+      if (!custody) {
+        onClose(result)
+        return
+      }
+      void verifyMacosCaptureTree(child).then(quiet => {
+        if (quiet) onClose(result)
+        else if (state === 'running') settle(() => reject(macosCaptureTerminationError()))
+      })
     })
     child.stdin?.end(spec.input)
   })
