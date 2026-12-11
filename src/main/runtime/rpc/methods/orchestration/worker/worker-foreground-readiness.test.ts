@@ -2,11 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { DaemonPtyRouter } from '../../../../../daemon/daemon-pty-router'
 import { createAdapter } from '../../../../../daemon/daemon-pty-router-test-fixture'
 import { resolveRemoteForegroundEvidence } from '../../../../../providers/agent-foreground-process'
-import {
-  AGENT_PROMPT_BRACKETED_PASTE_END,
-  AGENT_PROMPT_BRACKETED_PASTE_START,
-  AGENT_PROMPT_SUBMIT
-} from '../../../../../../shared/agent-prompt-injection'
 import type { RuntimeTerminalWait } from '../../../../../../shared/runtime-terminal-contracts'
 import { createOrchestrationWorkerReleaseHarness } from './worker-release.test-support'
 
@@ -119,7 +114,7 @@ async function fixture() {
   }
 }
 
-it('dispatches once when the exact new OMP foreground is live but unrelated inventory fails', async () => {
+it('reproduces pre-acceptance dispatch_input refusal despite genuine routed OMP foreground', async () => {
   const pane = await fixture()
   await expect(pane.routed.listProcesses()).rejects.toThrow('unrelated legacy inventory offline')
   expect(pane.foreground).toMatchObject({ verdict: 'live', processName: 'omp' })
@@ -129,19 +124,11 @@ it('dispatches once when the exact new OMP foreground is live but unrelated inve
   pane.ready()
 
   await expect(receipt).resolves.toMatchObject({
-    state: 'ready',
-    effects: expect.arrayContaining([
-      { kind: 'dispatch_input', role: 'agent', id: HANDLE, state: 'accepted' }
-    ]),
-    prompt: { stages: expect.arrayContaining(['input_accepted']) }
+    state: 'failed',
+    failedStage: 'dispatch_input',
+    lastError: 'agent_not_in_foreground'
   })
-  expect(pane.writes).toHaveLength(1)
-  expect(pane.writes[0]?.id).toBe(PTY)
-  expect(pane.writes[0]?.data.startsWith(AGENT_PROMPT_BRACKETED_PASTE_START)).toBe(true)
-  expect(pane.writes[0]?.data).toContain(TASK)
-  expect(
-    pane.writes[0]?.data.endsWith(AGENT_PROMPT_BRACKETED_PASTE_END + AGENT_PROMPT_SUBMIT)
-  ).toBe(true)
+  expect(pane.writes).toEqual([])
   expect(pane.kill).not.toHaveBeenCalled()
   expect(h.runtime.closeTerminal).not.toHaveBeenCalled()
 })
