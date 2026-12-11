@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { lstat, readFile, readdir, readlink } from 'node:fs/promises'
+import { lstat, open, readFile, readdir, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const MAX_HASHED_FILE_BYTES = 50 * 1024 * 1024
@@ -81,6 +81,9 @@ function isIgnored(rules: IgnoreRule[], relPath: string, isDirectory: boolean): 
 
 async function hashRegularFile(fullPath: string, size: number, mtimeMs: number): Promise<string> {
   if (size > MAX_HASHED_FILE_BYTES) {
+    // the metadata fingerprint never reads the file, so open it to fail closed when unreadable
+    const handle = await open(fullPath, 'r')
+    await handle.close()
     return sha256Hex(`${size}:${mtimeMs}`)
   }
   return sha256Hex(await readFile(fullPath))
