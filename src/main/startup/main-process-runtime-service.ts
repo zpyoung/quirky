@@ -52,6 +52,7 @@ import {
   AgentStatusObservedPaneIdentities,
   recordObservedAgentStatusPaneIdentity
 } from '../runtime/agent-status-observed-pane-identity'
+import { readHostStatsTokenAnalytics } from '../usage/host-stats-token-analytics'
 import { startAgentStateRulesOverride } from '../runtime/agent-state-rules/agent-state-rules-override'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
@@ -120,6 +121,12 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     // Why the same function the settings IPC handler calls: a paired client's write and a
     // local one must reconcile the scanner child through one path, or they can disagree.
     applySessionSearchSettings: applySessionSearchSettingsChange
+  })
+  runtime.setStatsTokenAnalyticsReader(() => {
+    if (!state.usage) {
+      throw new Error('Token analytics are unavailable on this host.')
+    }
+    return readHostStatsTokenAnalytics(state.usage)
   })
   // Both desktop and headless serve own a host-local search service.
   const sessionSearch = installChildSessionSearchService({

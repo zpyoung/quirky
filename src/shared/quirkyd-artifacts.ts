@@ -266,6 +266,7 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: QUIRKYD_PORT_SCAN_COMMAND_WORKER_ENTRY },
   // Forked so transcript parsing stays off the server's event loop; session search stays in-process.
   { filename: QUIRKYD_SESSION_SCANNER_SERVICE_ENTRY },
+  { filename: 'usage-scan-worker-entry.js' },
   // Worker threads the account services start: CLI probes off the event loop, Claude account setup.
   { filename: 'worker-thread-child-process-entry.js' },
   { filename: 'claude-profile-setup-worker-entry.js' },

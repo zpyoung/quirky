@@ -12,6 +12,7 @@ import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
+import { RemoteTokenAnalytics } from './RemoteTokenAnalytics'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -292,12 +293,7 @@ export function RemoteStatsPane({
               )}
         </p>
       )}
-      <p className="text-sm text-muted-foreground">
-        {translate(
-          'auto.components.stats.StatsPane.remoteUsageUnavailable',
-          'Token analytics are not available for remote hosts.'
-        )}
-      </p>
+      <RemoteTokenAnalytics key={environmentId} environmentId={environmentId} />
     </div>
   )
 }

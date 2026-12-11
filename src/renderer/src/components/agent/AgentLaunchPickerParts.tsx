@@ -13,10 +13,10 @@ import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon, ChatProviderIcon, getAgentLabel } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
+import { translate } from '@/i18n/i18n'
 import { EffortControl } from '@/components/chat/composer/ModelChip'
 import { ModeIcon, PermissionModeRows } from '@/components/chat/composer/ModeChip'
 import {
-  effortChangeNoticeEnglish,
   effortPresentation,
   type EffortChangeNotice,
   type PickerModeRow
@@ -103,7 +103,7 @@ export function AgentRailTile({
       {isDefault && (
         <Star
           className="absolute -top-0.5 -right-0.5 size-2.5 fill-primary text-primary"
-          aria-label="Default agent"
+          aria-label={translate('agentLaunchPicker.defaultAgent', 'Default agent')}
         />
       )}
       {unavailable && (
@@ -128,7 +128,9 @@ export function AgentRailTile({
         <ContextMenuContent>
           <ContextMenuItem disabled={isDefault} onSelect={onSetDefault}>
             <Star />
-            {isDefault ? 'Current default' : 'Set as default agent'}
+            {isDefault
+              ? translate('agentLaunchPicker.currentDefault', 'Current default')
+              : translate('agentLaunchPicker.setDefaultAgent', 'Set as default agent')}
           </ContextMenuItem>
         </ContextMenuContent>
       )}
@@ -151,6 +153,8 @@ export function LaunchPickerSearch({
   refreshing: boolean
   disabled: boolean
 }) {
+  const searchLabel = translate('agentLaunchPicker.searchModels', 'Search models and agents')
+  const refreshLabel = translate('agentLaunchPicker.refreshModels', 'Refresh models')
   return (
     <div className="relative mx-2 mb-1 flex items-center text-muted-foreground">
       <Search className="pointer-events-none absolute left-2 size-3.5" aria-hidden />
@@ -158,8 +162,8 @@ export function LaunchPickerSearch({
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}
         disabled={disabled}
-        aria-label="Search models and agents"
-        placeholder="Search models and agents"
+        aria-label={searchLabel}
+        placeholder={searchLabel}
         className="h-8 pr-8 pl-7 text-xs"
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -183,7 +187,7 @@ export function LaunchPickerSearch({
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label="Refresh models"
+            aria-label={refreshLabel}
             className="absolute right-1"
             disabled={disabled || refreshing}
             onClick={onRefresh}
@@ -191,7 +195,7 @@ export function LaunchPickerSearch({
             <RefreshCw className={cn('size-3.5', refreshing && 'motion-safe:animate-spin')} />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Refresh models</TooltipContent>
+        <TooltipContent>{refreshLabel}</TooltipContent>
       </Tooltip>
     </div>
   )
@@ -212,6 +216,7 @@ export function LaunchEffortAndSpeed({
   if (!effort.kind.choices.length && !fast) {
     return null
   }
+  const fastLabel = translate('agentLaunchPicker.fast', 'Fast')
   const fastToggle = fast && (
     <Toggle
       size="sm"
@@ -219,19 +224,25 @@ export function LaunchEffortAndSpeed({
       pressed={fast.on}
       disabled={disabled}
       onPressedChange={(pressed) => onOption(fast.id, pressed ? fast.onValue : fast.offValue)}
-      aria-label="Fast"
+      aria-label={fastLabel}
       className="h-6 shrink-0 gap-1 self-end px-2 text-xs"
     >
       <Zap className="size-3.5" />
-      Fast
+      {fastLabel}
     </Toggle>
   )
   return (
     <section className="border-t px-2 py-2">
       <div className="flex items-center justify-between gap-2 px-2 text-xs text-muted-foreground">
-        <span>Effort</span>
+        <span>{translate('agentLaunchPicker.effort', 'Effort')}</span>
         {effort.kind.currentValue === undefined ? (
-          <span>{defaultEffort ? `Default: ${defaultEffort.label}` : 'Agent decides'}</span>
+          <span>
+            {defaultEffort
+              ? translate('agentLaunchPicker.namedDefault', 'Default: {{name}}', {
+                  name: defaultEffort.label
+                })
+              : translate('agentLaunchPicker.agentDecides', 'Agent decides')}
+          </span>
         ) : (
           <Button
             type="button"
@@ -241,7 +252,7 @@ export function LaunchEffortAndSpeed({
             className="h-auto p-0"
             onClick={() => onOption('effort', undefined)}
           >
-            Reset to default
+            {translate('agentLaunchPicker.resetDefault', 'Reset to default')}
           </Button>
         )}
       </div>
@@ -264,7 +275,18 @@ export function LaunchEffortAndSpeed({
       </div>
       {notice && (
         <p role="status" className="px-2 pt-1 text-xs text-primary">
-          {effortChangeNoticeEnglish(notice)}
+          {notice.model
+            ? translate('agentLaunchPicker.changedEffort', 'Effort is {{effort}} for {{model}}', {
+                effort: notice.effort,
+                model: notice.model
+              })
+            : translate(
+                'agentLaunchPicker.changedEffortCurrent',
+                'Effort is {{effort}} for this model',
+                {
+                  effort: notice.effort
+                }
+              )}
         </p>
       )}
     </section>
@@ -283,6 +305,7 @@ export function LaunchPermissionsMenu({
   if (!rows.length) {
     return null
   }
+  const modeLabel = translate('components.chat.composer.modePopover', 'Permission mode')
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -290,11 +313,17 @@ export function LaunchPermissionsMenu({
           type="button"
           variant="outline"
           size="xs"
-          aria-label={selected ? `Permission mode: ${selected.label}` : 'Permission mode'}
+          aria-label={
+            selected
+              ? translate('components.chat.composer.modeChip', 'Permission mode: {{mode}}', {
+                  mode: selected.label
+                })
+              : modeLabel
+          }
           className={cn(selected?.warning && 'text-status-warning-foreground')}
         >
           {selected && <ModeIcon name={selected.iconName} />}
-          {selected?.label ?? 'Mode'}
+          {selected?.label ?? translate('agentLaunchPicker.mode', 'Mode')}
           <ChevronsUpDown className="size-3" />
         </Button>
       </PopoverTrigger>
@@ -302,11 +331,11 @@ export function LaunchPermissionsMenu({
         side="top"
         align="start"
         className="w-48 bg-popover p-1 dark:bg-popover"
-        aria-label="Permission mode"
+        aria-label={modeLabel}
       >
         <PermissionModeRows
           rows={rows}
-          label="Permission mode"
+          label={modeLabel}
           settable
           onPick={(mode) => {
             onPick(mode)
@@ -321,11 +350,11 @@ export function LaunchPermissionsMenu({
 export function launchPickerAgentLabel(agent: AgentLaunchPick['agent']): string {
   switch (agent) {
     case 'chat':
-      return 'Chat'
+      return translate('agentLaunchPicker.chat', 'Chat')
     case 'custom':
-      return 'Custom command'
+      return translate('agentLaunchPicker.customCommand', 'Custom command')
     case null:
-      return 'Blank Terminal'
+      return translate('agentLaunchPicker.blankTerminal', 'Blank Terminal')
     default:
       return getAgentLabel(agent)
   }

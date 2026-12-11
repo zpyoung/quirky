@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type {
   AgentSessionModelCatalogResult,
   AgentSessionModelOption
@@ -104,7 +105,7 @@ export function launchModelState(
   const configured = effective === defaultModel ? defaults?.optionValues?.effort : undefined
   const effort = launchSelectDescriptor(
     'effort',
-    'Effort',
+    translate('agentLaunchPicker.effort', 'Effort'),
     current?.efforts ?? [],
     typeof pickedEffort === 'string' ? pickedEffort : undefined,
     disabled
@@ -117,12 +118,19 @@ export function launchModelState(
   const defaultSpeed =
     speedId && effective === defaultModel ? defaults?.optionValues?.[speedId] : undefined
   return {
-    model: launchSelectDescriptor('model', 'Model', choices, effective, disabled),
+    model: launchSelectDescriptor(
+      'model',
+      translate('agentLaunchPicker.model', 'Model'),
+      choices,
+      effective,
+      disabled
+    ),
     effort,
     current,
     defaultModel,
     defaultEffort,
-    modelLabel: current?.label ?? effective ?? 'Agent decides',
+    modelLabel:
+      current?.label ?? effective ?? translate('agentLaunchPicker.agentDecides', 'Agent decides'),
     effortLabel:
       effort.kind.choices.find(({ value }) => value === pickedEffort)?.label ??
       (typeof pickedEffort === 'string' ? pickedEffort : undefined),

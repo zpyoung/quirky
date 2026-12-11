@@ -8,5 +8,11 @@ export const STATS_METHODS = [
     handler: async (_params, { runtime }) => {
       return runtime.getStatsSummary() ?? {}
     }
+  }),
+  defineMethod({
+    name: 'stats.tokenAnalytics',
+    permission: 'workspace',
+    params: null,
+    handler: (_params, { runtime }) => runtime.getStatsTokenAnalytics()
   })
 ]

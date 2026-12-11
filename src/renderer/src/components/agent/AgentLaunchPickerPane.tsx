@@ -4,6 +4,7 @@ import {
 } from '@/lib/agent-picker-search'
 import { CircleAlert } from 'lucide-react'
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { AgentIcon, type AgentCatalogEntry } from '@/lib/agent-catalog'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { useAgentCliUpdateGroup } from '@/runtime/agent-cli-update-state'
@@ -142,16 +143,20 @@ export function AgentLaunchPickerPane({
       {!fixedAgent && (
         <div
           role="group"
-          aria-label="Agents"
+          aria-label={translate('agentLaunchPicker.agents', 'Agents')}
           className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r bg-muted p-2 scrollbar-sleek"
         >
           {allowChat && (
             <>
               <AgentRailTile
-                label="Chat"
+                label={launchPickerAgentLabel('chat')}
                 selected={chat}
                 disabled={!host.engines.length}
-                unavailable={!host.engines.length ? 'No chat engine installed here' : undefined}
+                unavailable={
+                  !host.engines.length
+                    ? translate('agentLaunchPicker.noChatEngine', 'No chat engine installed here')
+                    : undefined
+                }
                 dimmed={!!rawSearch}
                 onSelect={() => select('chat', host.preferredEngine)}
               >
@@ -166,7 +171,13 @@ export function AgentLaunchPickerPane({
               label={entry.label}
               selected={draft.agent === entry.id}
               isDefault={presetAgent === entry.id}
-              unavailable={unavailable(entry.id)}
+              unavailable={
+                unavailable(entry.id) === 'Disabled'
+                  ? translate('agentLaunchPicker.disabled', 'Disabled')
+                  : unavailable(entry.id)
+                    ? translate('agentLaunchPicker.notInstalled', 'Not installed')
+                    : undefined
+              }
               dimmed={!!rawSearch && !searchResults.some((group) => group.entry.id === entry.id)}
               onSelect={() => select(entry.id)}
               onSetDefault={
@@ -182,7 +193,7 @@ export function AgentLaunchPickerPane({
             <>
               <div aria-hidden className="my-1 h-px w-5 shrink-0 bg-border" />
               <AgentRailTile
-                label={textTask ? 'Custom command' : 'Blank Terminal'}
+                label={launchPickerAgentLabel(textTask ? 'custom' : null)}
                 selected={draft.agent === (textTask ? 'custom' : null)}
                 dimmed={!!rawSearch}
                 isDefault={!textTask && presetAgent === 'blank'}
@@ -196,15 +207,20 @@ export function AgentLaunchPickerPane({
       )}
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto scrollbar-sleek">
         <div className="flex min-h-9 items-center gap-2 px-3 py-2 text-sm font-medium">
-          {rawSearch ? 'Search' : launchPickerAgentLabel(draft.agent)}
+          {rawSearch
+            ? translate('agentLaunchPicker.search', 'Search')
+            : launchPickerAgentLabel(draft.agent)}
           {chat && (
             <span className="ml-auto text-2xs font-normal text-muted-foreground">
-              Engine is fixed after the first message
+              {translate(
+                'agentLaunchPicker.fixedEngine',
+                'Engine is fixed after the first message'
+              )}
             </span>
           )}
           {!chat && agent && !fixedAgent && !textTask && (
             <span className="ml-auto text-2xs font-normal text-muted-foreground">
-              Opens in a terminal
+              {translate('agentLaunchPicker.opensInTerminal', 'Opens in a terminal')}
             </span>
           )}
         </div>
@@ -213,7 +229,7 @@ export function AgentLaunchPickerPane({
             type="single"
             variant="segmented"
             size="xs"
-            aria-label="Chat engine"
+            aria-label={translate('agentLaunchPicker.chatEngine', 'Chat engine')}
             value={draft.engine ?? ''}
             onValueChange={(engine) => {
               if (isTuiAgent(engine)) {
@@ -261,7 +277,7 @@ export function AgentLaunchPickerPane({
         )}
         {queryTooLarge && (
           <p className="px-3 py-1 text-xs text-muted-foreground">
-            Search queries must be 2 KB or less.
+            {translate('agentLaunchPicker.queryTooLarge', 'Search queries must be 2 KB or less.')}
           </p>
         )}
         {(disabledReason || host.disabledReason) && (
@@ -283,8 +299,22 @@ export function AgentLaunchPickerPane({
             <div className="flex items-center gap-2">
               <CircleAlert className="size-4 text-status-warning-foreground" />
               {status === 'Disabled'
-                ? `${launchPickerAgentLabel(agent)} is disabled on ${host.hostLabel}.`
-                : `${launchPickerAgentLabel(agent)} isn’t installed on ${host.hostLabel}.`}
+                ? translate(
+                    'agentLaunchPicker.disabledOnHost',
+                    '{{agent}} is disabled on {{host}}.',
+                    {
+                      agent: launchPickerAgentLabel(agent),
+                      host: host.hostLabel
+                    }
+                  )
+                : translate(
+                    'agentLaunchPicker.notInstalledOnHost',
+                    '{{agent}} isn’t installed on {{host}}.',
+                    {
+                      agent: launchPickerAgentLabel(agent),
+                      host: host.hostLabel
+                    }
+                  )}
             </div>
             <div className="flex flex-wrap gap-2">
               {status === 'Disabled' && target?.kind !== 'ssh' && (
@@ -294,10 +324,16 @@ export function AgentLaunchPickerPane({
                   onClick={() =>
                     void host
                       .mutate({ type: 'availability', agent, enabled: true })
-                      .catch(() => toast.error('Could not enable the agent.'))
+                      .catch(() =>
+                        toast.error(
+                          translate('agentLaunchPicker.enableFailed', 'Could not enable the agent.')
+                        )
+                      )
                   }
                 >
-                  Enable {launchPickerAgentLabel(agent)}
+                  {translate('agentLaunchPicker.enableAgent', 'Enable {{agent}}', {
+                    agent: launchPickerAgentLabel(agent)
+                  })}
                 </Button>
               )}
               {status === 'Not installed' &&
@@ -308,7 +344,9 @@ export function AgentLaunchPickerPane({
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Install {launchPickerAgentLabel(agent)}
+                      {translate('agentLaunchPicker.installAgent', 'Install {{agent}}', {
+                        agent: launchPickerAgentLabel(agent)
+                      })}
                     </a>
                   </Button>
                 )}
@@ -321,7 +359,7 @@ export function AgentLaunchPickerPane({
                   manage()
                 }}
               >
-                Agents settings
+                {translate('agentLaunchPicker.agentSettings', 'Agents settings')}
               </Button>
               {status === 'Not installed' && (
                 <Button
@@ -330,7 +368,7 @@ export function AgentLaunchPickerPane({
                   size="sm"
                   onClick={() => void host.refreshDetection()}
                 >
-                  Check again
+                  {translate('agentLaunchPicker.checkAgain', 'Check again')}
                 </Button>
               )}
             </div>
@@ -338,7 +376,9 @@ export function AgentLaunchPickerPane({
         )}
         {signInRequired && !status && (
           <p className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-status-warning-foreground">
-            The agent needs a sign-in on {host.hostLabel}.
+            {translate('agentLaunchPicker.needsSignIn', 'The agent needs a sign-in on {{host}}.', {
+              host: host.hostLabel
+            })}
             <Button
               type="button"
               variant="link"
@@ -349,7 +389,7 @@ export function AgentLaunchPickerPane({
                 openSettingsPage()
               }}
             >
-              Accounts settings
+              {translate('agentLaunchPicker.accountSettings', 'Accounts settings')}
             </Button>
           </p>
         )}
@@ -385,14 +425,16 @@ export function AgentLaunchPickerPane({
                       size="sm"
                       onClick={() => select(entry.id)}
                     >
-                      Choose {entry.label}
+                      {translate('agentLaunchPicker.chooseMatch', 'Choose {{agent}}', {
+                        agent: entry.label
+                      })}
                     </Button>
                   )}
                 </div>
               ))
             ) : (
               <p className="px-2 py-3 text-xs text-muted-foreground">
-                No matching models or agents.
+                {translate('agentLaunchPicker.noMatches', 'No matching models or agents.')}
               </p>
             )}
           </div>
@@ -431,12 +473,18 @@ export function AgentLaunchPickerPane({
         )}
         {draft.agent === 'custom' && (
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            Use your own text generation command.
+            {translate(
+              'agentLaunchPicker.customCommandHint',
+              'Use your own text generation command.'
+            )}
           </p>
         )}
         {draft.agent === null && allowBlankTerminal && (
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            Open a terminal without starting an agent.
+            {translate(
+              'agentLaunchPicker.blankTerminalHint',
+              'Open a terminal without starting an agent.'
+            )}
           </p>
         )}
         <div className="mt-auto flex min-h-10 flex-wrap items-center gap-2 border-t px-2 py-1.5">
@@ -454,7 +502,9 @@ export function AgentLaunchPickerPane({
               disabled={savingDefault}
               onClick={saveDefault}
             >
-              Save as {launchPickerAgentLabel(draft.agent)}’s default
+              {translate('agentLaunchPicker.saveDefault', 'Save as {{agent}}’s default', {
+                agent: launchPickerAgentLabel(draft.agent)
+              })}
             </Button>
           )}
           <Button
@@ -464,7 +514,7 @@ export function AgentLaunchPickerPane({
             disabled={!canCommit || (draft.agent === null && !allowBlankTerminal && !fixedAgent)}
             onClick={finish}
           >
-            Done
+            {translate('agentLaunchPicker.done', 'Done')}
           </Button>
         </div>
       </div>

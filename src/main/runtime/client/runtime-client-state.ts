@@ -16,6 +16,7 @@ import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
 import type { FeatureInteractionId } from '../../../shared/feature-interactions'
 import type { RuntimeClientSettingsUpdate } from '../runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch-settings'
+import type { StatsTokenAnalytics } from '../../../shared/stats-token-analytics'
 import type { TerminalQuickCommand } from '../../../shared/terminal-quick-command-types'
 import type { TerminalQuickCommandMutation } from '../../../shared/terminal-quick-commands'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../shared/native-chat-session-options'
@@ -24,6 +25,8 @@ import type { PtyLivenessVerdict } from '../../../shared/pty-liveness-verdict'
 import type { Automation } from '../../../shared/automations-types'
 
 export abstract class QuirkyRuntimeWithPtyForegroundProcessReads extends QuirkyRuntimeWithStateFields {
+  private statsTokenAnalyticsReader: (() => Promise<StatsTokenAnalytics>) | undefined
+
   abstract retireStructuredAgentSessionTabFromSnapshot(sessionId: string): boolean
 
   abstract getPtyLivenessVerdict(ptyId: string): PtyLivenessVerdict | null
@@ -177,6 +180,17 @@ export abstract class QuirkyRuntimeWithPtyForegroundProcessReads extends QuirkyR
 
   getStatsSummary(): StatsSummary | null {
     return this.stats?.getSummary() ?? null
+  }
+
+  setStatsTokenAnalyticsReader(reader: () => Promise<StatsTokenAnalytics>): void {
+    this.statsTokenAnalyticsReader = reader
+  }
+
+  getStatsTokenAnalytics(): Promise<StatsTokenAnalytics> {
+    if (!this.statsTokenAnalyticsReader) {
+      throw new Error('Token analytics are unavailable on this host.')
+    }
+    return this.statsTokenAnalyticsReader()
   }
 
   getMemorySnapshot(): Promise<MemorySnapshot> {

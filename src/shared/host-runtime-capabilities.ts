@@ -5,6 +5,7 @@ import {
 } from './managed-runtime-install'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from './remote-server-update'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from './ssh-target-management'
+import { STATS_TOKEN_ANALYTICS_RUNTIME_CAPABILITY } from './stats-token-analytics'
 
 export const REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY = 'remote-runtime.shared-control.v1' as const
 // Why conditional: only a desktop runtime holds the SSH registry managed servers are run from.
@@ -25,6 +26,7 @@ export const HOST_RUNTIME_CAPABILITIES = [
   MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,
   MANAGED_RUNTIME_REMOVE_RUNTIME_CAPABILITY,
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
+  STATS_TOKEN_ANALYTICS_RUNTIME_CAPABILITY,
   RUNTIME_SOURCE_FENCE_RUNTIME_CAPABILITY,
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY
 ] as const

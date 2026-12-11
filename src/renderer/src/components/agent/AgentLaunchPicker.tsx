@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
+import { translate } from '@/i18n/i18n'
 import {
   describeOverriddenOptionIds,
   inheritAgentLaunchOptions,
@@ -88,7 +89,11 @@ function agentOf(pick: AgentLaunchPick): TuiAgent | null {
 }
 
 function warnStale(model: string, agent: TuiAgent): string {
-  return `${model} isn’t listed by ${launchPickerAgentLabel(agent)} anymore. Runs still pass it; pick another model if they fail.`
+  return translate(
+    'agentLaunchPicker.stale',
+    '{{model}} isn’t listed by {{agent}} anymore. Runs still pass it; pick another model if they fail.',
+    { model, agent: launchPickerAgentLabel(agent) }
+  )
 }
 
 export default function AgentLaunchPicker({
@@ -201,7 +206,15 @@ export default function AgentLaunchPicker({
     hideMode || fixedAgent || textTask || usingOldHost
       ? []
       : pickerModeRows(
-          [launchSelectDescriptor('permissionMode', 'Permission mode', modeChoices, mode, false)],
+          [
+            launchSelectDescriptor(
+              'permissionMode',
+              translate('components.chat.composer.modePopover', 'Permission mode'),
+              modeChoices,
+              mode,
+              false
+            )
+          ],
           !chat
         )
   const selectedMode = permissionRows.find((row) => row.checked)?.label
@@ -312,7 +325,11 @@ export default function AgentLaunchPicker({
     } else {
       void host
         .mutate({ type: 'default', agent: next })
-        .catch(() => toast.error('Could not set the default agent.'))
+        .catch(() =>
+          toast.error(
+            translate('agentLaunchPicker.setDefaultFailed', 'Could not set the default agent.')
+          )
+        )
     }
   }
   const saveDefault = () => {
@@ -339,7 +356,11 @@ export default function AgentLaunchPicker({
         )
         setNotice(null)
       })
-      .catch(() => toast.error('Could not save the default model.'))
+      .catch(() =>
+        toast.error(
+          translate('agentLaunchPicker.saveDefaultFailed', 'Could not save the default model.')
+        )
+      )
       .finally(() => setSavingDefault(false))
   }
   const resetModel = () => {
@@ -418,11 +439,11 @@ export default function AgentLaunchPicker({
     usingOldHost
   )
   const label = clearSelection?.cleared
-    ? 'Setup only'
+    ? translate('agentLaunchPicker.setupOnly', 'Setup only')
     : fixedAgent
       ? triggerState.modelLabel
       : value.agent === null && !allowBlankTerminal
-        ? 'Choose agent'
+        ? translate('agentLaunchPicker.chooseAgent', 'Choose agent')
         : launchPickerAgentLabel(value.agent)
   const details = clearSelection?.cleared
     ? []
@@ -433,7 +454,7 @@ export default function AgentLaunchPicker({
             : triggerState.modelLabel
           : undefined,
         triggerState.effortLabel,
-        triggerState.fast?.explicit ? 'Fast' : undefined
+        triggerState.fast?.explicit ? translate('agentLaunchPicker.fast', 'Fast') : undefined
       ]
   const fullLabel = [label, ...details, ...(!open && selectedMode ? [selectedMode] : [])]
     .filter(Boolean)
@@ -486,7 +507,7 @@ export default function AgentLaunchPicker({
             wheelScroll
             className="w-[26rem] max-w-[var(--radix-popover-content-available-width)] border-border bg-popover shadow-floating dark:border-border dark:bg-popover dark:shadow-floating"
             portalContainer={portalContainer}
-            aria-label="Agent launch setup"
+            aria-label={translate('agentLaunchPicker.setup', 'Agent launch setup')}
           >
             {pane}
           </PopoverContent>
@@ -496,7 +517,7 @@ export default function AgentLaunchPicker({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Setup only"
+            aria-label={translate('agentLaunchPicker.setupOnly', 'Setup only')}
             onClick={clearSelection.onClear}
           >
             <X />

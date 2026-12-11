@@ -50,6 +50,9 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoption/unshown-live-terminal-placement'
 import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
 import { startQuirkydEventLoopWatchdog } from '../server/quirkyd-event-loop-watchdog'
+import { createUsageService } from '../usage/usage-service'
+import { readHostStatsTokenAnalytics } from '../usage/host-stats-token-analytics'
+import type { UsageServiceEndpoint } from '../usage/usage-service-protocol'
 
 export { parseArgs }
 
@@ -268,6 +271,14 @@ async function startQuirkydRuntime(
         sessionSearch?.apply(next)
       }
     }
+  })
+  let usageEndpoint: UsageServiceEndpoint | undefined
+  runtime.setStatsTokenAnalyticsReader(() => {
+    usageEndpoint ??= createUsageService(profileStore, runtimeUserDataPath)
+    return readHostStatsTokenAnalytics(usageEndpoint)
+  })
+  registerCleanup(async () => {
+    await usageEndpoint?.stop()
   })
   paneGridsForShutdown = runtime
 

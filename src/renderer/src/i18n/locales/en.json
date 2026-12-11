@@ -5,6 +5,15 @@
       "viewPlugins": "Open Plugins"
     }
   },
+  "stats": {
+    "tokenAnalytics": {
+      "updateHost": "Update Quirky on this host to view token analytics.",
+      "unavailable": "Token analytics are unavailable from this host.",
+      "loading": "Reading host token analytics…",
+      "heading": "Workspace token usage (last 30 days)",
+      "details": "{{tokens}} tokens · {{sessions}} sessions · {{cost}}"
+    }
+  },
   "agentCliUpdate": {
     "title": "Agent CLI updates",
     "updating": "Updating agent CLIs",
@@ -26,6 +35,62 @@
     "updated": "{{agent}} is up to date on {{host}}",
     "updatedVersion": "{{agent}} updated on {{host}}",
     "failedOnHost": "{{agent}} update did not finish on {{host}}"
+  },
+  "agentLaunchPicker": {
+    "accountSettings": "Accounts settings",
+    "agentDecides": "Agent decides",
+    "agents": "Agents",
+    "agentSettings": "Agents settings",
+    "blankTerminal": "Blank Terminal",
+    "blankTerminalHint": "Open a terminal without starting an agent.",
+    "changedEffort": "Effort is {{effort}} for {{model}}",
+    "changedEffortCurrent": "Effort is {{effort}} for this model",
+    "chat": "Chat",
+    "chatEngine": "Chat engine",
+    "checkAgain": "Check again",
+    "chooseAgent": "Choose agent",
+    "chooseMatch": "Choose {{agent}}",
+    "currentDefault": "Current default",
+    "customCommand": "Custom command",
+    "customCommandHint": "Use your own text generation command.",
+    "default": "Default",
+    "defaultAgent": "Default agent",
+    "disabled": "Disabled",
+    "disabledOnHost": "{{agent}} is disabled on {{host}}.",
+    "done": "Done",
+    "effort": "Effort",
+    "enableAgent": "Enable {{agent}}",
+    "enableFailed": "Could not enable the agent.",
+    "fast": "Fast",
+    "fewerModels": "Fewer models",
+    "fixedEngine": "Engine is fixed after the first message",
+    "installAgent": "Install {{agent}}",
+    "mode": "Mode",
+    "model": "Model",
+    "modelFromSettings": "{{model}} from Settings",
+    "modelNoLongerListed": "No longer listed",
+    "models": "Models",
+    "moreModels": "More models ({{modelCount}})",
+    "namedDefault": "Default: {{name}}",
+    "needsSignIn": "The agent needs a sign-in on {{host}}.",
+    "noChatEngine": "No chat engine installed here",
+    "noMatches": "No matching models or agents.",
+    "notInstalled": "Not installed",
+    "notInstalledOnHost": "{{agent}} isn’t installed on {{host}}.",
+    "opensInTerminal": "Opens in a terminal",
+    "queryTooLarge": "Search queries must be 2 KB or less.",
+    "refreshing": "Refreshing…",
+    "refreshModels": "Refresh models",
+    "resetDefault": "Reset to default",
+    "saveDefault": "Save as {{agent}}’s default",
+    "saveDefaultFailed": "Could not save the default model.",
+    "search": "Search",
+    "searchModels": "Search models and agents",
+    "setDefaultAgent": "Set as default agent",
+    "setDefaultFailed": "Could not set the default agent.",
+    "setup": "Agent launch setup",
+    "setupOnly": "Setup only",
+    "stale": "{{model}} isn’t listed by {{agent}} anymore. Runs still pass it; pick another model if they fail."
   },
   "scmBranch": {
     "changing": "Changing branch…",
@@ -1047,6 +1112,10 @@
       }
     },
     "agents": {
+      "codexTerminalAutoSwitch": {
+        "title": "Automatically switch accounts for new Codex terminals",
+        "description": "If the selected login is out of quota, a new Codex terminal can start on another saved login. Running sessions and your selected default stay unchanged."
+      },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
         "description": "Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.",
@@ -5648,7 +5717,6 @@
         "StatsPane": {
           "remoteStatsUnavailable": "Stats are unavailable from this host.",
           "remoteStatsLoading": "Reading host stats…",
-          "remoteUsageUnavailable": "Token analytics are not available for remote hosts.",
           "42d3e0bdf7": "Usage analytics provider: {{value0}}",
           "c79f073d4c": "Usage Analytics",
           "a58aba506f": "PRs created",
@@ -22857,7 +22925,7 @@
       "save": "Save current account",
       "refresh": "Refresh accounts",
       "autoSwitch": "Automatically switch accounts for new terminals",
-      "autoSwitchDescription": "Quirky can route a new Codex terminal to another saved account after checking quota. For agy, refresh usage for each saved account after turning this on. Running terminals and chats are not restarted.",
+      "autoSwitchDescription": "Refresh usage for each saved agy account after turning this on. New agy terminals can use another saved login when the current one is out of quota.",
       "usage": "Refresh usage",
       "working": "Updating account",
       "usageReading": "Session: {{session}} · Weekly: {{weekly}}",
