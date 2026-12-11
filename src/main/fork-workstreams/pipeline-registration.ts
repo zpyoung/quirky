@@ -8,7 +8,6 @@ import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { registerHostTurnObserverListener } from '../native-chat/agent-session-wire/structured-agent-session-turn-observer'
-import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -21,10 +20,7 @@ import {
 } from './pipeline-gate-runner'
 import { PipelineLockedTests } from './pipeline-locked-tests'
 import { PipelineMonitor } from './pipeline-monitor'
-import {
-  pipelineOrchestratorNotice,
-  readPipelineOrchestratorQuestion
-} from './pipeline-orchestrator-question'
+import { pipelineOrchestratorNoticePorts } from './pipeline-orchestrator-question'
 import {
   createEnabledAgentsReader,
   createPipelineSessionPorts,
@@ -244,7 +240,7 @@ export function registerWorkstreamPipelines(args: {
         { text: '', enter: false, interrupt: true },
         { inputKind: 'driving' }
       ),
-    oldestUnreadSignalAt: (runId) => startedSupervision.oldestUnreadStageSignalAt(runId),
+    readStageAgenda: startedSupervision.readStageAgenda,
     isOrchestratorWorking: async (workstream) => {
       const orchId = workstream.orchestrator.agentSessionId
       if (!orchId) {
@@ -256,16 +252,8 @@ export function registerWorkstreamPipelines(args: {
       }
       return false
     },
-    readOrchestratorQuestion: (workstream) =>
-      readPipelineOrchestratorQuestion(getStructuredAgentSessionHost(), workstream),
-    fenceOrchestratorMailbox: (runId) => startedSupervision.fenceOrchestratorMailbox(runId),
-    notifyOrchestratorUnresponsive: (workstream, stage, question) => {
-      void Promise.resolve(
-        getActiveNotificationDeliveryService()?.dispatch(
-          pipelineOrchestratorNotice(workstream, stage, question)
-        )
-      ).catch(() => undefined)
-    },
+    ...pipelineOrchestratorNoticePorts(runtime),
+    fenceOrchestratorMailbox: startedSupervision.fenceOrchestratorMailbox,
     dismissOrchestratorUnresponsiveNotice: (workstreamId) => {
       startedSupervision.dismissNotification(`workstream-unresponsive-${workstreamId}`)
     }

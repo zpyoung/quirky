@@ -228,7 +228,7 @@ function createMonitorHarness(
       }
       stoppedTerminals.push(sessionId)
     },
-    oldestUnreadSignalAt: () => oldestUnread,
+    readStageAgenda: () => ({ oldestAt: oldestUnread, noProgress: null }),
     isOrchestratorWorking: () => orchestratorWorking,
     readOrchestratorQuestion: ({ orchestrator }) =>
       pendingQuestions.get(orchestrator.agentSessionId ?? '') ?? null,

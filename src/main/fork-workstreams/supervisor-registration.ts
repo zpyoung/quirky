@@ -20,6 +20,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/structured
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setWorkspaceQuietPredicate } from '../runtime/workspace-notification-mute'
 import { setWorkspaceCleanupWorkstreamMembership } from '../workspace-cleanup-holds'
+import { readPipelineStageAgenda, type PipelineStageAgenda } from './pipeline-stage-agenda'
 import { setWorkstreamEscalationHandler } from './workstream-escalation-port'
 import { WorkstreamDecisions, setWorkstreamDecisions } from './workstream-decisions'
 import type { DecisionNotice, DecisionTarget } from './workstream-decisions'
@@ -55,7 +56,7 @@ export type WorkstreamSupervisionStarted = {
   decisions: WorkstreamDecisions
   supervisor: WorkstreamSupervisor
   fenceOrchestratorMailbox: (runId: string) => void
-  oldestUnreadStageSignalAt: (runId: string) => number | null
+  readStageAgenda: (workstream: Workstream) => PipelineStageAgenda
   retireWithdrawnAsks: (
     workstream: Workstream,
     withdrawn: readonly { decisionId: string; askId: string | null; batchId: string | null }[]
@@ -160,39 +161,6 @@ function createMailbox(runtime: QuirkyRuntimeService): WorkstreamSignalMailbox {
       return message.id
     },
     isUnread: (messageId) => runtime.getOrchestrationDb().getMessageById(messageId)?.read === 0
-  }
-}
-
-function oldestUnreadStageSignalAt(runtime: QuirkyRuntimeService, runId: string): number | null {
-  try {
-    const rows = runtime
-      .getOrchestrationDb()
-      .getUnreadMessages(`run:${runId}`, ['workstream_signal'])
-    let oldest: number | null = null
-    for (const row of rows) {
-      let isPipelineSignal = false
-      if (row.payload) {
-        try {
-          const parsed: unknown = JSON.parse(row.payload)
-          const kind =
-            parsed && typeof parsed === 'object' && 'kind' in parsed ? parsed.kind : undefined
-          isPipelineSignal =
-            typeof kind === 'string' && (kind.startsWith('stage-') || kind.startsWith('pipeline-'))
-        } catch {
-          isPipelineSignal = false
-        }
-      }
-      if (!isPipelineSignal) {
-        continue
-      }
-      const timestamp = Date.parse(row.created_at)
-      if (Number.isFinite(timestamp) && (oldest === null || timestamp < oldest)) {
-        oldest = timestamp
-      }
-    }
-    return oldest
-  } catch {
-    return null
   }
 }
 
@@ -443,7 +411,13 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         fenceOrchestratorMailbox: (runId) => {
           runtime.getOrchestrationDb().fenceUnacknowledgedMailboxDeliveries(`run:${runId}`)
         },
-        oldestUnreadStageSignalAt: (runId) => oldestUnreadStageSignalAt(runtime, runId),
+        readStageAgenda: (workstream) => {
+          try {
+            return readPipelineStageAgenda(runtime.getOrchestrationDb(), workstream)
+          } catch {
+            return { oldestAt: null, noProgress: null }
+          }
+        },
         retireWithdrawnAsks: (workstream, withdrawn) => {
           for (const gone of withdrawn) {
             if (gone.askId !== null) {

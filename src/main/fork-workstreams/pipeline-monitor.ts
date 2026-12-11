@@ -7,7 +7,10 @@ import type {
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { ResolvedLocalWorkspace } from './pipeline-gate-runner'
-import type { PendingOrchestratorQuestion } from './pipeline-orchestrator-question'
+import {
+  PipelineOrchestratorWatch,
+  type PipelineOrchestratorWatchDeps
+} from './pipeline-orchestrator-watch'
 import {
   UNANSWERED_QUESTION_MS,
   createTrackedSession,
@@ -30,17 +33,12 @@ import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 import type { WorkstreamSignal } from './workstream-service-ports'
 
 export const MONITOR_POLL_MS = 15_000
-export const ORCHESTRATOR_REWAKE_MS = 10 * 60_000
-export const ORCHESTRATOR_UNRESPONSIVE_MS = 10 * 60_000
+export { ORCHESTRATOR_REWAKE_MS, ORCHESTRATOR_UNRESPONSIVE_MS } from './pipeline-orchestrator-watch'
 export { UNANSWERED_QUESTION_MS }
 export type { ObservedStageSession, PendingPromptInfo }
 
-export type PipelineMonitorDeps = {
-  workstreams: {
-    get(id: string): { workstream: Workstream }
-    mutate(id: string, change: (draft: Workstream) => void): Promise<Workstream>
-    activeIds(): Promise<string[]>
-  }
+export type PipelineMonitorDeps = PipelineOrchestratorWatchDeps & {
+  workstreams: PipelineOrchestratorWatchDeps['workstreams'] & { activeIds(): Promise<string[]> }
   decisions: {
     fileForPipeline(
       workstreamId: string,
@@ -61,16 +59,6 @@ export type PipelineMonitorDeps = {
   readPeerMemberState?: (hostId: string, workspaceKey: string) => Promise<PeerMemberState | null>
   cancelTurn: (sessionId: string, turnId?: string) => Promise<unknown>
   stopTerminalTurn: (sessionId: string) => Promise<unknown>
-  oldestUnreadSignalAt: (runId: string) => Promise<number | null> | number | null
-  isOrchestratorWorking: (workstream: Workstream) => Promise<boolean> | boolean
-  readOrchestratorQuestion?: (workstream: Workstream) => PendingOrchestratorQuestion | null
-  fenceOrchestratorMailbox: (runId: string) => Promise<void> | void
-  notifyOrchestratorUnresponsive?: (
-    workstream: Workstream,
-    stage: PipelineStage,
-    question?: PendingOrchestratorQuestion
-  ) => void
-  dismissOrchestratorUnresponsiveNotice?: (workstreamId: string) => void
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => { cancel(): void }
 }
@@ -80,7 +68,7 @@ export class PipelineMonitor {
   private readonly setTimer: (run: () => void, delayMs: number) => { cancel(): void }
   private readonly readTreeFingerprint: (directory: string) => Promise<string | null>
   private readonly tracked = new Map<string, TrackedSession>()
-  private readonly orchestratorQuestionNotices = new Map<string, string>()
+  private readonly orchestrator: PipelineOrchestratorWatch
   private readonly pendingNeedsInput = new Map<
     string,
     { at: number; prompt: PendingPromptInfo | null }
@@ -90,6 +78,7 @@ export class PipelineMonitor {
   private ticking: Promise<void> | null = null
 
   constructor(private readonly deps: PipelineMonitorDeps) {
+    this.orchestrator = new PipelineOrchestratorWatch(deps)
     this.now = deps.now ?? Date.now
     this.readTreeFingerprint = deps.readTreeFingerprint ?? defaultReadTreeFingerprint
     this.setTimer =
@@ -230,22 +219,8 @@ export class PipelineMonitor {
     }
   }
 
-  async acknowledgeOrchestratorActivity(workstreamId: string): Promise<void> {
-    const { workstream } = this.deps.workstreams.get(workstreamId)
-    const run = workstream.pipelineRun
-    if (!run || (run.rewakeSentAt === null && run.orchestratorUnresponsiveSince === null)) {
-      return
-    }
-    const at = new Date(this.now()).toISOString()
-    await this.deps.workstreams.mutate(workstreamId, (draft) => {
-      if (!draft.pipelineRun) {
-        return
-      }
-      draft.pipelineRun.rewakeSentAt = null
-      draft.pipelineRun.orchestratorUnresponsiveSince = null
-      draft.pipelineRun.updatedAt = at
-    })
-    this.deps.dismissOrchestratorUnresponsiveNotice?.(workstreamId)
+  acknowledgeOrchestratorActivity(workstreamId: string): Promise<void> {
+    return this.orchestrator.acknowledge(workstreamId, this.now())
   }
 
   async tick(): Promise<void> {
@@ -281,19 +256,19 @@ export class PipelineMonitor {
 
   private async runTick(): Promise<void> {
     const nowMs = this.now()
-    const activeIds = await this.deps.workstreams.activeIds()
+    const activeIds = new Set(await this.deps.workstreams.activeIds())
     const liveKeys = new Set<string>()
 
     for (const workstreamId of activeIds) {
       const { workstream } = this.deps.workstreams.get(workstreamId)
       const run = workstream.pipelineRun
       if (!run || run.status !== 'running' || !run.currentStageId) {
-        this.dismissOrchestratorQuestionNotice(workstreamId)
+        this.orchestrator.dismiss(workstreamId)
         continue
       }
       const found = findStageAndState(run, run.currentStageId)
       if (!found) {
-        this.dismissOrchestratorQuestionNotice(workstreamId)
+        this.orchestrator.dismiss(workstreamId)
         continue
       }
       const { stage, state } = found
@@ -306,13 +281,11 @@ export class PipelineMonitor {
         await this.tickSession(workstream, stage, binding, nowMs)
       }
 
-      await this.checkUnresponsiveOrchestrator(workstream, stage, nowMs)
+      await this.orchestrator.check(workstream, stage, nowMs, ({ kind, subject, summary }) =>
+        this.emitSignal(workstreamId, kind, subject, summary)
+      )
     }
-    for (const workstreamId of this.orchestratorQuestionNotices.keys()) {
-      if (!activeIds.includes(workstreamId)) {
-        this.dismissOrchestratorQuestionNotice(workstreamId)
-      }
-    }
+    this.orchestrator.prune(activeIds)
 
     for (const sessionId of this.tracked.keys()) {
       if (!liveKeys.has(sessionId)) {
@@ -391,97 +364,6 @@ export class PipelineMonitor {
       .readPeerMemberState(binding.hostId, binding.memberKey)
       .catch(() => null)
     return state?.treeFingerprint ?? null
-  }
-
-  private async checkUnresponsiveOrchestrator(
-    workstream: Workstream,
-    stage: PipelineStage,
-    nowMs: number
-  ): Promise<void> {
-    const oldestUnreadAt = await this.deps.oldestUnreadSignalAt(workstream.runId)
-    const current = this.deps.workstreams.get(workstream.id).workstream
-    const run = current.pipelineRun
-    if (
-      current.archivedAt !== null ||
-      run?.id !== workstream.pipelineRun?.id ||
-      run?.status !== 'running' ||
-      run.currentStageId !== stage.id
-    ) {
-      this.dismissOrchestratorQuestionNotice(workstream.id)
-      return
-    }
-    if (oldestUnreadAt === null) {
-      this.dismissOrchestratorQuestionNotice(workstream.id)
-      if (run.rewakeSentAt !== null || run.orchestratorUnresponsiveSince !== null) {
-        await this.acknowledgeOrchestratorActivity(workstream.id)
-      }
-      return
-    }
-
-    const question = this.deps.readOrchestratorQuestion?.(current)
-    const noticeKey =
-      question && JSON.stringify([run.id, stage.id, question.sessionId, question.promptId])
-    const priorKey = this.orchestratorQuestionNotices.get(workstream.id)
-    if (priorKey !== noticeKey) {
-      this.dismissOrchestratorQuestionNotice(workstream.id)
-    }
-    if (question && noticeKey) {
-      if (priorKey !== noticeKey && nowMs - oldestUnreadAt >= ORCHESTRATOR_REWAKE_MS) {
-        this.orchestratorQuestionNotices.set(workstream.id, noticeKey)
-        this.deps.notifyOrchestratorUnresponsive?.(current, stage, question)
-      }
-      return
-    }
-
-    if (await this.deps.isOrchestratorWorking(current)) {
-      return
-    }
-
-    const at = new Date(nowMs).toISOString()
-
-    if (run.rewakeSentAt === null) {
-      if (nowMs - oldestUnreadAt >= ORCHESTRATOR_REWAKE_MS) {
-        await this.deps.fenceOrchestratorMailbox(workstream.runId)
-        await this.deps.workstreams.mutate(workstream.id, (draft) => {
-          if (draft.pipelineRun && draft.pipelineRun.id === run.id) {
-            draft.pipelineRun.rewakeSentAt = at
-            draft.pipelineRun.updatedAt = at
-          }
-        })
-        this.emitSignal(
-          workstream.id,
-          'stage-rewake',
-          `${run.id}:rewake`,
-          `Re-waking orchestrator for ${stage.name} (unread signals waiting since ${new Date(oldestUnreadAt).toISOString()})`
-        )
-      }
-      return
-    }
-
-    if (run.orchestratorUnresponsiveSince === null) {
-      const rewakeMs = Date.parse(run.rewakeSentAt)
-      if (Number.isFinite(rewakeMs) && nowMs - rewakeMs >= ORCHESTRATOR_UNRESPONSIVE_MS) {
-        const updated = await this.deps.workstreams.mutate(workstream.id, (draft) => {
-          if (draft.pipelineRun && draft.pipelineRun.id === run.id) {
-            draft.pipelineRun.orchestratorUnresponsiveSince = at
-            draft.pipelineRun.updatedAt = at
-          }
-        })
-        this.deps.notifyOrchestratorUnresponsive?.(updated, stage)
-        this.emitSignal(
-          workstream.id,
-          'stage-orchestrator-unresponsive',
-          `${stage.id}:${run.stages[stage.id]?.round ?? 0}`,
-          `Orchestrator is unresponsive on ${stage.name} after re-wake`
-        )
-      }
-    }
-  }
-
-  private dismissOrchestratorQuestionNotice(workstreamId: string): void {
-    if (this.orchestratorQuestionNotices.delete(workstreamId)) {
-      this.deps.dismissOrchestratorUnresponsiveNotice?.(workstreamId)
-    }
   }
 
   private emitSignal(
