@@ -25,7 +25,6 @@ const MAX_MSG_DECODED = 2048
 const MAX_TITLE_ENCODED = 256
 const MAX_TITLE_DECODED = 192
 const MAX_ID_LENGTH = 128
-const MAX_ID_DEPTH = 8
 const MAX_APP_BYTES = 32
 
 export type ProgramStatusReport = {
@@ -45,7 +44,7 @@ export type ProgramStatusMessage =
 
 const KEY_RE = /^[a-z]+$/
 const VALUE_RE = /^[A-Za-z0-9_.,+/=-]*$/
-const SEGMENT_RE = /^[A-Za-z0-9_.+-]{1,32}$/
+const ID_RE = /^[A-Za-z0-9_.+-]{1,32}(?:\/[A-Za-z0-9_.+-]{1,32}){0,7}$/
 const APP_RE = /^[A-Za-z0-9_.+-]+$/
 const PROGRESS_RE = /^\d{1,3}$/
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/
@@ -74,14 +73,6 @@ export function programStatusStateOutlivesProgram(state: ProgramStatusState): bo
 
 export function isProgramStatusQueryBody(body: string): boolean {
   return body.trim() === '?'
-}
-
-function isValidId(id: string): boolean {
-  if (id.length > MAX_ID_LENGTH) {
-    return false
-  }
-  const segments = id.split('/')
-  return segments.length <= MAX_ID_DEPTH && segments.every((segment) => SEGMENT_RE.test(segment))
 }
 
 /** Decoded single-line text, or null when the report must be discarded whole. */
@@ -123,19 +114,18 @@ export function parseProgramStatusBody(body: string): ProgramStatusMessage | nul
     return { type: 'query' }
   }
   const pairs = new Map<string, string>()
-  const texts: Partial<Record<'msg' | 'title', string>> = {}
   for (const pair of body.split(':')) {
     const equals = pair.indexOf('=')
     if (equals === -1) {
       continue
     }
     const key = pair.slice(0, equals).trim()
-    const value = pair.slice(equals + 1).trim()
+    let value = pair.slice(equals + 1).trim()
     // Why per occurrence: a hard cap broken anywhere voids the report, even if a duplicate follows.
     if (
       key.length > MAX_KEY_BYTES ||
       (key === 'app' && value.length > MAX_APP_BYTES) ||
-      (key === 'id' && !isValidId(value))
+      (key === 'id' && (value.length > MAX_ID_LENGTH || !ID_RE.test(value)))
     ) {
       return null
     }
@@ -151,22 +141,20 @@ export function parseProgramStatusBody(body: string): ProgramStatusMessage | nul
       if (text === null) {
         return null
       }
-      texts[key] = text
-      continue
+      value = text
     }
     pairs.set(key, value)
   }
 
   const state = pairs.get('state')
-  if (state === undefined || (state !== 'clear' && !isProgramStatusState(state))) {
+  if (state !== 'clear' && !isProgramStatusState(state)) {
     return null
   }
   // Every id occurrence was validated above: a malformed id must not overwrite the root record.
-  const rawId = pairs.get('id')
-  const report: ProgramStatusReport = { id: rawId ?? null, state }
+  const report: ProgramStatusReport = { id: pairs.get('id') ?? null, state }
 
   const kind = pairs.get('kind')
-  if (state === 'blocked' && kind !== undefined && isProgramStatusKind(kind)) {
+  if (state === 'blocked' && isProgramStatusKind(kind)) {
     report.kind = kind
   }
   const progress = pairs.get('progress')
@@ -180,11 +168,13 @@ export function parseProgramStatusBody(body: string): ProgramStatusMessage | nul
   if (app !== undefined && APP_RE.test(app)) {
     report.app = app
   }
-  if (texts.msg) {
-    report.msg = texts.msg
+  const msg = pairs.get('msg')
+  const title = pairs.get('title')
+  if (msg) {
+    report.msg = msg
   }
-  if (texts.title) {
-    report.title = texts.title
+  if (title) {
+    report.title = title
   }
   return { type: 'report', report }
 }
