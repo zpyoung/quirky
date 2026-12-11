@@ -126,6 +126,15 @@ function isMigratedAutomation(value: unknown): value is Automation {
   ) {
     throw new Error('quirkyd_migration_dormant_automation_setup_decision_invalid')
   }
+  if (
+    record.approvedSetupHash !== undefined &&
+    (record.setupDecision !== 'run' ||
+      record.workspaceMode !== 'new_per_run' ||
+      typeof record.approvedSetupHash !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(record.approvedSetupHash))
+  ) {
+    throw new Error('quirkyd_migration_dormant_automation_setup_approval_invalid')
+  }
   requiredBoolean(record.reuseSession, 'quirkyd_migration_dormant_automation_reuse_invalid')
   requiredString(record.timezone, 'quirkyd_migration_dormant_automation_timezone_invalid')
   requiredString(record.rrule, 'quirkyd_migration_dormant_automation_rrule_invalid')

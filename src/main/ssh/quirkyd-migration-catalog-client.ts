@@ -29,6 +29,7 @@ import { sendRemoteRuntimeRequestWithStatusPreflight } from '../../shared/remote
 import { assertQuirkydMigrationRequestFits } from './quirkyd-migration-manifest-export'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
+import { AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/automation-runtime-capabilities'
 import { hasExtraAgentArgs } from '../../shared/automation-extra-agent-args'
 import { requiredQuirkydMigrationSourceCapability } from '../../shared/quirkyd-migration/quirkyd-migration-source-kind'
 import type { QuirkydServerRepository } from './quirkyd-migration-repository-link'
@@ -228,11 +229,16 @@ async function request(
   // A manifest under the validation cap can still overflow the host's sealed frame (more so with
   // expectedBlobs); the host would answer by closing the socket, so refuse before sending.
   assertQuirkydMigrationRequestFits(params)
-  const carriesExtraAgentArgs =
-    (operation === 'stage' || operation === 'commit') &&
-    (manifest.payload.dormantState?.automations ?? []).some((automation) =>
-      hasExtraAgentArgs(automation.extraAgentArgs)
-    )
+  const automations =
+    operation === 'stage' || operation === 'commit'
+      ? (manifest.payload.dormantState?.automations ?? [])
+      : []
+  const carriesExtraAgentArgs = automations.some((automation) =>
+    hasExtraAgentArgs(automation.extraAgentArgs)
+  )
+  const carriesSetupApproval = automations.some(
+    (automation) => automation.approvedSetupHash !== undefined
+  )
   const response = await sendSupportedMigrationRequest(
     pairing,
     METHOD_BY_OPERATION[operation],
@@ -243,6 +249,14 @@ async function request(
     requiredQuirkydMigrationSourceCapability(manifest.source),
     // A destination without the blob channel would strip the field and commit unchecked.
     (capabilities) => {
+      if (
+        carriesSetupApproval &&
+        !capabilities.includes(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)
+      ) {
+        throw new Error(
+          'quirkyd_migration_destination_setup_approval_unsupported:Update Quirky on this host to preserve automation setup approvals.'
+        )
+      }
       const unsupported = findUnsupportedMigrationBlobKind(expectedBlobs, capabilities)
       if (unsupported) {
         throw new Error(quirkydMigrationBlobKindUnsupportedBlocker(unsupported))
