@@ -6,7 +6,7 @@ import { HeimdallEnrollmentStore } from '../../src/main/fork-heimdall/enrollment
 import { WorkstreamStore } from '../../src/main/fork-workstreams/workstream-store'
 import { getActiveProfileStateLocation } from '../../src/main/persistence/profile-state/profile-state-active-location'
 import type { InboxItem } from '../../src/shared/avatar/avatar-types'
-import type { HeimdallFleetSnapshot } from '../../src/shared/fork-heimdall/fleet-types'
+import { HeimdallFleetSnapshotSchema } from '../../src/shared/fork-heimdall/fleet-types'
 import type { Decision } from '../../src/shared/fork-workstreams/workstream-decision-types'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
@@ -203,8 +203,8 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       { id: WORKSTREAM_ID }
     )
     expect(ownerWorkstream.result.workstream.id).toBe(WORKSTREAM_ID)
-    const ownerFleet = await remote.client.call<HeimdallFleetSnapshot>('heimdall:fleet', {})
-    const ownerWatcher = ownerFleet.result.entries.find(
+    const ownerFleet = await remote.client.call('heimdall:fleet', {})
+    const ownerWatcher = HeimdallFleetSnapshotSchema.parse(ownerFleet.result).entries.find(
       ({ target }) => target.watcherId === WATCHER_ID
     )
     expect(ownerWatcher).toMatchObject({
@@ -229,6 +229,22 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       },
       { pairingCode: remote.offer.pairingUrl, name: HOST }
     )
+    const pairedFleet = await page.evaluate(
+      ({ selector, expectedEnvironmentPairingRevision }) =>
+        window.api.runtimeEnvironments.call({
+          selector,
+          expectedEnvironmentPairingRevision,
+          method: 'heimdall:fleet',
+          params: {}
+        }),
+      { selector: environmentId, expectedEnvironmentPairingRevision: pairingRevision }
+    )
+    expect(pairedFleet).toMatchObject({ ok: true })
+    if (pairedFleet.ok) {
+      expect(HeimdallFleetSnapshotSchema.parse(pairedFleet.result).entries).toEqual(
+        expect.arrayContaining([expect.objectContaining({ target: ownerWatcher?.target })])
+      )
+    }
     await page.evaluate(async (command) => {
       const store = window.__store?.getState()
       if (!store) {
@@ -274,7 +290,12 @@ test('opens a passed decision and watcher on their real paired owner', async ({
         () =>
           page.evaluate(() => {
             const state = window.__store?.getState()
-            return { view: state?.activeView, target: state?.heimdallSelectedTarget }
+            return {
+              view: state?.activeView,
+              target: state?.heimdallSelectedTarget,
+              fleetError: state?.heimdallFleetError,
+              fleetTargets: state?.heimdallFleet?.entries.map(({ target }) => target)
+            }
           }),
         { timeout: 20_000 }
       )
