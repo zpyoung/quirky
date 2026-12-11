@@ -29,4 +29,20 @@ describe('handleTerminalBinaryFrame', () => {
 
     expect(listener).toHaveBeenCalledWith({ type: 'metadata', streamId: 42, cwd: '/repo/src' })
   })
+
+  it('delivers transformed output instead of dropping the whole host span', () => {
+    const received: unknown[] = []
+    handleTerminalBinaryFrame(
+      encodeFrame(TerminalStreamOpcode.OutputSpan, 42, {
+        data: 'result\n',
+        rawLength: 16,
+        transformed: true
+      }),
+      {
+        terminalSnapshots: new Map(),
+        getListener: (streamId) => (streamId === 42 ? (event) => received.push(event) : undefined)
+      }
+    )
+    expect(received).toEqual([{ type: 'data', streamId: 42, chunk: 'result\n' }])
+  })
 })

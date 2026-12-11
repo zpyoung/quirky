@@ -38,6 +38,14 @@ export function handleTerminalBinaryFrame(
     })
     return
   }
+  if (frame.opcode === TerminalStreamOpcode.OutputSpan) {
+    const span = decodeTerminalStreamJson<unknown>(frame.payload)
+    if (span && typeof span === 'object' && 'data' in span && typeof span.data === 'string') {
+      // A host can strip terminal queries while preserving the surrounding bytes.
+      listener({ type: 'data', streamId: frame.streamId, chunk: span.data })
+    }
+    return
+  }
   if (frame.opcode === TerminalStreamOpcode.SnapshotStart) {
     const meta = decodeTerminalStreamJson<Record<string, unknown>>(frame.payload)
     if (!meta) {
