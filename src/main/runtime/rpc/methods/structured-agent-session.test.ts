@@ -14,7 +14,10 @@ import {
   STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
-import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
+import {
+  STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS,
+  STRUCTURED_AGENT_SESSION_START_WAIT_MS
+} from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { ALL_RPC_METHODS } from './index'
@@ -24,9 +27,11 @@ import {
   attachParams,
   call,
   clearStructuredHostStub,
+  dispatcher,
   envelope,
   hostCalls,
   installStructuredHostStub,
+  OPERATION,
   recordStructuredRpcActivity,
   runtimeCalls,
   SESSION,
@@ -222,6 +227,44 @@ describe('capability gating', () => {
     expect(response).toMatchObject({ ok: true })
     expect(hostCalls.send).toHaveBeenCalledTimes(1)
   })
+
+  it.each(['confirmed-turn', undefined])(
+    'returns a public turn receipt for %s without another send',
+    async (turnId) => {
+      hostCalls.waitForSendSettlement.mockResolvedValueOnce(
+        turnId === undefined
+          ? undefined
+          : {
+              cursor: { epoch: 'epoch-a', sequence: 3 },
+              value: { clientMessageId: OPERATION, turnId }
+            }
+      )
+      const replies: unknown[] = []
+      await dispatcher().dispatchStreaming(
+        {
+          id: 'public-send',
+          authToken: 'test-local-token',
+          method: 'agentSession.send',
+          params: sendParams(),
+          publicContract: 1
+        },
+        (raw) => replies.push(JSON.parse(raw)),
+        STRUCTURED_CLIENT
+      )
+
+      expect(hostCalls.send).toHaveBeenCalledOnce()
+      expect(hostCalls.waitForSendSettlement).toHaveBeenCalledExactlyOnceWith(SESSION, OPERATION, {
+        until: 'turn-id',
+        budgetMs: STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS
+      })
+      expect(replies).toMatchObject([
+        {
+          ok: true,
+          result: { ok: true, value: { clientMessageId: OPERATION, turnId: turnId ?? null } }
+        }
+      ])
+    }
+  )
 
   it('returns a settlement to older structured clients when observed within the window', async () => {
     const pendingSubmission = {

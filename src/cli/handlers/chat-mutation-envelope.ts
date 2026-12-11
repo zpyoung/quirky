@@ -165,9 +165,8 @@ async function readTailWithin(
 /**
  * Polls the journal until the turn that answers `clientMessageId` exists, `budgetMs` elapses or
  * `signal` aborts. The request still in flight when the lookup ends is cancelled, so nothing it
- * holds keeps the process alive past the budget. The host accepts a send before it opens the turn,
- * so the send result cannot carry the turn id. Null when none appeared: a read that fails or outlasts the budget
- * counts as not yet, because the message is already accepted and must not be sent again.
+ * holds keeps the process alive past the budget. Only for hosts whose send reply predates `turnId`.
+ * A read that fails or outlasts the budget counts as not yet; an accepted send must not be repeated.
  */
 export async function awaitMessageTurnId(
   client: ChatClient,
@@ -250,12 +249,14 @@ export function createSendTurnTracker(
       return false
     },
     /** Starts looking for the turn of the accepted message; stops at `finish`. */
-    accepted(clientMessageId: string | undefined): void {
+    accepted(clientMessageId: string | undefined, reportedTurn?: string | null): void {
       if (clientMessageId === undefined) {
-        endLookup(null)
-        return
+        return endLookup(reportedTurn ?? null)
       }
       turnIds.add(agentJournalSubmissionKey(clientMessageId))
+      if (reportedTurn !== undefined) {
+        return endLookup(reportedTurn)
+      }
       void awaitMessageTurnId(client, sessionId, clientMessageId, {
         ...options,
         signal: lookupAbort.signal

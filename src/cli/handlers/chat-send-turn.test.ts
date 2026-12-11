@@ -28,7 +28,10 @@ function finished(turnId: string, seq: number): Frame {
 }
 
 /** A host whose journal holds `before` until the send is accepted and `after` from then on. */
-function host(journal: { before: unknown[]; after: unknown[] }, events: Frame[] = []) {
+function host(
+  journal: { before: unknown[]; after: unknown[]; turnId?: string | null },
+  events: Frame[] = []
+) {
   let accepted = false
   const call = vi.fn(async (method: string) => {
     if (method === 'agentSession.send') {
@@ -41,7 +44,10 @@ function host(journal: { before: unknown[]; after: unknown[] }, events: Frame[] 
             replayed: false,
             fence: 7,
             cursor: { epoch: 'e1', sequence: 1 },
-            value: { clientMessageId: 'op-1' }
+            value: {
+              clientMessageId: 'op-1',
+              ...(journal.turnId !== undefined ? { turnId: journal.turnId } : {})
+            }
           }
         : historyPage(accepted ? journal.after : journal.before)
     return { id: 'r', ok: true as const, result, _meta: { runtimeId: 'rt' } }
@@ -92,7 +98,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 function printedResult(): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(output.mock.calls.map((call) => String(call[0])).join('\n'))
+  const parsed: unknown = JSON.parse(String(output.mock.calls.at(-1)?.[0]))
   const result =
     typeof parsed === 'object' && parsed !== null && 'result' in parsed ? parsed.result : null
   return typeof result === 'object' && result !== null ? { ...result } : {}
@@ -109,6 +115,19 @@ describe('chat send turn id', () => {
     expect(printedResult()).toMatchObject({ clientMessageId: 'op-1', turnId: 't-41' })
     expect(client.stream).not.toHaveBeenCalled()
   })
+
+  it.each(['confirmed-turn', null])(
+    'uses the host turn receipt %s without polling history',
+    async (turnId) => {
+      const client = host({ before: [], after: [turnRow('unrelated', MESSAGE_KEY)], turnId })
+      await CHAT_HANDLERS['chat send'](sendContext(client, {}))
+      expect(printedResult()).toMatchObject({ clientMessageId: 'op-1', turnId })
+      expect(client.call.mock.calls.map(([method]) => method)).toEqual([
+        'agentSession.history',
+        'agentSession.send'
+      ])
+    }
+  )
 
   it('--wait settles on the turn it started, not on an earlier one finishing first', async () => {
     const client = host(

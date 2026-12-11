@@ -313,13 +313,16 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     if (!ctx.flags.has('wait')) {
       const { response, value } = await send()
       const clientMessageId = stringField(value, 'clientMessageId') ?? null
+      const reportedTurn = readField(value, 'turnId')
       const turnId =
-        clientMessageId === null
-          ? null
-          : await awaitMessageTurnId(client, sessionId, clientMessageId, {
-              budgetMs: TURN_ID_LOOKUP_BUDGET_MS,
-              intervalMs: TURN_ID_POLL_INTERVAL_MS
-            })
+        reportedTurn === null || typeof reportedTurn === 'string'
+          ? reportedTurn
+          : clientMessageId === null
+            ? null
+            : await awaitMessageTurnId(client, sessionId, clientMessageId, {
+                budgetMs: TURN_ID_LOOKUP_BUDGET_MS,
+                intervalMs: TURN_ID_POLL_INTERVAL_MS
+              })
       printFields(ctx, { sessionId, clientMessageId, turnId }, response)
       return
     }
@@ -333,7 +336,11 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     })
     const sendAndTrack = () =>
       send().then((sent) => {
-        tracker.accepted(stringField(sent.value, 'clientMessageId'))
+        const reportedTurn = readField(sent.value, 'turnId')
+        tracker.accepted(
+          stringField(sent.value, 'clientMessageId'),
+          reportedTurn === null || typeof reportedTurn === 'string' ? reportedTurn : undefined
+        )
         return sent
       })
     try {

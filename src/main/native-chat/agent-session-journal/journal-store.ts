@@ -67,6 +67,7 @@ import type { JournalSubmissionWriter } from './journal-submission-writer'
 import type { JournalEpochController } from './journal-epoch-controller'
 import { JournalWriteQueue } from './journal-write-queue'
 import { journalItemExecutionFence, journalItemProvenance } from './journal-item-provenance'
+import { journalTurnIdForSubmission } from './journal-submission-turn'
 import { createJournalStoreCollaborators } from './journal-store-collaborators'
 import type { JournalItemAppender } from './journal-item-appender'
 import type { JournalLifecycleBatchAppender } from './journal-lifecycle-batch-appender'
@@ -276,6 +277,9 @@ export class AgentSessionJournal {
     this.state.receipts.get(clientMessageId) ?? null
 
   canonicalItemId = (itemId: string): string => resolveJournalItemId(this.state, itemId)
+
+  turnIdForSubmission = (clientMessageId: string) =>
+    journalTurnIdForSubmission(this.state, clientMessageId)
 
   /** Reads the fold with every write issued before this call committed, and none issued after: at
    *  once unless a write is running or writes wait in line. */

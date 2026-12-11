@@ -360,9 +360,11 @@ export type AgentSessionQueuedSendReceipt = {
   state: 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 }
 
-export type AgentSessionSendResult =
-  | { clientMessageId: string; submission: AgentJournalSubmission }
-  | { clientMessageId: string; queued: AgentSessionQueuedSendReceipt }
+export type AgentSessionSendResult = {
+  clientMessageId: string
+  /** Public send receipt: null when queued or no turn was confirmed within the reply window. */
+  turnId?: string | null
+} & ({ submission: AgentJournalSubmission } | { queued: AgentSessionQueuedSendReceipt })
 
 /** The submission arm's payload; undefined for a queued answer. For callers that
  *  never send `delivery` the queued arm cannot arrive, and `undefined` reads as

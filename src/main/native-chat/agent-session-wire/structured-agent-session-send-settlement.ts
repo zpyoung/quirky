@@ -10,7 +10,10 @@ import { isStructuredAgentSessionCommandTurnId } from '../../../shared/structure
 /** What a settlement read needs: the journal's sends and position, and the live generation's
  *  running turn as the host's projection reads it (`structuredAgentSessionCurrentWork`), so a send
  *  never reads as waiting behind a command an ended generation left. */
-export type SendSettlementJournal = Pick<AgentSessionJournal, 'submissions' | 'cursor'> & {
+export type SendSettlementJournal = Pick<
+  AgentSessionJournal,
+  'submissions' | 'cursor' | 'turnIdForSubmission'
+> & {
   activeTurnId: () => string | null
 }
 
@@ -23,7 +26,11 @@ type SendSettlement = SettledSend | 'pending' | 'missing'
 
 /** What ends a wait: the provider's answer, the host handing the message over, or either that or
  *  the message waiting behind a running command, which hands nothing over until it ends. */
-export type SendSettlementPoint = 'answered' | 'handed-over' | 'handed-over-or-behind-command'
+export type SendSettlementPoint =
+  | 'answered'
+  | 'handed-over'
+  | 'handed-over-or-behind-command'
+  | 'turn-id'
 
 export type SendSettlementWaitOptions = {
   signal?: AbortSignal
@@ -46,6 +53,8 @@ type SendSettlementWaiter = {
 const SEND_SETTLEMENT_WAIT_TIMEOUT_MS = 30_000
 /** Long enough for a cold provider start; a longer one replays through the same wait. */
 export const STRUCTURED_AGENT_SESSION_START_WAIT_MS = 120_000
+/** Time a public send waits for its own turn, never a provider completion. */
+export const STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS = 3_000
 const MAX_SEND_SETTLEMENT_WAITERS_PER_SESSION = 64
 const MAX_SEND_SETTLEMENT_WAITERS = 1_024
 
@@ -59,6 +68,18 @@ function settledSend(
 ): SendSettlement {
   if (!submission) {
     return 'missing'
+  }
+  if (until === 'turn-id') {
+    const canHaveTurn =
+      submission.dispatchState === 'pending' || submission.dispatchState === 'accepted'
+    const turnId =
+      canHaveTurn &&
+      (submission.dispatchState === 'accepted' || submission.handedOverAt !== undefined)
+        ? journal.turnIdForSubmission(clientMessageId)
+        : null
+    return turnId === null && canHaveTurn
+      ? 'pending'
+      : { cursor: journal.cursor(), value: { clientMessageId, submission, turnId } }
   }
   const waiting =
     until === 'answered'
@@ -84,7 +105,12 @@ export class StructuredAgentSessionSendSettlement {
   private readonly waiters = new Map<string, Set<SendSettlementWaiter>>()
   private waiterCount = 0
 
-  constructor(private readonly journalFor: (sessionId: string) => SendSettlementJournal) {}
+  constructor(
+    private readonly journalFor: (
+      sessionId: string,
+      until: SendSettlementPoint
+    ) => SendSettlementJournal | null
+  ) {}
 
   wait = (
     sessionId: string,
@@ -96,8 +122,12 @@ export class StructuredAgentSessionSendSettlement {
     if (signal?.aborted) {
       return Promise.reject(abortError(signal))
     }
-    const immediate = settledSend(this.journalFor(sessionId), clientMessageId, until)
+    const journal = this.journalFor(sessionId, until)
+    const immediate = journal ? settledSend(journal, clientMessageId, until) : 'missing'
     if (immediate === 'missing') {
+      if (until === 'turn-id') {
+        return Promise.resolve(undefined)
+      }
       return Promise.reject(new Error('agent session send disappeared before settlement'))
     }
     if (immediate !== 'pending') {
@@ -159,7 +189,11 @@ export class StructuredAgentSessionSendSettlement {
       if (result !== 'pending') {
         this.remove(sessionId, waiter)
         if (result === 'missing') {
-          waiter.reject(new Error('agent session send disappeared before settlement'))
+          if (waiter.until === 'turn-id') {
+            waiter.resolve(undefined)
+          } else {
+            waiter.reject(new Error('agent session send disappeared before settlement'))
+          }
         } else {
           waiter.resolve(result)
         }

@@ -4,7 +4,10 @@ import {
 } from '../../../../shared/protocol-version'
 import { agentSessionSendSubmission } from '../../../../shared/agent-session-wire'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
-import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
+import {
+  STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS,
+  STRUCTURED_AGENT_SESSION_START_WAIT_MS
+} from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
 import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RpcContext } from '../core'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
@@ -42,6 +45,25 @@ export async function sendStructuredAgentSessionForClient(
       sessionId: params.envelope.sessionId,
       text: messageText(params.body)
     })
+  }
+  if (result.ok && context.publicContract === 1) {
+    const settled =
+      'submission' in result.value
+        ? await host.waitForSendSettlement(
+            params.envelope.sessionId,
+            result.value.clientMessageId,
+            {
+              until: 'turn-id',
+              budgetMs: STRUCTURED_AGENT_SESSION_SEND_TURN_WAIT_MS,
+              ...(context.signal ? { signal: context.signal } : {})
+            }
+          )
+        : undefined
+    return {
+      ...result,
+      ...(settled ? { cursor: settled.cursor } : {}),
+      value: { ...(settled?.value ?? result.value), turnId: settled?.value.turnId ?? null }
+    }
   }
   const capabilities = context.clientCapabilities ?? []
   if (

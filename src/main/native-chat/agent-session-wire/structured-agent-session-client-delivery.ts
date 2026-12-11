@@ -70,9 +70,16 @@ export class StructuredAgentSessionClientDelivery {
       readStatusState: (sessionId, journal) =>
         this.statusFeed.journalProjection(sessionId, journal)?.state ?? null
     })
-    this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId) =>
-      this.settlementReading(sessionId, this.requireJournal(sessionId))
-    )
+    this.sendSettlement = new StructuredAgentSessionSendSettlement((sessionId, until) => {
+      const journal = this.sessions.get(sessionId)?.journal
+      if (!journal) {
+        if (until === 'turn-id') {
+          return null
+        }
+        throw new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED)
+      }
+      return this.settlementReading(sessionId, journal)
+    })
     this.waitForSendSettlement = this.sendSettlement.wait
     this.subscribers = new AgentSessionSubscribers({
       readCommands: (sessionId) => this.readCommands(sessionId),
@@ -308,15 +315,8 @@ export class StructuredAgentSessionClientDelivery {
       submissions: () =>
         journal.submissions().map(this.currentWork(sessionId, journal).publishedSubmission),
       cursor: () => journal.cursor(),
+      turnIdForSubmission: journal.turnIdForSubmission,
       activeTurnId: () => this.currentWork(sessionId, journal).activeTurnId()
     }
-  }
-
-  private requireJournal(sessionId: string): AgentSessionJournal {
-    const journal = this.sessions.get(sessionId)?.journal
-    if (!journal) {
-      throw new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED)
-    }
-    return journal
   }
 }
