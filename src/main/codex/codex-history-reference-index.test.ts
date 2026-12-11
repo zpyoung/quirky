@@ -81,6 +81,38 @@ describe('Codex history reference index', () => {
     expect(await fs.readFile(forkPath)).toEqual(compressed)
   })
 
+  it('keeps the scope uncertain when a fork names an unobserved physical rollout', async () => {
+    await writeRollout(rolloutPath(homePath, PARENT), meta(PARENT))
+    await writeRollout(
+      rolloutPath(homePath, FORK),
+      meta(FORK, { history_mode: 'paginated', history_base: base(CHILD) })
+    )
+    expect((await index()).inspect(target(PARENT))).toEqual({
+      status: 'preserve',
+      reason: 'incomplete'
+    })
+  })
+
+  it.each([
+    ['canonical revert', `${PARENT}_${UNRELATED}`],
+    ['legacy replacement name', UNRELATED]
+  ])('preserves a fork of a %s that references its physical rollout', async (_fixture, name) => {
+    await writeRollout(rolloutPath(homePath, PARENT, true), meta(PARENT))
+    await writeRollout(
+      rolloutPath(homePath, name),
+      meta(PARENT, { history_mode: 'paginated', history_base: base(PARENT) })
+    )
+    await writeRollout(
+      rolloutPath(homePath, FORK),
+      meta(FORK, { history_mode: 'paginated', history_base: base(UNRELATED) })
+    )
+    expect((await index()).inspect(target(PARENT))).toEqual({
+      status: 'preserve',
+      reason: 'references',
+      descendants: new Set([FORK])
+    })
+  })
+
   it('retains old inline forks, attached threads and spawned descendants', async () => {
     const oldParent = JSON.stringify({ type: 'session_meta', session_id: PARENT })
     await writeRollout(rolloutPath(homePath, PARENT), `${oldParent}\n`)

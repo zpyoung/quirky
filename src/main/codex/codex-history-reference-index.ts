@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import {
   codexHistoryThreadId,
+  codexPhysicalRolloutId,
   isCodexHistoryId,
   readCodexRolloutReferenceMetadata
 } from './codex-rollout-reference-metadata'
@@ -31,13 +32,15 @@ export async function readCodexHistoryReferenceIndex(
   const { hostId, accountId, historyId, homePath, signal } = input
   const seen = new Set<string>()
   const children = new Map<string, Set<string>>()
+  const forksByBase = new Map<string, Set<string>>()
+  const rolloutOwners = new Map<string, string>()
   const versions = new Map<string, BigIntStats | undefined>()
   const linkedFiles = new Map<string, { names: bigint; links: bigint }>()
   let complete = true
   let changed = false
   let entries = 0
 
-  async function indexRollout(path: string, version: BigIntStats): Promise<void> {
+  async function indexRollout(path: string, name: string, version: BigIntStats): Promise<void> {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     try {
       if (!sameVersion(version, await file.stat({ bigint: true }))) {
@@ -56,10 +59,24 @@ export async function readCodexHistoryReferenceIndex(
         linkedFiles.set(key, aliases)
       }
       seen.add(metadata.threadId)
+      const rolloutId = codexPhysicalRolloutId(name)
+      if (rolloutId) {
+        const previousOwner = rolloutOwners.get(rolloutId)
+        if (previousOwner && previousOwner !== metadata.threadId) {
+          complete = false
+        } else {
+          rolloutOwners.set(rolloutId, metadata.threadId)
+        }
+      }
+      if (metadata.historyBaseId) {
+        if (!rolloutId || metadata.historyBaseId === rolloutId) {
+          complete = false
+        } else {
+          addReference(forksByBase, metadata.historyBaseId, metadata.threadId)
+        }
+      }
       for (const parent of metadata.parents) {
-        const direct = children.get(parent) ?? new Set<string>()
-        direct.add(metadata.threadId)
-        children.set(parent, direct)
+        addReference(children, parent, metadata.threadId)
       }
     } finally {
       await file.close()
@@ -122,7 +139,7 @@ export async function readCodexHistoryReferenceIndex(
             versions.set(path, version)
             if (version.isFile() && version.ino !== 0n) {
               try {
-                await indexRollout(path, version)
+                await indexRollout(path, entry.name, version)
               } catch (error) {
                 signal?.throwIfAborted()
                 changed ||= isDefinitiveAbsence(error)
@@ -166,6 +183,19 @@ export async function readCodexHistoryReferenceIndex(
     }
   }
 
+  // Reverts keep the thread ID but give the new physical rollout a distinct ID.
+  for (const [base, forks] of forksByBase) {
+    const threadId = rolloutOwners.get(base)
+    if (!threadId) {
+      complete = false
+    }
+    for (const fork of forks) {
+      if (fork !== threadId) {
+        addReference(children, threadId ?? base, fork)
+      }
+    }
+  }
+
   return {
     inspect(thread) {
       if (
@@ -194,6 +224,15 @@ export async function readCodexHistoryReferenceIndex(
         ? { status: 'no-reference-observed' }
         : { status: 'preserve', reason: 'thread-unobserved' }
     }
+  }
+}
+
+function addReference(index: Map<string, Set<string>>, parent: string, child: string): void {
+  const direct = index.get(parent)
+  if (direct) {
+    direct.add(child)
+  } else {
+    index.set(parent, new Set([child]))
   }
 }
 

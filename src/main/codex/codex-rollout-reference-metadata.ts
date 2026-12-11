@@ -3,20 +3,37 @@ import { constants, createZstdDecompress } from 'node:zlib'
 import { asRecord, parseJsonObject } from '../ai-vault/session-scanner-values'
 
 const MAX_HEADER_BYTES = 8 * 1024 * 1024
+const UUID_PATTERN = '[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}'
+const UUID = new RegExp(`^${UUID_PATTERN}$`, 'i')
+const ROLLOUT = new RegExp(
+  `^rollout-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-(${UUID_PATTERN})(?:_(${UUID_PATTERN}))?\\.jsonl(?:\\.zst)?$`,
+  'i'
+)
+
+type RolloutReferenceMetadata = {
+  threadId: string
+  historyBaseId: string | null
+  parents: ReadonlySet<string>
+}
 
 export function isCodexHistoryId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.trim() === value
 }
 
 export function codexHistoryThreadId(id: string): string {
-  return /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) ? id.toLowerCase() : id
+  return UUID.test(id) ? id.toLowerCase() : id
+}
+
+export function codexPhysicalRolloutId(fileName: string): string | undefined {
+  const ids = ROLLOUT.exec(fileName)
+  return (ids?.[2] ?? ids?.[1])?.toLowerCase()
 }
 
 export async function readCodexRolloutReferenceMetadata(
   file: FileHandle,
   compressed: boolean,
   signal?: AbortSignal
-): Promise<{ threadId: string; parents: ReadonlySet<string> } | null> {
+): Promise<RolloutReferenceMetadata | null> {
   const source = file.createReadStream({ start: 0, autoClose: false, signal })
   const input = compressed
     ? source.compose(createZstdDecompress({ params: { [constants.ZSTD_d_windowLogMax]: 24 } }))
@@ -46,7 +63,7 @@ export async function readCodexRolloutReferenceMetadata(
   return null
 }
 
-function parseMetadata(line: string): { threadId: string; parents: ReadonlySet<string> } | null {
+function parseMetadata(line: string): RolloutReferenceMetadata | null {
   const record = parseJsonObject(line)
   if (record?.type !== 'session_meta') {
     return null
@@ -79,6 +96,7 @@ function parseMetadata(line: string): { threadId: string; parents: ReadonlySet<s
   }
   const mode = meta.history_mode
   const historyBase = asRecord(meta.history_base)
+  const baseId = historyBase?.thread_id
   const fork = meta.forked_from_id
   const subagent = asRecord(meta.source)?.subagent
   const spawnSource = asRecord(subagent)
@@ -88,7 +106,7 @@ function parseMetadata(line: string): { threadId: string; parents: ReadonlySet<s
   if (
     (mode != null && mode !== 'legacy' && mode !== 'paginated') ||
     (meta.history_base != null &&
-      (!historyBase ||
+      (!isCodexHistoryId(baseId) ||
         typeof ordinal !== 'number' ||
         !Number.isSafeInteger(ordinal) ||
         ordinal < 0)) ||
@@ -101,7 +119,7 @@ function parseMetadata(line: string): { threadId: string; parents: ReadonlySet<s
   }
 
   const parents = new Set<string>()
-  for (const parent of [historyBase?.thread_id, fork, meta.parent_thread_id, spawnParent]) {
+  for (const parent of [fork, meta.parent_thread_id, spawnParent]) {
     if (parent == null) {
       continue
     }
@@ -114,8 +132,11 @@ function parseMetadata(line: string): { threadId: string; parents: ReadonlySet<s
     }
     parents.add(parentId)
   }
-  return (historyBase && !isCodexHistoryId(historyBase.thread_id)) ||
-    (mode === 'paginated' && fork != null && !historyBase && meta.attached_thread !== true)
+  return mode === 'paginated' && fork != null && !historyBase && meta.attached_thread !== true
     ? null
-    : { threadId, parents }
+    : {
+        threadId,
+        historyBaseId: isCodexHistoryId(baseId) ? codexHistoryThreadId(baseId) : null,
+        parents
+      }
 }
