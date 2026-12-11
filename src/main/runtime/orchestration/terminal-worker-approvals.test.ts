@@ -149,7 +149,9 @@ async function withWorker(
 describe('Claude terminal worker permission requests', () => {
   it('answers one exact live prompt once and ignores an unrelated tool result', async () => {
     await withWorker(async ({ approvals, open, channel, dispatchId, approvalId }) => {
-      expect(approvals.admit(event(), open, { file_path: 'hello.txt' })).toBe(true)
+      const request = event()
+      request.payload.interactivePrompt = '{"approval":{"tool":"Edit","summary":"hello.txt"}}'
+      expect(approvals.admit(request, open, { file_path: 'hello.txt' })).toBe(true)
       expect(approvals.readPreview(PANE, dispatchId)).toBeNull()
       expect(approvals.observe(event(), false)).toBe(false)
       approvals.observe(event({ hookEventName: 'PostToolUse', toolUseId: 'unrelated' }))
@@ -237,6 +239,14 @@ describe('Claude terminal worker permission requests', () => {
         expect(approvals.admit(event({ payload: { ...event().payload, toolName } }), open)).toBe(
           false
         )
+      }
+      for (const interactivePrompt of [
+        '{"questions":[{"question":"Continue?","options":[{"label":"Yes"}]}]}',
+        '{"approval":{"tool":"Edit","summary":"another-file.txt"}}'
+      ]) {
+        const request = event()
+        request.payload.interactivePrompt = interactivePrompt
+        expect(approvals.admit(request, open, { file_path: 'hello.txt' })).toBe(false)
       }
       expect(approvals.admit(event({ toolUseId: undefined }), open)).toBe(false)
       expect(approvals.admit(event({ launchToken: 'another launch' }), open)).toBe(false)

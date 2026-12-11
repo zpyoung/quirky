@@ -29,16 +29,14 @@ let turn = Promise.resolve()
 function installedHooks(event) {
   const settings = JSON.parse(readFileSync(configPath, 'utf8'))
   const hooks = (settings.hooks?.[event] ?? []).flatMap((entry) => entry.hooks)
-  const selected = hooks.filter(({ command }) =>
-    /\/(?:claude-hook|claude-worker-approval)\.sh"/.test(command)
-  )
-  const count = event === 'PermissionRequest' ? 2 : 1
-  if (selected.length !== count) {
-    throw new Error(
-      `Expected ${count} installed Quirky hook(s) for ${event}, found ${selected.length}`
-    )
+  const status = hooks.find(({ command }) => command.includes('/claude-hook.sh"'))
+  const decision = hooks.find(({ command }) => command.includes('/claude-worker-approval.sh"'))
+  if (!status || (event === 'PermissionRequest' && !decision)) {
+    throw new Error(`Expected installed Quirky hooks for ${event}`)
   }
-  return selected.map(({ command }) => command)
+  return event === 'PermissionRequest' && decision
+    ? [status.command, decision.command]
+    : [status.command]
 }
 
 function runHook(command, event) {
@@ -63,12 +61,10 @@ function runHook(command, event) {
   })
 }
 
-async function post(event, payload = {}) {
-  const replies = []
-  for (const command of installedHooks(event)) {
-    replies.push(await runHook(command, { hook_event_name: event, ...payload }))
-  }
-  return replies
+function post(event, payload = {}) {
+  return Promise.all(
+    installedHooks(event).map((command) => runHook(command, { hook_event_name: event, ...payload }))
+  )
 }
 
 function record(name, value) {

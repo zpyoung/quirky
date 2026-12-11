@@ -38,6 +38,12 @@ jobs:
         with:
           native-runtime: node
           persist-native-cache: 'false'
+      - name: Check the permission envelope and terminal admission gates
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=1 \
+            src/shared/agent-hook-listener-interactive-prompts.test.ts \
+            src/main/agent-hooks/server/claude-permission-hook-hold.test.ts \
+            src/main/runtime/orchestration/terminal-worker-approvals.test.ts
       - name: Build headless Electron and CLI
         env:
           VITE_EXPOSE_STORE: 'true'
@@ -60,8 +66,16 @@ jobs:
       - name: Run the allowlisted real PTY spec without showing the app
         env:
           SKIP_BUILD: '1'
-          QUIRKY_DARWIN_ADMISSION_PROBE: '1'
-          PLAYWRIGHT_JSON_OUTPUT_NAME: darwin-worker-approval-results.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE: darwin-worker-approval-results.json
         run: |
           pnpm run test:e2e 'native-chat-darwin-terminal-approval\.spec\.ts$' --workers=1 --reporter=list,json
           node -e 'const { stats } = require("./darwin-worker-approval-results.json"); if (stats.expected !== 1 || stats.skipped !== 0 || stats.unexpected !== 0) process.exit(1)'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: darwin-worker-approval-evidence
+          path: |
+            darwin-worker-approval-results.json
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
