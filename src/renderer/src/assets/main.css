@@ -200,6 +200,7 @@
 /* ── Light Mode ──────────────────────────────────────── */
 
 :root {
+  --app-titlebar-height: 36px;
   --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
@@ -693,7 +694,6 @@ body[data-modal-overlay-open]
 
 /* Sonner's 24px buttons with untokened fills don't match the app; mirror Button size="sm" default/secondary. */
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
-  -webkit-app-region: no-drag;
   height: 2rem;
   padding: 0 0.75rem;
   border-radius: calc(var(--radius) - 2px);
@@ -741,7 +741,6 @@ body[data-modal-overlay-open]
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
-  -webkit-app-region: no-drag;
   /* Why: Sonner's dark-theme defaults can resolve the close icon and button
      background to the same color; keep the X readable on both Quirky themes. */
   left: unset;
@@ -1144,8 +1143,8 @@ html.native-shell .app-layout {
 }
 
 .titlebar {
-  height: 36px;
-  min-height: 36px;
+  height: var(--app-titlebar-height);
+  min-height: var(--app-titlebar-height);
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -1161,8 +1160,8 @@ html.native-shell .app-layout {
    workspace columns are offset separately to align with this 36px baseline
    (4px drag strip + 32px tab row). */
 .titlebar-left {
-  height: 36px;
-  min-height: 36px;
+  height: var(--app-titlebar-height);
+  min-height: var(--app-titlebar-height);
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -1230,7 +1229,7 @@ html.native-shell .app-layout {
   z-index: 9999;
   display: flex;
   flex-direction: row;
-  height: 36px;
+  height: var(--app-titlebar-height);
   -webkit-app-region: no-drag;
 }
 
@@ -1239,7 +1238,7 @@ html.native-shell .app-layout {
   align-items: center;
   justify-content: center;
   width: 46px;
-  height: 36px;
+  height: var(--app-titlebar-height);
   background: transparent;
   border: none;
   color: var(--muted-foreground);

@@ -188,7 +188,7 @@ test('keeps the desktop Retry actionable after the toast lifetime and retires ea
   await expect(retry).toBeVisible()
   await expect(popover.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
   await page.clock.fastForward(30_000)
-  await expect(retry).toBeVisible()
+  await expect(failure).toHaveCSS('opacity', '1')
   await capture(page, info, 'retry-and-popover')
 
   await retry.dblclick()
@@ -210,6 +210,7 @@ test('keeps the desktop Retry actionable after the toast lifetime and retires ea
   await expect(close).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(retry).toBeFocused()
+  await expect(failure).toHaveCSS('opacity', '1')
   await capture(page, info, 'keyboard-retry')
   const keyboardToast = await failure.elementHandle()
   await page.keyboard.press('Enter')
@@ -225,7 +226,10 @@ test('keeps the desktop Retry actionable after the toast lifetime and retires ea
   await rowRetry.click()
   await expect(retry).toBeVisible()
   await rowRetry.click()
-  await expect(page.getByText('Grok is up to date on This computer', { exact: true })).toBeVisible()
+  const success = page
+    .locator('[data-sonner-toast]')
+    .filter({ hasText: 'Grok is up to date on This computer' })
+  await expect(success).toHaveCSS('opacity', '1')
   await expect(failure).toHaveCount(0)
   await expect(popover.getByText('No agent CLI updates available.')).toBeVisible()
   expect(await updaterAttempts(electronApp)).toEqual(Array(5).fill('local:grok'))

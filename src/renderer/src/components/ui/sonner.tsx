@@ -32,6 +32,8 @@ function blockModalToastInteraction(event: SyntheticEvent): void {
 
 // Clear the status bar, then any notification cards in this corner, at both breakpoints; 1rem is the cards' right edge.
 const TOASTER_OFFSET = {
+  // Keep top toast controls below the titlebar's fixed window controls.
+  top: 'calc(var(--app-titlebar-height) + 1rem)',
   bottom: `calc(${NOTIFICATION_CARD_STACK_BOTTOM} + env(safe-area-inset-bottom, 0px) + var(${NOTIFICATION_CARD_STACK_HEIGHT_VAR}, 0px))`,
   right: '1rem'
 }
