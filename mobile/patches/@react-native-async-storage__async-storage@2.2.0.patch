@@ -1,0 +1,105 @@
+diff --git a/ios/RNCAsyncStorage.mm b/ios/RNCAsyncStorage.mm
+--- a/ios/RNCAsyncStorage.mm
++++ b/ios/RNCAsyncStorage.mm
+@@ -6,6 +6,7 @@
+  */
+ 
+ #import "RNCAsyncStorage.h"
++#import "RNCAsyncStorageManifest.h"
+ 
+ #import <CommonCrypto/CommonCryptor.h>
+ #import <CommonCrypto/CommonDigest.h>
+@@ -526,32 +527,10 @@
+         RCTAsyncStorageSetExcludedFromBackup(RCTCreateStorageDirectoryPath(RCTStorageDirectory),
+                                              isExcludedFromBackup);
+ 
+-        NSDictionary *errorOut = nil;
+-        NSString *serialized = RCTReadFile(RCTCreateStorageDirectoryPath(RCTGetManifestFilePath()),
+-                                           RCTManifestFileName,
+-                                           &errorOut);
+-        if (!serialized) {
+-            if (errorOut) {
+-                // We cannot simply create a new manifest in case the file does exist but we have no
+-                // access to it. This can happen when data protection is enabled for the app and we
+-                // are trying to read the manifest while the device is locked. (The app can be
+-                // started by the system even if the device is locked due to e.g. a geofence event.)
+-                RCTLogError(
+-                    @"Could not open the existing manifest, perhaps data protection is "
+-                    @"enabled?\n\n%@",
+-                    errorOut);
+-                return errorOut;
+-            } else {
+-                // We can get nil without errors only when the file does not exist.
+-                RCTLogTrace(@"Manifest does not exist - creating a new one.\n\n%@", errorOut);
+-                _manifest = [NSMutableDictionary new];
+-            }
+-        } else {
+-            _manifest = RCTJSONParseMutable(serialized, &error);
+-            if (!_manifest) {
+-                RCTLogError(@"Failed to parse manifest - creating a new one.\n\n%@", error);
+-                _manifest = [NSMutableDictionary new];
+-            }
++        _manifest = RCTReadStorageManifest(RCTCreateStorageDirectoryPath(RCTGetManifestFilePath()));
++        if (!_manifest) {
++            // Reads must report uncertainty, and writes must not replace the unreadable manifest.
++            return RCTMakeError(@"Could not read the AsyncStorage manifest.", nil, nil);
+         }
+         _haveSetup = YES;
+     }
+@@ -598,6 +577,11 @@
+             value = RCTReadFile(filePath, key, errorOut);
+             if (value) {
+                 [RCTGetCache() setObject:value forKey:key cost:value.length];
++            } else if ([key isEqualToString:@"quirky:e2ee-v2-hosts"] ||
++                       [key isEqualToString:@"quirky:e2ee-v2-hosts:fail-closed"]) {
++                if (errorOut && !*errorOut) {
++                    *errorOut = RCTMakeError(@"Could not read the stored host latch.", nil, @{@"key": key});
++                }
+             } else {
+                 // file does not exist after all, so remove from manifest (no need to save
+                 // manifest immediately though, as cost of checking again next time is negligible)
+diff --git a/ios/RNCAsyncStorageManifest.h b/ios/RNCAsyncStorageManifest.h
+new file mode 100644
+--- /dev/null
++++ b/ios/RNCAsyncStorageManifest.h
+@@ -0,0 +1,40 @@
++#import <Foundation/Foundation.h>
++
++static NSMutableDictionary<NSString *, NSString *> *RCTReadStorageManifest(NSString *path)
++{
++    NSError *readError = nil;
++    NSStringEncoding encoding;
++    NSString *serialized = [NSString stringWithContentsOfFile:path
++                                                usedEncoding:&encoding
++                                                       error:&readError];
++    if (!serialized) {
++        if ([readError.domain isEqualToString:NSCocoaErrorDomain] &&
++            readError.code == NSFileReadNoSuchFileError) {
++            NSArray *entries = [[NSFileManager defaultManager]
++                contentsOfDirectoryAtPath:path.stringByDeletingLastPathComponent
++                                    error:NULL];
++            // A missing manifest in a populated store cannot establish an empty inventory.
++            if (entries && entries.count == 0) {
++                return [NSMutableDictionary new];
++            }
++        }
++        return nil;
++    }
++    if (encoding != NSUTF8StringEncoding) {
++        return nil;
++    }
++
++    NSData *data = [serialized dataUsingEncoding:NSUTF8StringEncoding];
++    id manifest = [NSJSONSerialization JSONObjectWithData:data
++                                                  options:NSJSONReadingMutableContainers
++                                                    error:NULL];
++    if (![manifest isKindOfClass:[NSMutableDictionary class]]) {
++        return nil;
++    }
++    for (id value in [manifest objectEnumerator]) {
++        if (value != [NSNull null] && ![value isKindOfClass:[NSString class]]) {
++            return nil;
++        }
++    }
++    return manifest;
++}
