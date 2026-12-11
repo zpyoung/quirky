@@ -38,6 +38,13 @@
       "runId": 48874530313,
       "specs": ["config/scripts/mobile-web-app-workstream-settings-render.test.mjs"],
       "artifacts": ["mobile-workstream-settings"]
+    },
+    {
+      "id": "workstream-desktop-reviewed-close",
+      "sourceSha": "0395c28db7c4abd70d95822a7c2c600766f44b3c",
+      "runId": 48888996998,
+      "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
+      "artifacts": ["workstream-close-preview-screenshots"]
     }
   ]
 }

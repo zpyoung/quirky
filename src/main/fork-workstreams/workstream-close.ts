@@ -268,7 +268,7 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
     }
     const [status, review] = await Promise.all([
       getStatus(worktree.path, { includeLineStats: false }).catch(() => null),
-      repo ? readReview(runtime, repo.id, worktree.branch || null) : 'unknown'
+      repo ? readReview(runtime, repo.id, worktree.branch || null) : ('unknown' as const)
     ])
     if (!status?.upstreamStatus) {
       return { ...UNKNOWN_MEMBER_EVIDENCE, ...labels, review }
