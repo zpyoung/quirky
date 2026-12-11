@@ -418,6 +418,15 @@ export function ruleProposalSuffix(readAgent: string | undefined): string {
   return readAgent === undefined ? '' : ` Proposed after reading ${readAgent}.`
 }
 
+/** Omit unchanged coverage so a host from before coverage support still accepts confirmation. */
+export function narrowedCoverage(
+  proposed: readonly AvatarCoverableKind[],
+  chosen: readonly AvatarCoverableKind[]
+): AvatarCoverableKind[] | undefined {
+  const kept = proposed.filter((kind) => chosen.includes(kind))
+  return kept.length < proposed.length ? kept : undefined
+}
+
 /** True when `avatar_settle` may settle the item under the rule. */
 export function settleAllowed(
   rule: AvatarRule,

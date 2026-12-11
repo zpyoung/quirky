@@ -7,7 +7,7 @@ import { AvatarRulesScreen } from './AvatarRulesScreen'
 
 const mocks = vi.hoisted(() => {
   const rules: AvatarRule[] = []
-  return { rules }
+  return { rules, confirm: vi.fn(async () => ({ kind: 'done' })) }
 })
 
 vi.mock('react-native', () => ({
@@ -25,7 +25,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSelection: () => {} }))
 vi.mock('./use-avatar', () => ({
   readAvatarRules: async () => ({ kind: 'answered', rules: mocks.rules }),
-  confirmAvatarRule: vi.fn(),
+  confirmAvatarRule: mocks.confirm,
   removeAvatarRule: vi.fn()
 }))
 
@@ -137,5 +137,32 @@ describe('AvatarRulesScreen', () => {
       )
     })
     expect(renderer!.root.findAll((node) => node.props.testID === 'avatar-rule-detail')).toEqual([])
+  })
+
+  it('confirms a judgment rule with the selected coverage only', async () => {
+    mocks.rules = [
+      {
+        ...rule('r1', 'Rerun intermittent failures', 1, 'proposed'),
+        coversKinds: ['ask', 'failed']
+      }
+    ]
+    const client: RpcClient = Object.create(null)
+    await act(async () => {
+      renderer = create(
+        createElement(AvatarRulesScreen, { client, connState: 'connected', onBack: () => {} })
+      )
+    })
+    const toggle = renderer?.root
+      .findAllByProps({ accessibilityRole: 'checkbox' })
+      .find((node) => node.props.accessibilityLabel === 'Failed')
+    if (!toggle) {
+      throw new Error('Expected a toggle for failed items')
+    }
+    act(() => toggle.props.onPress())
+    const confirm = renderer?.root.findByProps({
+      accessibilityLabel: 'Confirm rule: Rerun intermittent failures'
+    })
+    await act(async () => confirm?.props.onPress())
+    expect(mocks.confirm).toHaveBeenCalledWith(client, 'r1', ['ask'])
   })
 })

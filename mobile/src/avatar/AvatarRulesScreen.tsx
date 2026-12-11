@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
-import type { ActionRuleSpec, AvatarRule, RuleScope } from '../../../src/shared/avatar/avatar-types'
+import { narrowedCoverage } from '../../../src/shared/avatar/avatar-rules'
+import type {
+  ActionRuleSpec,
+  AvatarCoverableKind,
+  AvatarRule,
+  RuleScope
+} from '../../../src/shared/avatar/avatar-types'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -91,11 +97,13 @@ function RuleRow({
 }: {
   rule: AvatarRule
   busy: boolean
-  onConfirm: () => void
+  onConfirm: (coversKinds?: AvatarCoverableKind[]) => void
   onRemove: () => void
 }) {
   useMobileColorScheme()
   const proposed = rule.state === 'proposed'
+  const proposedKinds = rule.kind === 'judgment' ? (rule.coversKinds ?? []) : []
+  const [chosenKinds, setChosenKinds] = useState<AvatarCoverableKind[]>(proposedKinds)
   const coverage = coverageText(rule)
   const details = actionDetails(rule)
   return (
@@ -106,7 +114,34 @@ function RuleRow({
         <Text style={styles.tag}>{enforcementLabel(rule)}</Text>
         {proposed ? <Text style={[styles.tag, styles.proposed]}>Proposed</Text> : null}
       </View>
-      {coverage !== null ? (
+      {proposed && proposedKinds.length > 0 ? (
+        <View style={styles.tags}>
+          {proposedKinds.map((kind) => {
+            const checked = chosenKinds.includes(kind)
+            return (
+              <Pressable
+                key={kind}
+                accessibilityRole="checkbox"
+                accessibilityLabel={AVATAR_ITEM_KIND_LABELS[kind]}
+                accessibilityState={{ checked, disabled: busy }}
+                disabled={busy}
+                onPress={() =>
+                  setChosenKinds((current) =>
+                    current.includes(kind)
+                      ? current.filter((value) => value !== kind)
+                      : [...current, kind]
+                  )
+                }
+              >
+                <Text style={[styles.tag, !checked && styles.disabled]}>
+                  {checked ? '✓ ' : ''}
+                  {AVATAR_ITEM_KIND_LABELS[kind]}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : coverage !== null ? (
         <Text style={styles.coverage} testID="avatar-rule-coverage">
           {coverage}
         </Text>
@@ -123,7 +158,7 @@ function RuleRow({
             accessibilityLabel={`Confirm rule: ${rule.text}`}
             disabled={busy}
             style={[styles.button, busy && styles.disabled]}
-            onPress={onConfirm}
+            onPress={() => onConfirm(narrowedCoverage(proposedKinds, chosenKinds))}
           >
             <Text style={styles.buttonLabel}>Confirm</Text>
           </Pressable>
@@ -240,8 +275,8 @@ export function AvatarRulesScreen({
               key={rule.id}
               rule={rule}
               busy={busyRuleId !== null || client === null}
-              onConfirm={() =>
-                client && void write(rule.id, () => confirmAvatarRule(client, rule.id))
+              onConfirm={(coversKinds) =>
+                client && void write(rule.id, () => confirmAvatarRule(client, rule.id, coversKinds))
               }
               onRemove={() =>
                 client && void write(rule.id, () => removeAvatarRule(client, rule.id))

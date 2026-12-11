@@ -5,7 +5,11 @@ import {
   avatarSessionStateSchema,
   inboxItemSchema
 } from '../../../src/shared/avatar/avatar-schema'
-import type { AvatarRule, InboxItem } from '../../../src/shared/avatar/avatar-types'
+import type {
+  AvatarCoverableKind,
+  AvatarRule,
+  InboxItem
+} from '../../../src/shared/avatar/avatar-types'
 import type {
   AvatarStateResult,
   AvatarThreadResult
@@ -265,9 +269,17 @@ async function writeRule(
 }
 
 /** Makes a rule the avatar proposed one it may rely on. */
-export function confirmAvatarRule(client: RpcClient, ruleId: string): Promise<AvatarRuleWrite> {
+export function confirmAvatarRule(
+  client: RpcClient,
+  ruleId: string,
+  coversKinds?: AvatarCoverableKind[]
+): Promise<AvatarRuleWrite> {
   return writeRule(
-    () => avatarRuleConfirmRun.request(client, { ruleId }),
+    () =>
+      avatarRuleConfirmRun.request(client, {
+        ruleId,
+        ...(coversKinds === undefined ? {} : { coversKinds })
+      }),
     avatarRuleConfirmRun.interpret
   )
 }

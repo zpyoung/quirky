@@ -4,18 +4,6 @@ import { translate } from '@/i18n/i18n'
 import type { AvatarCoverableKind } from '../../../../../shared/avatar/avatar-types'
 import { avatarItemKindLabel } from './avatar-item-labels'
 
-/**
- * The `coversKinds` to send with `avatar.ruleConfirm`: the chosen kinds when you dropped one, else
- * undefined, so a host that predates coverage only sees the field when you narrowed.
- */
-export function narrowedCoverage(
-  proposed: readonly AvatarCoverableKind[],
-  chosen: readonly AvatarCoverableKind[]
-): AvatarCoverableKind[] | undefined {
-  const kept = proposed.filter((kind) => chosen.includes(kind))
-  return kept.length < proposed.length ? kept : undefined
-}
-
 function coversNothingText(): string {
   return translate(
     'components.avatar.coverage.nothing',

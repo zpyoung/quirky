@@ -4,11 +4,16 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { AvatarRule, RuleScope } from '../../../../shared/avatar/avatar-types'
+import { narrowedCoverage } from '../../../../shared/avatar/avatar-rules'
+import type {
+  AvatarCoverableKind,
+  AvatarRule,
+  RuleScope
+} from '../../../../shared/avatar/avatar-types'
 import { useWorkstreamMutationAction } from '../fork-workstreams/WorkstreamDecisionBatchRow'
 import { avatarRuleRows, type AvatarRuleRow } from './avatar-rule-rows'
 import { AvatarRuleFieldList } from './blocks/AvatarRuleConfirm'
-import { AvatarRuleCoverage } from './blocks/AvatarRuleCoverage'
+import { AvatarRuleCoverage, AvatarRuleCoveragePicker } from './blocks/AvatarRuleCoverage'
 import { openAvatarTab } from './open-avatar-tab'
 import { confirmAvatarRule, removeAvatarRule, useAvatarState } from './use-avatar-state'
 
@@ -20,6 +25,9 @@ function useScopeLabel(scope: RuleScope): string {
   const name = useAppStore((s) => {
     if (scope.id === null) {
       return null
+    }
+    if (scope.kind === 'project') {
+      return s.projects.find((project) => project.id === scope.id)?.displayName ?? null
     }
     if (scope.kind === 'repo') {
       return s.repos.find((repo) => repo.id === scope.id)?.displayName ?? null
@@ -102,6 +110,8 @@ function RuleRowFrame({
 function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
   const scope = useScopeLabel(rule.scope)
   const [pending, setPending] = useState(false)
+  const proposedKinds = rule.coversKinds ?? []
+  const [chosenKinds, setChosenKinds] = useState<AvatarCoverableKind[]>(proposedKinds)
   const [error, setError] = useState<string | null>(null)
   const run = (action: () => Promise<void>): void => {
     setPending(true)
@@ -124,7 +134,16 @@ function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
       tag={tag}
       detail={
         rule.kind === 'judgment' ? (
-          <AvatarRuleCoverage kinds={rule.coversKinds} />
+          rule.state === 'proposed' ? (
+            <AvatarRuleCoveragePicker
+              proposed={proposedKinds}
+              chosen={chosenKinds}
+              disabled={pending}
+              onChange={setChosenKinds}
+            />
+          ) : (
+            <AvatarRuleCoverage kinds={rule.coversKinds} />
+          )
         ) : (
           <AvatarRuleFieldList rule={rule} />
         )
@@ -138,7 +157,16 @@ function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
           <Button
             size="xs"
             disabled={pending}
-            onClick={() => run(() => confirmAvatarRule({ ruleId: rule.id }))}
+            onClick={() => {
+              const coversKinds =
+                rule.kind === 'judgment' ? narrowedCoverage(proposedKinds, chosenKinds) : undefined
+              run(() =>
+                confirmAvatarRule({
+                  ruleId: rule.id,
+                  ...(coversKinds === undefined ? {} : { coversKinds })
+                })
+              )
+            }}
           >
             {translate('components.avatar.rules.confirm', 'Confirm')}
           </Button>

@@ -22,6 +22,7 @@ const mocks = vi.hoisted((): MockState => ({
 
 vi.mock('@/store', () => {
   const state = {
+    projects: [{ id: 'project-payments', displayName: 'Payments infrastructure' }],
     repos: [{ id: 'repo-payments', displayName: 'acme/payments' }],
     workstreamsById: { ws1: { name: 'ACME-412' } },
     runWorkstreamMutation: mocks.runWorkstreamMutation,
@@ -99,6 +100,7 @@ beforeEach(() => {
           kind: 'judgment',
           action: null,
           coversKinds: ['ask', 'failed'],
+          scope: { kind: 'project', id: 'project-payments' },
           createdAt: Date.UTC(2026, 11, 3, 12)
         }),
         avatarRule({ id: 'arule_gone', text: 'Removed rule', state: 'removed' })
@@ -154,6 +156,10 @@ describe('AvatarRulesView', () => {
     expect(restart.querySelector('[data-testid="avatar-rule-scope"]')?.textContent).toBe(
       'all projects'
     )
+    expect(
+      rowWith('Answer test-flake questions').querySelector('[data-testid="avatar-rule-scope"]')
+        ?.textContent
+    ).toBe('project: Payments infrastructure')
     expect(restart.querySelector('[data-testid="avatar-rule-tag"]')?.textContent).toBe(
       'Shown to the avatar'
     )
@@ -263,6 +269,24 @@ describe('AvatarRulesView', () => {
     act(() => button(restart, 'Confirm').click())
 
     expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({ ruleId: 'arule_2' })
+  })
+
+  it('confirms a judgment proposal with only the kinds left enabled', () => {
+    const { rules } = mocks.data
+    if (rules === null) {
+      throw new Error('Expected a rule proposal')
+    }
+    rules.rules = rules.rules.map((rule) =>
+      rule.id === 'arule_2' ? { ...rule, coversKinds: ['ask', 'failed'] } : rule
+    )
+    render()
+    const restart = rowWith('Restart failed loops')
+    act(() => button(restart, 'Failed').click())
+    act(() => button(restart, 'Confirm').click())
+    expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({
+      ruleId: 'arule_2',
+      coversKinds: ['ask']
+    })
   })
 
   it('removes an avatar rule through the avatar and a workstream rule through its workstream', () => {
