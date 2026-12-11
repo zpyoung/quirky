@@ -27,8 +27,8 @@ test('reads Stats only from the paired owner selected in Settings', async ({
   quirkyPage: page,
   electronApp
 }, testInfo) => {
-  const window = await electronApp.browserWindow(page)
-  expect(await window.evaluate((w) => w.isVisible())).toBe(false)
+  const browserWindow = await electronApp.browserWindow(page)
+  expect(await browserWindow.evaluate((w) => w.isVisible())).toBe(false)
   const root = await mkdtemp(path.join(os.tmpdir(), 'quirky-settings-stats-e2e-'))
   const entry = path.join(root, 'stats-owner-runtime.cjs')
   try {
@@ -154,7 +154,7 @@ test('reads Stats only from the paired owner selected in Settings', async ({
           async () => (await window.api.settings.get()).activeRuntimeEnvironmentId
         )
       ).toEqual(selected.before)
-      expect(await window.evaluate((w) => w.isVisible())).toBe(false)
+      expect(await browserWindow.evaluate((w) => w.isVisible())).toBe(false)
       await screenshot('unavailable')
     } finally {
       if (child.connected) {

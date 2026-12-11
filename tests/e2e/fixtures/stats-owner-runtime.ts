@@ -68,7 +68,7 @@ async function run(root: string) {
 
   const servers: LoopbackStatsServer[] = []
   try {
-    const offers = []
+    const offers: ReturnType<LoopbackStatsServer['issueOffer']>[] = []
     for (const name of ['Studio', 'Travel', 'Compatibility host'] as const) {
       const userDataPath = path.join(root, name)
       await mkdir(userDataPath)

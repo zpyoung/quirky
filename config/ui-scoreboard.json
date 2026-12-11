@@ -17,6 +17,13 @@
       "runId": 48847739132,
       "specs": ["tests/e2e/settings-default-agent.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "settings-stats-owner",
+      "sourceSha": "92226c3bd8ababa7c9c00f980e8ec37a50911485",
+      "runId": 48858189528,
+      "specs": ["tests/e2e/settings-stats-owner.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
