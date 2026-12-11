@@ -117,7 +117,10 @@ export abstract class RuntimeConstructionServices {
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null>
   protected abstract getLeafKey(tabId: string, leafId: string): string
-  protected abstract getLivePtyForHandle(handle: string): {
+  protected abstract getLivePtyForHandle(
+    handle: string,
+    mode?: 'observation'
+  ): {
     record: TerminalHandleRecord
     pty: RuntimePtyWorktreeRecord
   } | null
