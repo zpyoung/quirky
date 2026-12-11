@@ -68,13 +68,13 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
    - **Then** ✓ the existing tag is offered and no second one is created; ✓ names are at most 40 characters; ✓ a tag stays grey until you pick one of 8 theme colors from its swatch row; ✓ deleting a tag removes it from every worktree on every connected host
 
 4. **SC-4: Save a view, change it, revert**
-   - **Given** All is showing with Filter › Tags › release-2.4 and Group by Project
-   - **When** you pick Save as new, name it "Release 2.4" and keep Show as a tab on, then turn on Filter › Hide › Sleeping and pick Revert
-   - **Then** ✓ a starred Release 2.4 tab appears and becomes active, and All returns to its saved state; ✓ hiding sleeping worktrees puts a dot on the tab and the filter line offers Save, Save as new and Revert; ✓ Revert restores the saved filter, grouping and sort and clears the dot
-   - **Data before:** **Views**: All, Needs you; **This window**: showing All with unsaved changes; **Other window**: showing Needs you; **Phone**: showing All
+   - **Given** All is grouped by Project and shows two worktrees tagged release-2.4. One was created from the CLI, and Hide CLI-created is off.
+   - **When** you select release-2.4 in Filter › Tags, pick Save as new, and save "Release 2.4" with Show as a tab on, then turn on Filter › Hide CLI-created and pick Revert
+   - **Then** ✓ a starred Release 2.4 tab appears and becomes active, and All returns to its saved state; ✓ the CLI-created worktree disappears, the tab gets a dot, and the filter line offers Save, Save as new and Revert; ✓ Revert brings the worktree back and clears the dot, with the saved tag, grouping and sort intact
+   - **Data before:** **Views**: All, Needs you; **This window**: showing All; **Other window**: showing Needs you; **Phone**: showing All
    - **Walkthrough:**
-     1. You save "Release 2.4". It joins the shared view list.
-     2. You turn on Hide › Sleeping. The tab gets a dot.
+     1. You select release-2.4 in Filter › Tags and save "Release 2.4". It joins the shared view list.
+     2. You turn on Filter › Hide CLI-created. The tab gets a dot.
      3. You pick Revert.
    - **Data after:** **Views**: ✓ All, Needs you, Release 2.4 (starred); **This window**: ✓ showing Release 2.4, no dot; **Other window**: ✓ still on Needs you, with Release 2.4 in its strip; **Phone**: ✓ still on All, with Release 2.4 in Workspace options
 
@@ -145,13 +145,15 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 13. **SC-13: Display and Filter replace the options menu**
     - **Given** today's Workspace options menu
     - **When** the new header renders
-    - **Then** ✓ the header reads Projects, then bell, Display, Filter, new group and +; ✓ every option from today's menu is in Display or Filter; ✓ Group by gains Tag; ✓ Filter gains Tags and Hide › Archived; ✓ Filter carries a count of active filters, hidden at zero
+    - **Then** ✓ the header reads Projects, then bell, Display, Filter, new group and +; ✓ every option from today's menu is in Display or Filter; ✓ Group by gains Tag; ✓ Filter gains Tags and Hide archived; ✓ Filter carries a count of active filters, hidden at zero
     - **Menus:**
 
-      | Menu    | Holds                                                                                                                                                                                       |
-      | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-      | Display | Group by, Sort by, Project order, Card layout (Detailed, Compact, Auto), Properties, Show (Hosts, Projects), Save as view…                                                                  |
-      | Filter  | Tags, Projects, Activity window, Hide (sleeping, default branch, automation-created, CLI-created, other clients, detached HEAD, archived, completed reviews, passing checks), Clear filters |
+      | Menu    | Holds                                                                                                                                                                                                                                                                          |
+      | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+      | Display | Show (Hosts, Projects), Group by (None, Status, PR, Project, Tag), Sort by, Project order, Card layout (Detailed, Compact, Auto) and Show properties (or Card display), Save as view…                                                                                          |
+      | Filter  | Tags, Activity window, Except default branch (when hiding sleeping worktrees), Hide merged/closed reviews, Hide passing checks, Hide default branch, Hide automation-created, Hide CLI-created, Hide other-client workspaces, Hide detached HEAD, Hide archived, Clear filters |
+
+    To see project groups in the list, choose Display › Group by › Project. To organize the list into status sections such as In review, choose Display › Group by › Status. Filter has no Groups or Status option. Use Display › Show › Projects to narrow the list by project when there is more than one project.
 
 14. **SC-14: Tag chips fold before the name is cut off**
     - **Given** retry-queue has urgent, release-2.4, flaky-ci and needs-design, in a compact card about 260px wide
@@ -190,12 +192,12 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 
 19. **SC-19: Archive and unarchive**
     - **Given** old-experiment is idle with two terminals open
-    - **When** you pick Archive from its card menu, then later Filter › Hide › Archived off, then Unarchive
+    - **When** you pick Archive from its card menu, later turn off Filter › Hide archived, then pick Unarchive
     - **Then** ✓ Archive hides the card and puts the worktree to sleep; ✓ the filter line shows "1 hidden: archived · Show"; ✓ Unarchive brings the card back, and terminals resume on wake as Sleep does today; ✓ Archive is also in the bulk bar, the CLI and the phone's long-press sheet
     - **Data before:** **old-experiment**: visible, 2 terminals running
     - **Walkthrough:**
       1. You archive old-experiment. The card disappears and its terminals close.
-      2. You turn off Hide › Archived. The card shows as archived.
+      2. You turn off Filter › Hide archived. The card shows as archived.
       3. You pick Unarchive.
     - **Data after:** **old-experiment**: ✓ visible again; ✓ asleep until you open it
 
@@ -235,7 +237,8 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 25. **SC-25: Phone**
     - **Given** the phone is connected to a host with tagged worktrees and a saved view Release 2.4
     - **When** you open the workspace list and Workspace options
-    - **Then** ✓ cards show tag chips and state shapes; ✓ Workspace options lists All, Needs you with its count, and Release 2.4 to switch between, plus a tag filter; ✓ the long-press sheet offers Archive; ✓ there's no tag editing or view saving, and the sheet says "Create and edit tags on desktop"; ✓ the phone keeps its own Detailed or Compact setting
+    - **Then** ✓ cards show tag chips and state shapes; ✓ Workspace options lists All, Needs you with its count, and Release 2.4 to switch between; ✓ Filters › Tags narrows the list by tag; ✓ the long-press sheet offers Archive; ✓ there's no tag editing or view saving, and the sheet says "Create and edit tags on desktop"; ✓ the phone keeps its own Detailed or Compact setting
+    - Open Workspace options › Group by › Status to group by status. Projects is under Show when there is more than one project. The Filters section has no Groups or Status option.
 
 26. **SC-26: CLI**
     - **Given** an agent in worktree retry-queue
@@ -267,7 +270,7 @@ The signed-off mock is [mock/mock.html](mock/mock.html) (v3, Looks right, all 8 
    - Changed, including the Save view dialog: matches the mock.
 4. **Display and Filter menus**
    - Display: matches the mock, including Card layout › Auto.
-   - Filter: matches the mock.
+   - Filter: the mock shows the original design. Use SC-13 for the shipped controls and labels.
 5. **Card menu, Tags popover and hover details**
    - Menu: matches the mock.
    - Tags: matches the mock.
