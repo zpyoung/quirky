@@ -11,6 +11,7 @@ const EXPECTED_MATRIX = {
   '.github/workflows/e2e.yml#build': { contents: 'read' },
   '.github/workflows/e2e.yml#changed-e2e': { contents: 'read' },
   '.github/workflows/e2e.yml#e2e': { contents: 'read' },
+  '.github/workflows/e2e.yml#paired-browser-macos': { contents: 'read' },
   '.github/workflows/e2e.yml#quirkyd-serve-mode-switch': { contents: 'read' },
   '.github/workflows/e2e.yml#quirkyd-ssh-docker': { contents: 'read' },
   '.github/workflows/e2e.yml#ssh-browser-network-route': { contents: 'read' },

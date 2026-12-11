@@ -432,6 +432,82 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  paired-browser-macos:
+    name: paired browser E2E (macOS)
+    if: >-
+      inputs.test_files == '' ||
+      contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-client-hosted-browser.spec.ts') ||
+      contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-preview-address-bar-convergence.spec.ts')
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Select paired browser specs and record source
+        env:
+          TEST_FILES_JSON: ${{ inputs.test_files }}
+        run: |
+          git rev-parse HEAD
+          printf '%s' "$TEST_FILES_JSON" | node config/scripts/ci-e2e-job-selection.mjs \
+            --macos-paired-browser > "$RUNNER_TEMP/paired-browser-specs"
+          test -s "$RUNNER_TEMP/paired-browser-specs"
+
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+          cache-electron-package: 'true'
+
+      - name: Build paired browser E2E outputs
+        env:
+          VITE_EXPOSE_STORE: 'true'
+          QUIRKY_CI_MAIN_SOURCEMAPS: '0'
+        run: |
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run build:cli
+          pnpm run build:web-from-renderer
+
+      - uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.deps.outputs.node-version }}
+          persist-native-cache: 'false'
+
+      - name: Build real socket owner helper beside Electron
+        run: |
+          electron_bin="$(node -p "require('electron')")"
+          helper="$(dirname "$electron_bin")/quirky-socket-owner"
+          pnpm run build:socket-owner-macos --single-arch --output "$helper"
+          test -x "$helper"
+          file "$helper"
+
+      - name: Run paired browser E2E specs
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          QUIRKY_E2E_WEB_CLIENT: '1'
+        run: |
+          specs=()
+          while IFS= read -r spec; do specs+=("$spec"); done < "$RUNNER_TEMP/paired-browser-specs"
+          pnpm run test:e2e "${specs[@]}" --workers=1
+
+      - name: Upload paired browser traces
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-paired-browser-macos${{ inputs.artifact_suffix }}
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   ssh-browser-network-route:
     name: ssh browser network route
     if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts')

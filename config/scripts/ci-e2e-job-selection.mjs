@@ -13,13 +13,18 @@ export const WINDOWS_COPY_FILE_E2E_SPEC = 'tests/e2e/file-explorer-copy-file-win
 export const LAYOUT_ORACLE_HEADLESS_E2E_SPEC = 'tests/e2e/workspace-layout-oracle-headless.spec.ts'
 // Managed-SSH specs need the quirkyd template built by their Docker lane.
 export const MANAGED_SSH_E2E_SPEC_PREFIX = 'tests/e2e/ssh-quirkyd-'
+const MACOS_PAIRED_BROWSER_E2E_SPECS = [
+  'tests/e2e/paired-client-hosted-browser.spec.ts',
+  'tests/e2e/paired-preview-address-bar-convergence.spec.ts'
+]
 export const DEDICATED_E2E_SPECS = [
   NODE_NETWORK_E2E_SPEC,
   NATIVE_IME_E2E_SPEC,
   QUIRKYD_SERVE_MODE_SWITCH_E2E_SPEC,
   LAYOUT_ORACLE_HEADLESS_E2E_SPEC,
   WINDOWS_MISSING_APPDATA_E2E_SPEC,
-  WINDOWS_COPY_FILE_E2E_SPEC
+  WINDOWS_COPY_FILE_E2E_SPEC,
+  ...MACOS_PAIRED_BROWSER_E2E_SPECS
 ]
 const dedicatedSpecs = new Set(DEDICATED_E2E_SPECS)
 // Their jobs build their own app or none, so they never need the shared e2e build.
@@ -27,7 +32,8 @@ const OWN_BUILD_E2E_SPECS = new Set([
   NODE_NETWORK_E2E_SPEC,
   NATIVE_IME_E2E_SPEC,
   WINDOWS_MISSING_APPDATA_E2E_SPEC,
-  WINDOWS_COPY_FILE_E2E_SPEC
+  WINDOWS_COPY_FILE_E2E_SPEC,
+  ...MACOS_PAIRED_BROWSER_E2E_SPECS
 ])
 
 export function isDedicatedE2eSpec(spec) {
@@ -107,6 +113,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.stdout.write(`${name}=${value}\n`)
     }
     process.stdout.write(`e2e_ssh_shards=${JSON.stringify(managedSshShards(input))}\n`)
+  } else if (process.argv.includes('--macos-paired-browser')) {
+    const requested = input ? new Set(parseSpecs(input)) : null
+    for (const spec of MACOS_PAIRED_BROWSER_E2E_SPECS) {
+      if (!requested || requested.has(spec)) {
+        process.stdout.write(`${spec}\n`)
+      }
+    }
   } else {
     for (const spec of selectGeneralE2eSpecs(parseSpecs(input))) {
       if (/[\r\n]/.test(spec)) {
