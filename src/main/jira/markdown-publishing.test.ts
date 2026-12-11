@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JiraSite } from '../../shared/jira-types'
 import { addIssueComment, createIssue, updateIssue } from './jira-issue-mutations'
 import { adfToMarkdownText } from './adf-markdown'
+import { markdownToAdf } from './markdown-adf'
 
 const { request, clients } = vi.hoisted(() => ({ request: vi.fn(), clients: vi.fn() }))
 vi.mock('./client', () => ({ getClients: clients, clearToken: vi.fn(), isAuthError: () => false }))
@@ -93,7 +94,6 @@ describe('Jira document publication', () => {
 
 describe('Jira Markdown to ADF', () => {
   it('keeps formatting, links, code, lists and tables in the stored document', async () => {
-    const { markdownToAdf } = await import('./markdown-adf')
     const adf = await markdownToAdf(
       '# Title\n\n- a [site](https://example.com)\n- `code`\n\n| h1 | h2 |\n| --- | --- |\n| 1 | 2 |\n\n```ts\nlet x = 1\n```\n\n[bad](javascript:alert(1))'
     )
@@ -104,5 +104,40 @@ describe('Jira Markdown to ADF', () => {
     expect(text).toContain('"type":"codeBlock","attrs":{"language":"ts"}')
     expect(text).not.toContain('javascript:alert(1)"}')
     expect(adfToMarkdownText(adf)).toContain('| h1 | h2 |\n| --- | --- |\n| 1 | 2 |')
+  })
+
+  it('round-trips literal entities, bare emails, and URLs at CJK prose boundaries', async () => {
+    const source = '\\&#X41; contact@example.com **「重要」**です https://example.com。次'
+    const doc = await markdownToAdf(source)
+    const markdown = adfToMarkdownText(doc)
+    expect(markdown).toBe(
+      '\\&#X41; [contact@example.com](mailto:contact@example.com) **「重要」**です [https://example.com](https://example.com)。次'
+    )
+    expect(adfToMarkdownText(await markdownToAdf(markdown))).toBe(markdown)
+  })
+
+  it('preserves literal entity spelling across adjacent text nodes and entity-like link targets', async () => {
+    const href = 'https://example.com/?q=&#X41;'
+    const markdown = adfToMarkdownText({
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: '&am' },
+        { type: 'text', text: 'p; contact_' },
+        { type: 'text', text: 'name@example.com。 [see] ' },
+        { type: 'text', text: 'link', marks: [{ type: 'link', attrs: { href } }] }
+      ]
+    })
+    expect(markdown).toBe(
+      '\\&amp; [contact\\_name@example.com](mailto:contact_name@example.com)。 [see] [link](https://example.com/?q=&amp;#X41;)'
+    )
+    expect(await markdownToAdf(markdown)).toMatchObject({
+      content: [
+        {
+          content: expect.arrayContaining([
+            { type: 'text', text: 'link', marks: [{ type: 'link', attrs: { href } }] }
+          ])
+        }
+      ]
+    })
   })
 })
