@@ -7,9 +7,8 @@ import { TargetChip } from './TargetChip'
 
 afterEach(cleanup)
 
-function renderChip(chip: React.ComponentProps<typeof TargetChip>) {
-  const openFile = vi.fn()
-  const runtime: { current: MarkdownRuntime } = {
+function chipRuntime(openFile: ReturnType<typeof vi.fn>): { current: MarkdownRuntime } {
+  return {
     current: {
       onOpenLink: () => {},
       assets: {
@@ -19,6 +18,10 @@ function renderChip(chip: React.ComponentProps<typeof TargetChip>) {
       }
     }
   }
+}
+function renderChip(chip: React.ComponentProps<typeof TargetChip>) {
+  const openFile = vi.fn()
+  const runtime = chipRuntime(openFile)
   render(
     <RuntimeContext.Provider value={runtime}>
       <TargetChip {...chip} />
