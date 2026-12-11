@@ -146,7 +146,10 @@ describe('AvatarFloorItemSheet', () => {
     )
     expect(screen.queryByRole('button', { name: 'Drop it' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Open on build-box' }))
-    expect(mocks.state.openDecisionDetail).toHaveBeenCalledWith('ws_1', 'dec_8')
+    await waitFor(() =>
+      expect(mocks.state.openDecisionDetail).toHaveBeenCalledWith('ws_1', 'dec_8')
+    )
+    expect(mocks.state.loadPairedWorkstream).toHaveBeenCalledWith('env-1', 'ws_1')
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 
