@@ -159,3 +159,42 @@ describe('transcript keys', () => {
     )
   })
 })
+
+describe('run boundaries', () => {
+  const at = (
+    key: string,
+    kind: NativeChatTranscriptEntryKind,
+    observedAt: number | undefined,
+    turnKey = 't0'
+  ): NativeChatTranscriptEntry => ({
+    key,
+    turnKey,
+    producerKey: 'root',
+    kind,
+    ...(observedAt === undefined ? {} : { observedAt })
+  })
+  const runs = (rows: readonly NativeChatTranscriptRow[]) =>
+    rows.flatMap((row) => (row.kind === 'run' ? [row] : []))
+
+  it('closes a run at the next visible row, not at an invisible one', () => {
+    const [run] = runs(
+      planNativeChatTranscript([
+        at('c1', 'tool', 1_000),
+        at('x', 'invisible', 2_000),
+        at('c2', 'tool', 3_000),
+        at('p', 'prose', 9_000)
+      ])
+    )
+    expect(run).toMatchObject({ stepKeys: ['c1', 'c2'], boundaryAt: 9_000 })
+  })
+
+  it("closes a turn's last run at the turn's recorded completion", () => {
+    const [first, second] = runs(
+      planNativeChatTranscript([at('c1', 'tool', 1_000), at('c2', 'tool', 5_000, 't1')], {
+        turnEndedAt: new Map([['t0', 4_000]])
+      })
+    )
+    expect(first?.boundaryAt).toBe(4_000)
+    expect(second?.boundaryAt).toBeUndefined()
+  })
+})

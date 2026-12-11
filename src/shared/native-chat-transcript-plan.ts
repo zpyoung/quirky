@@ -31,8 +31,9 @@ export type NativeChatTranscriptEntry = {
 
 export type NativeChatTranscriptRow =
   | { kind: 'bubble'; key: string; turnKey: string; sourceKey: string }
-  /** A work run, keyed by its first step. */
-  | { kind: 'run'; key: string; turnKey: string; stepKeys: string[] }
+  /** A work run, keyed by its first step. `boundaryAt`: the recorded time of what closed it, the
+   *  next visible row's observation or the turn's observed completion, when known. */
+  | { kind: 'run'; key: string; turnKey: string; stepKeys: string[]; boundaryAt?: number }
   | { kind: 'card' | 'notice'; key: string; turnKey: string; sourceKey: string }
   | { kind: 'stamp'; key: string; turnKey: string; at: number; showDate: boolean }
 
@@ -41,6 +42,8 @@ export type NativeChatTranscriptPlanOptions = {
   turnStarts?: readonly NativeChatTurnStart[]
   /** IANA zone the stamps' calendar days are read in; absent means the runtime's own. */
   timeZone?: string
+  /** Each settled turn's verified completion on the host's clock, which bounds its last run. */
+  turnEndedAt?: ReadonlyMap<string, number>
 }
 
 export const NATIVE_CHAT_OWNER_PRODUCER = 'owner'
@@ -127,6 +130,17 @@ export function planNativeChatTranscript(
   const stamped = new Set<string>()
   let run: Extract<NativeChatTranscriptRow, { kind: 'run' }> | null = null
   let runProducer = ''
+  const closeRun = (next: NativeChatTranscriptEntry | null): void => {
+    if (!run) {
+      return
+    }
+    const boundaryAt =
+      next && next.turnKey === run.turnKey ? next.observedAt : options.turnEndedAt?.get(run.turnKey)
+    if (boundaryAt !== undefined) {
+      run.boundaryAt = boundaryAt
+    }
+    run = null
+  }
   for (const entry of entries) {
     if (entry.kind === 'invisible') {
       continue
@@ -144,7 +158,7 @@ export function planNativeChatTranscript(
       }
     }
     if (!isNativeChatTranscriptStep(entry)) {
-      run = null
+      closeRun(entry)
       rows.push(ownRow(entry))
       continue
     }
@@ -152,9 +166,11 @@ export function planNativeChatTranscript(
       run.stepKeys.push(entry.key)
       continue
     }
+    closeRun(entry)
     run = { kind: 'run', key: entry.key, turnKey: entry.turnKey, stepKeys: [entry.key] }
     runProducer = entry.producerKey
     rows.push(run)
   }
+  closeRun(null)
   return rows
 }
