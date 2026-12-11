@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-read-position'
 import {
   AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY,
@@ -121,6 +122,10 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY])
     ).toEqual({ ...none, sharedSkills: true })
+    // An older host has no read positions, so the phone draws no unread line and writes nothing.
+    expect(
+      structuredAgentSessionHostSupport([AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY])
+    ).toEqual({ ...none, readPosition: true })
     // A host with the store but from before phones could upload into it offers them nothing.
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY])

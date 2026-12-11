@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import type { AgentSessionReadPosition } from '../../../shared/agent-session-read-position'
+import { AgentSessionReadPositionTable } from '../agent-session-journal/agent-session-read-position-table'
+import { createStructuredAgentSessionReadPositions } from './structured-agent-session-read-positions'
 import type {
   AgentSessionSwitchHarnessParams,
   AgentSessionSwitchHarnessResult
@@ -505,6 +508,18 @@ export class StructuredAgentSessionHost {
    *  revised or tombstoned in place, so an item's ABSENCE from a bounded page proves nothing. */
   journalSnapshot = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal.snapshot()
+
+  private readonly readPositions = createStructuredAgentSessionReadPositions({
+    store: new AgentSessionReadPositionTable(() => this.deps.journalDatabase),
+    snapshot: (sessionId) => this.journalSnapshot(sessionId)
+  })
+
+  /** The owner's last seen reply in a chat, opening a stored chat at rest to check its epoch. */
+  readPosition = (sessionId: string) => this.readPositions.read(sessionId)
+
+  /** Advances the owner's last seen reply; returns the place the host now keeps. */
+  markRead = (sessionId: string, candidate: AgentSessionReadPosition) =>
+    this.readPositions.markRead(sessionId, candidate)
 
   readTurnProgress = this.clientDelivery.readTurnProgress
   readCurrentApproval = this.clientDelivery.readCurrentApproval

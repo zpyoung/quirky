@@ -28,6 +28,14 @@ import {
   type RuntimeCapability
 } from '../../../shared/protocol-version'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY,
+  AgentSessionMarkReadReplySchema,
+  AgentSessionReadPositionReplySchema,
+  type AgentSessionMarkReadReply,
+  type AgentSessionReadPosition,
+  type AgentSessionReadPositionReply
+} from '../../../shared/agent-session-read-position'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from './runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import {
@@ -317,6 +325,48 @@ export async function acknowledgeStructuredAgentSessionAttention(
     console.warn('[structured-session-attention] acknowledgement failed', error)
     return false
   }
+}
+
+/** The owner's last seen reply in this chat, as the owning host keeps it. Null when the host
+ *  predates read positions, so the caller draws no unread line; a failed read rejects. */
+export async function readStructuredAgentSessionReadPosition(
+  target: RuntimeClientTarget,
+  sessionId: string
+): Promise<AgentSessionReadPositionReply | null> {
+  if (
+    !(await structuredAgentSessionHostSupports(
+      target,
+      AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY
+    ))
+  ) {
+    return null
+  }
+  const reply = await callRuntimeRpc<unknown>(target, 'agentSession.readPosition', { sessionId })
+  const parsed = AgentSessionReadPositionReplySchema.safeParse(reply)
+  return parsed.success ? parsed.data : { position: null }
+}
+
+/** Advances the owner's last seen reply on the owning host and returns the place it now keeps;
+ *  null when the host predates read positions, in which case nothing is sent. */
+export async function markStructuredAgentSessionRead(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  position: AgentSessionReadPosition
+): Promise<AgentSessionMarkReadReply | null> {
+  if (
+    !(await structuredAgentSessionHostSupports(
+      target,
+      AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY
+    ))
+  ) {
+    return null
+  }
+  const reply = await callRuntimeRpc<unknown>(target, 'agentSession.markRead', {
+    sessionId,
+    position: { ...position, position: { ...position.position } }
+  })
+  const parsed = AgentSessionMarkReadReplySchema.safeParse(reply)
+  return parsed.success ? parsed.data : { position: null }
 }
 
 /** Turns that settle, and prompts raised, from now on. The host sends no snapshot and replays

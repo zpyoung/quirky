@@ -28,6 +28,7 @@ import {
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { NEEDS_YOU_CHAT_PROMPTS_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
+import { AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-read-position'
 
 /** Structured-session features the connected host advertised; null until the status probe answers. */
 export type StructuredAgentSessionHostSupport = {
@@ -72,6 +73,9 @@ export type StructuredAgentSessionHostSupport = {
   consult?: boolean
   rewindUndo?: boolean
   phoneConversationControl?: boolean
+  /** The host keeps the owner's last seen reply (`agentSession.readPosition`); absent on older
+   *  hosts, which draw no unread line and are never sent `agentSession.markRead`. */
+  readPosition?: true
 }
 
 export function structuredAgentSessionHostSupport(
@@ -111,6 +115,9 @@ export function structuredAgentSessionHostSupport(
       : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
-    consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
+    consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY),
+    ...(capabilities.includes(AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY)
+      ? { readPosition: true }
+      : {})
   }
 }

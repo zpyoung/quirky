@@ -172,7 +172,8 @@ export class AgentSessionRecordStore {
           'journal_repairs',
           'journal_imports',
           'journal_set_aside',
-          'journal_rewind_undo'
+          'journal_rewind_undo',
+          'agent_session_read_positions'
         ]) {
           db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId)
         }
