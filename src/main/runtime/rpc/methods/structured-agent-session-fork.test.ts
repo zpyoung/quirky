@@ -97,7 +97,7 @@ describe('agentSession.fork', () => {
     expect(result).toEqual({ ok: true, sessionId: 'omp_fork' })
     expect(created).toHaveLength(1)
     expect(created[0]).toMatchObject({ sessionId: 'omp_fork', providerSessionId: 'copy-1' })
-    expect(created[0]?.openingItems[0]?.body).toEqual({
+    expect(created[0]?.adoptedHistorySuffix?.body).toEqual({
       kind: 'fork',
       fromSessionId: SOURCE.sessionId,
       fromItemId: 'item-9',
@@ -519,7 +519,7 @@ describe('agentSession.fork', () => {
         fromItemId: key('u3')
       })
       expect(created[0]).toMatchObject({ providerSessionId: 'copy-1' })
-      expect(created[0]?.openingItems.map((entry) => entry.body.kind)).toEqual(['fork'])
+      expect(created[0]?.adoptedHistorySuffix?.body.kind).toBe('fork')
     })
 
     it('seeds a live-segment turn when its agent has no native copy', async () => {
@@ -747,7 +747,7 @@ describe('agentSession.fork', () => {
         })
         await forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
         expect(created[0]?.seed).toBeUndefined()
-        expect(created[0]?.openingItems.at(-1)?.body).toEqual({
+        expect(created[0]?.adoptedHistorySuffix?.body).toEqual({
           kind: 'fork',
           fromSessionId: SOURCE.sessionId
         })

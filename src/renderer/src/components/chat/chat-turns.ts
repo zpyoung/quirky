@@ -280,10 +280,7 @@ export function projectChatTurns(
     const { body } = item
     const root = isRootAgentJournalItem(item)
 
-    if (body.kind === 'fork') {
-      afterFork ||= root
-      continue
-    }
+    afterFork ||= body.kind === 'fork' && root
 
     if (isKind(item, 'message') && item.body.role === 'user') {
       if (root) {
@@ -493,10 +490,7 @@ export function projectChatTurns(
         current(item).turn.blocks.push(block)
         track('mention', identity, item, block)
       }
-    } else if (isKind(item, 'status')) {
-      if (isWordlessProviderFrame(item.body)) {
-        continue
-      }
+    } else if (isKind(item, 'status') && !isWordlessProviderFrame(item.body)) {
       if (isChatReviewPresentation(item.body.presentation)) {
         reviewBlocks.push({ draft: current(item), item })
         continue

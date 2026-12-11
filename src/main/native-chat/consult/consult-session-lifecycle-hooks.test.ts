@@ -322,8 +322,7 @@ describe('fork', () => {
     expect(copied?.openingItems.map((each) => each.body.kind)).toEqual([
       'peer-card',
       'open-point',
-      'peer-card',
-      'fork'
+      'peer-card'
     ])
     expect(copied?.seed).toBeUndefined()
     expect(seeded?.seed).not.toHaveProperty('debate')

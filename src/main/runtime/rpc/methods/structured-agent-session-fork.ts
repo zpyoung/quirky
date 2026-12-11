@@ -65,6 +65,7 @@ export type StructuredAgentSessionForkCreateInput = {
   providerSessionId?: string
   segment?: StructuredAgentSessionForkSegment
   openingItems: JournalReplacementItem[]
+  adoptedHistorySuffix?: JournalReplacementItem
   activate?: false
   /** A seeded fork's segments and owed handoff, written with the record so no crash splits them. */
   seed?: AgentSessionFoundingSeed
@@ -183,10 +184,11 @@ export async function forkStructuredAgentSession(
         record:
           record.permissionMode === 'full-access' ? { ...record, permissionMode: 'ask' } : record,
         providerSessionId: copied.providerSessionId,
-        openingItems: nativeHistory?.openingItems ?? [
-          ...forkedConsultItems(items, params.fromItemId, newSessionId),
-          forkOpeningItem(record, params.fromItemId)
-        ],
+        openingItems:
+          nativeHistory?.openingItems ?? forkedConsultItems(items, params.fromItemId, newSessionId),
+        ...(!nativeHistory
+          ? { adoptedHistorySuffix: forkOpeningItem(record, params.fromItemId) }
+          : {}),
         ...(nativeHistory
           ? {
               seed: {
@@ -479,7 +481,9 @@ function hostPorts(
               }
             : {}),
           openingItems: input.openingItems,
-          ...(resumeFrom ? { prependAdoptedHistory: true } : {}),
+          ...(input.adoptedHistorySuffix
+            ? { adoptedHistorySuffix: input.adoptedHistorySuffix }
+            : {}),
           ...(input.seed ? { foundingSeed: input.seed } : {})
         },
         activate: input.activate !== false

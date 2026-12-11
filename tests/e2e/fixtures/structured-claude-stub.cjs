@@ -340,11 +340,11 @@ function writeForkTurn(path, user) {
     })
   fs.appendFileSync(
     path,
-    [
+    `${[
       saved(user, previous?.uuid ?? null),
       saved(assistant, user.uuid),
       saved(title, assistant.uuid)
-    ].join('\n') + '\n'
+    ].join('\n')}\n`
   )
   write(assistant)
   write(title)

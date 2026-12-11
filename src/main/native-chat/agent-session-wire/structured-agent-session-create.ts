@@ -41,10 +41,10 @@ export type StructuredAgentSessionCreateOptions = {
   catalogModels?: Parameters<typeof reserveRequestFor>[0]['models']
   /** Called after the durable create, before delivery can start the agent. */
   publishTab?: () => Promise<void>
-  /** Rows the new journal starts with, ahead of any adopted history by default. */
+  /** Rows the new journal starts with, ahead of any adopted history. */
   openingItems?: readonly JournalReplacementItem[]
   /** A native fork's boundary follows the imported conversation. */
-  prependAdoptedHistory?: true
+  adoptedHistorySuffix?: JournalReplacementItem
   /** Record state written with the record itself; see `AgentSessionReserveRequest`. */
   foundingSeed?: AgentSessionFoundingSeed
 }
@@ -204,12 +204,12 @@ async function foundConversation(
         params,
         { journal: session.journal, unconfirmedClientMessageIds: [] },
         candidate.record,
-        options.openingItems?.length
-          ? prepared.items?.length
-            ? options.prependAdoptedHistory
-              ? [...prepared.items, ...options.openingItems]
-              : [...options.openingItems, ...prepared.items]
-            : [...options.openingItems]
+        options.openingItems?.length || options.adoptedHistorySuffix
+          ? [
+              ...(options.openingItems ?? []),
+              ...(prepared.items ?? []),
+              ...(options.adoptedHistorySuffix ? [options.adoptedHistorySuffix] : [])
+            ]
           : prepared.items,
         { uncommittedCreate: true }
       )

@@ -16,17 +16,17 @@ import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { createChatOnHost, SUPPORTED, test as base } from './helpers/structured-claude-stub'
 
 const test = base.extend<{ ompStub: { command: string; ledger: string } }>({
-  ompStub: async ({ claudeStub }, use) => {
+  ompStub: async ({ claudeStub }, provideFixture) => {
     const dir = dirname(claudeStub.command)
     const command = join(dir, 'omp')
     const ledger = join(dir, 'omp-forks.jsonl')
     const script = join(process.cwd(), 'tests/e2e/fixtures/structured-omp-fork-stub.cjs')
     const argv = buildShellCommandFromArgv([process.execPath, script, ledger], 'posix')
     await writeFile(command, `#!/bin/sh\nexec ${argv} "$@"\n`, { mode: 0o700 })
-    await use({ command, ledger })
+    await provideFixture({ command, ledger })
   },
-  launchEnv: async ({ launchEnv, ompStub }, use) => {
-    await use({
+  launchEnv: async ({ launchEnv, ompStub }, provideFixture) => {
+    await provideFixture({
       ...launchEnv,
       OMP_CODING_AGENT_DIR: join(dirname(ompStub.command), '.omp', 'agent')
     })
