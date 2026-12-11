@@ -21,18 +21,24 @@ export function prepareQuirkydMigrationAutomationState(
   runs: readonly AutomationRun[] | undefined,
   state: PersistedState
 ): PreparedQuirkydMigrationAutomationState {
-  const incomingAutomations = (automations ?? []).map(({ scheduleLaunchPolicy, ...entry }) => {
-    if (
-      entry.enabled &&
-      (!scheduleLaunchPolicy ||
-        scheduleLaunchPolicy !== quirkydScheduleLaunchPolicy(entry, state.settings))
-    ) {
-      throw new Error(
-        'quirkyd_migration_schedule_launch_policy_changed:Pause this automation and review its launch settings on the destination before enabling it.'
-      )
+  const incomingAutomations = (automations ?? []).map(
+    ({ scheduleLaunchPolicy, approvedSetupHash: _unverified, ...entry }) => {
+      if (
+        entry.enabled &&
+        (!scheduleLaunchPolicy ||
+          scheduleLaunchPolicy !== quirkydScheduleLaunchPolicy(entry, state.settings))
+      ) {
+        throw new Error(
+          'quirkyd_migration_schedule_launch_policy_changed:Pause this automation and review its launch settings on the destination before enabling it.'
+        )
+      }
+      // A catalog receipt proves data transfer, not review by a person on this host.
+      if (entry.setupDecision === 'run') {
+        entry.setupDecision = 'skip'
+      }
+      return structuredClone(entry)
     }
-    return structuredClone(entry)
-  })
+  )
   const incomingRuns = (runs ?? []).map((entry) => structuredClone(entry))
   const newAutomations = selectNewRows(
     incomingAutomations,

@@ -330,19 +330,6 @@ export function updateAutomation(
       : current.nextRunAt,
     updatedAt: Date.now()
   }
-  const approvedSetupHash = approvedSetupHashFor(
-    merged.setupDecision,
-    suppliedSetupHash !== undefined
-      ? suppliedSetupHash
-      : merged.projectId === current.projectId && merged.baseBranch === current.baseBranch
-        ? current.approvedSetupHash
-        : undefined
-  )
-  if (approvedSetupHash) {
-    merged.approvedSetupHash = approvedSetupHash
-  } else {
-    delete merged.approvedSetupHash
-  }
   if (extraAgentArgs === undefined) {
     delete merged.extraAgentArgs
   } else {
@@ -371,6 +358,29 @@ export function updateAutomation(
     executionTarget,
     workspaceSshPinMoved ? undefined : workspaceSshPin
   )
+  const sameSetupOwner =
+    updated.projectId === current.projectId &&
+    updated.baseBranch === current.baseBranch &&
+    updated.schedulerOwner === current.schedulerOwner &&
+    updated.executionTargetType === current.executionTargetType &&
+    updated.executionTargetId === current.executionTargetId &&
+    updated.executionTargetGeneration === current.executionTargetGeneration &&
+    updated.runContext?.hostId === current.runContext?.hostId &&
+    updated.runContext?.projectHostSetupId === current.runContext?.projectHostSetupId &&
+    updated.runContext?.path === current.runContext?.path
+  const approvedSetupHash = approvedSetupHashFor(
+    updated.setupDecision,
+    suppliedSetupHash !== undefined
+      ? suppliedSetupHash
+      : sameSetupOwner
+        ? current.approvedSetupHash
+        : undefined
+  )
+  if (approvedSetupHash) {
+    updated.approvedSetupHash = approvedSetupHash
+  } else {
+    delete updated.approvedSetupHash
+  }
   // Replaced, not patched in place: the list projection caches on array identity.
   operations.state.automations = operations.state.automations.map((entry) =>
     entry.id === id ? updated : entry

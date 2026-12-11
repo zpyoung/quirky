@@ -42,7 +42,7 @@ When you omit both target flags, Quirky resolves the enclosing worktree from the
 
 For a new workspace on each run, turn on **Run setup for each new workspace** in the desktop editor and review the repository's shared setup and default-tab commands. If those commands change on the selected branch, the next run still opens its workspace but skips the commands. Edit the automation and save it again to review the new commands.
 
-The CLI's `--setup run` opts into setup but doesn't approve shared commands. Use the desktop editor to approve them before a scheduled run.
+The CLI's `--setup run` opts into setup but doesn't approve shared commands. A paired client can't grant that approval either. Review the commands in the desktop editor that owns the automation.
 
 ## Precheck before a scheduled run
 
@@ -90,6 +90,8 @@ When you create an automation in the desktop UI, **Create on** chooses its host 
 When you move a direct SSH host to a compatible Quirky server, that server takes over eligible enabled schedules. The desktop keeps a paused copy for older Quirky versions. If Quirky loses contact during the move, the old schedules stay paused until the server confirms the move or confirms it was canceled.
 
 If an automation has an unfinished run, wait for it to finish before moving the host. If the destination uses different launch permissions or you use custom launch defaults, pause the automation before moving. Review its launch settings on the server before enabling it there.
+
+The server imports the automation with setup turned off. Setup approval applies only on the host where you reviewed the commands.
 
 ## Missed-run grace
 

@@ -27,13 +27,13 @@ import { parsePairingCode } from '../../shared/pairing'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/electron-remote-runtime-client-capabilities'
 import {
   QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
-  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY
 } from '../../shared/quirkyd-runtime-capabilities'
 import { sendRemoteRuntimeRequestWithStatusPreflight } from '../../shared/remote-runtime-client'
 import { assertQuirkydMigrationRequestFits } from './quirkyd-migration-manifest-export'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
-import { AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/automation-runtime-capabilities'
 import { hasExtraAgentArgs } from '../../shared/automation-extra-agent-args'
 import { requiredQuirkydMigrationSourceCapability } from '../../shared/quirkyd-migration/quirkyd-migration-source-kind'
 import type { QuirkydServerRepository } from './quirkyd-migration-repository-link'
@@ -242,8 +242,8 @@ async function request(
   const carriesExtraAgentArgs = automations.some((automation) =>
     hasExtraAgentArgs(automation.extraAgentArgs)
   )
-  const carriesSetupApproval = automations.some(
-    (automation) => automation.approvedSetupHash !== undefined
+  const requiresSetupQuarantine = automations.some(
+    (automation) => automation.setupDecision === 'run'
   )
   const response = await sendSupportedMigrationRequest(
     pairing,
@@ -262,11 +262,11 @@ async function request(
         throw new Error(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED)
       }
       if (
-        carriesSetupApproval &&
-        !capabilities.includes(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)
+        requiresSetupQuarantine &&
+        !capabilities.includes(QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY)
       ) {
         throw new Error(
-          'quirkyd_migration_destination_setup_approval_unsupported:Update Quirky on this host to preserve automation setup approvals.'
+          'quirkyd_migration_destination_setup_approval_unsupported:Update Quirky on this host so imported setup commands stay off until reviewed.'
         )
       }
       const unsupported = findUnsupportedMigrationBlobKind(expectedBlobs, capabilities)

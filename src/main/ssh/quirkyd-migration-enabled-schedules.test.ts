@@ -42,7 +42,7 @@ afterEach(async () => {
   }
 })
 
-async function setup(options: { liveRun?: boolean } = {}) {
+async function setup(options: { liveRun?: boolean; paused?: boolean } = {}) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'quirkyd-enabled-schedules-'))
   directories.push(userDataPath)
   const sourcePath = join(userDataPath, 'source', 'quirky-data.json')
@@ -67,6 +67,7 @@ async function setup(options: { liveRun?: boolean } = {}) {
     prompt: 'Review only',
     projectId: 'repo-1',
     agentId: 'codex',
+    enabled: !options.paused,
     workspaceMode: 'new_per_run',
     baseBranch: 'main',
     setupDecision: 'run',
@@ -120,8 +121,8 @@ async function setup(options: { liveRun?: boolean } = {}) {
   }
 }
 
-async function setupFenced() {
-  const h = await setup()
+async function setupFenced(options?: { paused?: boolean }) {
+  const h = await setup(options)
   if (h.fenced.outcome !== 'fenced') {
     throw new Error(h.fenced.reason)
   }
@@ -201,10 +202,12 @@ describe('managed SSH schedule handoff', () => {
         id: h.automation.id,
         enabled: true,
         schedulerOwner: 'remote_host_service',
-        approvedSetupHash: APPROVED_HASH,
+        setupDecision: 'skip',
         nextRunAt: h.source.listAutomations()[0]?.nextRunAt
       }
     ])
+    expect(h.server.listAutomations()[0]?.approvedSetupHash).toBeUndefined()
+    expect(h.source.listAutomations()[0]?.approvedSetupHash).toBe(APPROVED_HASH)
     expect(h.server.listAutomationRuns(h.automation.id)).toMatchObject([
       { id: h.occurrence.id, scheduledFor: h.occurrence.scheduledFor }
     ])
@@ -219,6 +222,19 @@ describe('managed SSH schedule handoff', () => {
     restarted.updateAutomation(h.automation.id, { enabled: false })
     restarted.commitStagedQuirkydMigrationCatalog(h.cutover.manifest)
     expect(restarted.listAutomations()).toMatchObject([{ id: h.automation.id, enabled: false }])
+  })
+
+  it('retains a paused definition and its history without trusting setup approval from the source', async () => {
+    const h = await setupFenced({ paused: true })
+    await commitQuirkydMigrationDestination(h.context, h.cutover.migrationId)
+    expect(h.server.listAutomations()).toMatchObject([
+      { id: h.automation.id, enabled: false, setupDecision: 'skip' }
+    ])
+    expect(h.server.listAutomations()[0]?.approvedSetupHash).toBeUndefined()
+    expect(h.source.listAutomations()).toMatchObject([
+      { id: h.automation.id, enabled: false, approvedSetupHash: APPROVED_HASH }
+    ])
+    expect(h.server.listAutomationRuns(h.automation.id)).toMatchObject([{ id: h.occurrence.id }])
   })
 
   it('restores the source after durable abort and rejects a delayed stage after restart', async () => {

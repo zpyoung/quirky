@@ -6,7 +6,10 @@ import { DORMANT_AUTOMATION } from '../persistence-quirkyd-migration-catalog-fix
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../shared/pairing'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
 import { AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/automation-runtime-capabilities'
-import { QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
+import {
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY
+} from '../../shared/quirkyd-runtime-capabilities'
 import { NO_SHARED_SETUP_APPROVAL_HASH } from '../../shared/quirky-hook-setup-config'
 
 const sendRequest = vi.hoisted(() => vi.fn())
@@ -130,6 +133,7 @@ describe('quirkyd migration of automations with extra agent args', () => {
 describe('quirkyd migration of automations with setup approvals', () => {
   it('blocks stage and commit against older hosts but still allows read and abort', async () => {
     const reviewed = manifest(undefined, NO_SHARED_SETUP_APPROVAL_HASH)
+    status.capabilities.push(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)
     for (const request of [
       stageRemoteQuirkydMigrationCatalog,
       commitRemoteQuirkydMigrationCatalog
@@ -146,7 +150,7 @@ describe('quirkyd migration of automations with setup approvals', () => {
     ]) {
       await expect(request(pairingCode, reviewed)).rejects.toThrow('sent')
     }
-    status.capabilities.push(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)
+    status.capabilities.push(QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY)
     await expect(stageRemoteQuirkydMigrationCatalog(pairingCode, reviewed)).rejects.toThrow('sent')
   })
 })

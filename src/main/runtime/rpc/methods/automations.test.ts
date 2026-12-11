@@ -4,6 +4,7 @@ import { RpcDispatcher } from '../dispatcher'
 import type { RpcRequest } from '../core'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { AUTOMATION_METHODS } from './automations'
+import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
 
 function makeRequest(method: string, params?: unknown): RpcRequest {
   return { id: 'req-1', authToken: 'tok', method, params }
@@ -294,6 +295,44 @@ describe('automation RPC methods', () => {
         phone
       )
     ).resolves.toMatchObject({ ok: true, result: { automation: { enabled: true } } })
+  })
+
+  it('requires the owning desktop to attach a setup approval', async () => {
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      createAutomation: vi.fn().mockResolvedValue({ id: 'auto-1' }),
+      updateAutomation: vi.fn().mockResolvedValue({ id: 'auto-1' })
+      // SAFETY: these are the only runtime members reached by the requests below.
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+    const approvedSetupHash = 'b'.repeat(64)
+    const requests = [
+      makeRequest('automation.create', {
+        name: 'Review',
+        prompt: 'Review',
+        agentId: 'claude',
+        repo: 'repo-1',
+        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+        dtstart: 1,
+        setupDecision: 'run',
+        approvedSetupHash
+      }),
+      makeRequest('automation.update', {
+        id: 'auto-1',
+        updates: { setupDecision: 'run', approvedSetupHash }
+      })
+    ]
+    for (const request of requests) {
+      await expect(
+        dispatcher.dispatch(request, { clientKind: 'runtime', pairedDeviceId: 'paired' })
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument', message: expect.stringContaining('desktop that owns') }
+      })
+      await expect(
+        dispatcher.dispatch(request, { caller: DESKTOP_RPC_CALLER })
+      ).resolves.toMatchObject({ ok: true })
+    }
   })
 
   it('reserves automation creation and deletion for non-phone clients', async () => {

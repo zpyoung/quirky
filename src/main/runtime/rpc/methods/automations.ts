@@ -47,12 +47,10 @@ function assertAutomationSetupReviewer(
   context: RpcContext,
   approvedSetupHash: string | null | undefined
 ): void {
-  if (
-    approvedSetupHash &&
-    context.caller?.kind !== 'desktop' &&
-    !(context.caller?.kind === 'paired-device' && context.clientKind === 'runtime')
-  ) {
-    throw new InvalidArgumentError('Review automation setup commands on the desktop first.')
+  if (approvedSetupHash && context.caller?.kind !== 'desktop') {
+    throw new InvalidArgumentError(
+      'Review automation setup commands on the desktop that owns the automation.'
+    )
   }
 }
 

@@ -122,22 +122,6 @@ export async function saveQuirkyAutomation(
         : null,
     draftSetupDecision: draft.setupDecision
   })
-  let approvedSetupHash: string | undefined
-  if (setupDecision === 'run') {
-    const approval = await ensureHooksApproved(
-      useAppStore.getState,
-      draft.projectId,
-      'setup',
-      setupHostId,
-      undefined,
-      undefined,
-      { baseRef: draft.baseBranch.trim(), reviewOnly: true, automationSetup: true }
-    )
-    if (approval.decision === 'skip') {
-      setupDecision = 'skip'
-    }
-    approvedSetupHash = approval.approvedContentHash
-  }
 
   const runContext = buildAutomationRunContextForRepo({
     repoId: draft.projectId,
@@ -173,6 +157,59 @@ export async function saveQuirkyAutomation(
     currentAutomation = (reread.ok ? reread.value : null) ?? currentAutomation
   }
 
+  const destinationResult = resolveAutomationEditDestination({
+    currentAutomation,
+    editingAutomationId,
+    editingDestination,
+    draft,
+    rowKey: editingRowKey,
+    automationDialogTarget,
+    editHostEntries: destinationForm.editHostEntries,
+    rowRecoveryHost
+  })
+  if (!destinationResult.ok) {
+    setEditorNotice(destinationResult.notice)
+    return
+  }
+  const { editDestination, moveTarget } = destinationResult
+  const writeAuthority =
+    moveTarget?.authority ?? (createCheck?.ok ? createCheck.destination.authority : undefined)
+  const setupOwner = writeAuthority
+    ? getAutomationAuthorityTarget(writeAuthority)
+    : automationDialogTarget
+  let approvedSetupHash: string | undefined
+  if (setupDecision === 'run') {
+    if (setupOwner.kind === 'local') {
+      const approval = await ensureHooksApproved(
+        useAppStore.getState,
+        draft.projectId,
+        'setup',
+        undefined,
+        undefined,
+        undefined,
+        { baseRef: draft.baseBranch.trim(), reviewOnly: true, automationSetup: true }
+      )
+      if (approval.decision === 'skip') {
+        setupDecision = 'skip'
+      }
+      approvedSetupHash = approval.approvedContentHash
+    } else if (
+      moveTarget ||
+      currentAutomation?.setupDecision !== 'run' ||
+      !currentAutomation.approvedSetupHash ||
+      currentAutomation.projectId !== draft.projectId ||
+      currentAutomation.baseBranch !== (draft.baseBranch.trim() || null)
+    ) {
+      toast.error(
+        translate(
+          'automations.setupTrust.reviewOnOwner',
+          'Review setup on the desktop that owns this automation, or turn off Run setup to save it here.'
+        )
+      )
+      return
+    }
+  }
+
   const updates: AutomationUpdateInput = {
     name: draft.name,
     prompt: draft.prompt,
@@ -192,7 +229,7 @@ export async function saveQuirkyAutomation(
     workspaceId: draft.workspaceId,
     baseBranch: draft.baseBranch.trim() || null,
     setupDecision,
-    ...(approvedSetupHash || currentAutomation?.approvedSetupHash
+    ...(setupOwner.kind === 'local' && (approvedSetupHash || currentAutomation?.approvedSetupHash)
       ? { approvedSetupHash: approvedSetupHash ?? null }
       : {}),
     reuseSession:
@@ -227,29 +264,11 @@ export async function saveQuirkyAutomation(
     missedRunGraceMinutes
   }
 
-  const destinationResult = resolveAutomationEditDestination({
-    currentAutomation,
-    editingAutomationId,
-    editingDestination,
-    draft,
-    rowKey: editingRowKey,
-    automationDialogTarget,
-    editHostEntries: destinationForm.editHostEntries,
-    rowRecoveryHost
-  })
-  if (!destinationResult.ok) {
-    setEditorNotice(destinationResult.notice)
-    return
-  }
-  const { editDestination, moveTarget } = destinationResult
   if (draft.launchSurface === 'chat') {
-    const authority =
-      moveTarget?.authority ?? (createCheck?.ok ? createCheck.destination.authority : undefined)
-    const owner = authority ? getAutomationAuthorityTarget(authority) : automationDialogTarget
     const supported =
-      owner.kind === 'local' ||
+      setupOwner.kind === 'local' ||
       (await runtimeEnvironmentSupportsCapability(
-        owner.environmentId,
+        setupOwner.environmentId,
         AUTOMATION_CHAT_LAUNCH_CAPABILITY,
         15_000
       ).catch(() => false))
