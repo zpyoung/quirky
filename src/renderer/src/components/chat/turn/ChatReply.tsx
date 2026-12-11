@@ -84,3 +84,22 @@ export function ChatReplyStrip({
     </div>
   )
 }
+
+/**
+ * The message a sent reply quoted, above the owner's bubble: the excerpt saved in the reply's own
+ * text, so it still reads once the quoted message has paged out. Clamped to three faint lines.
+ */
+export function ChatReplyQuote({ excerpt }: { excerpt: string }): React.JSX.Element {
+  return (
+    <p
+      data-chat-row="reply-quote"
+      className="line-clamp-3 max-w-[66%] rounded-lg bg-chat-agent-surface/60 px-3 py-2 text-xs leading-snug whitespace-pre-line text-chat-foreground-faint [overflow-wrap:anywhere]"
+      title={excerpt}
+    >
+      <span className="sr-only">
+        {translate('components.chat.reply.quotedLabel', 'Replied to:')}{' '}
+      </span>
+      {excerpt}
+    </p>
+  )
+}

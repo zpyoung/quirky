@@ -67,7 +67,8 @@ import { VisualBlock } from './VisualBlock'
 import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
 import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 import { readNativeChatReply } from '../../../../../shared/native-chat-reply'
-import { ChatReplyAction } from './ChatReply'
+import { ChatReplyAction, ChatReplyQuote } from './ChatReply'
+import { ChatUnreadDivider } from './ChatUnreadDivider'
 import { ChatUserAttachments } from './ChatUserAttachments'
 
 function userText(message: AgentJournalMessageItem): string {
@@ -124,21 +125,12 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
       {attribution !== null ? (
         <p className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">{attribution}</p>
       ) : null}
+      {quote ? <ChatReplyQuote excerpt={quote.excerpt} /> : null}
       <div
         aria-label={attribution ?? translate('components.chat.turn.yourMessage', 'Your message')}
         data-chat-bubble={attribution === null ? 'owner' : 'agent'}
         className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm [overflow-wrap:anywhere] ${attribution === null ? 'bg-chat-user-surface text-chat-foreground-strong' : 'bg-chat-agent-surface text-chat-foreground'}`}
       >
-        {quote ? (
-          <p
-            className="mb-1 truncate border-l border-border pl-2 text-xs text-chat-foreground-faint"
-            title={quote.excerpt}
-          >
-            {translate('components.chat.reply.sentQuote', 'Replied to: {{quote}}', {
-              quote: quote.excerpt
-            })}
-          </p>
-        ) : null}
         <ChatUserAttachments text={ownText} blocks={user.body.blocks} />
       </div>
       {turn.switched || canRewind || (onReply && ownText.trim()) ? (
@@ -383,12 +375,15 @@ export function Turn({
   isWorking,
   rows,
   sources,
-  workDetail
+  workDetail,
+  unreadItemId = null
 }: {
   turn: ChatTurn
   index: number
   isLatest: boolean
   isWorking: boolean
+  /** The reply the unread line sits above, when it is in this turn. */
+  unreadItemId?: string | null
   /** This turn's planned rows, from the whole transcript's plan. */
   rows: readonly NativeChatTranscriptRow[]
   sources: ReadonlyMap<string, ChatTranscriptSource>
@@ -439,6 +434,18 @@ export function Turn({
     />
   )
 
+  const unreadRowKey =
+    unreadItemId === null
+      ? undefined
+      : rows.find((row) => {
+          const source =
+            row.kind === 'stamp' || row.kind === 'run' ? undefined : sources.get(row.sourceKey)
+          return (
+            source?.kind === 'block' &&
+            source.block.type === 'prose' &&
+            source.block.itemId === unreadItemId
+          )
+        })?.key
   const drawn = rows.map((row) => {
     if (row.kind === 'stamp') {
       return <ChatTimeStamp key={row.key} at={row.at} showDate={row.showDate} />
@@ -473,16 +480,19 @@ export function Turn({
     }
     const { block } = source
     return (
-      <TurnBlockFrame key={row.key} kind={row.kind}>
-        <BlockView
-          block={block}
-          lastPart={block.type !== 'prose' || lastPartOf.get(block.itemId) === block.part}
-          turnEnded={turnEnded}
-          turnId={turn.turnId}
-          turnKey={turn.key}
-          agent={turn.agent}
-        />
-      </TurnBlockFrame>
+      <Fragment key={row.key}>
+        {row.key === unreadRowKey ? <ChatUnreadDivider /> : null}
+        <TurnBlockFrame kind={row.kind}>
+          <BlockView
+            block={block}
+            lastPart={block.type !== 'prose' || lastPartOf.get(block.itemId) === block.part}
+            turnEnded={turnEnded}
+            turnId={turn.turnId}
+            turnKey={turn.key}
+            agent={turn.agent}
+          />
+        </TurnBlockFrame>
+      </Fragment>
     )
   })
 

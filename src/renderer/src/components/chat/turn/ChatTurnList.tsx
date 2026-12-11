@@ -22,12 +22,15 @@ export const ChatTurnList = memo(function ChatTurnList({
   turns,
   isWorking,
   sessionId,
-  epoch
+  epoch,
+  unreadItemId = null
 }: {
   turns: readonly ChatTurn[]
   isWorking: boolean
   sessionId: string
   epoch: string | number | null | undefined
+  /** The reply the unread line sits above for this visit, or null for none. */
+  unreadItemId?: string | null
 }): React.JSX.Element {
   const plan = useMemo(
     () => planChatTranscript(turns, { sessionId, epoch }),
@@ -53,6 +56,7 @@ export const ChatTurnList = memo(function ChatTurnList({
             rows={plan.rowsByTurn.get(turn.key) ?? NO_ROWS}
             sources={plan.sources}
             workDetail={workDetail}
+            unreadItemId={unreadItemId}
           />
         ))}
       </div>

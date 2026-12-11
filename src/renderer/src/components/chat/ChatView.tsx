@@ -47,6 +47,7 @@ import { useChatSubagentSheet } from './panels/use-chat-subagent-sheet'
 import { useChatWorkstreamWorkers } from './panels/use-chat-workstream-workers'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { ChatTurnList } from './turn/ChatTurnList'
+import { useChatReadPosition } from './use-chat-read-position'
 import { ChatMediaGalleryProvider } from './ChatMediaGallery'
 import { attachmentPairingRevision } from './chat-attachment-reader'
 import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
@@ -239,6 +240,14 @@ export function ChatView({
   const appearance = useChatAppearanceStyle()
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
+  const unreadItemId = useChatReadPosition({
+    target,
+    sessionId,
+    epoch: controller.epoch,
+    journalItems,
+    hasOlder: controller.hasOlder,
+    scroller
+  })
 
   const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
   const env = useMemo<ChatTurnEnv>(
@@ -509,6 +518,7 @@ export function ChatView({
                               isWorking={controller.isWorking}
                               sessionId={sessionId}
                               epoch={controller.epoch}
+                              unreadItemId={unreadItemId}
                             />
                             {turns.length === 0 ? emptyState : null}
                             <BrainstormTranscriptFooter />

@@ -21294,7 +21294,11 @@
         "toAuthor": "Replying to {{author}}",
         "toSelf": "Replying to your message",
         "dismiss": "Remove reply quote",
-        "sentQuote": "Replied to: {{quote}}"
+        "sentQuote": "Replied to: {{quote}}",
+        "quotedLabel": "Replied to:"
+      },
+      "unread": {
+        "label": "New"
       },
       "view": {
         "loadingOlderMessages": "Loading older messages",
