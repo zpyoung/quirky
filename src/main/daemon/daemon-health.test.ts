@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { createServer, connect, type Server } from 'node:net'
+import { createServer, connect, type Server, type Socket } from 'node:net'
 import { DaemonServer } from './daemon-server'
 import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import { getDaemonPidPath, serializeDaemonPidFile } from './daemon-spawner'
@@ -298,7 +298,10 @@ describe('daemon health', () => {
     it('settles as unknown when the daemon closes the probe socket', async () => {
       writeFileSync(tokenPath, 'token', { mode: 0o600 })
       let probeRequest: Buffer | undefined
+      const serverSockets = new Set<Socket>()
       const server = createServer((socket) => {
+        serverSockets.add(socket)
+        socket.once('close', () => serverSockets.delete(socket))
         socket.once('data', () => {
           socket.write(`${JSON.stringify({ type: 'hello', ok: true })}\n`)
           socket.once('data', (chunk: Buffer) => {
@@ -318,6 +321,8 @@ describe('daemon health', () => {
         )
         expect(probeRequest?.toString()).toContain('"type":"systemResolverHealth"')
       } finally {
+        // server.close waits on open connections, which Bun may keep past the probe's destroy
+        serverSockets.forEach((socket) => socket.destroy())
         await closeServer(server)
       }
     })

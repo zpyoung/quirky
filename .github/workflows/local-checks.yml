@@ -29,6 +29,7 @@ on:
             renderer-compiler,
             terminal-clipboard-per-gesture,
             terminal-daemon-exit-record,
+            terminal-daemon-resolver-socket-close,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
             terminal-link-rules,
@@ -266,6 +267,47 @@ jobs:
             src/main/daemon/daemon-launched-child-identity.test.ts \
             src/main/daemon/daemon-launched-child-spawn.test.ts \
             src/main/daemon/daemon-spawner.test.ts
+
+  terminal-daemon-resolver-socket-close:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-daemon-resolver-socket-close'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+      - name: Check the resolver probe fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(src/main/daemon/daemon-health.test.ts)
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+      - name: Run the daemon health file under Node and Bun with a scratch HOME
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/daemon-resolver.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          echo "::group::Node"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/daemon/daemon-health.test.ts
+          echo "::endgroup::"
+          echo "::group::Bun"
+          bun --bun node_modules/vitest/vitest.mjs run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/daemon/daemon-health.test.ts
+          echo "::endgroup::"
 
   terminal-quick-command-policy:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-quick-command-policy'
