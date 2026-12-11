@@ -4,31 +4,33 @@ import { GLOBAL_FLAGS } from '../args'
 export const AGENT_SESSION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'list'],
-    summary: 'List chat agents with their session IDs',
+    summary: 'List chat and terminal agents with their session IDs',
     usage: 'quirky agent list [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
-      'Lists the chat sessions on this host, the same rows as `quirky chat list`; use each session id with `agent show` and `agent read`.',
-      'For chat and terminal delivery, use the Quirky session address with `agent send`. Use `quirky terminal list` to find terminal agents.'
+      'Lists chats and terminal agents with a verified Quirky launch on this host.',
+      'Pass a session ID to `agent show`, `agent read`, or `agent send`.'
     ],
     examples: ['quirky agent list --json', 'quirky agent list --worktree current']
   },
   {
     path: ['agent', 'show'],
-    summary: 'Show a chat agent by its session ID',
+    summary: 'Show an agent by its Quirky session ID',
     usage: 'quirky agent show <id> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id'],
     positionalArgs: ['id'],
-    notes: ['<id> is a chat session id from `quirky agent list`.'],
+    notes: ['Use a session ID from `quirky agent list` or a `quirky_session_id:` address.'],
     examples: ['quirky agent show claude_0b1c2d3e_4f5a --json']
   },
   {
     path: ['agent', 'read'],
-    summary: 'Read what a chat agent said, by its session ID',
-    usage: 'quirky agent read <id> [--limit <n>] [--before <cursor>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'before'],
+    summary: 'Read chat history or live terminal output by session ID',
+    usage: 'quirky agent read <id> [--limit <n>] [--before <cursor> | --cursor <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'before', 'cursor'],
     positionalArgs: ['id'],
-    notes: ['Same output as `quirky chat history <id>`: newest page first, --limit at most 200.'],
+    notes: [
+      'For chats, use --before to page history. For terminal agents, use --cursor to page output from the current verified launch.'
+    ],
     examples: ['quirky agent read claude_0b1c2d3e_4f5a --limit 10']
   }
 ]

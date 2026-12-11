@@ -124,7 +124,11 @@ import {
   AgentMentionRenameParams,
   AgentMentionSendParams
 } from './agent-mention-params'
-import { AgentSendParams, AgentWaitParams } from './agent-send-wait-params'
+import {
+  AgentSendParams,
+  AgentTerminalSessionParams,
+  AgentWaitParams
+} from './agent-send-wait-params'
 import {
   AttachmentReadParams,
   AttachmentUploadAppendParams,
@@ -989,6 +993,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
   'agent.send': AgentSendParams,
+  'agent.terminalSession': AgentTerminalSessionParams,
   'agent.wait': AgentWaitParams,
   'agentCliUpdate.check': null,
   'agentCliUpdate.run': AgentCliUpdateRunParams,

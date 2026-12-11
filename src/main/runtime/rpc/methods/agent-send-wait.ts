@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/agent-send-wait-contract'
 import {
   AgentSendParams,
+  AgentTerminalSessionParams,
   AgentWaitParams
 } from '../../../../shared/rpc-contract/agent-send-wait-params'
 import type { MutationReceiptRow } from '../../orchestration/types'
@@ -16,6 +17,7 @@ import { clearedInto } from '../../orchestration/structured-session-lineage'
 import { defineMethod, type RpcContext } from '../core'
 import { agentSendCallerFingerprint } from '../orchestration-mutation-receipt'
 import { sendToAgent } from './agent-send'
+import { readTerminalAgentSession } from './agent-terminal-session-query'
 import { readAgentChatSendVerdict } from './agent-chat-send-verdict'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
@@ -33,6 +35,12 @@ export const AGENT_SEND_WAIT_METHODS = [
     permission: 'workspace',
     params: AgentSendParams,
     handler: sendToAgent
+  }),
+  defineMethod({
+    name: 'agent.terminalSession',
+    permission: 'workspace',
+    params: AgentTerminalSessionParams,
+    handler: readTerminalAgentSession
   }),
   defineMethod({
     name: 'agent.wait',

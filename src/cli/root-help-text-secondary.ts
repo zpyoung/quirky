@@ -93,7 +93,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--focus] [--json]',
   '  quirky agent list [--worktree <selector>] [--json]',
   '  quirky agent show <id> [--json]',
-  '  quirky agent read <id> [--limit <n>] [--before <cursor>] [--json]',
+  '  quirky agent read <id> [--limit <n>] [--before <cursor> | --cursor <n>] [--json]',
   '  quirky agent send <id> <text> [--now] [--retry-request <id>] [--json]',
   '  quirky agent wait <request-id> [--timeout <seconds>] [--json]',
   '  quirky agent installed [--worktree <selector>] [--json]',

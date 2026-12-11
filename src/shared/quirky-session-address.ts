@@ -26,6 +26,10 @@ export function isQuirkySessionId(id: string): id is QuirkySessionId {
   return isAgentSessionId(id) && !isTerminalHandle(id)
 }
 
+export function isTerminalAgentSessionId(id: string): boolean {
+  return /^pty_agent_[a-f0-9]{64}$/.test(id)
+}
+
 export function formatQuirkySessionAddress(quirkySessionId: QuirkySessionId): QuirkySessionAddress {
   const address = `${QUIRKY_SESSION_ADDRESS_PREFIX}${quirkySessionId}`
   // Always true for a checked id; the check brands the address without a type assertion.

@@ -232,6 +232,11 @@ export type RuntimeTerminalRead = {
   draft?: string
 }
 
+export type RuntimeTerminalAgentSessionQuery = { sessionId: string } & (
+  | { source: 'terminal-session'; terminal: RuntimeTerminalShow }
+  | { source: 'terminal-output'; output: RuntimeTerminalRead }
+)
+
 export type RuntimeTerminalRename = {
   handle: string
   tabId: string

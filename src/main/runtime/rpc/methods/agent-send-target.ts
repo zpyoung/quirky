@@ -1,6 +1,7 @@
 import {
   formatQuirkySessionAddress,
   isQuirkySessionId,
+  isTerminalAgentSessionId,
   parseQuirkySessionAddress,
   QUIRKY_SESSION_ADDRESS_PREFIX
 } from '../../../../shared/quirky-session-address'
@@ -11,7 +12,6 @@ import {
   lookupQuirkyAgentSession,
   structuredSessionMailReach
 } from '../../orchestration/structured-session-mail-address'
-import { isTerminalAgentSessionId } from '../../terminal/identity/terminal-agent-session-id'
 import type { RpcContext } from '../core'
 
 type TargetRuntime = Pick<
