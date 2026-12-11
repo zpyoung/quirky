@@ -1,4 +1,4 @@
-name: Native mobile WebView adoption
+name: Mobile WebView adoption and page bundle
 
 on:
   workflow_call:
@@ -92,3 +92,16 @@ jobs:
           arch: x86_64
           working-directory: mobile/android
           script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest --no-daemon
+
+  page-bundle:
+    name: Phone page bundle on PR merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Report tested merge and base
+        run: git log -1 --format='merge=%H base=%P'
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle

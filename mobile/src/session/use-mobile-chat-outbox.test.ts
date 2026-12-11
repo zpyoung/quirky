@@ -1,7 +1,6 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { resetMobileNativeChatDraftStoreForTests } from './mobile-native-chat-draft-store'
 import { useMobileChatOutbox, type MobileChatOutboxControls } from './use-mobile-chat-outbox'
 
@@ -24,14 +23,7 @@ function Screen({ args }: { args: Parameters<typeof useMobileChatOutbox>[0] }) {
   return null
 }
 
-it('keeps the first send when only a later message with the same text is acknowledged', async () => {
-  const earlier: NativeChatMessage = {
-    id: 'previous',
-    role: 'assistant',
-    blocks: [{ type: 'text', text: 'Ready' }],
-    timestamp: null,
-    source: 'transcript'
-  }
+it('drains a later same-text send without discarding the uncertain first send', async () => {
   const text = 'Continue'
   const replay = vi
     .fn<Parameters<typeof useMobileChatOutbox>[0]['replay']>()
@@ -42,7 +34,6 @@ it('keeps the first send when only a later message with the same text is acknowl
     offline: true,
     canDrain: false,
     sessionId: 'session',
-    messages: [earlier],
     send: async () => 'rejected' as const,
     replay,
     appendDraft: () => true,
@@ -61,17 +52,6 @@ it('keeps the first send when only a later message with the same text is acknowl
   const connected = { ...offline, offline: false, canDrain: true }
   await act(async () => {
     held.renderer?.update(createElement(Screen, { args: connected }))
-  })
-  const echo: NativeChatMessage = {
-    id: 'later-send',
-    role: 'user',
-    blocks: [{ type: 'text', text }],
-    timestamp: null,
-    source: 'transcript'
-  }
-  const afterEcho = { ...connected, messages: [earlier, echo] }
-  await act(async () => {
-    held.renderer?.update(createElement(Screen, { args: afterEcho }))
   })
 
   expect(held.controls?.cards).toEqual([

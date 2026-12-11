@@ -62,9 +62,9 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
     []
   )
   const entries = useChatOutbox(key)
-  const first = entries.find((entry) => entry.state !== 'uncertain')
 
   useEffect(() => {
+    const first = entries.find((entry) => entry.state !== 'uncertain')
     if (
       !key ||
       !canDrain ||
@@ -111,12 +111,12 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
               )
         )
       } else {
-        // A later message with the same text cannot prove delivery of this entry.
+        // Keep the uncertain entry. Publishing the queue also admits the next waiting send.
         editChatOutbox(key, (entries) => [...entries])
       }
       void flushChatDraft(key)
     })()
-  }, [canDrain, first, key, sessionId])
+  }, [canDrain, entries, key, sessionId])
 
   const send: Send = useCallback(
     async (text, images, deadline, attachments, sentAt, intent) => {
