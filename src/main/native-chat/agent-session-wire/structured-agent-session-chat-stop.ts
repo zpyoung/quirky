@@ -67,7 +67,7 @@ export function mutateWithChatStop<TValue>(
   let windDown:
     | { owed: StructuredAgentSessionStopWindDown; ctx: AgentSessionTurnContext }
     | undefined
-  let reached = params.stoppedPrePrompt === true
+  const reached = params.stoppedPrePrompt === true
   const named = turnId !== undefined ? { turnId } : {}
   // Its own step wrote the Stop's event first.
   const stopChild = () => context.stopAgent(sessionId, { recorded: 'user-stop' })
@@ -157,15 +157,12 @@ export function mutateWithChatStop<TValue>(
     )
   }
   const stop = async (ctx: AgentSessionTurnContext): Promise<ChatStopOutcome> => {
-    const operations = params.admitInterrupt
-      ? []
-      : context.acquireAborts.captureOperations(sessionId)
     const flight = params.admitInterrupt ? undefined : context.startFlights.get(sessionId)
     const target = captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,
       endsSession: ctx.adapter.stopEndsSession?.(ctx.sessionId) === true,
-      stoppedPrePrompt: reached || operations.length > 0 || flight !== undefined
+      stoppedPrePrompt: reached || flight !== undefined
     })
     if (
       !target ||
@@ -177,10 +174,6 @@ export function mutateWithChatStop<TValue>(
     const accepted = await accept(ctx, target)
     if (!accepted.ok) {
       return accepted
-    }
-    for (const abort of operations) {
-      abort()
-      reached = true
     }
     // Invalidation belongs to the accepted Stop, including a claim made after its early abort.
     if (flight && (target.queued || target.reach === 'withdraw' || target.reach === 'starting')) {

@@ -63,9 +63,8 @@ export type StructuredAgentSessionMutationContext = {
    *  journal commit (a conversation command). Draft-table changes need no call:
    *  the draft store notifies through the journal's own commit listener. */
   wakeQueuedDrain?: (sessionId: string) => void
-  /** The provider wait each session's serialize is on (a start, an option write), which a caller
-   *  outside that serialize aborts. */
-  acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
+  /** Aborts an acquisition blocked in the provider from outside its session queue. */
+  acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort'>
   /** Moved by every pick a running child takes, so a report it read before is never persisted. */
   now: () => number
   /** Pre-turn workspace snapshots a rewind restores files from. */

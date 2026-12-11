@@ -38,7 +38,6 @@ export type AgentSessionWriteKind =
   /** A /clear or /compact: refused while the agent works, in words of its own. */
   | 'clear'
   | 'compact'
-  | 'goal'
 
 /** The kind of write an `agentSession.*` call stands for. */
 export function agentSessionWriteKindForMethod(

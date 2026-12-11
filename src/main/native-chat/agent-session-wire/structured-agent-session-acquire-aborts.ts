@@ -3,7 +3,7 @@
 export class StructuredAgentSessionAcquireAborts {
   private readonly inFlight = new Map<
     string,
-    Set<{ controller: AbortController; handover: boolean; goal: boolean }>
+    Set<{ controller: AbortController; handover: boolean }>
   >()
   /** Set by quit: the host is going away, so an attach that begins after it starts aborted. */
   private quitReason: Error | null = null
@@ -11,8 +11,7 @@ export class StructuredAgentSessionAcquireAborts {
   /** For the provider wait about to run; `end` once it settles. */
   begin(
     sessionId: string,
-    handover = false,
-    goal = false
+    handover = false
   ): { signal: AbortSignal; abort: () => void; end: () => void } {
     const controller = new AbortController()
     if (this.quitReason) {
@@ -36,21 +35,11 @@ export class StructuredAgentSessionAcquireAborts {
     }
   }
 
-  captureOperations(sessionId: string): (() => void)[] {
-    return [...(this.inFlight.get(sessionId) ?? [])]
-      .filter(({ controller, goal }) => goal && !controller.signal.aborted)
-      .map(
-        ({ controller }) =>
-          () =>
-            controller.abort(new Error('stopped during goal change'))
-      )
-  }
-
   /** A no-op when the session has nothing in flight. */
   abort(sessionId: string, reason: string | Error): boolean {
     let reached = false
-    for (const { controller, handover, goal } of this.inFlight.get(sessionId) ?? []) {
-      reached ||= (handover || goal) && !controller.signal.aborted
+    for (const { controller, handover } of this.inFlight.get(sessionId) ?? []) {
+      reached ||= handover && !controller.signal.aborted
       controller.abort(typeof reason === 'string' ? new Error(reason) : reason)
     }
     return reached

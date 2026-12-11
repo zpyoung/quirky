@@ -50,8 +50,7 @@ const NOT_DONE: Record<AgentSessionWriteKind, AgentSessionWriteNoticeSentence> =
   command: 'notDoneCommand',
   'queued-edit': 'notDoneQueuedEdit',
   clear: 'notDoneCommand',
-  compact: 'notDoneCommand',
-  goal: 'notDoneGoal'
+  compact: 'notDoneCommand'
 }
 
 /** A /clear or /compact refused because the agent is working: one plain sentence for every
