@@ -29,6 +29,8 @@ vi.mock('electron', () => ({
 }))
 
 async function createStore() {
+  // A reopened profile inherits the sidecar only after its previous owner has drained and closed.
+  await closeTestStores()
   const { setSecretStore } = await import('../shared/secret-store')
   setSecretStore({
     isEncryptionAvailable: () => {

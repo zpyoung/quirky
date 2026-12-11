@@ -187,7 +187,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     getSnapshot: getRemoteServerUpdaterSnapshot,
     check: checkForRemoteServerUpdate,
     download: downloadRemoteServerUpdate,
-    install: installRemoteServerUpdate
+    install: (runtimeId) => installRemoteServerUpdate(runtimeId, state.mainWindow)
   })
   patchPackagedProcessPath()
   // Why: the sync seed above covers early IPC (homebrew/nix); the async login-shell probe below (packaged only) then adds the user's rc PATH.
