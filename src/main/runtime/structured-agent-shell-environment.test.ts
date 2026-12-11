@@ -1,11 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as loginShell from '../startup/login-shell-environment'
-import type * as childProcess from 'node:child_process'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import {
   createStructuredAgentEnvironmentResolvers,
@@ -13,28 +9,62 @@ import {
   structuredAgentProxyOverlay
 } from './structured-agent-shell-environment'
 
-const { runProcessMock, spawnProcessMock } = vi.hoisted(() => ({
-  runProcessMock: vi.fn(),
-  spawnProcessMock: vi.fn()
-}))
+const spawnProcessMock = vi.hoisted(() =>
+  vi.fn((): EventEmitter => {
+    throw new Error('Unexpected login-shell probe')
+  })
+)
 
 vi.mock('@quirky/process-host', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  runProcess: runProcessMock
+  spawnProcess: spawnProcessMock
 }))
 
-vi.mock('node:child_process', async (importOriginal) => {
-  const real = await importOriginal<typeof childProcess>()
+const fallbackEnv = { PATH: '/fixture/app/bin' }
+
+vi.mock('../startup/login-shell-environment', async (importOriginal) => {
+  const real = await importOriginal<typeof loginShell>()
+  const fixtureOptions = () => ({ shellOverride: '/fixture/login-shell', env: fallbackEnv })
   return {
     ...real,
-    spawn: (...args: Parameters<typeof real.spawn>) =>
-      spawnProcessMock(...args) ?? real.spawn(...args)
+    captureLoginShellEnvironment: (options: loginShell.ResolveLoginShellEnvironmentOptions = {}) =>
+      real.captureLoginShellEnvironment({ ...options, ...fixtureOptions() }),
+    resolveLoginShellEnvironment: (options: loginShell.ResolveLoginShellEnvironmentOptions = {}) =>
+      real.resolveLoginShellEnvironment({ ...options, ...fixtureOptions() })
   }
 })
 
 const INHERIT_ALL = { inheritAll: true, names: [] }
+const INITIAL_CAPTURE_AT = 1_000
+const REFRESH_AT = INITIAL_CAPTURE_AT + 10_000
+const START = '\0__QUIRKY_LOGIN_SHELL_ENV_START__\0'
+const END = '\0__QUIRKY_LOGIN_SHELL_ENV_END__\0'
 
-afterEach(loginShell.resetLoginShellEnvironmentCacheForTests)
+function nextShellProbe() {
+  const started = Promise.withResolvers<number>()
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn()
+  })
+  spawnProcessMock.mockImplementationOnce(() => {
+    started.resolve(Date.now())
+    return child
+  })
+
+  const close = (output: string): void => {
+    child.stdout.emit('data', Buffer.from(output))
+    child.emit('close')
+  }
+  return {
+    startedAt: started.promise,
+    capture: (path: string) => close(`${START}PATH=${path}\0${END}`),
+    refuse: () => close(`${START}PATH=/fixture/partial\0`),
+    unavailable: () => child.emit('error', new Error('Fixture shell unavailable')),
+    kill: child.kill
+  }
+}
 
 it('keeps configured proxy aliases from masking an explicit agent proxy', async () => {
   const resolvers = createStructuredAgentEnvironmentResolvers({
@@ -109,205 +139,147 @@ describe('structuredAgentBaseEnvironment', () => {
   })
 })
 
-describe('createStructuredAgentEnvironmentResolvers', () => {
-  it.skipIf(process.platform === 'win32')(
-    'keeps the last good snapshot when a later login-shell capture fails',
-    async () => {
-      vi.useFakeTimers()
-      vi.stubEnv('SHELL', '/bin/zsh')
-      const snapshots = ['/profile/A', undefined, '/profile/B']
-      spawnProcessMock.mockImplementation(() => {
-        const child = Object.assign(new EventEmitter(), {
-          stdin: new PassThrough(),
-          stdout: new PassThrough(),
-          stderr: new PassThrough()
-        })
-        const path = snapshots.shift()
-        queueMicrotask(() => {
-          if (path) {
-            child.stdout.end(
-              Buffer.from(
-                `\0__QUIRKY_LOGIN_SHELL_ENV_START__\0PATH=${path}\0\0__QUIRKY_LOGIN_SHELL_ENV_END__\0`
-              )
-            )
-          }
-          child.emit('close')
-        })
-        return child
+describe.skipIf(process.platform === 'win32')('login-shell snapshot lifecycle', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(INITIAL_CAPTURE_AT)
+  })
+
+  afterEach(() => {
+    vi.runOnlyPendingTimers()
+    vi.useRealTimers()
+    spawnProcessMock.mockReset()
+    loginShell.resetLoginShellEnvironmentCacheForTests()
+  })
+
+  it.each(['refuse', 'unavailable'] as const)(
+    'keeps the last good snapshot through a later %s probe and publishes recovery',
+    async (failure) => {
+      const first = nextShellProbe()
+      const resolvers = createStructuredAgentEnvironmentResolvers({
+        resolveShellEnvironmentPolicy: () => INHERIT_ALL
       })
-      try {
-        const resolvers = createStructuredAgentEnvironmentResolvers({
-          resolveShellEnvironmentPolicy: () => INHERIT_ALL
-        })
-        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/A')
 
-        vi.advanceTimersByTime(10_000)
-        const beforeFailure = resolvers.resolveBaseEnvironment()
-        const failed = loginShell.captureLoginShellEnvironment({ startedAfter: Date.now() })
-        expect((await beforeFailure).PATH).toBe('/profile/A')
-        expect((await failed).status).toBe('fallback')
-        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/A')
+      expect(await first.startedAt).toBe(INITIAL_CAPTURE_AT)
+      first.capture('/profile/A')
+      expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/A' })
 
-        vi.advanceTimersByTime(10_000)
-        const beforeRecovery = resolvers.resolveBaseEnvironment()
-        const recovered = loginShell.captureLoginShellEnvironment({ startedAfter: Date.now() })
-        expect((await beforeRecovery).PATH).toBe('/profile/A')
-        expect((await recovered).env.PATH).toBe('/profile/B')
-        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/B')
-      } finally {
-        spawnProcessMock.mockReset()
-        vi.unstubAllEnvs()
-        vi.useRealTimers()
-      }
+      const failed = nextShellProbe()
+      vi.setSystemTime(REFRESH_AT)
+      expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/A' })
+      expect(await failed.startedAt).toBe(REFRESH_AT)
+      const failureResult = loginShell.captureLoginShellEnvironment({ startedAfter: REFRESH_AT })
+      failed[failure]()
+      expect(await failureResult).toEqual({ status: 'fallback', env: fallbackEnv })
+      expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/A' })
+
+      const recovered = nextShellProbe()
+      const recoveryAt = REFRESH_AT + 10_000
+      vi.setSystemTime(recoveryAt)
+      expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/A' })
+      expect(await recovered.startedAt).toBe(recoveryAt)
+      const recoveryResult = loginShell.captureLoginShellEnvironment({ startedAfter: recoveryAt })
+      recovered.capture('/profile/B')
+      expect(await recoveryResult).toEqual({ status: 'captured', env: { PATH: '/profile/B' } })
+      expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/B' })
+      expect(spawnProcessMock).toHaveBeenCalledTimes(3)
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'shares the login-shell run an earlier reader started instead of running the shell again',
-    async () => {
-      const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-runs-'))
-      const counter = join(dir, 'count')
-      const shell = join(dir, 'shell.sh')
-      await writeFile(
-        shell,
-        [
-          '#!/bin/sh',
-          `echo run >> '${counter}'`,
-          "printf '\\000__QUIRKY_LOGIN_SHELL_ENV_START__\\000PATH=/profile/bin\\000\\000__QUIRKY_LOGIN_SHELL_ENV_END__\\000'",
-          ''
-        ].join('\n')
-      )
-      await chmod(shell, 0o755)
-      const originalShell = process.env.SHELL
-      process.env.SHELL = shell
-      try {
-        // Startup readers such as the Claude account router capture before the runtime exists.
-        const early = loginShell.resolveLoginShellEnvironment()
-        const resolvers = createStructuredAgentEnvironmentResolvers({
-          resolveShellEnvironmentPolicy: () => INHERIT_ALL
-        })
-        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/bin')
-        expect((await early).PATH).toBe('/profile/bin')
-        expect((await readFile(counter, 'utf8')).trim().split('\n')).toHaveLength(1)
-      } finally {
-        if (originalShell === undefined) {
-          delete process.env.SHELL
-        } else {
-          process.env.SHELL = originalShell
-        }
-        loginShell.resetLoginShellEnvironmentCacheForTests()
-        await rm(dir, { recursive: true, force: true })
-      }
-    }
-  )
+  it('shares the login-shell run an earlier reader started instead of running the shell again', async () => {
+    const first = nextShellProbe()
+    const early = loginShell.resolveLoginShellEnvironment()
+    expect(await first.startedAt).toBe(INITIAL_CAPTURE_AT)
 
-  it.skipIf(process.platform === 'win32')(
-    'retries a launch on a shell run started after it looked, not on one that predates an install',
-    async () => {
-      const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-install-'))
-      const [counter, pathFile, hold, shell] = ['count', 'path', 'hold', 'shell.sh'].map((name) =>
-        join(dir, name)
+    const resolvers = createStructuredAgentEnvironmentResolvers({
+      resolveShellEnvironmentPolicy: () => INHERIT_ALL
+    })
+    const runtime = resolvers.resolveBaseEnvironment()
+    first.capture('/profile/bin')
+    expect(await early).toEqual({ PATH: '/profile/bin' })
+    expect(await runtime).toEqual({ PATH: '/profile/bin' })
+    expect(spawnProcessMock).toHaveBeenCalledOnce()
+  })
+
+  it.each(['before', 'after'] as const)(
+    'retries a launch on a fresh probe when the pre-install probe finishes %s it',
+    async (staleCompletion) => {
+      const first = nextShellProbe()
+      const resolvers = createStructuredAgentEnvironmentResolvers({
+        resolveShellEnvironmentPolicy: () => INHERIT_ALL
+      })
+      expect(await first.startedAt).toBe(INITIAL_CAPTURE_AT)
+      first.capture('/old')
+      expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/old')
+
+      const stale = nextShellProbe()
+      vi.setSystemTime(REFRESH_AT)
+      expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/old')
+      expect(await stale.startedAt).toBe(REFRESH_AT)
+      const staleResult = loginShell.captureLoginShellEnvironment({ startedAfter: REFRESH_AT })
+
+      const fresh = nextShellProbe()
+      const lookupAt = REFRESH_AT + 1
+      vi.setSystemTime(lookupAt)
+      const resolve = vi.fn(async () => {
+        const { PATH } = await resolvers.resolveBaseEnvironment()
+        return { command: PATH === '/installed' ? '/installed/agent' : 'agent', PATH }
+      })
+      const launch = resolveAgainAfterRefreshOnMissingProgram(
+        resolve,
+        resolvers.refreshAfterMissingProgram,
+        { env: ({ PATH }) => ({ PATH }) }
       )
-      // Run 2 reads PATH, then waits while `hold` exists: a background rerun still going.
-      await writeFile(
-        shell,
-        [
-          '#!/bin/sh',
-          `echo run >> '${counter}'; n=$(wc -l < '${counter}'); p=$(cat '${pathFile}')`,
-          `if [ $n -eq 2 ]; then while [ -f '${hold}' ]; do sleep 0.02; done; fi`,
-          'printf \'\\000__QUIRKY_LOGIN_SHELL_ENV_START__\\000PATH=%s\\000\\000__QUIRKY_LOGIN_SHELL_ENV_END__\\000\' "$p"',
-          ''
-        ].join('\n')
-      )
-      await chmod(shell, 0o755)
-      await writeFile(pathFile, '/old')
-      const originalShell = process.env.SHELL
-      process.env.SHELL = shell
-      vi.useFakeTimers({ toFake: ['Date'] })
-      try {
-        const resolvers = createStructuredAgentEnvironmentResolvers({
-          resolveShellEnvironmentPolicy: () => INHERIT_ALL
-        })
+
+      expect(await fresh.startedAt).toBe(lookupAt)
+      if (staleCompletion === 'before') {
+        stale.capture('/old')
+        expect((await staleResult).env.PATH).toBe('/old')
         expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/old')
-        await writeFile(hold, '')
-        vi.advanceTimersByTime(10_000)
-        await resolvers.resolveBaseEnvironment()
-        await vi.waitFor(async () =>
-          expect((await readFile(counter, 'utf8')).trim().split('\n')).toHaveLength(2)
-        )
-        await writeFile(pathFile, '/installed')
-        vi.advanceTimersByTime(1)
-        const launch = resolveAgainAfterRefreshOnMissingProgram(
-          async () => {
-            const { PATH } = await resolvers.resolveBaseEnvironment()
-            return { command: PATH === '/installed' ? '/installed/agent' : 'agent', PATH }
-          },
-          resolvers.refreshAfterMissingProgram,
-          { env: ({ PATH }) => ({ PATH }) }
-        )
-        await new Promise((resolve) => setTimeout(resolve, 300))
-        await rm(hold, { force: true })
-        expect((await launch).command).toBe('/installed/agent')
-      } finally {
-        vi.useRealTimers()
-        if (originalShell === undefined) {
-          delete process.env.SHELL
-        } else {
-          process.env.SHELL = originalShell
-        }
-        await rm(dir, { recursive: true, force: true })
       }
+      expect(resolve).toHaveBeenCalledOnce()
+      fresh.capture('/installed')
+      expect(await launch).toEqual({ command: '/installed/agent', PATH: '/installed' })
+      if (staleCompletion === 'after') {
+        stale.capture('/old')
+        expect((await staleResult).env.PATH).toBe('/old')
+      }
+      expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/installed')
+      expect(resolve).toHaveBeenCalledTimes(2)
+      expect(spawnProcessMock).toHaveBeenCalledTimes(3)
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'holds a miss for at most one shell timeout when the login shell hangs, keeping the snapshot',
-    async () => {
-      const dir = await mkdtemp(join(tmpdir(), 'quirky-structured-shell-hang-'))
-      const [counter, shell] = ['count', 'shell.sh'].map((name) => join(dir, name))
-      // Run 1 answers; every later run hangs, as a profile stuck on a prompt does.
-      await writeFile(
-        shell,
-        [
-          '#!/bin/sh',
-          `echo run >> '${counter}'; n=$(wc -l < '${counter}')`,
-          'if [ $n -gt 1 ]; then exec sleep 30; fi',
-          "printf '\\000__QUIRKY_LOGIN_SHELL_ENV_START__\\000PATH=/profile/A\\000\\000__QUIRKY_LOGIN_SHELL_ENV_END__\\000'",
-          ''
-        ].join('\n')
-      )
-      await chmod(shell, 0o755)
-      const originalShell = process.env.SHELL
-      process.env.SHELL = shell
-      try {
-        const resolvers = createStructuredAgentEnvironmentResolvers({
-          resolveShellEnvironmentPolicy: () => INHERIT_ALL
-        })
-        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/A')
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-        let released = false
-        void resolvers.refreshAfterMissingProgram(Date.now()).then(() => {
-          released = true
-        })
-        await vi.advanceTimersByTimeAsync(4_999)
-        expect(released).toBe(false)
-        await vi.advanceTimersByTimeAsync(1)
-        expect(released).toBe(true)
-        expect((await resolvers.resolveBaseEnvironment()).PATH).toBe('/profile/A')
-      } finally {
-        vi.useRealTimers()
-        if (originalShell === undefined) {
-          delete process.env.SHELL
-        } else {
-          process.env.SHELL = originalShell
-        }
-        await rm(dir, { recursive: true, force: true })
-      }
-    },
-    // Real shell spawns; a loaded runner can take seconds for the first one.
-    20_000
-  )
+  it('holds a miss for at most one shell timeout when the login shell hangs, keeping the snapshot', async () => {
+    const first = nextShellProbe()
+    const resolvers = createStructuredAgentEnvironmentResolvers({
+      resolveShellEnvironmentPolicy: () => INHERIT_ALL
+    })
+    expect(await first.startedAt).toBe(INITIAL_CAPTURE_AT)
+    first.capture('/profile/A')
+    expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/A' })
 
+    const hung = nextShellProbe()
+    const lookupAt = INITIAL_CAPTURE_AT + 1
+    vi.setSystemTime(lookupAt)
+    let released = false
+    const miss = resolvers.refreshAfterMissingProgram(lookupAt).then(() => {
+      released = true
+    })
+    expect(await hung.startedAt).toBe(lookupAt)
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(released).toBe(false)
+    expect(hung.kill).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(released).toBe(true)
+    await miss
+    expect(hung.kill).toHaveBeenCalledExactlyOnceWith('SIGKILL')
+    expect(await resolvers.resolveBaseEnvironment()).toEqual({ PATH: '/profile/A' })
+    expect(spawnProcessMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('createStructuredAgentEnvironmentResolvers', () => {
   it('rereads settings on every acquisition while the shell env is read once', async () => {
     let overlay = 'A'
     const resolveEnvironment = vi.fn(async () => ({ PATH: '/shell/A' }))

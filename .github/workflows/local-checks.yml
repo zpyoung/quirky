@@ -23,6 +23,7 @@ on:
             contracts,
             regressions,
             macos-contracts,
+            last-good-shell-snapshot,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -172,6 +173,20 @@ jobs:
           src/main/antigravity/native-account-auto-switch.test.ts
       - name: Check CFNetwork PAC lookup without evaluating PAC
         run: xcrun swift config/scripts/antigravity-proxy-lookup-fixture.swift
+
+  last-good-shell-snapshot:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'last-good-shell-snapshot'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check last-good shell snapshot and launch recovery
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/structured-agent-shell-environment.test.ts
 
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'
