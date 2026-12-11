@@ -242,7 +242,7 @@
         "requireApproval": "グラフの承認を必須にする",
         "requireApprovalDescription": "タスクの開始前に、送信されたタスクグラフをあなたが承認します。",
         "implementerCast": "実装担当のキャスト",
-        "implementerCastDescription": "タスクワーカーのエージェント、モデル、エフォート。または順序付きフォールバックを持つルール。",
+        "implementerCastDescription": "タスクワーカーの Agent、モデル、エフォート。または順序付きフォールバックを持つルール。",
         "gateCommands": "ゲートコマンド",
         "build": "ビルド",
         "targetedTest": "対象テストコマンド",
