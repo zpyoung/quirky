@@ -82,7 +82,7 @@ test('opens the linked sibling text in the clicked paired workspace without reve
       )
       await waitForTerminalOutput(page, `${FILE}:2:3`, 30_000)
 
-      const point = await page.evaluate((suffix) => {
+      const point = await page.evaluate((printed) => {
         const state = window.__store?.getState()
         const tabId = state?.activeTabId
         const manager = tabId ? window.__paneManagers?.get(tabId) : null
@@ -95,18 +95,21 @@ test('opens the linked sibling text in the clicked paired workspace without reve
         }
         const buffer = terminal.buffer.active
         const rect = screen.getBoundingClientRect()
-        for (let row = terminal.rows - 1; row >= 0; row--) {
-          const text = buffer.getLine(buffer.viewportY + row)?.translateToString(false) ?? ''
-          const col = text.indexOf(suffix)
-          if (col !== -1) {
-            return {
-              x: rect.left + (col + 3.5) * cell.width,
-              y: rect.top + (row + 0.5) * cell.height
-            }
-          }
+        const cells = Array.from({ length: terminal.rows }, (_, row) =>
+          (buffer.getLine(buffer.viewportY + row)?.translateToString(false) ?? '').padEnd(
+            terminal.cols
+          )
+        ).join('')
+        const start = cells.lastIndexOf(printed)
+        if (start === -1) {
+          throw new Error('Printed fixture link not in the terminal viewport')
         }
-        throw new Error('Printed fixture link not in the terminal viewport')
-      }, FILE)
+        const middle = start + Math.floor(printed.length / 2)
+        return {
+          x: rect.left + ((middle % terminal.cols) + 0.5) * cell.width,
+          y: rect.top + (Math.floor(middle / terminal.cols) + 0.5) * cell.height
+        }
+      }, `${filePath}:2:3`)
       await page.mouse.move(point.x, point.y)
       await expect(page.locator('.xterm-hover')).toHaveCount(1)
       await page.mouse.click(point.x, point.y)
