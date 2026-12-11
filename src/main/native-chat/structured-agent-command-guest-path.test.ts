@@ -38,24 +38,24 @@ function binDir(name: string): string {
 
 // Why posix-only: the guest is Linux; Windows resolution never consults drive mounts.
 describe.skipIf(process.platform === 'win32')('launch-time CLI resolution in a WSL guest', () => {
-  it('skips a Windows shim on a drive mount for the Linux CLI behind it', () => {
+  it('skips a Windows shim on a drive mount for the Linux CLI behind it', async () => {
     const windowsDrive = binDir('drive')
     const linuxBin = binDir('linux')
     guest.mounts = [windowsDrive]
-    expect(
+    await expect(
       resolveStructuredAgentCommand('codex', {}, { pathEnv: `${windowsDrive}:${linuxBin}` })
-    ).toBe(join(linuxBin, 'codex'))
+    ).resolves.toBe(join(linuxBin, 'codex'))
   })
 
-  it("filters this process's PATH when the caller gives none", () => {
+  it("filters this process's PATH when the caller gives none", async () => {
     const windowsDrive = binDir('drive')
     const linuxBin = binDir('linux')
     guest.mounts = [windowsDrive]
     vi.stubEnv('PATH', `${windowsDrive}:${linuxBin}`)
-    expect(resolveStructuredAgentCommand('codex', {})).toBe(join(linuxBin, 'codex'))
+    await expect(resolveStructuredAgentCommand('codex', {})).resolves.toBe(join(linuxBin, 'codex'))
   })
 
-  it('filters the PATH a Command setting resolves through', () => {
+  it('filters the PATH a Command setting resolves through', async () => {
     const windowsDrive = binDir('drive')
     const linuxBin = binDir('linux')
     guest.mounts = [windowsDrive]
@@ -63,15 +63,17 @@ describe.skipIf(process.platform === 'win32')('launch-time CLI resolution in a W
       agentCmdOverrides: { codex: 'codex-custom' },
       agentDefaultEnv: { codex: { PATH: `${windowsDrive}:${linuxBin}` } }
     }
-    expect(resolveStructuredAgentCommand('codex', settings)).toBe(join(linuxBin, 'codex-custom'))
+    await expect(resolveStructuredAgentCommand('codex', settings)).resolves.toBe(
+      join(linuxBin, 'codex-custom')
+    )
   })
 
-  it('keeps the first PATH match off a guest', () => {
+  it('keeps the first PATH match off a guest', async () => {
     const first = binDir('first')
     const second = binDir('second')
-    expect(resolveStructuredAgentCommand('codex', {}, { pathEnv: `${first}:${second}` })).toBe(
-      join(first, 'codex')
-    )
+    await expect(
+      resolveStructuredAgentCommand('codex', {}, { pathEnv: `${first}:${second}` })
+    ).resolves.toBe(join(first, 'codex'))
   })
 })
 

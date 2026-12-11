@@ -73,7 +73,7 @@ export type StructuredAgentLaunchCheck = {
   resolveLaunch: (
     env: Record<string, string>,
     commandSettings: StructuredAgentCommandSettings
-  ) => { command: string; env: Record<string, string> }
+  ) => Promise<{ command: string; env: Record<string, string> }>
   /** Whether a release that binary prints on `--version` runs a structured chat. */
   supportsVersion: (version: string) => boolean
   versionArgs?: readonly string[]

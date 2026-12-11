@@ -8,7 +8,6 @@ import {
   type AgentSessionProviderHandleLink
 } from '../../shared/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
-import type { resolveCliCommand } from '../../shared/node-cli-command-resolution'
 import {
   isStableCliVersionFrom,
   isStableCliVersionOnLine,
@@ -17,7 +16,8 @@ import {
 import {
   resolveAgainAfterRefreshOnMissingProgram,
   resolveStructuredAgentCommand,
-  type StructuredAgentCommandSettings
+  type StructuredAgentCommandSettings,
+  type StructuredCliResolver
 } from '../native-chat/structured-agent-command-resolution'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
@@ -35,7 +35,7 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   replacement?: 'unsaved' | 'restore-failed'
 }
 export type PiRpcLaunchPartDeps = {
-  resolveCommand?: typeof resolveCliCommand
+  resolveCommand?: StructuredCliResolver
   probeVersion?: typeof probeAgentCliVersion
   resolveFullAccess?: () => boolean
 }
@@ -55,8 +55,8 @@ export function supportsPiRpcVersion(version: string): boolean {
 export function resolvePiRpcCommand(
   env: Readonly<Record<string, string>>,
   commandSettings: StructuredAgentCommandSettings = {},
-  resolve?: typeof resolveCliCommand
-): string {
+  resolve?: StructuredCliResolver
+): Promise<string> {
   const homePath = env.HOME ?? env.USERPROFILE
   return resolveStructuredAgentCommand(
     'pi',
@@ -139,7 +139,7 @@ export function resolvePiRpcInvocation(deps: {
   accountDir: string
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   commandSettings?: StructuredAgentCommandSettings
-  resolveCommand?: typeof resolveCliCommand
+  resolveCommand?: StructuredCliResolver
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Where the program starts, for a PATH entry relative to it; Quirky's own when absent. */
   resolveWorkingDirectory?: () => Promise<string> | string
@@ -153,7 +153,10 @@ export function resolvePiRpcInvocation(deps: {
         }
       }
       env.PI_CODING_AGENT_DIR = deps.accountDir
-      return { env, command: resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }
+      return {
+        env,
+        command: await resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand)
+      }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory }

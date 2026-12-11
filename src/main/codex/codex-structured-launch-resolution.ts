@@ -7,7 +7,7 @@ import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session
 import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
 import { linkCodexChatAccountHistory } from './codex-chat-account-history'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
-import { resolveCodexCommand } from '../codex-cli/command'
+import { resolveCodexCommandAsync } from '../codex-cli/command'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
 import type { CodexStructuredLaunch } from './codex-structured-session-adapter'
@@ -31,7 +31,10 @@ import { codexMcpConfigArgs, readDeliveredMcpServers } from '../mcp-servers/mcp-
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
   /** Overridden in tests; production scans the boot-cached PATH and version-manager dirs. */
-  resolveCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
+  resolveCommand?: (options?: {
+    pathEnv?: string | null
+    homePath?: string
+  }) => string | Promise<string>
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -74,7 +77,7 @@ async function readCodexStructuredInvocation(
   const environment = await deps.resolveEnvironment?.()
   const pathEnv = environment?.PATH ?? environment?.Path ?? null
   const homePath = environment?.HOME ?? environment?.USERPROFILE
-  const command = (deps.resolveCommand ?? resolveCodexCommand)({
+  const command = await (deps.resolveCommand ?? resolveCodexCommandAsync)({
     pathEnv,
     ...(homePath ? { homePath } : {})
   })

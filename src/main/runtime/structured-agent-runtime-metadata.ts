@@ -38,9 +38,9 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     ...(supportsVersion
       ? {
           launchCheck: {
-            resolveLaunch: (shellEnv, commandSettings) => {
+            resolveLaunch: async (shellEnv, commandSettings) => {
               const env = { ...shellEnv, ...spec.env }
-              const command = resolveAcpLaunchCommand(spec, env, {
+              const command = await resolveAcpLaunchCommand(spec, env, {
                 commandSettings,
                 dataDirectory: null
               })

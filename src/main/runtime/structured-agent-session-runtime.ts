@@ -108,8 +108,14 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
   resolveWorkspacePortBlock?: (workspaceId: string) => WorktreePortBlock | null
-  resolveCodexCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
-  resolveClaudeCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
+  resolveCodexCommand?: (options?: {
+    pathEnv?: string | null
+    homePath?: string
+  }) => string | Promise<string>
+  resolveClaudeCommand?: (options?: {
+    pathEnv?: string | null
+    homePath?: string
+  }) => string | Promise<string>
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */
   claudeCliFlags?: ClaudeCliFlagSupport
   /** Gives each chat a scratch folder and the visuals skill that teaches it, and sweeps folders

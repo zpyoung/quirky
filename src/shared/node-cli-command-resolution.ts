@@ -1,9 +1,10 @@
-import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
+import { runCliLookup, runCliLookupSync, type CliFsLookup } from './node-cli-fs-lookup'
 
-type ResolveCommandOptions = {
+export type ResolveCommandOptions = {
   pathEnv?: string | null
   platform?: NodeJS.Platform
   homePath?: string
@@ -62,39 +63,21 @@ function compareVersionDesc(left: string, right: string): number {
   return right.localeCompare(left)
 }
 
-function findFirstExecutable(
+function* findFirstExecutable(
   platform: NodeJS.Platform,
   directories: string[],
   executableNames: string[]
-): string | null {
+): CliFsLookup<string | null> {
+  const permission = platform === 'win32' ? null : constants.X_OK
   for (const directory of directories) {
     for (const executableName of executableNames) {
-      const candidate = join(directory, executableName)
-      if (isRunnableCommand(platform, candidate)) {
-        return candidate
+      const path = join(directory, executableName)
+      if ((yield { kind: 'runnable', path, permission }) === true) {
+        return path
       }
     }
   }
-
   return null
-}
-
-function isRunnableCommand(platform: NodeJS.Platform, candidate: string): boolean {
-  try {
-    const stats = statSync(candidate)
-    if (!stats.isFile()) {
-      return false
-    }
-    if (platform === 'win32') {
-      return true
-    }
-    // Why: GUI fallback probing should skip placeholders/directories so spawn
-    // can continue to a runnable CLI instead of failing later with EACCES/EISDIR.
-    accessSync(candidate, constants.X_OK)
-    return true
-  } catch {
-    return false
-  }
 }
 
 function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: string): string[] {
@@ -139,16 +122,19 @@ function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: s
 const NVM_ALIAS_CHAIN_LIMIT = 10
 
 /** Resolves `alias/default` to an installed version directory name, or null. */
-function resolveNvmDefaultVersion(nvmVersionsDir: string, installed: string[]): string | null {
+function* resolveNvmDefaultVersion(
+  nvmVersionsDir: string,
+  installed: string[]
+): CliFsLookup<string | null> {
   const aliasDir = join(nvmVersionsDir, '..', '..', 'alias')
-  let token = readNvmAlias(join(aliasDir, 'default'))
+  let token = yield* readNvmAlias(join(aliasDir, 'default'))
   const seen = new Set<string>()
   for (let hop = 0; token && hop < NVM_ALIAS_CHAIN_LIMIT; hop += 1) {
     if (seen.has(token)) {
       return null
     }
     seen.add(token)
-    const next = readNvmAlias(join(aliasDir, token))
+    const next = yield* readNvmAlias(join(aliasDir, token))
     if (!next) {
       break
     }
@@ -165,7 +151,7 @@ function resolveNvmDefaultVersion(nvmVersionsDir: string, installed: string[]): 
   return matchNvmVersion(token, installed)
 }
 
-function readNvmAlias(aliasPath: string): string | null {
+function* readNvmAlias(aliasPath: string): CliFsLookup<string | null> {
   // Why this is a cheap check and not the actual containment: join() normalizes
   // `..` away before we ever see it, so this only rejects the literal spelling.
   // The real guarantee is downstream — matchNvmVersion can only ever return an
@@ -174,15 +160,8 @@ function readNvmAlias(aliasPath: string): string | null {
   if (aliasPath.includes('..')) {
     return null
   }
-  try {
-    if (!statSync(aliasPath).isFile()) {
-      return null
-    }
-    const value = readFileSync(aliasPath, 'utf8').trim()
-    return value.length > 0 ? value : null
-  } catch {
-    return null
-  }
+  const value = yield { kind: 'text', path: aliasPath }
+  return typeof value === 'string' ? value.trim() || null : null
 }
 
 /** `24` matches the highest installed `v24.x.y`; `v24.18.0` matches exactly. */
@@ -208,21 +187,13 @@ function matchNvmVersion(token: string, installed: string[]): string | null {
   return matches.sort(compareVersionDesc)[0] ?? null
 }
 
-function getNvmVersionDirectories(homePath: string): string[] {
+function* getNvmVersionDirectories(homePath: string): CliFsLookup<string[]> {
   const nvmVersionsDir = join(homePath, '.nvm', 'versions', 'node')
-  if (!existsSync(nvmVersionsDir)) {
+  const entries = yield { kind: 'directories', path: nvmVersionsDir }
+  if (!Array.isArray(entries)) {
     return []
   }
-
-  let installed: string[]
-  try {
-    installed = readdirSync(nvmVersionsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort(compareVersionDesc)
-  } catch {
-    return []
-  }
+  const installed = entries.sort(compareVersionDesc)
 
   // Why default-first rather than newest-first: this ordering decides which node
   // a CLI runs under whenever the login-shell probe does not land. Newest is
@@ -230,7 +201,7 @@ function getNvmVersionDirectories(homePath: string): string[] {
   // hid every globally installed CLI and mismatched native module ABIs
   // (stablyai/orca#10932). The rest stay behind it as fallbacks, so a CLI
   // installed outside the default version is still reachable.
-  const preferred = resolveNvmDefaultVersion(nvmVersionsDir, installed)
+  const preferred = yield* resolveNvmDefaultVersion(nvmVersionsDir, installed)
   const ordered = preferred
     ? [preferred, ...installed.filter((entry) => entry !== preferred)]
     : installed
@@ -243,10 +214,9 @@ function getVersionManagerDirectories(
   executableNames: string[]
 ): string[] {
   const directories = getBaseVersionManagerDirectories(platform, homePath)
-  const firstNvmMatch = findFirstExecutable(
-    platform,
-    getNvmVersionDirectories(homePath),
-    executableNames
+  const nvmDirectories = runCliLookupSync(getNvmVersionDirectories(homePath))
+  const firstNvmMatch = runCliLookupSync(
+    findFirstExecutable(platform, nvmDirectories, executableNames)
   )
   if (firstNvmMatch) {
     directories.unshift(dirname(firstNvmMatch))
@@ -257,9 +227,12 @@ function getVersionManagerDirectories(
 // Why one list for both resolvers: the system block must stay LAST so a
 // version-manager install always outranks a Homebrew/npm/snap one, and two
 // hand-spelled spreads is how the native and WSL lists drifted apart before.
-function getCliInstallDirectories(platform: NodeJS.Platform, homePath: string): string[] {
+function* getCliInstallDirectories(
+  platform: NodeJS.Platform,
+  homePath: string
+): CliFsLookup<string[]> {
   return [
-    ...getNvmVersionDirectories(homePath),
+    ...(yield* getNvmVersionDirectories(homePath)),
     ...getBaseVersionManagerDirectories(platform, homePath),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
@@ -269,20 +242,31 @@ export function resolveCliCommand(
   commandName: string,
   options: ResolveCommandOptions = {}
 ): string {
+  return runCliLookupSync(cliCommandLookup(commandName, options))
+}
+
+export function resolveCliCommandAsync(
+  commandName: string,
+  options: ResolveCommandOptions = {}
+): Promise<string> {
+  return runCliLookup(cliCommandLookup(commandName, options))
+}
+
+function* cliCommandLookup(
+  commandName: string,
+  options: ResolveCommandOptions
+): CliFsLookup<string> {
   const platform = options.platform ?? process.platform
   const executableNames = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
-  const pathCandidate = findFirstExecutable(platform, splitPath(pathEnv), executableNames)
+  const pathCandidate = yield* findFirstExecutable(platform, splitPath(pathEnv), executableNames)
   if (pathCandidate) {
     return pathCandidate
   }
 
   const homePath = options.homePath ?? homedir()
-  const installCandidate = findFirstExecutable(
-    platform,
-    getCliInstallDirectories(platform, homePath),
-    executableNames
-  )
+  const directories = yield* getCliInstallDirectories(platform, homePath)
+  const installCandidate = yield* findFirstExecutable(platform, directories, executableNames)
   return installCandidate ?? commandName
 }
 
@@ -291,20 +275,35 @@ export function resolveExecutableCommand(
   command: string,
   options: ResolveCommandOptions = {}
 ): string | null {
+  return runCliLookupSync(executableCommandLookup(command, options))
+}
+
+export function resolveExecutableCommandAsync(
+  command: string,
+  options: ResolveCommandOptions = {}
+): Promise<string | null> {
+  return runCliLookup(executableCommandLookup(command, options))
+}
+
+function* executableCommandLookup(
+  command: string,
+  options: ResolveCommandOptions
+): CliFsLookup<string | null> {
   const platform = options.platform ?? process.platform
   const expanded =
     command.startsWith('~/') || command.startsWith('~\\')
       ? join(options.homePath ?? homedir(), command.slice(2))
       : command
   if (isAbsolute(expanded)) {
-    return isRunnableCommand(platform, expanded) ? expanded : null
+    const permission = platform === 'win32' ? null : constants.X_OK
+    return (yield { kind: 'runnable', path: expanded, permission }) === true ? expanded : null
   }
   // Relative paths depend on the workspace, which a session-less catalog cannot name.
   if (expanded.includes('/') || expanded.includes('\\')) {
     return null
   }
-  const resolved = resolveCliCommand(expanded, options)
-  return isAbsolute(resolved) && isRunnableCommand(platform, resolved) ? resolved : null
+  const resolved = yield* cliCommandLookup(expanded, options)
+  return isAbsolute(resolved) ? resolved : null
 }
 
 export function resolveCliCommands(
@@ -315,14 +314,17 @@ export function resolveCliCommands(
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const pathDirectories = splitPath(pathEnv)
   const homePath = options.homePath ?? homedir()
-  const installDirectories = getCliInstallDirectories(platform, homePath)
+  const installDirectories = runCliLookupSync(getCliInstallDirectories(platform, homePath))
   const resolved = new Map<string, string>()
 
   for (const commandName of new Set(commandNames)) {
     const executableNames = getExecutableNames(platform, commandName)
-    const pathCandidate = findFirstExecutable(platform, pathDirectories, executableNames)
+    const pathCandidate = runCliLookupSync(
+      findFirstExecutable(platform, pathDirectories, executableNames)
+    )
     const installCandidate =
-      pathCandidate ?? findFirstExecutable(platform, installDirectories, executableNames)
+      pathCandidate ??
+      runCliLookupSync(findFirstExecutable(platform, installDirectories, executableNames))
     resolved.set(commandName, installCandidate ?? commandName)
   }
 
@@ -371,12 +373,35 @@ export function withCliRuntimeOnPath<T extends NodeJS.ProcessEnv>(
   env: T,
   options: Pick<ResolveCommandOptions, 'platform'> = {}
 ): T {
-  const platform = options.platform ?? process.platform
+  return runCliLookupSync(
+    cliRuntimePathLookup(commandPath, env, options.platform ?? process.platform)
+  )
+}
+
+export function withCliRuntimeOnPathAsync<T extends NodeJS.ProcessEnv>(
+  commandPath: string,
+  env: T,
+  options: Pick<ResolveCommandOptions, 'platform'> = {}
+): Promise<T> {
+  return runCliLookup(cliRuntimePathLookup(commandPath, env, options.platform ?? process.platform))
+}
+
+function* cliRuntimePathLookup<T extends NodeJS.ProcessEnv>(
+  commandPath: string,
+  env: T,
+  platform: NodeJS.Platform
+): CliFsLookup<T> {
   if (!isAbsolute(commandPath)) {
     return env
   }
   const commandDirectory = dirname(commandPath)
-  if (!findFirstExecutable(platform, [commandDirectory], getExecutableNames(platform, 'node'))) {
+  if (
+    !(yield* findFirstExecutable(
+      platform,
+      [commandDirectory],
+      getExecutableNames(platform, 'node')
+    ))
+  ) {
     return env
   }
   const pathKey = platform === 'win32' ? firstWindowsPathEnvKey(env) : 'PATH'

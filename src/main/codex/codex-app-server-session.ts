@@ -2,7 +2,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { spawnManagedProviderProcess } from '../provider-process/managed-provider-process'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
-import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../shared/node-cli-command-resolution'
 import {
   providerStderrForDisplay,
   supervisedProviderSpawnFailure
@@ -120,7 +120,7 @@ export async function runCodexAppServerSession<T>(
   // inherited CODEX_HOME (envToDelete) after applying the overlay, not before.
   const childEnv = resolveProviderChildEnv(invocation, process.env)
   const pairedEnv = invocation.cliPath
-    ? withCliRuntimeOnPath(invocation.cliPath, childEnv)
+    ? await withCliRuntimeOnPathAsync(invocation.cliPath, childEnv)
     : childEnv
   // The Codex connection's managed process and close policy, so a session closes the same way.
   const managed = spawnManagedProviderProcess(

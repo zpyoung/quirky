@@ -191,7 +191,7 @@ export async function resolveClaudeStructuredInvocation(
   // Why never strip: a shell proxy's key must travel with its ANTHROPIC_BASE_URL, on every account.
   return {
     command: sources.command,
-    env: claudeChildEnv(sources, decorateEnv, options),
+    env: await claudeChildEnv(sources, decorateEnv, options),
     account: auth.account
   }
 }
@@ -240,7 +240,7 @@ export function claudeStructuredLaunchPart(
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
     // Asked as soon as the spawn's cwd and PATH are known, so it overlaps what is left to resolve.
-    const probeLaunch = { command: sources.command, cwd, env: claudeProbeEnv(sources) }
+    const probeLaunch = { command: sources.command, cwd, env: await claudeProbeEnv(sources) }
     const launchFlags = resolveClaudeLaunchFlags(
       {
         ...(deps.cliFlags ? { cliFlags: deps.cliFlags } : {}),

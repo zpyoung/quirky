@@ -15,17 +15,17 @@ import {
   type AgentSessionProviderHandleChain
 } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../shared/agent-session-account-home'
-import type { resolveCliCommand } from '../../shared/node-cli-command-resolution'
 import { agentSessionRefusalError } from '../../shared/agent-session-wire-refusals'
 import {
   resolveAgainAfterRefreshOnMissingProgram,
   resolveStructuredAgentCommand,
-  type StructuredAgentCommandSettings
+  type StructuredAgentCommandSettings,
+  type StructuredCliResolver
 } from '../native-chat/structured-agent-command-resolution'
 import { probeAgentCliVersion } from '../agent-cli-version-probe'
 import {
   copyBesidePinnedMembers,
-  resolveInstalledRuntimeRelease
+  resolveInstalledRuntimeReleaseAsync
 } from '../node-runtime/managed-runtime-release'
 import { hasExplicitTuiLaunchCommand } from '../../shared/tui-agent-launch-command-override'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
@@ -87,7 +87,7 @@ export type AcpStructuredLaunch = {
 export type AcpStructuredLaunchPartDeps = {
   /** The chat's journal as it stands, read without opening it; null when it has none. */
   readJournal: (sessionId: string) => JournalLoad | null
-  resolveCommand?: typeof resolveCliCommand
+  resolveCommand?: StructuredCliResolver
   homePath?: string
   /** The environment the child process inherits at spawn; this process's own by default. */
   inheritedEnv?: NodeJS.ProcessEnv
@@ -119,17 +119,17 @@ export type AcpLaunchInvocationDeps = {
  *  its installed release before those, and a copy from them only beside every pinned member, then
  *  its alternate program from the same search; the bare name when none qualifies. A create's version check resolves through here too, so it asks
  *  about the same file. A null `dataDirectory` skips the installed release. */
-export function resolveAcpLaunchCommand(
+export async function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
   options: {
     commandSettings?: StructuredAgentCommandSettings
-    resolveCommand?: typeof resolveCliCommand
+    resolveCommand?: StructuredCliResolver
     homePath?: string
     dataDirectory: string | null
     preferManaged?: boolean
   }
-): string {
+): Promise<string> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
@@ -147,12 +147,12 @@ export function resolveAcpLaunchCommand(
     )
   const { managedRuntime } = spec
   const alternate = spec.alternateProgram?.command
-  const findAlternate = () => {
-    const found = alternate ? resolve(pathEnv, alternate) : null
+  const findAlternate = async () => {
+    const found = alternate ? await resolve(pathEnv, alternate) : null
     return found !== alternate ? found : null
   }
   if (spec.alternateProgram?.prefer && !options.preferManaged) {
-    const preferred = findAlternate()
+    const preferred = await findAlternate()
     if (preferred) {
       return preferred
     }
@@ -162,16 +162,16 @@ export function resolveAcpLaunchCommand(
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
-  const release = root ? resolveInstalledRuntimeRelease(root, pin).release : null
+  const release = root ? (await resolveInstalledRuntimeReleaseAsync(root, pin)).release : null
   if (release) {
     return resolve(release.folder)
   }
-  const found = resolve(pathEnv)
-  const copy = found !== spec.command && copyBesidePinnedMembers(found, pin)
+  const found = await resolve(pathEnv)
+  const copy = found !== spec.command && (await copyBesidePinnedMembers(found, pin))
   if (copy) {
     return copy
   }
-  return options.preferManaged ? spec.command : (findAlternate() ?? spec.command)
+  return options.preferManaged ? spec.command : ((await findAlternate()) ?? spec.command)
 }
 
 /** Whether `command` is a release the spec runs a structured chat on (true when it names none),
@@ -239,7 +239,7 @@ async function readAcpLaunchInvocation(
   })
   const envToDelete = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env) ?? []
   Object.assign(env, spec.env)
-  const command = resolveAcpLaunchCommand(spec, env, {
+  const command = await resolveAcpLaunchCommand(spec, env, {
     ...deps,
     ...(deps.resolveCommandSettings ? { commandSettings: deps.resolveCommandSettings() } : {})
   })

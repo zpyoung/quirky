@@ -28,8 +28,8 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
   sessionHistory: PI_SESSION_HISTORY,
   supportsLocation: supportsSupervisedProviderChildLocation,
   launchCheck: {
-    resolveLaunch: (env, commandSettings) => ({
-      command: resolvePiRpcCommand(env, commandSettings),
+    resolveLaunch: async (env, commandSettings) => ({
+      command: await resolvePiRpcCommand(env, commandSettings),
       env
     }),
     supportsVersion: supportsPiRpcVersion

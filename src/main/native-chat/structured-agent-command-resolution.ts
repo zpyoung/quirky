@@ -2,8 +2,9 @@ import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import {
-  resolveCliCommand,
-  resolveExecutableCommand
+  resolveCliCommandAsync,
+  resolveExecutableCommandAsync,
+  type ResolveCommandOptions
 } from '../../shared/node-cli-command-resolution'
 import {
   hasExplicitTuiLaunchCommand,
@@ -23,17 +24,20 @@ export type StructuredAgentCommandSettings = Partial<
   Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
 >
 type CommandSettings = StructuredAgentCommandSettings
-type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
+export type StructuredCliResolver = (
+  program: string,
+  options: ResolveCommandOptions
+) => string | Promise<string>
 
-function resolveOverride(
+async function resolveOverride(
   agent: TuiAgent,
-  settings: CommandSettings | null | undefined,
-  options: CommandOptions
-) {
+  settings: CommandSettings,
+  options: ResolveCommandOptions
+): Promise<string | null> {
   const token = structuredAgentCommandToken(settings?.agentCmdOverrides?.[agent] ?? '')
   const overlay = settings?.agentDefaultEnv?.[agent]
   return token
-    ? resolveExecutableCommand(token, {
+    ? resolveExecutableCommandAsync(token, {
         ...options,
         pathEnv: guestNativePathEnv(options.pathEnv ?? overlay?.PATH ?? overlay?.Path)
       })
@@ -49,16 +53,16 @@ function spawnableOn(platform: NodeJS.Platform, command: string): boolean {
 /** Re-read the existing setting for every session acquisition and catalog probe. A set Command
  *  that names no runnable program refuses the start rather than quietly running the stock CLI.
  *  Without one, `stock` names the agent's own binary (the agent id by default). */
-export function resolveStructuredAgentCommand(
+export async function resolveStructuredAgentCommand(
   agent: TuiAgent,
   settings: CommandSettings,
-  options: CommandOptions = {},
-  stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
-): string {
+  options: ResolveCommandOptions = {},
+  stock: { command?: string; resolve?: StructuredCliResolver } = {}
+): Promise<string> {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     // Why: inside a WSL guest the inherited PATH ends in /mnt/<drive> dirs holding Windows shims.
     const pathEnv = guestNativePathEnv(options.pathEnv)
-    const resolved = (stock.resolve ?? resolveCliCommand)(
+    const resolved = await (stock.resolve ?? resolveCliCommandAsync)(
       stock.command ?? agent,
       pathEnv === options.pathEnv ? options : { ...options, pathEnv }
     )
@@ -67,7 +71,7 @@ export function resolveStructuredAgentCommand(
       ? orUseManagedAgentCopy(agent, resolved)
       : resolved
   }
-  const command = resolveOverride(agent, settings, options)
+  const command = await resolveOverride(agent, settings, options)
   if (!command || !spawnableOn(options.platform ?? process.platform, command)) {
     // The value stays out of the message: a saved command line can carry a secret.
     throw new AgentSessionPreSpawnError(`the ${agent} Command setting is not a runnable program`, {
@@ -102,7 +106,7 @@ async function foundNothing<T extends { command: string }>(
     return true
   }
   const from = (await search.cwd?.()) ?? process.cwd()
-  const found = resolveCliCommand(resolved.command, {
+  const found = await resolveCliCommandAsync(resolved.command, {
     pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
     homePath: env?.HOME ?? env?.USERPROFILE
   })

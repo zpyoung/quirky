@@ -1,6 +1,6 @@
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { claudeProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
-import { resolveClaudeCommand } from '../codex-cli/command'
+import type { ClaudeEnvDeps } from '../claude/claude-structured-child-env'
 import {
   ClaudeStructuredSessionAdapter,
   type ClaudeStructuredSessionAdapterDeps
@@ -26,7 +26,7 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   /** The registration's composed launch: the shared launch path with Claude's part. */
   resolveLaunch: ClaudeStructuredSessionAdapterDeps['resolveLaunch']
   /** The binary and env the startup version prewarm asks, as a launch would. */
-  resolveClaudeCommand?: typeof resolveClaudeCommand
+  resolveClaudeCommand?: ClaudeEnvDeps['resolveCommand']
   resolveClaudeLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   /** The env a Claude child inherits before auth stripping; absent inherits Quirky's own. */
   resolveClaudeInheritedEnv?: () => Promise<Record<string, string>>
@@ -80,7 +80,7 @@ export function createStructuredClaudeRuntimeAdapter(
     void prewarmClaudeCliFlags({
       cliFlags: deps.claudeCliFlags,
       store,
-      resolveCommand: deps.resolveClaudeCommand ?? resolveClaudeCommand,
+      ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
       ...(deps.resolveClaudeLaunchEnv ? { resolveEnv: deps.resolveClaudeLaunchEnv } : {}),
       ...(deps.resolveClaudeInheritedEnv
         ? { resolveInheritedEnv: deps.resolveClaudeInheritedEnv }

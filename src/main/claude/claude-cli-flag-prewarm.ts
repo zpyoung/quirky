@@ -42,7 +42,7 @@ export async function prewarmClaudeCliFlags(
         folders.add(record.launchDirectory)
       }
     }
-    const env = claudeProbeEnv(sources)
+    const env = await claudeProbeEnv(sources)
     for (const cwd of folders) {
       deps.cliFlags.prewarm({ command: sources.command, cwd, env })
     }

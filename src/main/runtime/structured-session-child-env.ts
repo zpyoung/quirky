@@ -62,7 +62,6 @@ import {
   QUIRKY_SCRUB_SAFE_PANE_ENV
 } from '../../shared/agent-hook-scrub-safe-env'
 import { QUIRKY_STRUCTURED_SESSION_ENV } from '../../shared/structured-session-marker'
-import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
 import { prependQuirkyCliDirToChildPath } from '../cli/quirky-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../ipc/pty/host-env/spawn-env-keys'
 import { resolveStructuredWorkerIdentityForSession } from './structured-worker-authority'
@@ -112,23 +111,18 @@ export type SealedStructuredSessionChild = {
 /**
  * `env` named as this session's child. `inheritedEnvToDelete` is required so every agent states
  * what it strips, none included; a key the seal itself names the child by is never stripped (a
- * registered worker keeps its handle). `cliRuntimeCommand`: a Node CLI whose own directory goes
- * first on PATH, after the identity's, so it runs on the runtime beside it.
+ * registered worker keeps its handle).
  */
 export function sealStructuredSessionChild(input: {
   sessionId: string
   spawnToken: string
   env: Record<string, string>
   inheritedEnvToDelete: readonly string[]
-  cliRuntimeCommand?: string
 }): SealedStructuredSessionChild {
   const identity = childIdentity(input.sessionId, input.env)
   const named = new Set([...Object.keys(identity.commandEnv), QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV])
-  const env = input.cliRuntimeCommand
-    ? withCliRuntimeOnPath(input.cliRuntimeCommand, identity.env, { platform: process.platform })
-    : identity.env
   return {
-    env: { ...env, [QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
+    env: { ...identity.env, [QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
     envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
     commandEnv: identity.commandEnv
   }

@@ -1,9 +1,9 @@
 // What a structured Claude child's environment is built from, shared by its launch and the
 // `--version` probe that runs the same binary.
 
-import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../shared/node-cli-command-resolution'
 import { applyClaudeEnvPatch } from '../claude-accounts/environment'
-import { resolveClaudeCommand } from '../codex-cli/command'
+import { resolveClaudeCommandAsync } from '../codex-cli/command'
 import { managedClaudeLaunchEnv } from '../managed-agent-cli/managed-agent-cli-registry'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
@@ -19,7 +19,10 @@ function cloneDefinedEnv(env: NodeJS.ProcessEnv | Record<string, string>): Recor
 }
 
 export type ClaudeEnvDeps = {
-  resolveCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
+  resolveCommand?: (options?: {
+    pathEnv?: string | null
+    homePath?: string
+  }) => string | Promise<string>
   /** Refreshes the inherited env after the command was not found in it; absent never retries. */
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Where the program starts, for a PATH entry relative to it; Quirky's own when absent. */
@@ -56,7 +59,7 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
     ? await deps.resolveInheritedEnv()
     : cloneDefinedEnv(process.env)
   const effectiveEnv = { ...inheritedEnv, ...overlay }
-  const command = (deps.resolveCommand ?? resolveClaudeCommand)({
+  const command = await (deps.resolveCommand ?? resolveClaudeCommandAsync)({
     pathEnv: effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
     homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE
   })
@@ -67,28 +70,30 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
 // still needs PATH and the rest of the shell environment, and withCliRuntimeOnPath
 // derives PATH from what it is handed. The shell's Anthropic auth reaches the child on
 // every account, as it does in a terminal.
-export function claudeChildEnv(
+export async function claudeChildEnv(
   sources: ClaudeChildEnvSources,
   decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,
   /** False when the session's seal pairs the CLI runtime itself, after the session's identity. */
   { runtimeOnPath = true }: { runtimeOnPath?: boolean } = {}
-): Record<string, string> {
+): Promise<Record<string, string>> {
   const env = decorateEnv({
     ...withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform),
     ...sources.overlay,
     ...managedClaudeLaunchEnv(sources.command)
   })
   return runtimeOnPath
-    ? withCliRuntimeOnPath(sources.command, env, { platform: process.platform })
+    ? withCliRuntimeOnPathAsync(sources.command, env, { platform: process.platform })
     : env
 }
 
 /** The env a `--version` probe runs with: the launch's own env, PATH and shims included, minus the
  *  Claude auth variables, auth-like custom headers and an inherited CLAUDE_CONFIG_DIR, which asking
  *  a version needs none of. Everything else is what this same binary receives at launch anyway. */
-export function claudeProbeEnv(sources: ClaudeChildEnvSources): Record<string, string> {
+export async function claudeProbeEnv(
+  sources: ClaudeChildEnvSources
+): Promise<Record<string, string>> {
   return applyClaudeEnvPatch(
-    claudeChildEnv(sources),
+    await claudeChildEnv(sources),
     {},
     {
       stripAuthEnv: true,

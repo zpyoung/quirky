@@ -8,6 +8,7 @@ import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { LegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { isNativeLocalLocation } from '../../shared/execution-host'
+import { withCliRuntimeOnPathAsync } from '../../shared/node-cli-command-resolution'
 import type { StructuredAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import { agentDrivesSession } from '../native-chat/agent-session-wire/structured-agent-session-provider-support'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
@@ -277,9 +278,11 @@ export function composeStructuredLaunch<L>(
       sessionId: identity.sessionId,
       spawnToken,
       env: withWorkspacePortBlock(sources, identity.sessionId, env),
-      inheritedEnvToDelete,
-      ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
+      inheritedEnvToDelete
     })
+    if (cliRuntimeCommand) {
+      child.env = await withCliRuntimeOnPathAsync(cliRuntimeCommand, child.env)
+    }
     if (sharedToolProcess) {
       return { ...launch, cwd, ...withoutStructuredSessionCaller(child) }
     }

@@ -2,8 +2,8 @@
 // pinned members and a receipt written before the folder was renamed into place. Read-only, and
 // cheap enough for every launch: a full hash is only ever taken by an install.
 
-import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstatSync, readFileSync, readdirSync, type Stats } from 'node:fs'
+import { lstat, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
@@ -91,6 +91,33 @@ export function resolveInstalledRuntimeRelease(
   const reads = names
     .filter((name) => !name.startsWith('.'))
     .map((name) => ({ name, read: readRelease(join(root, name), name) }))
+  return selectInstalledRelease(root, pin, reads)
+}
+
+export async function resolveInstalledRuntimeReleaseAsync(
+  root: string,
+  pin: ManagedRuntimePin | null
+): Promise<InstalledRuntimeReleases> {
+  let names: string[]
+  try {
+    names = await readdir(root)
+  } catch (error) {
+    return { release: null, broken: [], unreadable: !isDefinitiveAbsence(error) }
+  }
+  const reads: { name: string; read: ReleaseRead }[] = []
+  for (const name of names) {
+    if (!name.startsWith('.')) {
+      reads.push({ name, read: await readReleaseAsync(join(root, name), name) })
+    }
+  }
+  return selectInstalledRelease(root, pin, reads)
+}
+
+function selectInstalledRelease(
+  root: string,
+  pin: ManagedRuntimePin | null,
+  reads: { name: string; read: ReleaseRead }[]
+): InstalledRuntimeReleases {
   const releases = reads.flatMap(({ name, read }) =>
     typeof read === 'object' ? [{ name, releaseId: read.releaseId }] : []
   )
@@ -109,18 +136,19 @@ export function resolveInstalledRuntimeRelease(
 
 /** `command`'s real path when every pinned member sits beside it, as the server expects its
  *  companions; null otherwise, so a lone server file found elsewhere is never started. */
-export function copyBesidePinnedMembers(
+export async function copyBesidePinnedMembers(
   command: string,
   pin: ManagedRuntimePin | null
-): string | null {
+): Promise<string | null> {
   try {
-    const real = realpathSync(command)
+    const real = await realpath(command)
     const members = pin && 'members' in pin ? pin.members : []
-    const whole = members.every((member) => {
-      const file = statSync(join(dirname(real), basename(member.path)))
-      return file.isFile() && (process.platform === 'win32' || (file.mode & 0o111) !== 0)
-    })
-    return whole ? real : null
+    for (const member of members) {
+      if (!runnableFile(await stat(join(dirname(real), basename(member.path))))) {
+        return null
+      }
+    }
+    return real
   } catch {
     return null
   }
@@ -197,30 +225,77 @@ function readRelease(folder: string, version: string): ReleaseRead {
     if (!lstatSync(folder).isDirectory() || !stat.isFile() || stat.size > RECEIPT_MAX_BYTES) {
       return 'broken'
     }
-    const receipt = runtimeReleaseReceiptSchema.safeParse(
-      parseJson(readFileSync(receiptPath, 'utf8'))
-    )
-    const whole =
-      receipt.success &&
-      receipt.data.version === version &&
-      receipt.data.platform === process.platform &&
-      receipt.data.arch === process.arch &&
-      receipt.data.members.every((member) => {
-        const segments = member.path.split('/')
-        if (segments.some((segment) => !segment || segment === '.' || segment === '..')) {
-          return false
-        }
-        const file = lstatSync(join(folder, ...segments))
-        return (
-          file.isFile() &&
-          file.size === member.bytes &&
-          (process.platform === 'win32' || (file.mode & 0o111) !== 0)
-        )
-      })
-    return whole ? { releaseId: receipt.data.releaseId } : 'broken'
+    const receipt = parseReleaseReceipt(readFileSync(receiptPath, 'utf8'), version)
+    if (!receipt) {
+      return 'broken'
+    }
+    const whole = receipt.members.every((member) => {
+      const path = releaseMemberPath(folder, member.path)
+      if (!path) {
+        return false
+      }
+      const file = lstatSync(path)
+      return file.size === member.bytes && runnableFile(file)
+    })
+    return whole ? { releaseId: receipt.releaseId } : 'broken'
   } catch (error) {
     return isDefinitiveAbsence(error) ? 'broken' : 'unreadable'
   }
+}
+
+async function readReleaseAsync(folder: string, version: string): Promise<ReleaseRead> {
+  try {
+    const receiptPath = join(folder, RUNTIME_RELEASE_RECEIPT)
+    const receiptStat = await lstat(receiptPath)
+    if (
+      !(await lstat(folder)).isDirectory() ||
+      !receiptStat.isFile() ||
+      receiptStat.size > RECEIPT_MAX_BYTES
+    ) {
+      return 'broken'
+    }
+    const receipt = parseReleaseReceipt(await readFile(receiptPath, 'utf8'), version)
+    if (!receipt) {
+      return 'broken'
+    }
+    for (const member of receipt.members) {
+      const path = releaseMemberPath(folder, member.path)
+      if (!path) {
+        return 'broken'
+      }
+      const file = await lstat(path)
+      if (file.size !== member.bytes || !runnableFile(file)) {
+        return 'broken'
+      }
+    }
+    return { releaseId: receipt.releaseId }
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? 'broken' : 'unreadable'
+  }
+}
+
+function parseReleaseReceipt(
+  text: string,
+  version: string
+): z.infer<typeof runtimeReleaseReceiptSchema> | null {
+  const receipt = runtimeReleaseReceiptSchema.safeParse(parseJson(text))
+  return receipt.success &&
+    receipt.data.version === version &&
+    receipt.data.platform === process.platform &&
+    receipt.data.arch === process.arch
+    ? receipt.data
+    : null
+}
+
+function releaseMemberPath(folder: string, path: string): string | null {
+  const segments = path.split('/')
+  return segments.some((segment) => !segment || segment === '.' || segment === '..')
+    ? null
+    : join(folder, ...segments)
+}
+
+function runnableFile(file: Stats): boolean {
+  return file.isFile() && (process.platform === 'win32' || (file.mode & 0o111) !== 0)
 }
 
 function parseJson(text: string): unknown {

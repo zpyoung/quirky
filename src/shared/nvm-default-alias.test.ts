@@ -2,7 +2,11 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { getVersionManagerBinPaths, resolveCliCommand } from './node-cli-command-resolution'
+import {
+  getVersionManagerBinPaths,
+  resolveCliCommand,
+  resolveCliCommandAsync
+} from './node-cli-command-resolution'
 
 /**
  * The seed decides which node a CLI runs under whenever the login-shell probe
@@ -143,7 +147,7 @@ describe('nvm default alias decides the seeded runtime', () => {
     expect(seededNvmDir(home)).toBe(join(home, '.nvm', 'versions', 'node', 'v0.12.7', 'bin'))
   })
 
-  it('still finds a CLI that lives outside the default version', () => {
+  it('still finds a CLI that lives outside the default version', async () => {
     // Ordering must be a preference, not a restriction: the other versions stay
     // as fallbacks so a CLI installed elsewhere is still reachable.
     const home = makeNvmHome({
@@ -154,5 +158,8 @@ describe('nvm default alias decides the seeded runtime', () => {
     expect(resolveCliCommand('codex', { platform: 'darwin', pathEnv: '', homePath: home })).toBe(
       join(home, '.nvm', 'versions', 'node', 'v26.7.0', 'bin', 'codex')
     )
+    await expect(
+      resolveCliCommandAsync('codex', { platform: 'darwin', pathEnv: '', homePath: home })
+    ).resolves.toBe(join(home, '.nvm', 'versions', 'node', 'v26.7.0', 'bin', 'codex'))
   })
 })

@@ -29,40 +29,40 @@ function executable() {
 describe('structured agent executable resolution', () => {
   it.each(['claude', 'codex'] as const)(
     'uses the configured %s executable on the execution host',
-    (agent) => {
+    async (agent) => {
       const { command } = executable()
       const settings = { agentCmdOverrides: { [agent]: `"${command}"` } }
-      expect(resolveStructuredAgentCommand(agent, settings)).toBe(command)
+      await expect(resolveStructuredAgentCommand(agent, settings)).resolves.toBe(command)
     }
   )
 
-  it('reads the Command setting of any agent, and its stock binary by the name it is given', () => {
+  it('reads the Command setting of any agent, and its stock binary by the name it is given', async () => {
     const { command } = executable()
-    expect(
+    await expect(
       resolveStructuredAgentCommand('opencode', { agentCmdOverrides: { opencode: `"${command}"` } })
-    ).toBe(command)
-    expect(
+    ).resolves.toBe(command)
+    await expect(
       resolveStructuredAgentCommand(
         'opencode',
         { agentCmdOverrides: { claude: `"${command}"` } },
         { pathEnv: '/nowhere' },
         { command: 'opencode', resolve: (name) => `/stock/${name}` }
       )
-    ).toBe('/stock/opencode')
+    ).resolves.toBe('/stock/opencode')
   })
 
-  it('resolves a basename through the configured PATH and a home-relative path through the host home', () => {
+  it('resolves a basename through the configured PATH and a home-relative path through the host home', async () => {
     const { directory, command } = executable()
     const basenameCommand = join(directory, 'agent-custom')
     writeFileSync(basenameCommand, '#!/bin/sh\nexit 0\n')
     chmodSync(basenameCommand, 0o755)
-    expect(
+    await expect(
       resolveStructuredAgentCommand('codex', {
         agentCmdOverrides: { codex: 'agent-custom' },
         agentDefaultEnv: { codex: { PATH: directory } }
       })
-    ).toBe(basenameCommand)
-    expect(
+    ).resolves.toBe(basenameCommand)
+    await expect(
       resolveStructuredAgentCommand(
         'claude',
         {
@@ -70,24 +70,29 @@ describe('structured agent executable resolution', () => {
         },
         { homePath: directory }
       )
-    ).toBe(command)
+    ).resolves.toBe(command)
   })
 
-  it('rereads a changed override instead of storing another copy of the command', () => {
+  it('rereads a changed override instead of storing another copy of the command', async () => {
     const first = executable()
     const second = executable()
     const settings = { agentCmdOverrides: { claude: `"${first.command}"` } }
-    expect(resolveStructuredAgentCommand('claude', settings)).toBe(first.command)
+    await expect(resolveStructuredAgentCommand('claude', settings)).resolves.toBe(first.command)
     settings.agentCmdOverrides.claude = `"${second.command}"`
-    expect(resolveStructuredAgentCommand('claude', settings)).toBe(second.command)
+    await expect(resolveStructuredAgentCommand('claude', settings)).resolves.toBe(second.command)
   })
 
-  it.each(['', '   ', undefined])('uses the stock executable when the Command is %j', (command) => {
-    const settings = command === undefined ? {} : { agentCmdOverrides: { claude: command } }
-    expect(resolveStructuredAgentCommand('claude', settings)).toBe(resolveCliCommand('claude'))
-  })
+  it.each(['', '   ', undefined])(
+    'uses the stock executable when the Command is %j',
+    async (command) => {
+      const settings = command === undefined ? {} : { agentCmdOverrides: { claude: command } }
+      await expect(resolveStructuredAgentCommand('claude', settings)).resolves.toBe(
+        resolveCliCommand('claude')
+      )
+    }
+  )
 
-  it('refuses missing files, directories, relative paths and command lines instead of the stock executable', () => {
+  it('refuses missing files, directories, relative paths and command lines instead of the stock executable', async () => {
     const { directory } = executable()
     const folder = join(directory, 'folder')
     mkdirSync(folder)
@@ -101,24 +106,26 @@ describe('structured agent executable resolution', () => {
       '$HOME/bin/claude'
     ]) {
       const settings = { agentCmdOverrides: { claude: command } }
-      expect(() => resolveStructuredAgentCommand('claude', settings)).toThrow(NOT_RUNNABLE)
+      await expect(resolveStructuredAgentCommand('claude', settings)).rejects.toThrow(NOT_RUNNABLE)
     }
   })
 
-  it.skipIf(process.platform === 'win32')('requires executable permission on Unix', () => {
+  it.skipIf(process.platform === 'win32')('requires executable permission on Unix', async () => {
     const { command } = executable()
     chmodSync(command, 0o644)
-    expect(() =>
+    await expect(
       resolveStructuredAgentCommand('claude', { agentCmdOverrides: { claude: `"${command}"` } })
-    ).toThrow(NOT_RUNNABLE)
+    ).rejects.toThrow(NOT_RUNNABLE)
   })
 
-  it('keeps the saved value out of the refusal, since a command line can carry a secret', () => {
-    expect(() =>
+  it('keeps the saved value out of the refusal, since a command line can carry a secret', async () => {
+    await expect(
       resolveStructuredAgentCommand('codex', {
         agentCmdOverrides: { codex: 'TOKEN=sk-secret codex' }
       })
-    ).toThrow(expect.not.objectContaining({ message: expect.stringContaining('sk-secret') }))
+    ).rejects.toThrow(
+      expect.not.objectContaining({ message: expect.stringContaining('sk-secret') })
+    )
   })
 
   describe('on Windows', () => {
@@ -128,57 +135,57 @@ describe('structured agent executable resolution', () => {
       return file
     }
 
-    it('refuses an extensionless path, which Windows cannot spawn', () => {
+    it('refuses an extensionless path, which Windows cannot spawn', async () => {
       const { directory } = executable()
       const command = fileIn(directory, 'claude')
       fileIn(directory, 'claude.cmd')
-      expect(() =>
+      await expect(
         resolveStructuredAgentCommand(
           'claude',
           { agentCmdOverrides: { claude: command } },
           { platform: 'win32' }
         )
-      ).toThrow(NOT_RUNNABLE)
+      ).rejects.toThrow(NOT_RUNNABLE)
     })
 
-    it('refuses a name whose only match on PATH is extensionless', () => {
+    it('refuses a name whose only match on PATH is extensionless', async () => {
       const { directory } = executable()
       fileIn(directory, 'my-claude')
-      expect(() =>
+      await expect(
         resolveStructuredAgentCommand(
           'claude',
           { agentCmdOverrides: { claude: 'my-claude' } },
           { platform: 'win32', pathEnv: directory, homePath: directory }
         )
-      ).toThrow(NOT_RUNNABLE)
+      ).rejects.toThrow(NOT_RUNNABLE)
     })
 
     it.each(['claude.exe', 'claude.com', 'claude.cmd', 'claude.bat'])(
       'runs an explicit %s path',
-      (name) => {
+      async (name) => {
         const { directory } = executable()
         const command = fileIn(directory, name)
-        expect(
+        await expect(
           resolveStructuredAgentCommand(
             'claude',
             { agentCmdOverrides: { claude: `"${command}"` } },
             { platform: 'win32' }
           )
-        ).toBe(command)
+        ).resolves.toBe(command)
       }
     )
 
-    it('finds the .cmd shim for a bare name, as the stock lookup does', () => {
+    it('finds the .cmd shim for a bare name, as the stock lookup does', async () => {
       const { directory } = executable()
       fileIn(directory, 'my-claude')
       const shim = fileIn(directory, 'my-claude.cmd')
-      expect(
+      await expect(
         resolveStructuredAgentCommand(
           'claude',
           { agentCmdOverrides: { claude: 'my-claude' } },
           { platform: 'win32', pathEnv: directory, homePath: directory }
         )
-      ).toBe(shim)
+      ).resolves.toBe(shim)
     })
   })
 })
