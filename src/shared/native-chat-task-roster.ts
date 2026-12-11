@@ -8,6 +8,7 @@ import { namedSubagents } from './native-chat-subagent-items'
 import { normalizeSubagentState } from './native-chat-subagent-summary'
 import {
   isBackgroundTaskBlock,
+  type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatSubagentState
 } from './native-chat-types'
@@ -31,6 +32,8 @@ export type NativeChatTaskReport = {
   /** The provider's agent or task id: every report of one task joins by it. */
   id: string
   kind: NativeChatTaskKind
+  /** A background task's own kind (command, monitor, workflow), for its glyph. */
+  taskKind?: NativeChatBackgroundTaskBlock['kind']
   label: string
   state: NativeChatTaskState
   /** The task's own source confirmed its work merged; nothing else may claim it. */
@@ -115,6 +118,7 @@ export function nativeChatTaskSightings(
         {
           id: block.taskId,
           kind: 'task',
+          taskKind: block.kind,
           label: block.label,
           state: nativeChatBackgroundTaskState(normalizeBackgroundTaskState(block.state)),
           turnKey,
@@ -149,6 +153,9 @@ function merge(held: NativeChatTaskReport | undefined, next: NativeChatTaskRepor
   return {
     id: next.id,
     kind: next.kind,
+    ...((next.taskKind ?? held?.taskKind) === undefined
+      ? {}
+      : { taskKind: next.taskKind ?? held?.taskKind }),
     label: next.label.trim() ? next.label : (held?.label ?? next.label),
     state: next.state,
     ...((next.merged ?? held?.merged) ? { merged: true } : {}),

@@ -141,6 +141,7 @@ describe('nativeChatTaskSightings', () => {
       {
         id: 'bg-1',
         kind: 'task',
+        taskKind: 'command',
         label: 'pnpm dev',
         state: 'needs-you',
         turnKey: 'turn-1',

@@ -96,6 +96,8 @@ function phraseWords(phrase: NativeChatWorkRunPhrase, count: number): string {
       return translate('components.chat.run.denied', 'denied {{count}} requests', n)
     case 'decided':
       return translate('components.chat.run.decided', 'answered {{count}} requests', n)
+    case 'cancelled':
+      return translate('components.chat.run.cancelled', 'cancelled {{count}} requests', n)
   }
 }
 

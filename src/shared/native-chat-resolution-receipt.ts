@@ -59,6 +59,8 @@ export function nativeChatReceiptAnswers(
 
 /** One question of an answered or cancelled question prompt, as its receipt bubble lists it. */
 export type NativeChatReceiptChoice = {
+  /** The question's id within its prompt. */
+  id: string
   question: string
   /** Every offered option in order, numbered from 1, with the picked ones marked. */
   options: { number: number; label: string; selected: boolean }[]
@@ -87,6 +89,7 @@ export function nativeChatReceiptChoices(
     const answer = answers?.find((entry) => entry.questionId === question.id)
     const picked = new Set(answer?.optionIds ?? [])
     return {
+      id: question.id,
       question: question.question,
       options: question.options.map((option, index) => ({
         number: index + 1,

@@ -1,16 +1,23 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
-import { Bot, ChevronRight } from 'lucide-react'
+import { Bot, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react'
 import {
   nativeChatSubagentGroupHeader,
   NATIVE_CHAT_SUBAGENT_GROUP_COPY,
   type NativeChatSubagentGroupSay
 } from '../../../../../shared/native-chat-subagent-group-header'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
+import {
+  NATIVE_CHAT_TASK_COPY,
+  nativeChatTaskCardSummary,
+  type NativeChatTaskCard,
+  type NativeChatTaskCardSummary
+} from '../../../../../shared/native-chat-task-roster'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { AgentsCardWatch } from '../turn/use-agents-cards-on-screen'
 import { ChatSubagentDetailsContext } from '../panels/chat-subagent-details-context'
-import { SubagentElapsed, SubagentRow } from './SubagentRow'
+import { useChatTaskRosterEnv, type ChatTaskRosterEnv } from '../chat-task-roster'
+import { SubagentElapsed, SubagentRow, TaskRow } from './SubagentRow'
 
 const NONE: readonly string[] = []
 
@@ -96,8 +103,134 @@ function useWatchedCard(
   return card
 }
 
-/** The entire turn is one disclosure; a lone subagent is its own row. */
+function cardHeadline(summary: NativeChatTaskCardSummary): string {
+  const counts = { finished: summary.finished, total: summary.total }
+  const progress =
+    summary.merged > 0 && summary.merged === summary.finished
+      ? translate('components.chat.cards.tasksMerged', NATIVE_CHAT_TASK_COPY.merged, counts)
+      : translate('components.chat.cards.tasksFinished', NATIVE_CHAT_TASK_COPY.finished, counts)
+  return [
+    progress,
+    ...(summary.needsYou > 0
+      ? [
+          translate('components.chat.cards.tasksNeedYou', NATIVE_CHAT_TASK_COPY.needsYou, {
+            count: summary.needsYou
+          })
+        ]
+      : []),
+    ...(summary.failed > 0
+      ? [
+          translate('components.chat.cards.tasksFailed', NATIVE_CHAT_TASK_COPY.failed, {
+            count: summary.failed
+          })
+        ]
+      : [])
+  ].join(' · ')
+}
+
+/** The subagents and background tasks one turn started, where it started them: a headline with
+ *  progress and what needs you, then a row per task in the order each was first seen. Open while
+ *  any task runs; each row shows the roster's state, which outlives the live roster. */
+function TaskCard({
+  card,
+  tasks,
+  agentIds,
+  roster,
+  watch
+}: {
+  card: NativeChatTaskCard
+  tasks: ChatTaskRosterEnv
+  agentIds: readonly string[]
+  roster: StructuredAgentSubagentRoster
+  watch?: AgentsCardWatch
+}): React.JSX.Element {
+  const summary = nativeChatTaskCardSummary(tasks.roster, card)
+  const [chosen, setOpen] = useState<boolean | null>(null)
+  const open = chosen ?? (summary.running > 0 || card.taskIds.length === 1)
+  const listId = useId()
+  const cardRef = useWatchedCard(watch, open ? agentIds : NONE)
+  const context = useContext(ChatSubagentDetailsContext)
+  const Lead = summary.running > 0 ? Loader2 : summary.failed > 0 ? Bot : CheckCircle2
+  return (
+    <div ref={cardRef} data-task-card={card.key}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen(!open)}
+        className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-chat-foreground hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <Lead
+          className={cn(
+            'size-3.5 shrink-0',
+            summary.running > 0
+              ? 'animate-spin text-agent-working motion-reduce:animate-none'
+              : summary.failed > 0
+                ? 'text-chat-foreground-faint'
+                : 'text-agent-done'
+          )}
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1 truncate">
+          {translate('components.chat.cards.tasksTitle', 'Tasks')}
+          <span className="text-xs tabular-nums text-chat-foreground-faint">
+            {` · ${cardHeadline(summary)}`}
+          </span>
+        </span>
+        <ChevronRight
+          className={cn(
+            'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+            open && 'rotate-90'
+          )}
+          aria-hidden
+        />
+      </button>
+      {open ? (
+        <ul id={listId} className="pl-4">
+          {card.taskIds.map((id) => {
+            const task = tasks.roster.tasks.get(id)
+            if (!task) {
+              return null
+            }
+            if (task.kind === 'task') {
+              return <TaskRow key={id} task={task} onSelect={tasks.select} />
+            }
+            const entry = roster.get(id)?.entry ??
+              context?.details.get(id)?.entry ?? { id, label: task.label, state: 'idle' as const }
+            return <SubagentRow key={id} entry={entry} task={task} onSelect={tasks.select} />
+          })}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * The card for the tasks a turn started. Inside a chat with a task roster it lists the turn's
+ * subagents and background tasks with their roster states; elsewhere the turn's subagents are one
+ * disclosure and a lone subagent is its own row.
+ */
 export function AgentsCard({
+  agentIds,
+  roster,
+  watch,
+  turnKey
+}: {
+  agentIds: readonly string[]
+  roster: StructuredAgentSubagentRoster
+  watch?: AgentsCardWatch
+  /** The turn the card sits in, which names its card in the task roster. */
+  turnKey?: string
+}): React.JSX.Element | null {
+  const tasks = useChatTaskRosterEnv()
+  const card = turnKey === undefined ? undefined : tasks?.roster.cards.get(turnKey)
+  if (tasks && card) {
+    return <TaskCard card={card} tasks={tasks} agentIds={agentIds} roster={roster} watch={watch} />
+  }
+  return <SubagentCard agentIds={agentIds} roster={roster} watch={watch} />
+}
+
+function SubagentCard({
   agentIds,
   roster,
   watch

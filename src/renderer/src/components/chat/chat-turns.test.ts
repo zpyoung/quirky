@@ -402,7 +402,7 @@ describe('projectChatTurns', () => {
     ).toBe('Second')
   })
 
-  it('draws one agents block per turn and leaves background tasks out', () => {
+  it('gathers the subagents and background tasks a turn started into one card', () => {
     const spawn = (itemId: string, id: string) =>
       row(itemId, {
         kind: 'message',
@@ -414,22 +414,56 @@ describe('projectChatTurns', () => {
       })
     const task = row('bg', {
       kind: 'message',
-      role: 'assistant',
+      role: 'system',
       blocks: [
+        { type: 'text', text: 'Started background command "sleep"' },
         {
           type: 'background-task',
           taskId: 't1',
           kind: 'command',
           label: 'sleep',
-          state: 'working'
+          state: 'working',
+          parentToolUseId: 'call-sleep'
         }
       ]
     })
     const [turn] = projectChatTurns(
-      [user('u1'), spawn('s1', 'agent-a'), task, spawn('s2', 'agent-b')],
+      [
+        user('u1'),
+        spawn('s1', 'agent-a'),
+        call('c1', 'call-sleep', 'completed', 'Bash'),
+        task,
+        spawn('s2', 'agent-b')
+      ],
       options
     )
-    expect(turn?.blocks).toEqual([{ type: 'agents', agentIds: ['agent-a', 'agent-b'] }])
+    expect(turn?.blocks).toHaveLength(1)
+    const [card] = turn?.blocks ?? []
+    expect(card?.type === 'agents' && card.agentIds).toEqual(['agent-a', 'agent-b'])
+    expect(card?.type === 'agents' && card.tasks.map((task) => [task.id, task.kind])).toEqual([
+      ['agent-a', 'agent'],
+      ['t1', 'task'],
+      ['agent-b', 'agent']
+    ])
+  })
+
+  it('keeps a task on the card where it started when a later turn reports it again', () => {
+    const report = (itemId: string, state: 'working' | 'completed') =>
+      row(itemId, {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'subagent', id: 'T1', label: 'contracts', state, groupId: 'g1' }]
+      })
+    const turns = projectChatTurns(
+      [user('u1'), report('s1', 'working'), user('u2'), report('s2', 'completed')],
+      options
+    )
+    expect(turns.map((turn) => turn.blocks.map((block) => block.type))).toEqual([['agents'], []])
+    const [card] = turns[0]?.blocks ?? []
+    expect(card?.type === 'agents' && card.tasks.map((task) => task.state)).toEqual([
+      'working',
+      'done'
+    ])
   })
 
   it('ignores rows a subagent produced apart from the roster', () => {

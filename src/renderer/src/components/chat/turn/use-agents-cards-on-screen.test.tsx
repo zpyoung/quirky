@@ -4,7 +4,9 @@ import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
+import { buildNativeChatTaskRoster } from '../../../../../shared/native-chat-task-roster'
 import { AgentsCard } from '../cards/AgentsCard'
+import { ChatTaskRosterContext } from '../chat-task-roster'
 import { AgentDock } from '../panels/AgentDock'
 import { useAgentsCardsOnScreen } from './use-agents-cards-on-screen'
 
@@ -126,5 +128,38 @@ describe('useAgentsCardsOnScreen with the agent dock', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kicked off 2 subagents/ }))
     expect(screen.getByText('Explore')).toBeTruthy()
     expect(dock()).toBeNull()
+  })
+})
+
+describe('AgentsCard with the chat task roster', () => {
+  it('keeps each task where it started with its final state after the live roster clears', () => {
+    const roster = buildNativeChatTaskRoster({
+      sightings: [
+        { id: 'T1', kind: 'agent', label: 'contracts', state: 'working', turnKey: 'turn-1' },
+        {
+          id: 'bg',
+          kind: 'task',
+          taskKind: 'command',
+          label: 'pnpm dev',
+          state: 'working',
+          turnKey: 'turn-1'
+        },
+        { id: 'T1', kind: 'agent', label: 'contracts', state: 'done', turnKey: 'turn-2' },
+        { id: 'bg', kind: 'task', label: 'pnpm dev', state: 'failed', turnKey: 'turn-2' }
+      ]
+    })
+    render(
+      <ChatTaskRosterContext.Provider value={{ roster, select: vi.fn() }}>
+        <AgentsCard turnKey="turn-1" agentIds={['T1']} roster={new Map()} />
+        <AgentsCard turnKey="turn-2" agentIds={[]} roster={new Map()} />
+      </ChatTaskRosterContext.Provider>
+    )
+    const header = screen.getByRole('button', { expanded: false })
+    expect(header.textContent).toBe('Tasks · 1 of 2 done · 1 failed')
+    fireEvent.click(header)
+    const states = [...document.querySelectorAll<HTMLElement>('[data-task-state]')].map(
+      (row) => row.dataset.taskState
+    )
+    expect(states).toEqual(['done', 'failed'])
   })
 })

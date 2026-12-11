@@ -72,7 +72,7 @@ function setup() {
 }
 
 describe('chat prompts', () => {
-  it('answers the live question in the band without putting controls in history or stealing the draft', async () => {
+  it('answers the live question in the band without drawing it in history or stealing the draft', async () => {
     const { respond, onOpenLink, env, pane } = setup()
     const view = (pending: boolean) => (
       <>
@@ -83,8 +83,8 @@ describe('chat prompts', () => {
               <>
                 <article aria-label="Transcript">
                   <AskRow item={question} />
+                  <AskRow item={approval} />
                 </article>
-                <AskRow item={approval} />
                 <ChatQuestionBand prompts={[question]} />
               </>
             ) : null}
@@ -98,9 +98,7 @@ describe('chat prompts', () => {
     rerender(view(true))
     expect(composer).toHaveFocus()
     expect(composer).toHaveValue('unsent draft')
-    const transcript = within(screen.getByRole('article', { name: 'Transcript' }))
-    expect(transcript.getByText('Waiting')).toBeTruthy()
-    expect(transcript.queryByRole('button')).toBeNull()
+    expect(screen.getByRole('article', { name: 'Transcript' })).toBeEmptyDOMElement()
     fireEvent.click(screen.getByRole('link', { name: 'project guide' }))
     expect(onOpenLink).toHaveBeenCalledExactlyOnceWith('https://example.com/guide')
     fireEvent.click(screen.getByRole('button', { name: /Use it/ }))
@@ -116,7 +114,7 @@ describe('chat prompts', () => {
     pane.focus()
     render(
       <ChatTurnEnvContext.Provider value={env}>
-        <AskRow item={approval} />
+        <ChatQuestionBand prompts={[approval]} />
       </ChatTurnEnvContext.Provider>,
       { container: pane }
     )
@@ -134,5 +132,149 @@ describe('chat prompts', () => {
       kind: 'option',
       optionId: 'allow-once'
     })
+  })
+
+  it('keeps open prompts in host queue order and leaves plan approvals to the plan panel', () => {
+    const { env } = setup()
+    const plan = { ...approval, itemId: 'plan-approval' }
+    render(
+      <ChatTurnEnvContext.Provider value={env}>
+        <ChatQuestionBand
+          prompts={[approval, plan, question]}
+          planApprovalIds={new Set(['plan-approval'])}
+        />
+      </ChatTurnEnvContext.Provider>
+    )
+    const held = [...document.querySelectorAll<HTMLElement>('[data-chat-prompt-id]')].map(
+      (element) => element.dataset.chatPromptId
+    )
+    expect(held).toEqual(['approval-1', 'question-1'])
+  })
+
+  it('shows a subagent permission answered on another device as a step, and clears the band (SC-13)', () => {
+    const { env } = setup()
+    const asked = {
+      ...approval,
+      agentId: 'T3',
+      body: { ...approval.body, detail: 'pnpm vitest run' }
+    }
+    const view = (item: RenderItemOf<'approval'>, prompts: RenderItemOf<'approval'>[]) => (
+      <ChatTurnEnvContext.Provider value={env}>
+        <article aria-label="Transcript">
+          <AskRow item={item} />
+        </article>
+        <ChatQuestionBand prompts={prompts} />
+      </ChatTurnEnvContext.Provider>
+    )
+    const { rerender } = render(view(asked, [asked]))
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy()
+    const answered = {
+      ...asked,
+      revision: 3,
+      body: {
+        ...asked.body,
+        resolution: {
+          state: 'resolved' as const,
+          selectedOptionId: 'allow-once',
+          resolvedBy: 'iPhone',
+          resolvedAt: 5
+        }
+      }
+    }
+    rerender(view(answered, []))
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull()
+    const transcript = within(screen.getByRole('article', { name: 'Transcript' }))
+    expect(transcript.getByText('Allowed')).toBeTruthy()
+    expect(transcript.getByText('pnpm vitest run')).toBeTruthy()
+  })
+
+  it('keeps retry after a lost race and then draws the winning answer (two racing answers)', async () => {
+    const { env } = setup()
+    const respond = vi.fn(async () => null)
+    const racing = { ...env, respond }
+    const view = (item: RenderItemOf<'approval'>, prompts: RenderItemOf<'approval'>[]) => (
+      <ChatTurnEnvContext.Provider value={racing}>
+        <article aria-label="Transcript">
+          <AskRow item={item} />
+        </article>
+        <ChatQuestionBand prompts={prompts} />
+      </ChatTurnEnvContext.Provider>
+    )
+    const { rerender } = render(view(approval, [approval]))
+    await act(async () => screen.getByRole('button', { name: 'Allow once' }).click())
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't send")
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled()
+    const won = {
+      ...approval,
+      revision: 3,
+      body: {
+        ...approval.body,
+        resolution: {
+          state: 'resolved' as const,
+          selectedOptionId: 'deny',
+          resolvedBy: 'iPhone',
+          resolvedAt: 5
+        }
+      }
+    }
+    rerender(view(won, []))
+    const transcript = within(screen.getByRole('article', { name: 'Transcript' }))
+    expect(transcript.getByText('Denied')).toBeTruthy()
+    expect(transcript.queryByText('Allowed')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps a cancelled prompt cancelled, never denied', () => {
+    const { env } = setup()
+    const cancelled = {
+      state: 'cancelled' as const,
+      selectedOptionId: null,
+      resolvedBy: null,
+      resolvedAt: 5
+    }
+    render(
+      <ChatTurnEnvContext.Provider value={env}>
+        <AskRow item={{ ...approval, body: { ...approval.body, resolution: cancelled } }} />
+        <AskRow item={{ ...question, body: { ...question.body, resolution: cancelled } }} />
+      </ChatTurnEnvContext.Provider>
+    )
+    expect(screen.queryByText('Denied')).toBeNull()
+    expect(screen.getAllByText('Cancelled')).toHaveLength(2)
+    expect(document.querySelector('[data-selected]')).toBeNull()
+  })
+
+  it('draws an answered question as a bubble with numbered options and the pick checked (SC-14)', () => {
+    const { env } = setup()
+    const asked: RenderItemOf<'question'> = {
+      ...question,
+      body: {
+        kind: 'question',
+        question: 'What should unified skills mean?',
+        options: [
+          { id: 'library', label: 'Library only' },
+          { id: 'picker', label: 'Library and picker' },
+          { id: 'all', label: 'Everything' }
+        ],
+        resolution: {
+          state: 'resolved',
+          selectedOptionId: 'picker',
+          answers: [{ questionId: 'q1', optionIds: ['picker'] }],
+          resolvedBy: null,
+          resolvedAt: 5
+        }
+      }
+    }
+    render(
+      <ChatTurnEnvContext.Provider value={env}>
+        <AskRow item={asked} />
+      </ChatTurnEnvContext.Provider>
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      '1.Library only',
+      '2.Library and picker',
+      '3.Everything'
+    ])
+    expect(items.map((item) => item.dataset.selected ?? '')).toEqual(['', 'true', ''])
   })
 })

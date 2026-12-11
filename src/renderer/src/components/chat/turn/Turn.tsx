@@ -165,9 +165,11 @@ function BlockView({
   lastPart = true,
   turnEnded,
   turnId,
+  turnKey,
   agent
 }: {
   block: ChatBlock
+  turnKey: string
   /** The last bubble of its reply item, which carries the item's fork action. */
   lastPart?: boolean
   turnEnded: boolean
@@ -247,7 +249,14 @@ function BlockView({
     case 'brainstorm-step':
       return <BrainstormStepBlock item={block.item} />
     case 'agents':
-      return <AgentsCard agentIds={block.agentIds} roster={roster} watch={watchAgentsCard} />
+      return (
+        <AgentsCard
+          turnKey={turnKey}
+          agentIds={block.agentIds}
+          roster={roster}
+          watch={watchAgentsCard}
+        />
+      )
     case 'mode':
       return <ModeMarkerRow item={block.item} />
     case 'fork':
@@ -421,7 +430,13 @@ export function Turn({
   const turnLive = !turnEnded && (turn.recordRunning || (isLatest && isWorking))
   const lastRowKey = rows.findLast((row) => row.kind !== 'stamp')?.key
   const renderStep = (block: ChatBlock): React.ReactNode => (
-    <BlockView block={block} turnEnded={turnEnded} turnId={turn.turnId} agent={turn.agent} />
+    <BlockView
+      block={block}
+      turnEnded={turnEnded}
+      turnId={turn.turnId}
+      turnKey={turn.key}
+      agent={turn.agent}
+    />
   )
 
   const drawn = rows.map((row) => {
@@ -464,6 +479,7 @@ export function Turn({
           lastPart={block.type !== 'prose' || lastPartOf.get(block.itemId) === block.part}
           turnEnded={turnEnded}
           turnId={turn.turnId}
+          turnKey={turn.key}
           agent={turn.agent}
         />
       </TurnBlockFrame>

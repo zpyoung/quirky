@@ -9,6 +9,11 @@ import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-reco
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
+import { claimBackgroundTaskTwins } from '../../../../shared/native-chat-background-task-row'
+import {
+  nativeChatTaskSightings,
+  type NativeChatTaskSighting
+} from '../../../../shared/native-chat-task-roster'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
@@ -54,7 +59,14 @@ export type ChatBlock =
   | { type: 'plan'; item: RenderItemOf<'plan'> }
   | { type: 'visual'; item: RenderItemOf<'visual'> }
   | { type: 'brainstorm-step'; item: RenderItemOf<'brainstorm-step'> }
-  | { type: 'agents'; agentIds: string[] }
+  | {
+      type: 'agents'
+      /** The subagents this card lists, first seen in this turn. */
+      agentIds: string[]
+      /** Every journal report of the tasks this card lists, subagents and background tasks
+       *  alike, in journal order, wherever a later report sat. */
+      tasks: NativeChatTaskSighting[]
+    }
   | { type: 'mode'; item: RenderItemOf<'mode'> }
   | { type: 'fork'; item: RenderItemOf<'fork'> }
   | { type: 'switch'; item: RenderItemOf<'switch'> }
@@ -182,12 +194,30 @@ function endOf(record: AgentJournalTurnLifecycle): ChatTurnEnd | null {
 }
 
 function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
-  const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [] }
+  const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [], tasks: [] }
   draft.turn.blocks.push(block)
   return block
 }
 
-function planApprovalIds(items: readonly AgentJournalRenderItem[]): Set<string> {
+/** The calls a background task's row names as the one that started it; the task card stands for
+ *  each, so its activity never draws it as well. */
+function taskSpawnCallIds(items: readonly AgentJournalRenderItem[]): Set<string> {
+  const ids = new Set<string>()
+  for (const item of items) {
+    if (item.body.kind !== 'message') {
+      continue
+    }
+    for (const block of item.body.blocks) {
+      if (block.type === 'background-task' && block.parentToolUseId !== undefined) {
+        ids.add(block.parentToolUseId)
+      }
+    }
+  }
+  return ids
+}
+
+/** Approvals a plan item answers beside its plan, which the plan panel owns. */
+export function planApprovalIds(items: readonly AgentJournalRenderItem[]): Set<string> {
   const ids = new Set<string>()
   for (const item of items) {
     if (item.body.kind === 'plan' && item.body.approvalItemId !== undefined) {
@@ -216,8 +246,9 @@ function proseParts(blocks: readonly NativeChatBlock[]): { part: number; text: s
  * identity: tool calls by `callId`, test results by `callId`, plans by version, visuals by view,
  * brainstorm steps by step, pings by direction and ping id, and changes by turn, each holding its
  * newest revision where it first appeared. Rows a subagent
- * produced stay out except the roster blocks that name subagents, which gather into one
- * `agents` block per turn; background tasks have their own panel.
+ * produced stay out except the roster blocks that name subagents. Those and background task rows
+ * gather into one `agents` block in the turn that first names each task, which later reports of
+ * the task join without moving it; the call that started a background task draws only there.
  *
  * Each turn also names the harness that made it: the one a switch row before it entered, and before
  * any switch the one the first switch left, which is `sessionAgent` when the chat never switched.
@@ -228,6 +259,8 @@ export function projectChatTurns(
 ): ChatTurn[] {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
+  const spawnCalls = taskSpawnCallIds(items)
+  const taskCards = new Map<string, Extract<ChatBlock, { type: 'agents' }>>()
   const draftByUserItem = new Map<string, Draft>()
   const turnRecords: {
     itemId: string
@@ -342,20 +375,29 @@ export function projectChatTurns(
       const singleSubagent = subagentItemBlock(item.body)
       let hasGroup = false
       for (const block of item.body.blocks) {
+        hasGroup ||= block.type === 'subagent-group' && block.agents.length > 0
         if (block.type === 'subagent' || block.type === 'subagent-group') {
-          hasGroup ||= block.type === 'subagent-group' && block.agents.length > 0
-          draft.agents ??= pushAgents(draft)
           for (const entry of namedSubagents(block)) {
-            if (!draft.agents.agentIds.includes(entry.id)) {
+            if (!taskCards.has(entry.id)) {
+              draft.agents ??= pushAgents(draft)
               draft.agents.agentIds.push(entry.id)
             }
           }
+        }
+        for (const sighting of nativeChatTaskSightings([block], draft.turn.key)) {
+          const card = taskCards.get(sighting.id) ?? (draft.agents ??= pushAgents(draft))
+          taskCards.set(sighting.id, card)
+          card.tasks.push(sighting)
         }
       }
       if (!root) {
         continue
       }
-      const sourceBlocks = item.body.blocks
+      const { twinTextIndexes } = claimBackgroundTaskTwins(item.body.blocks)
+      const sourceBlocks =
+        twinTextIndexes.size === 0
+          ? item.body.blocks
+          : item.body.blocks.filter((_, index) => !twinTextIndexes.has(index))
       const blocks = singleSubagent
         ? sourceBlocks.filter((block) => {
             if (block.type !== 'text') {
@@ -406,7 +448,7 @@ export function projectChatTurns(
       } else if (item.body.role === 'system' && textOf(blocks).trim() !== '') {
         draft.turn.blocks.push({
           type: 'status',
-          item: blocks === sourceBlocks ? item : { ...item, body: { ...item.body, blocks } }
+          item: blocks === item.body.blocks ? item : { ...item, body: { ...item.body, blocks } }
         })
       }
       continue
@@ -433,6 +475,9 @@ export function projectChatTurns(
 
     if (isKind(item, 'tool-call')) {
       const key = item.body.callId
+      if (key !== undefined && spawnCalls.has(key)) {
+        continue
+      }
       const held = key === undefined ? undefined : calls.get(key)
       if (held) {
         if (supersedes(item, held.item, noCounter)) {

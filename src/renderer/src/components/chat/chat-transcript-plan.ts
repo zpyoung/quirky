@@ -175,9 +175,7 @@ export function planChatTranscript(
       const identity = chatBlockIdentity(block, turn.key)
       const key = keyOf(producerKey, identity, block.type === 'prose' ? block.part : undefined)
       const answered =
-        block.type === 'ask' && block.item.body.kind === 'approval'
-          ? { answered: block.item.body.resolution.state !== 'pending' }
-          : {}
+        block.type === 'ask' ? { answered: block.item.body.resolution.state !== 'pending' } : {}
       const observedAt = blockObservedAt(block)
       push(
         key,

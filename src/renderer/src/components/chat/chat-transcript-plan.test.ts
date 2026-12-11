@@ -97,4 +97,84 @@ describe('planChatTranscript', () => {
     expect(bubbles(after)).toHaveLength(3)
     expect(bubbles(after).slice(0, 2)).toEqual(bubbles(before))
   })
+
+  it('keeps open prompts out of the stream and places each receipt where it was asked (SC-13, SC-14)', () => {
+    const resolution = (state: 'pending' | 'resolved' | 'cancelled', optionId: string | null) => ({
+      state,
+      selectedOptionId: optionId,
+      resolvedBy: state === 'pending' ? null : 'phone',
+      resolvedAt: state === 'pending' ? null : 2000
+    })
+    const approval = (state: 'pending' | 'resolved' | 'cancelled') =>
+      row(
+        'p1',
+        {
+          kind: 'approval',
+          title: 'Run a command',
+          detail: 'pnpm vitest run src/main/native-chat/shared-skills',
+          options: [
+            { id: 'allow', label: 'Allow' },
+            { id: 'deny', label: 'Deny' }
+          ],
+          resolution: resolution(state, state === 'resolved' ? 'allow' : null)
+        },
+        { agentId: 'T3' }
+      )
+    const question = (state: 'pending' | 'resolved') =>
+      row('q1', {
+        kind: 'question',
+        question: 'What should unified skills mean?',
+        options: [{ id: 'picker', label: 'Library and picker' }],
+        resolution: resolution(state, state === 'resolved' ? 'picker' : null)
+      })
+    const planOf = (items: AgentJournalRenderItem[]) => {
+      sequence = 0
+      const plan = planChatTranscript(projectChatTurns(items, { sessionAgent: 'claude' }), {
+        sessionId: 's1',
+        epoch: 1
+      })
+      return (plan.rowsByTurn.get('turn-u1') ?? []).flatMap((planned) => {
+        if (planned.kind === 'stamp' || planned.kind === 'bubble') {
+          return []
+        }
+        const name = (key: string): string => {
+          const source = plan.sources.get(key)
+          return source?.kind === 'call'
+            ? source.call.itemId
+            : source?.kind === 'block' && source.block.type === 'ask'
+              ? `ask:${source.block.item.itemId}`
+              : '?'
+        }
+        return [
+          planned.kind === 'run'
+            ? `run:${planned.stepKeys.map(name).join(',')}`
+            : `${planned.kind}:${name(planned.sourceKey)}`
+        ]
+      })
+    }
+    const items = (
+      approvalState: 'pending' | 'resolved' | 'cancelled',
+      asked: 'pending' | 'resolved'
+    ) => {
+      sequence = 0
+      return [
+        user('u1'),
+        call('c1'),
+        approval(approvalState),
+        call('c2'),
+        question(asked),
+        call('c3')
+      ]
+    }
+    expect(planOf(items('pending', 'pending'))).toEqual(['run:c1,c2,c3'])
+    // resolved from another client: the subagent's approval is a step of its own scope
+    expect(planOf(items('resolved', 'resolved'))).toEqual([
+      'run:c1',
+      'run:ask:p1',
+      'run:c2',
+      'card:ask:q1',
+      'run:c3'
+    ])
+    expect(planOf(items('cancelled', 'pending'))).toEqual(['run:c1', 'run:ask:p1', 'run:c2,c3'])
+  })
 })
