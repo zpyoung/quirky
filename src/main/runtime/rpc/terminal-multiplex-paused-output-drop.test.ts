@@ -30,8 +30,8 @@ async function subscribePausable(
       listeners.push(listener)
       return vi.fn()
     }),
-    registerRemoteTerminalViewSubscriber: (ptyId, isOutputPaused) =>
-      viewSubscribers.registerRemote(ptyId, isOutputPaused),
+    registerRemoteTerminalViewSubscriber: (ptyId, isOutputPaused, presentsPane) =>
+      viewSubscribers.registerRemote(ptyId, isOutputPaused, presentsPane),
     isSoleRemoteTerminalQueryOwner: (ptyId) =>
       viewSubscribers.remoteReceivingOutputCount(ptyId) === 1,
     answerYieldedTerminalQueries
@@ -102,6 +102,29 @@ async function subscribePausable(
     close
   }
 }
+
+describe('terminal attention for multiplexed pane views', () => {
+  it('protects a shown pane until it is hidden or its stream closes', async () => {
+    const host = await subscribePausable({ outputPause: 1, paneVisibility: 1 })
+    const shown = () => host.viewSubscribers.hasPresentedRemotePane('pty-1')
+    expect(shown()).toBe(true)
+    host.setPaused(true)
+    expect(shown()).toBe(false)
+    host.setPaused(false)
+    expect(shown()).toBe(true)
+    await host.close()
+    expect(shown()).toBe(false)
+  })
+
+  it('does not let a pausable preview or an old client count as a visible pane', async () => {
+    for (const pausable of [true, false]) {
+      const host = await subscribePausable(pausable ? { outputPause: 1 } : {})
+      expect(host.remoteViewHoldsAuthority()).toBe(true)
+      expect(host.viewSubscribers.hasPresentedRemotePane('pty-1')).toBe(false)
+      await host.close()
+    }
+  })
+})
 
 describe('terminal multiplex paused-output drop notice', () => {
   it('announces a pause only when it actually discarded output', async () => {

@@ -3068,6 +3068,7 @@ export function createRemoteRuntimePtyTransport(
       viewport: subscribedViewport ?? undefined,
       inputSessionId: inputJournal.sessionId,
       outputCadence: desiredOutputCadence,
+      paneVisibility: true,
       callbacks: {
         onData: (data, meta) => {
           if (isCurrentSubscription()) {

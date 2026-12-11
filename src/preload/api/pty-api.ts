@@ -4,6 +4,7 @@ import type {
 } from '../../shared/pty-fenced-termination'
 import type { ResourceViewAdmission } from '../../shared/resource-view-admission'
 import type { PtyMainBufferSnapshot } from '../../shared/pty-main-buffer-snapshot'
+import type { TerminalAttention } from '../../shared/runtime-terminal-contracts'
 import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
@@ -118,6 +119,8 @@ export type PtyApi = {
   clearBuffer: (id: string) => void
   resetInputModes: (id: string) => void
   killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
+  /** Desktop only: presence and recent user input for terminals on this host. */
+  getAttention?: (ids: readonly string[]) => Promise<{ id: string; attention: TerminalAttention }[]>
   kill: (id: string, opts?: { keepHistory?: boolean }) => Promise<void>
   ackColdRestore: (id: string) => void
   /** Hidden-output recovery painted main's snapshot; retires the hidden-delivery drop latch. */

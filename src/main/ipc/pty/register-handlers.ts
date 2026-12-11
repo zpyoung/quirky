@@ -12,6 +12,7 @@ import { localProvider, type ResolvedPtyHost } from './provider/registry'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
 import { installPtyInspectIpcHandlers } from './ipc/inspect'
+import { isRemoteRuntimePtyId } from '../../../shared/remote-runtime-pty-id'
 import { installPtyCodexSharedServerIpcHandler } from './ipc/codex-shared-server'
 import { installPtyClaudeOldTerminalIpcHandler } from './ipc/claude-old-terminal'
 import { installPtyClaudeDiffPanelNoticeIpcHandler } from './ipc/claude-diff-panel-notice'
@@ -122,6 +123,7 @@ export function registerPtyHandlers(
   ipcMain.removeHandler('pty:killFenced')
   ipcMain.removeHandler('pty:listSessions')
   ipcMain.removeHandler('pty:hasPty')
+  ipcMain.removeHandler('pty:getAttention')
   ipcMain.removeHandler('pty:hasChildProcesses')
   ipcMain.removeHandler('pty:getForegroundProcess')
   ipcMain.removeHandler('pty:inspectProcess')
@@ -264,6 +266,18 @@ export function registerPtyHandlers(
   })
 
   installPtySnapshotIpcHandlers({ runtime, pendingData: session.pendingData })
+  ipcMain.handle('pty:getAttention', (_event, ids: unknown) => {
+    if (!runtime || !Array.isArray(ids)) {
+      return []
+    }
+    return ids
+      .slice(0, 512)
+      .flatMap((id: unknown) =>
+        typeof id === 'string' && id.length > 0 && id.length <= 512 && !isRemoteRuntimePtyId(id)
+          ? [{ id, attention: runtime.getTerminalAttention(id) }]
+          : []
+      )
+  })
   const killDeps: PtyKillIpcDeps = {
     store,
     runtime,

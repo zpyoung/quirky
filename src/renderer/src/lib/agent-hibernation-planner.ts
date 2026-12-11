@@ -105,7 +105,7 @@ export function planAgentHibernationCandidates(
     return []
   }
   const idleMs = getEffectiveAgentHibernationIdleMs(snapshot.settings.agentHibernationIdleMs)
-  const mobileLockedPtyIds = new Set(snapshot.mobileLockedPtyIds.map(toRuntimePtyId))
+  const mobileLockedPtyIds = new Set(snapshot.mobileLockedPtyIds)
   const foregroundTerminalTabIds = new Set(snapshot.foregroundTerminalTabIds)
   const runtimeLivenessRequiredWorktreeIds = new Set(
     snapshot.runtimeLivenessRequiredWorktreeIds ?? []
@@ -156,6 +156,7 @@ export function planAgentHibernationCandidates(
           ptyBindingFirstSeenAtByPaneKey: snapshot.ptyBindingFirstSeenAtByPaneKey ?? {},
           boundaryResolvedAtByPaneKey: snapshot.boundaryResolvedAtByPaneKey ?? {},
           mobileLockedPtyIds,
+          terminalAttention: snapshot.terminalAttention,
           now: snapshot.now,
           idleMs
         })

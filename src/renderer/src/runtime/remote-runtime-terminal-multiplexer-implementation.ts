@@ -26,6 +26,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     inputSessionId?: string
     /** Set by callers that retune cadence via setOutputCadence; absent leaves the capability unadvertised. */
     outputCadence?: TerminalOutputCadence
+    paneVisibility?: boolean
     callbacks: RemoteRuntimeMultiplexedTerminalCallbacks
   }): Promise<RemoteRuntimeMultiplexedTerminal> {
     const streamId = this.allocateStreamId()
@@ -159,6 +160,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
             ackOutput: 1,
             ackOutputSourceRanges: 1,
             outputPause: 1,
+            ...(args.paneVisibility ? { paneVisibility: 1 } : {}),
             outputPauseDropNotice: 1,
             writeUnavailable: 1,
             ...(args.client.type === 'desktop'

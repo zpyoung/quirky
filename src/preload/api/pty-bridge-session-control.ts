@@ -4,6 +4,7 @@ import type {
 } from '../../shared/pty-fenced-termination'
 import type { ResourceViewAdmission } from '../../shared/resource-view-admission'
 import type { PtyMainBufferSnapshot } from '../../shared/pty-main-buffer-snapshot'
+import type { TerminalAttention } from '../../shared/runtime-terminal-contracts'
 import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import { ipcRenderer } from 'electron'
@@ -200,6 +201,8 @@ export const ptySessionControlApi = {
     opts?: { scrollbackRows?: number }
   ): Promise<PtyMainBufferSnapshot | null> =>
     ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  getAttention: (ids: readonly string[]): Promise<{ id: string; attention: TerminalAttention }[]> =>
+    ipcRenderer.invoke('pty:getAttention', ids),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

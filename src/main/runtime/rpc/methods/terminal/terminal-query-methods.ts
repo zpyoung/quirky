@@ -33,12 +33,26 @@ export const TERMINAL_QUERY_METHODS = [
         includeVisualLayouts: params.includeVisualLayouts,
         alternateScreenGridPreviews: includePreview
       })
-      if (includePreview) {
+      if (includePreview && !params.includeAttention) {
         return result
       }
       return {
         ...result,
-        terminals: result.terminals.map(({ preview: _preview, ...terminal }) => terminal)
+        ...(params.includeAttention ? { attentionObservedAt: Date.now() } : {}),
+        terminals: result.terminals.map((terminal) => {
+          const attention =
+            params.includeAttention && terminal.connected && terminal.ptyId
+              ? runtime.getTerminalAttention(terminal.ptyId)
+              : undefined
+          if (includePreview) {
+            return attention ? { ...terminal, attention } : terminal
+          }
+          const { preview: _preview, ...row } = terminal
+          if (attention) {
+            return { ...row, attention }
+          }
+          return row
+        })
       }
     }
   }),

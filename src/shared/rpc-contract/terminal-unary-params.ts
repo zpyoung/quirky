@@ -68,6 +68,7 @@ export const TerminalListParams = z.object({
     .max(64)
     .optional(),
   requireFreshPtyLiveness: z.boolean().optional(),
+  includeAttention: z.boolean().optional(),
   // Why: layouts are ~31% of a large listing and only the human CLI formatter
   // reads them. Absent means "include" so pre-flag clients keep rendering them.
   includeVisualLayouts: z.boolean().optional(),

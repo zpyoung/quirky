@@ -13,6 +13,7 @@ import { notifyRuntimeListeners } from '../../runtime-async-boundaries'
 import type { RuntimeTerminalBufferSnapshot } from '../../runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../../quirky-runtime-postlude'
 import { assertTerminalInputWithinLimitWithYield } from '../../terminal-send-payload'
+import type { TerminalAttention } from '../../../../shared/runtime-terminal-contracts'
 
 // Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
 const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
@@ -60,8 +61,20 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
    *  authority and the model responder must stay silent. A stream that can
    *  pause passes its pause read, since a paused stream drops what it would
    *  answer. Returns an idempotent release. */
-  registerRemoteTerminalViewSubscriber(ptyId: string, isOutputPaused?: () => boolean): () => void {
-    return this.terminalViewSubscribers.registerRemote(ptyId, isOutputPaused)
+  registerRemoteTerminalViewSubscriber(
+    ptyId: string,
+    isOutputPaused?: () => boolean,
+    presentsPane = false
+  ): () => void {
+    return this.terminalViewSubscribers.registerRemote(ptyId, isOutputPaused, presentsPane)
+  }
+
+  getTerminalAttention(ptyId: string): TerminalAttention {
+    return {
+      shownByPairedClient: this.terminalViewSubscribers.hasPresentedRemotePane(ptyId),
+      mobileDriving: this.getDriver(ptyId).kind === 'mobile',
+      lastDrivingInputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId)
+    }
   }
 
   /** A local daemon session main knows is live but has never ingested a byte

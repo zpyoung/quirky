@@ -2,6 +2,7 @@ import type { AgentStatusEntry } from '../../../shared/agent-status-types'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session-resume'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../../shared/terminal-tab-types'
+import type { TerminalAttention } from '../../../shared/runtime-terminal-contracts'
 
 export type AgentHibernationPlannerSnapshot = {
   settings: Pick<GlobalSettings, 'experimentalAgentHibernation' | 'agentHibernationIdleMs'> | null
@@ -12,6 +13,11 @@ export type AgentHibernationPlannerSnapshot = {
   ptyIdsByTabId: Record<string, string[] | undefined>
   runtimeLivePtyIdsByWorktreeId?: Record<string, string[] | undefined>
   runtimeLivenessRequiredWorktreeIds?: string[]
+  terminalAttention?: (
+    worktreeId: string,
+    ptyId: string,
+    runtimePtyId: string
+  ) => { attention: TerminalAttention; clockOffset: number } | undefined
   mobileLockedPtyIds: string[]
   agentStatusByPaneKey: Record<string, AgentStatusEntry | undefined>
   sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord | undefined>

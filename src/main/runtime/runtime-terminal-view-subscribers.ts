@@ -4,7 +4,7 @@ type RuntimeTerminalViewSubscriberDependencies = {
   ensureProviderAttach: (ptyId: string) => void
 }
 
-type PausableRemoteView = { isOutputPaused: () => boolean }
+type PausableRemoteView = { isOutputPaused: () => boolean; presentsPane: boolean }
 
 export class RuntimeTerminalViewSubscribers {
   private readonly remoteCounts = new Map<string, number>()
@@ -19,9 +19,9 @@ export class RuntimeTerminalViewSubscribers {
     this.rawCounts.delete(ptyId)
   }
 
-  registerRemote(ptyId: string, isOutputPaused?: () => boolean): () => void {
+  registerRemote(ptyId: string, isOutputPaused?: () => boolean, presentsPane = false): () => void {
     this.remoteCounts.set(ptyId, (this.remoteCounts.get(ptyId) ?? 0) + 1)
-    const view = isOutputPaused ? { isOutputPaused } : null
+    const view = isOutputPaused ? { isOutputPaused, presentsPane } : null
     if (view) {
       const views = this.pausableRemoteViews.get(ptyId) ?? new Set()
       views.add(view)
@@ -54,6 +54,18 @@ export class RuntimeTerminalViewSubscribers {
 
   hasRemote(ptyId: string): boolean {
     return (this.remoteCounts.get(ptyId) ?? 0) > 0 || this.deps.hasMobileSubscribers(ptyId)
+  }
+
+  hasPresentedRemotePane(ptyId: string): boolean {
+    const views = this.pausableRemoteViews.get(ptyId)
+    if (views) {
+      for (const view of views) {
+        if (view.presentsPane && !view.isOutputPaused()) {
+          return true
+        }
+      }
+    }
+    return false
   }
 
   /** A remote view that will receive output now; a paused one drops it, so cannot answer its queries. */

@@ -64,6 +64,7 @@ export function getEligiblePane(args: {
   ptyBindingFirstSeenAtByPaneKey: Record<string, number | undefined>
   boundaryResolvedAtByPaneKey: Record<string, number | undefined>
   mobileLockedPtyIds: Set<string>
+  terminalAttention: AgentHibernationPlannerSnapshot['terminalAttention']
   now: number
   idleMs: number
 }): EligiblePane | null {
@@ -126,24 +127,39 @@ export function getEligiblePane(args: {
   if (args.now - effectiveIdleStart < args.idleMs) {
     return null
   }
-  const inputAt = lastTerminalInputAtByPaneKey[entry.paneKey]
-  // Why: killing the PTY discards the TUI composer's draft and any queued
-  // messages. The old input-after-done compare missed drafts typed while the
-  // agent was still working — the class that lost a user's draft in prod.
-  if (
-    typeof inputAt === 'number' &&
-    Number.isFinite(inputAt) &&
-    lastInputBlocksHibernation(entry, inputAt)
-  ) {
-    return null
-  }
   const livePane = getPaneLivePtyId(entry, layout)
   if (!livePane) {
     return null
   }
   const { leafId, ptyId } = livePane
   const runtimePtyId = toRuntimePtyId(ptyId)
-  if (!livePtyIds.has(runtimePtyId) || mobileLockedPtyIds.has(runtimePtyId)) {
+  if (!livePtyIds.has(runtimePtyId) || mobileLockedPtyIds.has(ptyId)) {
+    return null
+  }
+  const sample = args.terminalAttention?.(tab.worktreeId, ptyId, runtimePtyId)
+  if (sample?.attention.shownByPairedClient || sample?.attention.mobileDriving) {
+    return null
+  }
+  const inputAt = lastTerminalInputAtByPaneKey[entry.paneKey]
+  const inputAtHost = sample?.attention.lastDrivingInputAt
+  // Mirrored status retains host timestamps; renderer-owned status uses this machine's clock.
+  const clockOffset = sample?.clockOffset ?? 0
+  const mirrored = entry.mirroredEvidenceReceivedAt !== undefined
+  // Why: killing the PTY discards the TUI composer's draft and any queued
+  // messages. The old input-after-done compare missed drafts typed while the
+  // agent was still working — the class that lost a user's draft in prod.
+  if (
+    typeof inputAt === 'number' &&
+    Number.isFinite(inputAt) &&
+    lastInputBlocksHibernation(entry, inputAt - (mirrored ? clockOffset : 0))
+  ) {
+    return null
+  }
+  if (
+    typeof inputAtHost === 'number' &&
+    Number.isFinite(inputAtHost) &&
+    lastInputBlocksHibernation(entry, inputAtHost + (mirrored ? 0 : clockOffset))
+  ) {
     return null
   }
   return {

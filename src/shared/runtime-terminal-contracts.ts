@@ -16,6 +16,12 @@ export type {
   RuntimeTerminalPromptDelivery
 } from './runtime-terminal-send-contract'
 
+export type TerminalAttention = {
+  shownByPairedClient: boolean
+  mobileDriving: boolean
+  lastDrivingInputAt: number | null
+}
+
 export type RuntimeTerminalSummary = {
   handle: string
   ptyId: string | null
@@ -40,6 +46,7 @@ export type RuntimeTerminalSummary = {
   connected: boolean
   writable: boolean
   lastOutputAt: number | null
+  attention?: TerminalAttention
   preview: string
   /** Host-resolved observed agent identity; absent when unknown. Does not imply launch support. */
   agentIdentity?: TerminalAgent
@@ -111,6 +118,8 @@ export type RuntimeTerminalListResult = {
   terminals: RuntimeTerminalSummary[]
   visualLayouts?: RuntimeTerminalVisualLayout[]
   topologyRevisions?: Record<string, number>
+  /** Execution-host clock when optional attention facts were sampled. */
+  attentionObservedAt?: number
   totalCount: number
   truncated: boolean
   /** Absent from hosts that predate the field; treat that scope as unverifiable. */

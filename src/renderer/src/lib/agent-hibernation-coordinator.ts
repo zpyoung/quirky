@@ -22,16 +22,12 @@ import {
   observeHibernationPtyBindings
 } from './agent-hibernation-pane-age'
 import { mergePendingTerminalInputActivity } from './terminal-input-activity-coalescing'
-import { resolveTerminalPtyOwner } from './terminal-worktree-route'
-import { toAgentHibernationRuntimeOwner } from './agent-hibernation-runtime-owner'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
-import type {
-  RuntimeTerminalListResult,
-  RuntimeTerminalSummary
-} from '../../../shared/runtime-types'
+import {
+  collectAgentHibernationHostEvidence,
+  matchAgentHibernationHostEvidence,
+  resolveAgentHibernationRuntimeOwner
+} from './agent-hibernation-host-evidence'
 import { getWindowParkVisible, subscribeWindowParkVisibility } from './window-park-visibility'
-import { getEntryTabId } from './agent-hibernation-pane-eligibility'
 
 export const AGENT_HIBERNATION_TICK_MS = 60 * 1000
 
@@ -60,15 +56,10 @@ const coordinator: AgentHibernationCoordinatorState = {
   now: () => Date.now()
 }
 
-type RuntimePtyLivenessSample = {
-  runtimeLivePtyIdsByWorktreeId: Record<string, string[]>
-  runtimeLivenessRequiredWorktreeIds: string[]
-}
-
 function snapshotFromState(
   state: AppState,
   now: number,
-  runtimeLiveness: RuntimePtyLivenessSample,
+  evidence: Awaited<ReturnType<typeof collectAgentHibernationHostEvidence>>,
   targetWorktreeId?: string
 ): AgentHibernationPlannerSnapshot {
   return {
@@ -80,18 +71,7 @@ function snapshotFromState(
       : state.tabsByWorktree,
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
     ptyIdsByTabId: state.ptyIdsByTabId,
-    runtimeLivePtyIdsByWorktreeId: runtimeLiveness.runtimeLivePtyIdsByWorktreeId,
-    // Why: a workspace can gain tabs or resolve its runtime owner while the inventory above
-    // is in flight, and the plan is built from this later state. Union the fresh targets in
-    // so such a workspace is required-but-absent and the planner skips it, rather than
-    // answering for the execution host from client PTYs. Union, never replace: dropping a
-    // pre-await target would narrow the fail-closed set instead of widening it.
-    runtimeLivenessRequiredWorktreeIds: [
-      ...new Set([
-        ...runtimeLiveness.runtimeLivenessRequiredWorktreeIds,
-        ...getRuntimeLivenessTargetWorktrees(state, targetWorktreeId).keys()
-      ])
-    ],
+    ...matchAgentHibernationHostEvidence(state, evidence, targetWorktreeId),
     mobileLockedPtyIds: [...getAllDrivers()]
       .filter(([, driver]) => driver.kind === 'mobile')
       .map(([ptyId]) => ptyId),
@@ -108,106 +88,12 @@ function snapshotFromState(
   }
 }
 
-function resolveAgentHibernationRuntimeOwner(state: AppState, worktreeId: string) {
-  const tabs = state.tabsByWorktree[worktreeId] ?? []
-  const ptyIds = tabs.flatMap((tab) => state.ptyIdsByTabId[tab.id] ?? [])
-  return toAgentHibernationRuntimeOwner(resolveTerminalPtyOwner(state, worktreeId), ptyIds)
-}
-
-/** Worktree → owning runtime; `null` means liveness is required but no host can be asked. */
-function getRuntimeLivenessTargetWorktrees(
-  state: AppState,
-  targetWorktreeId?: string
-): Map<string, string | null> {
-  const targets = new Map<string, string | null>()
-  const worktreeIds = targetWorktreeId
-    ? Object.hasOwn(state.tabsByWorktree, targetWorktreeId)
-      ? [targetWorktreeId]
-      : []
-    : Object.keys(state.tabsByWorktree)
-  for (const worktreeId of worktreeIds) {
-    const owner = resolveAgentHibernationRuntimeOwner(state, worktreeId)
-    if (owner.kind !== 'non-runtime') {
-      targets.set(worktreeId, owner.kind === 'runtime' ? owner.environmentId : null)
-    }
-  }
-  return targets
-}
-
-function getTypedRuntimePtyId(terminal: RuntimeTerminalSummary): string | null {
-  if (terminal.ptyId) {
-    return terminal.ptyId
-  }
-  if (terminal.tabId.startsWith('pty:') && terminal.tabId === terminal.leafId) {
-    return terminal.tabId.slice('pty:'.length) || null
-  }
-  return null
-}
-
-async function collectRuntimePtyLiveness(
-  state: AppState,
-  targetWorktreeId?: string
-): Promise<RuntimePtyLivenessSample> {
-  const targets = getRuntimeLivenessTargetWorktrees(state, targetWorktreeId)
-  const runtimeLivePtyIdsByWorktreeId: Record<string, string[]> = {}
-  const runtimeLivenessRequiredWorktreeIds = [...targets.keys()]
-  if (targets.size === 0) {
-    // Why: an all-local install has nothing to ask, so it must not pay the status scan below.
-    return { runtimeLivePtyIdsByWorktreeId, runtimeLivenessRequiredWorktreeIds }
-  }
-  const completedTabIds = new Set<string>()
-  for (const entry of Object.values(state.agentStatusByPaneKey)) {
-    const tabId = entry?.state === 'done' ? getEntryTabId(entry) : null
-    if (tabId) {
-      completedTabIds.add(tabId)
-    }
-  }
-  await Promise.all(
-    [...targets].map(async ([worktreeId, runtimeEnvironmentId]) => {
-      if (
-        !runtimeEnvironmentId ||
-        !state.tabsByWorktree[worktreeId]?.some((tab) => completedTabIds.has(tab.id))
-      ) {
-        // Skipped owners still require host evidence if an agent completes during this pass.
-        return
-      }
-      try {
-        const result = await callRuntimeRpc<RuntimeTerminalListResult>(
-          { kind: 'environment', environmentId: runtimeEnvironmentId },
-          'terminal.list',
-          {
-            worktree: toRuntimeWorktreeSelector(worktreeId),
-            limit: 10_000,
-            requireFreshPtyLiveness: true,
-            includeVisualLayouts: false
-          },
-          { timeoutMs: 10_000 }
-        )
-        if (result.truncated) {
-          return
-        }
-        const ptyIds = new Set<string>()
-        for (const terminal of result.terminals) {
-          if (!terminal.connected || terminal.worktreeId !== worktreeId) {
-            continue
-          }
-          const ptyId = getTypedRuntimePtyId(terminal)
-          if (ptyId) {
-            ptyIds.add(ptyId)
-          }
-        }
-        runtimeLivePtyIdsByWorktreeId[worktreeId] = [...ptyIds].sort()
-      } catch {
-        // Why: stale runtime liveness is unsafe for all-or-nothing hibernation;
-        // omitting the worktree makes the planner fail closed for this pass.
-      }
-    })
-  )
-  return { runtimeLivePtyIdsByWorktreeId, runtimeLivenessRequiredWorktreeIds }
-}
-
 async function currentCandidates(now: number, targetWorktreeId?: string) {
-  const runtimeLiveness = await collectRuntimePtyLiveness(useAppStore.getState(), targetWorktreeId)
+  const state = useAppStore.getState()
+  if (state.settings?.experimentalAgentHibernation !== true) {
+    return []
+  }
+  const evidence = await collectAgentHibernationHostEvidence(state, targetWorktreeId)
   const freshState = useAppStore.getState()
   // Why: age the PTY bindings from the same state the plan is built from, so a pane
   // observed for the first time this pass cannot also be judged long-idle in it.
@@ -218,7 +104,7 @@ async function currentCandidates(now: number, targetWorktreeId?: string) {
     idleMs: getEffectiveAgentHibernationIdleMs(freshState.settings?.agentHibernationIdleMs)
   })
   return planAgentHibernationCandidates(
-    snapshotFromState(freshState, now, runtimeLiveness, targetWorktreeId)
+    snapshotFromState(freshState, now, evidence, targetWorktreeId)
   )
     .filter((candidate) => {
       const owner = resolveAgentHibernationRuntimeOwner(freshState, candidate.worktreeId)

@@ -1,6 +1,7 @@
 import { vi, type Mock } from 'vitest'
 import type { AgentStatusEntry } from '../../../shared/agent-status-types'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../../shared/terminal-tab-types'
+import type { TerminalAttention } from '../../../shared/runtime-terminal-contracts'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { DEFAULT_AGENT_HIBERNATION_IDLE_MS } from './agent-hibernation-planner'
@@ -24,9 +25,13 @@ export const LEAF = '11111111-1111-4111-8111-111111111111'
 export type RuntimeEnvironmentCallStub = Mock<(args: RuntimeEnvironmentCallRequest) => unknown>
 
 export const mockRuntimeEnvironmentCall: RuntimeEnvironmentCallStub = vi.fn()
+export const mockLocalTerminalAttention = vi
+  .fn<(ids: readonly string[]) => Promise<{ id: string; attention: TerminalAttention }[]>>()
+  .mockResolvedValue([])
 
 vi.stubGlobal('window', {
   api: {
+    pty: { getAttention: mockLocalTerminalAttention },
     runtimeEnvironments: {
       call: mockRuntimeEnvironmentCall
     }
@@ -193,5 +198,6 @@ export function resetAgentHibernationCoordinatorFixture(): void {
   resetHibernationPaneAgeForTests()
   hydrateDrivers([])
   mockRuntimeEnvironmentCall.mockReset()
+  mockLocalTerminalAttention.mockReset().mockResolvedValue([])
   vi.useRealTimers()
 }
