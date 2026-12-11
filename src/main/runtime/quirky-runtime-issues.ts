@@ -3,6 +3,7 @@ import { QuirkyRuntimeWithLedger } from './quirky-runtime-ledger'
 import type { RpcCallerIdentity } from './rpc/rpc-caller-identity'
 import { IssuesError } from '../../shared/issues/issues-error'
 import type { IssueActor } from '../../shared/issues/issue-types'
+import type { Repo } from '../../shared/repo-types'
 import type { IssueTarget } from '../../shared/rpc-contract/issues-params'
 import { LedgerError, type LedgerRequest, type LedgerResponse } from '../../shared/ledger'
 import type { OrchestrationCompatibilityEvidence } from '../../shared/orchestration-compatibility-evidence'
@@ -12,8 +13,14 @@ import { ledgerDirectoryForStore } from '../ledger/ledger-service'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
 import { IssueStore } from '../issues/issue-store'
 import { IssuesService } from '../issues/issues-service'
+import { projectKeyFor } from '../issues/issue-project-resolution'
 import { isTranslatedLedgerOperation, translateLedgerRequest } from '../issues/ledger-translation'
 import { PullRequestIssueLinker, type ObservedPullRequest } from '../issues/pr-issue-linking'
+import {
+  issuePullRequestCandidate,
+  lookupIssuePullRequest,
+  startIssuePullRequestPolling
+} from '../issues/pr-issue-polling'
 
 type IssueActorSource = {
   caller?: RpcCallerIdentity
@@ -141,6 +148,49 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
   /** Links a polled pull request to the issues it names and closes them on merge. */
   async observeIssuePullRequest(input: ObservedPullRequest): Promise<void> {
     await this.issuePullRequestLinker?.observe(input)
+  }
+
+  startIssuePullRequestPolling(): () => void {
+    const service = this.issuesService
+    const store = this.store
+    if (!service || !store) {
+      return () => {}
+    }
+    return startIssuePullRequestPolling({
+      candidates: async () => {
+        const keys = service.projectKeysForPullRequestPolling()
+        const repoIds = new Set<string>()
+        for (const project of store.getProjects?.() ?? []) {
+          if (keys.has(projectKeyFor(project.id))) {
+            for (const repoId of project.sourceRepoIds) {
+              repoIds.add(repoId)
+            }
+          }
+        }
+        if (repoIds.size === 0) {
+          return []
+        }
+        const repos = new Map<string, Repo>()
+        for (const repo of store.getRepos()) {
+          if (repoIds.has(repo.id)) {
+            repos.set(repo.id, repo)
+          }
+        }
+        return (await this.listResolvedWorktrees()).flatMap((worktree) => {
+          const repo = repos.get(worktree.repoId)
+          const candidate = repo
+            ? issuePullRequestCandidate(
+                repo,
+                worktree,
+                this.getHostedReviewExecutionOptions(repo, 'background')?.localGitExecOptions
+              )
+            : null
+          return candidate ? [candidate] : []
+        })
+      },
+      lookup: lookupIssuePullRequest,
+      observe: (observation) => this.observeIssuePullRequest(observation)
+    })
   }
 
   private issuesProfileId(): string {

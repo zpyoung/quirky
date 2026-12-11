@@ -1,6 +1,6 @@
 import { ISSUE_DEFAULT_STALE_DAYS } from '../../shared/issues/issue-types'
 
-export const ISSUES_DATABASE_SCHEMA_VERSION = 1
+export const ISSUES_DATABASE_SCHEMA_VERSION = 2
 
 const ISSUES_SCHEMA_V1_SQL = `
 CREATE TABLE meta (
@@ -128,4 +128,14 @@ CREATE TABLE ledger_conversions (
 );
 `
 
-export const ISSUES_DATABASE_MIGRATIONS: readonly string[] = [ISSUES_SCHEMA_V1_SQL]
+const ISSUES_SCHEMA_V2_SQL = `
+UPDATE links
+SET link_key = 'pr:github:' || json_extract(work_json, '$.url')
+WHERE link_key LIKE 'pr:github:%'
+  AND json_type(work_json, '$.url') = 'text';
+`
+
+export const ISSUES_DATABASE_MIGRATIONS: readonly string[] = [
+  ISSUES_SCHEMA_V1_SQL,
+  ISSUES_SCHEMA_V2_SQL
+]

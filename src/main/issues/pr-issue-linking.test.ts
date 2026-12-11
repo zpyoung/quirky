@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PRInfo } from '../../shared/github/pull-request-types'
 import { IssueStore } from './issue-store'
-import { agentActor, fixtureCatalog, HUMAN, QUIRKY_TARGET } from './issues-fixtures'
+import {
+  agentActor,
+  fixtureCatalog,
+  fixtureRepo,
+  fixtureWorktree,
+  HUMAN,
+  QUIRKY_TARGET
+} from './issues-fixtures'
 import { IssuesService } from './issues-service'
 import { PullRequestIssueLinker } from './pr-issue-linking'
+import { issuePullRequestCandidate, startIssuePullRequestPolling } from './pr-issue-polling'
 
 const WORKTREE_ID = 'repo-quirky::/work/quirky'
 
@@ -119,9 +127,28 @@ describe('pull request linking and closing', () => {
     await linker.observe({ worktreeId: WORKTREE_ID, pr })
     expect((await issueState(service, id)).status).toBe('done')
     await service.update({ id, target: QUIRKY_TARGET, status: 'todo' }, HUMAN)
+    await linker.observe({ worktreeId: WORKTREE_ID, pr: { ...pr, state: 'open' } })
     await linker.observe({ worktreeId: WORKTREE_ID, pr })
 
     expect((await issueState(service, id)).status).toBe('todo')
+  })
+
+  it('does not confuse same-number PRs in two repositories', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Parent and fork PRs')
+    const parent = pullRequest({ state: 'merged' })
+    const fork = { ...parent, url: `https://github.com/fork/quirky/pull/${parent.number}` }
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr: parent })
+    await service.update({ id, target: QUIRKY_TARGET, status: 'todo' }, HUMAN)
+    await linker.observe({ worktreeId: WORKTREE_ID, pr: fork })
+
+    const { issue } = await service.get({ id, target: QUIRKY_TARGET })
+    expect(issue.status).toBe('done')
+    expect(issue.linkedWork).toEqual([
+      expect.objectContaining({ url: parent.url, state: 'merged' }),
+      expect.objectContaining({ url: fork.url, state: 'merged' })
+    ])
   })
 
   it('stops treating an id removed from the PR title as a closing reason, and still refreshes its link', async () => {
@@ -152,13 +179,13 @@ describe('pull request linking and closing', () => {
 
   it('closes on a later observation when the first merged body fetch failed', async () => {
     const { service, linker } = setup()
-    const id = await file(service, 'Mentioned, then promoted to a closing word')
+    const id = await file(service, 'Closing word must be confirmed after merge')
     const branch = { headRefName: 'feature/no-id', title: 'No id here' }
 
     await linker.observe({
       worktreeId: WORKTREE_ID,
       pr: pullRequest(branch),
-      fetchBody: async () => `see ${id}`
+      fetchBody: async () => `fixes ${id}`
     })
     await linker.observe({
       worktreeId: WORKTREE_ID,
@@ -249,5 +276,45 @@ describe('pull request linking and closing', () => {
     expect((await service.summary({ target: { project: 'project:p-mobile' } })).perProject).toEqual(
       []
     )
+  })
+
+  it('links and closes a PR on an archived worktree without a desktop observation', async () => {
+    const { service, linker } = setup()
+    const repo = fixtureRepo('repo-quirky', 'quirky', null)
+    const candidate = issuePullRequestCandidate(
+      repo,
+      { ...fixtureWorktree(WORKTREE_ID, repo.id, 'p-quirky'), isArchived: true },
+      undefined
+    )
+    if (!candidate) {
+      throw new Error('Expected archived worktree to remain eligible')
+    }
+    const lookup = vi
+      .fn()
+      .mockResolvedValueOnce({ worktreeId: WORKTREE_ID, pr: pullRequest() })
+      .mockResolvedValueOnce({ worktreeId: WORKTREE_ID, pr: pullRequest({ state: 'merged' }) })
+    vi.useFakeTimers()
+    const stop = startIssuePullRequestPolling({
+      candidates: async () => [candidate],
+      lookup,
+      observe: (observation) => linker.observe(observation)
+    })
+    try {
+      const id = await file(service, 'Inactive workspace')
+      await vi.runOnlyPendingTimersAsync()
+      expect(await issueState(service, id)).toMatchObject({
+        status: 'backlog',
+        link: { state: 'open' }
+      })
+
+      await vi.runOnlyPendingTimersAsync()
+      expect(await issueState(service, id)).toMatchObject({
+        status: 'done',
+        link: { state: 'merged' }
+      })
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
   })
 })

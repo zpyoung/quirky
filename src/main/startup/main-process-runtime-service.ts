@@ -137,6 +137,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   )
   state.runtime = runtime
   runtime.attachAgentStatusStore(agentHookServer)
+  app.once('will-quit', runtime.startIssuePullRequestPolling())
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )

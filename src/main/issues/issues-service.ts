@@ -119,6 +119,19 @@ export class IssuesService {
     await this.loadCatalog()
   }
 
+  projectKeysForPullRequestPolling(): ReadonlySet<string> {
+    const db = this.readDb()
+    if (this.options.db.isReadOnly()) {
+      return new Set()
+    }
+    return new Set(
+      db
+        .prepare('SELECT DISTINCT project_key FROM issues')
+        .all()
+        .flatMap((row) => (typeof row.project_key === 'string' ? [row.project_key] : []))
+    )
+  }
+
   async list(q: IssueListQuery): Promise<IssueListResult> {
     const keys = await this.resolveProjectKeys(q.target)
     const db = this.readDb()

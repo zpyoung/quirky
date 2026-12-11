@@ -107,7 +107,7 @@ export function linkKeyFor(work: IssueLinkedWork): string {
     case 'worktree':
       return `worktree:${work.worktreeId}`
     case 'pr':
-      return `pr:${work.provider}:${work.number}`
+      return `pr:${work.provider}:${work.url}`
     case 'session':
       return `session:${work.session.agentSessionId ?? work.session.terminalHandle ?? work.session.paneKey ?? work.label}`
   }

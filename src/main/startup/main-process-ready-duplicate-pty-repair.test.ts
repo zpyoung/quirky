@@ -52,6 +52,9 @@ vi.mock('../runtime/quirky-runtime', () => ({
     attachAgentStatusStore() {
       return () => {}
     }
+    startIssuePullRequestPolling() {
+      return () => {}
+    }
     getExistingOrchestrationDb() {
       return null
     }

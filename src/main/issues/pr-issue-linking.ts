@@ -10,7 +10,7 @@ type PrLink = Extract<IssueLinkedWork, { kind: 'pr' }>
 export type ObservedPullRequest = {
   worktreeId: string
   pr: PRInfo
-  /** Supplied by the desktop, which owns the GitHub client; absent means the body is unknown. */
+  /** May be omitted when the source cannot fetch a PR body. */
   fetchBody?: () => Promise<string | null>
 }
 
@@ -34,10 +34,8 @@ function checksFor(status: CheckStatus): NonNullable<PrLink['checks']> {
   return status === 'neutral' ? 'none' : status
 }
 
-function previousPrLink(issue: IssueRecord, number: number): PrLink | undefined {
-  return issue.linkedWork.find(
-    (work): work is PrLink => work.kind === 'pr' && work.number === number
-  )
+function previousPrLink(issue: IssueRecord, url: string): PrLink | undefined {
+  return issue.linkedWork.find((work): work is PrLink => work.kind === 'pr' && work.url === url)
 }
 
 /**
@@ -65,7 +63,7 @@ export class PullRequestIssueLinker {
     if (!scope) {
       return
     }
-    const { body, complete } = await this.bodyFor(scope.key, pr, fetchBody)
+    const { body, complete } = await this.bodyFor(pr, fetchBody)
     const candidates = await this.collectCandidates(scope, worktreeId, pr, body)
     const closingIds = new Set(pr.state === 'merged' ? findClosingIssueIds(body, scope.prefix) : [])
     const failures: unknown[] = []
@@ -95,10 +93,16 @@ export class PullRequestIssueLinker {
   ): Promise<void> {
     const target = { project: key }
     let state = pr.state
-    const previous = previousPrLink(issue, pr.number)
+    const previous = previousPrLink(issue, pr.url)
+    if (previous?.state === 'merged' && pr.state !== 'merged') {
+      return
+    }
     if (pr.state === 'merged' && previous?.state !== 'merged' && isOpen(issue)) {
-      if (CLOSING_VIAS.has(via) || closingIds.has(issue.id)) {
-        await this.service.update({ id: issue.id, target, status: 'done' }, LINKING_ACTOR)
+      if (CLOSING_VIAS.has(via) || (bodyComplete && closingIds.has(issue.id))) {
+        await this.service.update(
+          { id: issue.id, target, status: 'done', ifRevision: issue.revision },
+          LINKING_ACTOR
+        )
       } else if (!bodyComplete) {
         state = previous?.state ?? 'open'
       }
@@ -129,15 +133,17 @@ export class PullRequestIssueLinker {
 
   /** `complete` is false when a needed fetch failed, so the body may lack a closing keyword. */
   private async bodyFor(
-    key: string,
     pr: PRInfo,
     fetchBody: ObservedPullRequest['fetchBody']
   ): Promise<{ body: string; complete: boolean }> {
-    const cacheKey = `${key}#${pr.number}`
+    const cacheKey = pr.url
     const cached = this.bodies.get(cacheKey)
     const merged = pr.state === 'merged'
-    if (!fetchBody || (cached && (!merged || cached.fetchedWhileMerged))) {
-      return { body: cached?.body ?? '', complete: true }
+    if (!fetchBody) {
+      return { body: cached?.body ?? '', complete: !merged || !cached || cached.fetchedWhileMerged }
+    }
+    if (cached && (!merged || cached.fetchedWhileMerged)) {
+      return { body: cached.body, complete: true }
     }
     try {
       const body = await fetchBody()
@@ -187,7 +193,7 @@ export class PullRequestIssueLinker {
     }
     // an issue whose mention was removed keeps its link, but only the weakest reason
     for (const issue of issues) {
-      if (previousPrLink(issue, pr.number)) {
+      if (previousPrLink(issue, pr.url)) {
         add('body', issue)
       }
     }
