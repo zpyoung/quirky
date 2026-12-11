@@ -607,12 +607,36 @@ jobs:
             src/main/ipc/browser-preview-tool-authorization.test.ts \
             -t 'never reads the document registry from browser:session:resolvePartition'
 
+      - name: Check blank browser address focus
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        run: |
+          files=(
+            src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.tsx
+            tests/e2e/helpers/blank-browser-address-focus.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}" \
+            src/preload/api-types.ts tests/e2e/helpers/runtime-types.ts
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.test.tsx \
+            src/renderer/src/components/browser-pane/assemble-chrome/browser-address-bar-expansion.test.ts
+
       - name: Upload admitted browser profile refresh witness
         if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
         uses: actions/upload-artifact@v7
         with:
           name: admitted-browser-profile-refresh
           path: test-results/**/admitted-browser-profile-refresh.png
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload blank browser address focus witnesses
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        uses: actions/upload-artifact@v7
+        with:
+          name: blank-browser-address-focus
+          path: test-results/**/blank-browser-address-*.png
           retention-days: 7
           if-no-files-found: error
 

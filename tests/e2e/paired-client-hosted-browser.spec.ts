@@ -16,6 +16,7 @@ import { assertOnlyLoopbackListeners } from './helpers/paired-browser-dialog-vie
 import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
 import { qualifyAdmittedBrowserProfileRefresh } from './helpers/admitted-browser-profile-refresh'
+import { qualifyBlankBrowserAddressFocus } from './helpers/blank-browser-address-focus'
 
 const loopbackRuntimeEnv = { QUIRKY_E2E_RUNTIME_LOOPBACK_ONLY: '1' }
 test.use({ quirkyAppExtraEnv: loopbackRuntimeEnv })
@@ -696,6 +697,7 @@ async function runClientHostedBrowserJourney(args: {
         fixture.clientUrl,
         args.testInfo
       )
+      await qualifyBlankBrowserAddressFocus(client.page, fixture.clientUrl, args.testInfo)
     }
   } finally {
     await client?.dispose()
