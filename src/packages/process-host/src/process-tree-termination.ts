@@ -1,4 +1,5 @@
-import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { childProcessHasExited, killRoot, unrefTimeout } from './child-state'
 import { admitProcessTreeKill } from './process-tree-kill-gate'
 import {
   startWindowsTreeKill,
@@ -6,134 +7,85 @@ import {
   waitForWindowsTreeKill
 } from './windows-tree-kill'
 
-const PROBE_INTERVAL_MS = 25
-const SUBPROCESS_TIMEOUT_MS = 2_000
-const MAX_PS_OUTPUT_BYTES = 8 * 1024 * 1024
+export { childProcessHasExited } from './child-state'
 
-/**
- * Signal the child's whole tree.
- *
- * POSIX precondition: the child must have been spawned `detached`. The signal
- * goes to the process group `-child.pid`, so a child that is not its own group
- * leader would hand it to whatever group it inherited instead.
- *
- * Runs in every host — Electron main, the daemon, the relay, the CLI — so the
- * own-Chromium guard arrives through `process-tree-kill-gate`, which main
- * installs and every other host leaves admitting. The exit check below is what
- * keeps the Windows branch off a pid that is no longer ours on those hosts.
- *
- * Both arms ask before walking the tree, so a refused pid never gets a
- * pid-addressed kill; that also means the recorded crumb says "about to kill",
- * not "killed". The root is still killed through its handle, which cannot reach
- * the recycled pid the refusal was about, so a refusal is never a leak. Main's
- * gate only ever refuses the `win-taskkill-tree` scope — a POSIX group holds
- * only what Quirky put in it — so the POSIX refusal arm is the seam's contract,
- * not something any installed gate exercises today.
- */
+const probeTimeoutMs = 2_000
+
+function groupExists(pid: number): boolean {
+  try {
+    process.kill(-pid, 0)
+    return true
+  } catch (error) {
+    return !(error && typeof error === 'object' && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
 export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals): Promise<boolean> {
-  if (!child.pid) {
+  const pid = child.pid
+  if (!pid) {
     killRoot(child, signal)
     return Promise.resolve(true)
   }
-  if (process.platform === 'win32') {
-    // Why first: a root that the in-flight taskkill already killed must join
-    // that kill's verdict, not read as a reaped pid.
+
+  const windows = process.platform === 'win32'
+  if (windows) {
     const tracked = trackedWindowsTreeKill(child)
     if (tracked) {
       return waitForWindowsTreeKill(tracked)
     }
-    // Why the exit check: once the child is reaped its pid is Windows' to
-    // reissue, and `taskkill /t /f` walks whatever tree owns it *now* — a
-    // recycled pid can be one of Quirky's own Chromium processes (#10680). The
-    // POSIX branch below cannot hit this: killing a reaped group is ESRCH.
-    //
-    // Why `false`: this is exactly what a taskkill against a reaped pid already
-    // resolved to (non-zero exit -> killRoot + `false`), so skipping the unsafe
-    // spawn must not also flip the termination barrier to "verified". Reporting
-    // `true` here would release the git admission grant on root exit instead of
-    // on `close`, admitting the next git command while a descendant that
-    // inherited the pipes still holds the repo.
-    if (childProcessHasExited(child)) {
-      killRoot(child, signal)
-      return Promise.resolve(false)
-    }
-    return taskkillTree(child, child.pid, signal)
   }
+
+  const scope = windows ? 'win-taskkill-tree' : 'posix-process-group'
+  // Windows can reuse the root PID once the child exits.
   if (
-    !admitProcessTreeKill({
-      pid: child.pid,
-      site: 'run-process-tree',
-      scope: 'posix-process-group'
-    })
+    (windows && childProcessHasExited(child)) ||
+    !admitProcessTreeKill({ pid, site: 'run-process-tree', scope })
   ) {
-    // Same shape as the reaped-pid skip above: refuse the group, still kill the
-    // root by handle, and report unverified.
     killRoot(child, signal)
     return Promise.resolve(false)
   }
+
+  if (windows) {
+    return waitForWindowsTreeKill(startWindowsTreeKill(child, pid, () => killRoot(child, signal)))
+  }
   try {
-    process.kill(-child.pid, signal)
+    process.kill(-pid, signal)
     return Promise.resolve(true)
   } catch {
-    return Promise.resolve(!processGroupExists(child.pid))
+    return Promise.resolve(!groupExists(pid))
   }
 }
 
 export async function forceTerminateProcessTree(child: ChildProcess): Promise<boolean> {
-  const signaled = await signalProcessTree(child, 'SIGKILL')
-  if (!signaled) {
+  if (!(await signalProcessTree(child, 'SIGKILL'))) {
     return false
   }
-  if (process.platform !== 'win32' && child.pid) {
-    return waitForPosixProcessGroupQuiescence(child.pid)
+  const pid = child.pid
+  if (process.platform === 'win32' || !pid) {
+    return true
   }
-  return true
+
+  return waitForPosixProcessGroupQuiescence(pid)
 }
 
-/** A stubbed child leaves both undefined; only a real code or signal proves exit. */
-export function childProcessHasExited(child: ChildProcess): boolean {
-  return (child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null
-}
-
-function taskkillTree(
-  child: ChildProcess,
-  rootPid: number,
-  signal?: NodeJS.Signals
-): Promise<boolean> {
-  // Asked before the spawn, not after: a refusal has to prevent the taskkill.
-  if (
-    !admitProcessTreeKill({ pid: rootPid, site: 'run-process-tree', scope: 'win-taskkill-tree' })
-  ) {
-    killRoot(child, signal)
-    return Promise.resolve(false)
-  }
-  return waitForWindowsTreeKill(startWindowsTreeKill(child, rootPid, () => killRoot(child, signal)))
-}
-
-export async function waitForPosixProcessGroupQuiescence(
-  processGroupId: number,
-  ps = 'ps'
-): Promise<boolean> {
-  const deadline = Date.now() + SUBPROCESS_TIMEOUT_MS
+export async function waitForPosixProcessGroupQuiescence(pid: number, ps = 'ps'): Promise<boolean> {
+  const deadline = Date.now() + probeTimeoutMs
   while (true) {
-    const states = await readPosixProcessGroupStates(processGroupId, ps)
-    if (
-      states ? states.every((state) => state.startsWith('Z')) : !processGroupExists(processGroupId)
-    ) {
+    if ((await probeGroup(pid, ps)) ?? !groupExists(pid)) {
       return true
     }
     if (Date.now() >= deadline) {
       return false
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, PROBE_INTERVAL_MS))
+    await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }
 
-function readPosixProcessGroupStates(processGroupId: number, ps: string): Promise<string[] | null> {
+function probeGroup(pid: number, ps: string): Promise<boolean | null> {
   return new Promise((resolve) => {
     let probe: ChildProcess
     try {
-      probe = nodeSpawn(ps, ['-axo', 'pgid=,state='], {
+      probe = spawn(ps, ['-axo', 'pgid=,state='], {
         stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true,
         shell: false
@@ -142,64 +94,43 @@ function readPosixProcessGroupStates(processGroupId: number, ps: string): Promis
       resolve(null)
       return
     }
+
     let output = ''
-    let truncated = false
-    let settled = false
-    const finish = (states: string[] | null): void => {
-      if (settled) {
+    let overflow = false
+    let pending = true
+    const deadline = unrefTimeout(() => {
+      probe.kill()
+      finish(null)
+    }, probeTimeoutMs)
+    function finish(result: boolean | null) {
+      if (!pending) {
         return
       }
-      settled = true
-      clearTimeout(timer)
-      resolve(states)
+      pending = false
+      clearTimeout(deadline)
+      resolve(result)
     }
-    probe.stdout?.on('data', (chunk: Buffer | string) => {
-      const text = chunk.toString()
-      if (output.length + text.length > MAX_PS_OUTPUT_BYTES) {
-        truncated = true
-        return
+
+    probe.stdout?.on('data', (bytes: Buffer | string) => {
+      const text = bytes.toString()
+      if (output.length + text.length > 8 * 1024 * 1024) {
+        overflow = true
+      } else {
+        output += text
       }
-      output += text
     })
     probe.stdout?.on('error', () => {})
     probe.once('error', () => finish(null))
     probe.once('close', (code) => {
-      if (code !== 0 || truncated) {
+      if (code !== 0 || overflow) {
         finish(null)
         return
       }
-      const states = output.split('\n').flatMap((line) => {
-        const match = line.trim().match(/^(\d+)\s+(\S+)/)
-        return match && Number(match[1]) === processGroupId ? [match[2]] : []
+      const alive = output.split('\n').some((line) => {
+        const fields = line.trim().match(/^(\d+)\s+(\S+)/)
+        return fields && Number(fields[1]) === pid && !fields[2].startsWith('Z')
       })
-      finish(states)
+      finish(!alive)
     })
-    const timer = setTimeout(() => {
-      probe.kill()
-      finish(null)
-    }, SUBPROCESS_TIMEOUT_MS)
-    timer.unref?.()
   })
-}
-
-function processGroupExists(processGroupId: number): boolean {
-  try {
-    process.kill(-processGroupId, 0)
-    return true
-  } catch (error) {
-    return !(
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 'ESRCH'
-    )
-  }
-}
-
-function killRoot(child: ChildProcess, signal?: NodeJS.Signals): void {
-  try {
-    child.kill(signal)
-  } catch {
-    /* already gone */
-  }
 }
