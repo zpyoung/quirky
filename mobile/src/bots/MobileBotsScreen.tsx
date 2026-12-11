@@ -23,6 +23,7 @@ import {
   mobileBotItem,
   mobileBotsList
 } from './mobile-bot-operations'
+import { MobileBotReopen } from './MobileBotReopen'
 
 const REFRESH_MS = 15_000
 const TABS = [
@@ -117,7 +118,7 @@ function BotList({ client, connected, select }: Host & { select: (page: BotPage)
     if (client === null) {
       return null
     }
-    return mobileBotsList.interpret(await mobileBotsList.request(client, {})).value
+    return mobileBotsList.interpret(await mobileBotsList.request(client, {}))
   }, [client])
   const { value, error } = useBotRead(connected && client !== null, read)
   return (
@@ -195,7 +196,7 @@ function CreateBot({
         channels: draft?.channels ?? ['home'],
         ...(draft ? { draftId: draft.id } : {})
       })
-      const { bot } = mobileBotCreate.interpret(reply).value
+      const { bot } = mobileBotCreate.interpret(reply)
       onCreate(bot.id, bot.name)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not create the bot.')
@@ -261,7 +262,7 @@ function BotDetail({
     if (client === null) {
       return null
     }
-    return mobileBotGet.interpret(await mobileBotGet.request(client, { botId })).value
+    return mobileBotGet.interpret(await mobileBotGet.request(client, { botId }))
   }, [botId, client])
   const { value, error } = useBotRead(connected && client !== null, read)
   const openChat = async (chat: BotChat) => {
@@ -270,9 +271,7 @@ function BotDetail({
     }
     try {
       setChatError(null)
-      const home = mobileBotHomeChat.interpret(
-        await mobileBotHomeChat.request(client, { botId })
-      ).value
+      const home = mobileBotHomeChat.interpret(await mobileBotHomeChat.request(client, { botId }))
       openSession({
         hostId,
         worktreeId: home.worktreeId,
@@ -363,7 +362,7 @@ function BotItemDetail({
     if (client === null) {
       return null
     }
-    return mobileBotItem.interpret(await mobileBotItem.request(client, { itemId })).value
+    return mobileBotItem.interpret(await mobileBotItem.request(client, { itemId }))
   }, [client, itemId])
   const { value, error } = useBotRead(connected && client !== null, read)
   const paneKey = chatSessionId === null ? null : avatarFloorPaneKey(chatSessionId)
@@ -410,9 +409,23 @@ function BotItemDetail({
         controller={{ ...attention, view: { ...view, count: view.waiting.length } }}
         onOpenSource={openSession}
       />
-      {value?.activity.map((event) => (
-        <BotRow key={event.id} title={event.text} subtitle={new Date(event.at).toLocaleString()} />
-      ))}
+      {value?.activity.map((event) =>
+        event.settledItemId === undefined ? (
+          <BotRow
+            key={event.id}
+            title={event.text}
+            subtitle={new Date(event.at).toLocaleString()}
+          />
+        ) : (
+          <MobileBotReopen
+            key={event.id}
+            client={client}
+            connected={connected}
+            itemId={event.settledItemId}
+            answer={event.text}
+          />
+        )
+      )}
     </>
   )
 }

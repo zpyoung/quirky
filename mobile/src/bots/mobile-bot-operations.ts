@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { inboxItemSchema } from '../../../src/shared/avatar/avatar-schema'
 import {
   botChatSchema,
   botDefinitionSchema,
@@ -73,3 +74,4 @@ export const mobileBotHomeChat = botOperation(
 )
 
 export const mobileBotCreate = botOperation('bots.create', z.object({ bot: botDefinitionSchema }))
+export const mobileBotReopen = botOperation('avatar.reopen', z.object({ item: inboxItemSchema }))

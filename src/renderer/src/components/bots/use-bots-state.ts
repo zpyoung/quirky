@@ -113,8 +113,8 @@ function retain(): () => void {
   }
 }
 
-export function useBotsAvailable(): boolean {
-  useEffect(retain, [])
+export function useBotsAvailable(enabled = true): boolean {
+  useEffect(() => (enabled ? retain() : undefined), [enabled])
   return useBotsStore((s) => s.available)
 }
 
@@ -240,4 +240,8 @@ export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: strin
 
 export function readBotHomeChat(botId: string): Promise<BotsHomeChatResult> {
   return callRuntimeRpc<BotsHomeChatResult>(LOCAL, 'bots.homeChat', { botId })
+}
+
+export function reopenBotSettlement(itemId: string): Promise<unknown> {
+  return mutate('avatar.reopen', { itemId })
 }
