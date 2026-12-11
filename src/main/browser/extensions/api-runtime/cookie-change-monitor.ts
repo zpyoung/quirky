@@ -2,7 +2,7 @@ import { cookieKey } from './cookies-api'
 import type { StoredCookie, WorkerCookieStore } from './worker-cookie-store'
 
 export type CookieChangeSource = Pick<Electron.Cookies, 'on' | 'off'>
-export type OrdinaryCookieChange = {
+export type CookieChange = {
   removed: boolean
   cookie: StoredCookie
   cause: 'explicit' | 'overwrite' | 'expired'
@@ -35,7 +35,7 @@ export class CookieChangeMonitor {
     private readonly source: CookieChangeSource,
     private readonly read: WorkerCookieStore,
     private readonly current: () => boolean,
-    private readonly publish: (change: OrdinaryCookieChange) => void
+    private readonly publish: (change: CookieChange) => void
   ) {}
 
   // Electron's native record erases the partition key. Use it only as an invalidation signal.
@@ -87,7 +87,7 @@ export class CookieChangeMonitor {
     watch.loading = true
     watch.dirty = false
     try {
-      const rows = await this.read(current, (jar) => jar.read())
+      const rows = await this.read(current, (jar) => jar.read(undefined, true))
       if (!current()) {
         return
       }

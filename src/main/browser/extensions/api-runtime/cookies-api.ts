@@ -50,6 +50,7 @@ function chromeCookie(cookie: StoredCookie) {
     httpOnly,
     session,
     sameSite: sameSite ? sameSiteNames[sameSite] : 'unspecified',
+    ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {}),
     ...(session ? {} : { expirationDate: expires }),
     storeId: STORE_ID
   }
@@ -61,7 +62,9 @@ export function cookieKey(cookie: StoredCookie): string {
     cookie.domain,
     cookie.path,
     cookie.sourceScheme,
-    cookie.sourcePort
+    cookie.sourcePort,
+    cookie.partitionKey?.topLevelSite,
+    cookie.partitionKey?.hasCrossSiteAncestor
   ])
 }
 
@@ -148,7 +151,11 @@ export function projectCookieForWorker(grant: WorkerGrant, cookie: StoredCookie)
   if (url && cookie.sourcePort > 0) {
     url.port = String(cookie.sourcePort)
   }
-  return url && grant.permissions.has('cookies') && allowed(grant, url)
+  const topLevelSite = cookie.partitionKey ? URL.parse(cookie.partitionKey.topLevelSite) : null
+  return url &&
+    grant.permissions.has('cookies') &&
+    allowed(grant, url) &&
+    (!cookie.partitionKey || (topLevelSite && allowed(grant, topLevelSite)))
     ? chromeCookie(cookie)
     : null
 }

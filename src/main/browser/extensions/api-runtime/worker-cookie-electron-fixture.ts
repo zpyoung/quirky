@@ -10,8 +10,10 @@ import { EXTENSION_WORKER_CUSTOM_SCHEME, EXTENSION_WORKER_SCHEME } from './worke
 
 const output = join(__dirname, 'result.json')
 const prefix = 'QUIRKY_COOKIE_CHECK '
+const ready = 'QUIRKY_COOKIE_EVENTS_READY'
 const url = 'https://app.example.test/'
-const hosts = ['*://app.example.test/*']
+const approvedTopLevelSite = 'https://top.test'
+const hosts = ['*://app.example.test/*', `${approvedTopLevelSite}/*`]
 protocol.registerSchemesAsPrivileged([EXTENSION_WORKER_CUSTOM_SCHEME])
 applyBackgroundActivationPolicy()
 app.on('window-all-closed', () => {})
@@ -74,15 +76,21 @@ async function run() {
       const report = (result) => console.log(${JSON.stringify(prefix)} + JSON.stringify(result));
       const added = Promise.withResolvers();
       const removedEvent = Promise.withResolvers();
+      const partitionEvent = Promise.withResolvers();
       const observed = [];
       cookies.onChanged.addListener(({ cookie, removed, cause }) => {
         observed.push(cookie.value);
         if (cookie.name === 'scope' && cookie.path === '/' && cookie.value === 'root') {
           (removed ? removedEvent : added).resolve(cause);
         }
+        if (cookie.value === 'admitted-partition' && !removed) {
+          partitionEvent.resolve(cookie.partitionKey);
+        }
       });
       const root = await cookies.set({ url, name: 'scope', value: 'root', secure: true, httpOnly: true, sameSite: 'strict', expirationDate: expiry });
       const addedCause = await added.promise;
+      console.log(${JSON.stringify(ready)});
+      const partitionKey = await partitionEvent.promise;
       const nested = await cookies.set({ url: url + 'nested/page', name: 'scope', value: 'nested', sameSite: 'lax' });
       const domain = await cookies.set({ url, domain: 'app.example.test', name: 'domain', value: 'domain', sameSite: 'no_restriction', secure: true });
       const names = (await cookies.getAll({})).map((cookie) => cookie.name).sort();
@@ -113,7 +121,10 @@ async function run() {
         creationOrder: ties.length === 2 && ties[0].name === 'scope' && ties[1].name === 'domain',
         longest: longest?.value === 'nested', denied, partitionRefused,
         httpRoundTrip,
-        changeEvents: addedCause === 'explicit' && removedCause === 'explicit' && !observed.includes('partitioned'),
+        changeEvents: addedCause === 'explicit' && removedCause === 'explicit' &&
+          partitionKey?.topLevelSite === ${JSON.stringify(approvedTopLevelSite)} &&
+          partitionKey?.hasCrossSiteAncestor === true &&
+          !observed.includes('unadmitted-partition') && !observed.includes('partitioned'),
         canonical: removed?.url === url && removed.name === 'scope' && removed.storeId === '0',
         removed: (await cookies.get({ url, name: 'scope' })) === null,
         survivingPath: (await cookies.get({ url: url + 'nested/page', name: 'scope' }))?.value === 'nested',
@@ -122,9 +133,12 @@ async function run() {
     })().catch(() => console.log(${JSON.stringify(prefix)} + JSON.stringify({ workerFailed: true })));`
     )
     const report = Promise.withResolvers<unknown>()
+    const listenersReady = Promise.withResolvers<void>()
     target.serviceWorkers.on('console-message', (_event, message) => {
       if (message.message.startsWith(prefix)) {
         report.resolve(JSON.parse(message.message.slice(prefix.length)))
+      } else if (message.message === ready) {
+        listenersReady.resolve()
       }
     })
     const profile = new BrowserExtensionProfile(
@@ -161,6 +175,21 @@ async function run() {
       })
       if (!target.extensions.getExtension(id)) {
         throw new Error('Could not load cookie fixture extension')
+      }
+      await listenersReady.promise
+      for (const [topLevelSite, value] of [
+        ['https://unrelated.test', 'unadmitted-partition'],
+        [approvedTopLevelSite, 'admitted-partition']
+      ]) {
+        await debug.sendCommand('Network.setCookie', {
+          url,
+          name: 'event-scope',
+          value,
+          path: '/',
+          secure: true,
+          sameSite: 'None',
+          partitionKey: { topLevelSite, hasCrossSiteAncestor: true }
+        })
       }
       const worker = await report.promise
       // The native URL getter includes all partition keys. Only the original CHIPS value may survive at /.

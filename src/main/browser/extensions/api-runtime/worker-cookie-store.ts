@@ -4,6 +4,7 @@ import {
   openCookieDebuggerSession,
   type CookieClearDebugger
 } from '../../browser-cookie-debugger-session'
+import { normalizeCookiePartitionSite } from '../../browser-cookie-source-partition'
 
 const cdpCookie = z.object({
   domain: z.string().min(1),
@@ -16,13 +17,19 @@ const cdpCookie = z.object({
   expires: z.number(),
   sameSite: z.enum(['None', 'Lax', 'Strict']).optional(),
   sourceScheme: z.enum(['Unset', 'NonSecure', 'Secure']),
-  sourcePort: z.number().int()
+  sourcePort: z.number().int(),
+  partitionKey: z
+    .object({
+      topLevelSite: z.string().refine((site) => normalizeCookiePartitionSite(site) === site),
+      hasCrossSiteAncestor: z.boolean()
+    })
+    .optional()
 })
 const cdpCookieList = z.object({ cookies: z.array(z.unknown()) })
 export type StoredCookie = z.infer<typeof cdpCookie>
 
 export type CookieJar = {
-  read(url?: URL): Promise<StoredCookie[]>
+  read(url?: URL, includePartitioned?: boolean): Promise<StoredCookie[]>
   set(details: Electron.CookiesSetDetails): Promise<void>
   remove(cookie: StoredCookie, url: URL): Promise<void>
 }
@@ -57,7 +64,7 @@ export function createWorkerCookieStore(session: Session): WorkerCookieStore {
         return debug.sendCommand(method, params)
       }
       return await run({
-        async read(url) {
+        async read(url, includePartitioned = false) {
           const rows = cdpCookieList.parse(
             url
               ? await send('Network.getCookies', { urls: [url.href] })
@@ -65,16 +72,19 @@ export function createWorkerCookieStore(session: Session): WorkerCookieStore {
           ).cookies
           const cookies: StoredCookie[] = []
           for (const row of rows) {
-            // Electron's cookie objects erase the partition key. CDP marks even nonce keys
-            // (partitionKeyOpaque can be false); neither kind can enter the ordinary store.
-            if (
-              row &&
-              typeof row === 'object' &&
-              !('partitionKey' in row) &&
-              !('partitionKeyOpaque' in row)
-            ) {
-              cookies.push(cdpCookie.parse(row))
+            if (!row || typeof row !== 'object') {
+              continue
             }
+            if ('partitionKey' in row || 'partitionKeyOpaque' in row) {
+              if (
+                !includePartitioned ||
+                !('partitionKey' in row) ||
+                ('partitionKeyOpaque' in row && row.partitionKeyOpaque !== false)
+              ) {
+                continue
+              }
+            }
+            cookies.push(cdpCookie.parse(row))
           }
           return cookies
         },
