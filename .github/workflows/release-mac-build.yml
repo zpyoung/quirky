@@ -22,6 +22,10 @@ on:
         description: Qualify only the signed standalone server; requires qualification_only
         type: boolean
         default: false
+      browser_notification_qualification:
+        description: Sign the desktop bundle and check notification authorization without publishing or notarizing
+        type: boolean
+        default: false
       javascript_source_sha:
         description: Commit of the shared JavaScript artifact; empty keeps the legacy build
         required: false
@@ -39,8 +43,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  reject-invalid-notification-qualification:
+    if: inputs.browser_notification_qualification && (!inputs.qualification_only || inputs.standalone_only || inputs.javascript_source_sha != '')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Browser notification qualification requires the non-publishing desktop build from this ref."
+          exit 1
+
   qualification-template:
-    if: inputs.qualification_only && !inputs.standalone_only
+    if: inputs.qualification_only && !inputs.standalone_only && (!inputs.browser_notification_qualification || inputs.javascript_source_sha == '')
     permissions:
       contents: read
       actions: read
@@ -50,7 +63,7 @@ jobs:
 
   build-mac:
     needs: qualification-template
-    if: ${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}
+    if: ${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && (!inputs.browser_notification_qualification || (inputs.qualification_only && inputs.javascript_source_sha == '')) && github.repository == 'zpyoung/quirky' }}
     # GitHub-hosted macOS runner. Signs + notarizes with Apple Developer ID secrets.
     runs-on: macos-15
     # One ~40min notarization on a new Developer ID team. Builds are arm64-only
@@ -70,6 +83,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: ${{ !inputs.browser_notification_qualification }}
 
       # Why: a relay-era ref (before #27215) needs the Windows relay addon this build no longer compiles.
       - name: Refuse a ref that still ships the SSH relay
@@ -81,6 +95,7 @@ jobs:
           fi
 
       - name: Restore draft-publish scripts from the workflow ref
+        if: ${{ !inputs.browser_notification_qualification }}
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
@@ -260,7 +275,35 @@ jobs:
             exit 1
           fi
 
+      - name: Sign desktop bundle for browser notification qualification
+        if: inputs.browser_notification_qualification
+        env:
+          QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'
+          CSC_LINK: ${{ secrets.MAC_CERTS }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/pinned-node-downloads.mjs darwin-arm64 darwin-x64
+          node config/scripts/ensure-native-runtime.mjs --runtime=electron
+          QUIRKY_MAC_RELEASE=1 pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dir --arm64 --publish never -c.mac.notarize=false
+
+      - name: Observe authorization and hidden launch in the signed bundle
+        if: inputs.browser_notification_qualification
+        timeout-minutes: 5
+        env:
+          QUIRKY_SIGNED_NOTIFICATION_EXECUTABLE: ${{ github.workspace }}/dist/mac-arm64/Quirky.app/Contents/MacOS/Quirky
+          SKIP_BUILD: '1'
+        run: |
+          test -x "$QUIRKY_SIGNED_NOTIFICATION_EXECUTABLE"
+          /usr/bin/codesign --verify --strict -R='anchor apple generic' \
+            "$(dirname "$(dirname "$(dirname "$QUIRKY_SIGNED_NOTIFICATION_EXECUTABLE")")")" \
+            "$(dirname "$QUIRKY_SIGNED_NOTIFICATION_EXECUTABLE")/quirky-notification-status"
+          pnpm run test:e2e tests/e2e/browser-signed-notification-qualification.spec.ts --workers=1
+
       - name: Publish release artifacts (macOS)
+        if: ${{ !inputs.browser_notification_qualification }}
         uses: nick-fields/retry@v4
         with:
           # max_attempts is 2, not upstream's 3: at 70min an attempt, three of
@@ -312,7 +355,7 @@ jobs:
           fi
 
       - name: Upload qualification artifacts
-        if: inputs.qualification_only
+        if: inputs.qualification_only && !inputs.browser_notification_qualification
         uses: actions/upload-artifact@v7
         with:
           name: mac-notarization-qualification
@@ -326,7 +369,7 @@ jobs:
 
   standalone-quirkyd:
     # Run alongside desktop notarization; a slow optional server cannot serialize the two submissions.
-    if: ${{ github.repository == 'zpyoung/quirky' && (!inputs.standalone_only || inputs.qualification_only) }}
+    if: ${{ github.repository == 'zpyoung/quirky' && !inputs.browser_notification_qualification && (!inputs.standalone_only || inputs.qualification_only) }}
     runs-on: macos-15
     continue-on-error: ${{ !inputs.qualification_only }}
     timeout-minutes: 100
