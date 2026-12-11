@@ -160,11 +160,13 @@ describe('persistent profile state write worker', () => {
         })
         expect(JSON.stringify(post.mock.lastCall?.[0])).not.toContain(retained.dirtyDraftContent)
         expect(readState(f.path, f.profileId)).toEqual({ [domain]: partition() })
+        const committed = JSON.stringify(partition())
 
         model.tabsByWorktree.first?.splice(0, 1, 'must not commit')
         await expect(
           client.writeSerializedDomains([...replacement(), { domain: 'settings', payload: '{' }])
-        ).rejects.toThrow('invalid JSON')
+        ).rejects.toMatchObject({ code: 'profile-state-write-failed', outcome: 'known-failure' })
+        expect(JSON.stringify(readState(f.path, f.profileId))).toBe(`{"${domain}":${committed}}`)
         model.tabsByWorktree = { first: ['after failure'], second: ['new'] }
         await client.writeSerializedDomains(replacement())
         expect(JSON.stringify(readState(f.path, f.profileId))).toBe(
