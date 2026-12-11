@@ -1,4 +1,9 @@
-import { describeToolInput, formatToolInput } from '../../../../shared/native-chat-tool-summary'
+import {
+  describeToolInput,
+  formatToolInput,
+  toolInputCommand
+} from '../../../../shared/native-chat-tool-summary'
+import { nativeChatFullCommand } from '../../../../shared/native-chat-tool-input-text'
 import { nativeChatApprovalSubject } from '../../../../shared/native-chat-resolution-receipt'
 import type { RenderItemOf } from './chat-turns'
 import type { ChatTranscriptSource } from './chat-transcript-plan'
@@ -31,7 +36,10 @@ export type ChatWorkRunCallText = {
   name: string
   /** Absent when it would repeat the label. */
   arg: string | null
+  /** The shell command line a command call ran, else the call's whole input. */
   command: string
+  /** Whether `command` is a shell command line rather than the input itself. */
+  shell: boolean
 }
 
 function inputDescription(input: unknown): string | null {
@@ -42,11 +50,18 @@ function inputDescription(input: unknown): string | null {
   return null
 }
 
-/** The text a call step draws: its description or tool name, its argument, and its command. */
+/** The text a call step draws: its description or tool name, its argument, and its command,
+ *  which for a shell call is the command line it ran rather than its input's JSON. */
 export function chatWorkRunCallText(name: string, input: unknown): ChatWorkRunCallText {
   const label = inputDescription(input) ?? name
   const arg = describeToolInput(input)
-  return { name: label, arg: arg && arg !== label ? arg : null, command: formatToolInput(input) }
+  const shellCommand = toolInputCommand(input) === null ? null : nativeChatFullCommand(input)
+  return {
+    name: label,
+    arg: arg && arg !== label ? arg : null,
+    command: shellCommand ?? formatToolInput(input),
+    shell: shellCommand !== null
+  }
 }
 
 /** The output a call step draws: the full output once loaded, else the bounded head. */

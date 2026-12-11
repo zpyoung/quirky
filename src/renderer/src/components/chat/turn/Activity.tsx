@@ -190,7 +190,7 @@ function CallStep({
   const category = categorizeNativeChatTool(step.name)
   const Glyph = failed ? XCircle : category ? CATEGORY_GLYPH[category] : null
   const meta = stepMeta(step)
-  const { name, arg, command } = chatWorkRunCallText(step.name, step.input)
+  const { name, arg, command, shell } = chatWorkRunCallText(step.name, step.input)
   const output = chatWorkRunCallOutput(call, loadedOutput)
   const truncated = loadedOutput === undefined && call.body.output?.truncated === true
   const loadFull = useCallback(async () => {
@@ -264,7 +264,10 @@ function CallStep({
             {command !== '' ? (
               <pre
                 data-chat-find-field="command"
-                className="whitespace-pre-wrap text-chat-foreground [overflow-wrap:anywhere]"
+                className={cn(
+                  'whitespace-pre-wrap text-chat-foreground [overflow-wrap:anywhere]',
+                  shell && "before:text-tool-exec before:content-['$_']"
+                )}
               >
                 {command}
               </pre>

@@ -173,3 +173,25 @@ describe('createChatFindStepTextCache', () => {
     expect(textOf('s1', callSource({}, 2), 'full output')).not.toBe(revised)
   })
 })
+
+describe('chatWorkRunCallText', () => {
+  it("draws a shell call's command line, not its input's JSON (SC-5)", () => {
+    expect(
+      chatWorkRunCallText('Bash', {
+        command: 'pnpm vitest run src/main/native-chat/shared-skills',
+        description: 'Run the shared skills tests'
+      })
+    ).toEqual({
+      name: 'Run the shared skills tests',
+      arg: 'pnpm vitest run src/main/native-chat/shared-skills',
+      command: 'pnpm vitest run src/main/native-chat/shared-skills',
+      shell: true
+    })
+  })
+
+  it('keeps the whole input for a call that runs no command', () => {
+    const read = chatWorkRunCallText('Read', { file_path: '/repo/src/a.ts', limit: 20 })
+    expect(read.shell).toBe(false)
+    expect(JSON.parse(read.command)).toEqual({ file_path: '/repo/src/a.ts', limit: 20 })
+  })
+})
