@@ -17,6 +17,13 @@
       "runId": 48860874470,
       "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
       "artifacts": ["workstream-close-preview-screenshots"]
+    },
+    {
+      "id": "workstream-manual-review-guidance",
+      "sourceSha": "26a1eb07d824d2a20dd41c78a893eaf7b15554a6",
+      "runId": 48868806190,
+      "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
+      "artifacts": ["workstream-close-preview-screenshots"]
     }
   ]
 }
