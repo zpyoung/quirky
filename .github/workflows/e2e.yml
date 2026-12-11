@@ -511,7 +511,8 @@ jobs:
     if: >-
       inputs.browser_read_only &&
       (inputs.test_files == '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]' ||
-        inputs.test_files == '["src/main/browser/browser-session-partition-policies.test.ts"]')
+        inputs.test_files == '["src/main/browser/browser-session-partition-policies.test.ts"]' ||
+        inputs.test_files == '["src/main/browser/extensions/browser-extension-profile.test.ts"]')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -599,13 +600,35 @@ jobs:
             src/main/browser/browser-manager-guest-lifecycle.test.ts \
             --testNamePattern 'registered session profile|unregisterAll|destroyed.*registration|retires stale guest|re-registering'
 
+      - name: Check extension update rollback and mounted consent
+        if: inputs.test_files == '["src/main/browser/extensions/browser-extension-profile.test.ts"]'
+        run: |
+          files=(
+            src/main/browser/extensions/browser-extension-profile.ts
+            src/main/browser/extensions/browser-extension-profile.test.ts
+            src/main/ipc/browser-extension-ipc.ts
+            src/main/ipc/browser-extension-ipc.test.ts
+            src/renderer/src/components/settings/BrowserExtensionAccessReview.tsx
+            src/renderer/src/components/settings/BrowserExtensionApprovalDialog.test.tsx
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/extensions/browser-extension-profile.test.ts \
+            src/main/ipc/browser-extension-ipc.test.ts \
+            src/main/ipc/browser-extension-import-ipc.test.ts \
+            src/renderer/src/components/settings/BrowserExtensionApprovalDialog.test.tsx \
+            config/scripts/release-cut-token-permissions.test.mjs
+
   paired-browser-macos:
     name: paired browser E2E (macOS)
     if: >-
       (inputs.browser_read_only &&
         inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
         inputs.test_files != '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]' &&
-        inputs.test_files != '["src/main/browser/browser-session-partition-policies.test.ts"]') ||
+        inputs.test_files != '["src/main/browser/browser-session-partition-policies.test.ts"]' &&
+        inputs.test_files != '["src/main/browser/extensions/browser-extension-profile.test.ts"]') ||
       inputs.test_files == '' ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-client-hosted-browser.spec.ts') ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-browser-tab-menu.spec.ts') ||

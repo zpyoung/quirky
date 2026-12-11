@@ -30,8 +30,16 @@ function addedExtensionAccess(
   next: BrowserExtensionPermissions,
   previous: BrowserExtensionPermissions
 ): BrowserExtensionPermissions {
-  const added = (values: readonly string[] = [], prior: readonly string[] = []): string[] =>
-    values.filter((value) => !prior.includes(value))
+  const added = (values: readonly string[] = [], prior: readonly string[] = []): string[] => {
+    if (!values.length) {
+      return []
+    }
+    const existing = new Set(prior)
+    return values.filter((value) => !existing.has(value))
+  }
+  // With no externally_connectable declaration, Chromium accepts messages from any extension.
+  const previousSenders = previous.externallyConnectable?.extensionIds ?? ['*']
+  const nextSenders = next.externallyConnectable?.extensionIds ?? ['*']
   return {
     permissions: added(next.permissions, previous.permissions),
     hostPermissions: added(next.hostPermissions, previous.hostPermissions),
@@ -39,10 +47,7 @@ function addedExtensionAccess(
     optionalHostPermissions: added(next.optionalHostPermissions, previous.optionalHostPermissions),
     externallyConnectable: {
       sites: added(next.externallyConnectable?.sites, previous.externallyConnectable?.sites),
-      extensionIds: added(
-        next.externallyConnectable?.extensionIds,
-        previous.externallyConnectable?.extensionIds
-      )
+      extensionIds: previousSenders.includes('*') ? [] : added(nextSenders, previousSenders)
     }
   }
 }

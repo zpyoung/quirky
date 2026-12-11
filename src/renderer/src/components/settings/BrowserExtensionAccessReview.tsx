@@ -61,9 +61,18 @@ export function BrowserExtensionAccessReview({
   const debuggerAccess = hasPermission('debugger')
   const proxyAccess = hasPermission('proxy')
   const requestAccess = hasPermission('webRequest')
+  const blockingAccess = hasPermission('webRequestBlocking')
+  const authAccess = hasPermission('webRequestAuthProvider')
+  const extensionSenders = externallyConnectable?.extensionIds ?? ['*']
   return (
     <div className="space-y-3">
-      {wideHostAccess || cookieAccess || debuggerAccess || proxyAccess || requestAccess ? (
+      {wideHostAccess ||
+      cookieAccess ||
+      debuggerAccess ||
+      proxyAccess ||
+      requestAccess ||
+      blockingAccess ||
+      authAccess ? (
         <section className="flex gap-2 rounded-md border border-status-warning-border bg-status-warning-background p-2 text-xs text-status-warning-foreground">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
@@ -110,6 +119,22 @@ export function BrowserExtensionAccessReview({
                 )}
               </p>
             ) : null}
+            {blockingAccess ? (
+              <p>
+                {translate(
+                  'settings.browser.extensions.webRequestBlockingAccess',
+                  'Blocking access can let this extension block or modify browser requests.'
+                )}
+              </p>
+            ) : null}
+            {authAccess ? (
+              <p>
+                {translate(
+                  'settings.browser.extensions.webRequestAuthAccess',
+                  'Authentication access can let this extension respond to authentication challenges.'
+                )}
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}
@@ -144,25 +169,26 @@ export function BrowserExtensionAccessReview({
         values={optionalPermissions}
         added={addedAccess?.optionalPermissions}
       />
-      {externallyConnectable ? (
-        <>
-          <RequestedAccess
-            title={translate(
-              'settings.browser.extensions.externalSites',
-              'Websites that can send messages to this extension'
-            )}
-            values={externallyConnectable.sites}
-            added={addedAccess?.externallyConnectable?.sites}
-          />
-          <RequestedAccess
-            title={translate(
-              'settings.browser.extensions.externalExtensions',
-              'Extensions that can send messages to this extension'
-            )}
-            values={externallyConnectable.extensionIds}
-            added={addedAccess?.externallyConnectable?.extensionIds}
-          />
-        </>
+      <RequestedAccess
+        title={translate(
+          'settings.browser.extensions.externalSites',
+          'Websites that can send messages to this extension'
+        )}
+        values={externallyConnectable?.sites}
+        added={addedAccess?.externallyConnectable?.sites}
+      />
+      <RequestedAccess
+        title={translate(
+          'settings.browser.extensions.externalExtensions',
+          'Extensions that can send messages to this extension'
+        )}
+        values={extensionSenders}
+        added={addedAccess?.externallyConnectable?.extensionIds}
+      />
+      {extensionSenders.includes('*') ? (
+        <p className="text-xs text-muted-foreground">
+          {translate('settings.browser.extensions.anySender', '* means any extension.')}
+        </p>
       ) : null}
     </div>
   )

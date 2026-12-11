@@ -1,23 +1,37 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 
 const id = 'abcdefghijklmnopabcdefghijklmnop'
 const metadata = { name: 'Fixture', version: '1.0', permissions: [], hostPermissions: [] }
 const readTabs = () => ({ tabs: [], currentWindowId: null })
 
-function fakeSession(storage: string) {
+async function writePackage(directory: string, version: string): Promise<void> {
+  await mkdir(directory)
+  await writeFile(
+    join(directory, 'manifest.json'),
+    JSON.stringify({ manifest_version: 3, name: metadata.name, version })
+  )
+}
+
+function fakeSession(storage: string, loadVersion?: (version: string) => string) {
   const active = new Map<string, Electron.Extension>()
   return {
     protocol: { handle: vi.fn(), unhandle: vi.fn() },
     extensions: {
       getExtension: (extensionId: string) => active.get(extensionId) ?? null,
       loadExtension: vi.fn(async (path: string) => {
+        const { version } = JSON.parse(await readFile(join(path, 'manifest.json'), 'utf8'))
+        if (typeof version !== 'string') {
+          throw new Error('Fixture manifest has no version')
+        }
         const extension = {
           ...metadata,
           id,
+          version: loadVersion?.(version) ?? version,
           path,
           url: `chrome-extension://${id}/`,
           dynamicId: id,
@@ -44,12 +58,12 @@ describe('browser extension profile lifecycle', () => {
     root = await mkdtemp(join(tmpdir(), 'quirky-extension-profile-test-'))
     source = join(root, 'test-package')
     storage = join(root, 'main-session')
-    await mkdir(source)
-    await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifest_version: 3 }))
+    await writePackage(source, metadata.version)
   })
 
   afterEach(async () => {
     vi.useRealTimers()
+    vi.restoreAllMocks()
     await rm(root, { force: true, recursive: true })
   })
 
@@ -193,9 +207,8 @@ describe('browser extension profile lifecycle', () => {
       throw new Error('The fixture extension did not load')
     }
 
-    await mkdir(source)
-    await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifest_version: 3 }))
     const next = { ...metadata, version: '2.0' }
+    await writePackage(source, next.version)
     await expect(owner.install(id, source, next, '0.9')).rejects.toThrow('extension changed')
     expect(primary.extensions.getExtension(id)?.path).toBe(original.path)
     expect(routed.extensions.getExtension(id)?.path).toBe(original.path)
@@ -229,9 +242,8 @@ describe('browser extension profile lifecycle', () => {
       if (!original) {
         throw new Error('The fixture extension did not load')
       }
-      await mkdir(source)
-      await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifest_version: 3 }))
       const next = { ...metadata, version: '2.0' }
+      await writePackage(source, next.version)
       if (deferred) {
         await owner.detach(primary)
         await owner.install(id, source, next, metadata.version)
@@ -259,4 +271,118 @@ describe('browser extension profile lifecycle', () => {
       }
     }
   )
+
+  it.each(['loaded version mismatch', 'catalog publish failed'] as const)(
+    'preserves settings and the durable package when %s',
+    async (fault) => {
+      const catalog = join(root, 'catalog')
+      const catalogFile = join(catalog, 'installed.json')
+      const write = vi.spyOn(AtomicSnapshotWriter.prototype, 'write')
+      const primary = fakeSession(storage, (version) => {
+        if (version === '2.0') {
+          if (fault === 'loaded version mismatch') {
+            return '9.0'
+          }
+          write.mockRejectedValueOnce(new Error('Could not publish update metadata'))
+        }
+        return version
+      })
+      const owner = new BrowserExtensionProfile(
+        catalog,
+        () => true,
+        () => primary
+      )
+      await owner.install(id, source, metadata)
+      await owner.prepare(primary, readTabs)
+      const previous = primary.extensions.getExtension(id)
+      if (!previous) {
+        throw new Error('The old fixture did not load')
+      }
+      const before = await readFile(catalogFile, 'utf8')
+      const packageName = basename(previous.path)
+      const menuSettings = join(catalog, '.menus', packageName)
+      const extensionSettings = join(storage, 'Local Extension Settings', id)
+      for (const directory of [menuSettings, extensionSettings]) {
+        await mkdir(directory, { recursive: true })
+        await writeFile(join(directory, 'settings'), 'previous settings')
+      }
+      await writePackage(source, '2.0')
+
+      await expect(
+        owner.install(id, source, { ...metadata, version: '2.0' }, metadata.version)
+      ).rejects.toThrow('The previous version is still installed')
+      expect(await readFile(catalogFile, 'utf8')).toBe(before)
+      expect(await owner.list()).toMatchObject([
+        { version: '1.0', enabled: true, loadFailed: false }
+      ])
+      expect(primary.extensions.getExtension(id)?.path).toBe(previous.path)
+      const packageDirectories = (await readdir(catalog, { withFileTypes: true })).filter(
+        (entry) => entry.isDirectory() && !entry.name.startsWith('.')
+      )
+      expect(packageDirectories.map(({ name }) => name)).toEqual([packageName])
+      for (const directory of [menuSettings, extensionSettings]) {
+        expect(await readFile(join(directory, 'settings'), 'utf8')).toBe('previous settings')
+      }
+
+      await owner.detach(primary)
+      const restarted = new BrowserExtensionProfile(
+        catalog,
+        () => true,
+        () => primary
+      )
+      await restarted.prepare(primary, readTabs)
+      expect(primary.extensions.getExtension(id)?.version).toBe('1.0')
+      await restarted.retire()
+    }
+  )
+
+  it('loads the previous package without attempting a staged candidate when the checkpoint cannot be written', async () => {
+    const catalog = join(root, 'catalog')
+    const primary = fakeSession(storage)
+    const owner = new BrowserExtensionProfile(
+      catalog,
+      () => true,
+      () => primary
+    )
+    await owner.install(id, source, metadata)
+    await writePackage(source, '2.0')
+    await owner.install(id, source, { ...metadata, version: '2.0' }, metadata.version)
+    const before = await readFile(join(catalog, 'installed.json'), 'utf8')
+    vi.spyOn(AtomicSnapshotWriter.prototype, 'write').mockRejectedValueOnce(
+      new Error('Could not checkpoint the previous version')
+    )
+
+    await owner.prepare(primary, readTabs)
+    expect(primary.extensions.loadExtension).toHaveBeenCalledTimes(1)
+    expect(primary.extensions.getExtension(id)?.version).toBe('1.0')
+    expect(await readFile(join(catalog, 'installed.json'), 'utf8')).toBe(before)
+    await owner.retire()
+  })
+
+  it('leaves a disabled extension disabled when its staged update fails on enable', async () => {
+    const catalog = join(root, 'catalog')
+    const primary = fakeSession(storage)
+    const owner = new BrowserExtensionProfile(
+      catalog,
+      () => true,
+      () => primary
+    )
+    await owner.install(id, source, metadata)
+    await owner.setEnabled(id, false)
+    await owner.prepare(primary, readTabs)
+    await writePackage(source, '2.0')
+    await owner.install(id, source, { ...metadata, version: '2.0' }, metadata.version)
+    primary.extensions.loadExtension.mockRejectedValueOnce(new Error('Could not load update'))
+
+    await expect(owner.setEnabled(id, true)).rejects.toThrow(
+      'The previous version is still installed'
+    )
+    expect(primary.extensions.getExtension(id)).toBeNull()
+    expect(await owner.list()).toMatchObject([
+      { version: '1.0', enabled: false, loadFailed: false }
+    ])
+    await owner.setEnabled(id, true)
+    expect(primary.extensions.getExtension(id)?.version).toBe('1.0')
+    await owner.retire()
+  })
 })

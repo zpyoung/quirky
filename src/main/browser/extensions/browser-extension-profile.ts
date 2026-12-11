@@ -124,7 +124,11 @@ export class BrowserExtensionProfile {
         if (entry.removed) {
           await this.clearRemovedEntry(entry).catch(() => {})
         } else if (entry.enabled) {
-          await (entry.rollback ? this.loadAcrossRuntimes(entry) : this.load(runtime, entry))
+          if (entry.rollback) {
+            await this.qualifyStagedUpdate(entry, entry.rollback)
+          } else {
+            await this.load(runtime, entry)
+          }
         }
       }
     })
@@ -172,7 +176,8 @@ export class BrowserExtensionProfile {
     approvedPreviousVersion?: string
   ): Promise<void> {
     return this.enqueue(async () => {
-      const existing = (await this.catalog.read()).find((entry) => entry.id === id)
+      let entries = await this.catalog.read()
+      const existing = entries.find((entry) => entry.id === id)
       const previous = existing?.removed ? undefined : existing
       if (approvedPreviousVersion !== undefined) {
         if (
@@ -184,37 +189,43 @@ export class BrowserExtensionProfile {
         if (previous.rollback) {
           throw new Error('Open the updated extension before installing another update')
         }
-      } else if (existing && (!existing.removed || !(await this.clearRemovedEntry(existing)))) {
-        throw new Error('Browser extension is installed or removal requires a restart')
+      } else if (existing) {
+        if (!existing.removed || !(await this.clearRemovedEntry(existing))) {
+          throw new Error('Browser extension is installed or removal requires a restart')
+        }
+        entries = await this.catalog.read()
       }
-      const entries = await this.catalog.read()
       this.initializeExtensionOrder(entries)
       const entry: StoredBrowserExtension = {
         ...metadata,
         id,
         directory: randomUUID(),
-        ...(previous ? { previousVersion: previous.version, rollback: previous } : {}),
+        ...(previous ? { previousVersion: previous.version } : {}),
         enabled: previous?.enabled ?? true
       }
       const destination = join(this.root, entry.directory)
       await mkdir(this.root, { recursive: true, mode: 0o700 })
       await rename(source, destination)
+      if (previous && entry.enabled && this.hasAdmittedRuntime()) {
+        if ((await this.qualifyUpdate(entry, previous, entries)).failed) {
+          throw new Error(UPDATE_FAILED)
+        }
+        return
+      }
       try {
         this.assertCurrent()
         await this.catalog.write(
-          previous ? entries.map((item) => (item === previous ? entry : item)) : [...entries, entry]
+          previous
+            ? entries.map((item) => (item === previous ? { ...entry, rollback: previous } : item))
+            : [...entries, entry]
         )
       } catch (error) {
-        await rm(destination, { recursive: true, force: true })
+        await this.discardUpdateFiles(entry.directory)
         throw error
       }
-      if (previous) {
-        await this.unload(id)
-      } else {
+      if (!previous) {
         this.extensionOrder.set(id, this.nextExtensionOrder++)
-      }
-      if (entry.enabled && (await this.loadAcrossRuntimes(entry)).failed && entry.rollback) {
-        throw new Error(UPDATE_FAILED)
+        await this.loadAcrossRuntimes(entry)
       }
     })
   }
@@ -226,18 +237,25 @@ export class BrowserExtensionProfile {
       if (!entry) {
         throw new Error('Unknown browser extension')
       }
-      const updated = { ...entry, enabled }
+      if (enabled && entry.rollback && this.hasAdmittedRuntime()) {
+        if ((await this.qualifyStagedUpdate(entry, entry.rollback)).failed) {
+          throw new Error(UPDATE_FAILED)
+        }
+        return
+      }
+      const updated = {
+        ...entry,
+        enabled,
+        ...(entry.rollback ? { rollback: { ...entry.rollback, enabled } } : {})
+      }
       if (entry.enabled !== enabled) {
         await this.catalog.write(entries.map((item) => (item === entry ? updated : item)))
       }
-      if (enabled) {
-        const { failed } = await this.loadAcrossRuntimes(updated)
-        if (updated.rollback && failed) {
-          throw new Error(UPDATE_FAILED)
-        }
-      } else {
+      if (!enabled) {
         this.failures.delete(id)
         await this.unload(id)
+      } else if (!entry.rollback) {
+        await this.loadAcrossRuntimes(updated)
       }
     })
   }
@@ -247,6 +265,12 @@ export class BrowserExtensionProfile {
       const entry = (await this.catalog.read()).find((item) => item.id === id && !item.removed)
       if (!entry?.enabled) {
         return { installed: Boolean(entry), reloaded: 0, failed: 0 }
+      }
+      if (entry.rollback) {
+        const result = this.hasAdmittedRuntime()
+          ? await this.qualifyStagedUpdate(entry, entry.rollback)
+          : { reloaded: 0, failed: 0 }
+        return { installed: true, ...result }
       }
       await this.unload(id)
       return { installed: true, ...(await this.loadAcrossRuntimes(entry)) }
@@ -313,8 +337,75 @@ export class BrowserExtensionProfile {
     }
   }
 
+  private hasAdmittedRuntime(): boolean {
+    for (const [runtime, state] of this.runtimes) {
+      if (this.isCurrentRuntime(runtime, state)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private async qualifyStagedUpdate(
+    entry: StoredBrowserExtension,
+    previous: StoredBrowserExtension
+  ): Promise<{ reloaded: number; failed: number }> {
+    const { rollback: _rollback, ...candidate } = entry
+    const entries = (await this.catalog.read()).map((item) =>
+      item.id === entry.id ? previous : item
+    )
+    try {
+      // Make the known version authoritative again before trying an update staged offline.
+      this.assertCurrent()
+      await this.catalog.write(entries)
+    } catch {
+      if (previous.enabled && this.hasAdmittedRuntime()) {
+        await this.loadAcrossRuntimes(previous)
+      }
+      return { reloaded: 0, failed: 1 }
+    }
+    return this.qualifyUpdate({ ...candidate, enabled: true }, previous, entries)
+  }
+
+  private async qualifyUpdate(
+    candidate: StoredBrowserExtension,
+    previous: StoredBrowserExtension,
+    entries: StoredBrowserExtension[]
+  ): Promise<{ reloaded: number; failed: number }> {
+    let failures = 1
+    let result: { reloaded: number; failed: number }
+    try {
+      this.assertCurrent()
+      await this.unload(candidate.id)
+      result = await this.loadAcrossRuntimes(candidate, true)
+      if (result.failed || !result.reloaded) {
+        failures = result.failed || 1
+        throw new Error(UPDATE_FAILED)
+      }
+      this.assertCurrent()
+      await this.catalog.write(entries.map((item) => (item === previous ? candidate : item)))
+    } catch {
+      await this.unload(candidate.id)
+      this.failures.delete(candidate.id)
+      if (previous.enabled && this.hasAdmittedRuntime()) {
+        await this.loadAcrossRuntimes(previous)
+      }
+      await this.discardUpdateFiles(candidate.directory)
+      return { reloaded: 0, failed: failures }
+    }
+    await this.discardUpdateFiles(previous.directory)
+    return result
+  }
+
+  private async discardUpdateFiles(directory: string): Promise<void> {
+    await this.removePackageFiles(directory).catch((error) => {
+      console.warn('[browser extensions] Could not remove unreferenced package files:', error)
+    })
+  }
+
   private async loadAcrossRuntimes(
-    entry: StoredBrowserExtension
+    entry: StoredBrowserExtension,
+    stopOnFailure = false
   ): Promise<{ reloaded: number; failed: number }> {
     let reloaded = 0
     let failed = 0
@@ -324,25 +415,12 @@ export class BrowserExtensionProfile {
         reloaded++
       } else if (result === 'failed') {
         failed++
+        if (stopOnFailure) {
+          break
+        }
       }
     }
-    const { rollback, ...candidate } = entry
-    if (!rollback || (!reloaded && !failed)) {
-      return { reloaded, failed }
-    }
-    this.assertCurrent()
-    const entries = await this.catalog.read()
-    if (failed) {
-      const restored = { ...rollback, enabled: entry.enabled }
-      await this.unload(entry.id)
-      await this.catalog.write(entries.map((item) => (item.id === entry.id ? restored : item)))
-      await this.loadAcrossRuntimes(restored)
-      await this.removePackageFiles(candidate.directory)
-      return { reloaded: 0, failed }
-    }
-    await this.catalog.write(entries.map((item) => (item.id === entry.id ? candidate : item)))
-    await this.removePackageFiles(rollback.directory)
-    return { reloaded, failed: 0 }
+    return { reloaded, failed }
   }
 
   private async load(
@@ -406,10 +484,13 @@ export class BrowserExtensionProfile {
       if (
         result.id !== entry.id ||
         result.path !== prepared.path ||
+        compareBrowserExtensionVersions(result.version, entry.version) !== 0 ||
         !this.isCurrentRuntime(runtime, state)
       ) {
-        runtime.extensions.removeExtension(result.id)
-        throw new Error('Browser extension identity changed or profile was retired')
+        if (result.path === prepared.path) {
+          runtime.extensions.removeExtension(result.id)
+        }
+        throw new Error('Browser extension identity or version changed, or profile was retired')
       }
       state.loads.set(entry.id, prepared)
       if (hasNetworkRules) {
