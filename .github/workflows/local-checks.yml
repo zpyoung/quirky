@@ -23,6 +23,7 @@ on:
             contracts,
             regressions,
             macos-contracts,
+            held-prompt,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -167,6 +168,27 @@ jobs:
           src/main/antigravity/native-account-auto-switch.test.ts
       - name: Check CFNetwork PAC lookup without evaluating PAC
         run: xcrun swift config/scripts/antigravity-proxy-lookup-fixture.swift
+
+  held-prompt:
+    if: inputs.diagnostics == 'held-prompt'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check exact held launch input
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/agent-prompt-submission-runtime.test.ts
+          -t 'held launch Enter'
+      - name: Check historical OpenCode screen evidence
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/opencode-agent-row-enter-transcript.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

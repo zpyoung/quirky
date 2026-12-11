@@ -6,6 +6,7 @@ import {
 } from './agent-prompt-submission-runtime-test-fixture'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import { TUI_IDLE_QUIESCENCE_MS } from './quirky-runtime-postlude'
+import { createLaunchedAgentWriteGuard } from './launched-agent-write-guard'
 import { makeStore } from './runtime-rpc-worktree-store-fixtures'
 import { settledWriteStub } from '../providers/settled-pty-write-stub'
 import type { RuntimeTerminalWriter } from './runtime-terminal-writer'
@@ -228,60 +229,148 @@ describe('agent prompt submission runtime', () => {
   }
 
   it.each([
-    { agent: 'pi', editor: 'retained', expectedEnters: 2 },
-    { agent: 'pi', editor: 'changed', expectedEnters: 1 },
-    { agent: 'opencode', editor: 'collapsed', expectedEnters: 1 }
+    { agent: 'pi', outcome: 'exact', retries: 1 },
+    { agent: 'opencode', outcome: 'exact', retries: 1 },
+    { agent: 'pi', outcome: 'mismatched', retries: 0 },
+    { agent: 'opencode', outcome: 'partial', retries: 0 },
+    { agent: 'opencode', outcome: 'placeholder', retries: 0 },
+    { agent: 'opencode', outcome: 'collapsed long prompt', retries: 0 },
+    { agent: 'opencode', outcome: 'ambiguous literal marker', retries: 0 },
+    { agent: 'pi', outcome: 'already submitted', retries: 0 },
+    { agent: 'pi', outcome: 'working', retries: 0 },
+    { agent: 'pi', outcome: 'another turn completed', retries: 0 },
+    { agent: 'pi', outcome: 'different foreground', retries: 0 },
+    { agent: 'pi', outcome: 'same PID reincarnated', retries: 0 },
+    { agent: 'pi', outcome: 'no foreground', retries: 0 },
+    { agent: 'pi', outcome: 'old host name only', retries: 0 }
   ] as const)(
-    'only retries a launch whose $agent editor still shows the exact prompt ($editor)',
-    async ({ agent, editor, expectedEnters }) => {
-      const prompt = 'review these changes\nconfirm the docs\nreturn findings'
+    'holds the retry for the $agent held launch Enter ($outcome)',
+    async ({ agent, outcome, retries }) => {
+      const marker = '[Pasted ~82 lines]'
+      const prompt =
+        outcome === 'ambiguous literal marker'
+          ? marker
+          : outcome === 'collapsed long prompt'
+            ? Array.from({ length: 82 }, (_, line) => `disposable fixture line ${line + 1}`).join(
+                '\n'
+              )
+            : 'disposable fixture\nexact second line'
+      const incarnationId = '45454545-4545-4545-8545-454545454545'
+      const ptyId = 'pty-prompt'
       const pi = (draft: string) => {
         const rule = '─'.repeat(60)
         const lines = draft.split('\n')
         return `\x1b[2J\x1b[H${rule}\r\n${lines.join('\r\n')}\r\n${rule}\x1b[${lines.length + 1};${lines.at(-1)!.length + 1}H`
       }
-      const openCode = (draft: string) =>
-        `\x1b[2J\x1b[H  ┃\r\n  ┃ ${draft}\r\n  ┃\r\n  ┃ Build Claude Opus\x1b[2;5H`
+      const openCode = (draft: string) => {
+        const lines = draft.split('\n')
+        const column = draft === 'Ask anything…' ? 5 : lines.at(-1)!.length + 5
+        return `\x1b[2J\x1b[H  ┃\r\n${lines.map((line) => `  ┃ ${line}`).join('\r\n')}\r\n  ┃\r\n  ┃ Build Claude Opus\x1b[${lines.length + 1};${column}H`
+      }
       const draw = agent === 'pi' ? pi : openCode
-      const { runtime, handle, writes } = await createPromptRuntime((host, data, writeIndex) => {
-        if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-          host.onPtyData(
-            'pty-prompt',
-            draw(editor === 'collapsed' ? '[Pasted ~3 lines]' : prompt),
-            Date.now()
-          )
-        } else if (data === '\r') {
-          host.onPtyData(
-            'pty-prompt',
-            draw(
-              writeIndex > 2
-                ? ''
-                : editor === 'changed'
-                  ? 'another draft'
-                  : editor === 'collapsed'
-                    ? '[Pasted ~3 lines]'
-                    : prompt
-            ),
-            Date.now()
-          )
+      const emptyEditor = agent === 'pi' ? '' : 'Ask anything…'
+      const pasted = outcome === 'collapsed long prompt' ? marker : prompt
+      let firstEnterAt: number | undefined
+      let lastEnterAt: number | undefined
+      let observationEpoch = 0
+      const { runtime, handle, writes } = await createPromptRuntime(
+        (host, data) => {
+          if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
+            host.onPtyData(ptyId, draw(pasted), Date.now())
+          } else if (data === '\r') {
+            const first = firstEnterAt === undefined
+            firstEnterAt ??= Date.now()
+            lastEnterAt = Date.now()
+            const retained =
+              outcome === 'already submitted' || outcome === 'placeholder'
+                ? emptyEditor
+                : outcome === 'partial'
+                  ? pasted.split('\n')[0]
+                  : outcome === 'mismatched'
+                    ? 'another draft'
+                    : pasted
+            const working = '\x1b]9999;{"state":"working","agentType":"pi"}\x07'
+            const idle = '\x1b]9999;{"state":"idle","agentType":"pi"}\x07'
+            const activity =
+              first && outcome === 'working'
+                ? working
+                : first && outcome === 'another turn completed'
+                  ? working + idle
+                  : ''
+            host.onPtyData(ptyId, draw(retained) + activity, Date.now())
+          }
+        },
+        agent,
+        undefined,
+        {
+          incarnationId,
+          inspect: async () => {
+            const afterEnter = firstEnterAt !== undefined
+            const processName =
+              afterEnter && outcome === 'different foreground'
+                ? 'zsh'
+                : afterEnter && outcome === 'no foreground'
+                  ? null
+                  : agent
+            return {
+              foregroundProcess: processName,
+              hasChildProcesses: processName !== null,
+              ...(processName && !(afterEnter && outcome === 'old host name only')
+                ? {
+                    foregroundProcessEvidence: {
+                      verdict: 'live',
+                      processName,
+                      authorityGeneration: 'fixture-host',
+                      observationEpoch: ++observationEpoch,
+                      capturedAgeMs: 0,
+                      ptyId,
+                      ptyIncarnationId: incarnationId,
+                      fence: {
+                        platform: 'posix',
+                        shellPid: 100,
+                        shellStartTime: 'fixture-shell',
+                        tty: 'fixture-tty',
+                        foregroundPgid: 101,
+                        process: {
+                          pid: 101,
+                          startTime:
+                            afterEnter && outcome === 'same PID reincarnated'
+                              ? 'replacement'
+                              : 'original'
+                        }
+                      }
+                    }
+                  }
+                : {})
+            }
+          }
         }
-      }, agent)
-      runtime.onPtyData('pty-prompt', draw(''), Date.now())
-      await settleScreen(runtime, handle)
-      const submission = runtime.sendTerminalAgentPrompt(handle, prompt, {
-        inputKind: 'launch',
-        composerReady: true,
-        acceptQueued: true,
-        requestId: 'test-held-launch-prompt',
-        observationTimeoutMs: 0
-      })
-      await vi.runAllTimersAsync()
-
-      await expect(submission).resolves.toMatchObject({ accepted: true })
-      expect(writes.filter((data) => data === '\r')).toHaveLength(expectedEnters)
-      expect(writes.filter((data) => data.includes(AGENT_PROMPT_BRACKETED_PASTE_END))).toHaveLength(
-        1
       )
+      const guard = createLaunchedAgentWriteGuard(runtime, agent)
+      try {
+        runtime.onPtyData(ptyId, draw(emptyEditor), Date.now())
+        await settleScreen(runtime, handle)
+        const submission = runtime.sendTerminalAgentPrompt(handle, prompt, {
+          inputKind: 'launch',
+          composerReady: true,
+          beforeWrite: guard.beforeWrite,
+          acceptQueued: true,
+          requestId: 'test-held-launch-prompt',
+          observationTimeoutMs: 0
+        })
+        await vi.runAllTimersAsync()
+
+        await expect(submission).resolves.toMatchObject({ accepted: true })
+        expect(writes.filter((data) => data === '\r')).toHaveLength(1 + retries)
+        expect(
+          writes.filter((data) => data.includes(AGENT_PROMPT_BRACKETED_PASTE_END))
+        ).toHaveLength(1)
+        if (retries) {
+          expect(lastEnterAt! - firstEnterAt!).toBe(1_000)
+        }
+      } finally {
+        guard.dispose()
+      }
     }
   )
 
