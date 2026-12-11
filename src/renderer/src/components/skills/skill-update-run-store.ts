@@ -1,4 +1,3 @@
-import type { SkillUpdateStartOptions } from '../../../../shared/skill-freshness'
 import { useSyncExternalStore } from 'react'
 import type { SkillUpdateRun } from '../../../../shared/skill-freshness'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/useInstalledAgentSkills'
@@ -96,15 +95,10 @@ export function useSkillUpdateRun(): SkillUpdateRun {
 // Why: every caller fires these from an event handler with `void`. Swallowing
 // here rather than at each call site keeps a dropped IPC from surfacing as an
 // unhandled rejection; the run state itself is pushed from main either way.
-export async function startSkillUpdateRun(
-  names: readonly string[],
-  options?: SkillUpdateStartOptions
-): Promise<void> {
+export async function startSkillUpdateRun(names: readonly string[]): Promise<void> {
   ensureSubscribed()
   try {
-    await (options
-      ? window.api.skills.startUpdateRun([...names], options)
-      : window.api.skills.startUpdateRun([...names]))
+    await window.api.skills.startUpdateRun([...names])
   } catch (error) {
     console.error('Failed to start skill update run', error)
   }

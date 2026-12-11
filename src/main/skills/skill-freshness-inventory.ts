@@ -8,6 +8,7 @@ import type {
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { loadReleasedSkillDigests, loadSkillBundleManifest } from './skill-bundle-artifacts'
 import { eligibleSkillUpdateNames } from './skill-freshness-eligibility'
+import { guardedSkillUpdateOffers } from './guarded-bundled-skill-offers'
 import { runSkillCandidateTasks } from './skill-candidate-concurrency'
 import {
   classifyHomeSkillCandidate,
@@ -39,10 +40,10 @@ export async function inventorySkillFreshness(args: {
   candidateLstat?: CandidateLstat
   stateHome?: string | null
 }): Promise<SkillFreshnessInventory> {
-  const [manifest, releasedDigests, lockSources] = await Promise.all([
+  const [manifest, lockSources, releases] = await Promise.all([
     loadSkillBundleManifest(args.resourceRoot),
-    loadReleasedSkillDigests(args.resourceRoot),
-    readSkillLockSources({ homeDir: args.homeDir, stateHome: args.stateHome })
+    readSkillLockSources({ homeDir: args.homeDir, stateHome: args.stateHome }),
+    loadReleasedSkillDigests(args.resourceRoot)
   ])
   const currentByName = new Map(manifest.skills.map((skill) => [skill.name, skill]))
   const lockSourceOf = (name: string): string | null => lockSources.get(name) ?? null
@@ -71,7 +72,7 @@ export async function inventorySkillFreshness(args: {
           root,
           current,
           lockSource: lockSourceOf(current.name),
-          releasedDigests: releasedDigests.get(current.name),
+          releasedDigests: releases.get(current.name),
           canonicalRootPath,
           candidateLstat: args.candidateLstat ?? ((path) => lstat(path))
         })
@@ -161,10 +162,12 @@ export async function inventorySkillFreshness(args: {
       left.unresolvedPath.localeCompare(right.unresolvedPath, 'en')
   )
 
+  const eligibleUpdateNames = eligibleSkillUpdateNames(installations)
   return {
     schemaVersion: 1,
     installations,
-    eligibleUpdateNames: eligibleSkillUpdateNames(installations),
+    eligibleUpdateNames,
+    guardedUpdates: guardedSkillUpdateOffers(installations, eligibleUpdateNames),
     scanIssues,
     scannedAt: Date.now()
   }

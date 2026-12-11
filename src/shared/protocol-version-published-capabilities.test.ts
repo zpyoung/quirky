@@ -130,6 +130,8 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'pairing.delegated-mobile-devices.v1',
   'pairing.device-key-ephemeral.v1',
   'pairing.device-key.v1',
+  'plugins.mobile-panels.v1',
+  'plugins.runtime-panels.v1',
   'preflight.other-runtime-refusal.v1',
   'preflight.workspace-scoped.v1',
   'project-host-setup.v1',
