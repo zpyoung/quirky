@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as loginShell from '../startup/login-shell-environment'
-import type * as runProcessModule from '@quirky/process-host'
+import type * as childProcess from 'node:child_process'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import {
   createStructuredAgentEnvironmentResolvers,
@@ -18,14 +18,17 @@ const { runProcessMock, spawnProcessMock } = vi.hoisted(() => ({
   spawnProcessMock: vi.fn()
 }))
 
-vi.mock('@quirky/process-host', async (importOriginal) => {
-  const real = await importOriginal<typeof runProcessModule>()
+vi.mock('@quirky/process-host', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runProcess: runProcessMock
+}))
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof childProcess>()
   return {
     ...real,
-    runProcess: runProcessMock,
-    // Unmocked calls spawn for real, so a stub login shell runs through the production capture.
-    spawnProcess: (...args: Parameters<typeof real.spawnProcess>) =>
-      spawnProcessMock(...args) ?? real.spawnProcess(...args)
+    spawn: (...args: Parameters<typeof real.spawn>) =>
+      spawnProcessMock(...args) ?? real.spawn(...args)
   }
 })
 
