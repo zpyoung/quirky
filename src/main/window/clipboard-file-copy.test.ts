@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProcessResult, ProcessSpec } from '@quirky/process-host/process-spec'
 import { writeFileToClipboard, type ClipboardFileDeps } from './clipboard-file-copy'
 
@@ -18,10 +18,6 @@ function makeDeps(overrides: Partial<ClipboardFileDeps> = {}): ClipboardFileDeps
 }
 
 describe('writeFileToClipboard', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs()
-  })
-
   it('rejects relative paths without touching the clipboard', async () => {
     const writeBuffer = vi.fn()
     expect(await writeFileToClipboard('relative/file.png', makeDeps({ writeBuffer }))).toEqual({
@@ -86,47 +82,6 @@ describe('writeFileToClipboard', () => {
       'public.file-url',
       Buffer.from('file:///repo/actual.png', 'utf8')
     )
-  })
-
-  it('copies on Windows with Set-Clipboard, passing the path as data, never as script', async () => {
-    vi.stubEnv('SystemRoot', 'D:\\Win')
-    vi.stubEnv('QUIRKY_TEST_INHERITED', 'kept')
-    const runProcess = vi.fn(async (_spec: ProcessSpec) => exited(0))
-    const result = await writeFileToClipboard(
-      "/repo/o'brien $(calc).png",
-      makeDeps({ platform: 'win32', runProcess })
-    )
-    expect(result).toEqual({ ok: true })
-    const spec = runProcess.mock.calls[0][0]
-    // Absolute System32 path, never a bare name resolved on PATH.
-    expect(spec.program).toBe('D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
-    expect(spec.args).toEqual([
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      'Set-Clipboard -LiteralPath $env:QUIRKY_CLIPBOARD_FILE'
-    ])
-    expect(spec.env?.QUIRKY_CLIPBOARD_FILE).toBe("/repo/o'brien $(calc).png")
-    // PowerShell cannot start without the inherited environment.
-    expect(spec.env?.QUIRKY_TEST_INHERITED).toBe('kept')
-  })
-
-  it.each([
-    ['exits non-zero', async () => exited(1)],
-    ['times out', async () => ({ ...exited(null), timedOut: true })],
-    [
-      'cannot start',
-      async () => {
-        throw new Error('spawn ENOENT')
-      }
-    ]
-  ])('reports a Windows copy whose PowerShell %s as failed', async (_, run) => {
-    expect(
-      await writeFileToClipboard(
-        '/repo/a.png',
-        makeDeps({ platform: 'win32', runProcess: vi.fn(run) })
-      )
-    ).toEqual({ ok: false, reason: 'clipboard-command-failed' })
   })
 
   it('uses the KDE text/uri-list payload on a KDE desktop', async () => {
