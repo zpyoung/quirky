@@ -245,7 +245,7 @@ export function runtimeChatPermissionSetting(
 
 /** The host's Work detail when it stores one this build knows; null for an older host. */
 export function runtimeWorkDetail(settings: Partial<GlobalSettings>): NativeChatWorkDetail | null {
-  const value: unknown = Object(settings).nativeChatWorkDetail
+  const value = 'nativeChatWorkDetail' in settings ? settings.nativeChatWorkDetail : undefined
   return value === 'compact' || value === 'detailed' ? value : null
 }
 

@@ -61,7 +61,7 @@ describe('verifiedAgentSessionReadPosition', () => {
     )
   })
 
-  it.each([
+  const rejected: [string, AgentJournalRenderItem[], AgentSessionReadPosition][] = [
     ['an item the journal does not hold', [reply('r1', 3)], at('missing', 3)],
     ['a place the journal does not give the item', [reply('r1', 3)], at('r1', 4)],
     ['a replaced epoch', [reply('r1', 3)], at('r1', 3, 0, 'epoch-0')],
@@ -86,8 +86,9 @@ describe('verifiedAgentSessionReadPosition', () => {
       ],
       at('r1', 3)
     ]
-  ] as const)('rejects %s', (_case, items, candidate) => {
-    expect(verifiedAgentSessionReadPosition(snapshot([...items]), candidate)).toBeNull()
+  ]
+  it.each(rejected)('rejects %s', (_case, items, candidate) => {
+    expect(verifiedAgentSessionReadPosition(snapshot(items), candidate)).toBeNull()
   })
 })
 

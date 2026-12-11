@@ -24,7 +24,7 @@ describe('Work detail on a paired host', () => {
     expect(runtimeWorkDetailUpdate({ nativeChatAppearance: { fontSize: 16 } }, 'compact')).toEqual(
       {}
     )
-    expect(runtimeWorkDetailUpdate({ uiLanguage: 'en' }, 'detailed')).toEqual({})
+    expect(runtimeWorkDetailUpdate({ compactWorktreeCards: true }, 'detailed')).toEqual({})
   })
 
   it('adopts the host choice without touching local display keys', () => {
