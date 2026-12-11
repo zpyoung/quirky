@@ -92,6 +92,7 @@
         },
         "openOnHost": "Abrir en {{host}}",
         "pairedHost": "host emparejado",
+        "refreshBriefing": "Informe de actualización de Quirky",
         "refreshed": "Avatar renovado · {{time}}",
         "rule": {
           "enforced": "Aplicada por Quirky",
@@ -116,7 +117,8 @@
           "reopened": "Reabierto",
           "title": "Resuelto por ti",
           "underRule": "según “{{rule}}”"
-        }
+        },
+        "startupBriefing": "Informe de inicio de Quirky"
       },
       "composer": {
         "disabled": "El avatar no está en marcha",

@@ -92,6 +92,7 @@
         },
         "openOnHost": "{{host}}에서 열기",
         "pairedHost": "페어링된 호스트",
+        "refreshBriefing": "Quirky가 보낸 새로 고침 브리핑",
         "refreshed": "아바타 새로 고침 · {{time}}",
         "rule": {
           "enforced": "Quirky가 적용",
@@ -116,7 +117,8 @@
           "reopened": "다시 열림",
           "title": "대신 처리함",
           "underRule": "“{{rule}}” 규칙에 따라"
-        }
+        },
+        "startupBriefing": "Quirky가 보낸 시작 브리핑"
       },
       "composer": {
         "disabled": "아바타가 실행 중이 아닙니다",

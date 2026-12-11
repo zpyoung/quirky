@@ -92,6 +92,7 @@
         },
         "openOnHost": "{{host}} で開く",
         "pairedHost": "ペアリング済みホスト",
+        "refreshBriefing": "Quirky からの更新時の概要",
         "refreshed": "アバターを更新しました · {{time}}",
         "rule": {
           "enforced": "Quirky が強制",
@@ -116,7 +117,8 @@
           "reopened": "再オープン済み",
           "title": "代わりに解決しました",
           "underRule": "ルール「{{rule}}」に基づく"
-        }
+        },
+        "startupBriefing": "Quirky からの起動時の概要"
       },
       "composer": {
         "disabled": "アバターは実行されていません",

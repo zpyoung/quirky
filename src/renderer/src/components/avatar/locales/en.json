@@ -93,6 +93,7 @@
         "openOnHost": "Open on {{host}}",
         "sourceUnavailable": "Could not open this item on {{host}}.",
         "pairedHost": "paired host",
+        "refreshBriefing": "Refresh briefing from Quirky",
         "refreshed": "Avatar refreshed · {{time}}",
         "rule": {
           "enforced": "Enforced by Quirky",
@@ -117,7 +118,8 @@
           "reopened": "Reopened",
           "title": "Settled for you",
           "underRule": "under “{{rule}}”"
-        }
+        },
+        "startupBriefing": "Startup briefing from Quirky"
       },
       "composer": {
         "disabled": "The avatar isn't running",
