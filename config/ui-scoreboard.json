@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "terminal-clipboard-per-gesture",
+      "sourceSha": "548d63e04c35d8069dcff203b97849daeded9546",
+      "runId": 48866847634,
+      "specs": ["tests/e2e/terminal-clipboard-per-gesture.spec.ts"],
+      "artifacts": ["terminal-clipboard-per-gesture"]
     }
   ]
 }
