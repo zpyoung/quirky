@@ -21347,5 +21347,283 @@
       "updateNotice": "Une dictée plus rapide est prête à être installée"
     },
     "update": "Mettre à jour"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}} a créé ce ticket · {{age}}",
+      "converted": "Importé de l’ancien registre · {{age}}",
+      "status": "{{who}} a changé le statut en {{status}}{{reason}} · {{age}}",
+      "edit": "{{who}} a modifié {{fields}} · {{age}}",
+      "relation": "{{who}} a modifié les relations · {{age}}",
+      "link": "{{who}} a modifié le travail associé · {{age}}",
+      "claim": "{{who}} a commencé le travail · {{age}}",
+      "undo": "{{who}} a restauré le ticket · {{age}}",
+      "title": "Activité",
+      "commentPlaceholder": "Laissez un commentaire…",
+      "commentLabel": "Commentaire",
+      "comment": "Commenter"
+    },
+    "board": {
+      "triageWaiting": "{{count}} à traiter",
+      "openInbox": "Ouvrir la boîte de réception",
+      "moreClosed": "+{{count}} autres",
+      "cancelReason": "Pourquoi annuler ce ticket ?"
+    },
+    "conflict": {
+      "fieldTitle": "titre",
+      "fieldDescription": "description",
+      "heading": "{{who}} a changé ce champ ({{field}}) pendant votre modification.",
+      "yours": "Votre version",
+      "keepYours": "Garder ma version",
+      "takeTheirs": "Utiliser l’autre version",
+      "someone": "Quelqu’un"
+    },
+    "rail": {
+      "editLabels": "Modifier les étiquettes",
+      "labelSearch": "Rechercher ou créer une étiquette",
+      "noLabels": "Aucune étiquette",
+      "createLabel": "Créer",
+      "duplicateOf": "Doublon de",
+      "duplicatedBy": "A pour doublon",
+      "blocks": "Bloque",
+      "blockedBy": "Bloqué par",
+      "related": "Tickets associés",
+      "status": "Statut",
+      "priority": "Priorité",
+      "kind": "Type",
+      "labels": "Étiquettes",
+      "location": "Emplacement",
+      "relations": "Relations",
+      "work": "Travail",
+      "pullRequest": "PR nº {{number}}",
+      "filedBy": "Créé par",
+      "inWorktree": "dans {{name}}",
+      "sessionEnded": "Session terminée",
+      "openSession": "Ouvrir la session",
+      "startWork": "Commencer le travail…",
+      "cancelWithReason": "Annuler avec un motif…",
+      "noWorkspace": "Aucun espace de travail de ce projet n’est ouvert ici"
+    },
+    "marker": {
+      "checksPassing": "vérifications réussies",
+      "checksFailing": "vérifications en échec",
+      "checksRunning": "vérifications en cours",
+      "pullRequestChecks": "PR nº {{number}} · {{checks}}",
+      "pullRequest": "PR nº {{number}}",
+      "working": "{{agent}} travaille"
+    },
+    "pane": {
+      "label": "Détails du ticket",
+      "collapse": "Revenir au volet latéral",
+      "expand": "Développer en pleine page",
+      "close": "Fermer",
+      "title": "Titre",
+      "description": "Description",
+      "descriptionPlaceholder": "Ajoutez une description…",
+      "resize": "Redimensionner le volet du ticket",
+      "dragToResize": "Faites glisser pour redimensionner",
+      "retrySave": "Réessayer"
+    },
+    "chooser": {
+      "title": "Choisissez un projet",
+      "body": "Ouvrez un espace de travail ou choisissez un projet pour voir ses tickets."
+    },
+    "page": {
+      "title": "Tickets"
+    },
+    "state": {
+      "loading": "Chargement des tickets"
+    },
+    "empty": {
+      "title": "Aucun ticket pour l’instant",
+      "body": "Les agents signalent ce qu’ils repèrent sans le corriger. Ces tickets arrivent dans le triage. Vous pouvez aussi en créer un."
+    },
+    "toolbar": {
+      "newIssue": "Nouveau ticket",
+      "viewMode": "Disposition",
+      "list": "Liste",
+      "board": "Tableau"
+    },
+    "error": {
+      "remoteTitle": "Impossible de joindre l’hôte",
+      "localTitle": "Impossible de charger les tickets",
+      "remoteBody": "Les tickets de ce projet sont sur un hôte distant qui ne répond pas. Aucune donnée n’a été perdue.",
+      "localBody": "Les tickets n’ont pas pu être lus. Aucune donnée n’a été perdue.",
+      "retry": "Réessayer"
+    },
+    "banner": {
+      "readOnly": "Mettez cet hôte à jour pour modifier les tickets"
+    },
+    "views": {
+      "saveCurrent": "Enregistrer la vue actuelle",
+      "namePlaceholder": "Nom de la vue",
+      "nameLabel": "Nom de la vue",
+      "save": "Enregistrer la vue",
+      "delete": "Supprimer la vue",
+      "active": "Actifs",
+      "backlog": "En attente",
+      "agents": "Agents au travail",
+      "all": "Tous les tickets",
+      "triage": "Triage",
+      "decisions": "Décisions",
+      "saved": "Vues enregistrées"
+    },
+    "filters": {
+      "kind": "Type",
+      "priority": "Priorité",
+      "label": "Étiquette",
+      "filedBy": "Créé par",
+      "filedByYou": "Vous",
+      "filedByAgents": "Agents",
+      "worktree": "Arbre de travail"
+    },
+    "list": {
+      "nothingHere": "Aucun ticket dans cette vue."
+    },
+    "status": {
+      "triage": "À trier",
+      "backlog": "En attente",
+      "todo": "À faire",
+      "inProgress": "En cours",
+      "done": "Terminé",
+      "canceled": "Annulé"
+    },
+    "kind": {
+      "bug": "Bug",
+      "task": "Tâche",
+      "testGap": "Test manquant",
+      "idea": "Idée"
+    },
+    "priority": {
+      "urgent": "Urgente",
+      "high": "Élevée",
+      "medium": "Moyenne",
+      "low": "Faible",
+      "none": "Sans priorité"
+    },
+    "cancelReason": {
+      "wontDo": "Ne sera pas traité",
+      "duplicate": "Doublon",
+      "alreadyFixed": "Déjà corrigé",
+      "cannotReproduce": "Impossible à reproduire"
+    },
+    "actor": {
+      "you": "vous",
+      "agent": "Agent"
+    },
+    "panel": {
+      "scope": "Périmètre des tickets",
+      "thisWorktree": "Cet arbre de travail",
+      "project": "Projet",
+      "newIssue": "Nouveau ticket",
+      "openPage": "Ouvrir dans la page Tickets",
+      "noWorkspace": "Ouvrez un espace de travail pour voir ses tickets.",
+      "emptyWorktree": "Aucun ticket créé ou traité dans cet arbre de travail.",
+      "emptyProject": "Ce projet n’a aucun ticket ouvert.",
+      "showProject": "Voir tout le projet",
+      "triage": "Triage · {{count}}",
+      "hereCount": "Créés ou traités ici · {{count}}",
+      "openCount": "Ouverts · {{count}}"
+    },
+    "errors": {
+      "unavailable": "Tickets indisponibles",
+      "viewClosed": "Vue des tickets fermée",
+      "nothingToResolve": "Rien à résoudre"
+    },
+    "decisions": {
+      "detail": "Détails de la décision",
+      "supersededBy": "Remplacée par…",
+      "title": "Titre de la décision",
+      "context": "Contexte",
+      "contextPlaceholder": "Qu’est-ce qui a motivé cette décision ?",
+      "decision": "Décision",
+      "decisionPlaceholder": "Qu’est-ce qui a été décidé ?",
+      "consequences": "Conséquences",
+      "consequencesPlaceholder": "Qu’est-ce que cette décision implique ?",
+      "supersededByLabel": "Remplacée par",
+      "supersedes": "Remplace",
+      "relatedIssues": "Origine",
+      "new": "Nouvelle décision",
+      "newTitlePlaceholder": "Titre de la décision",
+      "create": "Créer",
+      "noneSelected": "Aucune décision sélectionnée",
+      "conflict": "Cette décision a été modifiée ailleurs. Votre modification n’a pas été enregistrée. La version la plus récente est affichée.",
+      "loading": "Chargement des décisions…",
+      "heading": "Décisions",
+      "emptyTitle": "Aucune décision enregistrée",
+      "emptyBody": "Vous et les agents pouvez consigner une décision, son contexte et ses conséquences. Elle n’apparaîtra ni dans les listes de tickets ni dans le triage.",
+      "list": "Décisions",
+      "status": {
+        "proposed": "Proposée",
+        "accepted": "Acceptée",
+        "rejected": "Rejetée",
+        "superseded": "Remplacée"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{who}} a annulé {{id}} : {{reason}}",
+      "changeDone": "{{who}} a marqué {{id}} comme terminé",
+      "changeAccepted": "{{who}} a accepté {{id}} avec le statut {{status}}",
+      "changedByAgents": "Modifications des agents",
+      "changedByAgentsCount": "Modifications des agents depuis votre dernière visite · {{count}}",
+      "undo": "Annuler l’action",
+      "duplicateIdPlaceholder": "Identifiant du ticket, p. ex. QRK-7",
+      "duplicateIdLabel": "Identifiant du ticket en double",
+      "markDuplicate": "Marquer comme doublon",
+      "staleTag": "En attente sans changement depuis {{count}} jours",
+      "filedByIn": "Créé par {{who}} dans {{name}} · {{age}}",
+      "filedBy": "Créé par {{who}} · {{age}}",
+      "looksLike": "Ressemble à {{id}} « {{title}} » ({{status}}).",
+      "possibleRegression": "Régression possible.",
+      "keep": "Garder",
+      "accept": "Accepter",
+      "priority": "Priorité",
+      "duplicate": "Doublon",
+      "cancel": "Annuler…",
+      "loading": "Chargement du triage…",
+      "clearTitle": "Le triage est à jour",
+      "clearBodyChanges": "Rien à trier. Les agents ont modifié {{count}} tickets depuis votre dernière visite.",
+      "clearBody": "Rien à trier.",
+      "reviewChanges": "Voir les modifications des agents",
+      "queueHeading": "À décider · {{count}}",
+      "staleBadge": "inactif"
+    },
+    "quickCreate": {
+      "duplicates": "Un ticket similaire existe déjà. Ouvrez-le à la place.",
+      "title": "Nouveau ticket",
+      "description": "Créez un ticket en une ligne. Il sera placé en attente.",
+      "titlePlaceholder": "Titre du ticket",
+      "titleLabel": "Titre du ticket",
+      "removeLocation": "Retirer l’emplacement",
+      "descriptionPlaceholder": "Description (facultative)",
+      "descriptionLabel": "Description",
+      "similar": "Similaire : {{id}} « {{title}} » ({{status}}).",
+      "openSimilar": "Ouvrir le ticket",
+      "startsInBacklog": "Placé en attente",
+      "cancel": "Annuler",
+      "create": "Créer",
+      "noTarget": "Ouvrez un espace de travail ou un projet dans Tickets pour créer un ticket."
+    },
+    "startWork": {
+      "agent": "Agent",
+      "noAgent": "Aucun agent détecté",
+      "prompt": "Instructions",
+      "title": "Commencer le travail sur {{id}}",
+      "description": "Lancez un agent pour ce ticket dans un nouvel arbre de travail ou envoyez-le à une session déjà ouverte.",
+      "newWorktree": "Nouvel arbre de travail",
+      "existingSession": "Envoyer à une session ouverte",
+      "worktree": "Arbre de travail",
+      "sessions": "Sessions ouvertes",
+      "noSessions": "Aucun agent n’est ouvert dans ce projet.",
+      "folderAgent": "Lancer un agent dans ce dossier",
+      "movesToInProgress": "Passe {{id}} au statut En cours",
+      "cancel": "Annuler",
+      "start": "Commencer",
+      "startInFolder": "Lancer l’agent",
+      "startWorkstream": "Lancer un flux de travail",
+      "send": "Envoyer",
+      "loading": "Commencer le travail",
+      "loadingBody": "Chargement du ticket…"
+    }
   }
 }

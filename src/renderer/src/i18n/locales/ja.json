@@ -21329,5 +21329,283 @@
       "updateNotice": "より高速な音声入力をインストールできます"
     },
     "update": "更新"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}}がこの課題を登録しました · {{age}}",
+      "converted": "以前の台帳から移行しました · {{age}}",
+      "status": "{{who}}が{{status}}に変更しました{{reason}} · {{age}}",
+      "edit": "{{who}}が{{fields}}を編集しました · {{age}}",
+      "relation": "{{who}}が関連付けを変更しました · {{age}}",
+      "link": "{{who}}が紐付けた作業を変更しました · {{age}}",
+      "claim": "{{who}}が作業を開始しました · {{age}}",
+      "undo": "{{who}}が元に戻しました · {{age}}",
+      "title": "アクティビティ",
+      "commentPlaceholder": "コメントを入力…",
+      "commentLabel": "コメント",
+      "comment": "コメントする"
+    },
+    "board": {
+      "triageWaiting": "{{count}} 件を確認待ち",
+      "openInbox": "受信トレイを開く",
+      "moreClosed": "ほか {{count}} 件",
+      "cancelReason": "この課題を取り消す理由は何ですか？"
+    },
+    "conflict": {
+      "fieldTitle": "タイトル",
+      "fieldDescription": "説明",
+      "heading": "編集中に{{who}}が{{field}}を変更しました。",
+      "yours": "自分の編集",
+      "keepYours": "自分の編集を残す",
+      "takeTheirs": "相手の編集を使う",
+      "someone": "別のユーザー"
+    },
+    "rail": {
+      "editLabels": "ラベルを編集",
+      "labelSearch": "ラベルを検索または作成",
+      "noLabels": "ラベルはまだありません",
+      "createLabel": "作成",
+      "duplicateOf": "次の課題と重複",
+      "duplicatedBy": "この課題と重複",
+      "blocks": "ブロックしている課題",
+      "blockedBy": "ブロック元",
+      "related": "関連する課題",
+      "status": "ステータス",
+      "priority": "優先度",
+      "kind": "種類",
+      "labels": "ラベル",
+      "location": "場所",
+      "relations": "関連付け",
+      "work": "作業",
+      "pullRequest": "PR #{{number}}",
+      "filedBy": "登録者",
+      "inWorktree": "{{name}} 内",
+      "sessionEnded": "セッションが終了しました",
+      "openSession": "セッションを開く",
+      "startWork": "作業を開始…",
+      "cancelWithReason": "理由を指定して取り消す…",
+      "noWorkspace": "このプロジェクトのワークスペースはここで開かれていません"
+    },
+    "marker": {
+      "checksPassing": "チェック成功",
+      "checksFailing": "チェック失敗",
+      "checksRunning": "チェック実行中",
+      "pullRequestChecks": "PR #{{number}} · {{checks}}",
+      "pullRequest": "PR #{{number}}",
+      "working": "{{agent}}が作業中"
+    },
+    "pane": {
+      "label": "課題の詳細",
+      "collapse": "サイドパネルに戻る",
+      "expand": "ページ全体に展開",
+      "close": "閉じる",
+      "title": "タイトル",
+      "description": "説明",
+      "descriptionPlaceholder": "説明を追加…",
+      "resize": "課題パネルのサイズを変更",
+      "dragToResize": "ドラッグしてサイズを変更",
+      "retrySave": "再試行"
+    },
+    "chooser": {
+      "title": "プロジェクトを選択",
+      "body": "課題を表示するには、ワークスペースを開くかプロジェクトを選んでください。"
+    },
+    "page": {
+      "title": "課題"
+    },
+    "state": {
+      "loading": "課題を読み込み中"
+    },
+    "empty": {
+      "title": "課題はまだありません",
+      "body": "エージェントが気づいた未修正の問題は、確認が必要な課題として登録されます。自分で課題を登録することもできます。"
+    },
+    "toolbar": {
+      "newIssue": "新しい課題",
+      "viewMode": "レイアウト",
+      "list": "リスト",
+      "board": "ボード"
+    },
+    "error": {
+      "remoteTitle": "ホストに接続できません",
+      "localTitle": "課題を読み込めません",
+      "remoteBody": "このプロジェクトの課題を保存しているリモートホストから応答がありません。データは失われていません。",
+      "localBody": "課題を読み込めませんでした。データは失われていません。",
+      "retry": "再試行"
+    },
+    "banner": {
+      "readOnly": "課題を編集するにはホストを更新してください"
+    },
+    "views": {
+      "saveCurrent": "現在のビューを保存",
+      "namePlaceholder": "ビュー名",
+      "nameLabel": "ビュー名",
+      "save": "ビューを保存",
+      "delete": "ビューを削除",
+      "active": "進行中の課題",
+      "backlog": "バックログ",
+      "agents": "エージェントが作業中",
+      "all": "すべての課題",
+      "triage": "トリアージ",
+      "decisions": "決定事項",
+      "saved": "保存したビュー"
+    },
+    "filters": {
+      "kind": "種類",
+      "priority": "優先度",
+      "label": "ラベル",
+      "filedBy": "登録者",
+      "filedByYou": "自分",
+      "filedByAgents": "エージェント",
+      "worktree": "ワークツリー"
+    },
+    "list": {
+      "nothingHere": "このビューに課題はありません。"
+    },
+    "status": {
+      "triage": "確認待ち",
+      "backlog": "バックログ",
+      "todo": "未着手",
+      "inProgress": "作業中",
+      "done": "完了",
+      "canceled": "取り消し済み"
+    },
+    "kind": {
+      "bug": "バグ",
+      "task": "タスク",
+      "testGap": "不足しているテスト",
+      "idea": "アイデア"
+    },
+    "priority": {
+      "urgent": "緊急",
+      "high": "高",
+      "medium": "中",
+      "low": "低",
+      "none": "優先度なし"
+    },
+    "cancelReason": {
+      "wontDo": "対応しない",
+      "duplicate": "重複",
+      "alreadyFixed": "修正済み",
+      "cannotReproduce": "再現できない"
+    },
+    "actor": {
+      "you": "自分",
+      "agent": "エージェント"
+    },
+    "panel": {
+      "scope": "課題の範囲",
+      "thisWorktree": "このワークツリー",
+      "project": "プロジェクト",
+      "newIssue": "新しい課題",
+      "openPage": "課題ページで開く",
+      "noWorkspace": "課題を表示するにはワークスペースを開いてください。",
+      "emptyWorktree": "このワークツリーで登録または作業された課題はありません。",
+      "emptyProject": "このプロジェクトに未完了の課題はありません。",
+      "showProject": "プロジェクト全体を表示",
+      "triage": "トリアージ · {{count}} 件",
+      "hereCount": "ここで登録または作業 · {{count}} 件",
+      "openCount": "未完了 · {{count}} 件"
+    },
+    "errors": {
+      "unavailable": "課題を利用できません",
+      "viewClosed": "課題ビューが閉じられました",
+      "nothingToResolve": "解決する項目はありません"
+    },
+    "decisions": {
+      "detail": "決定事項の詳細",
+      "supersededBy": "後継の決定事項を選択…",
+      "title": "決定事項のタイトル",
+      "context": "背景",
+      "contextPlaceholder": "どのような背景で決まりましたか？",
+      "decision": "決定",
+      "decisionPlaceholder": "何を決めましたか？",
+      "consequences": "影響",
+      "consequencesPlaceholder": "どのような影響がありますか？",
+      "supersededByLabel": "後継の決定事項",
+      "supersedes": "置き換える決定事項",
+      "relatedIssues": "関連元",
+      "new": "新しい決定事項",
+      "newTitlePlaceholder": "決定事項のタイトル",
+      "create": "作成",
+      "noneSelected": "決定事項が選択されていません",
+      "conflict": "この決定事項は別の場所で変更されたため、編集内容は保存されませんでした。最新版を表示しています。",
+      "loading": "決定事項を読み込み中…",
+      "heading": "決定事項",
+      "emptyTitle": "決定事項はまだありません",
+      "emptyBody": "自分やエージェントが決定内容、背景、影響を記録できます。決定事項は課題リストやトリアージには表示されません。",
+      "list": "決定事項",
+      "status": {
+        "proposed": "提案中",
+        "accepted": "承認済み",
+        "rejected": "却下済み",
+        "superseded": "置き換え済み"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{who}}が{{id}}を取り消しました（{{reason}}）",
+      "changeDone": "{{who}}が{{id}}を完了にしました",
+      "changeAccepted": "{{who}}が{{id}}を承認し、{{status}}にしました",
+      "changedByAgents": "エージェントによる変更",
+      "changedByAgentsCount": "前回の確認後のエージェントによる変更 · {{count}} 件",
+      "undo": "元に戻す",
+      "duplicateIdPlaceholder": "課題 ID（例: QRK-7）",
+      "duplicateIdLabel": "重複先の課題 ID",
+      "markDuplicate": "重複としてマーク",
+      "staleTag": "バックログで {{count}} 日間更新なし",
+      "filedByIn": "{{who}}が{{name}}で登録 · {{age}}",
+      "filedBy": "{{who}}が登録 · {{age}}",
+      "looksLike": "{{id}}「{{title}}」（{{status}}）に似ています。",
+      "possibleRegression": "再発の可能性があります。",
+      "keep": "残す",
+      "accept": "承認",
+      "priority": "優先度",
+      "duplicate": "重複",
+      "cancel": "取り消す…",
+      "loading": "トリアージを読み込み中…",
+      "clearTitle": "確認待ちの課題はありません",
+      "clearBodyChanges": "確認待ちの課題はありません。前回の確認後にエージェントが {{count}} 件の課題を変更しました。",
+      "clearBody": "確認が必要な項目はありません。",
+      "reviewChanges": "エージェントによる変更を確認",
+      "queueHeading": "要判断 · {{count}} 件",
+      "staleBadge": "更新なし"
+    },
+    "quickCreate": {
+      "duplicates": "既存の課題と似ています。そちらを開いてください。",
+      "title": "新しい課題",
+      "description": "課題を一行で登録できます。新しい課題はバックログに入ります。",
+      "titlePlaceholder": "課題のタイトル",
+      "titleLabel": "課題のタイトル",
+      "removeLocation": "場所を削除",
+      "descriptionPlaceholder": "説明（任意）",
+      "descriptionLabel": "説明",
+      "similar": "類似: {{id}}「{{title}}」（{{status}}）",
+      "openSimilar": "課題を開く",
+      "startsInBacklog": "バックログに登録",
+      "cancel": "キャンセル",
+      "create": "作成",
+      "noTarget": "課題を登録するには、ワークスペースを開くか課題ページでプロジェクトを開いてください。"
+    },
+    "startWork": {
+      "agent": "エージェント",
+      "noAgent": "エージェントが見つかりません",
+      "prompt": "プロンプト",
+      "title": "{{id}}の作業を開始",
+      "description": "新しいワークツリーでエージェントを起動するか、この課題を開いているセッションに送信します。",
+      "newWorktree": "新しいワークツリー",
+      "existingSession": "開いているセッションに送信",
+      "worktree": "ワークツリー",
+      "sessions": "開いているセッション",
+      "noSessions": "このプロジェクトで起動中のエージェントはありません。",
+      "folderAgent": "このフォルダでエージェントを起動",
+      "movesToInProgress": "{{id}}を作業中に変更します",
+      "cancel": "キャンセル",
+      "start": "開始",
+      "startInFolder": "エージェントを起動",
+      "startWorkstream": "ワークストリームを開始",
+      "send": "送信",
+      "loading": "作業を開始",
+      "loadingBody": "課題を読み込み中…"
+    }
   }
 }

@@ -21329,5 +21329,283 @@
       "updateNotice": "更快的语音输入已可安装"
     },
     "update": "更新"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}}创建了此议题 · {{age}}",
+      "converted": "从旧台账导入 · {{age}}",
+      "status": "{{who}}将状态改为{{status}}{{reason}} · {{age}}",
+      "edit": "{{who}}编辑了{{fields}} · {{age}}",
+      "relation": "{{who}}更改了关联关系 · {{age}}",
+      "link": "{{who}}更改了关联的工作 · {{age}}",
+      "claim": "{{who}}开始处理 · {{age}}",
+      "undo": "{{who}}恢复了此议题 · {{age}}",
+      "title": "动态",
+      "commentPlaceholder": "留下评论…",
+      "commentLabel": "评论",
+      "comment": "发表评论"
+    },
+    "board": {
+      "triageWaiting": "{{count}} 项待分诊",
+      "openInbox": "打开收件箱",
+      "moreClosed": "另有 {{count}} 项",
+      "cancelReason": "为什么取消此议题？"
+    },
+    "conflict": {
+      "fieldTitle": "标题",
+      "fieldDescription": "描述",
+      "heading": "你编辑时，{{who}}更改了{{field}}。",
+      "yours": "你的版本",
+      "keepYours": "保留我的版本",
+      "takeTheirs": "使用对方的版本",
+      "someone": "其他用户"
+    },
+    "rail": {
+      "editLabels": "编辑标签",
+      "labelSearch": "搜索或创建标签",
+      "noLabels": "暂无标签",
+      "createLabel": "创建",
+      "duplicateOf": "与以下议题重复",
+      "duplicatedBy": "重复的议题",
+      "blocks": "阻塞",
+      "blockedBy": "受阻于",
+      "related": "相关议题",
+      "status": "状态",
+      "priority": "优先级",
+      "kind": "类型",
+      "labels": "标签",
+      "location": "位置",
+      "relations": "关联关系",
+      "work": "工作",
+      "pullRequest": "PR #{{number}}",
+      "filedBy": "创建者",
+      "inWorktree": "在 {{name}} 中",
+      "sessionEnded": "会话已结束",
+      "openSession": "打开会话",
+      "startWork": "开始处理…",
+      "cancelWithReason": "注明原因并取消…",
+      "noWorkspace": "此处没有打开该项目的工作区"
+    },
+    "marker": {
+      "checksPassing": "检查通过",
+      "checksFailing": "检查失败",
+      "checksRunning": "正在检查",
+      "pullRequestChecks": "PR #{{number}} · {{checks}}",
+      "pullRequest": "PR #{{number}}",
+      "working": "{{agent}} 正在处理"
+    },
+    "pane": {
+      "label": "议题详情",
+      "collapse": "返回侧边面板",
+      "expand": "展开为整页",
+      "close": "关闭",
+      "title": "标题",
+      "description": "描述",
+      "descriptionPlaceholder": "添加描述…",
+      "resize": "调整议题面板大小",
+      "dragToResize": "拖动以调整大小",
+      "retrySave": "重试"
+    },
+    "chooser": {
+      "title": "选择项目",
+      "body": "打开工作区或选择项目，即可查看其中的议题。"
+    },
+    "page": {
+      "title": "议题"
+    },
+    "state": {
+      "loading": "正在加载议题"
+    },
+    "empty": {
+      "title": "暂无议题",
+      "body": "代理会把发现但未修复的问题提交到分诊收件箱。你也可以创建议题。"
+    },
+    "toolbar": {
+      "newIssue": "新建议题",
+      "viewMode": "布局",
+      "list": "列表",
+      "board": "看板"
+    },
+    "error": {
+      "remoteTitle": "无法连接到此主机",
+      "localTitle": "无法加载议题",
+      "remoteBody": "此项目的议题保存在未响应的远程主机上。数据没有丢失。",
+      "localBody": "无法读取议题。数据没有丢失。",
+      "retry": "重试"
+    },
+    "banner": {
+      "readOnly": "更新此主机后才能编辑议题"
+    },
+    "views": {
+      "saveCurrent": "保存当前视图",
+      "namePlaceholder": "视图名称",
+      "nameLabel": "视图名称",
+      "save": "保存视图",
+      "delete": "删除视图",
+      "active": "活跃议题",
+      "backlog": "待办列表",
+      "agents": "代理正在处理",
+      "all": "所有议题",
+      "triage": "分诊",
+      "decisions": "决策",
+      "saved": "已保存的视图"
+    },
+    "filters": {
+      "kind": "类型",
+      "priority": "优先级",
+      "label": "标签",
+      "filedBy": "创建者",
+      "filedByYou": "你",
+      "filedByAgents": "代理",
+      "worktree": "工作树"
+    },
+    "list": {
+      "nothingHere": "此视图中没有议题。"
+    },
+    "status": {
+      "triage": "待分诊",
+      "backlog": "待排期",
+      "todo": "待处理",
+      "inProgress": "进行中",
+      "done": "已完成",
+      "canceled": "已取消"
+    },
+    "kind": {
+      "bug": "缺陷",
+      "task": "任务",
+      "testGap": "测试缺口",
+      "idea": "想法"
+    },
+    "priority": {
+      "urgent": "紧急",
+      "high": "高",
+      "medium": "中",
+      "low": "低",
+      "none": "无优先级"
+    },
+    "cancelReason": {
+      "wontDo": "不处理",
+      "duplicate": "重复",
+      "alreadyFixed": "已经修复",
+      "cannotReproduce": "无法复现"
+    },
+    "actor": {
+      "you": "你",
+      "agent": "代理"
+    },
+    "panel": {
+      "scope": "议题范围",
+      "thisWorktree": "当前工作树",
+      "project": "项目",
+      "newIssue": "新建议题",
+      "openPage": "在议题页面打开",
+      "noWorkspace": "打开工作区以查看其中的议题。",
+      "emptyWorktree": "此工作树中没有创建或处理过议题。",
+      "emptyProject": "此项目中没有未关闭的议题。",
+      "showProject": "查看整个项目",
+      "triage": "分诊 · {{count}} 项",
+      "hereCount": "在此创建或处理 · {{count}} 项",
+      "openCount": "未关闭 · {{count}} 项"
+    },
+    "errors": {
+      "unavailable": "议题不可用",
+      "viewClosed": "议题视图已关闭",
+      "nothingToResolve": "没有需要解决的事项"
+    },
+    "decisions": {
+      "detail": "决策详情",
+      "supersededBy": "选择替代决策…",
+      "title": "决策标题",
+      "context": "背景",
+      "contextPlaceholder": "这项决策是如何产生的？",
+      "decision": "决策",
+      "decisionPlaceholder": "作出了什么决定？",
+      "consequences": "影响",
+      "consequencesPlaceholder": "这项决策会带来什么影响？",
+      "supersededByLabel": "替代此项的决策",
+      "supersedes": "替代的旧决策",
+      "relatedIssues": "来源",
+      "new": "新建决策",
+      "newTitlePlaceholder": "决策标题",
+      "create": "创建",
+      "noneSelected": "未选择决策",
+      "conflict": "这项决策已在其他地方更改，你的编辑未保存。目前显示的是最新版本。",
+      "loading": "正在加载决策…",
+      "heading": "决策",
+      "emptyTitle": "暂无决策记录",
+      "emptyBody": "你和代理都可以记录决策及其背景和影响。决策不会出现在议题列表或分诊收件箱中。",
+      "list": "决策",
+      "status": {
+        "proposed": "已提议",
+        "accepted": "已采纳",
+        "rejected": "已拒绝",
+        "superseded": "已被替代"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{who}}取消了 {{id}}：{{reason}}",
+      "changeDone": "{{who}}将 {{id}} 标为已完成",
+      "changeAccepted": "{{who}}接受了 {{id}}，状态改为{{status}}",
+      "changedByAgents": "代理的更改",
+      "changedByAgentsCount": "自上次查看以来代理的更改 · {{count}} 项",
+      "undo": "撤销",
+      "duplicateIdPlaceholder": "议题 ID，例如 QRK-7",
+      "duplicateIdLabel": "重复议题的原始 ID",
+      "markDuplicate": "标记为重复",
+      "staleTag": "在待办列表中 {{count}} 天未更新",
+      "filedByIn": "{{who}}在 {{name}} 中创建 · {{age}}",
+      "filedBy": "{{who}}创建 · {{age}}",
+      "looksLike": "与 {{id}}《{{title}}》（{{status}}）相似。",
+      "possibleRegression": "问题可能再次出现。",
+      "keep": "保留",
+      "accept": "接受",
+      "priority": "优先级",
+      "duplicate": "重复",
+      "cancel": "取消…",
+      "loading": "正在加载分诊收件箱…",
+      "clearTitle": "没有待分诊的议题",
+      "clearBodyChanges": "没有待分诊的议题。自上次查看以来，代理更改了 {{count}} 个议题。",
+      "clearBody": "没有待处理的事项。",
+      "reviewChanges": "查看代理的更改",
+      "queueHeading": "待决定 · {{count}} 项",
+      "staleBadge": "长期未更新"
+    },
+    "quickCreate": {
+      "duplicates": "已有相似议题，请打开现有议题。",
+      "title": "新建议题",
+      "description": "写一行即可创建议题。新议题会进入待办列表。",
+      "titlePlaceholder": "议题标题",
+      "titleLabel": "议题标题",
+      "removeLocation": "移除位置",
+      "descriptionPlaceholder": "描述（可选）",
+      "descriptionLabel": "描述",
+      "similar": "类似议题：{{id}}《{{title}}》（{{status}}）。",
+      "openSimilar": "打开议题",
+      "startsInBacklog": "加入待办列表",
+      "cancel": "取消",
+      "create": "创建",
+      "noTarget": "请打开工作区，或在议题页面打开项目，再创建议题。"
+    },
+    "startWork": {
+      "agent": "代理",
+      "noAgent": "未检测到代理",
+      "prompt": "提示词",
+      "title": "开始处理 {{id}}",
+      "description": "在新工作树中启动代理来处理此议题，或将议题发送给已打开的会话。",
+      "newWorktree": "新建工作树",
+      "existingSession": "发送到已打开的会话",
+      "worktree": "工作树",
+      "sessions": "已打开的会话",
+      "noSessions": "此项目没有正在运行的代理。",
+      "folderAgent": "在此文件夹中启动代理",
+      "movesToInProgress": "将 {{id}} 改为进行中",
+      "cancel": "取消",
+      "start": "开始",
+      "startInFolder": "启动代理",
+      "startWorkstream": "启动工作流",
+      "send": "发送",
+      "loading": "开始处理",
+      "loadingBody": "正在加载议题…"
+    }
   }
 }

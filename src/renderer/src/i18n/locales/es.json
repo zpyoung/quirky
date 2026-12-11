@@ -21335,5 +21335,283 @@
       "updateNotice": "El dictado más rápido está listo para instalarse"
     },
     "update": "Actualizar"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}} registró esta incidencia · {{age}}",
+      "converted": "Importada del registro anterior · {{age}}",
+      "status": "{{who}} cambió el estado a {{status}}{{reason}} · {{age}}",
+      "edit": "{{who}} editó {{fields}} · {{age}}",
+      "relation": "{{who}} cambió las relaciones · {{age}}",
+      "link": "{{who}} cambió el trabajo vinculado · {{age}}",
+      "claim": "{{who}} empezó a trabajar · {{age}}",
+      "undo": "{{who}} restauró la incidencia · {{age}}",
+      "title": "Actividad",
+      "commentPlaceholder": "Deja un comentario…",
+      "commentLabel": "Comentario",
+      "comment": "Comentar"
+    },
+    "board": {
+      "triageWaiting": "{{count}} por revisar",
+      "openInbox": "Abrir la bandeja de entrada",
+      "moreClosed": "+{{count}} más",
+      "cancelReason": "¿Por qué cancelas esta incidencia?"
+    },
+    "conflict": {
+      "fieldTitle": "título",
+      "fieldDescription": "descripción",
+      "heading": "{{who}} cambió este campo ({{field}}) mientras lo editabas.",
+      "yours": "Tu versión",
+      "keepYours": "Conservar mi versión",
+      "takeTheirs": "Usar la otra versión",
+      "someone": "Alguien"
+    },
+    "rail": {
+      "editLabels": "Editar etiquetas",
+      "labelSearch": "Buscar o crear una etiqueta",
+      "noLabels": "Aún no hay etiquetas",
+      "createLabel": "Crear",
+      "duplicateOf": "Duplicada de",
+      "duplicatedBy": "Duplicada por",
+      "blocks": "Bloquea a",
+      "blockedBy": "Bloqueada por",
+      "related": "Relacionadas",
+      "status": "Estado",
+      "priority": "Prioridad",
+      "kind": "Tipo",
+      "labels": "Etiquetas",
+      "location": "Ubicación",
+      "relations": "Relaciones",
+      "work": "Trabajo",
+      "pullRequest": "PR n.º {{number}}",
+      "filedBy": "Registrada por",
+      "inWorktree": "en {{name}}",
+      "sessionEnded": "Sesión finalizada",
+      "openSession": "Abrir sesión",
+      "startWork": "Empezar a trabajar…",
+      "cancelWithReason": "Cancelar con un motivo…",
+      "noWorkspace": "No hay ningún espacio de trabajo de este proyecto abierto aquí"
+    },
+    "marker": {
+      "checksPassing": "comprobaciones superadas",
+      "checksFailing": "comprobaciones fallidas",
+      "checksRunning": "comprobaciones en curso",
+      "pullRequestChecks": "PR n.º {{number}} · {{checks}}",
+      "pullRequest": "PR n.º {{number}}",
+      "working": "{{agent}} está trabajando"
+    },
+    "pane": {
+      "label": "Detalles de la incidencia",
+      "collapse": "Volver al panel lateral",
+      "expand": "Expandir a página completa",
+      "close": "Cerrar",
+      "title": "Título",
+      "description": "Descripción",
+      "descriptionPlaceholder": "Añade una descripción…",
+      "resize": "Cambiar el tamaño del panel de incidencias",
+      "dragToResize": "Arrastra para cambiar el tamaño",
+      "retrySave": "Reintentar"
+    },
+    "chooser": {
+      "title": "Elige un proyecto",
+      "body": "Abre un espacio de trabajo o elige un proyecto para ver sus incidencias."
+    },
+    "page": {
+      "title": "Incidencias"
+    },
+    "state": {
+      "loading": "Cargando incidencias"
+    },
+    "empty": {
+      "title": "Aún no hay incidencias",
+      "body": "Los agentes registran en la bandeja de revisión lo que detectan y no corrigen. También puedes registrar una incidencia."
+    },
+    "toolbar": {
+      "newIssue": "Nueva incidencia",
+      "viewMode": "Diseño",
+      "list": "Lista",
+      "board": "Tablero"
+    },
+    "error": {
+      "remoteTitle": "No se puede conectar con este host",
+      "localTitle": "No se pudieron cargar las incidencias",
+      "remoteBody": "Este proyecto guarda sus incidencias en un host remoto que no responde. No se han perdido datos.",
+      "localBody": "No se pudieron leer las incidencias. No se han perdido datos.",
+      "retry": "Reintentar"
+    },
+    "banner": {
+      "readOnly": "Actualiza este host para editar incidencias"
+    },
+    "views": {
+      "saveCurrent": "Guardar la vista actual",
+      "namePlaceholder": "Nombre de la vista",
+      "nameLabel": "Nombre de la vista",
+      "save": "Guardar vista",
+      "delete": "Eliminar vista",
+      "active": "Activas",
+      "backlog": "Pendientes",
+      "agents": "Agentes trabajando",
+      "all": "Todas las incidencias",
+      "triage": "Revisión",
+      "decisions": "Decisiones",
+      "saved": "Vistas guardadas"
+    },
+    "filters": {
+      "kind": "Tipo",
+      "priority": "Prioridad",
+      "label": "Etiqueta",
+      "filedBy": "Registrada por",
+      "filedByYou": "Tú",
+      "filedByAgents": "Agentes",
+      "worktree": "Árbol de trabajo"
+    },
+    "list": {
+      "nothingHere": "No hay incidencias en esta vista."
+    },
+    "status": {
+      "triage": "En revisión",
+      "backlog": "Pendiente",
+      "todo": "Por hacer",
+      "inProgress": "En curso",
+      "done": "Hecha",
+      "canceled": "Cancelada"
+    },
+    "kind": {
+      "bug": "Error",
+      "task": "Tarea",
+      "testGap": "Prueba faltante",
+      "idea": "Idea"
+    },
+    "priority": {
+      "urgent": "Urgente",
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Baja",
+      "none": "Sin prioridad"
+    },
+    "cancelReason": {
+      "wontDo": "No se hará",
+      "duplicate": "Duplicada",
+      "alreadyFixed": "Ya corregida",
+      "cannotReproduce": "No se puede reproducir"
+    },
+    "actor": {
+      "you": "tú",
+      "agent": "Agente"
+    },
+    "panel": {
+      "scope": "Ámbito de las incidencias",
+      "thisWorktree": "Este árbol de trabajo",
+      "project": "Proyecto",
+      "newIssue": "Nueva incidencia",
+      "openPage": "Abrir en la página de incidencias",
+      "noWorkspace": "Abre un espacio de trabajo para ver sus incidencias.",
+      "emptyWorktree": "Aquí no se han registrado ni trabajado incidencias.",
+      "emptyProject": "Este proyecto no tiene incidencias abiertas.",
+      "showProject": "Ver todo el proyecto",
+      "triage": "Revisión · {{count}}",
+      "hereCount": "Registradas o trabajadas aquí · {{count}}",
+      "openCount": "Abiertas · {{count}}"
+    },
+    "errors": {
+      "unavailable": "Incidencias no disponibles",
+      "viewClosed": "Vista de incidencias cerrada",
+      "nothingToResolve": "Nada que resolver"
+    },
+    "decisions": {
+      "detail": "Detalles de la decisión",
+      "supersededBy": "Sustituida por…",
+      "title": "Título de la decisión",
+      "context": "Contexto",
+      "contextPlaceholder": "¿Qué dio lugar a esta decisión?",
+      "decision": "Decisión",
+      "decisionPlaceholder": "¿Qué se decidió?",
+      "consequences": "Consecuencias",
+      "consequencesPlaceholder": "¿Qué implica esta decisión?",
+      "supersededByLabel": "Sustituida por",
+      "supersedes": "Sustituye a",
+      "relatedIssues": "Origen",
+      "new": "Nueva decisión",
+      "newTitlePlaceholder": "Título de la decisión",
+      "create": "Crear",
+      "noneSelected": "No has seleccionado ninguna decisión",
+      "conflict": "La decisión cambió en otro lugar y tu edición no se guardó. Se muestra la versión más reciente.",
+      "loading": "Cargando decisiones…",
+      "heading": "Decisiones",
+      "emptyTitle": "No hay decisiones registradas",
+      "emptyBody": "Tú y los agentes podéis registrar decisiones con su contexto y sus consecuencias. No aparecen en las listas de incidencias ni en revisión.",
+      "list": "Decisiones",
+      "status": {
+        "proposed": "Propuesta",
+        "accepted": "Aceptada",
+        "rejected": "Rechazada",
+        "superseded": "Sustituida"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{who}} canceló {{id}}: {{reason}}",
+      "changeDone": "{{who}} marcó {{id}} como hecha",
+      "changeAccepted": "{{who}} aceptó {{id}} con el estado {{status}}",
+      "changedByAgents": "Cambios de los agentes",
+      "changedByAgentsCount": "Cambios de los agentes desde tu última visita · {{count}}",
+      "undo": "Deshacer",
+      "duplicateIdPlaceholder": "ID de la incidencia, p. ej., QRK-7",
+      "duplicateIdLabel": "ID de la incidencia original",
+      "markDuplicate": "Marcar como duplicada",
+      "staleTag": "{{count}} días pendiente sin cambios",
+      "filedByIn": "{{who}} la registró en {{name}} · {{age}}",
+      "filedBy": "{{who}} la registró · {{age}}",
+      "looksLike": "Se parece a {{id}} «{{title}}» ({{status}}).",
+      "possibleRegression": "Posible regresión.",
+      "keep": "Conservar",
+      "accept": "Aceptar",
+      "priority": "Prioridad",
+      "duplicate": "Duplicada",
+      "cancel": "Cancelar…",
+      "loading": "Cargando la bandeja de revisión…",
+      "clearTitle": "No hay incidencias por revisar",
+      "clearBodyChanges": "Nada por revisar. Los agentes han cambiado {{count}} incidencias desde tu última visita.",
+      "clearBody": "No hay nada por revisar.",
+      "reviewChanges": "Revisar los cambios de los agentes",
+      "queueHeading": "Por decidir · {{count}}",
+      "staleBadge": "sin actividad"
+    },
+    "quickCreate": {
+      "duplicates": "Parece una incidencia que ya existe. Ábrela en su lugar.",
+      "title": "Nueva incidencia",
+      "description": "Registra una incidencia en una línea. Empezará como pendiente.",
+      "titlePlaceholder": "Título de la incidencia",
+      "titleLabel": "Título de la incidencia",
+      "removeLocation": "Quitar ubicación",
+      "descriptionPlaceholder": "Descripción (opcional)",
+      "descriptionLabel": "Descripción",
+      "similar": "Similar: {{id}} «{{title}}» ({{status}}).",
+      "openSimilar": "Abrirla",
+      "startsInBacklog": "Empezará como pendiente",
+      "cancel": "Cancelar",
+      "create": "Crear",
+      "noTarget": "Abre un espacio de trabajo o un proyecto en Incidencias para registrar una."
+    },
+    "startWork": {
+      "agent": "Agente",
+      "noAgent": "No se detectó ningún agente",
+      "prompt": "Instrucciones",
+      "title": "Empezar a trabajar en {{id}}",
+      "description": "Inicia un agente para esta incidencia en un nuevo árbol de trabajo o envíala a una sesión que ya esté abierta.",
+      "newWorktree": "Nuevo árbol de trabajo",
+      "existingSession": "Enviar a una sesión abierta",
+      "worktree": "Árbol de trabajo",
+      "sessions": "Sesiones abiertas",
+      "noSessions": "No hay agentes abiertos en este proyecto.",
+      "folderAgent": "Iniciar un agente en esta carpeta",
+      "movesToInProgress": "Cambia {{id}} a En curso",
+      "cancel": "Cancelar",
+      "start": "Empezar",
+      "startInFolder": "Iniciar agente",
+      "startWorkstream": "Iniciar un flujo de trabajo",
+      "send": "Enviar",
+      "loading": "Empezar a trabajar",
+      "loadingBody": "Cargando la incidencia…"
+    }
   }
 }

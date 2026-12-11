@@ -21347,5 +21347,283 @@
       "updateNotice": "더 빠른 받아쓰기를 설치할 수 있습니다"
     },
     "update": "업데이트"
+  },
+  "issues": {
+    "activity": {
+      "created": "{{who}} 님이 이 이슈를 등록함 · {{age}}",
+      "converted": "이전 원장에서 가져옴 · {{age}}",
+      "status": "{{who}} 님이 상태를 {{status}}(으)로 변경함{{reason}} · {{age}}",
+      "edit": "{{who}} 님이 {{fields}} 항목을 편집함 · {{age}}",
+      "relation": "{{who}} 님이 관련 이슈를 변경함 · {{age}}",
+      "link": "{{who}} 님이 연결된 작업을 변경함 · {{age}}",
+      "claim": "{{who}} 님이 작업을 시작함 · {{age}}",
+      "undo": "{{who}} 님이 복원함 · {{age}}",
+      "title": "활동",
+      "commentPlaceholder": "댓글을 남기세요…",
+      "commentLabel": "댓글",
+      "comment": "댓글 남기기"
+    },
+    "board": {
+      "triageWaiting": "검토 대기 {{count}}개",
+      "openInbox": "받은 편지함 열기",
+      "moreClosed": "그 외 {{count}}개",
+      "cancelReason": "이 이슈를 취소하는 이유가 무엇인가요?"
+    },
+    "conflict": {
+      "fieldTitle": "제목",
+      "fieldDescription": "설명",
+      "heading": "편집하는 동안 {{who}} 님이 {{field}} 항목을 변경했습니다.",
+      "yours": "내 변경 사항",
+      "keepYours": "내 변경 사항 유지",
+      "takeTheirs": "상대방의 변경 사항 사용",
+      "someone": "다른 사용자"
+    },
+    "rail": {
+      "editLabels": "라벨 편집",
+      "labelSearch": "라벨 검색 또는 만들기",
+      "noLabels": "아직 라벨이 없습니다",
+      "createLabel": "만들기",
+      "duplicateOf": "중복 대상",
+      "duplicatedBy": "이 이슈와 중복",
+      "blocks": "차단하는 이슈",
+      "blockedBy": "선행 이슈",
+      "related": "관련 이슈",
+      "status": "상태",
+      "priority": "우선순위",
+      "kind": "유형",
+      "labels": "라벨",
+      "location": "위치",
+      "relations": "관계",
+      "work": "작업",
+      "pullRequest": "PR #{{number}}",
+      "filedBy": "등록자",
+      "inWorktree": "{{name}}에서",
+      "sessionEnded": "세션 종료됨",
+      "openSession": "세션 열기",
+      "startWork": "작업 시작…",
+      "cancelWithReason": "사유를 지정해 취소…",
+      "noWorkspace": "이 프로젝트에 대해 여기에 열린 작업 공간이 없습니다"
+    },
+    "marker": {
+      "checksPassing": "검사 통과",
+      "checksFailing": "검사 실패",
+      "checksRunning": "검사 실행 중",
+      "pullRequestChecks": "PR #{{number}} · {{checks}}",
+      "pullRequest": "PR #{{number}}",
+      "working": "{{agent}} 작업 중"
+    },
+    "pane": {
+      "label": "이슈 세부 정보",
+      "collapse": "측면 패널로 돌아가기",
+      "expand": "전체 페이지로 펼치기",
+      "close": "닫기",
+      "title": "제목",
+      "description": "설명",
+      "descriptionPlaceholder": "설명을 추가하세요…",
+      "resize": "이슈 패널 크기 조정",
+      "dragToResize": "드래그하여 크기 조정",
+      "retrySave": "다시 시도"
+    },
+    "chooser": {
+      "title": "프로젝트 선택",
+      "body": "이슈를 보려면 작업 공간을 열거나 프로젝트를 선택하세요."
+    },
+    "page": {
+      "title": "이슈"
+    },
+    "state": {
+      "loading": "이슈 불러오는 중"
+    },
+    "empty": {
+      "title": "아직 이슈가 없습니다",
+      "body": "에이전트가 발견했지만 수정하지 않은 이슈는 검토함에 등록합니다. 직접 이슈를 등록할 수도 있습니다."
+    },
+    "toolbar": {
+      "newIssue": "새 이슈",
+      "viewMode": "레이아웃",
+      "list": "목록",
+      "board": "보드"
+    },
+    "error": {
+      "remoteTitle": "호스트에 연결할 수 없습니다",
+      "localTitle": "이슈를 불러올 수 없습니다",
+      "remoteBody": "이 프로젝트의 이슈를 저장하는 원격 호스트가 응답하지 않습니다. 데이터는 손실되지 않았습니다.",
+      "localBody": "이슈를 읽지 못했습니다. 데이터는 손실되지 않았습니다.",
+      "retry": "다시 시도"
+    },
+    "banner": {
+      "readOnly": "이슈를 편집하려면 호스트를 업데이트하세요"
+    },
+    "views": {
+      "saveCurrent": "현재 보기 저장",
+      "namePlaceholder": "보기 이름",
+      "nameLabel": "보기 이름",
+      "save": "보기 저장",
+      "delete": "보기 삭제",
+      "active": "진행 중인 이슈",
+      "backlog": "백로그",
+      "agents": "에이전트 작업 중",
+      "all": "모든 이슈",
+      "triage": "검토함",
+      "decisions": "결정 사항",
+      "saved": "저장된 보기"
+    },
+    "filters": {
+      "kind": "유형",
+      "priority": "우선순위",
+      "label": "라벨",
+      "filedBy": "등록자",
+      "filedByYou": "나",
+      "filedByAgents": "에이전트",
+      "worktree": "워크트리"
+    },
+    "list": {
+      "nothingHere": "이 보기에 이슈가 없습니다."
+    },
+    "status": {
+      "triage": "검토 대기",
+      "backlog": "백로그",
+      "todo": "할 일",
+      "inProgress": "진행 중",
+      "done": "완료",
+      "canceled": "취소됨"
+    },
+    "kind": {
+      "bug": "버그",
+      "task": "작업",
+      "testGap": "테스트 누락",
+      "idea": "아이디어"
+    },
+    "priority": {
+      "urgent": "긴급",
+      "high": "높음",
+      "medium": "보통",
+      "low": "낮음",
+      "none": "우선순위 없음"
+    },
+    "cancelReason": {
+      "wontDo": "진행하지 않음",
+      "duplicate": "중복",
+      "alreadyFixed": "이미 수정됨",
+      "cannotReproduce": "재현할 수 없음"
+    },
+    "actor": {
+      "you": "나",
+      "agent": "에이전트"
+    },
+    "panel": {
+      "scope": "이슈 범위",
+      "thisWorktree": "이 워크트리",
+      "project": "프로젝트",
+      "newIssue": "새 이슈",
+      "openPage": "이슈 페이지에서 열기",
+      "noWorkspace": "이슈를 보려면 작업 공간을 여세요.",
+      "emptyWorktree": "이 워크트리에서 등록하거나 작업한 이슈가 없습니다.",
+      "emptyProject": "이 프로젝트에 열린 이슈가 없습니다.",
+      "showProject": "프로젝트 전체 보기",
+      "triage": "검토함 · {{count}}개",
+      "hereCount": "여기에서 등록하거나 작업함 · {{count}}개",
+      "openCount": "열림 · {{count}}개"
+    },
+    "errors": {
+      "unavailable": "이슈를 사용할 수 없음",
+      "viewClosed": "이슈 보기가 닫힘",
+      "nothingToResolve": "해결할 사항 없음"
+    },
+    "decisions": {
+      "detail": "결정 세부 정보",
+      "supersededBy": "대체한 결정 선택…",
+      "title": "결정 제목",
+      "context": "맥락",
+      "contextPlaceholder": "이 결정의 배경은 무엇인가요?",
+      "decision": "결정",
+      "decisionPlaceholder": "어떤 결정을 내렸나요?",
+      "consequences": "영향",
+      "consequencesPlaceholder": "이 결정에는 어떤 영향이 있나요?",
+      "supersededByLabel": "대체한 결정",
+      "supersedes": "대체한 이전 결정",
+      "relatedIssues": "근거",
+      "new": "새 결정",
+      "newTitlePlaceholder": "결정 제목",
+      "create": "만들기",
+      "noneSelected": "선택한 결정이 없습니다",
+      "conflict": "다른 곳에서 이 결정이 변경되어 편집 내용이 저장되지 않았습니다. 최신 버전을 표시합니다.",
+      "loading": "결정 사항 불러오는 중…",
+      "heading": "결정 사항",
+      "emptyTitle": "기록된 결정이 없습니다",
+      "emptyBody": "사용자와 에이전트는 결정의 맥락과 영향을 함께 기록할 수 있습니다. 결정은 이슈 목록이나 검토함에 표시되지 않습니다.",
+      "list": "결정 사항",
+      "status": {
+        "proposed": "제안됨",
+        "accepted": "수락됨",
+        "rejected": "거부됨",
+        "superseded": "대체됨"
+      }
+    },
+    "triage": {
+      "changeCanceled": "{{who}} 님이 {{id}} 항목을 취소함: {{reason}}",
+      "changeDone": "{{who}} 님이 {{id}} 항목을 완료로 표시함",
+      "changeAccepted": "{{who}} 님이 {{id}} 항목을 수락하고 {{status}} 상태로 변경함",
+      "changedByAgents": "에이전트의 변경 사항",
+      "changedByAgentsCount": "마지막 확인 이후 에이전트의 변경 사항 · {{count}}개",
+      "undo": "실행 취소",
+      "duplicateIdPlaceholder": "이슈 ID(예: QRK-7)",
+      "duplicateIdLabel": "중복 대상 이슈 ID",
+      "markDuplicate": "중복으로 표시",
+      "staleTag": "백로그에서 {{count}}일간 변경 없음",
+      "filedByIn": "{{who}} 님이 {{name}}에서 등록 · {{age}}",
+      "filedBy": "{{who}} 님이 등록 · {{age}}",
+      "looksLike": "{{id}} “{{title}}”({{status}}) 항목과 비슷합니다.",
+      "possibleRegression": "문제가 재발했을 수 있습니다.",
+      "keep": "유지",
+      "accept": "수락",
+      "priority": "우선순위",
+      "duplicate": "중복",
+      "cancel": "취소…",
+      "loading": "검토함 불러오는 중…",
+      "clearTitle": "검토할 이슈가 없습니다",
+      "clearBodyChanges": "검토 대기 항목이 없습니다. 마지막 확인 이후 에이전트가 이슈 {{count}}개를 변경했습니다.",
+      "clearBody": "대기 중인 항목이 없습니다.",
+      "reviewChanges": "에이전트의 변경 사항 검토",
+      "queueHeading": "결정 필요 · {{count}}개",
+      "staleBadge": "변경 없음"
+    },
+    "quickCreate": {
+      "duplicates": "기존 이슈와 비슷합니다. 해당 이슈를 여세요.",
+      "title": "새 이슈",
+      "description": "한 줄로 이슈를 등록하세요. 새 이슈는 백로그에 들어갑니다.",
+      "titlePlaceholder": "이슈 제목",
+      "titleLabel": "이슈 제목",
+      "removeLocation": "위치 삭제",
+      "descriptionPlaceholder": "설명(선택 사항)",
+      "descriptionLabel": "설명",
+      "similar": "유사: {{id}} “{{title}}”({{status}}).",
+      "openSimilar": "이슈 열기",
+      "startsInBacklog": "백로그에 등록",
+      "cancel": "취소",
+      "create": "만들기",
+      "noTarget": "이슈를 등록하려면 작업 공간을 열거나 이슈 페이지에서 프로젝트를 여세요."
+    },
+    "startWork": {
+      "agent": "에이전트",
+      "noAgent": "감지된 에이전트가 없습니다",
+      "prompt": "프롬프트",
+      "title": "{{id}} 작업 시작",
+      "description": "새 워크트리에서 에이전트를 시작하거나 이미 열려 있는 세션에 이슈를 보내세요.",
+      "newWorktree": "새 워크트리",
+      "existingSession": "열려 있는 세션에 보내기",
+      "worktree": "워크트리",
+      "sessions": "열린 세션",
+      "noSessions": "이 프로젝트에서 열린 에이전트가 없습니다.",
+      "folderAgent": "이 폴더에서 에이전트 시작",
+      "movesToInProgress": "{{id}} 상태를 진행 중으로 변경합니다",
+      "cancel": "취소",
+      "start": "시작",
+      "startInFolder": "에이전트 시작",
+      "startWorkstream": "워크스트림 시작",
+      "send": "보내기",
+      "loading": "작업 시작",
+      "loadingBody": "이슈 불러오는 중…"
+    }
   }
 }
