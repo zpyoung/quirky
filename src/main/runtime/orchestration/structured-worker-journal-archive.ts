@@ -16,6 +16,7 @@ import { readRetiredLineageJournalPage } from './structured-worker-journal-page'
 // Same durable bound the terminal archive uses; a session journal can grow without limit.
 const STRUCTURED_ARCHIVE_MAX_BYTES = 262_144
 
+// Older hosts read messages inline, and journal epoch replacement deletes the previous rows.
 export type WorkerStructuredJournalArchive = {
   version: 1
   agent: AgentType

@@ -213,7 +213,7 @@ describe('structured worker output', () => {
     hostRef.current = null
   })
 
-  it('round-trips the journal through the archive and back out of a released read', async () => {
+  it('reads the v1 inline archive after the source journal has changed', async () => {
     installHost({})
     const live = await readStructuredWorkerJournal({
       identity: IDENTITY,
@@ -222,8 +222,22 @@ describe('structured worker output', () => {
       liveness: 'live',
       agent: 'claude'
     })
-    expect(live.source).toBe('transcript')
-    const archive = await captureStructuredWorkerArchive(IDENTITY, 'claude')
+    const stored = JSON.stringify(await captureStructuredWorkerArchive(IDENTITY, 'claude'))
+    installHost({ items: [] })
+    const replaced = await readStructuredWorkerJournal({
+      identity: IDENTITY,
+      dispatchId: 'd1',
+      workerState: 'ready',
+      liveness: 'live',
+      agent: 'claude'
+    })
+    expect(replaced.transcript?.messages).toEqual([])
+    // The downgraded reader has no journal resolver; it reads this JSON directly.
+    const legacy = JSON.parse(stored)
+    expect(legacy).toMatchObject({
+      version: 1,
+      messages: [{ blocks: [{ type: 'text', text: 'hello' }] }]
+    })
     hostRef.current = null
     const archived = readArchivedStructuredJournal({
       dispatchId: 'd1',
@@ -231,7 +245,7 @@ describe('structured worker output', () => {
       resourceId: 'res_1',
       createdAt: '2026-09-05 00:00:00',
       releaseState: 'released',
-      archive
+      archive: legacy
     })
     expect(archived.source).toBe('transcript')
     expect(archived.archived).toBe(true)
