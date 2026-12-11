@@ -24,6 +24,7 @@ it('projects exact-session tabs, frames and management into classic and module w
       await runBrowserCookieFixture(main, join(root, 'result.json'), { timeoutMs: 20_000 })
     )
     expect(result.defaultHandler).toBe(false)
+    expect(result.linearDnrMatch).toBe('css')
     for (const type of ['classic', 'module'] as const) {
       const { tabId, targetId } = result[type]
       expect(result[type]).toMatchObject({

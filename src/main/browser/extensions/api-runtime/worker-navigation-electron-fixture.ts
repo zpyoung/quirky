@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, protocol, session, webFrameMain } from 'electron'
 import { applyBackgroundActivationPolicy } from '../../../window/foreground-activation-policy'
 import { BrowserExtensionProfile } from '../browser-extension-profile'
+import { translateDnrRegex } from '../declarative-net-request/regex/regex-filter'
 import { observeExtensionNavigation } from './web-navigation'
 import {
   EXTENSION_WORKER_CALL,
@@ -337,6 +338,14 @@ async function exercise(
 
 async function run(): Promise<void> {
   await app.whenReady()
+  const regex = translateDnrRegex('^https://assets\\.example\\.test/(css|img)/', {
+    caseSensitive: true,
+    requireCapturing: true
+  })
+  if (!regex.ok || !regex.regex.flags.includes('l')) {
+    throw new Error('Electron cannot run extension URL rules on the linear regexp engine')
+  }
+  const linearDnrMatch = regex.regex.exec('https://assets.example.test/css/base.css')?.[1]
   const { publicKey, id } = fixtureIdentity()
   const target = fixtureIdentity()
   const ready = Promise.withResolvers<void>()
@@ -363,6 +372,7 @@ async function run(): Promise<void> {
     JSON.stringify({
       id,
       webOrigin,
+      linearDnrMatch,
       classic,
       module,
       defaultHandler: session.defaultSession.protocol.isProtocolHandled(EXTENSION_WORKER_SCHEME)

@@ -1,3 +1,4 @@
+import { setFlagsFromString } from 'node:v8'
 import { MAX_PROGRAM_SIZE } from './regex-piece'
 import { translateRe2 } from './regex-translation'
 
@@ -5,8 +6,8 @@ import { translateRe2 } from './regex-translation'
 // JS RegExp translated from the same pattern and caps size with an estimate of RE2's program.
 // Matching runs synchronously on every request, so it must stay linear-time like RE2.
 
-// The translation emits only syntax V8's linear-time engine runs, which main startup turns on
-// for runaway backtracking (enableLinearRegexpFallback).
+// Require the linear engine instead of depending on a best-effort backtracking fallback.
+setFlagsFromString('--enable-experimental-regexp-engine')
 
 export type DnrRegexOptions = { caseSensitive: boolean; requireCapturing: boolean }
 
@@ -52,7 +53,8 @@ export function translateDnrRegex(pattern: string, options: DnrRegexOptions): Dn
   }
   let regex: RegExp
   try {
-    regex = new RegExp(translation.source)
+    // oxlint-disable-next-line eslint/no-invalid-regexp -- V8 validates its nonstandard linear flag.
+    regex = new RegExp(translation.source, 'l')
   } catch {
     return { ok: false, reason: 'syntaxError' }
   }
