@@ -19,6 +19,8 @@ export type AntigravityAccountSummary = {
 export type AntigravityAccountState = {
   accounts: AntigravityAccountSummary[]
   activeAccountId: string | null
+  /** The host listed saved slots without opening the native login. */
+  nativeLoginUnverified?: true
   currentAccount: {
     email: string | null
     subject: string | null

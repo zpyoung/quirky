@@ -12,12 +12,13 @@ import {
 } from '../../../shared/account-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from './runtime-rpc-client'
+import { RuntimeRpcCallError } from './runtime-rpc-result'
 import { subscribeRuntimeRpc, type RuntimeRpcSubscriptionHandlers } from './runtime-rpc-subscribe'
 
 export async function callAntigravityAccounts(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
-  action: 'List' | 'AddCurrent' | 'Select' | 'Remove',
+  action: 'List' | 'Inspect' | 'AddCurrent' | 'Select' | 'Remove',
   accountId?: string
 ): Promise<AntigravityAccountState> {
   if (owner.kind === 'environment') {
@@ -27,12 +28,25 @@ export async function callAntigravityAccounts(
       'This execution host does not support native Antigravity Accounts yet. Update Quirky on that host.'
     )
   }
-  return callRuntimeRpc(
-    owner,
-    `accounts.antigravity${action}`,
-    action === 'List' || action === 'AddCurrent' ? target : { target, accountId },
-    { timeoutMs: 20_000 }
-  )
+  const args =
+    action === 'List' || action === 'Inspect' || action === 'AddCurrent'
+      ? target
+      : { target, accountId }
+  const options = { timeoutMs: 20_000 }
+  const operation = action === 'List' ? 'ListSaved' : action === 'Inspect' ? 'List' : action
+  try {
+    return await callRuntimeRpc(owner, `accounts.antigravity${operation}`, args, options)
+  } catch (error) {
+    if (
+      action === 'List' &&
+      error instanceof RuntimeRpcCallError &&
+      error.code === 'method_not_found'
+    ) {
+      // Older hosts only read their native login through the list call.
+      return callRuntimeRpc(owner, 'accounts.antigravityList', target, options)
+    }
+    throw error
+  }
 }
 
 async function assertTerminalAccountSettingsHost(owner: RuntimeClientTarget): Promise<void> {

@@ -27,6 +27,7 @@ describe('native Antigravity credential format', () => {
     )
     expect(parseAntigravityNativeCredential(decoded)).toEqual({
       contents,
+      accessToken: 'synthetic-access',
       authMethod: 'consumer',
       identity: {
         issuer: 'https://accounts.google.com',
@@ -87,6 +88,7 @@ describe('native Antigravity credential format', () => {
     const contents = '{ "auth_method": "future", "token": { "access_token": "synthetic" } }'
     expect(parseAntigravityNativeCredential(contents)).toEqual({
       contents,
+      accessToken: 'synthetic',
       authMethod: 'future',
       identity: null
     })

@@ -86,8 +86,10 @@ function readIdentity(idToken: unknown): AntigravityCredentialIdentity | null {
 
 export type AntigravityNativeCredential = {
   contents: string
+  accessToken: string
   authMethod: string
   identity: AntigravityCredentialIdentity | null
+  identitySource?: 'userinfo'
   personalOAuthExpiresAt?: number
 }
 
@@ -121,6 +123,7 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
   return {
     // Keep the exact native blob: a CLI upgrade may depend on fields Quirky does not know.
     contents,
+    accessToken: value.token.access_token,
     authMethod: value.auth_method,
     identity: readIdentity(value.id_token ?? value.token.id_token),
     ...(Number.isFinite(personalExpiry) ? { personalOAuthExpiresAt: personalExpiry } : {})

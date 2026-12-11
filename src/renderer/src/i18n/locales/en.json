@@ -22926,6 +22926,8 @@
       "docs": "Sign-in instructions",
       "retry": "Retry",
       "identityUnknown": "Signed-in identity unavailable",
+      "nativeLoginUnverified": "Native agy sign-in not checked.",
+      "inspect": "Check current sign-in",
       "signedOut": "No native agy account is signed in.",
       "changed": "The native account changed. Select a saved account again before launching agy.",
       "save": "Save current account",

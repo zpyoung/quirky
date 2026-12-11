@@ -959,6 +959,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInSubscribe': null,
   'accounts.antigravityEdit': AntigravityAccountEditParams,
   'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityListSaved': AntigravityAccountTargetParams,
   'accounts.antigravityRefreshUsage': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
   'accounts.antigravitySelect': AntigravityAccountMutationParams,

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type {
   AntigravityAccountEdit,
   AntigravityAccountState,
@@ -7,6 +7,7 @@ import type {
 import type { ProviderRateLimits } from '../../shared/rate-limit-types'
 import {
   parseAntigravityNativeCredential,
+  type AntigravityCredentialIdentity,
   type AntigravityNativeCredential
 } from './native-credential-codec'
 import type {
@@ -35,11 +36,19 @@ export class AntigravityAccountService {
   private mutation: Promise<unknown> = Promise.resolve()
   private nativeSelectionRevision = 0
   private readonly autoSwitchEvidence = new AntigravityAutoSwitchEvidence()
+  private loginIdentityLookup: {
+    digest: string
+    expiresAt: number
+    answer: Promise<AntigravityCredentialIdentity | null>
+  } | null = null
 
   constructor(
     private readonly store: AntigravityAccountStore,
     private readonly backend: AntigravityCredentialBackend,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly lookupNativeIdentity?: (
+      token: string
+    ) => Promise<AntigravityCredentialIdentity | null>
   ) {}
 
   listAccounts(): Promise<AntigravityAccountState> {
@@ -47,8 +56,10 @@ export class AntigravityAccountService {
   }
 
   listSavedAccounts(): Promise<AntigravityAccountState> {
-    // A read-only phone view does not need to unlock or reconcile the host's native credential.
-    return this.serialize(async () => this.state({ vault: this.store.read(), current: null }))
+    return this.serialize(async () => ({
+      ...this.state({ vault: this.store.read(), current: null }),
+      nativeLoginUnverified: true
+    }))
   }
 
   addCurrentAccount(): Promise<AntigravityAccountState> {
@@ -64,6 +75,11 @@ export class AntigravityAccountService {
       }
       let account = vault.accounts.find((entry) => matches(entry, current))
       if (!account) {
+        if (current.identitySource === 'userinfo') {
+          throw new Error(
+            'The current agy login has no restorable account snapshot. Sign in again with agy before saving it.'
+          )
+        }
         const timestamp = this.now()
         account = {
           id: randomUUID(),
@@ -118,6 +134,11 @@ export class AntigravityAccountService {
     automatic?: { sourceId: string; beforeWrite: () => void }
   ): Promise<{ vault: AntigravityAccountVault; current: AntigravityNativeCredential }> {
     parseAntigravityNativeCredential(selected.credentials)
+    if (current?.identitySource === 'userinfo' && !matches(selected, current)) {
+      throw new Error(
+        'The current agy login cannot be saved for switching. Sign in again with agy before switching accounts.'
+      )
+    }
     if (!current || !matches(selected, current)) {
       if (automatic) {
         await this.backend.write(
@@ -130,7 +151,11 @@ export class AntigravityAccountService {
         await this.backend.write(selected.credentials, current?.contents ?? null)
       }
     }
-    const readback = await this.backend.read()
+    const native = await this.backend.read()
+    const readback =
+      current?.identitySource === 'userinfo' && current.contents === native?.contents
+        ? current
+        : native
     if (!readback || !matches(selected, readback)) {
       throw new Error(
         'Antigravity account switching could not be verified; refresh before retrying.'
@@ -351,7 +376,11 @@ export class AntigravityAccountService {
           'The native Antigravity account changed. Select the account again in Accounts before launching agy.'
         )
       }
-      if (!allowAutoSwitch || revision !== this.nativeSelectionRevision) {
+      if (
+        !allowAutoSwitch ||
+        current.identitySource === 'userinfo' ||
+        revision !== this.nativeSelectionRevision
+      ) {
         return
       }
       const next = this.autoSwitchEvidence.nextAccount(vault, selected, current, this.now())
@@ -393,19 +422,54 @@ export class AntigravityAccountService {
   }
 
   private async reconcile() {
-    const current = await this.backend.read()
-    // Re-read after native I/O so a delayed read never restores an older vault.
-    const vault = this.store.read()
+    let current = await this.backend.read()
+    let vault = this.store.read()
+    if (current && !current.identity && vault.accounts.some((account) => account.subject)) {
+      const identity = await this.identifyRewrittenLogin(current)
+      if (identity) {
+        const observed = await this.backend.read()
+        current =
+          observed?.contents === current.contents
+            ? { ...current, identity, identitySource: 'userinfo' }
+            : observed
+      }
+      vault = this.store.read()
+    }
     if (current && this.updateSnapshot(vault, current)) {
       this.store.write(vault)
     }
     return { vault, current }
   }
 
+  private identifyRewrittenLogin(
+    current: AntigravityNativeCredential
+  ): Promise<AntigravityCredentialIdentity | null> {
+    if (
+      !this.lookupNativeIdentity ||
+      !['consumer', 'oauth-personal'].includes(current.authMethod)
+    ) {
+      return Promise.resolve(null)
+    }
+    const digest = createHash('sha256').update(current.accessToken).digest('hex')
+    const now = this.now()
+    if (this.loginIdentityLookup?.digest !== digest || this.loginIdentityLookup.expiresAt <= now) {
+      this.loginIdentityLookup = {
+        digest,
+        expiresAt: now + 30_000,
+        answer: this.lookupNativeIdentity(current.accessToken)
+      }
+    }
+    return this.loginIdentityLookup.answer
+  }
+
   private updateSnapshot(
     vault: AntigravityAccountVault,
     current: AntigravityNativeCredential
   ): boolean {
+    // Older versions reject a saved credential whose native ID token cannot vouch for the slot.
+    if (current.identitySource === 'userinfo') {
+      return false
+    }
     const account = vault.accounts.find((entry) => matches(entry, current))
     if (!account || account.credentials === current.contents) {
       return false

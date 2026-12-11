@@ -93,7 +93,7 @@ export function AntigravityAccountsSection({
 
   async function run(
     ...[action, accountId, edit]:
-      | ['List' | 'AddCurrent' | 'Usage']
+      | ['List' | 'Inspect' | 'AddCurrent' | 'Usage']
       | ['Select' | 'Remove', string]
       | ['Edit', string, AntigravityAccountEdit]
       | ['AutoSwitch', boolean]
@@ -241,16 +241,26 @@ export function AntigravityAccountsSection({
             {state.currentAccount
               ? (state.currentAccount.email ??
                 translate('accounts.antigravity.identityUnknown', 'Signed-in identity unavailable'))
-              : translate('accounts.antigravity.signedOut', 'No native agy account is signed in.')}
+              : state.nativeLoginUnverified
+                ? translate(
+                    'accounts.antigravity.nativeLoginUnverified',
+                    'Native agy sign-in not checked.'
+                  )
+                : translate(
+                    'accounts.antigravity.signedOut',
+                    'No native agy account is signed in.'
+                  )}
           </p>
-          {state.selectedAccountId && state.activeAccountId !== state.selectedAccountId && (
-            <p className="text-xs text-destructive">
-              {translate(
-                'accounts.antigravity.changed',
-                'The native account changed. Select a saved account again before launching agy.'
-              )}
-            </p>
-          )}
+          {!state.nativeLoginUnverified &&
+            state.selectedAccountId &&
+            state.activeAccountId !== state.selectedAccountId && (
+              <p className="text-xs text-destructive">
+                {translate(
+                  'accounts.antigravity.changed',
+                  'The native account changed. Select a saved account again before launching agy.'
+                )}
+              </p>
+            )}
           {typeof state.terminalAutoSwitch === 'boolean' && (
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
@@ -282,18 +292,24 @@ export function AntigravityAccountsSection({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
-              disabled={busy || !state.currentAccount?.identityKnown}
+              disabled={
+                busy || (!state.nativeLoginUnverified && !state.currentAccount?.identityKnown)
+              }
               onClick={() => void run('AddCurrent')}
             >
               {translate('accounts.antigravity.save', 'Save current account')}
             </Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void run('List')}>
-              {translate('accounts.antigravity.refresh', 'Refresh accounts')}
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void run('Inspect')}>
+              {translate('accounts.antigravity.inspect', 'Check current sign-in')}
             </Button>
             <Button
               variant="ghost"
               size="sm"
-              disabled={busy || !state.currentAccount || target.runtime === 'wsl'}
+              disabled={
+                busy ||
+                (!state.nativeLoginUnverified && !state.currentAccount) ||
+                target.runtime === 'wsl'
+              }
               onClick={() => void run('Usage')}
             >
               {translate('accounts.antigravity.usage', 'Refresh usage')}

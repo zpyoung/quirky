@@ -70,7 +70,7 @@ describe('Antigravity account execution-host routing', () => {
     expect(callRuntimeRpc).toHaveBeenNthCalledWith(
       1,
       { kind: 'local' },
-      'accounts.antigravityList',
+      'accounts.antigravityListSaved',
       { runtime: 'host' },
       { timeoutMs: 20_000 }
     )

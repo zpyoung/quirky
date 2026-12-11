@@ -46,12 +46,38 @@ describe('Antigravity native account identity and selection', () => {
     const h = harness()
     const saved = await h.service.addCurrentAccount()
     expect(saved.activeAccountId).not.toBeNull()
-    h.backend.read.mockRejectedValue(new Error('native credential unavailable'))
+    vi.mocked(h.backend.read).mockRejectedValue(new Error('native credential unavailable'))
 
     const snapshot = await h.service.listSavedAccounts()
     expect(snapshot.accounts).toEqual(saved.accounts)
+    expect(snapshot.nativeLoginUnverified).toBe(true)
     expect(snapshot.activeAccountId).toBeNull()
     expect(snapshot.currentAccount).toBeNull()
+  })
+
+  it('continues the same selected login after a native rewrite without replacing the saved snapshot', async () => {
+    const h = harness()
+    const lookup = vi.fn().mockResolvedValue({
+      issuer: 'https://accounts.google.com',
+      subject: 'a',
+      email: 'different@example.invalid'
+    })
+    const service = new AntigravityAccountService(h.store, h.backend, Date.now, lookup)
+    const saved = await service.addCurrentAccount()
+    const id = saved.activeAccountId!
+    await service.selectAccount(id)
+    h.setNative(
+      JSON.stringify({
+        auth_method: 'consumer',
+        token: { access_token: 'rewritten-access', refresh_token: 'rewritten-refresh' }
+      })
+    )
+
+    await service.prepareForLaunch()
+    expect((await service.listAccounts()).activeAccountId).toBe(id)
+    expect(lookup).toHaveBeenCalledWith('rewritten-access')
+    expect(h.getVault().accounts[0].credentials).toBe(credential('a'))
+    expect(h.backend.write).not.toHaveBeenCalled()
   })
 
   it('keeps one stable account through access, refresh, expiry, ID-token and email rotation', async () => {

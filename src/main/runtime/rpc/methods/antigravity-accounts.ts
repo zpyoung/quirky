@@ -43,10 +43,16 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityList',
     permission: 'workspace',
     params: AntigravityAccountTargetParams,
-    handler: async (target, { clientKind }) => {
+    handler: (target, { clientKind }) => {
       const service = getAntigravityAccountService(target)
       return clientKind === 'mobile' ? service.listSavedAccounts() : service.listAccounts()
     }
+  }),
+  defineMethod({
+    name: 'accounts.antigravityListSaved',
+    permission: 'workspace',
+    params: AntigravityAccountTargetParams,
+    handler: (target) => getAntigravityAccountService(target).listSavedAccounts()
   }),
   defineMethod({
     name: 'accounts.antigravityAddCurrent',
