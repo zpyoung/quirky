@@ -52,6 +52,13 @@
       "runId": 48870545164,
       "specs": ["tests/e2e/needs-you-recent-rule-label.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "needs-you-ask-consumer-isolation",
+      "sourceSha": "38f6f7199b5866728132ccd35e877bab60e1866c",
+      "runId": 48879354834,
+      "specs": ["tests/e2e/ask-card.spec.ts", "tests/e2e/coordinator-ask-routing.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
