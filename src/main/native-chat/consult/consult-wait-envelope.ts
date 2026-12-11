@@ -79,6 +79,8 @@ export function failureWords(
       return `unavailable (${failure.detail})`
     case 'stopped':
       return 'stopped'
+    case 'no-reply':
+      return 'no reply'
   }
 }
 
