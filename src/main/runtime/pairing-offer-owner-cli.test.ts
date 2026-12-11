@@ -173,6 +173,10 @@ describe('owner pairing offers', () => {
       if (!device) {
         throw new Error('missing paired fixture device')
       }
+      expect(device.offerExpiresAt).toBe(
+        device.pairedAt + (scope === 'mobile' ? 600_000 : 3_600_000)
+      )
+      expect(device.retireUnexchangedTicket).toBe(true)
       registry?.updateLastSeen(device.deviceId)
       expect(server['resolveInitialWebSocketBindHost']()).toBe('127.0.0.1')
       expect(widen).not.toHaveBeenCalled()
@@ -285,16 +289,18 @@ describe('owner pairing offers', () => {
       ok: true,
       result: { available: true, endpoint: 'ws://192.0.2.10:6778' }
     })
-    expect(registry.listDevices()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ deviceId: incumbent.deviceId, pairingReach: 'network' }),
-        expect.objectContaining({
-          pairingReach: 'network',
-          offerExpiresAt: expect.any(Number),
-          retireUnexchangedTicket: true
-        })
-      ])
-    )
+    const networkOffer = registry
+      .listDevices()
+      .find((device) => device.deviceId !== incumbent.deviceId)
+    if (!networkOffer) {
+      throw new Error('missing network fixture offer')
+    }
+    expect(networkOffer).toMatchObject({
+      pairingReach: 'network',
+      offerExpiresAt: networkOffer.pairedAt + 7_200_000,
+      retireUnexchangedTicket: true
+    })
+    expect(registry.getDevice(incumbent.deviceId)).toMatchObject({ pairingReach: 'network' })
     expect(widen).not.toHaveBeenCalled()
   })
 

@@ -80,6 +80,7 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/cli/handlers/pair.test.ts
           src/main/runtime/pairing-offer-owner-cli.test.ts
+          -t '^(quirky pair|pairing\.createOffer|owner pairing offers)'
       - name: Check desktop pairing admission and existing opt-in without network binds
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
