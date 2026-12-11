@@ -145,10 +145,25 @@ function provider() {
 }
 
 const databases: IssueStore[] = []
-function issueService() {
+function issueService(ownership: 'owner' | 'other' | 'ambiguous' = 'owner') {
   const db = new IssueStore({ profileDirectory: ':memory:' })
   databases.push(db)
-  return new IssuesService({ db, catalog: fixtureCatalog })
+  return new IssuesService({
+    db,
+    catalog: () => {
+      const catalog = fixtureCatalog()
+      catalog.worktrees = catalog.worktrees.map((worktree) =>
+        worktree.id === WORKTREE
+          ? { ...worktree, hostId: ownership === 'other' ? 'ssh:elsewhere' : 'ssh:fixture-ssh' }
+          : worktree
+      )
+      const owner = catalog.worktrees.find((worktree) => worktree.id === WORKTREE)
+      if (ownership === 'ambiguous' && owner) {
+        catalog.worktrees.push({ ...owner, hostId: 'ssh:elsewhere' })
+      }
+      return catalog
+    }
+  })
 }
 
 async function file(service: IssuesService, title: string, target: IssueTarget = QUIRKY_TARGET) {
@@ -174,7 +189,7 @@ describe('host PR reconciliation through the provider read path', () => {
   it('reconciles only the linked PR on the owning host and writes one final update', async () => {
     const { response, requests, gitReads } = provider()
     const service = issueService()
-    const twinService = issueService()
+    const twinService = issueService('other')
     const linker = new PullRequestIssueLinker(service)
     const issue = await file(service, 'Owning host issue')
     const byBody = await file(service, 'Referenced by the linked provider body')
@@ -273,7 +288,8 @@ describe('host PR reconciliation through the provider read path', () => {
       if (observation) {
         await new PullRequestIssueLinker(service).observe(observation)
       }
-      expect(requests).toContain('view')
+      expect(verifyHost).toHaveBeenCalledWith(HOST, repo.path, CONNECTION, {})
+      expect(requests).toEqual([])
       expect((await service.get({ id: issue.id, target: QUIRKY_TARGET })).issue).toEqual(issue)
     }
   )
@@ -296,6 +312,23 @@ describe('host PR reconciliation through the provider read path', () => {
     expect((await service.get({ id: issue.id, target: QUIRKY_TARGET })).issue).toEqual(issue)
   })
 
+  it.each(['other', 'ambiguous'] as const)(
+    'leaves an issue unchanged when the catalog has %s ownership of its worktree id',
+    async (ownership) => {
+      const { response, requests } = provider()
+      const service = issueService(ownership)
+      const issue = await file(service, 'Do not move across hosts')
+      Object.assign(response, { state: 'MERGED', title: `Fixes ${issue.id}` })
+      const observation = await lookupIssuePullRequest(candidate(), new AbortController().signal)
+      if (!observation) {
+        throw new Error('Fixture must supply a confirmed merge')
+      }
+      await new PullRequestIssueLinker(service).observe(observation)
+      expect(requests).toEqual(['view'])
+      expect((await service.get({ id: issue.id, target: QUIRKY_TARGET })).issue).toEqual(issue)
+    }
+  )
+
   it('does not reconcile a PR observation addressed to a folder', async () => {
     const { response, requests } = provider()
     const service = issueService()
@@ -307,7 +340,8 @@ describe('host PR reconciliation through the provider read path', () => {
     }
     await new PullRequestIssueLinker(service).observe({
       ...observation,
-      worktreeId: folder.workspace
+      worktreeId: folder.workspace,
+      worktreeHost: undefined
     })
     expect(requests).toEqual(['view'])
     expect((await service.get({ id: note.id, target: folder })).issue).toEqual(note)

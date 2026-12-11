@@ -1,3 +1,4 @@
+import { getRepoExecutionHostId } from '../../shared/execution-host'
 import type { GitHubPRRefreshCandidate } from '../../shared/github/pull-request-refresh-types'
 import { isGitRepoKind } from '../../shared/repo-kind'
 import { getWorktreeGitHubPRUrl } from '../../shared/worktree/github-linked-item-url'
@@ -6,6 +7,7 @@ import type { Repo } from '../../shared/repo-types'
 import { getStoredRepoSshConnectionId } from '../repo-execution-host'
 import { getPRForBranchOutcome } from '../github/client'
 import { resolveGitHubApiRepositoryCandidates } from '../github/github-api-repository'
+import { linkedPRUrlRepository } from '../github/client/pull-request-lookup-candidates'
 import { getPRBody } from '../github/pr-body'
 import { prRefreshRateLimitPausedUntil } from '../github/pr-refresh-rate-limit-gate'
 import type { HostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
@@ -38,6 +40,7 @@ export function issuePullRequestCandidate(
     repoId: repo.id,
     repoPath: repo.path,
     repoKind: 'git',
+    executionHostId: getRepoExecutionHostId(repo),
     connectionId: getStoredRepoSshConnectionId(repo),
     branch: worktree.branch,
     linkedPRNumber: worktree.linkedPR,
@@ -57,6 +60,18 @@ export async function lookupIssuePullRequest(
     return null
   }
   const { currentHeadOid, linkedPRUrl, localGitOptions } = candidate
+  if (
+    linkedPRUrl &&
+    !(await linkedPRUrlRepository(
+      candidate.repoPath,
+      linkedPRUrl,
+      candidate.linkedPRNumber,
+      candidate.connectionId,
+      localGitOptions ?? {}
+    ))
+  ) {
+    return null
+  }
   const repositories = await resolveGitHubApiRepositoryCandidates(
     candidate.repoPath,
     candidate.connectionId,
@@ -77,12 +92,15 @@ export async function lookupIssuePullRequest(
     return null
   }
   const { pr } = outcome
-  if (pr.number === candidate.suppressedPRNumber || pr.headDivergedFromMergedPRAtOid) {
+  if (pr.number === candidate.suppressedPRNumber) {
     return null
   }
   return {
     worktreeId: candidate.worktreeId,
+    worktreeHost: getRepoExecutionHostId(candidate),
     pr,
+    linkedPRUrl,
+    currentHeadOid: currentHeadOid ?? null,
     fetchBody: () =>
       getPRBody(candidate.repoPath, pr.number, pr.prRepo, candidate.connectionId, localGitOptions)
   }

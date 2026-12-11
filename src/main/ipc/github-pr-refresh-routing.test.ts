@@ -1,14 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { getPRBody as importOriginalPRBody } from '../github/pr-body'
+import type { PRRefreshOutcomeObserver } from '../github/pr-refresh-event-publisher'
+import type { ObservedPullRequest } from '../issues/pr-issue-linking'
+import { IssueStore } from '../issues/issue-store'
+import { fixtureCatalog, HUMAN, QUIRKY_TARGET } from '../issues/issues-fixtures'
+import { IssuesService } from '../issues/issues-service'
+import { PullRequestIssueLinker } from '../issues/pr-issue-linking'
 
-const mocks = await vi.hoisted(async () => {
+const { mocks, addOutcomeObserver, getPRBody } = await vi.hoisted(async () => {
   const { createGitHubIpcMocks } = await import('./github-ipc-module-mocks')
-  return createGitHubIpcMocks()
+  return {
+    mocks: createGitHubIpcMocks(),
+    addOutcomeObserver: vi.fn<(observer: PRRefreshOutcomeObserver) => void>(),
+    getPRBody: vi.fn<typeof importOriginalPRBody>()
+  }
 })
 
 vi.mock('electron', () => mocks.electron)
 vi.mock('../github/client', () => mocks.client)
 vi.mock('../github/work-item-details', () => mocks.workItemDetails)
-vi.mock('../github/pr-refresh-coordinator', () => mocks.prRefresh)
+vi.mock('../github/pr-refresh-coordinator', () => ({
+  ...mocks.prRefresh,
+  addPRRefreshOutcomeObserver: addOutcomeObserver
+}))
+vi.mock('../github/pr-body', () => ({ getPRBody }))
 vi.mock('./ui', () => mocks.ui)
 
 import { registerGitHubHandlers } from './github'
@@ -98,6 +113,93 @@ describe('registerGitHubHandlers', () => {
     // A re-added project gets a new id; queued work keyed by path and host must still run.
     const isRegistered = mocks.prRefresh.setPRRefreshRegistrationCheck.mock.lastCall?.[0]
     expect(isRegistered?.({ ...candidate, repoId: 're-added-repo' })).toBe(true)
+  })
+
+  it('reads the PR body on the registered refresh owner when repository ids and paths collide', async () => {
+    const db = new IssueStore({ profileDirectory: ':memory:' })
+    try {
+      const service = new IssuesService({
+        db,
+        catalog: () => {
+          const catalog = fixtureCatalog()
+          catalog.worktrees = catalog.worktrees.map((worktree) =>
+            worktree.id === QUIRKY_TARGET.workspace
+              ? { ...worktree, hostId: 'ssh:owner' }
+              : worktree
+          )
+          return catalog
+        }
+      })
+      const linker = new PullRequestIssueLinker(service)
+      const target = QUIRKY_TARGET
+      const created = await service.create(
+        { target, kind: 'task', title: 'Close on confirmed merge' },
+        HUMAN
+      )
+      if (created.kind !== 'created') {
+        throw new Error('Expected a new issue')
+      }
+      const id = created.issue.id
+      const repo = {
+        id: 'repo-quirky',
+        path: '/work/quirky',
+        displayName: 'repo',
+        badgeColor: '#000',
+        addedAt: 0
+      }
+      harness.repos = [
+        { ...repo, connectionId: 'other', executionHostId: 'ssh:other' },
+        { ...repo, connectionId: 'owner', executionHostId: 'ssh:owner' }
+      ]
+      getPRBody.mockImplementation(async (_path, _number, _repo, connectionId) =>
+        connectionId === 'owner' ? `Closes ${id}` : ''
+      )
+      const observe = vi.fn((observation: ObservedPullRequest) => linker.observe(observation))
+      registerGitHubHandlers(store as never, stats as never, { observeIssuePullRequest: observe })
+      const onOutcome = addOutcomeObserver.mock.lastCall?.[0]
+      if (!onOutcome) {
+        throw new Error('Expected Issues to subscribe to the refresh result')
+      }
+      const head = 'a'.repeat(40)
+      const url = 'https://github.com/fixture/fixture/pull/17'
+      onOutcome(
+        {
+          cacheKey: 'fixture',
+          repoId: repo.id,
+          repoPath: repo.path,
+          repoKind: 'git',
+          worktreeId: target.workspace,
+          branch: 'feature/no-id',
+          connectionId: 'owner',
+          executionHostId: 'ssh:owner',
+          linkedPRUrl: url,
+          linkedPRNumber: 17,
+          currentHeadOid: head
+        },
+        {
+          kind: 'found',
+          fetchedAt: 0,
+          pr: {
+            number: 17,
+            title: 'Linked PR',
+            url,
+            state: 'merged',
+            updatedAt: '2026-12-01T00:00:00Z',
+            checksStatus: 'success',
+            mergeable: 'MERGEABLE',
+            headSha: head,
+            prRepo: { owner: 'fixture', repo: 'fixture', host: 'github.com' }
+          }
+        }
+      )
+      await observe.mock.results[0]?.value
+      expect((await service.get({ id, target })).issue).toMatchObject({
+        status: 'done',
+        linkedWork: [{ url, state: 'merged', via: 'body' }]
+      })
+    } finally {
+      db.close()
+    }
   })
 
   it('uses the saved GitHub account for a refresh, never the candidate account', async () => {

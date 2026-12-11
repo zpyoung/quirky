@@ -1,3 +1,7 @@
+import type { ExecutionHostId } from '../../shared/execution-host'
+import { foldComparableGitHubHost } from '../../shared/git-remote-host-alias'
+import { githubRepoIdentityKey } from '../../shared/github/repository-identity-key'
+import { getGitHubItemUrlRepository } from '../../shared/worktree/github-linked-item-url'
 import { findClosingIssueIds, findIssueIdsInText } from '../../shared/issues/issue-ids'
 import type { IssueActor, IssueLinkedWork, IssueRecord } from '../../shared/issues/issue-types'
 import { IssuesError } from '../../shared/issues/issues-error'
@@ -9,7 +13,10 @@ type PrLink = Extract<IssueLinkedWork, { kind: 'pr' }>
 
 export type ObservedPullRequest = {
   worktreeId: string
+  worktreeHost?: ExecutionHostId
   pr: PRInfo
+  linkedPRUrl?: string
+  currentHeadOid?: string | null
   /** May be omitted when the source cannot fetch a PR body. */
   fetchBody?: () => Promise<string | null>
 }
@@ -38,6 +45,18 @@ function previousPrLink(issue: IssueRecord, url: string): PrLink | undefined {
   return issue.linkedWork.find((work): work is PrLink => work.kind === 'pr' && work.url === url)
 }
 
+function matchesLinkedPullRequest(linkedPRUrl: string, pr: PRInfo): boolean {
+  const saved = getGitHubItemUrlRepository(linkedPRUrl, 'pr', pr.number)
+  const observed = getGitHubItemUrlRepository(pr.url, 'pr', pr.number)
+  if (!saved || !observed) {
+    return false
+  }
+  return (
+    githubRepoIdentityKey({ ...saved, host: foldComparableGitHubHost(saved.host ?? '') }) ===
+    githubRepoIdentityKey({ ...observed, host: foldComparableGitHubHost(observed.host ?? '') })
+  )
+}
+
 /**
  * Links a worktree's pull request to the issues it names and closes them once it merges.
  * Every issue already holding a link to the PR is refreshed on each observation.
@@ -58,8 +77,27 @@ export class PullRequestIssueLinker {
     return this.queue
   }
 
-  private async link({ worktreeId, pr, fetchBody }: ObservedPullRequest): Promise<void> {
-    const scope = await this.resolveScope(worktreeId)
+  private async link({
+    worktreeId,
+    worktreeHost,
+    pr,
+    linkedPRUrl,
+    currentHeadOid,
+    fetchBody
+  }: ObservedPullRequest): Promise<void> {
+    if (
+      pr.headDivergedFromMergedPRAtOid ||
+      (linkedPRUrl !== undefined && !matchesLinkedPullRequest(linkedPRUrl, pr))
+    ) {
+      return
+    }
+    if (pr.state === 'merged' && currentHeadOid !== undefined) {
+      const head = currentHeadOid?.trim()
+      if (!head || (head !== pr.headSha && head !== pr.confirmedContainedHeadOid)) {
+        return
+      }
+    }
+    const scope = await this.resolveScope(worktreeId, worktreeHost)
     if (!scope) {
       return
     }
@@ -113,10 +151,13 @@ export class PullRequestIssueLinker {
     )
   }
 
-  private async resolveScope(worktreeId: string): Promise<{ key: string; prefix: string } | null> {
+  private async resolveScope(
+    worktreeId: string,
+    worktreeHost: ExecutionHostId | undefined
+  ): Promise<{ key: string; prefix: string } | null> {
     let key: string
     try {
-      key = await this.service.resolveProjectKey({ workspace: worktreeId })
+      key = await this.service.resolveProjectKey({ workspace: worktreeId }, worktreeHost)
     } catch (error) {
       if (error instanceof IssuesError) {
         return null

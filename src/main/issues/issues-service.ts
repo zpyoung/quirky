@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../shared/execution-host'
 import { IssuesError } from '../../shared/issues/issues-error'
 import type { IssueAttachment, IssueAttachmentChunk } from '../../shared/issues/issue-attachments'
 import type {
@@ -119,8 +120,23 @@ export class IssuesService {
     }
   }
 
-  async resolveProjectKey(target: IssueTarget): Promise<string> {
+  async resolveProjectKey(
+    target: IssueTarget,
+    observedWorktreeHost?: ExecutionHostId
+  ): Promise<string> {
     const catalog = await this.loadCatalog()
+    if (observedWorktreeHost !== undefined && target.workspace !== undefined) {
+      const index = catalog.worktrees.findIndex((worktree) => worktree.id === target.workspace)
+      // Linked work stores only the worktree id, so an id shared by two hosts is not safe to use.
+      if (
+        catalog.worktrees[index]?.hostId !== observedWorktreeHost ||
+        catalog.worktrees.some(
+          (worktree, current) => current > index && worktree.id === target.workspace
+        )
+      ) {
+        throw new IssuesError('not_found', 'Worktree ownership could not be confirmed')
+      }
+    }
     return resolveProjectKey(target, catalog, storedProjectKeys(this.readDb()))
   }
 

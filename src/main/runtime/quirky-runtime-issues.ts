@@ -4,6 +4,11 @@ import type { RpcCallerIdentity } from './rpc/rpc-caller-identity'
 import { IssuesError } from '../../shared/issues/issues-error'
 import type { IssueActor } from '../../shared/issues/issue-types'
 import type { Repo } from '../../shared/repo-types'
+import { getRepoExecutionHostId } from '../../shared/execution-host'
+import {
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
+} from '../../shared/repo-host-identity'
 import type { IssueTarget } from '../../shared/rpc-contract/issues-params'
 import { LedgerError, type LedgerRequest, type LedgerResponse } from '../../shared/ledger'
 import type { OrchestrationCompatibilityEvidence } from '../../shared/orchestration-compatibility-evidence'
@@ -170,14 +175,16 @@ export abstract class QuirkyRuntimeWithIssues extends QuirkyRuntimeWithLedger {
         if (repoIds.size === 0) {
           return []
         }
-        const repos = new Map<string, Repo>()
+        const repos = new Map<HostScopedRepoKey, Repo>()
         for (const repo of store.getRepos()) {
           if (repoIds.has(repo.id)) {
-            repos.set(repo.id, repo)
+            repos.set(getRepoHostIdentityForParts(repo.id, getRepoExecutionHostId(repo)), repo)
           }
         }
         return (await this.listResolvedWorktrees()).flatMap((worktree) => {
-          const repo = repos.get(worktree.repoId)
+          const repo = worktree.hostId
+            ? repos.get(getRepoHostIdentityForParts(worktree.repoId, worktree.hostId))
+            : undefined
           const candidate = repo
             ? issuePullRequestCandidate(
                 repo,

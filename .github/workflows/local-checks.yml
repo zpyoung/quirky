@@ -240,14 +240,30 @@ jobs:
           printf 'lane=%s main=%s tree=%s\n' "$(git rev-parse HEAD)" "$base" "$tree"
           git read-tree -m -u HEAD "$tree"
       - uses: ./.github/actions/install-node-dependencies
+      - name: Lint and typecheck reconciliation files
+        run: |
+          files=(
+            src/main/ipc/github-pr-refresh-handlers.ts
+            src/main/ipc/github-pr-refresh-routing.test.ts
+            src/main/issues/pr-issue-linking-provider.test.ts
+            src/main/issues/pr-issue-linking.test.ts
+            src/main/issues/pr-issue-linking.ts
+            src/main/issues/issues-service.ts
+            src/main/issues/pr-issue-polling.ts
+            src/main/runtime/quirky-runtime-issues.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
       - name: Run Issues reconciliation and startup tests without provider credentials or egress
         run: |
           scratch_home="$(mktemp -d "$RUNNER_TEMP/issues-home.XXXXXX")"
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
             env -i PATH="$PATH" HOME="$scratch_home" CI=true \
             pnpm exec vitest run --config config/vitest.config.ts --project node \
+              src/main/ipc/github-pr-refresh-routing.test.ts \
               src/main/issues/pr-issue-linking.test.ts \
               src/main/issues/pr-issue-linking-provider.test.ts \
+              src/main/issues/issues-service.test.ts \
               src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
               src/main/quirkyd/quirkyd-duplicate-pty-repair-startup.test.ts
 

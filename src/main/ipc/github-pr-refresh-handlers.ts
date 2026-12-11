@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { resolve } from 'node:path'
+import { getRepoExecutionHostId } from '../../shared/execution-host'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult,
@@ -61,27 +62,28 @@ export function registerGitHubPRRefreshHandlers(
   })
   if (issues) {
     addPRRefreshOutcomeObserver((candidate, outcome) => {
-      if (outcome.kind !== 'found' || !candidate.worktreeId) {
+      if (
+        outcome.kind !== 'found' ||
+        !candidate.worktreeId ||
+        !isPRRefreshCandidateRegistered(candidate, store.getRepos())
+      ) {
         return
       }
-      const repo = store.getRepos().find((entry) => entry.id === candidate.repoId)
       const { pr } = outcome
-      const worktreeId = candidate.worktreeId
       void issues.observeIssuePullRequest({
-        worktreeId,
+        worktreeId: candidate.worktreeId,
+        worktreeHost: getRepoExecutionHostId(candidate),
         pr,
-        ...(repo
-          ? {
-              fetchBody: () =>
-                getPRBody(
-                  repo.path,
-                  pr.number,
-                  pr.prRepo ?? null,
-                  getGitHubRepoConnectionId(repo),
-                  ...getGitHubLocalGitOptionArgs(store, repo)
-                )
-            }
-          : {})
+        linkedPRUrl: candidate.linkedPRUrl,
+        currentHeadOid: candidate.currentHeadOid ?? null,
+        fetchBody: () =>
+          getPRBody(
+            candidate.repoPath,
+            pr.number,
+            pr.prRepo,
+            candidate.connectionId,
+            candidate.localGitOptions
+          )
       })
     })
   }
