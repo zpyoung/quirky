@@ -3,8 +3,15 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { within } from '@testing-library/react'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { invalidateRuntimeHostSettings } from '@/runtime/runtime-client-events'
+import { RuntimeClientSettingsController } from '../../../../main/runtime/runtime-client-settings'
+import { publishWorkspaceViewChanges } from '../../../../main/runtime/runtime-workspace-view-change-events'
+import type { PublicKnownRuntimeEnvironment } from '../../../../shared/runtime-environments'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { GeneralWorkspaceSettingsSection } from './GeneralWorkspaceSettingsSection'
+import { SettingsHostScopeProvider } from './settings-host-scope-context'
 import type { ReactNode } from 'react'
 import type {
   GlobalSettings,
@@ -25,16 +32,31 @@ const mocks = vi.hoisted(() => {
     defaults: undefined,
     sourceDefaultsSupported: true
   }
-  return { visibility, save: vi.fn() }
+  const runtimeEnvironments: PublicKnownRuntimeEnvironment[] = []
+  return {
+    visibility,
+    save: vi.fn(),
+    state: {
+      runtimeEnvironments,
+      runtimeStatusByEnvironmentId: new Map(),
+      runtimeEnvironmentCatalogHydrated: true,
+      settingsSearchQuery: ''
+    }
+  }
 })
 
 vi.mock('./use-worktree-visibility-defaults', () => ({
   useWorktreeVisibilityDefaults: () => mocks.visibility
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ saveWorktreeVisibilityDefaults: mocks.save, settingsSearchQuery: '' })
-}))
+vi.mock('@/store', () => {
+  const state = { ...mocks.state, saveWorktreeVisibilityDefaults: mocks.save }
+  return {
+    useAppStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), {
+      getState: () => state
+    })
+  }
+})
+vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('./WorkspaceDirectorySetting', () => ({ WorkspaceDirectorySetting: () => null }))
 vi.mock('./OpenInMenuSetting', () => ({ OpenInMenuSetting: () => null }))
 vi.mock('@/components/ui/tooltip', () => ({
@@ -56,6 +78,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  mocks.state.runtimeEnvironments.length = 0
+  vi.mocked(callRuntimeRpc).mockReset()
 })
 
 function renderSection(
@@ -171,4 +195,99 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
     const sourceId = defaults.customSources[0].id
     expect(defaults.sourcePreferences.custom).toEqual({ [sourceId]: 'hide' })
   })
+})
+
+it('refreshes Nest Workspaces in the open pane only when its disposable owner changes it', async () => {
+  function createOwner(id: string, nestWorkspaces: boolean) {
+    const settings = { ...getDefaultSettings('/scratch'), nestWorkspaces }
+    const listeners = new Set<(patch: Partial<GlobalSettings>, settings: GlobalSettings) => void>()
+    const store = {
+      getSettings: () => settings,
+      updateSettings: (patch: Partial<GlobalSettings>) => {
+        Object.assign(settings, patch)
+        for (const listener of listeners) {
+          listener(patch, settings)
+        }
+        return settings
+      },
+      onSettingsChanged: (
+        listener: (patch: Partial<GlobalSettings>, settings: GlobalSettings) => void
+      ) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      }
+    }
+    const controller = new RuntimeClientSettingsController(store)
+    publishWorkspaceViewChanges(store, (event) => {
+      if (event.type === 'hostOwnedSettingsChanged') {
+        invalidateRuntimeHostSettings(id)
+      }
+    })
+    mocks.state.runtimeEnvironments.push({
+      id,
+      name: id,
+      createdAt: 1,
+      updatedAt: 1,
+      lastUsedAt: null,
+      runtimeId: null,
+      endpoints: [
+        { id: 'scratch', kind: 'websocket', label: 'Scratch', endpoint: 'ws://scratch.invalid' }
+      ],
+      preferredEndpointId: 'scratch'
+    })
+    return { id, controller }
+  }
+  const build = createOwner('scratch-build', false)
+  const review = createOwner('scratch-review', true)
+  const reads: string[] = []
+  vi.mocked(callRuntimeRpc).mockImplementation(async (target, method) => {
+    if (target.kind !== 'environment' || method !== 'settings.get') {
+      throw new Error('Refresh must only read the selected environment')
+    }
+    const owner = [build, review].find(({ id }) => id === target.environmentId)
+    if (!owner) {
+      throw new Error('Unknown scratch owner')
+    }
+    reads.push(owner.id)
+    return { settings: owner.controller.get() }
+  })
+  const localSettings = { ...getDefaultSettings('/scratch/viewer'), nestWorkspaces: true }
+  const updateLocal = vi.fn()
+  const select = (id: string) => (
+    <SettingsHostScopeProvider
+      value={{
+        scope: { target: { kind: 'environment', environmentId: id }, available: true },
+        hostName: id
+      }}
+    >
+      <GeneralWorkspaceSettingsSection
+        page="folder"
+        settings={localSettings}
+        updateSettings={updateLocal}
+      />
+    </SettingsHostScopeProvider>
+  )
+  await act(async () => root.render(select(build.id)))
+  const toggle = () => within(container).getByRole('switch', { name: 'Nest Workspaces' })
+  const openSwitch = toggle()
+  expect(openSwitch.getAttribute('aria-checked')).toBe('false')
+
+  await act(async () => {
+    await review.controller.update({ nestWorkspaces: false })
+  })
+  expect(toggle().getAttribute('aria-checked')).toBe('false')
+  expect(reads).toEqual([build.id])
+
+  await act(async () => {
+    await build.controller.update({ nestWorkspaces: true })
+  })
+  expect(toggle()).toBe(openSwitch)
+  expect(openSwitch.getAttribute('aria-checked')).toBe('true')
+
+  await act(async () => root.render(select(review.id)))
+  expect(toggle().getAttribute('aria-checked')).toBe('false')
+  expect(reads).toEqual([build.id, build.id, review.id])
+  expect(updateLocal).not.toHaveBeenCalled()
 })

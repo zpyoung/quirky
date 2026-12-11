@@ -67,4 +67,19 @@ describe('publishWorkspaceViewChanges', () => {
     store.updateSettings({ showPinnedWorktreesInGroups: true })
     expect(emit).toHaveBeenCalledTimes(3)
   })
+
+  it('invalidates host-owned preferences without emitting names, values, or unrelated edits', () => {
+    const store = fakeStore()
+    const emit = vi.fn()
+    publishWorkspaceViewChanges(store, emit)
+
+    store.updateSettings({ nestedWorkerMaxDepth: 5, terminalCopyTrimsGutter: false })
+    expect(emit).not.toHaveBeenCalled()
+    store.updateSettings({ nativeChatShellEnvironmentVariables: ['SCRATCH_ONLY'] })
+    store.updateSettings({ hostNotifications: { enabled: false, agentNeedsInput: true } })
+    expect(emit.mock.calls).toEqual([
+      [{ type: 'hostOwnedSettingsChanged' }],
+      [{ type: 'hostOwnedSettingsChanged' }]
+    ])
+  })
 })

@@ -1,5 +1,9 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-remote-hosts]
+    paths:
+      - .github/workflows/local-checks.yml
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -253,3 +257,52 @@ jobs:
       - name: Find renderer diagnostics with Oxlint 1.95
         if: inputs.diagnostics == 'oxlint-upgrade'
         run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer
+
+  owned-settings-refresh:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 20
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+          persist-native-cache: 'false'
+      - name: Verify owner events, permission boundary and rendered settings
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/runtime/runtime-workspace-view-change-events.test.ts
+          src/main/runtime/rpc/methods/client-ui.test.ts
+          src/renderer/src/runtime/runtime-client-events.test.ts
+          src/renderer/src/hooks/ipc-events/runtime-client-ipc-bridge-ownership.test.ts
+          src/renderer/src/components/settings/use-host-owned-settings.test.ts
+          src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+          src/renderer/src/components/settings/HostNotificationsPane.test.tsx
+      - name: Check named source and fixtures
+        shell: bash
+        run: |
+          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          files=(
+            src/shared/runtime-client-events.ts
+            src/main/runtime/runtime-workspace-view-change-events.ts
+            src/main/runtime/runtime-workspace-view-change-events.test.ts
+            src/main/runtime/rpc/methods/client-events.ts
+            src/main/runtime/rpc/methods/client-ui.test.ts
+            src/renderer/src/runtime/runtime-client-events.ts
+            src/renderer/src/runtime/runtime-client-events.test.ts
+            src/renderer/src/hooks/ipc-events/runtime-client-ipc-bridge.ts
+            src/renderer/src/hooks/ipc-events/runtime-client-ipc-bridge-ownership.test.ts
+            src/renderer/src/components/settings/use-host-owned-settings.ts
+            src/renderer/src/components/settings/use-host-owned-settings.test.ts
+            src/renderer/src/components/settings/GitPane.tsx
+            src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+            src/renderer/src/components/settings/HostNotificationsPane.test.tsx
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"

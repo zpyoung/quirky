@@ -198,8 +198,8 @@ export function GitPane({
   })
   const hostValues = host.settings.state === 'ready' ? host.settings.values : null
   const scopedToServer = hostScope.target.kind === 'environment'
-  const branchPrefix = hostValues?.branchPrefix ?? settings.branchPrefix
-  const branchPrefixCustom = hostValues?.branchPrefixCustom ?? settings.branchPrefixCustom
+  const branchPrefix = hostValues?.branchPrefix
+  const branchPrefixCustom = hostValues?.branchPrefixCustom ?? ''
   const isBranchPrefixInputMode = branchPrefix !== 'none'
   // Local draft for the editable custom prefix: updateSettings persists through
   // an async IPC round-trip, so a directly-controlled value would only reflect

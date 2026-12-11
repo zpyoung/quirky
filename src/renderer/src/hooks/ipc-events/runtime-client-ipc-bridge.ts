@@ -14,7 +14,10 @@ import {
   hydrateRuntimeEnvironmentSshState,
   refreshRuntimeEnvironmentSshTargetMetadata
 } from '@/runtime/runtime-environment-ssh-state'
-import { subscribeRuntimeClientEvents } from '@/runtime/runtime-client-events'
+import {
+  invalidateRuntimeHostSettings,
+  subscribeRuntimeClientEvents
+} from '@/runtime/runtime-client-events'
 import { hostsBrowserPagesFor } from '@/runtime/browser-client-host-request-answer'
 import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/runtime-environment-ssh'
@@ -102,6 +105,10 @@ export function registerRuntimeClientIpcBridge(
     event: RuntimeClientEvent,
     generation = getEnvironmentSshStateGeneration(environmentId)
   ): void => {
+    if (event.type === 'hostOwnedSettingsChanged') {
+      invalidateRuntimeHostSettings(environmentId)
+      return
+    }
     if (event.type === 'worktreeTerminalSleepState') {
       applyHostWorktreeTerminalSleepState(environmentId, event)
       return
@@ -287,7 +294,19 @@ export function registerRuntimeClientIpcBridge(
             sync: () => runtimeClientEventsSync.sync([environmentId])
           })
         },
-        { hostsBrowserPages: hostsBrowserPagesFor(environmentId), onClose }
+        {
+          hostsBrowserPages: hostsBrowserPagesFor(environmentId),
+          onClose,
+          onReady: () => {
+            if (
+              isCurrent() &&
+              runtimeGeneration === getRuntimeEnvironmentConnectionGeneration(environmentId) &&
+              runtimeRevision === getRuntimeEnvironmentRevision(environmentId)
+            ) {
+              invalidateRuntimeHostSettings(environmentId)
+            }
+          }
+        }
       )
       return subscription
     },

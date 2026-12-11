@@ -13,6 +13,29 @@ export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
 
+const hostSettingsListeners = new Map<string, Set<() => void>>()
+
+export function invalidateRuntimeHostSettings(environmentId: string): void {
+  for (const listener of hostSettingsListeners.get(environmentId) ?? []) {
+    listener()
+  }
+}
+
+export function onRuntimeHostSettingsInvalidated(
+  environmentId: string,
+  listener: () => void
+): () => void {
+  const listeners = hostSettingsListeners.get(environmentId) ?? new Set()
+  hostSettingsListeners.set(environmentId, listeners)
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      hostSettingsListeners.delete(environmentId)
+    }
+  }
+}
+
 export async function subscribeRuntimeClientEvents(
   environmentId: string,
   onEvent: (event: RuntimeClientEvent) => void,
@@ -22,7 +45,11 @@ export async function subscribeRuntimeClientEvents(
   // the renderer's only signal that mirrored event-derived state (e.g. the
   // per-environment SSH bucket) may have missed transitions and must resync.
   onReplayedAfterReconnect?: () => void,
-  { hostsBrowserPages = false, onClose }: { hostsBrowserPages?: boolean; onClose?: () => void } = {}
+  {
+    hostsBrowserPages = false,
+    onClose,
+    onReady
+  }: { hostsBrowserPages?: boolean; onClose?: () => void; onReady?: () => void } = {}
 ): Promise<RuntimeClientEventSubscription> {
   const handle = await subscribeRuntimeEnvironment(
     {
@@ -40,7 +67,8 @@ export async function subscribeRuntimeClientEvents(
           onEvent,
           onError,
           onReplayedAfterReconnect,
-          hostsBrowserPages
+          hostsBrowserPages,
+          onReady
         )
       },
       onError,
@@ -56,7 +84,8 @@ function handleRuntimeClientEventResponse(
   onEvent: (event: RuntimeClientEvent) => void,
   onError: (error: unknown) => void,
   onReplayedAfterReconnect: (() => void) | undefined,
-  hostsBrowserPages: boolean
+  hostsBrowserPages: boolean,
+  onReady: (() => void) | undefined
 ): void {
   if (response.ok === false) {
     onError(response.error)
@@ -67,6 +96,7 @@ function handleRuntimeClientEventResponse(
   }
   const message = response.result as RuntimeClientEventStreamMessage
   if (message.type === 'ready') {
+    onReady?.()
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {
@@ -78,6 +108,10 @@ function handleRuntimeClientEventResponse(
     return
   }
   if (message.type === 'end') {
+    return
+  }
+  if (message.type === 'hostOwnedSettingsChanged') {
+    onEvent({ type: 'hostOwnedSettingsChanged' })
     return
   }
   if (message.type === 'browserHostRequested') {

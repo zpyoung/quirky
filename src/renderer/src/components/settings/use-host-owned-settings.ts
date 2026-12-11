@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { onRuntimeHostSettingsInvalidated } from '@/runtime/runtime-client-events'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status'
+import {
+  isRuntimeHostContactRevoked,
+  lastVerifiedRuntimeStatus
+} from '../../../../shared/runtime-host-status'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import {
   hostReportsAllOwnedSettings,
@@ -11,7 +19,8 @@ import {
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
-const HOST_SETTINGS_REFRESH_MS = 15_000
+const LOADING = { state: 'loading' } as const
+const ERROR = { state: 'error' } as const
 
 /** `unsupported`: an older host that neither reports nor accepts these settings. */
 export type RemoteSettingsProjectionState<Value> =
@@ -29,11 +38,39 @@ export type HostOwnedSettingsModel = {
 
 type HostSettingsReply = { settings: Record<string, unknown> }
 
-type RequestScope = {
+type HostIdentity = {
   environmentId: string
+  pairingRevision: number
+  connectionGeneration: number
+  runtimeId: string | undefined
+}
+
+type RequestScope = {
+  identity: HostIdentity
   lifetime: AbortController
   revision: number
   writesInFlight: number
+  refresh: () => void
+}
+
+function settingsPairingRevision(state: AppState, environmentId: string): number | undefined {
+  const environment = state.runtimeEnvironments.find(({ id }) => id === environmentId)
+  return environment?.pairingRevision ?? environment?.createdAt
+}
+
+function settingsRuntimeId(state: AppState, environmentId: string): string | undefined {
+  return lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(environmentId))?.runtimeId
+}
+
+function isCurrentSettingsHost(identity: HostIdentity): boolean {
+  const { environmentId, pairingRevision, connectionGeneration, runtimeId } = identity
+  const state = useAppStore.getState()
+  return (
+    settingsPairingRevision(state, environmentId) === pairingRevision &&
+    getRuntimeEnvironmentConnectionGeneration(environmentId) === connectionGeneration &&
+    settingsRuntimeId(state, environmentId) === runtimeId &&
+    !isRuntimeHostContactRevoked(state.runtimeStatusByEnvironmentId.get(environmentId))
+  )
 }
 
 function readReply(reply: HostSettingsReply['settings']): HostOwnedSettingsState {
@@ -51,25 +88,48 @@ export function useRemoteSettingsProjection<Value, Update extends Record<string,
   update: (updates: Update) => Promise<void>
 } {
   const { environmentId, hostName, project } = args
+  const pairingRevision = useAppStore((state) =>
+    environmentId ? settingsPairingRevision(state, environmentId) : undefined
+  )
+  const connectionGeneration = useAppStore(() =>
+    environmentId ? getRuntimeEnvironmentConnectionGeneration(environmentId) : 0
+  )
+  const runtimeId = useAppStore((state) =>
+    environmentId ? settingsRuntimeId(state, environmentId) : undefined
+  )
+  const unavailable = useAppStore(
+    (state) =>
+      environmentId !== null &&
+      ((pairingRevision === undefined && state.runtimeEnvironmentCatalogHydrated) ||
+        isRuntimeHostContactRevoked(state.runtimeStatusByEnvironmentId.get(environmentId)))
+  )
+  const identity = useMemo(
+    (): HostIdentity | null =>
+      environmentId && pairingRevision !== undefined && !unavailable
+        ? { environmentId, pairingRevision, connectionGeneration, runtimeId }
+        : null,
+    [environmentId, pairingRevision, connectionGeneration, runtimeId, unavailable]
+  )
   const [remote, setRemote] = useState<{
-    environmentId: string
+    identity: HostIdentity
     settings: RemoteSettingsProjectionState<Value>
   } | null>(null)
   const scope = useRef<RequestScope | null>(null)
 
-  useEffect(() => {
-    if (!environmentId) {
+  useLayoutEffect(() => {
+    if (!identity) {
       return
     }
+    const { environmentId, pairingRevision, runtimeId } = identity
     const lifetime = new AbortController()
-    const current: RequestScope = { environmentId, lifetime, revision: 0, writesInFlight: 0 }
-    scope.current = current
     let reading = false
-    let loaded = false
+    let pending = false
+    const isCurrent = (): boolean => scope.current === current && isCurrentSettingsHost(identity)
     const load = async (): Promise<void> => {
-      if (reading || current.writesInFlight > 0) {
+      if (reading || current.writesInFlight > 0 || !pending || !isCurrent()) {
         return
       }
+      pending = false
       reading = true
       const readRevision = current.revision
       try {
@@ -77,51 +137,74 @@ export function useRemoteSettingsProjection<Value, Update extends Record<string,
           { kind: 'environment', environmentId },
           'settings.get',
           undefined,
-          { timeoutMs: HOST_SETTINGS_TIMEOUT_MS, signal: lifetime.signal }
+          {
+            timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
+            signal: lifetime.signal,
+            expectedEnvironmentPairingRevision: pairingRevision,
+            expectedEnvironmentRuntimeId: runtimeId,
+            beforeSend: () => {
+              if (!isCurrent()) {
+                throw new Error('Settings host changed')
+              }
+            }
+          }
         )
-        if (!lifetime.signal.aborted && readRevision === current.revision) {
-          loaded = true
-          setRemote({ environmentId, settings: project(result.settings) })
+        if (isCurrent() && !pending && readRevision === current.revision) {
+          setRemote({ identity, settings: project(result.settings) })
         }
-      } catch (error) {
-        if (!lifetime.signal.aborted && !loaded && readRevision === current.revision) {
-          console.error('Failed to load host settings:', error)
+      } catch {
+        if (isCurrent() && !pending && readRevision === current.revision) {
           setRemote((previous) =>
-            previous?.environmentId === environmentId && previous.settings.state === 'ready'
+            previous?.identity === identity && previous.settings.state === 'ready'
               ? previous
-              : { environmentId, settings: { state: 'error' } }
+              : { identity, settings: ERROR }
           )
         }
       } finally {
         reading = false
+        if (pending) {
+          void load()
+        }
       }
     }
+    const invalidate = (): void => {
+      pending = true
+      void load()
+    }
+    const current: RequestScope = {
+      identity,
+      lifetime,
+      revision: 0,
+      writesInFlight: 0,
+      refresh: () => void load()
+    }
+    scope.current = current
     const refreshVisible = (): void => {
       if (document.visibilityState === 'visible' && document.hasFocus()) {
-        void load()
+        invalidate()
       }
     }
-    void load()
-    const timer = window.setInterval(refreshVisible, HOST_SETTINGS_REFRESH_MS)
+    const unsubscribe = onRuntimeHostSettingsInvalidated(environmentId, invalidate)
     window.addEventListener('focus', refreshVisible)
     document.addEventListener('visibilitychange', refreshVisible)
+    invalidate()
     return () => {
+      scope.current = null
       lifetime.abort()
-      if (scope.current === current) {
-        scope.current = null
-      }
-      window.clearInterval(timer)
+      unsubscribe()
       window.removeEventListener('focus', refreshVisible)
       document.removeEventListener('visibilitychange', refreshVisible)
     }
-  }, [environmentId, project])
+  }, [identity, project])
 
   const updateRemote = useCallback(
     async (updates: Update): Promise<void> => {
       const current = scope.current
-      if (!environmentId || current?.environmentId !== environmentId) {
+      if (!identity || current?.identity !== identity || !isCurrentSettingsHost(identity)) {
         return
       }
+      const { environmentId, pairingRevision, runtimeId } = identity
+      const isCurrent = (): boolean => scope.current === current && isCurrentSettingsHost(identity)
       const writeRevision = ++current.revision
       current.writesInFlight++
       try {
@@ -129,13 +212,22 @@ export function useRemoteSettingsProjection<Value, Update extends Record<string,
           { kind: 'environment', environmentId },
           'settings.update',
           updates,
-          { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }
+          {
+            timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
+            expectedEnvironmentPairingRevision: pairingRevision,
+            expectedEnvironmentRuntimeId: runtimeId,
+            beforeSend: () => {
+              if (!isCurrent()) {
+                throw new Error('Settings host changed')
+              }
+            }
+          }
         )
-        if (!current.lifetime.signal.aborted && current.revision === writeRevision) {
-          setRemote({ environmentId, settings: project(result.settings) })
+        if (isCurrent() && current.revision === writeRevision) {
+          setRemote({ identity, settings: project(result.settings) })
         }
       } catch (error) {
-        if (current.lifetime.signal.aborted) {
+        if (!isCurrent()) {
           return
         }
         toast.error(
@@ -148,12 +240,13 @@ export function useRemoteSettingsProjection<Value, Update extends Record<string,
         )
       } finally {
         current.writesInFlight--
+        current.refresh()
       }
     },
-    [environmentId, hostName, project]
+    [identity, hostName, project]
   )
   return {
-    settings: remote?.environmentId === environmentId ? remote.settings : { state: 'loading' },
+    settings: unavailable ? ERROR : remote?.identity === identity ? remote.settings : LOADING,
     update: updateRemote
   }
 }
@@ -173,7 +266,7 @@ export function useHostOwnedSettings(args: {
     project: readReply
   })
 
-  if (!environmentId) {
+  if (target.kind === 'local') {
     return {
       settings: { state: 'ready', values: projectHostOwnedSettings(localSettings) },
       update: async (updates) => {

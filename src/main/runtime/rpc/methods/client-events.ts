@@ -28,6 +28,9 @@ export const CLIENT_EVENT_METHODS = [
         // per-OSC batch frames from crossing the relay.
         const unsubscribe = runtime.onClientEvent(
           (event) => {
+            if (clientKind === 'mobile' && event.type === 'hostOwnedSettingsChanged') {
+              return
+            }
             emit(event)
           },
           { consumesTerminalSideEffects: clientKind !== 'mobile' }

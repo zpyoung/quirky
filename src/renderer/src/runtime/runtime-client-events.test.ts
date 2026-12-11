@@ -95,6 +95,21 @@ describe('subscribeRuntimeClientEvents', () => {
     expect(onError).not.toHaveBeenCalled()
   })
 
+  it('treats a host preference marker as an invalidation, not a settings payload', async () => {
+    const { subscribe, respond } = recordRuntimeSubscription()
+    stubRuntimeEnvironmentBridge({ subscribe })
+    const onEvent = vi.fn()
+    const subscription = await subscribeRuntimeClientEvents('env-1', onEvent)
+
+    respond({
+      ok: true,
+      result: { type: 'hostOwnedSettingsChanged', settings: { branchPrefixCustom: 'scratch' } }
+    })
+
+    expect(onEvent.mock.calls).toEqual([[{ type: 'hostOwnedSettingsChanged' }]])
+    subscription.unsubscribe()
+  })
+
   it("forwards a host's workspaceViewChanged so its board columns refresh", async () => {
     const { subscribe, respond } = recordRuntimeSubscription()
     const onEvent = vi.fn()

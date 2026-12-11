@@ -115,6 +115,34 @@ describe('client UI RPC methods', () => {
     }
   )
 
+  it('projects owned settings without depth and rejects an entire mixed remote patch', async () => {
+    const settings = createGlobalSettingsFixture({ nestWorkspaces: true, nestedWorkerMaxDepth: 1 })
+    const controller = new RuntimeClientSettingsController({
+      getSettings: () => settings,
+      updateSettings: (updates) => Object.assign(settings, updates)
+    })
+    // SAFETY: only the Settings read/write handlers are dispatched against this inert owner.
+    const runtime = {
+      getRuntimeId: () => 'scratch-owner',
+      getClientSettings: () => controller.get(),
+      updateClientSettings: (patch: Parameters<typeof controller.update>[0]) =>
+        controller.update(patch)
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+    const paired = { callerScope: { kind: 'runtime-paired', grants: [] } } as const
+
+    const read = await dispatcher.dispatch(makeRequest('settings.get'), paired)
+    expect(read).toMatchObject({ ok: true, result: { settings: { nestWorkspaces: true } } })
+    expect(read).not.toHaveProperty('result.settings.nestedWorkerMaxDepth')
+    await expect(
+      dispatcher.dispatch(
+        makeRequest('settings.update', { nestWorkspaces: false, nestedWorkerMaxDepth: 5 }),
+        paired
+      )
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(settings).toMatchObject({ nestWorkspaces: true, nestedWorkerMaxDepth: 1 })
+  })
+
   it('publishes the host’s naming default and persists false from a paired client', async () => {
     const settings = createGlobalSettingsFixture({ nativeChatAutoName: undefined })
     const controller = new RuntimeClientSettingsController({

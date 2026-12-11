@@ -6,6 +6,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/runtime-compati
 import { registerRuntimeClientIpcBridge } from './runtime-client-ipc-bridge'
 import type { RuntimeClientEvent } from '../../../../shared/runtime-client-events'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/runtime-environment-revision'
+import { onRuntimeHostSettingsInvalidated } from '@/runtime/runtime-client-events'
 import {
   beginWorktreeLineageRefresh,
   isRemoteWorktreeLineageFresh
@@ -472,6 +473,34 @@ it("lists a profile created on the host once the host announces it, without touc
     )
     expect(useAppStore.getState().browserSessionProfilesByHostId.local).toEqual([])
   } finally {
+    await h.finish()
+  }
+})
+
+it('invalidates only the owning pane and discards a marker from the retired pairing', async () => {
+  const h = createHarness()
+  const owner = useAppStore.getState().runtimeEnvironments[0]!
+  replaceRuntimeEnvironmentRevisions([{ ...owner, pairingRevision: 1 }])
+  const selected = vi.fn()
+  const other = vi.fn()
+  const stopSelected = onRuntimeHostSettingsInvalidated('host-a', selected)
+  const stopOther = onRuntimeHostSettingsInvalidated('host-b', other)
+  try {
+    h.start()
+    h.emit(0, false, { type: 'hostOwnedSettingsChanged' })
+    expect(selected).toHaveBeenCalledOnce()
+    expect(other).not.toHaveBeenCalled()
+
+    replaceRuntimeEnvironmentRevisions([{ ...owner, pairingRevision: 2 }], {
+      retired: [owner.id],
+      sameHost: []
+    })
+    h.emit(0, false, { type: 'hostOwnedSettingsChanged' })
+    expect(selected).toHaveBeenCalledOnce()
+    expect(other).not.toHaveBeenCalled()
+  } finally {
+    stopSelected()
+    stopOther()
     await h.finish()
   }
 })
