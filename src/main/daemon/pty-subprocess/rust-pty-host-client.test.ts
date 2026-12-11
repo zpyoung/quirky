@@ -291,12 +291,11 @@ it('refuses a whole over-budget write at the daemon caller and drains accepted b
 
     // The first frame fits; the full UTF-8 write exceeds the remaining space by one byte.
     const boundaryBytes = cap - alreadyQueued - 2 * framePrefix
-    const overflow = 'λ'.repeat(boundaryBytes / 2) + 'X'
+    const overflow = `${'λ'.repeat(boundaryBytes / 2)}X`
     await expect(adapter.writeWithSettlement(id, overflow)).resolves.toEqual(refused)
     expect(host.stdin.writableLength).toBe(alreadyQueued)
 
-    const boundary =
-      'B'.repeat(framePayload - 1) + 'λ' + 'C'.repeat(boundaryBytes - framePayload - 1)
+    const boundary = `${'B'.repeat(framePayload - 1)}λ${'C'.repeat(boundaryBytes - framePayload - 1)}`
     await expect(adapter.writeWithSettlement(id, boundary)).resolves.toEqual(accepted)
     expect(host.stdin.writableLength).toBe(cap)
     await expect(adapter.writeWithSettlement(id, 'N')).resolves.toEqual(refused)
