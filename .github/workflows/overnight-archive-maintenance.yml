@@ -21,6 +21,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
+        id: deps
         with:
           native-runtime: node
           persist-native-cache: 'false'
@@ -40,6 +41,7 @@ jobs:
             src/main/runtime/rpc/methods/orchestration-structured-worker-lifecycle.test.ts \
             src/main/startup/main-process-quit-pending-writer.test.ts
       - name: Lint and typecheck the exact fixture
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: |
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- \
             src/main/runtime/orchestration/db/maintenance/orchestration-db-reclaim.test.ts

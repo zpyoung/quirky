@@ -1,4 +1,5 @@
 import type * as ChildProcessModule from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -179,7 +180,7 @@ function appendDispatch(owner: OrchestrationDb, runId: string, name: string): Ar
   owner.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: `term_${name}`,
-    paneKey: `tab_${name}:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
+    paneKey: `tab_${name}:${randomUUID()}`,
     processIncarnation: `inc_${name}`,
     worktreeId: 'wt_fixture',
     effects: [],
