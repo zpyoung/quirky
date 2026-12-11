@@ -79,6 +79,9 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     if (ttlSeconds !== undefined) {
       params.ttlSeconds = ttlSeconds
     }
+    console.error(
+      'warning: Pairing can make Quirky listen on all network interfaces and briefly disconnect existing clients.'
+    )
     const response = await client.call<PairingCreateOfferResult>(
       PAIRING_CREATE_OFFER_METHOD,
       params
