@@ -193,9 +193,14 @@ jobs:
       # Why: build:native and afterPack compile the Rust sidecar and terminal host for the arm64 slice.
       - name: Set up Rust
         if: hashFiles('config/scripts/build-rust-helpers-macos.mjs') != ''
+        working-directory: native
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          if [ ! -f rust-toolchain.toml ]; then
+            # Patch cuts can target a source tree before the toolchain file existed.
+            rustup toolchain install 1.100.1 --profile minimal
+            rustup default 1.100.1
+          fi
+          rustc --version
 
       - name: Cache Rust helper builds
         if: hashFiles('config/scripts/build-rust-helpers-macos.mjs') != ''
@@ -207,7 +212,7 @@ jobs:
             ~/.cargo/git/db
             native/quirky-sidecar/target
             native/quirky-terminal-host/target
-          key: rust-release-mac-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
+          key: rust-release-mac-${{ runner.arch }}-${{ hashFiles('native/rust-toolchain.toml', 'native/**/Cargo.lock') }}
           restore-keys: |
             rust-release-mac-${{ runner.arch }}-
 
@@ -236,6 +241,9 @@ jobs:
           path: out/quirkyd-template
           run-id: ${{ inputs.qualification_only && github.run_id || inputs.release_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check managed Node matches the Electron runtime
+        run: pnpm run --if-present check:electron-node-runtime-pin
 
       - name: Gate runtime file-watcher process isolation
         run: |

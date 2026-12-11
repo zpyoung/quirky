@@ -186,6 +186,9 @@ jobs:
         with:
           native-runtime: electron
 
+      - name: Check managed Node matches the Electron runtime
+        run: pnpm run --if-present check:electron-node-runtime-pin
+
   e2e:
     name: e2e ${{ matrix.shard_name }}
     needs: [build]

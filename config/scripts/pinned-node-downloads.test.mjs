@@ -10,11 +10,12 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
-import { copyPinnedNodeExecutable } from './pinned-node-downloads.mjs'
+import { afterEach, expect, it, vi } from 'vitest'
+import { copyPinnedNodeExecutable, fetchPinnedFile } from './pinned-node-downloads.mjs'
 
 const directories = []
 afterEach(() => {
+  vi.unstubAllGlobals()
   for (const directory of directories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
