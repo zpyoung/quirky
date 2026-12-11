@@ -44,6 +44,17 @@ for (const viewport of [
     const notice = page.locator('[data-sonner-toast]').filter({
       has: page.getByText('Phone paired', { exact: true })
     })
+    const tabToToastButton = async (name: string) => {
+      const button = notice.getByRole('button', { name, exact: true })
+      await page.keyboard.press('Alt+t')
+      for (let i = 0; i < 4; i += 1) {
+        if (await button.evaluate((element) => element === document.activeElement)) {
+          break
+        }
+        await page.keyboard.press('Tab')
+      }
+      await expect(button).toBeFocused()
+    }
     const pairedIds = () =>
       page.evaluate(async () =>
         (await window.api.mobile.listDevices()).devices.map((d) => d.deviceId)
@@ -65,7 +76,9 @@ for (const viewport of [
       await expect(notice).toBeVisible()
       const controlIds = await pairedIds()
       expect(controlIds).toHaveLength(1)
-      await notice.getByRole('button', { name: 'Close toast' }).click()
+      // The hosted title-bar controls cover the toast close button's pointer target.
+      await tabToToastButton('Close toast')
+      await page.keyboard.press('Enter')
       await expect(notice).toHaveCount(0)
 
       await composer.click()
@@ -97,15 +110,7 @@ for (const viewport of [
         const revoke = notice.getByRole('button', { name: 'Revoke', exact: true })
         await expect(revoke).toBeInViewport({ ratio: 1 })
         await revoke.click({ trial: true })
-        // Sonner exposes the toast stack through its Notifications shortcut.
-        await page.keyboard.press('Alt+t')
-        for (let i = 0; i < 4; i += 1) {
-          if (await revoke.evaluate((button) => button === document.activeElement)) {
-            break
-          }
-          await page.keyboard.press('Tab')
-        }
-        await expect(revoke).toBeFocused()
+        await tabToToastButton('Revoke')
         await capture('keyboard-revoke')
         await page.keyboard.press('Enter')
         await expect.poll(pairedIds).toEqual(controlIds)
