@@ -420,8 +420,11 @@ describe('restart', () => {
   it('re-runs the entry gate of a review stage that has no round yet', async () => {
     await seedRun(h)
     await h.mutateWorkstream((draft) => {
-      const review = draft.pipelineRun?.stages['review']?.review
-      if (review) {
+      const run = draft.pipelineRun
+      const review = run?.stages['review']?.review
+      if (run && review) {
+        // the seeded stage has no entry command, which would pass from the cache without a run
+        run.definition.stages = [reviewStage()]
         review.entryGate = gateRecord({ result: 'running' })
       }
     })
