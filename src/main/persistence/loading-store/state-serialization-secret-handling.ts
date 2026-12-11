@@ -225,11 +225,18 @@ export class StateSerializationSecretHandlingOperations {
         )
       })
     }
+    const workspaceSession = yield* waitForSecret(
+      protectWorkspaceSessionHistory(this.runtime.state.workspaceSession, encryptToSentinel)
+    )
+    // Only the local partition owns these globals; load re-seeds other partitions.
+    const hostSessions = this.runtime.state.workspaceSessionsByHostId
+    const workspaceSessionsByHostId =
+      hostSessions === undefined
+        ? undefined
+        : withoutRedundantPartitionGlobals(hostSessions, this.runtime.state.workspaceSession)
     const stateToSave = {
       ...this.getDurableState(),
-      workspaceSession: yield* waitForSecret(
-        protectWorkspaceSessionHistory(this.runtime.state.workspaceSession, encryptToSentinel)
-      ),
+      workspaceSession,
       // Default-valued metadata slots are re-filled at load (normalizeWorktreeLinkedItemMetadata),
       // so omitting them here is lossless and drops ~12% of the file on a heavy install.
       worktreeMeta: omitDefaultWorktreeMetaFieldsInMap(this.runtime.state.worktreeMeta),
@@ -240,16 +247,7 @@ export class StateSerializationSecretHandlingOperations {
             )
           }
         : {}),
-      // 'local' owns these globals and is the only slice any read takes them from; the load path
-      // re-seeds each partition's default, so writing them per host is pure file weight.
-      ...(this.runtime.state.workspaceSessionsByHostId !== undefined
-        ? {
-            workspaceSessionsByHostId: withoutRedundantPartitionGlobals(
-              this.runtime.state.workspaceSessionsByHostId,
-              this.runtime.state.workspaceSession
-            )
-          }
-        : {}),
+      ...(workspaceSessionsByHostId === undefined ? {} : { workspaceSessionsByHostId }),
       // Why both keys unconditionally: the explicit keys always win over the spread, and
       // JSON.stringify drops the `undefined` value so a note-free profile gains no key on disk.
       // The strip builds a new array here only; this.state records keep their notes in memory.

@@ -23,18 +23,18 @@ export function protectWorkspaceSessionHistory(
       sealed ? { ...session, importedBrowserHistory: sealed } : session
     )
   }
-  const local: BrowserHistoryEntry[] = []
+  const browserUrlHistory: BrowserHistoryEntry[] = []
   const imported: BrowserHistoryEntry[] = []
   for (const entry of all) {
     if (entry.imported) {
       imported.push(entry)
     } else {
-      local.push(entry)
+      browserUrlHistory.push(entry)
     }
   }
   return mapSecretOperation(encrypt(SLOT, JSON.stringify(imported), true), (sealed) => ({
     ...session,
-    browserUrlHistory: local,
+    browserUrlHistory,
     importedBrowserHistory: sealed || undefined
   }))
 }
@@ -42,29 +42,30 @@ export function protectWorkspaceSessionHistory(
 export function restoreWorkspaceSessionHistory(
   session: StoredWorkspaceSession | undefined,
   secrets: ProtectedSecretPersistence
-): SecretOperation<void> {
-  const sealed = session?.importedBrowserHistory
-  if (!session || typeof sealed !== 'string') {
-    return
+): SecretOperation<WorkspaceSessionState | undefined> {
+  if (typeof session?.importedBrowserHistory !== 'string') {
+    return session
   }
-  delete session.importedBrowserHistory
+  const { importedBrowserHistory: sealed, ...rest } = session
   return mapSecretOperation(
     secrets.decryptWithStatus(SLOT, sealed, undefined, true),
     (unsealed) => {
       if (unsealed.status !== 'decrypted' || !unsealed.plaintext) {
-        return
+        return rest
       }
       try {
         const rows = browserHistoryEntriesSchema.safeParse(JSON.parse(unsealed.plaintext))
         if (rows.success) {
-          session.browserUrlHistory = normalizeBrowserHistoryEntries([
+          const browserUrlHistory = normalizeBrowserHistoryEntries([
             ...rows.data.map((row): BrowserHistoryEntry => ({ ...row, imported: true })),
-            ...(session.browserUrlHistory ?? [])
+            ...(rest.browserUrlHistory ?? [])
           ])
+          return { ...rest, browserUrlHistory }
         }
       } catch {
         // An invalid encrypted payload must not affect ordinary history.
       }
+      return rest
     }
   )
 }

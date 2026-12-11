@@ -122,9 +122,12 @@ export class LoadedStateParsingOperations {
         // Why: decide from the profile as saved, before defaults or migrations can touch Chat UI.
         nativeChatUpgradeTipAudience = this.cohorts.captureNativeChatUpgradeTipAudience(parsed)
         // Why: secrets are stored encrypted via safeStorage; decrypt at the load boundary so the app sees plaintext.
-        yield* waitForSecret(
+        const workspaceSession = yield* waitForSecret(
           restoreWorkspaceSessionHistory(parsed.workspaceSession, this.runtime.protectedSecrets)
         )
+        if (workspaceSession !== undefined && workspaceSession !== parsed.workspaceSession) {
+          parsed = { ...parsed, workspaceSession }
+        }
         if (parsed.settings?.opencodeSessionCookie) {
           parsed.settings.opencodeSessionCookie = yield* waitForSecret(
             this.runtime.protectedSecrets.decrypt(
