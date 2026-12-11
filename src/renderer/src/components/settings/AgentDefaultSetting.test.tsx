@@ -8,6 +8,7 @@ afterEach(cleanup)
 
 function renderSetting(props: {
   defaultAgent: Parameters<typeof AgentDefaultSetting>[0]['defaultAgent']
+  availableAgents?: readonly string[]
   chat?: Parameters<typeof AgentDefaultSetting>[0]['chat']
 }) {
   const onSetDefault = vi.fn()
@@ -15,9 +16,10 @@ function renderSetting(props: {
   render(
     <AgentDefaultSetting
       defaultAgent={props.defaultAgent}
-      detectedIds={new Set(['claude', 'codex'])}
-      enabledDetectedAgents={catalog.filter((agent) => ['claude', 'codex'].includes(agent.id))}
-      catalog={catalog}
+      inventoryKnown
+      enabledDetectedAgents={catalog.filter((agent) =>
+        (props.availableAgents ?? ['claude', 'codex']).includes(agent.id)
+      )}
       description="Defaults"
       chat={props.chat}
       onSetDefault={onSetDefault}
@@ -43,6 +45,16 @@ describe('AgentDefaultSetting', () => {
     renderSetting({ defaultAgent: 'claude' })
     expect(screen.queryByText('Chat')).toBeNull()
   })
+
+  it.each(['claude', 'grok'] as const)(
+    'shows Auto instead of an unavailable saved %s default',
+    (defaultAgent) => {
+      renderSetting({ defaultAgent, availableAgents: ['codex'] })
+      expect(pressed('Auto')).toBe('true')
+      expect(screen.queryByText(defaultAgent === 'claude' ? 'Claude' : 'Grok')).toBeNull()
+      expect(pressed('Codex')).toBe('false')
+    }
+  )
 
   it('shows Chat as the one selected default, leaving the stored agent unmarked', () => {
     renderSetting({ defaultAgent: 'claude', chat: { selected: true, onSelect: vi.fn() } })

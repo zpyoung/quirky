@@ -110,7 +110,11 @@ export function AgentLaunchSettingsCatalog({
     defaultEnv: getTuiAgentDefaultEnv(agent.id),
     isDetected,
     isEnabled: isTuiAgentEnabled(agent.id, settings.disabledTuiAgents),
-    isDefault: isDetected && !chatDefault && settings.defaultTuiAgent === agent.id,
+    isDefault:
+      isDetected &&
+      isTuiAgentEnabled(agent.id, settings.disabledTuiAgents) &&
+      !chatDefault &&
+      settings.defaultTuiAgent === agent.id,
     cmdOverride: settings.agentCmdOverrides[agent.id],
     argsOverride: resolveTuiAgentLaunchArgs(agent.id, settings.agentDefaultArgs),
     envOverride: local ? resolveTuiAgentLaunchEnv(agent.id, local.settings.agentDefaultEnv) : {},
@@ -190,11 +194,10 @@ export function AgentLaunchSettingsCatalog({
     <>
       <AgentDefaultSetting
         defaultAgent={settings.defaultTuiAgent}
-        detectedIds={detectedIds}
+        inventoryKnown={detectedIds !== null}
         enabledDetectedAgents={detectedAgents.filter((agent) =>
           isTuiAgentEnabled(agent.id, settings.disabledTuiAgents)
         )}
-        catalog={catalog}
         description={translate(
           'settings.agents.hostDefaults',
           'Defaults for new agents on the selected host.'

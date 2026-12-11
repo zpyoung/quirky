@@ -9,20 +9,17 @@ import { SettingsSubsectionHeader } from './SettingsFormControls'
 function DefaultAgentPill({
   active,
   onClick,
-  children,
-  title
+  children
 }: {
   active: boolean
   onClick: () => void
   children: React.ReactNode
-  title?: string
 }): React.JSX.Element {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      title={title}
       className={cn(
         'inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
         active
@@ -37,32 +34,27 @@ function DefaultAgentPill({
 
 export function AgentDefaultSetting({
   defaultAgent,
-  detectedIds,
+  inventoryKnown,
   enabledDetectedAgents,
-  catalog,
   description,
   chat,
   onSetDefault
 }: {
   defaultAgent: TuiAgent | 'blank' | null
-  detectedIds: Set<string> | null
+  inventoryKnown: boolean
   enabledDetectedAgents: AgentCatalogEntry[]
-  catalog: AgentCatalogEntry[]
   description: string
   /** Offered where Chat can be the default agent; selecting it leaves the stored agent alone. */
   chat?: { selected: boolean; onSelect: () => void }
   onSetDefault: (agent: TuiAgent | 'blank' | null) => void
 }): React.JSX.Element {
-  const storedDefaultAgent =
-    defaultAgent !== null && defaultAgent !== 'blank'
-      ? catalog.find((agent) => agent.id === defaultAgent)
-      : undefined
   const chatSelected = chat?.selected === true
-  const autoActive = !chatSelected && defaultAgent === null
-  const defaultAgentPills =
-    storedDefaultAgent && !enabledDetectedAgents.some((agent) => agent.id === storedDefaultAgent.id)
-      ? [...enabledDetectedAgents, storedDefaultAgent]
-      : enabledDetectedAgents
+  const autoActive =
+    !chatSelected &&
+    (defaultAgent === null ||
+      (defaultAgent !== 'blank' &&
+        inventoryKnown &&
+        !enabledDetectedAgents.some((agent) => agent.id === defaultAgent)))
 
   return (
     <section className="space-y-4">
@@ -85,22 +77,13 @@ export function AgentDefaultSetting({
             {chatSelected && <Check className="size-3.5" />}
           </DefaultAgentPill>
         ) : null}
-        {defaultAgentPills.map((agent) => {
+        {enabledDetectedAgents.map((agent) => {
           const isActive = !chatSelected && defaultAgent === agent.id
-          const isUndetected = detectedIds !== null && !detectedIds.has(agent.id)
           return (
             <DefaultAgentPill
               key={agent.id}
               active={isActive}
               onClick={() => onSetDefault(isActive ? 'blank' : agent.id)}
-              title={
-                isUndetected
-                  ? translate(
-                      'auto.components.settings.AgentsPane.storedDefaultUndetected',
-                      'Saved as your default, but not detected right now'
-                    )
-                  : undefined
-              }
             >
               <AgentIcon agent={agent.id} size={14} />
               {agent.label}

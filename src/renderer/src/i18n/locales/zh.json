@@ -7062,7 +7062,6 @@
           "25a41a9aad": "重新检测此服务器上安装的智能体",
           "remoteDetectionFailed": "无法检测已安装的智能体。请检查主机连接后重试。",
           "retryDetection": "Retry",
-          "storedDefaultUndetected": "已保存为默认值，但目前未检测到",
           "noAgentsDetected": "未检测到智能体。如果安装了探测器，探测器可能会超时。"
         },
         "AppIconSelector": {
