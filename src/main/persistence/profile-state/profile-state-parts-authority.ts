@@ -61,6 +61,26 @@ export function readProfileStatePartsAuthorities(
   profileRevision: number,
   domains?: readonly string[]
 ): Map<string, ProfileStatePartsAuthority> | undefined {
+  return scanProfileStatePartsAuthorities(db, profileRevision, domains)
+}
+
+export function readDivergedProfileStateParts(
+  db: Database.Database,
+  profileRevision: number
+): readonly ProfileStatePartsAuthority[] {
+  const diverged: ProfileStatePartsAuthority[] = []
+  scanProfileStatePartsAuthorities(db, profileRevision, undefined, (authority) => {
+    diverged.push(authority)
+  })
+  return diverged
+}
+
+function scanProfileStatePartsAuthorities(
+  db: Database.Database,
+  profileRevision: number,
+  domains?: readonly string[],
+  onDivergence?: (authority: ProfileStatePartsAuthority) => void
+): Map<string, ProfileStatePartsAuthority> | undefined {
   const splitDomains = domains?.filter((domain) => profileStatePartDepth(domain) !== undefined)
   if (splitDomains?.length === 0 || !hasProfileStatePartsTables(db)) {
     return undefined
@@ -87,6 +107,7 @@ export function readProfileStatePartsAuthorities(
       throw partsAuthorityError(meta.domain, 'metadata is invalid')
     }
     assertProfileStateDocumentRevision(meta.revision, profileRevision, meta.domain)
+    const authority = { ...meta, legacyRevision, legacyHash: row.legacy_hash }
     const copy =
       row.copy_revision === null
         ? undefined
@@ -113,13 +134,16 @@ export function readProfileStatePartsAuthorities(
           'downgrade copy does not match its recorded revision'
         )
       }
-      result.set(meta.domain, { ...meta, legacyRevision, legacyHash: row.legacy_hash })
+      result.set(meta.domain, authority)
       continue
     }
     // A downgraded writer can take over only if it started from the latest committed copy.
     // After an unclean downgrade, keep both versions instead of silently choosing a branch.
     if (legacyRevision !== meta.revision || (copy?.revision ?? profileRevision) <= meta.revision) {
-      throw partsAuthorityError(meta.domain, 'downgrade copy diverged from committed parts')
+      if (!onDivergence) {
+        throw partsAuthorityError(meta.domain, 'downgrade copy diverged from committed parts')
+      }
+      onDivergence(authority)
     }
   }
   return result

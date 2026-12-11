@@ -2,12 +2,15 @@ import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const dependencyExports: [string, string[]][] = [
-  ['../ipc/filesystem-watcher', ['closeAllWatchers']],
+  ['../host-shutdown-state', ['markHostShuttingDown']],
+  ['../ipc/filesystem-watcher-shutdown', ['closeAllWatchers']],
   ['../ipc/worktree-base-directory-watcher', ['disposeWorktreeBaseDirectoryWatchers']],
   ['../ipc/folder-repo-git-upgrade', ['stopFolderRepoGitUpgradeWatch']],
   ['../ipc/pty/kill-all', ['killAllPty']],
   ['../daemon/daemon-provider-state', ['disconnectDaemon', 'shutdownDaemon']],
   ['../ipc/ssh-shutdown-drain', ['beginSshShutdown']],
+  ['../fork-heimdall/kernel-shutdown', ['beginHeimdallShutdown']],
+  ['../fork-loops/loops-shutdown', ['beginLoopsShutdown']],
   ['../agent-hooks/server', ['agentHookServer']],
   ['../agent-hooks/managed-agent-hook-controls', ['removeManagedAgentHooksAsync']],
   ['../runtime/structured-agent-session-runtime', ['stopStructuredAgentSessionRuntime']],
@@ -21,8 +24,10 @@ const dependencyExports: [string, string[]][] = [
     '../browser/paired-runtime-browser-client-host-runtime',
     ['shutdownPairedRuntimeBrowserClientHosts']
   ],
+  ['../ports/paired-port-forwards', ['closeAllPairedPortForwards']],
+  ['../ipc/desktop-browser-bridge-wiring', ['disposeDesktopBrowserBridge']],
   ['../browser/browser-manager', ['browserManager']],
-  ['../browser/browser-session-registry', ['browserSessionRegistry']],
+  ['../browser/browser-session-cookie-persistence', ['flushBrowserSessionCookiesOnQuit']],
   ['../codex/codex-state-db-backfill-recovery', ['stopCodexStateDbBackfillRecoveries']],
   ['../codex/codex-account-session-bridge', ['stopCodexAccountSessionBridges']],
   ['../git/local-repo-ref-maintenance', ['awaitPackedRefsLockRelease']],
@@ -31,7 +36,6 @@ const dependencyExports: [string, string[]][] = [
   ['../quit-teardown-start-gate', ['quitTeardownStartGate']],
   ['../dock/unread-badge', ['setUnreadDockBadgeCount']],
   ['../tray/system-tray', ['destroySystemTray']],
-  ['../telemetry/client', ['shutdownTelemetry']],
   ['../observability', ['shutdownObservability']],
   ['../updater', ['isQuittingForUpdate']],
   ['../updater-lifecycle-diagnostics', ['recordUpdaterLifecycle']],
@@ -42,31 +46,27 @@ const dependencyExports: [string, string[]][] = [
   ['../persistence', ['getCanonicalUserDataPath']]
 ]
 
-// the cold import of main-process-quit's module graph alone can pass 30s on loaded macOS runners
-it(
-  'keeps startup services live when the updater has vetoed before-quit',
-  { timeout: 120_000 },
-  async () => {
-    vi.resetModules()
-    const app = new EventEmitter()
-    const unsubscribeAgentAwakeStatusChanges = vi.fn()
-    const dispose = vi.fn()
-    const stop = vi.fn()
-    const state = {
-      isQuitting: false,
-      unsubscribeAgentAwakeStatusChanges,
-      agentAwakeService: { dispose },
-      rateLimits: { stop }
-    }
-    vi.doMock('electron', () => ({ app }))
-    vi.doMock('./main-process-state', () => ({ mainProcessState: state }))
-    for (const [moduleName, exports] of dependencyExports) {
-      vi.doMock(moduleName, () => Object.fromEntries(exports.map((name) => [name, vi.fn()])))
-    }
-    const exitListenersBefore = process.listeners('exit')
-    const { installMainProcessQuitHandlers } = await import('./main-process-quit')
-    installMainProcessQuitHandlers()
+it('keeps startup services live when the updater has vetoed before-quit', async () => {
+  const app = new EventEmitter()
+  const unsubscribeAgentAwakeStatusChanges = vi.fn()
+  const dispose = vi.fn()
+  const stop = vi.fn()
+  const state = {
+    isQuitting: false,
+    unsubscribeAgentAwakeStatusChanges,
+    agentAwakeService: { dispose },
+    rateLimits: { stop }
+  }
+  vi.doMock('electron', () => ({ app }))
+  vi.doMock('./main-process-state', () => ({ mainProcessState: state }))
+  for (const [moduleName, exports] of dependencyExports) {
+    vi.doMock(moduleName, () => Object.fromEntries(exports.map((name) => [name, vi.fn()])))
+  }
+  const exitListenersBefore = process.listeners('exit')
+  const { installMainProcessQuitHandlers } = await import('./main-process-quit')
+  installMainProcessQuitHandlers()
 
+  try {
     app.emit('before-quit', { defaultPrevented: true })
 
     expect(state.isQuitting).toBe(false)
@@ -82,13 +82,14 @@ it(
     expect(unsubscribeAgentAwakeStatusChanges).toHaveBeenCalledOnce()
     expect(dispose).toHaveBeenCalledOnce()
     expect(stop).toHaveBeenCalledOnce()
+  } finally {
     for (const listener of process.listeners('exit')) {
       if (!exitListenersBefore.includes(listener)) {
         process.removeListener('exit', listener)
       }
     }
   }
-)
+})
 
 afterEach(() => {
   vi.doUnmock('electron')

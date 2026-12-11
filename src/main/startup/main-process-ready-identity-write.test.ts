@@ -57,6 +57,7 @@ vi.mock('electron', () => ({
   session: {
     defaultSession: {},
     fromPartition: vi.fn(() => ({
+      cookies: { on: vi.fn(), off: vi.fn() },
       setUserAgent: vi.fn(),
       getUserAgent: vi.fn(() => 'Mozilla/5.0 Test'),
       setPermissionRequestHandler: vi.fn(),

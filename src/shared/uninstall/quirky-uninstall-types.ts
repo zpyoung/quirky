@@ -8,13 +8,15 @@ export type QuirkyUninstallStep =
   | 'background-service'
   | 'hook-scripts'
   | 'ssh-hosts'
+  | 'terminal-daemon'
 
 export const QUIRKY_UNINSTALL_STEPS: readonly QuirkyUninstallStep[] = [
   'agent-hooks',
   'cli-command',
   'background-service',
   'hook-scripts',
-  'ssh-hosts'
+  'ssh-hosts',
+  'terminal-daemon'
 ]
 
 /**
@@ -68,6 +70,8 @@ export type QuirkyUninstallPlan = {
   backgroundService: QuirkyUninstallSimpleEntry | null
   hookScripts: QuirkyUninstallSimpleEntry | null
   hosts: QuirkyUninstallHostEntry[]
+  /** Absent from older desktop clients' plans. */
+  terminalDaemon?: QuirkyUninstallSimpleEntry | null
   /** Set when another Quirky build still uses the shared hooks. */
   otherQuirkyBuildName: string | null
   /** The app bundle to reveal, when there is one. */
