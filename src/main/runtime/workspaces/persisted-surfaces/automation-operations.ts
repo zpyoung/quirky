@@ -303,9 +303,9 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
     }
   }
 
-  reclaimOrchestrationDbOnShutdown(): Promise<void> | undefined {
+  reclaimOrchestrationDbOnShutdown(allowLegacyConversion = false): Promise<void> | undefined {
     const db = this._orchestrationDb
-    return db ? reclaimRunDatabaseOnShutdown(db.filename) : undefined
+    return db ? reclaimRunDatabaseOnShutdown(db.filename, allowLegacyConversion) : undefined
   }
 
   stopLegacyWorkerTerminalRecovery(): Promise<void> {

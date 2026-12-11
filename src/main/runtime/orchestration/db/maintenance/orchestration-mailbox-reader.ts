@@ -1,3 +1,4 @@
+import { fork, type ChildProcess } from 'node:child_process'
 import { Worker } from 'node:worker_threads'
 import { QUIRKYD_ORCHESTRATION_SQLITE_WORKER_ENTRY } from '../../../../../shared/quirkyd-artifacts'
 import { LazyWorkerThreadHost } from '../../../../lazy-worker-thread-host'
@@ -12,38 +13,76 @@ import {
   type MailboxWakeSnapshot
 } from './mailbox-wake-snapshot'
 
-function startSqliteWorker(data: string | { reclaimPath: string }): Worker {
-  return new Worker(
-    resolveWorkerThreadEntryPath(
-      currentWorkerEntryLayout(__dirname),
-      QUIRKYD_ORCHESTRATION_SQLITE_WORKER_ENTRY
-    ),
-    { workerData: data, execArgv: [] }
+function sqliteWorkerEntryPath(): string {
+  return resolveWorkerThreadEntryPath(
+    currentWorkerEntryLayout(__dirname),
+    QUIRKYD_ORCHESTRATION_SQLITE_WORKER_ENTRY
   )
 }
 
-export async function reclaimRunDatabaseOnShutdown(filename: string): Promise<void> {
+function startSqliteWorker(
+  data: string | { reclaimPath: string; allowLegacyConversion: boolean }
+): Worker {
+  return new Worker(sqliteWorkerEntryPath(), { workerData: data, execArgv: [] })
+}
+
+export async function reclaimRunDatabaseOnShutdown(
+  filename: string,
+  allowLegacyConversion: boolean
+): Promise<void> {
   if (filename === ':memory:') {
     return
   }
   let worker: Worker
   try {
-    worker = startSqliteWorker({ reclaimPath: filename })
+    worker = startSqliteWorker({ reclaimPath: filename, allowLegacyConversion })
   } catch {
     return
   }
   worker.unref()
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  let legacy = false
+  worker.once('message', (message: unknown) => {
+    legacy = message === 'legacy'
+  })
+  const done = () => {
+    clearTimeout(timer)
+    resolve(legacy)
+  }
+  const timer = setTimeout(() => {
+    void worker.terminate().catch(() => undefined)
+    resolve(false)
+  }, 500)
+  worker.once('error', done)
+  worker.once('exit', done)
+  if ((await promise) && allowLegacyConversion) {
+    await startLegacyConversion(filename)
+  }
+}
+
+async function startLegacyConversion(filename: string): Promise<void> {
+  let child: ChildProcess
+  try {
+    child = fork(sqliteWorkerEntryPath(), ['--convert-orchestration-db', filename], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' },
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      execArgv: []
+    })
+  } catch {
+    return
+  }
+  child.unref()
   const { promise, resolve } = Promise.withResolvers<void>()
+  const timer = setTimeout(() => {
+    child.kill('SIGKILL')
+    resolve()
+  }, 2_500)
   const done = () => {
     clearTimeout(timer)
     resolve()
   }
-  const timer = setTimeout(() => {
-    void worker.terminate().catch(() => undefined)
-    resolve()
-  }, 500)
-  worker.once('error', done)
-  worker.once('exit', done)
+  child.once('error', done)
+  child.once('exit', done)
   await promise
 }
 

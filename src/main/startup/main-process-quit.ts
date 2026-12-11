@@ -306,7 +306,7 @@ function installWillQuitHandler(): void {
           return
         }
         if (rpcStopped && !updateQuitInProgress) {
-          await state.runtime?.reclaimOrchestrationDbOnShutdown()
+          await state.runtime?.reclaimOrchestrationDbOnShutdown(!state.isServeMode)
         }
       })
       .then(() => shutdownObservability())
