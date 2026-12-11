@@ -65,7 +65,7 @@ vi.mock(
 
 const FOLDER = 'folder:attached'
 const CREATED = 'repo::helper'
-const WS = 'ws1'
+const WS = 'ws_helperexit'
 const previousHooks = getWorkstreamWorkerHooks()
 const asks = createAskRpcHarness()
 let directory: string
@@ -139,6 +139,7 @@ beforeEach(async () => {
   const record = baseWorkstream()
   await saved.save({
     ...record,
+    id: WS,
     runId,
     home: { ...record.home, folderPath: directory, workspaceKey: HOME },
     orchestrator: { ...record.orchestrator, agentSessionId: SESSION_X },
@@ -175,6 +176,7 @@ beforeEach(async () => {
     liveWorkerCount: () => 0
   }
   service = new WorkstreamService({ store: saved, ports })
+  expect(service.get(WS).workstream.runId).toBe(runId)
   bindWorkstreamService(runtime, service)
   setWorkstreamWorkerHooks(service.workerHooks())
   const ready = Promise.withResolvers<void>()
