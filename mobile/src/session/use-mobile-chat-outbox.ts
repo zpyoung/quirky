@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { isSlashCommandDraft } from '../../../src/shared/native-chat-slash-commands'
 import {
   clearMobileNativeChatDraftForSend,
@@ -10,7 +9,6 @@ import {
   useChatOutbox
 } from './mobile-native-chat-draft-store'
 import { newChatOutboxMessage, type MobileChatOutboxMessage } from './mobile-native-chat-outbox'
-import { normalizedUserText, normalizeReconcileText } from './mobile-native-chat-draft-reconcile'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
@@ -29,7 +27,6 @@ type Args = {
   offline: boolean
   canDrain: boolean
   sessionId: string | null
-  messages: readonly NativeChatMessage[]
   send: Send
   replay: (entry: MobileChatOutboxMessage) => Promise<MobileNativeChatSendOutcome>
   appendDraft: (text: string) => boolean
@@ -53,7 +50,7 @@ export type MobileChatOutboxControls = {
 }
 
 export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
-  const { key, sessionId, canDrain, messages } = args
+  const { key, sessionId, canDrain } = args
   const active = useRef(args)
   useLayoutEffect(() => {
     active.current = args
@@ -87,10 +84,9 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
     carrying.add(key)
     liveSends.add(first.id)
     void (async () => {
-      const tail = active.current.messages.at(-1)?.id ?? null
       editChatOutbox(key, (entries) =>
         entries.map((entry) =>
-          entry.id === first.id ? { ...entry, state: 'uncertain', tail, sessionId } : entry
+          entry.id === first.id ? { ...entry, state: 'uncertain', sessionId, tail: null } : entry
         )
       )
       await flushChatDraft(key)
@@ -115,43 +111,12 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
               )
         )
       } else {
+        // A later message with the same text cannot prove delivery of this entry.
         editChatOutbox(key, (entries) => [...entries])
       }
       void flushChatDraft(key)
     })()
   }, [canDrain, first, key, sessionId])
-
-  useEffect(() => {
-    if (
-      !key ||
-      !canDrain ||
-      carrying.has(key) ||
-      !entries.some((entry) => entry.state === 'uncertain')
-    ) {
-      return
-    }
-    const confirmed = entries.filter((entry) => {
-      if (
-        entry.state !== 'uncertain' ||
-        liveSends.has(entry.id) ||
-        !entry.tail ||
-        entry.sessionId !== sessionId ||
-        !entry.text.trim()
-      ) {
-        return false
-      }
-      const at = messages.findIndex((message) => message.id === entry.tail)
-      return (
-        at !== -1 &&
-        messages
-          .slice(at + 1)
-          .some((message) => normalizedUserText(message) === normalizeReconcileText(entry.text))
-      )
-    })
-    if (confirmed.length) {
-      editChatOutbox(key, (entries) => entries.filter((entry) => !confirmed.includes(entry)))
-    }
-  }, [canDrain, entries, key, messages, sessionId])
 
   const send: Send = useCallback(
     async (text, images, deadline, attachments, sentAt, intent) => {
@@ -182,7 +147,6 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
         text,
         state: queued ? 'waiting' : 'uncertain',
         sessionId: current.sessionId,
-        tail: current.messages.at(-1)?.id ?? null,
         ...(attachments ? { attachments: [...attachments] } : {})
       })
       if (!queued) {
