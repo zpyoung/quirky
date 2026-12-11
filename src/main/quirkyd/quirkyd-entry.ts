@@ -131,11 +131,29 @@ async function startQuirkydRuntime(
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
   const { buildQuirkydServeReadiness } = await import('./quirkyd-serve-readiness')
   const { createQuirkydProfileStateStartup } = await import('./quirkyd-profile-state-startup')
-  const { daemonOwnsFreshPersistentPtys } = await import('../daemon/daemon-provider-state')
+  const { daemonOwnsFreshPersistentPtys, getDaemonProvider } =
+    await import('../daemon/daemon-provider-state')
   const { collectQuirkydHealth } = await import('./quirkyd-health')
   // Why importable here: the singleton's module tree never reaches Electron, and quirkyd supplies
   // its persistence and endpoint paths explicitly below.
   const { agentHookServer } = await import('../agent-hooks/server')
+  const { createLocalClaudeHookProcessConfirmer } =
+    await import('../agent-hooks/local-claude-hook-process')
+  const { createLocalTmuxManagedPtyResolver } =
+    await import('../agent-hooks/local-tmux-managed-pty')
+  const { getPtyIdForPaneKey } = await import('../ipc/pty/pane/key-state')
+  agentHookServer.setClaudeHookProcessConfirmer(
+    createLocalClaudeHookProcessConfirmer({
+      getPtyId: getPtyIdForPaneKey,
+      getProvider: getDaemonProvider
+    })
+  )
+  agentHookServer.setTmuxManagedPtyResolver(
+    createLocalTmuxManagedPtyResolver({
+      getPtyId: getPtyIdForPaneKey,
+      listProcesses: async () => (await getDaemonProvider()?.listProcesses()) ?? []
+    })
+  )
   const { isAgentStatusHooksEnabled } = await import('../agent-hooks/managed-agent-hook-controls')
   const { agentHookRuntimeDeps } = await import('../agent-hooks/agent-hook-runtime-deps')
   const { installHookStatusSessionTabsRepublish } =

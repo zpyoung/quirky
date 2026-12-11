@@ -20,6 +20,7 @@ import {
 } from '../agent-hooks/managed-agent-hook-controls'
 import { agentHookServer } from '../agent-hooks/server'
 import { createLocalTmuxManagedPtyResolver } from '../agent-hooks/local-tmux-managed-pty'
+import { createLocalClaudeHookProcessConfirmer } from '../agent-hooks/local-claude-hook-process'
 import {
   indexPersistedPaneKeyPtyIds,
   resolveAgentWorkspaceExecutionHostId,
@@ -115,6 +116,12 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 }
 
 export function startTerminalRuntimeStartupServices(): TerminalRuntimeStartupServices {
+  agentHookServer.setClaudeHookProcessConfirmer(
+    createLocalClaudeHookProcessConfirmer({
+      getPtyId: getPtyIdForPaneKey,
+      getProvider: getDaemonProvider
+    })
+  )
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver({
       getPtyId: getPtyIdForPaneKey,

@@ -61,7 +61,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
         : incoming
     const transitioned = transitionHookPresence(
       rootIdentityIncoming,
-      this.state.lastStatusByPaneKey.get(incoming.paneKey)
+      this.state.lastStatusByPaneKey.get(incoming.paneKey),
+      origin === 'hook' && this.provenClaudeHookSenders.delete(incoming)
     )
     if (!transitioned) {
       return undefined

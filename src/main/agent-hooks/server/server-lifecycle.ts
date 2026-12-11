@@ -1,5 +1,8 @@
 import { AgentHookStartup, listenForAgentHooks } from '../../../shared/agent-hook-startup'
 import { checkHookOwnerPresence } from '../../../shared/agent-hook-owner-presence'
+import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status-terminal-owner'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { ConfirmClaudeHookProcess } from '../local-claude-hook-process'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -36,6 +39,40 @@ type HookServerStartOptions = {
 export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHookLifecycle {
   private readonly startup = new AgentHookStartup()
   private readonly claudePermissionHooks = new ClaudePermissionHookTransport()
+  private confirmClaudeHookProcess: ConfirmClaudeHookProcess | undefined
+  protected readonly provenClaudeHookSenders = new WeakSet<AgentHookEventPayload>()
+
+  setClaudeHookProcessConfirmer(confirm: ConfirmClaudeHookProcess): void {
+    this.confirmClaudeHookProcess = confirm
+  }
+
+  private async verifyProcesslessClaudeOwner(event: AgentHookEventPayload): Promise<void> {
+    const previous = this.state.lastStatusByPaneKey.get(event.paneKey)
+    const owner = previous?.agentPresence
+    if (
+      !this.confirmClaudeHookProcess ||
+      !previous ||
+      previous.providerSessionOnly ||
+      owner?.agent !== 'claude' ||
+      owner.process ||
+      owner.ended ||
+      event.connectionId !== null ||
+      event.payload.agentType !== 'claude' ||
+      !event.agentPresence?.process ||
+      event.agentPresence.ended ||
+      event.providerSessionOnly ||
+      event.isReplay ||
+      !sameAgentStatusTerminalOwner(previous, event)
+    ) {
+      return
+    }
+    if (
+      (await this.confirmClaudeHookProcess(event)) &&
+      this.state.lastStatusByPaneKey.get(event.paneKey) === previous
+    ) {
+      this.provenClaudeHookSenders.add(event)
+    }
+  }
 
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
     this.claudePermissionHooks.set(holds)
@@ -171,6 +208,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
           return
         }
         const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
+        if (source === 'claude' && normalized.event) {
+          await this.verifyProcesslessClaudeOwner(normalized.event)
+          if (!isStatusCurrent()) {
+            res.writeHead(204)
+            res.end()
+            return
+          }
+        }
         if (source === 'muse' && !normalized.event) {
           this.rearmIgnoredMuseHook(aliasedBody)
         }

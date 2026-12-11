@@ -5,7 +5,8 @@ import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 /** A pane has one owning agent; only the owner's own proven process can end it. */
 export function transitionHookPresence(
   incoming: AgentHookEventPayload,
-  previous: AgentHookEventPayload | undefined
+  previous: AgentHookEventPayload | undefined,
+  confirmedLocalClaudeSender = false
 ): AgentHookEventPayload | undefined {
   if (previous && !sameAgentStatusTerminalOwner(previous, incoming)) {
     previous = undefined
@@ -26,6 +27,17 @@ export function transitionHookPresence(
             agentPresence: { ...owner, ended: true }
           }
         : undefined
+    }
+    if (confirmedLocalClaudeSender && !owner.process && owner.agent === 'claude' && sender) {
+      const session =
+        incoming.agentPresence?.session ??
+        incoming.statusAdmissionSession ??
+        incoming.providerSession?.id ??
+        owner.session
+      return {
+        ...incoming,
+        agentPresence: { agent: 'claude', process: sender, ...(session ? { session } : {}) }
+      }
     }
     if (sender && owner.process && isSameAgentProcess(sender, owner.process)) {
       const session = owner.session
