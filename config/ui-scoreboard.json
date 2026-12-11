@@ -52,6 +52,13 @@
       "runId": 48894501719,
       "specs": ["tests/e2e/avatar-pane-polish.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-phone-status",
+      "sourceSha": "f85ea65a024adc0a5a50d8aed83bb8ac1ed07652",
+      "runId": 48898887404,
+      "specs": ["config/scripts/mobile-web-app-avatar-status-render.test.mjs"],
+      "artifacts": ["avatar-phone-status-screenshots"]
     }
   ]
 }
