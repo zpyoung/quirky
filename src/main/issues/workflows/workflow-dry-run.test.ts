@@ -245,3 +245,152 @@ describe('Test workflow', () => {
     })
   })
 })
+
+describe('Test workflow predictions match a real run', () => {
+  const REVIEW = { provider: 'github', repo: 'quirky', number: 1 } as const
+
+  it('lets a second workflow win once the first already ran on the issue', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      hotBugs({ start: 'tell', steps: { tell: { type: 'notify', to: ['desktop'], next: 'end' } } })
+    )
+    const issue = await h.fileIssue('Bug', { priority: 'urgent' })
+    await h.settle()
+    h.saveWorkflow(hotBugs({ id: 'second', name: 'Second' }))
+
+    const result = await testWith(h, issue.uid, { slug: 'second' })
+    await h.raise(issue.id, 'low')
+    await h.settle()
+    await h.raise(issue.id, 'urgent')
+    await h.settle()
+
+    expect(result.winner?.slug).toBe('second')
+    expect(result.skip).toBeNull()
+    expect(h.allRuns().map((run) => run.workflowName)).toContain('Second')
+  })
+
+  it('follows a failed plan to the fallback step, and shows that step as the approval and cap', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      hotBugs({
+        steps: {
+          fix: {
+            type: 'action',
+            action: 'worktree_run',
+            pipeline: 'bug-fix',
+            done: 'end',
+            failed: 'fallback'
+          },
+          fallback: {
+            type: 'action',
+            action: 'hand_to_bot',
+            bot: 'scout',
+            done: 'end',
+            failed: 'end'
+          }
+        }
+      })
+    )
+    h.library.length = 0
+    const issue = await h.fileIssue('Bug', { priority: 'urgent' })
+
+    const result = await testWith(h, issue.uid)
+    await h.settle()
+
+    const offer = h.runOf(issue.id).offer
+    expect(result.path.map(({ stepId, output }) => `${stepId}:${output}`)).toEqual([
+      'fix:failed',
+      'fallback:done'
+    ])
+    expect(offer?.plan?.action).toBe('hand_to_bot')
+    expect(result.approval).toEqual({ mode: 'ask', summary: offer?.plan?.summary })
+    expect(result.cap).toBe('0 of 1 active, so it would start at once')
+  })
+
+  it('shows an approval wait as the approval, as the card it raises', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      hotBugs({
+        start: 'review',
+        steps: {
+          review: { type: 'wait', for: 'approval', timeout: '1d', met: 'end', notMet: 'end' }
+        }
+      })
+    )
+    const issue = await h.fileIssue('Approval wait', { priority: 'urgent' })
+
+    const result = await testWith(h, issue.uid)
+    await h.settle()
+
+    expect(result.approval).toEqual({ mode: 'ask', summary: 'Waits for your approval, up to 1d' })
+    expect(h.attention.requests.map((request) => request.title)).toEqual(['Continue Hot bugs?'])
+  })
+
+  it('predicts no hold for a branch whose review already merged', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    h.review.byBranchResult = { state: 'merged', identity: REVIEW, headSha: 'c0ffee' }
+    const issue = await h.fileIssue('Already merged', {
+      priority: 'urgent',
+      actor: agentOnBranch('feature/done')
+    })
+
+    const result = await testWith(h, issue.uid)
+    await h.settle()
+
+    expect(result.hold).toBeNull()
+    expect(result.guard).toBe(
+      'Filed on branch feature/done, which has merged, so there is nothing to wait for'
+    )
+    expect(h.review.byBranchCalls.length).toBeGreaterThan(0)
+    expect(h.detail(h.runOf(issue.id).id).holds).toEqual([])
+  })
+
+  it('predicts no hold for a branch already contained in the base', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    h.review.contained = 'yes'
+    const issue = await h.fileIssue('Bug', {
+      priority: 'low',
+      actor: agentOnBranch('feature/merged')
+    })
+
+    const result = await testWith(h, issue.uid)
+    await h.raise(issue.id, 'urgent')
+    await h.settle()
+
+    expect(result.hold).toBeNull()
+    expect(h.detail(h.runOf(issue.id).id).holds).toEqual([])
+  })
+
+  it('predicts the branch hold a real run would sit in', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    const issue = await h.fileIssue('Open branch', {
+      priority: 'urgent',
+      actor: agentOnBranch('feature/open')
+    })
+
+    const result = await testWith(h, issue.uid)
+    await h.settle()
+
+    expect(result.hold).toBe('Waiting for branch feature/open to merge')
+    expect(h.detail(h.runOf(issue.id).id).holds.map((hold) => hold.reason)).toEqual(['branch'])
+  })
+
+  it('says the merge status is unknown when no review port is bound', async () => {
+    const h = workflowHarness({ bind: false })
+    h.saveWorkflow(hotBugs())
+    const issue = await h.fileIssue('Unbound', {
+      priority: 'urgent',
+      actor: agentOnBranch('feature/unbound')
+    })
+
+    const result = await testWith(h, issue.uid)
+
+    expect(result.guard).toBe(
+      'Filed on branch feature/unbound, but whether it has merged is unknown here'
+    )
+    expect(result.hold).toBeNull()
+  })
+})
