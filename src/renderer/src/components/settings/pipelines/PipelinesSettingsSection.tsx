@@ -1,12 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Loader2, Plus } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
 import { translate } from '@/i18n/i18n'
-import { discoverSkillsForRuntimeTarget } from '@/runtime/runtime-skills-client'
 import {
   applyPipelinePatchToYaml,
   parsePipelineYaml,
@@ -21,30 +17,23 @@ import type {
 import { NewPipelineDialog } from './NewPipelineDialog'
 import {
   createEmptyStage,
+  createSddPresetStages,
+  createStageOfKind,
   evaluatePipelineLibraryDraft,
   fileNameForEntry,
-  formatIssueLine,
+  insertStagesAfter,
   uniqueStageId,
+  type AddStageKind,
   type PipelineEditorMode
 } from './pipeline-library-draft'
 import { PipelineCanvas } from './PipelineCanvas'
+import { loadStageSkillNames } from './pipeline-stage-skill-names'
+import { PipelineEditorModeToggle } from './PipelineEditorModeToggle'
+import { PipelineLibraryTabs } from './PipelineLibraryTabs'
 import { PipelineMetadataForm } from './PipelineMetadataForm'
+import { PipelineValidationBanner } from './PipelineValidationBanner'
 import { PipelineYamlEditor, salvageEditablePipelineDefinition } from './PipelineYamlEditor'
 import { StageEditorPopover, type StagePopoverTab } from './StageEditorPopover'
-
-/** Skill names the pipeline host's launch check accepts; a host without `pipeline.stageSkills`
- *  falls back to bare discovery names, which omit Claude plugin skills. */
-async function loadStageSkillNames(): Promise<string[]> {
-  const bridge = getWorkstreamsBridge()
-  if (bridge && typeof bridge.pipelineStageSkills === 'function') {
-    const listed = await bridge.pipelineStageSkills().catch(() => null)
-    if (listed) {
-      return listed.skills
-    }
-  }
-  const result = await discoverSkillsForRuntimeTarget({ kind: 'local' } as const)
-  return result.skills.map((skill) => skill.name)
-}
 
 export function PipelinesSettingsSection(): React.JSX.Element {
   const [entries, setEntries] = useState<PipelineLibraryEntry[]>([])
@@ -163,6 +152,14 @@ export function PipelinesSettingsSection(): React.JSX.Element {
     setSaveError(null)
   }
 
+  const handleEditorModeChange = (value: PipelineEditorMode): void => {
+    setEditorMode(value)
+    if (value === 'form' && activeEntry) {
+      const parsed = parsePipelineYaml(activeEntry.id, draftYaml)
+      setDraftDef(parsed.definition ?? salvageEditablePipelineDefinition(activeEntry.id, draftYaml))
+    }
+  }
+
   const handleYamlChange = (nextYaml: string): void => {
     setDraftYaml(nextYaml)
     if (activeEntry) {
@@ -232,18 +229,24 @@ export function PipelinesSettingsSection(): React.JSX.Element {
     }
   }
 
-  const handleAddStage = (): void => {
+  const handleAddStage = (kind: AddStageKind): void => {
     if (!draftDef) {
       return
     }
-    const newStage = createEmptyStage(draftDef.stages)
-    const insertAt = selectedStageIndex !== -1 ? selectedStageIndex + 1 : draftDef.stages.length
+    const added =
+      kind === 'sdd-preset'
+        ? createSddPresetStages(draftDef.stages)
+        : [
+            kind === 'standard'
+              ? createEmptyStage(draftDef.stages)
+              : createStageOfKind(kind, draftDef.stages)
+          ]
     applyDefinitionEdit({
       ...draftDef,
-      stages: [...draftDef.stages.slice(0, insertAt), newStage, ...draftDef.stages.slice(insertAt)]
+      stages: insertStagesAfter(draftDef.stages, selectedStageIndex, added)
     })
-    setSelectedStageId(newStage.id)
-    setPopoverTab('instructions')
+    setSelectedStageId(added[0].id)
+    setPopoverTab(kind === 'review' ? 'lenses' : kind === 'standard' ? 'instructions' : 'tasks')
     setPopoverOpen(true)
   }
 
@@ -330,31 +333,11 @@ export function PipelinesSettingsSection(): React.JSX.Element {
   return (
     <div className="space-y-5" data-slot="pipelines-settings-section">
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        {libraryEvaluation.entries.length > 0 ? (
-          <Tabs value={activeEntry?.id ?? ''} onValueChange={selectPipeline}>
-            <TabsList
-              aria-label={translate('settings.pipelines.tabsLabel', 'Pipelines')}
-              className="flex-wrap"
-            >
-              {libraryEvaluation.entries.map((entry) => (
-                <TabsTrigger key={entry.id} value={entry.id}>
-                  <span className="text-xs">{entry.definition?.name.trim() || entry.id}</span>
-                  {(entry.definition?.defaultFor ?? []).map((kind) => (
-                    <Badge key={kind} variant="outline" className="h-4">
-                      <span className="font-mono text-3xs">{kind}</span>
-                    </Badge>
-                  ))}
-                  {!entry.valid || entry.issues.length > 0 ? (
-                    <span
-                      className="size-1.5 rounded-full bg-destructive"
-                      aria-label={translate('settings.pipelines.pipelineHasErrors', 'has errors')}
-                    />
-                  ) : null}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        ) : null}
+        <PipelineLibraryTabs
+          entries={libraryEvaluation.entries}
+          activeId={activeEntry?.id ?? ''}
+          onSelect={selectPipeline}
+        />
 
         <Button type="button" variant="outline" size="sm" onClick={() => setNewModalOpen(true)}>
           <Plus className="size-3.5" />
@@ -362,32 +345,7 @@ export function PipelinesSettingsSection(): React.JSX.Element {
         </Button>
 
         <div className="ml-auto flex items-center gap-2">
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            value={editorMode}
-            aria-label={translate('settings.pipelines.editorMode', 'Editor view')}
-            onValueChange={(value) => {
-              if (value === 'form' || value === 'yaml') {
-                setEditorMode(value)
-                if (value === 'form' && activeEntry) {
-                  const parsed = parsePipelineYaml(activeEntry.id, draftYaml)
-                  setDraftDef(
-                    parsed.definition ??
-                      salvageEditablePipelineDefinition(activeEntry.id, draftYaml)
-                  )
-                }
-              }
-            }}
-          >
-            <ToggleGroupItem value="form">
-              {translate('settings.pipelines.viewForm', 'Form')}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="yaml">
-              {translate('settings.pipelines.viewYaml', 'YAML')}
-            </ToggleGroupItem>
-          </ToggleGroup>
+          <PipelineEditorModeToggle value={editorMode} onChange={handleEditorModeChange} />
           {isDirty ? (
             <Button
               type="button"
@@ -414,46 +372,11 @@ export function PipelinesSettingsSection(): React.JSX.Element {
 
       {activeEntry ? (
         <>
-          {liveIssues.length > 0 ? (
-            <div
-              role="alert"
-              data-slot="pipeline-validation-banner"
-              className="flex items-start gap-2.5 rounded-lg border border-destructive/50 bg-destructive/10 px-3.5 py-2.5 text-xs text-foreground"
-            >
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <div className="space-y-1">
-                <p className="font-medium">
-                  <span className="font-semibold text-destructive">
-                    {fileNameForEntry(activeEntry)}
-                    {translate(
-                      'auto.components.settings.pipelines.PipelinesSettingsSection.12c601decb',
-                      ' has '
-                    )}
-                    {liveIssues.length}{' '}
-                    {liveIssues.length === 1
-                      ? translate(
-                          'auto.components.settings.pipelines.PipelinesSettingsSection.3d98117bc8',
-                          'error'
-                        )
-                      : translate(
-                          'auto.components.settings.pipelines.PipelinesSettingsSection.e3797760a5',
-                          'errors'
-                        )}
-                    .
-                  </span>{' '}
-                  {liveIssues
-                    .map((issue) => formatIssueLine(issue, draftDef?.stages ?? []))
-                    .join(' ')}
-                </p>
-                <p className="text-muted-foreground">
-                  {translate(
-                    'settings.pipelines.invalidNote',
-                    "This pipeline can't be picked for new workstreams until it's fixed. Running workstreams keep their own copy and aren't affected."
-                  )}
-                </p>
-              </div>
-            </div>
-          ) : null}
+          <PipelineValidationBanner
+            fileName={fileNameForEntry(activeEntry)}
+            issues={liveIssues}
+            stages={draftDef?.stages ?? []}
+          />
           {saveError ? (
             <div
               role="alert"

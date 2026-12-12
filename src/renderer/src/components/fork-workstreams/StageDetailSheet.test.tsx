@@ -15,6 +15,13 @@ import type {
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { i18n } from '../../i18n/i18n'
 import { StageDetailSheet } from './StageDetailSheet'
+import {
+  makeLedgerEntry,
+  makeLensState,
+  makeRecord,
+  makeRound,
+  makeTask
+} from './StageTaskGraphTestFixtures'
 
 const mocks = vi.hoisted(() => ({
   runMutation: vi.fn(),
@@ -358,5 +365,53 @@ describe('StageDetailSheet', () => {
     )!
     fireEvent.click(openDecisionBtn)
     expect(mocks.openDecisionDetail).toHaveBeenCalledWith('ws-1', 'dec-cap')
+  })
+
+  it('mounts the task graph card for a task-graph stage state', () => {
+    const ws = makeWorkstream(
+      makeState('review', {
+        taskGraph: {
+          tasks: [makeTask('t1')],
+          revision: 1,
+          amendments: [],
+          records: { t1: makeRecord({ status: 'running', attempt: 1 }) },
+          greenByMember: {},
+          integrationHeadByMember: {},
+          gates: [],
+          checkpoints: [],
+          approval: 'not-required',
+          mainTreePaused: false
+        }
+      })
+    )
+    renderSheet(ws)
+    expect(document.body.querySelector('[data-testid="stage-task-graph"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="stage-review-round"]')).toBeNull()
+  })
+
+  it('mounts the review round card with this stage ledger entries', () => {
+    const ws = makeWorkstream(
+      makeState('review', {
+        review: {
+          entryGate: null,
+          rounds: [makeRound({ lenses: { correctness: makeLensState('reported') } })],
+          gates: [],
+          greenByMember: {},
+          integrationHeadByMember: {},
+          stageStartByMember: {}
+        }
+      })
+    )
+    renderSheet({
+      ...ws,
+      rulingsLedger: [
+        makeLedgerEntry('C-1', 'HIGH'),
+        { ...makeLedgerEntry('X-9', 'LOW'), stageId: 'other' }
+      ]
+    })
+    expect(document.body.querySelector('[data-testid="stage-review-round"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="finding-row-C-1"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="finding-row-X-9"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="stage-task-graph"]')).toBeNull()
   })
 })

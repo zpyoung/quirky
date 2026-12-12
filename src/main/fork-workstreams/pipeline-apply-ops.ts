@@ -17,6 +17,7 @@ import {
 } from './pipeline-context'
 import { PipelineLockedTests } from './pipeline-locked-tests'
 import { openStage } from './pipeline-open-ops'
+import { assertStageKindsSupported } from './stage-kind-support'
 import {
   createPipelineRunRecord,
   findCarriedOverLockedTests,
@@ -66,6 +67,7 @@ export async function applyPipeline(
       'A pipeline is already applied; use pipelineSwitch to switch.'
     )
   }
+  await assertStageKindsSupported(ctx, current, definition)
 
   const at = new Date(ctx.now()).toISOString()
   const runId = `prun_${createUlid(ctx.now())}`
@@ -125,6 +127,7 @@ export async function switchPipeline(
   if (current.archivedAt !== null) {
     throw workstreamError('workstream_archived', 'This workstream is archived.')
   }
+  await assertStageKindsSupported(ctx, current, definition)
 
   const at = new Date(ctx.now()).toISOString()
   const runId = `prun_${createUlid(ctx.now())}`

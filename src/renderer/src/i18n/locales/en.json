@@ -13914,7 +13914,11 @@
             "675c41b0f0": "Inputs & outputs",
             "4c88111f0c": "Rounds",
             "21582f3524": "Gate",
-            "1b818c70d4": "Instructions"
+            "1b818c70d4": "Instructions",
+            "4a0c9f6cb5": "Tasks",
+            "05fdfb1a80": "Checkpoints",
+            "7d7b84418f": "Lenses",
+            "3340f069c3": "Exit"
           },
           "StageEditorRoundsTab": {
             "1e5fba98ba": "Single agent",

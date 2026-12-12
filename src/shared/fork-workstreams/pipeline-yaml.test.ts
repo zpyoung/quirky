@@ -12,7 +12,14 @@ import {
   validatePipelineDefinition,
   validatePipelineLibrary
 } from './pipeline-yaml'
-import type { PipelineDefinition, PipelineLibraryEntry } from './workstream-pipeline-types'
+import type {
+  LensSpec,
+  PipelineDefinition,
+  PipelineLibraryEntry,
+  PipelineStage,
+  ReviewStageConfig,
+  TaskGraphStageConfig
+} from './workstream-pipeline-types'
 
 function entryFromYaml(id: string, rawYaml: string): PipelineLibraryEntry {
   const parsed = parsePipelineYaml(id, rawYaml)
@@ -81,6 +88,37 @@ describe('pipeline starters', () => {
     expect(validated.every((entry) => entry.valid && entry.issues.length === 0)).toBe(true)
   })
 
+  it('gives the Feature starter a task-graph Implement stage and a review Review stage', () => {
+    const stages = entryFromYaml('feature', FEATURE_STARTER_YAML).definition?.stages ?? []
+    const implement = stages.find((stage) => stage.id === 'implement')
+    const review = stages.find((stage) => stage.id === 'review')
+
+    expect(implement?.kind).toBe('task-graph')
+    expect(implement?.rounds).toBeNull()
+    expect(implement?.gate.kind).toBe('orchestrator')
+    expect(implement?.taskGraph).toMatchObject({
+      width: 4,
+      requireGraphApproval: false,
+      checkpoints: { enabled: true }
+    })
+    expect(implement?.taskGraph?.checkpoints.lenses).toHaveLength(3)
+    expect(review?.kind).toBe('review')
+    expect(review?.review).toMatchObject({
+      threshold: 'LOW',
+      roundCap: 5,
+      closureRounds: true,
+      fixers: { width: 4 }
+    })
+    expect(review?.review?.lenses).toHaveLength(3)
+  })
+
+  it('gives the Bug-fix starter a review Review stage and leaves its other stages standard', () => {
+    const stages = entryFromYaml('bug-fix', BUG_FIX_STARTER_YAML).definition?.stages ?? []
+
+    expect(stages.find((stage) => stage.id === 'review')?.kind).toBe('review')
+    expect(stages.filter((stage) => stage.id !== 'review').every((stage) => !stage.kind)).toBe(true)
+  })
+
   it('produces non-conflicting library entries via starterYamlFor', () => {
     const featureEntry = entryFromYaml('feature', FEATURE_STARTER_YAML)
     const customFromFeature = entryFromYaml(
@@ -119,7 +157,7 @@ describe('parsePipelineYaml and validatePipelineDefinition', () => {
         if (stage.id === 'reproduce' && stage.gate.kind === 'evidence') {
           return { ...stage, gate: { ...stage.gate, attempts: 11 } }
         }
-        if (stage.id === 'review' && stage.rounds) {
+        if (stage.id === 'simplify' && stage.rounds) {
           return { ...stage, rounds: { ...stage.rounds, max: 11 } }
         }
         return stage
@@ -131,7 +169,7 @@ describe('parsePipelineYaml and validatePipelineDefinition', () => {
       expect.objectContaining({ stageId: 'reproduce', tab: 'gate', field: 'attempts' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'review', tab: 'rounds', field: 'max' })
+      expect.objectContaining({ stageId: 'simplify', tab: 'rounds', field: 'max' })
     )
   })
 
@@ -203,6 +241,190 @@ describe('parsePipelineYaml and validatePipelineDefinition', () => {
         tab: 'instructions',
         code: 'duplicate_stage_id'
       })
+    )
+  })
+})
+
+function lens(id: string, idPrefix: string): LensSpec {
+  return { id, name: id, skill: null, prompt: null, cast: null, idPrefix }
+}
+
+const COMMAND_SPEC = { command: 'pnpm test', ci: null, timeoutSeconds: 600 }
+
+function taskGraphConfig(overrides: Partial<TaskGraphStageConfig> = {}): TaskGraphStageConfig {
+  return {
+    width: 3,
+    requireGraphApproval: false,
+    implementerCast: null,
+    gate: {
+      build: null,
+      targetedTest: null,
+      testGlob: null,
+      fullSuite: COMMAND_SPEC,
+      mergeGateCi: null,
+      timeoutSeconds: 600
+    },
+    checkpoints: { enabled: true, maxOpen: 2, lenses: [lens('correctness', 'C')] },
+    ...overrides
+  }
+}
+
+function reviewConfig(overrides: Partial<ReviewStageConfig> = {}): ReviewStageConfig {
+  return {
+    lenses: [lens('correctness', 'C'), lens('safety', 'S')],
+    threshold: 'HIGH',
+    roundCap: 3,
+    closureRounds: true,
+    entryGate: COMMAND_SPEC,
+    fixers: { cast: null, width: 2 },
+    ...overrides
+  }
+}
+
+function withKindStage(stage: Partial<PipelineStage>): PipelineDefinition {
+  const base = parsePipelineYaml('feature', FEATURE_STARTER_YAML).definition!
+  const template = base.stages[0]
+  return {
+    ...base,
+    stages: [
+      {
+        ...template,
+        id: 'engine',
+        skill: null,
+        prompt: null,
+        rounds: null,
+        gate: { kind: 'orchestrator' },
+        ...stage
+      }
+    ]
+  }
+}
+
+describe('validatePipelineDefinition stage kinds', () => {
+  it('accepts a well-formed task-graph stage without instructions', () => {
+    const def = withKindStage({ kind: 'task-graph', taskGraph: taskGraphConfig() })
+    expect(validatePipelineDefinition(def)).toEqual([])
+  })
+
+  it('requires the kind config', () => {
+    expect(validatePipelineDefinition(withKindStage({ kind: 'task-graph' }))).toContainEqual(
+      expect.objectContaining({ tab: 'tasks', code: 'missing_task_graph_config' })
+    )
+    const review = validatePipelineDefinition(withKindStage({ kind: 'review', review: null }))
+    expect(review.map((issue) => issue.code)).toContain('missing_review_config')
+  })
+
+  it('rejects rounds and non-orchestrator gates on both kinds', () => {
+    for (const kind of ['task-graph', 'review'] as const) {
+      const issues = validatePipelineDefinition(
+        withKindStage({
+          kind,
+          taskGraph: taskGraphConfig(),
+          review: reviewConfig(),
+          rounds: {
+            mode: 'single-agent',
+            max: 2,
+            stopOnNoProgress: false,
+            agent: { cast: null, skill: 'x', prompt: null }
+          },
+          gate: { kind: 'approval' }
+        })
+      )
+      expect(issues.map((issue) => issue.code)).toEqual(
+        expect.arrayContaining(['rounds_not_allowed', 'gate_kind_not_orchestrator'])
+      )
+    }
+  })
+
+  it('rejects the SDD skill in a task-graph stage', () => {
+    const issues = validatePipelineDefinition(
+      withKindStage({
+        kind: 'task-graph',
+        taskGraph: taskGraphConfig(),
+        skill: 'quirk:subagent-driven-development'
+      })
+    )
+    expect(issues).toContainEqual(
+      expect.objectContaining({ code: 'sdd_skill_in_task_graph', tab: 'instructions' })
+    )
+  })
+
+  it('routes task-graph range and gate issues to tasks and checkpoints', () => {
+    const issues = validatePipelineDefinition(
+      withKindStage({
+        kind: 'task-graph',
+        taskGraph: taskGraphConfig({
+          width: 9,
+          gate: {
+            build: null,
+            targetedTest: null,
+            testGlob: null,
+            fullSuite: {
+              command: 'x',
+              ci: { provider: 'github', workflow: 'w', inputs: {} },
+              timeoutSeconds: 1
+            },
+            mergeGateCi: null,
+            timeoutSeconds: 1
+          },
+          checkpoints: { enabled: true, maxOpen: 5, lenses: [] }
+        })
+      })
+    )
+    expect(issues).toContainEqual(expect.objectContaining({ tab: 'tasks', code: 'invalid_width' }))
+    expect(issues).toContainEqual(
+      expect.objectContaining({ tab: 'tasks', code: 'invalid_gate_command' })
+    )
+    expect(issues).toContainEqual(
+      expect.objectContaining({ tab: 'checkpoints', code: 'invalid_checkpoint_cap' })
+    )
+    expect(issues).toContainEqual(
+      expect.objectContaining({ tab: 'checkpoints', code: 'missing_lenses' })
+    )
+  })
+
+  it('routes review issues to lenses and exit', () => {
+    const issues = validatePipelineDefinition(
+      withKindStage({
+        kind: 'review',
+        review: reviewConfig({
+          lenses: [lens('a', 'ab1'), lens('a', 'C'), lens('b', 'C')],
+          roundCap: 11,
+          fixers: { cast: null, width: 0 },
+          entryGate: { command: null, ci: null, timeoutSeconds: 1 }
+        })
+      })
+    )
+    expect(issues.filter((issue) => issue.code === 'invalid_lens')).toHaveLength(3)
+    expect(issues).toContainEqual(
+      expect.objectContaining({ tab: 'exit', code: 'invalid_round_cap' })
+    )
+    expect(issues).toContainEqual(expect.objectContaining({ tab: 'exit', code: 'invalid_width' }))
+    expect(issues).toContainEqual(
+      expect.objectContaining({ tab: 'exit', code: 'invalid_gate_command' })
+    )
+  })
+
+  it('routes zod paths under taskGraph and review to the matching tabs', () => {
+    const rawTaskGraph = parsePipelineYaml(
+      'feature',
+      FEATURE_STARTER_YAML.replace(
+        'id: brainstorm',
+        'id: brainstorm\n    kind: task-graph\n    taskGraph: { width: "wide" }'
+      )
+    )
+    expect(rawTaskGraph.issues).toContainEqual(
+      expect.objectContaining({ stageId: 'brainstorm', tab: 'tasks', field: 'width' })
+    )
+    const rawReview = parsePipelineYaml(
+      'feature',
+      FEATURE_STARTER_YAML.replace(
+        'id: brainstorm',
+        'id: brainstorm\n    kind: review\n    review: { roundCap: "x" }'
+      )
+    )
+    expect(rawReview.issues).toContainEqual(
+      expect.objectContaining({ stageId: 'brainstorm', tab: 'exit', field: 'roundCap' })
     )
   })
 })

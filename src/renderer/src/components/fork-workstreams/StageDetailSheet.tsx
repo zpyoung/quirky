@@ -37,6 +37,8 @@ import {
 } from './WorkstreamDecisionBatchRow'
 import { stageGateLabel } from './dashboard/PipelineCard'
 import { formatBindingHeader, StageGateResultsCard, StageRoundsCard } from './StageDetailGateRounds'
+import { StageReviewRoundCard } from './StageReviewRoundCard'
+import { StageTaskGraphCard } from './StageTaskGraphCard'
 
 const K = 'components.fork-workstreams.pipelines.stageSheet'
 
@@ -51,7 +53,9 @@ const DECISION_KIND_LABEL: Record<StageDecisionKind, string> = {
   'cast-fallback': 'Cast fallback',
   'missing-skill': 'Missing skill',
   'stuck-hard-limit': 'Stuck session',
-  'unanswered-question': 'Unanswered question'
+  'unanswered-question': 'Unanswered question',
+  'graph-approval': 'Graph approval',
+  'stage-stalled': 'Stage stalled'
 }
 
 function CapDecisionSection({
@@ -304,6 +308,14 @@ export function StageDetailSheet({
             <StageGateResultsCard summary={summary} />
 
             <StageRoundsCard summary={summary} />
+
+            <StageTaskGraphCard summary={summary} decisions={stageDecisions} />
+
+            <StageReviewRoundCard
+              summary={summary}
+              workstreamId={workstream.id}
+              ledger={(workstream.rulingsLedger ?? []).filter((entry) => entry.stageId === stageId)}
+            />
 
             <Card data-testid="stage-cast-detail">
               <CardHeader>

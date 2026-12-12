@@ -9,12 +9,16 @@ import {
   Clock,
   File,
   GitBranch,
+  GitMerge,
   GitPullRequest,
   Link,
+  ListChecks,
+  OctagonX,
   Play,
   RotateCw,
   Scale,
   ShieldAlert,
+  ShieldCheck,
   SkipForward,
   ToggleRight,
   Undo2,
@@ -57,7 +61,11 @@ const GLYPH_BY_KIND: Record<ActivityKind, LucideIcon> = {
   'stage-gate-failed': AlertTriangle,
   'stage-verdict-refused': ShieldAlert,
   'stage-stuck': Clock,
-  'pipeline-completed': CheckCircle2
+  'pipeline-completed': CheckCircle2,
+  'stage-task-merged': GitMerge,
+  'stage-task-stopped': OctagonX,
+  'stage-checkpoint-closed': ShieldCheck,
+  'stage-review-round-closed': ListChecks
 }
 
 const KNOWN_ACTIVITY_KINDS: ReadonlySet<string> = new Set(Object.keys(GLYPH_BY_KIND))
@@ -178,6 +186,20 @@ function verbOf(kind: ActivityKind): string {
       return translate(
         'components.fork-workstreams.pipelines.activityPipelineCompleted',
         'Pipeline complete'
+      )
+    case 'stage-task-merged':
+      return translate('components.fork-workstreams.pipelines.activityTaskMerged', 'Merged task')
+    case 'stage-task-stopped':
+      return translate('components.fork-workstreams.pipelines.activityTaskStopped', 'Stopped task')
+    case 'stage-checkpoint-closed':
+      return translate(
+        'components.fork-workstreams.pipelines.activityCheckpointClosed',
+        'Closed checkpoint'
+      )
+    case 'stage-review-round-closed':
+      return translate(
+        'components.fork-workstreams.pipelines.activityReviewRoundClosed',
+        'Closed review round'
       )
   }
 }

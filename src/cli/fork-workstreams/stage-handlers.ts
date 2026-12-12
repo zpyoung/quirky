@@ -1,6 +1,11 @@
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import type { z } from 'zod'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
-import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
+import {
+  WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY,
+  WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
+} from '../../shared/fork-workstreams/pipeline-capability'
 import type {
   StageAdvanceResult,
   StageLaunchResult,
@@ -9,10 +14,18 @@ import type {
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import {
   workstreamStageAdvanceParams,
+  workstreamStageFixPacketsParams,
   workstreamStageHandoffParams,
   workstreamStageLaunchParams,
+  workstreamStageLensRelaunchParams,
+  workstreamStageLensReportParams,
+  workstreamStageReworkParams,
+  workstreamStageRulingsParams,
   workstreamStageShowParams,
   workstreamStageSkipRequestParams,
+  workstreamStageTaskActionParams,
+  workstreamStageTasksAmendParams,
+  workstreamStageTasksSubmitParams,
   workstreamStageVerdictParams
 } from '../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamMutationResult } from '../../shared/fork-workstreams/workstream-types'
@@ -29,7 +42,10 @@ function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
-async function requireStageCapabilities(context: HandlerContext): Promise<void> {
+async function requireStageCapabilities(
+  context: HandlerContext,
+  extraCapability?: string
+): Promise<void> {
   const status = await context.client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities
   if (!capabilities?.includes(WORKSTREAMS_RUNTIME_CAPABILITY)) {
@@ -42,6 +58,12 @@ async function requireStageCapabilities(context: HandlerContext): Promise<void> 
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Quirky version does not support workstream pipelines. Update or restart Quirky and try again.'
+    )
+  }
+  if (extraCapability !== undefined && !capabilities.includes(extraCapability)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Quirky version does not support task-graph and review stages. Update or restart Quirky and try again.'
     )
   }
 }
@@ -82,6 +104,59 @@ function parseOutputBindings(flags: Flags): Record<string, string> | undefined {
     outputs[key] = path
   }
   return outputs
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function readFlagFile(context: HandlerContext, name: string): Promise<string> {
+  const path = resolve(context.cwd, getRequiredStringFlag(context.flags, name))
+  try {
+    return await readFile(path, 'utf8')
+  } catch (error) {
+    throw invalid(
+      `Could not read --${name} file at ${path}: ${error instanceof Error ? error.message : String(error)}`
+    )
+  }
+}
+
+/** The parsed JSON of `--file`, as a params fragment: a bare array lands under `arrayKey`. */
+async function readJsonFileBody(
+  context: HandlerContext,
+  arrayKey: string | null
+): Promise<Record<string, unknown>> {
+  const raw = await readFlagFile(context, 'file')
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    throw invalid(
+      `--file is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+    )
+  }
+  if (Array.isArray(parsed) && arrayKey !== null) {
+    return { [arrayKey]: parsed }
+  }
+  if (isRecord(parsed)) {
+    return parsed
+  }
+  throw invalid(
+    arrayKey === null ? '--file must hold a JSON object' : '--file must hold a JSON object or array'
+  )
+}
+
+function stageKindHandler(
+  verb: string,
+  method: string,
+  buildParams: (context: HandlerContext) => Promise<unknown>
+): CommandHandler {
+  return async (context) => {
+    const params = await buildParams(context)
+    await requireStageCapabilities(context, WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY)
+    const response = await context.client.call<WorkstreamMutationResult>(method, params)
+    printResult(response, context.json, (result) => formatWorkstreamChange(verb, result.workstream))
+  }
 }
 
 function formatStageShow(result: WorkstreamStageShowResult): string {
@@ -218,5 +293,97 @@ export const WORKSTREAM_STAGE_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, (result) =>
       formatWorkstreamChange('Recorded handoff', result.workstream)
     )
-  }
+  },
+  'workstream stage tasks submit': stageKindHandler(
+    'Submitted task graph',
+    'workstream.stageTasksSubmit',
+    async (context) =>
+      parseParams(workstreamStageTasksSubmitParams, {
+        ...(await readJsonFileBody(context, 'tasks')),
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId')
+      })
+  ),
+  'workstream stage tasks amend': stageKindHandler(
+    'Amended task graph',
+    'workstream.stageTasksAmend',
+    async (context) =>
+      parseParams(workstreamStageTasksAmendParams, {
+        ...(await readJsonFileBody(context, null)),
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId')
+      })
+  ),
+  'workstream stage task': stageKindHandler(
+    'Applied task action',
+    'workstream.stageTaskAction',
+    async (context) => {
+      const addScope = getRepeatedStringFlag(context.flags, 'add-scope')
+      const contract = context.flags.has('contract-file')
+        ? await readFlagFile(context, 'contract-file')
+        : undefined
+      return parseParams(workstreamStageTaskActionParams, {
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId'),
+        taskId: getRequiredStringFlag(context.flags, 'task'),
+        action: getRequiredStringFlag(context.flags, 'action'),
+        ...(addScope.length > 0 ? { addScope } : {}),
+        ...(contract === undefined ? {} : { contract }),
+        ...optionalFlag(context.flags, 'head', 'head'),
+        reason: getRequiredStringFlag(context.flags, 'reason')
+      })
+    }
+  ),
+  'workstream stage rework': stageKindHandler(
+    'Recorded rework',
+    'workstream.stageRework',
+    async (context) =>
+      parseParams(workstreamStageReworkParams, {
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId'),
+        checkpointId: getRequiredStringFlag(context.flags, 'checkpoint'),
+        taskId: getRequiredStringFlag(context.flags, 'task'),
+        reason: getRequiredStringFlag(context.flags, 'reason')
+      })
+  ),
+  'workstream stage lens-report': stageKindHandler(
+    'Recorded lens report',
+    'workstream.stageLensReport',
+    async (context) =>
+      parseParams(workstreamStageLensReportParams, {
+        report: await readJsonFileBody(context, null),
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId')
+      })
+  ),
+  'workstream stage lens-relaunch': stageKindHandler(
+    'Relaunched lens',
+    'workstream.stageLensRelaunch',
+    async (context) =>
+      parseParams(workstreamStageLensRelaunchParams, {
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId'),
+        lensId: getRequiredStringFlag(context.flags, 'lens')
+      })
+  ),
+  'workstream stage rulings': stageKindHandler(
+    'Recorded rulings',
+    'workstream.stageRulings',
+    async (context) =>
+      parseParams(workstreamStageRulingsParams, {
+        ...(await readJsonFileBody(context, 'rulings')),
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId')
+      })
+  ),
+  'workstream stage fix-packets': stageKindHandler(
+    'Submitted fix packets',
+    'workstream.stageFixPackets',
+    async (context) =>
+      parseParams(workstreamStageFixPacketsParams, {
+        ...(await readJsonFileBody(context, 'packets')),
+        ...optionalIdParam(context.flags),
+        ...optionalFlag(context.flags, 'stage', 'stageId')
+      })
+  )
 }

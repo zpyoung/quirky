@@ -180,25 +180,24 @@ describe('PipelinesSettingsSection', () => {
       'Reproduce with a failing test, fix it, simplify, review, and open a draft PR.'
     )
 
-    // Canvas renders single-agent rounds (Simplify), check-then-fix rounds (Review), gate diamonds, skip arcs
+    // Canvas renders single-agent rounds (Simplify), the review-kind node (Review), gate diamonds, skip arcs
     const simplifyStage = container.querySelector('[data-stage-id="simplify"]')
     expect(simplifyStage).not.toBeNull()
     expect(container.querySelector('[data-node-kind="single-agent"]')).not.toBeNull()
-    expect(container.querySelector('[data-node-kind="check"]')).not.toBeNull()
-    expect(container.querySelector('[data-node-kind="fix"]')).not.toBeNull()
+    expect(container.querySelector('[data-node-kind="review"]')).not.toBeNull()
     expect(container.querySelector('[data-gate-stage-id="reproduce"]')).not.toBeNull()
     expect(container.querySelector('[data-skip-stage-id="simplify"]')).not.toBeNull()
 
     // Explicitly no "Pipeline as a list" view
     expect(screen.queryByText(/Pipeline as a list/i)).not.toBeInTheDocument()
 
-    // Clicking Review check node opens docked popover on Rounds tab
-    const checkNode = container.querySelector('[data-node-kind="check"]')!
-    await user.click(checkNode)
+    // Clicking the Review node opens the docked popover on the Lenses tab
+    const reviewNode = container.querySelector('[data-node-kind="review"]')!
+    await user.click(reviewNode)
 
     const popover = screen.getByRole('dialog', { name: 'Stage settings' })
     expect(popover).toBeInTheDocument()
-    expect(within(popover).getByRole('tab', { name: 'Rounds' })).toHaveAttribute(
+    expect(within(popover).getByRole('tab', { name: 'Lenses' })).toHaveAttribute(
       'aria-selected',
       'true'
     )
@@ -437,6 +436,7 @@ describe('PipelinesSettingsSection', () => {
 
     // Add a stage via canvas toolbar
     await user.click(screen.getByRole('button', { name: 'Stage' }))
+    await user.click(await screen.findByRole('menuitem', { name: /Standard stage/ }))
     const newPopover = screen.getByRole('dialog', { name: 'Stage settings' })
     expect(within(newPopover).getByLabelText('Stage name')).toHaveValue('Stage 6')
 
@@ -453,5 +453,96 @@ describe('PipelinesSettingsSection', () => {
     await user.click(within(newPopover).getByRole('button', { name: 'Move stage earlier' }))
     await user.click(within(newPopover).getByRole('button', { name: 'Delete stage' }))
     expect(screen.queryByRole('dialog', { name: 'Stage settings' })).not.toBeInTheDocument()
+  })
+
+  it('offers four add-stage entries and the SDD preset inserts a task graph then a review stage', async () => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+
+    const { container } = render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+
+    await user.click(screen.getByRole('button', { name: 'Stage' }))
+    const entries = await screen.findAllByRole('menuitem')
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining('Standard stage'),
+      expect.stringContaining('Task graph'),
+      expect.stringContaining('Review'),
+      expect.stringContaining('SDD preset')
+    ])
+
+    await user.click(screen.getByRole('menuitem', { name: /SDD preset/ }))
+
+    const taskGraphNode = container.querySelector('[data-node-kind="task-graph"]')!
+    // the Bug-fix starter already has a review stage; the preset's review node comes last
+    const reviewNode = Array.from(container.querySelectorAll('[data-node-kind="review"]')).at(-1)!
+    expect(taskGraphNode).not.toBeNull()
+    expect(reviewNode).not.toBeNull()
+    expect(taskGraphNode.compareDocumentPosition(reviewNode)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(taskGraphNode).toHaveAccessibleName(/Task graph · width 4 · checkpoints on/)
+    expect(reviewNode).toHaveAccessibleName(/Review · 3 lenses · ≤ LOW · cap 5/)
+
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    expect(within(popover).getByRole('tab', { name: 'Tasks' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+
+    await user.click(screen.getByRole('radio', { name: 'YAML' }))
+    expect(screen.getByDisplayValue(/taskContracts/)).toBeInTheDocument()
+    expect(screen.getByDisplayValue(/task-contracts\.json/)).toBeInTheDocument()
+  })
+
+  it('shows kind-specific tabs for review and task graph stages instead of Rounds and Gate', async () => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+
+    const { container } = render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+
+    await user.click(screen.getByRole('button', { name: 'Stage' }))
+    await user.click(await screen.findByRole('menuitem', { name: /^Review/ }))
+
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    expect(within(popover).getByRole('tab', { name: 'Lenses' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(within(popover).getByRole('tab', { name: 'Exit' })).toBeInTheDocument()
+    expect(within(popover).queryByRole('tab', { name: 'Rounds' })).not.toBeInTheDocument()
+    expect(within(popover).queryByRole('tab', { name: 'Gate' })).not.toBeInTheDocument()
+
+    await user.click(within(popover).getByRole('tab', { name: 'Exit' }))
+    expect(within(popover).getByLabelText('Highest severity allowed open')).toBeInTheDocument()
+    expect(
+      within(popover).getByRole('switch', { name: 'Later rounds review the fix delta' })
+    ).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(container.querySelector('[data-stage-id="reproduce"]')!)
+    const standardPopover = screen.getByRole('dialog', { name: 'Stage settings' })
+    expect(within(standardPopover).getByRole('tab', { name: 'Rounds' })).toBeInTheDocument()
+    expect(within(standardPopover).queryByRole('tab', { name: 'Lenses' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a task graph stage valid when CI gates are toggled and restores the command', async () => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+
+    render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+
+    await user.click(screen.getByRole('button', { name: 'Stage' }))
+    await user.click(await screen.findByRole('menuitem', { name: /^Task graph/ }))
+
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    await user.click(within(popover).getByRole('switch', { name: 'Run gates on CI' }))
+    expect(within(popover).queryByLabelText('Full suite (final gate)')).not.toBeInTheDocument()
+    expect(within(popover).getByLabelText('CI workflow')).toBeInTheDocument()
+    await user.type(within(popover).getByLabelText('CI workflow'), 'ci.yml')
+    expect(within(popover).queryByRole('alert')).not.toBeInTheDocument()
+
+    await user.click(within(popover).getByRole('switch', { name: 'Run gates on CI' }))
+    expect(within(popover).getByLabelText('Full suite (final gate)')).toHaveValue('pnpm test')
+    expect(within(popover).queryByRole('alert')).not.toBeInTheDocument()
   })
 })

@@ -4,6 +4,12 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { PipelineStageStrip } from './StageHandoffSheet'
+import {
+  currentProgressStage,
+  lensCountLine,
+  openSevereLine,
+  taskCountLine
+} from './StageProgressSheet'
 import type { StageHandoffSummary, WorkstreamEntry } from './use-workstreams'
 
 export function WorkstreamStatusSummary({
@@ -40,9 +46,22 @@ export function WorkstreamStatusSummary({
   if (pipelineRun === null) {
     return tilesStrip
   }
+  const progressStage = currentProgressStage(pipelineRun)
+  const progressLine =
+    progressStage === null
+      ? null
+      : progressStage.state.taskGraph
+        ? taskCountLine(progressStage.state)
+        : [
+            lensCountLine(progressStage.state),
+            openSevereLine(entry.rulingsLedger ?? [], progressStage.stageId)
+          ]
+            .filter((part) => part !== null)
+            .join(' · ')
   return (
     <View>
       {tilesStrip}
+      {progressLine ? <Text style={styles.progressLine}>{progressLine}</Text> : null}
       <PipelineStageStrip
         pipelineRun={pipelineRun}
         handoff={handoff}
@@ -77,5 +96,11 @@ const styles = themedStyleSheet(() => ({
     color: colors.textPrimary
   },
   tileLabel: { fontSize: typography.metaSize, color: colors.textMuted },
-  needsYou: { color: colors.statusAmber }
+  needsYou: { color: colors.statusAmber },
+  progressLine: {
+    fontSize: typography.metaSize,
+    color: colors.textSecondary,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm
+  }
 }))

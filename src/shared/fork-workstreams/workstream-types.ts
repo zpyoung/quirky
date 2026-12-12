@@ -12,6 +12,7 @@ import type {
   WorkstreamLiaison
 } from './workstream-decision-types'
 import type { LiaisonSummaryCallerReason, LiaisonSummaryVersion } from './liaison-summary-types'
+import type { LedgerEntry } from './pipeline-stage-kinds-types'
 import type { AuthorRecord, PipelineActivityKind, PipelineRun } from './workstream-pipeline-types'
 
 export type {
@@ -184,6 +185,8 @@ export type Workstream = {
   oneOff?: OneOffRunInfo | null
   authorship?: Record<string, AuthorRecord[]>
   authorshipTrackedSince?: string | null
+  /** Survives a pipeline switch; absent on records written before Review rulings existed. */
+  rulingsLedger?: LedgerEntry[]
 }
 
 export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed' | 'unknown'

@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../global-settings-types'
 import { sha256 } from '../sha256'
 import type { TuiAgent } from '../tui-agent'
 import { resolveModelFamily, resolveTierCandidates } from './pipeline-model-families'
+import type { Severity } from './pipeline-stage-kinds-types'
 import type { DecisionFloor, DecisionOption } from './workstream-decision-types'
 import type {
   CastOverride,
@@ -329,8 +330,12 @@ export function resolveCastFromCandidates(input: CastResolutionInput): CastResol
 
 export function stageDecisionFloor(
   stage: Pick<PipelineStage, 'required'>,
-  meta: Pick<StageDecisionMeta, 'kind' | 'degradedFrom'>
+  meta: Pick<StageDecisionMeta, 'kind' | 'degradedFrom'>,
+  openSeverity?: Severity | null
 ): DecisionFloor | null {
+  if (meta.kind === 'round-cap' && (openSeverity === 'HIGH' || openSeverity === 'CRITICAL')) {
+    return 'required-stage'
+  }
   if (!stage.required) {
     return null
   }

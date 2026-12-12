@@ -14,6 +14,7 @@ import type { EnabledAgentDescriptor } from '../../shared/fork-workstreams/pipel
 import { MemberGateLease, type ResolvedLocalWorkspace } from './pipeline-gate-runner'
 import { defaultReadGitDirty } from './pipeline-stage-helpers'
 import { WorkstreamDecisions, type DecisionNotice } from './workstream-decisions'
+import { installStageKindSeams, type StageKindSeams } from './stage-kind-runtime'
 import { WorkstreamPipelines } from './workstream-pipelines'
 import type { WorkstreamSignal } from './workstream-service-ports'
 import {
@@ -50,6 +51,7 @@ export type HarnessOptions = {
   liaisonEnabled?: boolean
   liaisonState?: 'running' | 'stopped'
   useRealLockedTests?: boolean
+  hostSupportsStageKinds?: (hostId: string) => boolean
 }
 
 export function createHarness(opts: HarnessOptions = {}) {
@@ -366,6 +368,7 @@ export function createHarness(opts: HarnessOptions = {}) {
       prunedDirs.push(dir)
     },
     fileExists: async (absPath) => existingFiles.has(absPath),
+    ...(opts.hostSupportsStageKinds ? { hostSupportsStageKinds: opts.hostSupportsStageKinds } : {}),
     retireWithdrawnAsks: (_ws, withdrawn) => {
       retiredCalls.push([...withdrawn])
       for (const w of withdrawn) {
@@ -418,6 +421,10 @@ export function createHarness(opts: HarnessOptions = {}) {
     },
     setGateHandler: (fn: typeof gateHandler) => {
       gateHandler = fn
+    },
+    /** Swaps the scoped worker, task-graph engine and review-stage ports the stage kinds use. */
+    setStageKindSeams: (seams: StageKindSeams) => {
+      installStageKindSeams(pipelines['ctx'], seams)
     },
     getWorkstream: () => structuredClone(record),
     mutateWorkstream: (fn: (draft: Workstream) => void) => workstreamsPort.mutate(record.id, fn),

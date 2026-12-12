@@ -29,6 +29,7 @@ import {
   findStageAndState,
   type PipelineCaller
 } from './pipeline-stage-helpers'
+import { onStageKindDecisionSettled, stageKindSettlementEffect } from './stage-kind-settle'
 import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import type { UserAnswer } from './workstream-decision-records'
 import { workstreamError } from './workstream-escalation-port'
@@ -278,7 +279,9 @@ export function applySettlementInDraft(
   if (!transition.applied) {
     return []
   }
-  return buildTransitionEffects(draft, decision, stage, stageState, transition, choice, at)
+  const effects = buildTransitionEffects(draft, decision, stage, stageState, transition, choice, at)
+  const kindEffect = stageKindSettlementEffect(stage, decision, choice)
+  return kindEffect ? [...effects, kindEffect] : effects
 }
 
 export function applyReopenInDraft(
@@ -356,6 +359,10 @@ export function applyReopenInDraft(
     withdrawn
   )
 
+  const kindEffect = stageKindSettlementEffect(stage, decision, corrected)
+  if (kindEffect) {
+    effects.push(kindEffect)
+  }
   effects.push({
     kind: 'signal',
     signalKind: 'stage-decision-reopened',
@@ -418,6 +425,10 @@ export async function runEffects(
       }
       case 'advance-after-stage': {
         await advanceAfterStage(ctx, workstreamId, effect.stageId)
+        break
+      }
+      case 'stage-kind-settled': {
+        onStageKindDecisionSettled(ctx, workstreamId, effect)
         break
       }
     }

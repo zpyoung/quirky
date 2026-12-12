@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyStageDecisionOutcome, optionsForStageDecision } from './pipeline-decision-outcomes'
 import { DEFAULT_STAGE_LIMITS } from './workstream-pipeline-schema'
+import type { TaskGraphRunState } from './pipeline-stage-kinds-types'
 import type { Decision } from './workstream-decision-types'
 import type {
   PipelineRun,
@@ -92,6 +93,21 @@ function makeSession(sessionId: string, endedAt: string | null = null): StageSes
     taintedAsAuthor: false,
     startedAt: NOW,
     endedAt
+  }
+}
+
+function pendingTaskGraphState(): TaskGraphRunState {
+  return {
+    tasks: [],
+    revision: 1,
+    amendments: [],
+    records: {},
+    greenByMember: {},
+    integrationHeadByMember: {},
+    gates: [],
+    checkpoints: [],
+    approval: 'pending',
+    mainTreePaused: false
   }
 }
 
@@ -215,6 +231,12 @@ describe('optionsForStageDecision', () => {
       'stop'
     ])
     expect(optionsForStageDecision('stage-skip').map((o) => o.id)).toEqual(['skip', 'keep'])
+    expect(optionsForStageDecision('graph-approval').map((o) => o.id)).toEqual(['approve', 'stop'])
+    expect(optionsForStageDecision('stage-stalled').map((o) => o.id)).toEqual([
+      'retry',
+      'drop',
+      'stop'
+    ])
     expect(optionsForStageDecision('missing-skill').map((o) => o.id)).toEqual([
       'retry',
       'prompt-only',
@@ -269,6 +291,56 @@ describe('applyStageDecisionOutcome', () => {
     expect(resSendBack.openNextStageAfterStageId).toBeNull()
     expect(resSendBack.notifyOrchestratorText).toBe('Need edge cases')
     expect(wsSendBack.pipelineRun?.stages['stage-1'].status).toBe('open')
+  })
+
+  it('settles graph-approval and stage-stalled without moving the stage', () => {
+    const ws = makeWorkstream({}, { status: 'open' })
+    const approved = applyStageDecisionOutcome(
+      ws,
+      makeDecision('graph-approval'),
+      { optionId: 'approve', text: null },
+      'user',
+      LATER
+    )
+    expect(approved.applied).toBe(true)
+    expect(ws.pipelineRun?.stages['stage-1'].taskGraph).toBeUndefined()
+    const wsGraph = makeWorkstream({}, { status: 'open', taskGraph: pendingTaskGraphState() })
+    applyStageDecisionOutcome(
+      wsGraph,
+      makeDecision('graph-approval'),
+      { optionId: 'approve', text: null },
+      'user',
+      LATER
+    )
+    expect(wsGraph.pipelineRun?.stages['stage-1'].taskGraph?.approval).toBe('approved')
+    expect(approved.openNextStageAfterStageId).toBeNull()
+    expect(approved.signals).toEqual(['stage-decision-settled'])
+    expect(ws.pipelineRun?.status).toBe('running')
+
+    for (const optionId of ['retry', 'drop']) {
+      const wsStalled = makeWorkstream({}, { status: 'open' })
+      const stalled = applyStageDecisionOutcome(
+        wsStalled,
+        makeDecision('stage-stalled'),
+        { optionId, text: null },
+        'user',
+        LATER
+      )
+      expect(stalled.applied).toBe(true)
+      expect(stalled.openNextStageAfterStageId).toBeNull()
+      expect(wsStalled.pipelineRun?.stages['stage-1'].status).toBe('open')
+    }
+
+    const wsStop = makeWorkstream({}, { status: 'open' })
+    const stopped = applyStageDecisionOutcome(
+      wsStop,
+      makeDecision('stage-stalled'),
+      { optionId: 'stop', text: null },
+      'user',
+      LATER
+    )
+    expect(wsStop.pipelineRun?.status).toBe('stopped')
+    expect(stopped.signals).toContain('pipeline-stopped')
   })
 
   it('handles handoff-approval approve and send-back', () => {

@@ -1,6 +1,127 @@
 import { parseDocument } from 'yaml'
 import type { PipelineStarterKind } from './workstream-pipeline-types'
 
+const SDD_LENSES = [
+  {
+    id: 'correctness',
+    name: 'Correctness and logic',
+    idPrefix: 'COR',
+    prompt:
+      'Review for bugs, logic errors, regressions, and missing or weak tests. Cite file and line for every finding.'
+  },
+  {
+    id: 'spec-compliance',
+    name: 'Spec compliance',
+    idPrefix: 'SPC',
+    prompt:
+      'Check that the change builds what was asked. Every requirement and acceptance item must be met, and nothing outside the request was added.'
+  },
+  {
+    id: 'security-failure-modes',
+    name: 'Security and failure modes',
+    idPrefix: 'SEC',
+    prompt:
+      'Review for security issues, unsafe input handling, and failure modes such as errors, timeouts, partial failure, and concurrency.'
+  }
+] as const
+
+/** The three SDD lenses as YAML list items nested `indent` spaces deep. */
+function sddLensesYaml(indent: number): string {
+  const pad = ' '.repeat(indent)
+  return SDD_LENSES.map(
+    (lens) =>
+      `${pad}- id: ${lens.id}\n${pad}  name: ${lens.name}\n${pad}  skill: null\n${pad}  prompt: ${lens.prompt}\n${pad}  cast: null\n${pad}  idPrefix: ${lens.idPrefix}`
+  ).join('\n')
+}
+
+const STAGE_LIMITS_YAML = `    limits:
+      softMinutes: 30
+      hardMinutes: 60
+      idleMinutes: 10
+      noProgressMinutes: 20
+      relaunches: 2`
+
+function reviewStageYaml(): string {
+  return `  - id: review
+    name: Review
+    kind: review
+    skill: null
+    prompt: null
+    interactive: false
+    cast: null
+    continueSession: false
+    gate:
+      kind: orchestrator
+    rounds: null
+    inputs: []
+    outputs: []
+    handoffTemplate: |
+      - Verdict summary and any remaining low-severity notes
+    handoffApproval: false
+    skipConditions: []
+    required: true
+${STAGE_LIMITS_YAML}
+    review:
+      lenses:
+${sddLensesYaml(8)}
+      threshold: LOW
+      roundCap: 5
+      closureRounds: true
+      entryGate:
+        command: pnpm test
+        ci: null
+        timeoutSeconds: 600
+      fixers:
+        cast: null
+        width: 4
+`
+}
+
+function implementStageYaml(): string {
+  return `  - id: implement
+    name: Implement
+    kind: task-graph
+    skill: null
+    prompt: Implement the approved tech spec as a task graph with tests.
+    interactive: false
+    cast: null
+    continueSession: false
+    gate:
+      kind: orchestrator
+    rounds: null
+    inputs:
+      - stageId: tech-spec
+        output: tech
+    outputs: []
+    handoffTemplate: |
+      - Summary of changes and commits
+      - Tests run and results
+    handoffApproval: false
+    skipConditions: []
+    required: false
+${STAGE_LIMITS_YAML}
+    taskGraph:
+      width: 4
+      requireGraphApproval: false
+      implementerCast: null
+      gate:
+        build: null
+        targetedTest: null
+        testGlob: null
+        fullSuite:
+          command: pnpm test
+          ci: null
+          timeoutSeconds: 600
+        mergeGateCi: null
+        timeoutSeconds: 600
+      checkpoints:
+        enabled: true
+        maxOpen: 2
+        lenses:
+${sddLensesYaml(10)}
+`
+}
+
 export const FEATURE_STARTER_YAML = `# Standard feature delivery pipeline
 id: feature
 name: Feature
@@ -64,37 +185,7 @@ stages:
       noProgressMinutes: 20
       relaunches: 2
 
-  - id: implement
-    name: Implement
-    skill: null
-    prompt: Implement the approved tech spec with tests and commit your changes.
-    interactive: false
-    cast: null
-    continueSession: false
-    gate:
-      kind: evidence
-      check: tests-pass
-      command: pnpm test
-      timeoutSeconds: 600
-      attempts: 3
-    rounds: null
-    inputs:
-      - stageId: tech-spec
-        output: tech
-    outputs: []
-    handoffTemplate: |
-      - Summary of changes and commits
-      - Tests run and results
-    handoffApproval: false
-    skipConditions: []
-    required: false
-    limits:
-      softMinutes: 30
-      hardMinutes: 60
-      idleMinutes: 10
-      noProgressMinutes: 20
-      relaunches: 2
-
+${implementStageYaml()}
   - id: simplify
     name: Simplify
     skill: null
@@ -128,46 +219,7 @@ stages:
       noProgressMinutes: 20
       relaunches: 2
 
-  - id: review
-    name: Review
-    skill: null
-    prompt: null
-    interactive: false
-    cast: null
-    continueSession: false
-    gate:
-      kind: reviewer
-    rounds:
-      mode: check-then-fix
-      max: 3
-      stopOnNoProgress: true
-      check:
-        cast:
-          primary:
-            kind: rule
-            rule: different-family
-          fallbacks: []
-        skill: null
-        prompt: Review the diff for bugs, regressions, and missing tests, then record a pass or fail verdict.
-      fix:
-        cast: null
-        skill: null
-        prompt: Address the review findings, add tests where needed, and commit fixes.
-        continueSession: true
-    inputs: []
-    outputs: []
-    handoffTemplate: |
-      - Verdict summary and any remaining low-severity notes
-    handoffApproval: false
-    skipConditions: []
-    required: true
-    limits:
-      softMinutes: 30
-      hardMinutes: 60
-      idleMinutes: 10
-      noProgressMinutes: 20
-      relaunches: 2
-
+${reviewStageYaml()}
   - id: draft-pr
     name: Draft PR
     skill: null
@@ -291,46 +343,7 @@ stages:
       noProgressMinutes: 20
       relaunches: 2
 
-  - id: review
-    name: Review
-    skill: null
-    prompt: null
-    interactive: false
-    cast: null
-    continueSession: false
-    gate:
-      kind: reviewer
-    rounds:
-      mode: check-then-fix
-      max: 3
-      stopOnNoProgress: true
-      check:
-        cast:
-          primary:
-            kind: rule
-            rule: different-family
-          fallbacks: []
-        skill: null
-        prompt: Review the fix for correctness, edge cases, and test coverage, then record a pass or fail verdict.
-      fix:
-        cast: null
-        skill: null
-        prompt: Address the review findings and commit fixes.
-        continueSession: true
-    inputs: []
-    outputs: []
-    handoffTemplate: |
-      - Verdict summary and any remaining low-severity notes
-    handoffApproval: false
-    skipConditions: []
-    required: true
-    limits:
-      softMinutes: 30
-      hardMinutes: 60
-      idleMinutes: 10
-      noProgressMinutes: 20
-      relaunches: 2
-
+${reviewStageYaml()}
   - id: draft-pr
     name: Draft PR
     skill: null

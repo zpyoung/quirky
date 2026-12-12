@@ -15,7 +15,22 @@ const LIAISON_KINDS = [
   'liaison-toggled'
 ] as const
 
+const STAGE_KIND_ACTIVITY_KINDS = [
+  'stage-task-merged',
+  'stage-task-stopped',
+  'stage-checkpoint-closed',
+  'stage-review-round-closed'
+] as const
+
 describe('projectActivityForWire', () => {
+  it.each(STAGE_KIND_ACTIVITY_KINDS)('sends %s as a milestone carrying the real kind', (kind) => {
+    expect(projectActivityForWire(entry(kind))).toEqual({
+      ...entry(kind),
+      kind: 'milestone',
+      pipelineKind: kind
+    })
+  })
+
   it.each(LIAISON_KINDS)('sends %s as a milestone carrying the real kind', (kind) => {
     expect(projectActivityForWire(entry(kind))).toEqual({
       ...entry(kind),

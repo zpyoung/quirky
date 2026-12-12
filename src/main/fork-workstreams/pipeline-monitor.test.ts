@@ -17,6 +17,7 @@ import {
   type ObservedStageSession
 } from './pipeline-monitor'
 import { createEmptyStageState } from './pipeline-stage-helpers'
+import { newTaskGraphState, newTaskRecord } from './task-graph-model'
 import type { WorkstreamSignal } from './workstream-service-ports'
 
 const MINUTE = 60_000
@@ -73,6 +74,7 @@ function createMonitorHarness(
     cancelTurn?: (sessionId: string, turnId?: string) => Promise<unknown>
     stopTerminalTurn?: (sessionId: string) => Promise<unknown>
     fileForPipeline?: PipelineMonitor['deps']['decisions']['fileForPipeline']
+    onScopedWorkerReturned?: (workstreamId: string, stageId: string, sessionId: string) => void
   } = {}
 ) {
   let clock = Date.parse('2026-12-07T10:00:00.000Z')
@@ -225,6 +227,7 @@ function createMonitorHarness(
       }
       stoppedTerminals.push(sessionId)
     },
+    ...(args.onScopedWorkerReturned ? { onScopedWorkerReturned: args.onScopedWorkerReturned } : {}),
     oldestUnreadSignalAt: () => oldestUnread,
     isOrchestratorWorking: () => orchestratorWorking,
     fenceOrchestratorMailbox: (runId) => {
@@ -368,6 +371,71 @@ describe('PipelineMonitor', () => {
     h2.observations.set('sess_1', { alive: false, status: 'idle' })
     await h2.advance(MONITOR_POLL_MS)
     expect(h2.signals.map((s) => s.signal.kind)).toEqual(['stage-session-ended-early'])
+  })
+
+  describe('scoped workers of a task-graph stage', () => {
+    function taskGraphHarness(role: StageSessionBinding['role']) {
+      const returned: string[] = []
+      const h = createMonitorHarness({
+        stage: makeStage({ kind: 'task-graph' }),
+        bindings: [makeBinding({ role, round: null })],
+        onScopedWorkerReturned: (_workstreamId, stageId, sessionId) => {
+          returned.push(`${stageId}:${sessionId}`)
+        }
+      })
+      h.mutateWorkstream((draft) => {
+        const state = draft.pipelineRun?.stages.implement
+        if (state) {
+          state.taskGraph = {
+            ...newTaskGraphState(),
+            records: {
+              A: {
+                ...newTaskRecord(),
+                status: 'running',
+                sessionId: role === 'check' ? 'sess_worker' : 'sess_1'
+              }
+            }
+          }
+        }
+      })
+      return { h, returned }
+    }
+
+    it('reports an ended worker session to the stage instead of signalling ended-early', async () => {
+      const { h, returned } = taskGraphHarness('work')
+      await h.monitor.tick()
+      h.observations.set('sess_1', { alive: false, status: 'idle' })
+
+      await h.advance(MONITOR_POLL_MS)
+
+      expect(returned).toEqual(['implement:sess_1'])
+      expect(h.signals).toEqual([])
+      expect(h.getWorkstream().pipelineRun?.stages.implement?.sessions[0]?.endedAt).not.toBeNull()
+    })
+
+    it('reports a worker that finished its turn once, without an idle signal or no-progress alarm', async () => {
+      const { h, returned } = taskGraphHarness('work')
+      await h.monitor.tick()
+      h.observations.set('sess_1', { alive: true, status: 'idle', hasCompletedTurn: true })
+
+      await h.advance(MONITOR_POLL_MS)
+      await h.advance(MONITOR_POLL_MS)
+      await h.advance(60 * MINUTE)
+
+      expect(returned).toEqual(['implement:sess_1'])
+      expect(h.signals.map((entry) => entry.signal.kind)).not.toContain('stage-session-idle')
+      expect(h.signals.map((entry) => entry.signal.kind)).not.toContain('stage-session-no-progress')
+    })
+
+    it('keeps the stuck-session signal for a lens check session on the same stage', async () => {
+      const { h, returned } = taskGraphHarness('check')
+      await h.monitor.tick()
+
+      await h.monitor.onSessionEnded('sess_1')
+
+      expect(returned).toEqual([])
+      expect(h.signals.map((entry) => entry.signal.kind)).toEqual(['stage-session-ended-early'])
+    })
   })
 
   it('SC-19: fences mailbox and sends stage-rewake at 10m, then sets unresponsive and signals liaison at +10m', async () => {

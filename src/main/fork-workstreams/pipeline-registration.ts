@@ -1,9 +1,14 @@
 import { dirname } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/execution-host'
-import { WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
+import {
+  WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY,
+  WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY,
+  WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
+} from '../../shared/fork-workstreams/pipeline-capability'
 import { peerMemberStateSchema } from '../../shared/fork-workstreams/workstream-pipeline-schema'
 import type { PeerMemberState } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { PIPELINES_CHANGED_CHANNEL } from '../../shared/fork-workstreams/workstreams-bridge-contract'
+import { isTerminalHandle } from '../../shared/terminal-handle-prefix'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -14,11 +19,13 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/structured
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setWorkstreamOrchestratorActivityHook } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import { bindWorkstreamPipelines } from '../runtime/rpc/methods/fork-workstreams/pipelines'
+import { bindScopedWorkerPeer } from '../runtime/rpc/methods/fork-workstreams/scoped-worker-peer-methods'
 import {
   PipelineGateRunner,
   createLocalWorkspaceResolver,
   createStructuredSessionStatusReader
 } from './pipeline-gate-runner'
+import { defaultReadGitDirty, defaultReadGitHead } from './pipeline-git-readers'
 import { PipelineLockedTests } from './pipeline-locked-tests'
 import { PipelineMonitor } from './pipeline-monitor'
 import {
@@ -30,6 +37,13 @@ import {
   workspaceKeyForSession
 } from './pipeline-registration-ports'
 import { PipelineStore } from './pipeline-store'
+import { interruptRemoteSession } from './remote-session-liveness'
+import {
+  bindPeerTaskPort,
+  createPeerTaskPort,
+  routeGitDirtyReader,
+  routeGitHeadReader
+} from './scoped-worker-peer-client'
 import type { WorkstreamSupervision } from './supervisor-registration'
 import { readAgentRows } from './workstream-agent-rows'
 import { WorkstreamAuthorship } from './workstream-authorship'
@@ -150,6 +164,14 @@ export function registerWorkstreamPipelines(args: {
   registerHostTurnObserverListener(authorship.turnListener)
 
   const { hasPeerCapability, readPeerMemberState } = createPeerCapabilityPort(runtime)
+  bindPeerTaskPort(
+    createPeerTaskPort({
+      capability: WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY,
+      hasCapability: hasPeerCapability,
+      callPeer: (environmentId, method, params, timeoutMs) =>
+        callPeer(runtime, environmentId, method, params, timeoutMs)
+    })
+  )
   const lockedTests = new PipelineLockedTests(userDataDir)
   const gateRunner = new PipelineGateRunner({
     userDataDir,
@@ -167,6 +189,13 @@ export function registerWorkstreamPipelines(args: {
   })
 
   const sessionPorts = createPipelineSessionPorts(runtime)
+  const stopTerminalTurn = async (sessionId: string): Promise<unknown> =>
+    (await interruptRemoteSession(runtime, sessionId)) ||
+    runtime.sendTerminal(
+      sessionId,
+      { text: '', enter: false, interrupt: true },
+      { inputKind: 'driving' }
+    )
   let pipelines!: WorkstreamPipelines
   let monitor!: PipelineMonitor
 
@@ -207,6 +236,8 @@ export function registerWorkstreamPipelines(args: {
     isSessionAlive: sessionPorts.isSessionAlive,
     stopSession: sessionPorts.stopSession,
     userDataDir,
+    readGitHead: routeGitHeadReader(defaultReadGitHead),
+    readGitDirty: routeGitDirtyReader(defaultReadGitDirty),
     readPeerMemberState,
     isMemberBusy: (workspaceKey) => gateRunner.isMemberBusy(workspaceKey),
     retireWithdrawnAsks: (workstream, withdrawn) =>
@@ -218,7 +249,14 @@ export function registerWorkstreamPipelines(args: {
     onSessionStopped: (_workstreamId, sessionId) => {
       monitor.removeSession(sessionId)
     },
-    onPipelineCompleted: (workstreamId) => service.oneOff.archiveWhenFinished(workstreamId)
+    onPipelineCompleted: (workstreamId) => service.oneOff.archiveWhenFinished(workstreamId),
+    hostSupportsStageKinds: async (hostId) => {
+      const host = parseExecutionHostId(hostId)
+      return (
+        host?.kind === 'runtime' &&
+        (await hasPeerCapability(host.environmentId, WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY))
+      )
+    }
   })
 
   monitor = new PipelineMonitor({
@@ -234,13 +272,14 @@ export function registerWorkstreamPipelines(args: {
     readPendingPrompt: sessionPorts.readPendingPrompt,
     resolveLocalWorkspace,
     readPeerMemberState: (hostId, workspaceKey) => readPeerMemberState(hostId, workspaceKey),
-    cancelTurn: sessionPorts.cancelStructuredTurn,
-    stopTerminalTurn: (sessionId) =>
-      runtime.sendTerminal(
-        sessionId,
-        { text: '', enter: false, interrupt: true },
-        { inputKind: 'driving' }
-      ),
+    // a terminal-hosted worker whose binding says chat has no structured turn to cancel
+    cancelTurn: (sessionId, turnId) =>
+      isTerminalHandle(sessionId)
+        ? stopTerminalTurn(sessionId)
+        : sessionPorts.cancelStructuredTurn(sessionId, turnId),
+    stopTerminalTurn,
+    onScopedWorkerReturned: (workstreamId, stageId, sessionId) =>
+      pipelines.onScopedWorkerReturned(workstreamId, stageId, sessionId),
     oldestUnreadSignalAt: (runId) => startedSupervision.oldestUnreadStageSignalAt(runId),
     isOrchestratorWorking: async (workstream) => {
       const orchId = workstream.orchestrator.agentSessionId
@@ -281,6 +320,7 @@ export function registerWorkstreamPipelines(args: {
     monitor,
     listStageSkills: createPipelineStageSkillLister(store)
   })
+  bindScopedWorkerPeer(runtime, { userDataDir, resolveLocalWorkspace })
   setWorkstreamOrchestratorActivityHook((workstreamId) => {
     void monitor.acknowledgeOrchestratorActivity(workstreamId).catch(() => undefined)
   })

@@ -25,6 +25,7 @@ import {
   isLocalHostId,
   LIAISON_PIPELINE_SIGNAL_KINDS
 } from './pipeline-stage-helpers'
+import { isScopedWorkerSession } from './stage-kind-sessions'
 import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 import type { WorkstreamSignal } from './workstream-service-ports'
 
@@ -60,6 +61,8 @@ export type PipelineMonitorDeps = {
   readPeerMemberState?: (hostId: string, workspaceKey: string) => Promise<PeerMemberState | null>
   cancelTurn: (sessionId: string, turnId?: string) => Promise<unknown>
   stopTerminalTurn: (sessionId: string) => Promise<unknown>
+  /** A task-graph worker session ended or finished a turn; the stage audits it on its next pass. */
+  onScopedWorkerReturned?: (workstreamId: string, stageId: string, sessionId: string) => void
   oldestUnreadSignalAt: (runId: string) => Promise<number | null> | number | null
   isOrchestratorWorking: (workstream: Workstream) => Promise<boolean> | boolean
   fenceOrchestratorMailbox: (runId: string) => Promise<void> | void
@@ -196,6 +199,9 @@ export class PipelineMonitor {
       const currentState = run.stages[stageId]
       const stageStillOpen =
         isCurrentStage && (currentState?.status === 'open' || currentState?.status === 'in-round')
+      const scoped = currentState
+        ? isScopedWorkerSession(matchedStage, currentState, sessionId)
+        : false
 
       await this.deps.workstreams.mutate(workstreamId, (draft) => {
         const draftRun = draft.pipelineRun
@@ -211,6 +217,10 @@ export class PipelineMonitor {
         }
       })
 
+      if (scoped) {
+        this.deps.onScopedWorkerReturned?.(workstreamId, stageId, sessionId)
+        return
+      }
       if (stageStillOpen) {
         this.emitSignal(
           workstreamId,
@@ -318,8 +328,14 @@ export class PipelineMonitor {
     if (!entry || entry.pipelineRunId !== run.id || entry.stageId !== stage.id) {
       const pending = this.pendingNeedsInput.get(binding.sessionId)
       this.pendingNeedsInput.delete(binding.sessionId)
+      const stageState = run.stages[stage.id]
+      const scoped = stageState
+        ? isScopedWorkerSession(stage, stageState, binding.sessionId)
+        : false
       const initialFingerprint =
-        binding.role !== 'check' ? await this.readBindingFingerprint(workstream, binding) : null
+        binding.role !== 'check' && !scoped
+          ? await this.readBindingFingerprint(workstream, binding)
+          : null
       entry = createTrackedSession({
         workstreamId: workstream.id,
         pipelineRunId: run.id,
@@ -345,6 +361,9 @@ export class PipelineMonitor {
         readBindingFingerprint: (ws, b) => this.readBindingFingerprint(ws, b),
         emitSignal: (wsId, kind, subject, summary) => this.emitSignal(wsId, kind, subject, summary),
         onSessionEnded: (sessionId) => this.onSessionEnded(sessionId),
+        ...(this.deps.onScopedWorkerReturned
+          ? { onScopedWorkerReturned: this.deps.onScopedWorkerReturned }
+          : {}),
         onWorkerNeedsInput: (sessionId, prompt) => this.onWorkerNeedsInput(sessionId, prompt),
         onWorkerResolved: (sessionId) => this.onWorkerResolved(sessionId)
       },

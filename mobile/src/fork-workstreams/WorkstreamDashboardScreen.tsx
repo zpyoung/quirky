@@ -21,6 +21,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
 import { StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
+import { currentProgressStage, StageProgressSheet } from './StageProgressSheet'
 import { WorkstreamStatusSummary } from './WorkstreamStatusSummary'
 import { OrchestratorSegment, WorkstreamSessionChat } from './WorkstreamSessionChat'
 import { phaseOfRollup, WorkstreamStatusGlyph } from './WorkstreamListSection'
@@ -296,6 +297,7 @@ export function WorkstreamDashboardScreen({
   const [answerFocused, setAnswerFocused] = useState(false)
   const [segment, setSegment] = useState<DashboardSegment>('dashboard')
   const [handoffOpen, setHandoffOpen] = useState(false)
+  const [progressOpen, setProgressOpen] = useState(false)
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
@@ -304,6 +306,7 @@ export function WorkstreamDashboardScreen({
   const pipelineRun =
     entry !== null && entry.pipelinesCapable === true ? (entry.pipelineRun ?? null) : null
   const handoff = pipelineRun !== null ? latestStageHandoff(pipelineRun) : null
+  const progressStage = currentProgressStage(pipelineRun)
   const answerOwnsKeyboard = keyboard.visible && answerFocused
   const decisionAreaStyle = answerOwnsKeyboard
     ? [styles.decisionAreaFocused, { paddingBottom: keyboard.height }]
@@ -361,6 +364,16 @@ export function WorkstreamDashboardScreen({
                   handoff={handoff}
                   onOpenHandoff={() => setHandoffOpen(true)}
                 />
+                {progressStage !== null ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Progress"
+                    style={styles.progressButton}
+                    onPress={() => setProgressOpen(true)}
+                  >
+                    <Text style={styles.progressButtonLabel}>Progress</Text>
+                  </Pressable>
+                ) : null}
                 <DecisionCards
                   client={client}
                   workstreamId={entry.summary.id}
@@ -417,6 +430,16 @@ export function WorkstreamDashboardScreen({
               keyboardInset={keyboard.height}
             />
           )}
+          {progressStage !== null ? (
+            <StageProgressSheet
+              visible={progressOpen}
+              stageName={progressStage.stageName}
+              stageId={progressStage.stageId}
+              state={progressStage.state}
+              ledger={entry.rulingsLedger ?? []}
+              onClose={() => setProgressOpen(false)}
+            />
+          ) : null}
           {handoff !== null ? (
             <StageHandoffSheet
               visible={handoffOpen}
@@ -433,6 +456,18 @@ export function WorkstreamDashboardScreen({
 
 const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
+  progressButton: {
+    alignSelf: 'flex-start',
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.button,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgRaised
+  },
+  progressButtonLabel: { fontSize: typography.metaSize, fontWeight: '600', color: colors.accent },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
