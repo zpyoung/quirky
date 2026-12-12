@@ -104,7 +104,9 @@ export class FakeProvider {
     const text = (t) => send(textChunks(t))
     const tool = (name, a) => send([toolChunk(`call_${scenario}_${this.requests.length}`, name, a)])
     const verdict = () =>
-      /denied|unavailable|not allowed|approval expired/i.test(lastToolContent ?? '')
+      /denied|unavailable|not allowed|approval expired|at most|"error":"/i.test(
+        lastToolContent ?? ''
+      )
         ? 'DENIED'
         : 'RAN'
 

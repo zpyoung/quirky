@@ -86,7 +86,7 @@ export async function startGateway({
   const command = sandboxProfile ? '/usr/bin/sandbox-exec' : binary
   const argv = sandboxProfile ? ['-f', sandboxProfile, binary, ...args] : args
   const started = process.hrtime.bigint()
-  const child = spawn(command, argv, { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(command, argv, { env, cwd: env.HOME, stdio: ['ignore', 'pipe', 'pipe'] })
   const stdoutLines = []
   const stderrChunks = []
   child.stderr.on('data', (c) => stderrChunks.push(c))
