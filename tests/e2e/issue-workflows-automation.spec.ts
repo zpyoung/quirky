@@ -54,7 +54,7 @@ async function openEditorWithYaml(page: Page, targetKey: string, yaml: string): 
 }
 
 test.describe('Issue workflows: Automation view', () => {
-  test('an empty project offers the starter workflows', async ({ quirkyPage }) => {
+  test('an empty project offers the starter workflows', async ({ quirkyPage }, testInfo) => {
     await openAutomation(quirkyPage)
 
     const starters = quirkyPage.locator('[data-slot="workflow-starters"]')
@@ -63,11 +63,14 @@ test.describe('Issue workflows: Automation view', () => {
     await expect(starters.getByRole('button', { name: 'Start from scratch' })).toBeVisible()
     await expect(quirkyPage.getByRole('tab', { name: /Pending/ })).toBeVisible()
     await expect(quirkyPage.getByRole('tab', { name: /Recent/ })).toBeVisible()
+    await quirkyPage.screenshot({
+      path: testInfo.outputPath('issue-workflows-screenshots', 'starters.png')
+    })
   })
 
   test('a starter opens in the editor, and a broken YAML edit blocks Save', async ({
     quirkyPage
-  }) => {
+  }, testInfo) => {
     await openAutomation(quirkyPage)
     await quirkyPage.getByRole('button', { name: /Fix a bug/ }).click()
     await expect(quirkyPage.locator('[data-slot="workflow-editor"]')).toBeVisible()
@@ -84,12 +87,17 @@ test.describe('Issue workflows: Automation view', () => {
     await quirkyPage.keyboard.insertText('name: [unterminated')
     await expect(quirkyPage.getByRole('alert').first()).toBeVisible()
     await expect(quirkyPage.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await quirkyPage.screenshot({
+      path: testInfo.outputPath('issue-workflows-screenshots', 'editor-problems.png')
+    })
 
     await quirkyPage.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(quirkyPage.locator('[data-slot="automation-view"]')).toBeVisible()
   })
 
-  test('a saved workflow is listed, and pausing shows how to resume', async ({ quirkyPage }) => {
+  test('a saved workflow is listed, and pausing shows how to resume', async ({
+    quirkyPage
+  }, testInfo) => {
     const targetKey = await openAutomation(quirkyPage)
     await openEditorWithYaml(quirkyPage, targetKey, APPROVAL_WORKFLOW_YAML)
     await quirkyPage.getByRole('button', { name: 'Save', exact: true }).click()
@@ -107,11 +115,16 @@ test.describe('Issue workflows: Automation view', () => {
     await expect(
       notice.getByRole('button', { name: 'Resume and start held matches' })
     ).toBeVisible()
+    await quirkyPage.screenshot({
+      path: testInfo.outputPath('issue-workflows-screenshots', 'paused-notice.png')
+    })
     await notice.getByRole('button', { name: 'Resume and dismiss them' }).click()
     await expect(notice).toHaveCount(0)
   })
 
-  test('the issue banner offers Approve for a run waiting on approval', async ({ quirkyPage }) => {
+  test('the issue banner offers Approve for a run waiting on approval', async ({
+    quirkyPage
+  }, testInfo) => {
     const targetKey = await openAutomation(quirkyPage)
     const row = quirkyPage.locator('[data-slot="workflow-row"][data-workflow="e2e-approval"]')
     if ((await row.count()) === 0) {
@@ -167,6 +180,9 @@ test.describe('Issue workflows: Automation view', () => {
     await expect(banner).toHaveAttribute('data-banner-state', 'pending-wait')
     await expect(banner.getByRole('button', { name: 'Approve' })).toBeVisible()
     await expect(banner.getByRole('button', { name: 'Dismiss' })).toBeVisible()
+    await quirkyPage.screenshot({
+      path: testInfo.outputPath('issue-workflows-screenshots', 'approval-banner.png')
+    })
 
     await banner.getByRole('button', { name: 'Dismiss' }).click()
     await expect(banner).toHaveCount(0)
