@@ -5,7 +5,11 @@ import {
   isStandaloneQuirkyConsult,
   peerToolDecision
 } from '../../shared/agent-session-brainstorm/brainstorm-read-only-policy'
-import { peerInputFromAcpToolCall } from '../native-chat/brainstorm/brainstorm-tool-mapping'
+import type { BrainstormReadOnlyGate } from '../native-chat/brainstorm/brainstorm-read-only-gate'
+import {
+  brainstormAcpResponse,
+  peerInputFromAcpToolCall
+} from '../native-chat/brainstorm/brainstorm-tool-mapping'
 import { CONSULT_PEER_QUESTION_REPLY } from '../native-chat/consult-peer-session-gate'
 import type { AcpDialect } from './acp-dialects/acp-dialect'
 import type {
@@ -21,6 +25,14 @@ function selectedOption(
   return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : null
 }
 
+/** The tool call as its agent's dialect reads it, so every gate judges the same fields. */
+function toolCallAsDialectReads(
+  request: RequestPermissionRequest,
+  dialect: Pick<AcpDialect, 'normalizeToolUpdate'>
+): RequestPermissionRequest['toolCall'] {
+  return dialect.normalizeToolUpdate?.(request.toolCall) ?? request.toolCall
+}
+
 /** A peer's permission request, decided by the peer policy alone on the tool call as `dialect`
  *  reads it. A deny the request offers no way to refuse is a cancel, as is an allow it offers no
  *  way to grant. */
@@ -31,22 +43,38 @@ export function acpPeerPermissionResponse(
   response: RequestPermissionResponse
   verdict: 'allow' | 'deny'
 } {
-  const toolCall = dialect.normalizeToolUpdate?.(request.toolCall) ?? request.toolCall
-  const verdict = peerToolDecision(peerInputFromAcpToolCall(toolCall))
+  const verdict = peerToolDecision(
+    peerInputFromAcpToolCall(toolCallAsDialectReads(request, dialect))
+  )
   const response = selectedOption(request, verdict === 'allow' ? 'allow_once' : 'reject_once')
   return { response: response ?? { outcome: { outcome: 'cancelled' } }, verdict }
 }
 
-/** Allows a lead's lone `quirky consult`; null for anything else, which takes the normal path. */
+/** Allows a lead's lone `quirky consult` as `dialect` reads the tool call; null for anything
+ *  else, which takes the normal path. */
 export function acpLeadConsultResponse(
-  request: RequestPermissionRequest
+  request: RequestPermissionRequest,
+  dialect: Pick<AcpDialect, 'normalizeToolUpdate'>
 ): RequestPermissionResponse | null {
-  const input = peerInputFromAcpToolCall(request.toolCall)
+  const input = peerInputFromAcpToolCall(toolCallAsDialectReads(request, dialect))
   return input.tool === 'bash' &&
     input.command !== undefined &&
     isStandaloneQuirkyConsult(input.command)
     ? selectedOption(request, 'allow_once')
     : null
+}
+
+/** What a read-only brainstorm answers a permission request, on the tool call as `dialect` reads
+ *  it; null leaves the request to the agent's normal approval path. */
+export function acpBrainstormResponse(
+  gate: BrainstormReadOnlyGate,
+  request: RequestPermissionRequest,
+  dialect: Pick<AcpDialect, 'normalizeToolUpdate'>
+): ReturnType<typeof brainstormAcpResponse> {
+  return brainstormAcpResponse(gate, {
+    ...request,
+    toolCall: toolCallAsDialectReads(request, dialect)
+  })
 }
 
 /**

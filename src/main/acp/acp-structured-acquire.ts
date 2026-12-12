@@ -40,9 +40,9 @@ import {
   brainstormReadOnlyGate,
   brainstormReadOnlyGateInstalled
 } from '../native-chat/brainstorm/brainstorm-read-only-gate'
-import { brainstormAcpResponse } from '../native-chat/brainstorm/brainstorm-tool-mapping'
 import { isConsultPeerSession } from '../native-chat/consult-peer-session-gate'
 import {
+  acpBrainstormResponse,
   acpLeadConsultResponse,
   acpPeerPermissionResponse,
   acpPeerRequestReply
@@ -171,7 +171,6 @@ export async function acquireAcpStructuredSession(input: {
         }
         return answered.response
       }
-      const toolCall = spec.dialect.normalizeToolUpdate?.(request.toolCall) ?? request.toolCall
       // A read-only brainstorm answers before full access can, which would allow every edit.
       const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
       const ask = (
@@ -187,7 +186,7 @@ export async function acquireAcpStructuredSession(input: {
             return { outcome: { outcome: 'selected', optionId: allow.optionId } }
           }
         }
-        const leadConsult = acpLeadConsultResponse({ ...request, toolCall })
+        const leadConsult = acpLeadConsultResponse(request, spec.dialect)
         if (leadConsult && !isConsultPeerSession(sessionId)) {
           return leadConsult
         }
@@ -198,7 +197,7 @@ export async function acquireAcpStructuredSession(input: {
       return gate
         ? gate.then((readOnly) => {
             const answered = readOnly
-              ? brainstormAcpResponse(readOnly, { ...request, toolCall })
+              ? acpBrainstormResponse(readOnly, request, spec.dialect)
               : null
             if (answered?.verdict === 'deny') {
               deps.logger?.warn('a read-only brainstorm refused a tool call', {
