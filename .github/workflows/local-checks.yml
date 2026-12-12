@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            mobile-static-proof,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -542,51 +541,6 @@ jobs:
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
-
-  mobile-static-proof:
-    if: inputs.diagnostics == 'mobile-static-proof'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
-          working-directory: mobile
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Lint mobile imports with mobile dependencies installed
-        if: ${{ !cancelled() }}
-        working-directory: .
-        run: node node_modules/oxlint/bin/oxlint --config config/oxlint-code-quality-native-plugins.json mobile --deny-warnings
-      - name: Typecheck
-        if: ${{ !cancelled() }}
-        env:
-          RAYON_NUM_THREADS: '2'
-        run: node scripts/typecheck-mobile.mjs
-      - name: Typecheck tests (ratchet)
-        if: ${{ !cancelled() }}
-        env:
-          RAYON_NUM_THREADS: '2'
-        run: node scripts/check-tests-typecheck-ratchet.mjs
-      - name: Re-run the corrected countdown test
-        if: ${{ !cancelled() }}
-        run: pnpm exec vitest run src/components/PromptCacheCountdown.test.tsx
-      - name: Lint
-        if: ${{ !cancelled() }}
-        run: pnpm lint
-      - name: Check formatting
-        if: ${{ !cancelled() }}
-        run: pnpm format:check
 
   phone-cli-updates:
     if: inputs.diagnostics == 'phone-cli-updates'
