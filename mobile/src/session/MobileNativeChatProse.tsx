@@ -2,7 +2,6 @@ import { createContext, useContext } from 'react'
 import { Image, Pressable, Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { MobileMarkdown } from '../components/MobileMarkdown'
-import { MobileMarkdownFullSize } from '../components/MobileMarkdownFullSize'
 import type { MarkdownExpandableRender } from '../components/mobile-markdown-blocks'
 import {
   withoutPendingClaimMarkerTail,
@@ -35,20 +34,11 @@ import {
   TEXT_SIZE
 } from './mobile-native-chat-message-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
+import {
+  MobileNativeChatExpandableContext,
+  type MobileNativeChatVisualRender
+} from './mobile-native-chat-visual-context'
 
-/** Chat prose owns full-size expansion: code, diagrams and tables open in the modal sheet. */
-const renderChatExpandable: MarkdownExpandableRender = (args) => (
-  <MobileMarkdownFullSize
-    title={args.title}
-    copyText={args.copyText}
-    expandLabel={args.expandLabel}
-    keepMounted={args.keepMounted}
-    renderFull={args.renderFull}
-  >
-    {args.children}
-  </MobileMarkdownFullSize>
-)
 /** Verified-chip assets for this chat's workspace, provided by the overlay; an explicit
  *  `chipAssets` prop on a leaf wins. Null where no opener exists, so mentions stay plain text. */
 export const MobileNativeChatChipAssetsContext = createContext<MobileMarkdownChipAssets | null>(
@@ -64,6 +54,7 @@ export function Prose({
   onOpenFile,
   onLongPress,
   chipAssets: chipAssetsProp,
+  renderExpandable: renderExpandableProp,
   renderVisual,
   renderClaim,
   growing = false,
@@ -88,10 +79,15 @@ export function Prose({
   /** Verified issue, pull request and commit mentions draw as chips and open through this;
    *  without it they stay plain text. Assistant prose only. */
   chipAssets?: MobileMarkdownChipAssets
+  /** Full-size presentation for code, diagrams and tables; the overlay's scoped renderer
+   *  applies when this is absent. Assistant prose only. */
+  renderExpandable?: MarkdownExpandableRender
 }): React.JSX.Element | null {
   useMobileColorScheme()
   const { openAttachment } = useContext(MobileNativeChatRowOverlaysContext)
   const contextChipAssets = useContext(MobileNativeChatChipAssetsContext)
+  const contextRenderExpandable = useContext(MobileNativeChatExpandableContext)
+  const renderExpandable = renderExpandableProp ?? contextRenderExpandable ?? undefined
   const chipAssets = chipAssetsProp ?? contextChipAssets ?? undefined
   const chips = useMobileMarkdownChips(text, chipAssets, !userMessage && !growing && !revealing)
   if (isTextBlock(block)) {
@@ -159,7 +155,7 @@ export function Prose({
         onOpenFile={onOpenFile}
         onLongPress={onLongPress}
         chips={chips}
-        renderExpandable={renderChatExpandable}
+        renderExpandable={renderExpandable}
       />
     )
   }

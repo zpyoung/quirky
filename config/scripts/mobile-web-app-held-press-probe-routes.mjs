@@ -83,6 +83,7 @@ export function commandDockProbeRouteSource({
   modifiersModule
 }) {
   return `import { useRef } from 'react'
+import { View } from 'react-native'
 import { MobileSessionCommandDock } from ${JSON.stringify(commandDockModule)}
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from ${JSON.stringify(keyDefinitionsModule)}
 import { useTerminalToolbarModifiers } from ${JSON.stringify(modifiersModule)}
@@ -164,7 +165,13 @@ export default function CommandDockProbeRoute() {
     activeBrowserTab: null,
     keyboardLift: 0
   }
-  return <MobileSessionCommandDock controller={controller} keysInRail={false} modifiers={modifiers} />
+  // Anchor the probe dock at the screen bottom, as on the real session screen: the D-pad
+  // pad opens upward from the dock, so at the page top its keys render above the viewport.
+  return (
+    <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <MobileSessionCommandDock controller={controller} keysInRail={false} modifiers={modifiers} />
+    </View>
+  )
 }
 `
 }

@@ -51,6 +51,11 @@ vi.mock('./MobileNativeChatBackgroundTasks', () => ({
   MobileNativeChatBackgroundTasks: 'BackgroundTasks'
 }))
 vi.mock('./MobileNativeChatVisual', () => ({ useMobileNativeChatVisualRenderer: () => null }))
+// The overlay loads the full-size sheet only when a block renders expandable; stub its leaf
+// here so this suite never executes the native safe-area/clipboard chain behind it.
+vi.mock('../components/MobileMarkdownFullSize', () => ({
+  MobileMarkdownFullSize: 'MobileMarkdownFullSize'
+}))
 vi.mock('./MobileNativeChatSkillFileSheet', () => ({
   MobileNativeChatSkillFileSheet: 'SkillFileSheet'
 }))

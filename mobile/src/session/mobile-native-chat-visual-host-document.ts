@@ -30,8 +30,10 @@ const LINK_WINDOW_MS = 5_000
  *   and stamps them with `token`, which the child never sees.
  * - A link request is relayed only while the child frame holds focus and the page holds user
  *   activation, and at most once per activation window.
- * - A later `load` of the child (WebKit fires one for in-page links too) is pinged; if nothing
- *   answers, the frame went blank or left, so it is removed and the app told. A tripwire only: this
+ * - A later `load` of the child (WebKit fires one for in-page links too) is pinged, and pinged
+ *   periodically thereafter, because a navigation to blank may fire no load in WebKit; two missed
+ *   answers retire it (frame removed, app told), so a busy or backgrounded visual is not mistaken
+ *   for gone. A tripwire only: this
  *   page's policy (`frame-src`/`child-src 'none'`), the app's `allowsLoad` and the sandbox are the
  *   navigation boundary.
  * - It never sizes the frame from a report itself; the app decides heights and calls back.
@@ -96,17 +98,51 @@ frame.setAttribute('title', C.title)
 // inline the frame is sized to its content (full screen still scrolls).
 if (!C.fullscreen) frame.setAttribute('scrolling', 'no')
 var loads = 0
+var pingId = 0
+var misses = 0
+var retired = false
 var unanswered = null
+var heartbeat = null
 function escaped() {
+  if (retired) return
+  retired = true
+  clearInterval(heartbeat)
   frame.remove()
   send({ kind: 'escaped' })
 }
+function ping() {
+  if (!frame.contentWindow) return
+  pingId += 1
+  var id = pingId
+  if (unanswered) clearTimeout(unanswered.timer)
+  unanswered = {
+    id: id,
+    timer: setTimeout(function () {
+      unanswered = null
+      misses += 1
+      if (misses >= 2) escaped()
+      else ping()
+    }, C.pongTimeoutMs)
+  }
+  frame.contentWindow.postMessage({ type: C.ping, channel: C.channel, id: id }, '*')
+}
 frame.addEventListener('load', function () {
   loads += 1
+  if (heartbeat === null) {
+    heartbeat = setInterval(function () {
+      if (!unanswered) ping()
+    }, C.pongTimeoutMs)
+  }
   if (loads === 1) return
-  if (unanswered) clearTimeout(unanswered.timer)
-  unanswered = { id: loads, timer: setTimeout(escaped, C.pongTimeoutMs) }
-  frame.contentWindow.postMessage({ type: C.ping, channel: C.channel, id: loads }, '*')
+  misses = 0
+  ping()
+})
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden || !unanswered) return
+  clearTimeout(unanswered.timer)
+  unanswered = null
+  misses = 0
+  ping()
 })
 window[C.applyHeight] = function (height) {
   if (!C.fullscreen && typeof height === 'number' && isFinite(height)) frame.style.height = height + 'px'
@@ -129,6 +165,7 @@ window.addEventListener('message', function (event) {
     if (unanswered && data.id === unanswered.id) {
       clearTimeout(unanswered.timer)
       unanswered = null
+      misses = 0
     }
     return
   }

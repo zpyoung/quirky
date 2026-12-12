@@ -51,6 +51,7 @@ describe('CommentReactions failed removal focus', () => {
     fireEvent.click(rocket)
 
     const trigger = screen.getByRole('button', { name: 'Add reaction' })
+    expect(screen.getByRole('button', { name: 'Add reaction' })).toBe(trigger)
     expect(document.activeElement).toBe(trigger)
     expect(screen.queryByRole('button', { name: '1 rocket reaction' })).toBeNull()
 
@@ -82,5 +83,26 @@ describe('CommentReactions failed removal focus', () => {
 
     expect(screen.getByRole('button', { name: '1 rocket reaction' })).toBeTruthy()
     expect(document.activeElement).toBe(elsewhere)
+  })
+
+  it('keeps the lease across rerenders while the removal is pending', async () => {
+    const result = Promise.withResolvers()
+    const { rerender } = render(createElement(ReactionHarness, { result }))
+
+    const rocket = screen.getByRole('button', { name: '1 rocket reaction' })
+    rocket.focus()
+    fireEvent.click(rocket)
+
+    const trigger = screen.getByRole('button', { name: 'Add reaction' })
+    trigger.blur()
+    rerender(createElement(ReactionHarness, { result }))
+    expect(document.activeElement).toBe(document.body)
+
+    await act(async () => {
+      result.resolve(false)
+    })
+
+    expect(screen.getByRole('button', { name: '1 rocket reaction' })).toBeTruthy()
+    expect(document.activeElement).toBe(trigger)
   })
 })

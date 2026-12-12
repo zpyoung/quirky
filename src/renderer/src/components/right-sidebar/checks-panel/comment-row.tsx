@@ -331,6 +331,7 @@ export function CommentRow({
               extension={reviewCommentMarkdown}
             />
             <CommentReactions
+              key={comment.id}
               reactions={comment.reactions}
               onReactionChange={
                 comment.reactionSubjectId && onSetReaction

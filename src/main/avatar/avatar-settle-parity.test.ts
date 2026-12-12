@@ -139,9 +139,10 @@ describe('settlement parity across surfaces', () => {
       .catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(AvatarSettlementError)
     expect(runner.calls.filter((call) => call.method === 'heimdall:command')).toEqual([])
+    expect(runner.actions()).toEqual([])
     const stored = stores.inbox.get(saved.id)
     expect(stored).toMatchObject({ state: 'held' })
-    expect(stored?.resolution).toBeUndefined()
+    expect(stored?.resolution ?? null).toBeNull()
   })
 
   it('reports the ending the source made while a settlement action ran, without logging a settle', async () => {

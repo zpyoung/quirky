@@ -169,8 +169,9 @@ test.describe('Browser address bar in a narrow toolbar', () => {
       await addressBarInput(quirkyPage).fill(destination.url)
 
       // The open combobox must control the listbox that is actually rendered, and neither
-      // relationship may survive once the suggestions close.
-      const suggestions = quirkyPage.getByRole('listbox')
+      // relationship may survive once the suggestions close. Scope by name: the sidebar
+      // Worktrees list is also a listbox, so a bare role locator is ambiguous.
+      const suggestions = quirkyPage.getByRole('listbox', { name: 'Suggestions', exact: true })
       await expect(suggestions).toBeVisible()
       await expect(addressBarInput(quirkyPage)).toHaveAttribute('aria-expanded', 'true')
       const controls = await addressBarInput(quirkyPage).getAttribute('aria-controls')

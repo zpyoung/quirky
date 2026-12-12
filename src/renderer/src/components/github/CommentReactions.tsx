@@ -48,11 +48,49 @@ export function CommentReactions({
   const mutationPendingRef = React.useRef(false)
   const [open, setOpen] = React.useState(false)
   const [pendingContent, setPendingContent] = React.useState<GitHubReactionContent | null>(null)
-  const [focusRestoreContent, setFocusRestoreContent] =
-    React.useState<GitHubReactionContent | null>(null)
-  // Why: the parent's rollback commit can land after this component settles and drop trigger focus to the body; restore on that commit unless focus moved elsewhere meanwhile.
+  const [focusLeaseContent, setFocusLeaseContent] = React.useState<GitHubReactionContent | null>(
+    null
+  )
+  const focusLeaseContentRef = React.useRef<GitHubReactionContent | null>(null)
+  const clearFocusLease = React.useCallback((): void => {
+    focusLeaseContentRef.current = null
+    setFocusLeaseContent(null)
+  }, [])
+  const setAddReactionButtonRef = React.useCallback((node: HTMLButtonElement | null): void => {
+    addReactionButtonRef.current = node
+    if (node && focusLeaseContentRef.current !== null) {
+      const ownerDocument = node.ownerDocument
+      const activeElement = ownerDocument.activeElement
+      if (activeElement === null || activeElement === ownerDocument.body) {
+        node.focus()
+      }
+    }
+  }, [])
+  // Why: a failed last-reaction removal can drop trigger focus to the body on the rollback commit or via delayed popover focus; the lease bound to that deletion restores it, and any unrelated focus transfer cancels it.
   React.useEffect(() => {
-    if (focusRestoreContent === null || pendingContent !== null) {
+    if (focusLeaseContent === null) {
+      return
+    }
+    const ownerDocument = addReactionButtonRef.current?.ownerDocument ?? document
+    const cancelOnUnrelatedFocus = (event: FocusEvent): void => {
+      if (event.target !== addReactionButtonRef.current) {
+        clearFocusLease()
+      }
+    }
+    ownerDocument.addEventListener('focusin', cancelOnUnrelatedFocus, true)
+    return () => {
+      ownerDocument.removeEventListener('focusin', cancelOnUnrelatedFocus, true)
+    }
+  }, [clearFocusLease, focusLeaseContent])
+  React.useEffect(() => {
+    if (focusLeaseContent === null || pendingContent !== null) {
+      return
+    }
+    const restored = (reactions ?? []).some(
+      (reaction) =>
+        reaction.content === focusLeaseContent && reaction.count > 0 && reaction.viewerHasReacted
+    )
+    if (!restored) {
       return
     }
     const trigger = addReactionButtonRef.current
@@ -60,25 +98,11 @@ export function CommentReactions({
       return
     }
     const activeElement = trigger.ownerDocument.activeElement
-    if (
-      activeElement !== null &&
-      activeElement !== trigger.ownerDocument.body &&
-      activeElement !== trigger
-    ) {
-      setFocusRestoreContent(null)
-      return
-    }
-    if (activeElement !== trigger) {
+    if (activeElement === null || activeElement === trigger.ownerDocument.body) {
       trigger.focus()
     }
-    const restored = (reactions ?? []).some(
-      (reaction) =>
-        reaction.content === focusRestoreContent && reaction.count > 0 && reaction.viewerHasReacted
-    )
-    if (restored) {
-      setFocusRestoreContent(null)
-    }
-  }, [focusRestoreContent, pendingContent, reactions])
+    clearFocusLease()
+  }, [clearFocusLease, focusLeaseContent, pendingContent, reactions])
   if (visibleReactions.length === 0 && !onReactionChange) {
     return null
   }
@@ -93,9 +117,11 @@ export function CommentReactions({
       return
     }
     mutationPendingRef.current = true
+    clearFocusLease()
     setPendingContent(content)
-    setFocusRestoreContent(null)
     if (focusTriggerAfterChange) {
+      focusLeaseContentRef.current = content
+      setFocusLeaseContent(content)
       addReactionButtonRef.current?.focus()
     }
     let changed = false
@@ -107,8 +133,8 @@ export function CommentReactions({
     } finally {
       mutationPendingRef.current = false
       setPendingContent(null)
-      if (focusTriggerAfterChange && !changed) {
-        setFocusRestoreContent(content)
+      if (focusTriggerAfterChange && changed) {
+        clearFocusLease()
       }
     }
   }
@@ -174,12 +200,16 @@ export function CommentReactions({
         </React.Fragment>
       ))}
       {onReactionChange ? (
-        <Popover open={open} onOpenChange={(nextOpen) => !pendingContent && setOpen(nextOpen)}>
+        <Popover
+          key="add-reaction"
+          open={open}
+          onOpenChange={(nextOpen) => !pendingContent && setOpen(nextOpen)}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <PopoverTrigger asChild>
                 <Button
-                  ref={addReactionButtonRef}
+                  ref={setAddReactionButtonRef}
                   type="button"
                   variant="ghost"
                   size="icon-xs"

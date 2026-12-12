@@ -37,6 +37,11 @@ const VISUAL =
   '<script>window.marker = String(Math.random())</script>' +
   '<a id="to-s2" href="#s2">s2</a> <a id="to-route" href="#/reports">reports</a>' +
   '<section id="s1">one</section><section id="s2">two</section>'
+// The shell's click containment (a document capture listener) swallows a plain about:blank
+// anchor, so this visual's own window capture handler runs ahead of it, as an agent-authored
+// handler could; the trusted click then genuinely navigates the frame blank in both engines.
+// (A fragment link after removing the base stayed same-document in WebKit, so it never left.)
+const BLANK_LINK_VISUAL = `<script>addEventListener("click",function(event){if(event.target&&event.target.id==="to-blank")event.stopPropagation()},true)</script><a id="to-blank" href="about:blank">blank</a>${VISUAL}`
 // Stands in for the WebView bridge: the host page posts here, and the test reads what it sent.
 const BRIDGE =
   '<script>window.sent=[];window.ReactNativeWebView={postMessage:function(m){window.sent.push(JSON.parse(m))}}</script>'
@@ -192,6 +197,41 @@ const escaped = (page) =>
  */
 const outlastTheAnswer = (page) => page.waitForTimeout(PONG_TIMEOUT_MS * 3)
 
+/**
+ * @param {Browser} browser
+ * @param {string} html
+ * @param {(frame: Frame) => Promise<void>} leave
+ */
+async function expectVisualRetired(browser, html, leave) {
+  const { context, page, frame } = await openNativeHost(browser, html)
+  try {
+    /** @type {string[]} */
+    const navigated = []
+    page.on('framenavigated', (navigatedFrame) => {
+      if (navigatedFrame !== page.mainFrame()) {
+        navigated.push(navigatedFrame.url())
+      }
+    })
+
+    await leave(frame)
+    // Genuine blank first: the child really navigated to about:blank and its shell is gone,
+    // instead of trusting that triggering the leave worked in this engine.
+    await expect.poll(() => navigated.includes('about:blank')).toBe(true)
+    await expect
+      .poll(() =>
+        readMarker(frame)
+          .then((marker) => typeof marker)
+          .catch(() => null)
+      )
+      .not.toBe('string')
+    // The host retires after two missed pong windows; allow several for CI scheduling.
+    await expect.poll(() => escaped(page), { timeout: PONG_TIMEOUT_MS * 6 }).toBe(true)
+    expect(await page.evaluate(() => document.querySelector('iframe'))).toBeNull()
+  } finally {
+    await context.close()
+  }
+}
+
 for (const engine of ['chromium', 'webkit']) {
   describeEngines(
     `a chat visual's in-page links on ${engine}`,
@@ -240,29 +280,16 @@ for (const engine of ['chromium', 'webkit']) {
       })
 
       it('still retires a visual that went blank, from a link or a navigation', async () => {
-        for (const leave of [
-          () => {
-            location.href = 'about:blank'
-          },
-          () => {
-            const base = document.querySelector('base')
-            const link = document.getElementById('to-s2')
-            if (!base || !link) {
-              throw new Error('visual base or link not found')
-            }
-            base.remove()
-            link.click()
-          }
-        ]) {
-          const { context, page, frame } = await openNativeHost(browser())
-          try {
-            await frame.evaluate(leave).catch(() => {})
-            await expect.poll(() => escaped(page)).toBe(true)
-            expect(await page.evaluate(() => document.querySelector('iframe'))).toBeNull()
-          } finally {
-            await context.close()
-          }
-        }
+        await expectVisualRetired(browser(), VISUAL, async (frame) => {
+          await frame
+            .evaluate(() => {
+              location.href = 'about:blank'
+            })
+            .catch(() => {})
+        })
+        await expectVisualRetired(browser(), BLANK_LINK_VISUAL, async (frame) => {
+          await frame.click('#to-blank')
+        })
       })
 
       it('keeps a visual that reran its own page, which is the same host-owned document', async () => {
