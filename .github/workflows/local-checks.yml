@@ -463,7 +463,19 @@ jobs:
             src/main/node-runtime/managed-runtime-latest-release.test.ts \
             src/main/native-chat/structured-agent-command-resolution.test.ts \
             src/main/native-chat/structured-agent-command-guest-path.test.ts \
-            src/main/acp/acp-structured-launch-resolution.test.ts
+            src/main/acp/acp-structured-launch-resolution.test.ts \
+            src/main/ssh/connection/ssh-connection-auth-fallback.test.ts \
+            src/main/ssh/connection/ssh-connection-channel-error.test.ts \
+            src/main/ssh/connection/ssh-connection-channel-open.test.ts \
+            src/main/ssh/connection/ssh-connection-direct-startup.test.ts \
+            src/main/ssh/connection/ssh-connection-file-transfer.test.ts \
+            src/main/ssh/connection/ssh-connection-github-probe.test.ts \
+            src/main/ssh/connection/ssh-connection-host-key-verification.test.ts \
+            src/main/ssh/connection/ssh-connection-manager-registry.test.ts \
+            src/main/ssh/connection/ssh-connection-manager-sign-in-reuse.test.ts \
+            src/main/ssh/connection/ssh-connection-reconnect-handshake-loss.test.ts \
+            src/main/ssh/connection/ssh-connection-reconnect-ladder.test.ts \
+            src/main/ssh/connection/ssh-connection-wake-retry.test.ts
       - name: Lint and typecheck the changed files
         shell: bash
         run: |
@@ -486,6 +498,9 @@ jobs:
             src/main/ssh/config/ssh-config-alias-claim-read.test.ts
             src/main/ssh/connection/ssh-connection-store.test.ts
             src/main/ssh/connection/ssh-connection-store-quirkyd-ownership.test.ts
+            src/main/ssh/connection/ssh-connection-test-harness.ts
+            src/main/ssh/connection/ssh-connection-system-transport.test.ts
+            src/main/ssh/connection/ssh-connection-gssapi-fallback.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

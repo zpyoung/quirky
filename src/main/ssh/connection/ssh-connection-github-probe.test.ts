@@ -37,6 +37,9 @@ vi.mock('../ssh-control-socket', async () =>
 vi.mock('../config/ssh-config-parser', async () =>
   (await import('./ssh-connection-test-harness')).createSshConfigParserModule()
 )
+vi.mock('../config/ssh-config-alias-claim', async () =>
+  (await import('./ssh-connection-test-harness')).createSshConfigAliasClaimModule()
+)
 vi.mock('../config/ssh-g-config-resolution', async (importOriginal) =>
   (await import('./ssh-connection-test-harness')).withSshGConfigResolutionMocks(
     await importOriginal()

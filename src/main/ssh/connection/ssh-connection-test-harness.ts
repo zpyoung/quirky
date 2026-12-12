@@ -107,6 +107,20 @@ export function createSshConfigParserModule(): Record<string, never> {
   return {}
 }
 
+// Why: the verdict's read is real disk I/O, which fake-timer suites cannot advance; an unreadable
+// config is the uncertain answer the unmocked reader gave once the parser module was emptied.
+export function createSshConfigAliasClaimModule(): {
+  loadUserSshConfigAliasClaims: () => Promise<null>
+  mayUserSshConfigClaimAlias: () => boolean
+  mayUserSshConfigClaimAliasAfterRead: () => Promise<boolean>
+} {
+  return {
+    loadUserSshConfigAliasClaims: async () => null,
+    mayUserSshConfigClaimAlias: () => true,
+    mayUserSshConfigClaimAliasAfterRead: async () => true
+  }
+}
+
 export function withSshGConfigResolutionMocks(actual: typeof SshGConfigResolution) {
   return { ...actual, resolveWithSshG: resolveWithSshGMock }
 }
