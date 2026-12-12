@@ -148,8 +148,8 @@ describe('BackgroundTasksPanel', () => {
       select,
       revealed
     })
-    const panel = (revealed: ChatTaskRosterEnv['revealed']) => (
-      <ChatTaskRosterContext.Provider value={environment(revealed)}>
+    const panel = (env: ChatTaskRosterEnv) => (
+      <ChatTaskRosterContext.Provider value={env}>
         <BackgroundTasksPanel
           sessionId="session-1"
           paneKey="pane-1"
@@ -169,10 +169,10 @@ describe('BackgroundTasksPanel', () => {
         />
       </ChatTaskRosterContext.Provider>
     )
-    const { rerender } = render(panel(null))
+    const { rerender } = render(panel(environment(null)))
     expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument()
 
-    rerender(panel({ taskId: 'task-1' }))
+    rerender(panel(environment({ taskId: 'task-1' })))
     expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
     expect(document.activeElement).toHaveAttribute('data-background-task-id', 'task-1')
   })
