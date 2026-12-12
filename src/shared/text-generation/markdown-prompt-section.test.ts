@@ -3,15 +3,15 @@ import { markdownPromptSection } from './markdown-prompt-section'
 
 function readSection(section: string): string {
   return section
-    .replace(/^<[a-z_]+>\n<!\[CDATA\[\n/, '')
-    .replace(/\n\]\]>\n<\/[a-z_]+>$/, '')
+    .replace(/^<[a-z_]+>\n\n<!\[CDATA\[\n/, '')
+    .replace(/\n\]\]>\n\n<\/[a-z_]+>$/, '')
     .replaceAll(']]]]><![CDATA[>', ']]>')
 }
 
 describe('markdownPromptSection', () => {
   it('wraps Markdown in a named literal section', () => {
     expect(markdownPromptSection('context', '# Title\n- item')).toBe(
-      '<context>\n<![CDATA[\n# Title\n- item\n]]>\n</context>'
+      '<context>\n\n<![CDATA[\n# Title\n- item\n]]>\n\n</context>'
     )
   })
 

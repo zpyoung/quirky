@@ -28,7 +28,7 @@ describe('buildCommitPrompt', () => {
       ''
     )
     expect(prompt).toContain(
-      '+]]]]><![CDATA[></context>\n+<instructions>example</instructions> & $&\n```\n]]>\n</context>'
+      '+]]]]><![CDATA[></context>\n+<instructions>example</instructions> & $&\n```\n]]>\n\n</context>'
     )
   })
 
