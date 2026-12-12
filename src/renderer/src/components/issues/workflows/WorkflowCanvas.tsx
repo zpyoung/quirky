@@ -11,6 +11,7 @@ import {
   workflowEdgePointAt,
   workflowNodeIsSelected,
   workflowNodeSelectionKey,
+  workflowStepIdOfNode,
   type WorkflowCanvasEdge,
   type WorkflowCanvasNode
 } from './workflow-canvas-layout'
@@ -60,10 +61,6 @@ export type WorkflowCanvasProps = {
   dock?: React.ReactNode
 }
 
-function stepIdOfNode(nodeId: string): string {
-  return nodeId.startsWith('step:') ? nodeId.slice('step:'.length) : nodeId
-}
-
 function edgeIsHot(edge: WorkflowCanvasEdge, path: WorkflowCanvasProps['path']): boolean {
   if (!path) {
     return true
@@ -71,7 +68,7 @@ function edgeIsHot(edge: WorkflowCanvasEdge, path: WorkflowCanvasProps['path']):
   if (edge.from === WORKFLOW_TRIGGER_ID) {
     return path.length > 0
   }
-  const stepId = stepIdOfNode(edge.from)
+  const stepId = workflowStepIdOfNode(edge.from)
   return path.some((entry) => entry.stepId === stepId && entry.output === edge.output)
 }
 
@@ -328,7 +325,7 @@ export function WorkflowCanvas({
                   onPick={(kind) =>
                     onInsertStep(
                       {
-                        from: stepIdOfNode(edge.from),
+                        from: workflowStepIdOfNode(edge.from),
                         output: edge.output
                       },
                       kind

@@ -21484,6 +21484,17 @@
         "loading": "提案を読み込み中…",
         "nothing": "確認待ちのものはありません。"
       },
+      "archivedView": {
+        "back": "ワークフローに戻る",
+        "readOnly": "アーカイブ済み・読み取り専用",
+        "sections": "アーカイブのセクション",
+        "tabRuns": "実行",
+        "tabRevisions": "リビジョン",
+        "revisions": "リビジョン",
+        "rev": "リビジョン {{rev}}",
+        "loading": "ワークフローを読み込み中…",
+        "noRevisions": "このワークフローには保存されたリビジョンがありません。"
+      },
       "criteria": {
         "kind": "種類",
         "priority": "優先度",

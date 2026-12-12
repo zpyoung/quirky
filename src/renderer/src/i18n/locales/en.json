@@ -24223,6 +24223,17 @@
         "loading": "Loading the proposal…",
         "nothing": "There is nothing waiting for review."
       },
+      "archivedView": {
+        "back": "Back to workflows",
+        "readOnly": "Archived, read only",
+        "sections": "Archived sections",
+        "tabRuns": "Runs",
+        "tabRevisions": "Revisions",
+        "revisions": "Revisions",
+        "rev": "Rev {{rev}}",
+        "loading": "Loading the workflow…",
+        "noRevisions": "This workflow has no saved revisions."
+      },
       "criteria": {
         "kind": "Kind",
         "priority": "Priority",

@@ -21484,6 +21484,17 @@
         "loading": "正在加载提议…",
         "nothing": "没有待审阅的内容。"
       },
+      "archivedView": {
+        "back": "返回工作流程",
+        "readOnly": "已归档，只读",
+        "sections": "已归档的分区",
+        "tabRuns": "运行",
+        "tabRevisions": "修订",
+        "revisions": "修订",
+        "rev": "修订 {{rev}}",
+        "loading": "正在加载工作流程…",
+        "noRevisions": "此工作流程没有已保存的修订。"
+      },
       "criteria": {
         "kind": "种类",
         "priority": "优先级",

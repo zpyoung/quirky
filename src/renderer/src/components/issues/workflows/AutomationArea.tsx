@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useAppStore } from '@/store'
 import type { IssueWorkflowsRoute } from '@/store/slices/issue-workflows'
 import { AutomationView } from './AutomationView'
+import { WorkflowArchivedView } from './WorkflowArchivedView'
 import { WorkflowEditor } from './WorkflowEditor'
 import { WorkflowReviewView } from './WorkflowReviewView'
 import { WorkflowRunView } from './WorkflowRunView'
@@ -31,6 +32,7 @@ export function AutomationArea({ targetKey, title }: AutomationAreaProps): React
             go({ kind: 'editor', workflow, ...(initialYaml ? { initialYaml } : {}) })
           }
           onOpenRun={(runId) => go({ kind: 'run', runId })}
+          onOpenArchived={(workflow) => go({ kind: 'archived', workflow })}
           onOpenReview={(workflow) => go({ kind: 'review', workflow })}
         />
       ) : null}
@@ -50,6 +52,14 @@ export function AutomationArea({ targetKey, title }: AutomationAreaProps): React
           runId={route.runId}
           onClose={toList}
           onOpenWorkflow={(workflow) => go({ kind: 'editor', workflow })}
+        />
+      ) : null}
+      {route.kind === 'archived' ? (
+        <WorkflowArchivedView
+          targetKey={targetKey}
+          workflow={route.workflow}
+          onClose={toList}
+          onOpenRun={(runId) => go({ kind: 'run', runId })}
         />
       ) : null}
       {route.kind === 'review' ? (

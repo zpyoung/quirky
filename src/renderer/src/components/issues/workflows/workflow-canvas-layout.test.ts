@@ -10,8 +10,11 @@ import {
   workflowEdgeMidpoint,
   workflowNodeIsSelected,
   workflowNodeSelectionKey,
+  workflowSelectedStepId,
+  workflowSelectionKeyOfStep,
   type WorkflowCanvasLayout
 } from './workflow-canvas-layout'
+import { primaryEdgeOf } from './workflow-editor-model'
 
 const BRANCHING_YAML = `id: hot-bugs
 name: Hot bugs
@@ -204,6 +207,16 @@ describe('computeWorkflowCanvasLayout', () => {
     expect(workflowNodeIsSelected(stepNode, 'trigger')).toBe(false)
     expect(workflowNodeIsSelected(stepNode, 'step:trigger')).toBe(true)
     expect(workflowNodeIsSelected(triggerNode, 'step:trigger')).toBe(false)
+
+    expect(workflowSelectedStepId(workflowNodeSelectionKey(triggerNode))).toBeNull()
+    expect(workflowSelectedStepId(workflowNodeSelectionKey(stepNode))).toBe('trigger')
+    expect(workflowSelectionKeyOfStep('trigger')).toBe('step:trigger')
+    expect(workflowSelectionKeyOfStep('tell-me')).toBe('tell-me')
+    expect(workflowSelectedStepId(workflowSelectionKeyOfStep('tell-me'))).toBe('tell-me')
+    expect(workflowSelectedStepId(null)).toBeNull()
+    const selectedStep = workflowSelectedStepId(workflowNodeSelectionKey(stepNode))
+    expect(selectedStep && definition.steps[selectedStep]).toBeTruthy()
+    expect(primaryEdgeOf(definition, selectedStep)).toEqual({ from: 'trigger', output: 'next' })
   })
 
   it('sizes the canvas to contain every node and edge point', () => {
