@@ -180,9 +180,11 @@ describe('resolveHostCodexHomePathForLaunchReadOnly', () => {
       'account-1',
       createCodexAuthJson('user@example.com', 'acct-1', 'refresh-1')
     )
-    const { service, store, sideEffects } = await createServiceWithSpies(
-      managedAccountSettings(managedHomePath)
-    )
+    // History sharing is opt-in, so the positive control opts in to prove the bridge spy is live.
+    const { service, store, sideEffects } = await createServiceWithSpies({
+      ...managedAccountSettings(managedHomePath),
+      codexShareHistoryAcrossAccounts: true
+    })
 
     const readOnlyHome = service.resolveHostCodexHomePathForLaunchReadOnly()
     expect(readOnlyHome).toBe(managedHomePath)
@@ -193,6 +195,22 @@ describe('resolveHostCodexHomePathForLaunchReadOnly', () => {
     expect(service.prepareForCodexLaunch()).toBe(readOnlyHome)
     expect(sideEffects.syncResources).toHaveBeenCalled()
     expect(sideEffects.accountBridge).toHaveBeenCalled()
+  })
+
+  it('starts no history bridge on launch until sharing is opted in', async () => {
+    const managedHomePath = createManagedAuth(
+      testState.userDataDir,
+      'account-1',
+      createCodexAuthJson('user@example.com', 'acct-1', 'refresh-1')
+    )
+    const { service, sideEffects } = await createServiceWithSpies(
+      managedAccountSettings(managedHomePath)
+    )
+
+    expect(service.prepareForCodexLaunch()).toBe(managedHomePath)
+    expect(sideEffects.syncResources).toHaveBeenCalled()
+    expect(sideEffects.accountBridge).not.toHaveBeenCalled()
+    expect(sideEffects.systemBridge).not.toHaveBeenCalled()
   })
 
   it('keeps existing non-file sign-in settings intact and refuses file-account operations', async () => {
@@ -235,7 +253,7 @@ describe('resolveHostCodexHomePathForLaunchReadOnly', () => {
 
   it('shared runtime home: answers the mirror with zero side effects, then matches launch prep', async () => {
     const { service, store, sideEffects } = await createServiceWithSpies(
-      createSettings({ realHomeRoutable: false })
+      createSettings({ realHomeRoutable: false, codexShareHistoryAcrossAccounts: true })
     )
 
     const readOnlyHome = service.resolveHostCodexHomePathForLaunchReadOnly()
