@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            generated-prompt-sections,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -539,56 +538,6 @@ jobs:
             src/main/runtime/workspaces/workspace-activation.ts
             src/main/runtime/workspaces/workspace-creation.ts
             src/main/automations/headless-automation-agent-launch.ts
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
-
-  generated-prompt-sections:
-    if: inputs.diagnostics == 'generated-prompt-sections'
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-      - name: Check generated prompt sections with synthetic data
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/shared/text-generation/markdown-prompt-section.test.ts
-          src/shared/text-generation/generated-prompt-data-separation.test.ts
-          src/shared/commit-message-prompt.test.ts
-          src/shared/commit-message-generation.test.ts
-          src/shared/branch-name-from-work.test.ts
-          src/shared/conversation-name-generation.test.ts
-          src/shared/jira-issue-summary-generation.test.ts
-          src/shared/pull-request-generation.test.ts
-          src/shared/source-control-push-failure.test.ts
-          src/shared/speech/dictation/dictation-cleanup.test.ts
-          src/shared/fork-loops/loop-prompt.test.ts
-          src/shared/fork-workstreams/liaison-preamble.test.ts
-          src/shared/fork-workstreams/orchestrator-preamble.test.ts
-          src/main/runtime/orchestration/preamble.test.ts
-          src/main/runtime/orchestration/agent-facing-parity.test.ts
-          src/renderer/src/lib/agent-row-primary-text.test.ts
-          src/renderer/src/store/slices/agent-generated-tab-title.test.ts
-          src/shared/agent-status-types.test.ts
-          src/main/native-chat/consult/consult-context-builder.test.ts
-          src/main/native-chat/consult/debate-runner.test.ts
-          src/main/native-chat/harness-switch/handoff-builder.test.ts
-          src/renderer/src/lib/agent-session-fork-context.test.ts
-          src/renderer/src/components/pr-comments-resolution-prompt.test.ts
-      - name: Lint and typecheck the new tests
-        if: ${{ !cancelled() }}
-        run: |
-          files=(
-            src/shared/text-generation/markdown-prompt-section.test.ts
-            src/shared/text-generation/generated-prompt-data-separation.test.ts
-            src/main/runtime/orchestration/preamble.ts
-            src/main/runtime/orchestration/preamble.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
