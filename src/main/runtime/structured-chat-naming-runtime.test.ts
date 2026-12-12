@@ -90,6 +90,28 @@ describe('structured chat naming runtime', () => {
     )
   })
 
+  it('names a chat from the folder it launches in, and only on the local host', async () => {
+    const state = rig()
+    const pinned = { ...agentSessionRecordFixture(), launchDirectory: '/workspace/folder/sub' }
+    await state.deps.generate(pinned, 'Repair login')
+    expect(mocks.target).toHaveBeenLastCalledWith('/workspace/folder/sub', 'codex', state.runtime)
+
+    mocks.target.mockClear()
+    const elsewhere = structuredChatNamingDeps(
+      () => ({ getSettings: () => state.settings }),
+      {
+        ...state.runtime,
+        resolveWorkspace: async () => ({
+          path: '/remote/workspace',
+          executionHostId: toSshExecutionHostId('ssh-1')
+        })
+      },
+      state.logger
+    )
+    expect(await elsewhere.generate(pinned, 'Repair login')).toBeNull()
+    expect(mocks.target).not.toHaveBeenCalled()
+  })
+
   it('resolves plain folder workspaces without requiring a git repository', async () => {
     const state = rig()
     const record = agentSessionRecordFixture()

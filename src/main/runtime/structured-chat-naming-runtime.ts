@@ -11,6 +11,7 @@ import {
   resolveTextGenerationParams
 } from '../text-generation/commit-message-text-generation'
 import { resolveGenerationTarget } from '../agent-hooks/first-work-generation-target'
+import { agentSessionPinnedLaunchDirectory } from './agent-session-record-launch-directory'
 
 type StructuredChatNamingRuntime = {
   resolveWorkspace: (
@@ -65,7 +66,9 @@ export function structuredChatNamingDeps(
         logger.warn(settings.error, log)
         return { error: settings.error }
       }
-      const target = await resolveGenerationTarget(workspace.path, settings.params.agentId, runtime)
+      // The folder the chat itself launches in, so its .envrc is the one the chat ran under.
+      const directory = agentSessionPinnedLaunchDirectory(record) ?? workspace.path
+      const target = await resolveGenerationTarget(directory, settings.params.agentId, runtime)
       if (!target) {
         const error = 'No chat-name agent can run in this workspace.'
         logger.warn(error, log)

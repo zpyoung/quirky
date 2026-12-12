@@ -138,6 +138,46 @@ describe('prepareLocalCommitMessageAgentEnv', () => {
     expect(resolveDirenv).toHaveBeenCalledWith(expect.objectContaining({ directory }))
   })
 
+  it.each([
+    ['no admitted folder', undefined, { runtime: 'host' as const }],
+    ['a WSL runtime', 'folder', { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }]
+  ])(
+    'asks direnv nothing for %s and keeps the ordinary host environment',
+    async (_label, dir, target) => {
+      const resolveDirenv = vi
+        .spyOn(directoryEnvironment, 'resolveDirenvEnvironment')
+        .mockResolvedValue({ INJECTED: 'from-envrc' })
+      const result = await prepareLocalCommitMessageAgentEnv(
+        'codex',
+        { resolveBaseEnvironment: async () => ({ PATH: '/bin' }) },
+        target,
+        dir === undefined ? undefined : makeHome()
+      )
+      expect(resolveDirenv).not.toHaveBeenCalled()
+      expect(result.ok ? (result.env ?? {}) : {}).not.toHaveProperty('INJECTED')
+    }
+  )
+
+  it('keeps the ordinary host environment when the folder yields nothing', async () => {
+    const resolveDirenv = vi
+      .spyOn(directoryEnvironment, 'resolveDirenvEnvironment')
+      .mockResolvedValue(null)
+    const result = await prepareLocalCommitMessageAgentEnv(
+      'codex',
+      {
+        resolveBaseEnvironment: async () => ({ PATH: '/bin', HTTPS_PROXY: 'login-shell-proxy' }),
+        prepareForCodexLaunch: () => '/account/codex'
+      },
+      { runtime: 'host' },
+      makeHome()
+    )
+    expect(resolveDirenv).toHaveBeenCalledOnce()
+    expect(result).toEqual({
+      ok: true,
+      env: { PATH: '/bin', HTTPS_PROXY: 'login-shell-proxy', CODEX_HOME: '/account/codex' }
+    })
+  })
+
   it('sets CODEX_HOME for host managed Codex accounts', async () => {
     const result = await prepareLocalCommitMessageAgentEnv('codex', {
       prepareForCodexLaunch: () =>
