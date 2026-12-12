@@ -20981,6 +20981,9 @@
     "inspectionOnly": "仅查看 · 文件行顺序不变"
   },
   "worktree": {
+    "setupTrust": {
+      "hostOnly": "设置没有运行。请在其主机的 Quirky 中打开此工作区，并在那里查看设置命令。"
+    },
     "delete": {
       "allVerb": "全部删除",
       "batchTitle": "要删除 {{count}} 个工作区吗？",

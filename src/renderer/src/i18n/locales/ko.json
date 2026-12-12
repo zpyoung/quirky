@@ -20999,6 +20999,9 @@
     "inspectionOnly": "검사 전용 · 파일 행 순서 변경 없음"
   },
   "worktree": {
+    "setupTrust": {
+      "hostOnly": "설정이 실행되지 않았습니다. 호스트의 Quirky에서 이 워크스페이스를 열고 설정 명령을 확인하세요."
+    },
     "delete": {
       "allVerb": "모두 삭제",
       "batchTitle": "워크스페이스 {{count}}개를 삭제할까요?",

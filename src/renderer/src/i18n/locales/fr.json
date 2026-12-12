@@ -20999,6 +20999,9 @@
     "inspectionOnly": "Inspection uniquement · Ordre des lignes du fichier inchangé"
   },
   "worktree": {
+    "setupTrust": {
+      "hostOnly": "La configuration ne s’est pas exécutée. Ouvrez cet espace de travail dans Quirky sur son hôte et vérifiez-y les commandes de configuration."
+    },
     "delete": {
       "allVerb": "Tout supprimer",
       "batchTitle": "Supprimer {{count}} espaces de travail ?",

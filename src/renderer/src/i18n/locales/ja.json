@@ -20981,6 +20981,9 @@
     "inspectionOnly": "検査のみ · ファイルの行順は変更されません"
   },
   "worktree": {
+    "setupTrust": {
+      "hostOnly": "セットアップは実行されませんでした。このワークスペースをホストの Quirky で開き、そこでセットアップのコマンドを確認してください。"
+    },
     "delete": {
       "allVerb": "すべて削除",
       "batchTitle": "{{count}} 個のワークスペースを削除しますか?",
