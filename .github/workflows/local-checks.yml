@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            naming-folder-environment,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -539,39 +538,6 @@ jobs:
             src/main/runtime/workspaces/workspace-activation.ts
             src/main/runtime/workspaces/workspace-creation.ts
             src/main/automations/headless-automation-agent-launch.ts
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
-
-  naming-folder-environment:
-    if: inputs.diagnostics == 'naming-folder-environment'
-    runs-on: macos-15
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-      - name: Check folder environment for naming and commit messages with inert markers
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/runtime/direnv-directory-environment.test.ts
-          src/main/text-generation/commit-message-agent-environment.test.ts
-          src/main/agent-hooks/first-work-generation-target.test.ts
-          src/main/runtime/structured-chat-naming-runtime.test.ts
-          src/main/runtime/structured-agent-launch-composition.test.ts
-          src/main/runtime/runtime-git-generation-admission.test.ts
-      - name: Lint and typecheck changed files
-        if: ${{ !cancelled() }}
-        run: |
-          files=(
-            src/main/runtime/structured-chat-naming-runtime.ts
-            src/main/runtime/structured-chat-naming-runtime.test.ts
-            src/main/text-generation/commit-message-agent-environment.test.ts
-            src/main/agent-hooks/first-work-generation-target.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
