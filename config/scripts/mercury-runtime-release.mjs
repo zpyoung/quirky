@@ -21,6 +21,7 @@ import {
   SIGNING_REQUEST_PATH,
   assertProtectedEnvironment,
   assertRollbackRetained,
+  assertRollbackState,
   assertTrustedRun,
   authorizeArtifact,
   parseSigningRequest,
@@ -61,7 +62,8 @@ function runCli(argv) {
         binary: pin.binary,
         identifier: pin.identifier,
         team_id: pin.teamId,
-        rollback_run_id: pin.rollback?.runId ?? ''
+        rollback_kind: pin.rollback.kind,
+        rollback_tag: pin.rollback.tag ?? ''
       }
       for (const [key, value] of Object.entries(lines)) {
         process.stdout.write(`${key}=${value}\n`)
@@ -131,8 +133,13 @@ function runCli(argv) {
       })
       return
     }
+    case 'rollback-state': {
+      const target = assertRollbackState(pin.rollback, readJsonFile(args[0], 'fork releases'))
+      process.stdout.write(target ? `rollback ${target.tag_name}\n` : 'first qualification\n')
+      return
+    }
     case 'check-rollback':
-      check(pin.rollback !== null, 'usage', 'the pin names no rollback')
+      check(pin.rollback.kind === 'release', 'usage', 'the pin names no rollback release')
       assertRollbackRetained(resolve(args[0]), pin.rollback)
       return
     default:

@@ -154,6 +154,37 @@ export function assertProtectedEnvironment(
   )
 }
 
+/**
+ * Checks the pinned rollback against the fork's releases (GitHub REST shape). With `kind: 'none'`
+ * the fork must hold no managed runtime release yet; otherwise the pin must name the newest
+ * published one. Returns the release to download, or null for a first qualification.
+ */
+export function assertRollbackState(rollback, releases) {
+  const managed = releases
+    .filter((release) => !release.draft && release.assets?.some((asset) => asset.name === MANIFEST))
+    .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))
+  if (rollback.kind === 'none') {
+    check(
+      managed.length === 0,
+      'rollback-required',
+      `the fork already has managed runtime release ${managed[0]?.tag_name}; pin it as the rollback`
+    )
+    return null
+  }
+  const target = managed.find((release) => release.tag_name === rollback.tag)
+  check(
+    target !== undefined,
+    'rollback-missing',
+    `rollback release ${rollback.tag} is not retained`
+  )
+  check(
+    managed[0] === target,
+    'rollback-stale',
+    `rollback must be the newest qualified release ${managed[0].tag_name}, not ${rollback.tag}`
+  )
+  return target
+}
+
 /** Refuses unless the downloaded rollback bundle still has the digests the pin recorded. */
 export function assertRollbackRetained(dir, rollback) {
   const manifestBytes = readFileSync(join(dir, MANIFEST))
@@ -164,9 +195,10 @@ export function assertRollbackRetained(dir, rollback) {
   )
   const manifest = parseJson(manifestBytes.toString('utf8'), MANIFEST)
   check(
-    /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/.test(manifest?.archive?.name ?? ''),
+    manifest?.version === rollback.version &&
+      /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/.test(manifest?.archive?.name ?? ''),
     'rollback-missing',
-    'retained rollback manifest names no archive'
+    'retained rollback manifest does not describe the pinned version'
   )
   const archive = readFileSync(join(dir, manifest.archive.name))
   check(

@@ -19,5 +19,5 @@
     "SOURCE-OFFER",
     "DIVERGENCES.md"
   ],
-  "rollback": null
+  "rollback": { "kind": "none", "reason": "first managed Mercury qualification" }
 }

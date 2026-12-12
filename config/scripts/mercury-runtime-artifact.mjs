@@ -3,8 +3,8 @@
  * Quirky-side gate for the managed Mercury runtime artifact.
  *
  * Validates the fork's unsigned build output, packages the signed binary into a deterministic
- * archive with a detached manifest, and checks that bundle (digests, notices, pin, rollback). Every refusal exits non-zero
- * with a stable `mercury-runtime: <code>:` prefix so CI can assert why it failed closed.
+ * archive with a detached manifest, and checks that bundle (digests, notices, pin, rollback).
+ * Every refusal exits non-zero with a stable `mercury-runtime: <code>:` prefix so CI can assert why it failed closed.
  *
  * Node built-ins only: this runs in the job that holds signing material. The CLI is
  * mercury-runtime-release.mjs; macOS signature checks live in mercury-runtime-signature.mjs.
@@ -109,21 +109,33 @@ export function parsePin(text) {
     'pin-invalid',
     'pin.requiredFiles must list notice and source file names'
   )
-  if (pin.rollback !== null) {
-    validateRollback(pin.rollback)
-  }
+  validateRollback(pin.rollback)
   return pin
 }
 
+/**
+ * The rollback is never implicit: either `{kind: 'none', reason}` for the first managed
+ * qualification, or `{kind: 'release', tag, version, manifestSha256, archiveSha256}` naming the
+ * previous qualified bundle retained as release assets of the fork.
+ */
 function validateRollback(rollback) {
+  check(isObject(rollback), 'pin-invalid', 'pin.rollback must state the prior qualified runtime')
+  if (rollback.kind === 'none') {
+    check(
+      isNonEmptyString(rollback.reason) && Object.keys(rollback).length === 2,
+      'pin-invalid',
+      "pin.rollback {kind: 'none'} must give only a reason"
+    )
+    return
+  }
   check(
-    isObject(rollback) &&
+    rollback.kind === 'release' &&
+      /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(rollback.tag ?? '') &&
       VERSION.test(rollback.version ?? '') &&
-      /^[1-9][0-9]*$/.test(rollback.runId ?? '') &&
       SHA256.test(rollback.manifestSha256 ?? '') &&
       SHA256.test(rollback.archiveSha256 ?? ''),
     'pin-invalid',
-    'pin.rollback must be null or {version, runId, manifestSha256, archiveSha256}'
+    "pin.rollback must be {kind: 'none', reason} or {kind: 'release', tag, version, manifestSha256, archiveSha256}"
   )
 }
 

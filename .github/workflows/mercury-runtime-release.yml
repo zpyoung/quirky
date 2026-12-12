@@ -88,6 +88,17 @@ jobs:
             exit 1
           fi
           echo "::warning::$SHA is not merged into a reviewed branch yet, so it could not be signed."
+      - name: Prove this token reads environment protection fields
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Without these fields the protection check below cannot pass, so an unreadable API fails closed.
+          gh api "repos/$GITHUB_REPOSITORY/environments" > "$RUNNER_TEMP/environments.json"
+          jq -e '.environments | length > 0 and all(.[];
+            has("name") and (.can_admins_bypass | type == "boolean") and (.protection_rules | type == "array") and has("deployment_branch_policy"))' \
+            "$RUNNER_TEMP/environments.json"
+          jq -c '.environments[] | {name, can_admins_bypass, protection_rules, deployment_branch_policy}' "$RUNNER_TEMP/environments.json"
       - name: Require a protected signing environment
         env:
           GH_TOKEN: ${{ github.token }}
@@ -106,17 +117,25 @@ jobs:
           else
             exit 1
           fi
-      - name: Download the pinned rollback bundle
-        if: steps.pin.outputs.rollback_run_id != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: mercury-signed
-          path: ${{ runner.temp }}/rollback
-          run-id: ${{ steps.pin.outputs.rollback_run_id }}
-          github-token: ${{ github.token }}
-      - name: Require the rollback bundle to be retained unchanged
-        if: steps.pin.outputs.rollback_run_id != ''
-        run: node config/scripts/mercury-runtime-release.mjs check-rollback "$RUNNER_TEMP/rollback"
+      - name: Require the prior qualified runtime to be retained
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORK: ${{ steps.pin.outputs.fork_repository }}
+          KIND: ${{ steps.pin.outputs.rollback_kind }}
+          TAG: ${{ steps.pin.outputs.rollback_tag }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$FORK/releases?per_page=100" \
+            --jq '.[] | {tag_name, draft, published_at, assets: [.assets[] | {name}]}' |
+            jq -s . > "$RUNNER_TEMP/fork-releases.json"
+          node config/scripts/mercury-runtime-release.mjs rollback-state "$RUNNER_TEMP/fork-releases.json"
+          if [[ "$KIND" == release ]]; then
+            dir=$(mktemp -d "$RUNNER_TEMP/rollback.XXXXXX")
+            gh release download "$TAG" -R "$FORK" --pattern mercury-manifest.json --dir "$dir"
+            archive=$(jq -er '.archive.name | select(test("^[A-Za-z0-9_][A-Za-z0-9._+-]*$"))' "$dir/mercury-manifest.json")
+            gh release download "$TAG" -R "$FORK" --pattern "$archive" --dir "$dir"
+            node config/scripts/mercury-runtime-release.mjs check-rollback "$dir"
+          fi
       - id: authorized
         name: Record the signing decision
         env:
@@ -366,11 +385,11 @@ jobs:
           {
             echo '## Qualified Mercury runtime'
             echo
-            echo "Artifact \`mercury-signed\` from run $GITHUB_RUN_ID. Pin it as the next rollback with:"
+            echo "Artifact \`mercury-signed\` from run $GITHUB_RUN_ID. Once its manifest and archive are retained as fork release assets, pin them as the next rollback with the fork release tag:"
             echo
             printf '```json\n'
-            jq -n --arg run "$GITHUB_RUN_ID" --arg manifest "$(shasum -a 256 "$manifest" | cut -d' ' -f1)" \
+            jq -n --arg manifest "$(shasum -a 256 "$manifest" | cut -d' ' -f1)" \
               --slurpfile m "$manifest" \
-              '{version: $m[0].version, runId: $run, manifestSha256: $manifest, archiveSha256: $m[0].archive.sha256}'
+              '{kind: "release", tag: "<fork release tag>", version: $m[0].version, manifestSha256: $manifest, archiveSha256: $m[0].archive.sha256}'
             printf '```\n'
           } >> "$GITHUB_STEP_SUMMARY"
