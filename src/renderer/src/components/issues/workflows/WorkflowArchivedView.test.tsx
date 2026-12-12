@@ -10,8 +10,10 @@ const client = vi.hoisted(() => ({
 }))
 
 vi.mock('@/runtime/runtime-issue-workflows-client', () => client)
+const storeState = vi.hoisted(() => ({ runs: 0 }))
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) => selector({})
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({ issueWorkflowsTargets: { key: { runs: storeState.runs } } })
 }))
 vi.mock('./workflow-editor-target', () => ({ useWorkflowEditorTarget: () => hostTarget }))
 vi.mock('./workflow-run-actions', () => ({
@@ -35,13 +37,21 @@ const hostTarget = {
   issues: [{ id: 'QRK-7', title: 'Fix the login bug' }]
 }
 
-function detailOf(rev: number): unknown {
-  return { slug: 'old-flow', name: 'Old flow', liveRev: 2, definition: { claimsIssue: true }, rev }
+function detailOf(rev: number, revisions?: unknown): unknown {
+  return {
+    slug: 'old-flow',
+    name: 'Old flow',
+    liveRev: 2,
+    definition: { claimsIssue: true },
+    rev,
+    ...(revisions === undefined ? {} : { revisions })
+  }
 }
 
 describe('WorkflowArchivedView', () => {
   beforeEach(() => {
     Object.values(client).forEach((mock) => mock.mockReset())
+    storeState.runs = 0
     client.issueWorkflowsGet.mockImplementation(
       async (_client: unknown, params: { rev?: number }) => ({
         workflow: detailOf(params.rev ?? 2)
@@ -108,5 +118,65 @@ describe('WorkflowArchivedView', () => {
     expect(canvas.dataset.readOnly).toBe('true')
     expect(canvas.dataset.selectable).toBe('false')
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
+  it('reloads the runs when the workflow runs refresh stamp changes', async () => {
+    const props = { targetKey: 'key', workflow: 'old-flow', onClose: () => {}, onOpenRun: () => {} }
+    const { rerender } = render(<WorkflowArchivedView {...props} />)
+    await screen.findByText('Old flow')
+    await waitFor(() => expect(client.issueWorkflowsRunsList).toHaveBeenCalledTimes(1))
+
+    storeState.runs = 1
+    rerender(<WorkflowArchivedView {...props} />)
+
+    await waitFor(() => expect(client.issueWorkflowsRunsList).toHaveBeenCalledTimes(2))
+  })
+
+  it('offers a proposal rejected by archiving as a revision and opens it read only', async () => {
+    const stored = [
+      { rev: 1, status: 'superseded' },
+      { rev: 2, status: 'live' },
+      { rev: 3, status: 'rejected' }
+    ]
+    client.issueWorkflowsGet.mockImplementation(
+      async (_client: unknown, params: { rev?: number }) => ({
+        workflow: detailOf(params.rev ?? 2, stored)
+      })
+    )
+    render(
+      <WorkflowArchivedView
+        targetKey="key"
+        workflow="old-flow"
+        onClose={() => {}}
+        onOpenRun={() => {}}
+      />
+    )
+    await screen.findByText('Old flow')
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Revisions' }), { button: 0 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Rev 3 (rejected)' }))
+
+    await waitFor(() =>
+      expect(client.issueWorkflowsGet.mock.calls.some(([, params]) => params.rev === 3)).toBe(true)
+    )
+    expect((await screen.findByTestId('canvas')).dataset.readOnly).toBe('true')
+  })
+
+  it('lists revisions 1 to the live one when the host does not send the stored list', async () => {
+    render(
+      <WorkflowArchivedView
+        targetKey="key"
+        workflow="old-flow"
+        onClose={() => {}}
+        onOpenRun={() => {}}
+      />
+    )
+    await screen.findByText('Old flow')
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Revisions' }), { button: 0 })
+
+    expect(await screen.findByRole('button', { name: 'Rev 2' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Rev 1' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Rev 3' })).toBeNull()
   })
 })

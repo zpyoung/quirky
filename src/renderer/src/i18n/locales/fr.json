@@ -21510,6 +21510,7 @@
         "tabRevisions": "Révisions",
         "revisions": "Révisions",
         "rev": "Rév. {{rev}}",
+        "revRejected": "Rév. {{rev}} (rejetée)",
         "loading": "Chargement du workflow…",
         "noRevisions": "Ce workflow n'a aucune révision enregistrée."
       },

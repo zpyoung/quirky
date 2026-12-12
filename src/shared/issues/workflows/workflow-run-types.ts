@@ -208,7 +208,11 @@ export type WorkflowSummary = {
   triggerSummary: string
 }
 
+export type WorkflowRevisionStatus = 'live' | 'superseded' | 'proposed' | 'rejected'
+
 export type WorkflowDetail = WorkflowSummary & {
+  /** Every stored revision in rev order; an older host leaves it out. */
+  revisions?: { rev: number; status: WorkflowRevisionStatus }[]
   yaml: string
   definition: WorkflowDefinition
   problems: WorkflowProblem[]

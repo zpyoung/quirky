@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import {
   issueWorkflowsGet,
   issueWorkflowsRunsList,
@@ -39,6 +40,7 @@ export function WorkflowArchivedView({
   const client = host?.client
   const target = host?.target
   const issues = host?.issues
+  const refreshStamp = useAppStore((state) => state.issueWorkflowsTargets[targetKey]?.runs)
   const actions = useWorkflowRunActions(targetKey)
   const [tab, setTab] = useState<ArchivedTab>('runs')
   const [rev, setRev] = useState<number | null>(null)
@@ -87,7 +89,7 @@ export function WorkflowArchivedView({
     return () => {
       cancelled = true
     }
-  }, [client, target, workflow])
+  }, [client, target, workflow, refreshStamp])
 
   const inFlight = useMemo(
     () => (runs?.runs ?? []).filter((run) => WORKFLOW_IN_FLIGHT_RUN_STATES.includes(run.state)),
@@ -95,7 +97,13 @@ export function WorkflowArchivedView({
   )
   const liveRev = detail?.liveRev ?? 0
   const shownRev = rev ?? liveRev
-  const revisions = Array.from({ length: liveRev }, (_, index) => liveRev - index)
+  const revisions = (
+    detail?.revisions ??
+    Array.from({ length: liveRev }, (_, index) => ({
+      rev: index + 1,
+      status: 'superseded' as const
+    }))
+  ).toReversed()
   const titleOf = (issueId: string): string =>
     issues?.find((issue) => issue.id === issueId)?.title ?? ''
 
@@ -172,7 +180,7 @@ export function WorkflowArchivedView({
               aria-label={translate('issues.workflows.archivedView.revisions', 'Revisions')}
               className="flex flex-wrap items-center gap-1.5"
             >
-              {revisions.map((number) => (
+              {revisions.map(({ rev: number, status }) => (
                 <Button
                   key={number}
                   type="button"
@@ -181,7 +189,15 @@ export function WorkflowArchivedView({
                   aria-pressed={number === shownRev}
                   onClick={() => setRev(number)}
                 >
-                  {translate('issues.workflows.archivedView.rev', 'Rev {{rev}}', { rev: number })}
+                  {status === 'rejected'
+                    ? translate(
+                        'issues.workflows.archivedView.revRejected',
+                        'Rev {{rev}} (rejected)',
+                        { rev: number }
+                      )
+                    : translate('issues.workflows.archivedView.rev', 'Rev {{rev}}', {
+                        rev: number
+                      })}
                 </Button>
               ))}
             </div>
