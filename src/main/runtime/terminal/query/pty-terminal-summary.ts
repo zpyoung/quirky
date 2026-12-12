@@ -195,7 +195,7 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
 
   protected getLivePtyForHandle(
     handle: string,
-    mode?: 'observation'
+    mode?: 'observation' | 'explicit-close'
   ): {
     record: TerminalHandleRecord
     pty: RuntimePtyWorktreeRecord
@@ -222,13 +222,27 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
     if (
       !record.tabId.startsWith('pty:') &&
       !this.windowlessOwnHandle(handle, record) &&
-      !(mode === 'observation' && this.canObserveDetachedLocalPty(record, pty))
+      !(mode === 'observation' && this.canObserveDetachedLocalPty(record, pty)) &&
+      !(mode === 'explicit-close' && this.canCloseDetachedLaunchedPty(record, pty))
     ) {
       return null
     }
     // Why: renderer adoption can race with CLI reads; keep ptyId → handle populated so summaries don't mint a second handle for the same terminal.
     this.setPtyHandle(record.ptyId, handle)
     return { record, pty }
+  }
+
+  /** Read and wait authority is not close authority: a stop also needs this record to be the PTY's only handle. */
+  private canCloseDetachedLaunchedPty(
+    record: TerminalHandleRecord,
+    pty: RuntimePtyWorktreeRecord
+  ): boolean {
+    return (
+      this.canObserveDetachedLocalPty(record, pty) &&
+      ![...this.handles.values()].some(
+        (other) => other.handle !== record.handle && other.ptyId === pty.ptyId
+      )
+    )
   }
 
   private canObserveDetachedLocalPty(

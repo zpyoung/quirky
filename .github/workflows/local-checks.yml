@@ -43,6 +43,7 @@ on:
             terminal-adaptive-ack-pacing,
             terminal-mobile-reopen-restore,
             terminal-bash-prompt-trace,
+            terminal-explicit-launched-close,
             terminal-rpc-record,
             terminal-rpc-replay,
             terminal-scrollback-commit,
@@ -710,6 +711,48 @@ jobs:
           done
           kill "${pids[@]}" 2>/dev/null || true
           exit "$status"
+
+  terminal-explicit-launched-close:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-explicit-launched-close'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Check the explicit close files
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            src/main/runtime/construction/runtime-construction-services.ts
+            src/main/runtime/terminal/query/pty-terminal-summary.ts
+            src/main/runtime/session-tabs/explicit-terminal-close-stops.ts
+            src/main/runtime/quirky-runtime-terminal-close-continuity.test.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+      - name: Close a detached launched handle through the runtime and CLI callers with dummy adapters
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/explicit-launched-close.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/runtime/quirky-runtime-terminal-close-continuity.test.ts \
+            src/main/runtime/terminal-launched-handle-continuity.test.ts \
+            src/main/runtime/paired-host-terminal-close.test.ts \
+            src/main/runtime/rpc/methods/terminal-manifest-characterization.test.ts \
+            src/main/runtime/rpc/methods/orchestration/worker/worker-release-recovery.test.ts \
+            src/cli/handlers/terminal.test.ts
 
   terminal-hidden-restore-dedupe:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'

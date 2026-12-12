@@ -98,6 +98,17 @@ export abstract class QuirkyRuntimeWithStopExplicitlyClosedTabPtys extends Quirk
     }
     const pty = this.getLivePtyForHandle(handle)
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+    const detached = pty ? null : this.getLivePtyForHandle(handle, 'explicit-close')
+    if (detached) {
+      // Its pane is gone, so the close owes only this handle's own PTY; no tab or sibling is addressed.
+      const ptyId = detached.pty.ptyId
+      const stop = await this.stopExplicitlyClosedTabPtys(
+        [ptyId],
+        ptyId,
+        this.captureOwedPtyStops([ptyId])
+      )
+      return this.describeTerminalClose(handle, `pty:${ptyId}`, ptyId, stop)
+    }
     if (pty) {
       const closeAuthority: RuntimePtyTabCloseAuthority = {
         handle,

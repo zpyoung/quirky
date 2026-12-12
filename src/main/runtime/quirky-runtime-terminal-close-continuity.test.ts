@@ -523,6 +523,101 @@ describe('terminal close and handle incarnation continuity', () => {
     await waiting
   })
 
+  describe('closing a launched handle whose pane record outlives its surface', () => {
+    async function createDetachedWorker() {
+      const harness = createHarness({ registerPtyBacked: true, includeCanary: true })
+      harness.setVerifiedStopResult(true)
+      const runtime = harness.runtime
+      const handle = 'term_unshown_worker_fixture'
+      runtime.registerPreAllocatedHandleForPty(PTY_ID, handle)
+      harness.syncFixtureGraph()
+      await runtime.listTerminals(`id:${WORKTREE_ID}`)
+      const paneRecord = runtime['handles'].get(handle)
+      if (!paneRecord) {
+        throw new Error('expected the worker handle to have a pane record')
+      }
+      harness.syncEmptyGraph()
+      runtime['handles'].set(handle, paneRecord)
+      runtime.onPtyData(PTY_ID, '\x1b]0;\u2733 Task complete\x07done\n', 200)
+      await runtime.listTerminals(`id:${WORKTREE_ID}`)
+      return { harness, runtime, handle, paneRecord }
+    }
+
+    it('stops only that exact PTY, never its tab, a pane close or a sibling', async () => {
+      const { harness, runtime, handle } = await createDetachedWorker()
+
+      await expect(runtime.closeTerminal(handle)).resolves.toMatchObject({
+        handle,
+        tabId: `pty:${PTY_ID}`,
+        ptyKilled: true
+      })
+
+      expect(harness.stopAndWait.mock.calls.map(([ptyId]) => ptyId)).toEqual([PTY_ID])
+      expect(harness.kill).not.toHaveBeenCalled()
+      expect(harness.closeTerminalTab).not.toHaveBeenCalled()
+      expect(harness.closeTerminalPane).not.toHaveBeenCalled()
+    })
+
+    it('refuses a handle another alias also names, though read still follows it', async () => {
+      const { harness, runtime, handle, paneRecord } = await createDetachedWorker()
+      runtime['handles'].set('term_second_alias', { ...paneRecord, handle: 'term_second_alias' })
+
+      await expect(runtime.readTerminal(handle)).resolves.toMatchObject({ handle })
+      await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+
+      expect(harness.stopAndWait).not.toHaveBeenCalled()
+    })
+
+    it('refuses a record that does not name the current incarnation', async () => {
+      const { harness, runtime, handle, paneRecord } = await createDetachedWorker()
+      runtime['handles'].set(handle, { ...paneRecord, ptyIncarnationId: undefined })
+
+      await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+
+      expect(harness.stopAndWait).not.toHaveBeenCalled()
+    })
+
+    it('refuses a PTY that now belongs to another worktree', async () => {
+      const { harness, runtime, handle } = await createDetachedWorker()
+      runtime.registerPty(PTY_ID, OTHER_WORKTREE_ID, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID,
+        incarnationId: INCARNATION_ID
+      })
+
+      await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+
+      expect(harness.stopAndWait).not.toHaveBeenCalled()
+    })
+
+    it('refuses the old handle once the same PTY id names a new incarnation', async () => {
+      const { harness, runtime, handle } = await createDetachedWorker()
+      runtime.markRendererReloading(1)
+      harness.replaceIncarnation('44444444-4444-4444-8444-444444444444')
+      harness.syncFixtureGraph()
+
+      await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+
+      expect(harness.stopAndWait).not.toHaveBeenCalled()
+    })
+
+    it('refuses a handle from another runtime and an unknown handle', async () => {
+      const { harness, runtime, paneRecord } = await createDetachedWorker()
+      runtime['handles'].set('term_foreign_runtime', {
+        ...paneRecord,
+        handle: 'term_foreign_runtime',
+        runtimeId: 'another-runtime'
+      })
+
+      await expect(runtime.closeTerminal('term_foreign_runtime')).rejects.toThrow(
+        'terminal_handle_stale'
+      )
+      await expect(runtime.closeTerminal('term_never_issued')).rejects.toThrow()
+
+      expect(harness.stopAndWait).not.toHaveBeenCalled()
+    })
+  })
+
   it('keeps a handle through an intermediate empty reload graph', async () => {
     const harness = createHarness()
     const [before] = (await harness.runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals

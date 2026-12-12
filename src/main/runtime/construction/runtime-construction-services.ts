@@ -119,7 +119,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract getLeafKey(tabId: string, leafId: string): string
   protected abstract getLivePtyForHandle(
     handle: string,
-    mode?: 'observation'
+    mode?: 'observation' | 'explicit-close'
   ): {
     record: TerminalHandleRecord
     pty: RuntimePtyWorktreeRecord
