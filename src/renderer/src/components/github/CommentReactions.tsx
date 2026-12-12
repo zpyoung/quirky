@@ -30,6 +30,37 @@ const REACTION_LABEL: Record<GitHubReactionContent, string> = {
   eyes: 'eyes'
 }
 
+function isInteractiveFocusTag(tagName: string): boolean {
+  return (
+    tagName === 'A' ||
+    tagName === 'BUTTON' ||
+    tagName === 'INPUT' ||
+    tagName === 'SELECT' ||
+    tagName === 'SUMMARY' ||
+    tagName === 'TEXTAREA'
+  )
+}
+
+// Focus fixup and Radix restoration can land on the body or a non-interactive
+// ancestor container when the focused trigger node is replaced; that automatic
+// fallback is not deliberate user intent to move focus elsewhere.
+function isAutomaticFocusFallback(trigger: HTMLElement, active: Element | null): boolean {
+  if (active === null) {
+    return true
+  }
+  const ownerDocument = trigger.ownerDocument
+  if (active === ownerDocument.body || active === ownerDocument.documentElement) {
+    return true
+  }
+  if (active === trigger || !active.contains(trigger)) {
+    return false
+  }
+  return !(
+    active instanceof HTMLElement &&
+    (isInteractiveFocusTag(active.tagName) || active.isContentEditable)
+  )
+}
+
 export function CommentReactions({
   reactions,
   className,
@@ -48,61 +79,83 @@ export function CommentReactions({
   const mutationPendingRef = React.useRef(false)
   const [open, setOpen] = React.useState(false)
   const [pendingContent, setPendingContent] = React.useState<GitHubReactionContent | null>(null)
-  const [focusLeaseContent, setFocusLeaseContent] = React.useState<GitHubReactionContent | null>(
-    null
-  )
   const focusLeaseContentRef = React.useRef<GitHubReactionContent | null>(null)
+  const [focusLeaseActive, setFocusLeaseActive] = React.useState(false)
   const clearFocusLease = React.useCallback((): void => {
     focusLeaseContentRef.current = null
-    setFocusLeaseContent(null)
+    setFocusLeaseActive(false)
   }, [])
   const setAddReactionButtonRef = React.useCallback((node: HTMLButtonElement | null): void => {
     addReactionButtonRef.current = node
-    if (node && focusLeaseContentRef.current !== null) {
-      const ownerDocument = node.ownerDocument
-      const activeElement = ownerDocument.activeElement
-      if (activeElement === null || activeElement === ownerDocument.body) {
-        node.focus()
-      }
+    if (
+      node &&
+      focusLeaseContentRef.current !== null &&
+      isAutomaticFocusFallback(node, node.ownerDocument.activeElement)
+    ) {
+      node.focus()
     }
   }, [])
-  // Why: a failed last-reaction removal can drop trigger focus to the body on the rollback commit or via delayed popover focus; the lease bound to that deletion restores it, and any unrelated focus transfer cancels it.
+  // Why: a failed last-reaction removal can drop trigger focus to the body or an automatic ancestor container on the rollback commit, via trigger-node replacement, or via delayed Radix restoration; the lease bound to that deletion restores it, only deliberate user intent cancels it, and its listeners live only until restoration, intent, success, or unmount.
   React.useEffect(() => {
-    if (focusLeaseContent === null) {
+    if (!focusLeaseActive) {
       return
     }
-    const ownerDocument = addReactionButtonRef.current?.ownerDocument ?? document
-    const cancelOnUnrelatedFocus = (event: FocusEvent): void => {
-      if (event.target !== addReactionButtonRef.current) {
+    const cancelOnTab = (event: KeyboardEvent): void => {
+      if (event.key === 'Tab') {
         clearFocusLease()
       }
     }
-    ownerDocument.addEventListener('focusin', cancelOnUnrelatedFocus, true)
-    return () => {
-      ownerDocument.removeEventListener('focusin', cancelOnUnrelatedFocus, true)
+    const cancelOnOutsidePointerDown = (event: PointerEvent): void => {
+      if (focusLeaseContentRef.current === null) {
+        return
+      }
+      const trigger = addReactionButtonRef.current
+      if (trigger && event.target instanceof Node && trigger.contains(event.target)) {
+        return
+      }
+      clearFocusLease()
     }
-  }, [clearFocusLease, focusLeaseContent])
+    const cancelOnOutsideFocusIn = (event: FocusEvent): void => {
+      if (focusLeaseContentRef.current === null) {
+        return
+      }
+      const trigger = addReactionButtonRef.current
+      if (!trigger || event.target === trigger) {
+        return
+      }
+      if (event.target instanceof Element && isAutomaticFocusFallback(trigger, event.target)) {
+        trigger.focus()
+        return
+      }
+      clearFocusLease()
+    }
+    document.addEventListener('keydown', cancelOnTab, true)
+    document.addEventListener('pointerdown', cancelOnOutsidePointerDown, true)
+    document.addEventListener('focusin', cancelOnOutsideFocusIn, true)
+    return () => {
+      document.removeEventListener('keydown', cancelOnTab, true)
+      document.removeEventListener('pointerdown', cancelOnOutsidePointerDown, true)
+      document.removeEventListener('focusin', cancelOnOutsideFocusIn, true)
+    }
+  }, [clearFocusLease, focusLeaseActive])
   React.useEffect(() => {
-    if (focusLeaseContent === null || pendingContent !== null) {
+    const leaseContent = focusLeaseContentRef.current
+    if (leaseContent === null || pendingContent !== null) {
       return
     }
     const restored = (reactions ?? []).some(
       (reaction) =>
-        reaction.content === focusLeaseContent && reaction.count > 0 && reaction.viewerHasReacted
+        reaction.content === leaseContent && reaction.count > 0 && reaction.viewerHasReacted
     )
     if (!restored) {
       return
     }
     const trigger = addReactionButtonRef.current
-    if (!trigger) {
-      return
-    }
-    const activeElement = trigger.ownerDocument.activeElement
-    if (activeElement === null || activeElement === trigger.ownerDocument.body) {
+    if (trigger && isAutomaticFocusFallback(trigger, trigger.ownerDocument.activeElement)) {
       trigger.focus()
     }
     clearFocusLease()
-  }, [clearFocusLease, focusLeaseContent, pendingContent, reactions])
+  }, [clearFocusLease, pendingContent, reactions])
   if (visibleReactions.length === 0 && !onReactionChange) {
     return null
   }
@@ -121,7 +174,7 @@ export function CommentReactions({
     setPendingContent(content)
     if (focusTriggerAfterChange) {
       focusLeaseContentRef.current = content
-      setFocusLeaseContent(content)
+      setFocusLeaseActive(true)
       addReactionButtonRef.current?.focus()
     }
     let changed = false
