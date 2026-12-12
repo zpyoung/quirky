@@ -30,6 +30,11 @@ import {
   runQuestionAnswer
 } from './avatar-gate-agent-verbs'
 import { assertBotStillAuthorized, invokeBotInHost } from './avatar-gate-bot-verbs'
+import {
+  OUTSIDER_REFUSED_PR_VERBS,
+  invokePRMerge,
+  invokeSessionMessage
+} from './avatar-gate-pr-verbs'
 import { checkCall } from './avatar-gate-check'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
@@ -133,7 +138,11 @@ export class AvatarGate implements AvatarGateServices {
   ): Promise<AvatarGateResult> {
     const verb = findBotVerb(call.verb)
     if (verb === undefined) {
-      throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not a bot verb.`, {
+      const hint =
+        call.verb === 'hostedReview.merge'
+          ? ' Merge with bot_pr_merge, naming the head commit you checked.'
+          : ''
+      throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not a bot verb.${hint}`, {
         verb: call.verb,
         bot: role.botId
       })
@@ -154,11 +163,24 @@ export class AvatarGate implements AvatarGateServices {
     if (role.origin === 'outsider' && verb.binding === 'rpc' && verb.effect === 'read') {
       throw this.refuse(frame, 'avatar_verb_refused', 'Outsider chats cannot read workspace data.')
     }
+    if (role.origin === 'outsider' && OUTSIDER_REFUSED_PR_VERBS.has(verb.name)) {
+      throw this.refuse(
+        frame,
+        'avatar_verb_refused',
+        'Outsider chats cannot read or message sessions.'
+      )
+    }
     if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
       throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
     }
     if (verb.binding === 'rpc') {
       return this.invokeRpc(frame, verb, call.args)
+    }
+    if (verb.name === 'bot_session_message') {
+      return invokeSessionMessage(this, bots, frame, role, call.args)
+    }
+    if (verb.name === 'bot_pr_merge') {
+      return invokePRMerge(this, bots, frame, role, call.args)
     }
     return invokeBotInHost(this, bots, frame, role, call.args)
   }

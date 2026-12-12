@@ -1,79 +1,52 @@
-import {
-  spawn as nodeSpawn,
-  spawnSync as nodeSpawnSync,
-  type ChildProcess
-} from 'node:child_process'
-import { resolveSpawn, type ResolvedSpawn } from './spawn-resolution'
-import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
-import { inFlightWindowsTreeKill } from './windows-tree-kill'
-
-import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createOutputSink } from './bounded-output-sink'
+import { killRoot, unrefTimeout } from './child-state'
 import { createChildTerminationReporter } from './child-termination-reporter'
 import {
-  spawnMacosCaptureGuardian,
+  DEFAULT_MAX_OUTPUT_BYTES,
+  DEFAULT_PROCESS_TIMEOUT_MS,
+  type ProcessSpec,
+  type ProcessResult,
+  type PipedProcessSpec,
+  type PipedChildProcess
+} from './process-spec'
+import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
+import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
+import { resolveSpawn, type ResolvedSpawn } from './spawn-resolution'
+import { inFlightWindowsTreeKill } from './windows-tree-kill'
+import {
   forceMacosCaptureTree,
-  verifyMacosCaptureTree,
-  macosCaptureTerminationError
+  macosCaptureTerminationError,
+  spawnMacosCaptureGuardian,
+  verifyMacosCaptureTree
 } from './macos-capture-custody'
 
 export { WindowsCmdLineBreakError } from './windows-command-line'
 
-import type {
-  PipedChildProcess,
-  PipedProcessSpec,
-  ProcessSpec,
-  ProcessResult
-} from './process-spec'
-import { DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } from './process-spec'
-/**
- * Grace between the timeout kill and giving up on the child's exit.
- *
- * Why give up at all: `close` only fires once the child is actually gone, and a
- * child that ignores the kill never emits it -- so the promise would outlive
- * its own deadline forever. Callers that cache an in-flight probe (the pwsh
- * availability cache, the process-table reader) would then hand every later
- * caller the same dead promise.
- */
-const PROCESS_EXIT_GRACE_MS = 2_000
-/**
- * Last resort for a barrier caller once tree termination could not be verified.
- *
- * Why bounded: waiting for the root's exit is what stops an unverified caller
- * mutating shared state under a live child, but a tree that neither dies nor
- * reports would otherwise leave the promise pending for the app's lifetime.
- */
-const BARRIER_UNVERIFIED_EXIT_GRACE_MS = 10_000
+function spawnClock() {
+  return hasSpawnObserver() ? performance.now() : undefined
+}
 
-/**
- * Start a child process. Use for long-lived or streaming children.
- *
- * The caller owns the returned streams, including their `error` events — an
- * unhandled one is an uncaught exception that takes the main process down.
- * `runProcess` handles that for you; here it cannot, because a blanket handler
- * would also defeat callers that track and remove their own listeners.
- */
+function observe(resolved: ResolvedSpawn, start: number | undefined) {
+  if (start !== undefined) {
+    notifySpawnObserver(resolved.file, resolved.args, performance.now() - start)
+  }
+}
+
 export function spawnProcess(spec: PipedProcessSpec): PipedChildProcess
 export function spawnProcess(spec: ProcessSpec): ChildProcess
 export function spawnProcess(spec: ProcessSpec): ChildProcess {
   const resolved = resolveSpawn(spec, process.platform)
-  // Diagnostics only: uv_spawn runs synchronously on the calling thread, so this
-  // brackets the main-thread block for every child started through the wrapper.
-  const spawnStartedAt = hasSpawnObserver() ? performance.now() : null
-  const child = nodeSpawn(resolved.file, [...resolved.args], resolved.options)
-  if (spawnStartedAt !== null) {
-    notifySpawnObserver(resolved.file, resolved.args, performance.now() - spawnStartedAt)
-  }
+  const start = spawnClock()
+  const child = spawn(resolved.file, [...resolved.args], resolved.options)
+  observe(resolved, start)
   return child
 }
 
-/**
- * Run a child process to completion and capture its output.
- *
- * Never rejects on a non-zero exit — the exit code is data. Rejects only when
- * the process could not be started at all.
- * Tail capture keeps final diagnostics without changing termination policy.
- */
+type Exit = [code: number | null, signal: NodeJS.Signals | null]
+const stopGraceMs = 2_000
+const unverifiedGraceMs = 10_000
+
 export function runProcess(
   spec: ProcessSpec,
   outputCapture: 'head' | 'tail' = 'head'
@@ -82,94 +55,49 @@ export function runProcess(
     spec.onChildTerminated?.()
     return Promise.resolve({ code: null, signal: null, stdout: '', stderr: '', timedOut: false })
   }
-  const maxOutputBytes = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES
-  const macosCustody =
-    process.platform === 'darwin' && spec.macosCaptureCustody && spec.terminationBarrier === true
+  const limit = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES
+  const custody =
+    process.platform === 'darwin' &&
+    spec.macosCaptureCustody === true &&
+    spec.terminationBarrier === true
 
-  return new Promise<ProcessResult>((resolve, reject) => {
-    const terminationReporter = createChildTerminationReporter(spec.onChildTerminated)
+  return new Promise((resolve, reject) => {
+    const reporter = createChildTerminationReporter(spec.onChildTerminated)
     let child: ChildProcess
     try {
-      child = macosCustody ? spawnMacosCaptureGuardian(spec, spawnProcess) : spawnProcess(spec)
+      child = custody ? spawnMacosCaptureGuardian(spec, spawnProcess) : spawnProcess(spec)
     } catch (error) {
-      terminationReporter.report()
+      reporter.report()
       reject(error)
       return
     }
 
-    const stdout = createOutputSink(maxOutputBytes, outputCapture)
-    const stderr = createOutputSink(maxOutputBytes, outputCapture)
+    const stdout = createOutputSink(limit, outputCapture)
+    const stderr = createOutputSink(limit, outputCapture)
     let timedOut = false
     let settled = false
-    let barrierStopping = false
-    let barrierAttemptComplete = false
-    let barrierTerminationVerified = false
-    let initialBarrierTermination: Promise<boolean> | undefined
-    let deferredExit: { code: number | null; signal: NodeJS.Signals | null } | null = null
-    let deferredClose: { code: number | null; signal: NodeJS.Signals | null } | null = null
-    let deferredError: Error | null = null
-    let rootExitedBeforeBarrier = false
+    let state: 'running' | 'stopping' | 'verified' | 'unverified' = 'running'
+    let initialSignal: Promise<boolean> | undefined
+    let exit: Exit | undefined
+    let close: Exit | undefined
+    let error: Error | undefined
+    let exitedBeforeStop = false
+    let escalation: NodeJS.Timeout | undefined
+    let deadline: NodeJS.Timeout | undefined
 
-    const settle = (act: () => void): void => {
+    function settle(complete: () => void) {
       if (settled) {
         return
       }
       settled = true
-      clearTimeout(timer)
-      clearTimeout(graceTimer)
-      clearTimeout(barrierDeadlineTimer)
-      spec.signal?.removeEventListener('abort', onAbort)
-      act()
+      clearTimeout(timeout)
+      clearTimeout(escalation)
+      clearTimeout(deadline)
+      spec.signal?.removeEventListener('abort', stop)
+      complete()
     }
 
-    child.stdout?.on('data', (chunk: Buffer | string) => {
-      stdout.write(chunk)
-      if (spec.killOnOutputLimit && stdout.truncated()) {
-        stopAndSettle()
-      }
-    })
-    child.stderr?.on('data', (chunk: Buffer | string) => {
-      stderr.write(chunk)
-      spec.onStderr?.(chunk)
-      if (spec.killOnOutputLimit && stderr.truncated()) {
-        stopAndSettle()
-      }
-      if (typeof spec.terminationBarrier === 'object') {
-        spec.terminationBarrier.observeStderr?.(chunk)
-      }
-    })
-    // Why listeners that do nothing: an unhandled `error` on a stream is an
-    // uncaught exception, and that takes the whole main process down. A child
-    // that exits without reading makes the queued stdin write fail with EPIPE,
-    // and a broken pipe can surface on the read side too. The child's own
-    // `error` listener does not cover its streams. Losing output is not worth a
-    // crash, and the exit code still reaches the caller.
-    for (const stream of [child.stdin, child.stdout, child.stderr]) {
-      stream?.on('error', () => {})
-    }
-
-    let graceTimer: ReturnType<typeof setTimeout> | undefined
-    let barrierDeadlineTimer: ReturnType<typeof setTimeout> | undefined
-    const signalBarrierTree = (signal?: NodeJS.Signals): Promise<boolean> => {
-      if (macosCustody) {
-        child.kill(signal)
-        return Promise.resolve(false)
-      }
-      return (
-        typeof spec.terminationBarrier === 'object'
-          ? spec.terminationBarrier.signal(child, signal)
-          : signalProcessTree(child, signal)
-      ).catch(() => false)
-    }
-    const forceBarrierTree = (): Promise<boolean> =>
-      (macosCustody
-        ? forceMacosCaptureTree(child)
-        : typeof spec.terminationBarrier === 'object'
-          ? spec.terminationBarrier.force(child)
-          : forceTerminateProcessTree(child)
-      ).catch(() => false)
-
-    const resolveFromClose = (code: number | null, signal: NodeJS.Signals | null): void =>
+    function finish(code: number | null, signal: NodeJS.Signals | null) {
       settle(() =>
         resolve({
           code,
@@ -181,256 +109,213 @@ export function runProcess(
           outputTruncated: stdout.truncated() || stderr.truncated()
         })
       )
+    }
 
-    const settleBarrierOutcome = (): void => {
-      const rootExit = deferredClose ?? deferredExit
-      if (macosCustody && !barrierTerminationVerified) {
+    function finishBarrier() {
+      if (custody && state !== 'verified') {
         settle(() => reject(macosCaptureTerminationError()))
-        return
-      }
-      if (deferredError) {
-        settle(() => reject(deferredError))
-        return
-      }
-      resolveFromClose(rootExit?.code ?? null, rootExit?.signal ?? null)
-    }
-
-    const markBarrierTerminationVerified = (): void => {
-      barrierAttemptComplete = true
-      barrierTerminationVerified = true
-      terminationReporter.report()
-      resolveBarrierIfSafe()
-    }
-    // A root killed before taskkill reads the tree orphans the descendants it
-    // has not reached, so an in-flight taskkill owns that fallback.
-    const killRootUnlessTreeKillInFlight = (): void => {
-      if (!inFlightWindowsTreeKill(child)) {
-        terminate(child, 'SIGKILL')
+      } else if (error) {
+        settle(() => reject(error))
+      } else {
+        finish(...(close ?? exit ?? [null, null]))
       }
     }
 
-    const resolveBarrierIfSafe = (): void => {
-      const rootExit = deferredClose ?? deferredExit
-      if (barrierTerminationVerified || (!macosCustody && rootExitedBeforeBarrier && rootExit)) {
-        settleBarrierOutcome()
-        return
+    function advanceBarrier() {
+      if (state === 'verified' || (!custody && exitedBeforeStop && (close || exit))) {
+        finishBarrier()
+      } else if (state === 'unverified') {
+        deadline ??= unrefTimeout(finishBarrier, unverifiedGraceMs)
       }
-      if (!barrierAttemptComplete) {
-        return
-      }
-      // Why a second deadline: the tree survived every attempt and the root has
-      // gone silent, so nothing else will ever settle this promise.
-      barrierDeadlineTimer ??= setTimeout(settleBarrierOutcome, BARRIER_UNVERIFIED_EXIT_GRACE_MS)
-      barrierDeadlineTimer.unref?.()
     }
 
-    /**
-     * Stop the child, then settle.
-     *
-     * Without a barrier, settle whether or not the child complies. With one, wait
-     * for verified tree termination or a root exit first — a descendant can keep
-     * `close` pending after the root exits, but failed verification must not let
-     * callers mutate shared state — then settle on the deadline regardless.
-     */
-    const stopAndSettle = (): void => {
+    function confirmTermination() {
+      state = 'verified'
+      reporter.report()
+      advanceBarrier()
+    }
+
+    const barrier = () =>
+      typeof spec.terminationBarrier === 'object' ? spec.terminationBarrier : undefined
+
+    function escalate() {
+      if (!spec.terminationBarrier) {
+        killRoot(child, 'SIGKILL')
+        finish(null, null)
+        return
+      }
+      const first = initialSignal ?? Promise.resolve(false)
+      const custom = barrier()
+      const windows = process.platform === 'win32'
+      function afterEscalation(confirmed: boolean) {
+        if (confirmed) {
+          confirmTermination()
+        } else {
+          state = 'unverified'
+          if (!custody && (!windows || !inFlightWindowsTreeKill(child))) {
+            killRoot(child, 'SIGKILL')
+          }
+          advanceBarrier()
+        }
+      }
+      if (windows && !custom) {
+        void first.then(afterEscalation)
+      } else {
+        const forced = custody
+          ? forceMacosCaptureTree(child)
+          : custom
+            ? custom.force(child)
+            : forceTerminateProcessTree(child)
+        void Promise.all([first, forced.catch(() => false)]).then(([signaled, killed]) => {
+          afterEscalation(killed || (windows && signaled))
+        })
+      }
+    }
+
+    function stop() {
       if (spec.terminationBarrier) {
-        barrierStopping = true
-        initialBarrierTermination ??= signalBarrierTree()
-        if (process.platform === 'win32') {
-          // The tracked taskkill outlives the caller's wait; a late success still verifies.
-          void inFlightWindowsTreeKill(child)?.then(
-            (verdict) => verdict === 'exited' && markBarrierTerminationVerified()
-          )
-          void initialBarrierTermination.then(
-            (terminated) => terminated && markBarrierTerminationVerified()
-          )
+        const windows = process.platform === 'win32'
+        if (state === 'running') {
+          state = 'stopping'
+        }
+        if (!initialSignal) {
+          const custom = barrier()
+          if (custody) {
+            child.kill()
+            initialSignal = Promise.resolve(false)
+          } else {
+            initialSignal = (
+              custom ? custom.signal(child, undefined) : signalProcessTree(child)
+            ).catch(() => false)
+          }
+          if (windows) {
+            void initialSignal.then((proven) => {
+              if (proven) {
+                confirmTermination()
+              }
+            })
+          }
+        }
+        if (windows) {
+          void inFlightWindowsTreeKill(child)?.then((verdict) => {
+            if (verdict === 'exited') {
+              confirmTermination()
+            }
+          })
         }
       } else {
-        terminate(child)
+        killRoot(child)
       }
-      graceTimer ??= setTimeout(() => {
-        if (spec.terminationBarrier) {
-          const initialTermination = initialBarrierTermination ?? Promise.resolve(false)
-          if (process.platform === 'win32') {
-            if (typeof spec.terminationBarrier === 'object') {
-              void Promise.all([initialTermination, forceBarrierTree()]).then(
-                ([initialTerminated, forceTerminated]) => {
-                  barrierAttemptComplete = true
-                  barrierTerminationVerified = initialTerminated || forceTerminated
-                  terminationReporter.reportIf(barrierTerminationVerified)
-                  if (!barrierTerminationVerified) {
-                    // The barrier never confirmed the tree died, so the root
-                    // would otherwise outlive the abort or timeout.
-                    killRootUnlessTreeKillInFlight()
-                  }
-                  resolveBarrierIfSafe()
-                }
-              )
-              return
-            }
-            void initialTermination.then((terminated) => {
-              if (!terminated) {
-                killRootUnlessTreeKillInFlight()
-              }
-              barrierAttemptComplete = true
-              barrierTerminationVerified = terminated
-              terminationReporter.reportIf(barrierTerminationVerified)
-              resolveBarrierIfSafe()
-            })
-            return
-          }
-          void Promise.all([initialTermination, forceBarrierTree()]).then(
-            ([_initialTerminated, forceTerminated]) => {
-              barrierAttemptComplete = true
-              barrierTerminationVerified = forceTerminated
-              terminationReporter.reportIf(barrierTerminationVerified)
-              if (!barrierTerminationVerified && !macosCustody) {
-                terminate(child, 'SIGKILL')
-              }
-              resolveBarrierIfSafe()
-            }
-          )
-          return
-        }
-        terminate(child, 'SIGKILL')
-        resolveFromClose(null, null)
-      }, PROCESS_EXIT_GRACE_MS)
-      graceTimer.unref?.()
+      // The Windows taskkill can still be walking the tree after this caller stops waiting.
+      escalation ??= unrefTimeout(escalate, stopGraceMs)
     }
 
-    const timer =
+    child.stdout?.on('data', (chunk: Buffer | string) => {
+      stdout.write(chunk)
+      if (spec.killOnOutputLimit && stdout.truncated()) {
+        stop()
+      }
+    })
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      stderr.write(chunk)
+      spec.onStderr?.(chunk)
+      if (spec.killOnOutputLimit && stderr.truncated()) {
+        stop()
+      }
+      barrier()?.observeStderr?.(chunk)
+    })
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      stream?.on('error', () => {})
+    }
+
+    const timeout =
       spec.timeoutMs === null
         ? undefined
-        : setTimeout(() => {
+        : unrefTimeout(() => {
             timedOut = true
-            stopAndSettle()
+            stop()
           }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
-    timer?.unref?.()
 
-    // Why the same escalation: an aborted caller has stopped waiting, so an
-    // unkillable child must not keep the promise alive on their behalf either.
-    const onAbort = (): void => stopAndSettle()
-    spec.signal?.addEventListener('abort', onAbort, { once: true })
-    // Why check after subscribing: a signal that was already aborted never
-    // fires the event, so the child would otherwise run to its full timeout on
-    // behalf of a caller who had already given up.
+    spec.signal?.addEventListener('abort', stop, { once: true })
     if (spec.signal?.aborted) {
-      onAbort()
+      stop()
     }
 
-    child.once('error', (error) => {
-      terminationReporter.reportIf(!child.pid)
-      if (barrierStopping) {
-        deferredError = error
-        resolveBarrierIfSafe()
-        return
-      }
-      settle(() => reject(error))
-    })
-    child.once('exit', (code, signal) => {
-      if (!barrierStopping) {
-        rootExitedBeforeBarrier = true
-      }
-      deferredExit = { code, signal }
-      if (barrierStopping) {
-        resolveBarrierIfSafe()
-      }
-    })
-    const settleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      terminationReporter.report()
-      if (!barrierStopping) {
-        rootExitedBeforeBarrier = true
-      }
-      if (barrierStopping) {
-        deferredClose = { code, signal }
-        if (macosCustody) {
-          markBarrierTerminationVerified()
-        } else {
-          resolveBarrierIfSafe()
-        }
-        return
-      }
-      resolveFromClose(code, signal)
-    }
-    child.once('close', (code, signal) => {
-      if (macosCustody) {
-        void verifyMacosCaptureTree(child).then((quiet) => {
-          if (quiet) {
-            settleClose(code, signal)
-          } else if (!barrierStopping) {
-            settle(() => reject(macosCaptureTerminationError()))
-          }
-        })
+    child.once('error', (cause) => {
+      reporter.reportIf(!child.pid)
+      if (state === 'running') {
+        settle(() => reject(cause))
       } else {
-        settleClose(code, signal)
+        error = cause
+        advanceBarrier()
       }
     })
-
-    // Why close rather than leave open: a child that reads stdin (a hook
-    // draining its payload, a CLI probing for a TTY) otherwise blocks until the
-    // timeout instead of seeing EOF immediately.
+    child.once('exit', (...result: Exit) => {
+      exit = result
+      if (state === 'running') {
+        exitedBeforeStop = true
+      } else {
+        advanceBarrier()
+      }
+    })
+    function onClose(result: Exit) {
+      reporter.report()
+      if (state === 'running') {
+        exitedBeforeStop = true
+        finish(...result)
+      } else {
+        close = result
+        if (custody) {
+          confirmTermination()
+        } else {
+          advanceBarrier()
+        }
+      }
+    }
+    child.once('close', (...result: Exit) => {
+      if (!custody) {
+        onClose(result)
+        return
+      }
+      void verifyMacosCaptureTree(child).then((quiet) => {
+        if (quiet) {
+          onClose(result)
+        } else if (state === 'running') {
+          settle(() => reject(macosCaptureTerminationError()))
+        }
+      })
+    })
     child.stdin?.end(spec.input)
   })
 }
 
-/** Best-effort root termination, or whole-tree termination for barrier callers. */
-function terminate(child: ChildProcess, signal?: NodeJS.Signals): void {
-  try {
-    child.kill(signal)
-  } catch {
-    /* already gone */
-  }
-}
-
-/**
- * Synchronous variant, for the call sites that genuinely cannot await — CLI
- * entry points and teardown paths that run while the event loop is stopping.
- *
- * Prefer `runProcess`. This exists so those callers still get the Windows
- * invariants (hidden console, correct `.cmd` argv) instead of reaching for
- * `execFileSync` and re-deciding them.
- */
 export function runProcessSync(spec: ProcessSpec): ProcessResult {
   const resolved = resolveSpawn(spec, process.platform)
-  // Diagnostics only: spawnSync holds the calling thread until the child exits,
-  // so the whole call is the block, reported even when it throws.
-  const spawnStartedAt = hasSpawnObserver() ? performance.now() : null
+  const start = spawnClock()
   try {
-    return runResolvedProcessSync(spec, resolved)
-  } finally {
-    if (spawnStartedAt !== null) {
-      notifySpawnObserver(resolved.file, resolved.args, performance.now() - spawnStartedAt)
+    const result = spawnSync(resolved.file, [...resolved.args], {
+      ...resolved.options,
+      input: spec.input,
+      timeout: spec.timeoutMs === null ? undefined : (spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS),
+      maxBuffer: spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
+      killSignal: 'SIGKILL',
+      encoding: null
+    })
+    const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
+    if (result.error && !timedOut) {
+      throw result.error
     }
-  }
-}
-
-function runResolvedProcessSync(spec: ProcessSpec, resolved: ResolvedSpawn): ProcessResult {
-  const result = nodeSpawnSync(resolved.file, [...resolved.args], {
-    ...resolved.options,
-    input: spec.input,
-    timeout: spec.timeoutMs === null ? undefined : (spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS),
-    // spawnSync cannot escalate later if the child ignores SIGTERM.
-    killSignal: 'SIGKILL',
-    maxBuffer: spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
-    // Keep raw output without applying the nonexistent 'buffer' encoding to string stdin.
-    encoding: null
-  })
-  const timedOut = result.error
-    ? 'code' in result.error && result.error.code === 'ETIMEDOUT'
-    : false
-  if (result.error && !timedOut) {
-    throw result.error
-  }
-  return {
-    code: result.status,
-    signal: result.signal,
-    stdout: spec.captureStdoutAsBytes ? '' : (result.stdout?.toString('utf8') ?? ''),
-    ...(spec.captureStdoutAsBytes ? { stdoutBytes: result.stdout ?? Buffer.alloc(0) } : {}),
-    stderr: result.stderr?.toString('utf8') ?? '',
-    // Why always false: spawnSync reports an overrun as an ENOBUFS error, and
-    // the guard above rethrows it, so no truncated result reaches this point.
-    outputTruncated: false,
-    // ETIMEDOUT distinguishes the deadline from a child terminated by a signal.
-    timedOut
+    const bytes = spec.captureStdoutAsBytes
+    return {
+      code: result.status,
+      signal: result.signal,
+      stdout: bytes ? '' : (result.stdout?.toString() ?? ''),
+      ...(bytes ? { stdoutBytes: result.stdout ?? Buffer.alloc(0) } : {}),
+      stderr: result.stderr?.toString() ?? '',
+      outputTruncated: false,
+      timedOut
+    }
+  } finally {
+    observe(resolved, start)
   }
 }

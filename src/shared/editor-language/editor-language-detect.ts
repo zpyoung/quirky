@@ -1,246 +1,128 @@
 import { parseSetupScriptShebang } from '../setup-script-shebang'
 import { detectMonacoFilenameLanguage } from './monaco-filename-language'
 
-function extname(filePath: string): string {
-  const lastDot = filePath.lastIndexOf('.')
-  const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
-  if (lastDot <= lastSep) {
-    return ''
+function byLanguage(groups: Record<string, string>) {
+  const languages = new Map<string, string>()
+  for (const [language, names] of Object.entries(groups)) {
+    for (const name of names.split(' ')) {
+      languages.set(name, language)
+    }
   }
-  return filePath.slice(lastDot)
+  return languages
 }
 
-const EXT_TO_LANGUAGE: Record<string, string> = {
-  // Why: Monaco's built-in language registry maps .tsx/.cts/.mts onto the
-  // 'typescript' language id and .jsx/.mjs/.cjs onto 'javascript' — there is
-  // no separate 'typescriptreact'/'javascriptreact' id. Returning the base id
-  // is what gives .tsx/.jsx files syntax highlighting in the editor.
-  '.ts': 'typescript',
-  '.tsx': 'typescript',
-  '.cts': 'typescript',
-  '.mts': 'typescript',
-  '.js': 'javascript',
-  '.jsx': 'javascript',
-  '.mjs': 'javascript',
-  '.cjs': 'javascript',
-  '.json': 'json',
-  '.jsonc': 'json',
-  // Why: JSONL is one JSON value per line; a dedicated 'jsonl' language gives
-  // JSON-style color without attaching JSON whole-document diagnostics that
-  // would flag every record after line one as trailing content.
-  '.jsonl': 'jsonl',
-  '.env': 'dotenv',
-  '.ipynb': 'notebook',
-  '.md': 'markdown',
-  '.mdx': 'markdown',
-  // Why: Quarto/R Markdown are Markdown plus a YAML header and executable
-  // cells; the 'markdown' grammar leaves ```{r}/```{python} cells uncolored.
-  '.qmd': 'quarto',
-  '.rmd': 'quarto',
-  '.rmarkdown': 'quarto',
-  '.mmd': 'mermaid',
-  '.mermaid': 'mermaid',
-  '.css': 'css',
-  '.scss': 'scss',
-  '.less': 'less',
-  '.html': 'html',
-  '.htm': 'html',
-  // Why: stopgap until a real JSP grammar — 'html' colors the markup; <% %> and ${} stay plain.
-  '.jsp': 'html',
-  '.jspf': 'html',
-  // Why: Monaco declares Liquid as both '.liquid' and '.html.liquid'; the final-extension
-  // lookup below covers the compound form, so the single entry is enough.
-  '.liquid': 'liquid',
-  '.twig': 'twig',
-  '.xml': 'xml',
-  '.svg': 'xml',
-  '.py': 'python',
-  '.pyi': 'python',
-  '.rs': 'rust',
-  '.zig': 'zig',
-  '.go': 'go',
-  '.java': 'java',
-  '.kt': 'kotlin',
-  '.kts': 'kotlin',
-  '.c': 'c',
-  '.h': 'c',
-  '.cpp': 'cpp',
-  '.cc': 'cpp',
-  '.cxx': 'cpp',
-  '.hpp': 'cpp',
-  '.cu': 'cuda-cpp',
-  '.cuh': 'cuda-cpp',
-  '.cs': 'csharp',
-  // Why: Monaco's apex grammar claims only '.cls'; triggers and anonymous-Apex scripts share it.
-  '.cls': 'apex',
-  '.trigger': 'apex',
-  '.apex': 'apex',
-  '.rb': 'ruby',
-  '.php': 'php',
-  '.swift': 'swift',
-  '.sh': 'shell',
-  '.just': 'shell',
-  '.bash': 'shell',
-  '.zsh': 'shell',
-  '.fish': 'shell',
-  '.bat': 'bat',
-  '.cmd': 'bat',
-  '.ps1': 'powershell',
-  '.yaml': 'yaml',
-  '.yml': 'yaml',
-  '.toml': 'ini',
-  '.ini': 'ini',
-  '.cfg': 'ini',
-  '.conf': 'ini',
-  '.sql': 'sql',
-  '.graphql': 'graphql',
-  '.gql': 'graphql',
-  '.dockerfile': 'dockerfile',
-  '.containerfile': 'dockerfile',
-  '.proto': 'proto',
-  '.lua': 'lua',
-  '.r': 'r',
-  '.make': 'makefile',
-  '.cmake': 'cmake',
-  '.scala': 'scala',
-  '.groovy': 'groovy',
-  '.gvy': 'groovy',
-  '.gy': 'groovy',
-  '.gsh': 'groovy',
-  '.gradle': 'groovy',
-  '.jenkinsfile': 'groovy',
-  '.dart': 'dart',
-  '.ex': 'elixir',
-  '.exs': 'elixir',
-  '.erl': 'erlang',
-  '.hrl': 'erlang',
-  '.hs': 'haskell',
-  '.clj': 'clojure',
-  // Why: Monaco registers Solidity under the id 'sol'; 'solidity' is only an alias.
-  '.sol': 'sol',
-  '.vue': 'vue',
-  '.svelte': 'svelte',
-  '.astro': 'astro',
-  '.gjs': 'glimmer-js',
-  '.gts': 'glimmer-ts',
-  '.sv': 'systemverilog',
-  '.svh': 'systemverilog',
-  '.v': 'verilog',
-  '.vh': 'verilog',
-  '.nim': 'nim',
-  '.nims': 'nim',
-  '.nimble': 'nim',
-  '.lean': 'lean',
-  '.typ': 'typst',
-  '.tf': 'hcl',
-  '.hcl': 'hcl',
-  '.abap': 'abap',
-  '.prisma': 'graphql',
-  '.csv': 'csv',
-  '.tsv': 'tsv'
+const extensions = byLanguage({
+  // Monaco uses the base language IDs for TSX and JSX, not typescriptreact or javascriptreact.
+  typescript: 'ts tsx cts mts',
+  javascript: 'js jsx mjs cjs',
+  json: 'json jsonc',
+  dotenv: 'env',
+  notebook: 'ipynb',
+  markdown: 'md mdx',
+  // the Markdown grammar leaves executable cells such as ```{r} and ```{python} uncolored.
+  quarto: 'qmd rmd rmarkdown',
+  mermaid: 'mmd mermaid',
+  // without a JSP grammar, HTML colors the markup but leaves <% %> and ${} plain.
+  html: 'html htm jsp jspf',
+  xml: 'xml svg',
+  python: 'py pyi',
+  rust: 'rs',
+  kotlin: 'kt kts',
+  c: 'c h',
+  cpp: 'cpp cc cxx hpp',
+  'cuda-cpp': 'cu cuh',
+  csharp: 'cs',
+  // Monaco registers only .cls, but triggers and anonymous Apex scripts share its grammar.
+  apex: 'cls trigger apex',
+  ruby: 'rb',
+  shell: 'sh just bash zsh fish',
+  bat: 'bat cmd',
+  powershell: 'ps1',
+  yaml: 'yaml yml',
+  ini: 'toml ini cfg conf',
+  graphql: 'graphql gql prisma',
+  dockerfile: 'dockerfile containerfile',
+  makefile: 'make',
+  groovy: 'groovy gvy gy gsh gradle jenkinsfile',
+  elixir: 'ex exs',
+  erlang: 'erl hrl',
+  haskell: 'hs',
+  clojure: 'clj',
+  'glimmer-js': 'gjs',
+  'glimmer-ts': 'gts',
+  systemverilog: 'sv svh',
+  verilog: 'v vh',
+  nim: 'nim nims nimble',
+  typst: 'typ',
+  hcl: 'tf hcl'
+})
+
+// jsonl avoids whole-document JSON diagnostics on every record after the first.
+// Monaco's Solidity ID is sol, not solidity. The final extension also covers .html.liquid.
+const identityExtensions =
+  'abap astro cmake css csv dart go java jsonl lean less liquid lua php proto r scala scss sol sql svelte swift tsv twig vue zig'
+for (const id of identityExtensions.split(' ')) {
+  extensions.set(id, id)
 }
 
-const FILENAME_TO_LANGUAGE: Record<string, string> = {
-  Dockerfile: 'dockerfile',
-  Containerfile: 'dockerfile',
-  Jenkinsfile: 'groovy',
-  Makefile: 'makefile',
-  Justfile: 'shell',
-  '.justfile': 'shell',
-  'CMakeLists.txt': 'cmake',
-  '.gitignore': 'ini',
-  '.gitattributes': 'ini',
-  '.editorconfig': 'ini',
-  '.env': 'dotenv',
-  '.env.local': 'dotenv',
-  '.env.development': 'dotenv',
-  '.env.production': 'dotenv',
-  // .envrc is sourced as a shell script.
-  '.envrc': 'shell',
-  '.bashrc': 'shell',
-  '.bash_profile': 'shell',
-  '.bash_login': 'shell',
-  '.bash_logout': 'shell',
-  '.profile': 'shell',
-  '.zshrc': 'shell',
-  '.zshenv': 'shell',
-  '.zprofile': 'shell',
-  '.zlogin': 'shell',
-  '.zlogout': 'shell'
-}
+// case-insensitive filesystems can return a different spelling of the same filename.
+const filenames = byLanguage({
+  dockerfile: 'dockerfile containerfile',
+  groovy: 'jenkinsfile',
+  makefile: 'makefile',
+  cmake: 'cmakelists.txt',
+  ini: '.gitignore .gitattributes .editorconfig',
+  dotenv: '.env .env.local .env.development .env.production',
+  // direnv sources .envrc as a shell script, unlike a dotenv file.
+  shell:
+    'justfile .justfile .envrc .bashrc .bash_profile .bash_login .bash_logout .profile .zshrc .zshenv .zprofile .zlogin .zlogout'
+})
 
-// Exact match wins; lowercase map covers case-insensitive filesystems.
-const FILENAME_LOWER_TO_LANGUAGE: Record<string, string> = Object.fromEntries(
-  Object.entries(FILENAME_TO_LANGUAGE).map(([name, language]) => [name.toLowerCase(), language])
-)
-
-const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
-  sh: 'shell',
-  bash: 'shell',
-  zsh: 'shell',
-  dash: 'shell',
-  ksh: 'shell',
-  ash: 'shell',
-  fish: 'shell',
-  python: 'python',
-  pypy: 'python',
-  node: 'javascript',
-  nodejs: 'javascript',
-  deno: 'javascript',
-  bun: 'javascript',
-  'ts-node': 'typescript',
-  tsx: 'typescript',
+const interpreters = byLanguage({
+  shell: 'sh bash zsh dash ksh ash fish',
+  python: 'python pypy',
+  javascript: 'node nodejs deno bun',
+  typescript: 'ts-node tsx',
   ruby: 'ruby',
   perl: 'perl',
   php: 'php',
-  lua: 'lua',
-  luajit: 'lua',
-  pwsh: 'powershell',
-  powershell: 'powershell',
+  lua: 'lua luajit',
+  powershell: 'pwsh powershell',
   groovy: 'groovy'
-}
-
-function detectShebangLanguage(content: string): string | null {
-  // Why: scan a bounded prefix so per-keystroke detection stays cheap on large files.
-  const interpreter = parseSetupScriptShebang(content.slice(0, 256))?.interpreter.replace(
-    /[\d.]+$/,
-    ''
-  )
-  return interpreter !== undefined && Object.hasOwn(SHEBANG_INTERPRETER_TO_LANGUAGE, interpreter)
-    ? SHEBANG_INTERPRETER_TO_LANGUAGE[interpreter]
-    : null
-}
+})
 
 export function detectLanguage(filePath: string, content?: string): string {
-  const parts = filePath.split(/[\\/]/)
-  const filename = parts.at(-1)!
-  if (Object.hasOwn(FILENAME_TO_LANGUAGE, filename)) {
-    return FILENAME_TO_LANGUAGE[filename]
-  }
-  const lowerFilename = filename.toLowerCase()
-  if (Object.hasOwn(FILENAME_LOWER_TO_LANGUAGE, lowerFilename)) {
-    return FILENAME_LOWER_TO_LANGUAGE[lowerFilename]
+  const filename = filePath.split(/[/\\]/).pop()!
+  const name = filename.toLowerCase()
+  const dot = name.lastIndexOf('.')
+  const extension = dot === -1 ? '' : name.slice(dot + 1)
+  const registered =
+    filenames.get(name) ?? extensions.get(extension) ?? detectMonacoFilenameLanguage(filename)
+  if (registered === undefined) {
+    // Jenkinsfile.release is a pipeline, but a known extension such as Jenkinsfile.md wins.
+    if (name.startsWith('jenkinsfile.')) {
+      return 'groovy'
+    }
+    // Dockerfile.dev is a build variant; Dockerfile.dockerignore is an ignore file.
+    if (
+      /^(docker|container)file\./.test(name) &&
+      extension !== 'dockerignore' &&
+      extension !== 'containerignore'
+    ) {
+      return 'dockerfile'
+    }
+    // scoped dotenv names can still have a more specific language, as in .env.local.ts.
+    if (name.startsWith('.env.')) {
+      return 'dotenv'
+    }
   }
 
-  // Check extension
-  const ext = extname(filename).toLowerCase()
-  const lowerName = filename.toLowerCase()
-  // Scoped dotenv names fall back to dotenv only when no specific extension matches.
-  const language =
-    EXT_TO_LANGUAGE[ext] ??
-    detectMonacoFilenameLanguage(filename) ??
-    // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
-    (lowerName.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
-    // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
-    (/^(docker|container)file\./.test(lowerName) &&
-    ext !== '.dockerignore' &&
-    ext !== '.containerignore'
-      ? 'dockerfile'
-      : undefined) ??
-    (lowerName === '.env' || lowerName.startsWith('.env.') ? 'dotenv' : 'plaintext')
-  // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
-  if (language === 'plaintext' && ext === '' && content !== undefined) {
-    return detectShebangLanguage(content) ?? 'plaintext'
+  const language = registered ?? 'plaintext'
+  // a shebang can identify an extensionless script, but must not override a name like notes.txt.
+  if (language === 'plaintext' && dot === -1 && content !== undefined) {
+    // bound the scan because detection can run on every keystroke in a large file.
+    const interpreter = parseSetupScriptShebang(content.slice(0, 256))?.interpreter
+    return interpreters.get(interpreter?.replace(/[\d.]+$/, '') ?? '') ?? language
   }
   return language
 }

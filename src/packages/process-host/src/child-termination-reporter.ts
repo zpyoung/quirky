@@ -4,13 +4,17 @@ export type ChildTerminationReporter = {
 }
 
 export function createChildTerminationReporter(callback?: () => void): ChildTerminationReporter {
-  let reported = false
-  const report = (): void => {
-    if (reported) {
-      return
-    }
-    reported = true
-    callback?.()
+  function report() {
+    const pending = callback
+    callback = undefined
+    pending?.()
   }
-  return { report, reportIf: (confirmed) => (confirmed ? report() : undefined) }
+  return {
+    report,
+    reportIf(confirmed) {
+      if (confirmed) {
+        report()
+      }
+    }
+  }
 }

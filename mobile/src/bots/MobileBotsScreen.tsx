@@ -34,6 +34,7 @@ const ITEM_STATUS: Record<BotItemStatus, string> = {
   planned: 'Planned',
   working: 'In progress',
   waiting: 'Waiting',
+  watching: 'Watching',
   'needs-you': 'Needs you',
   snoozed: 'Snoozed',
   done: 'Done',

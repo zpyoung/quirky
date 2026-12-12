@@ -364,12 +364,16 @@ export class BotRuntime extends BotChats {
     return bot
   }
 
-  /** Applies a change you confirmed word for word: name, instructions, channels or model. */
+  /**
+   * Applies a change you confirmed word for word: name, instructions, channels or model. `record`
+   * adds who made it and how to the one log line, such as `{ by: 'owner' }`.
+   */
   async update(
     botId: string,
     patch: Partial<
       Pick<BotDefinition, 'name' | 'instructions' | 'channels' | 'model' | 'reviewSource'>
-    >
+    >,
+    record: Record<string, unknown> = {}
   ): Promise<BotDefinition | null> {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
@@ -385,7 +389,7 @@ export class BotRuntime extends BotChats {
     ) {
       await this.deps.launcher.ensureHome(next)
     }
-    this.deps.avatar.logUpdate(bot.id, { event: 'updated', fields: Object.keys(patch) })
+    this.deps.avatar.logUpdate(bot.id, { event: 'updated', fields: Object.keys(patch), ...record })
     return next
   }
 

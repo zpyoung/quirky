@@ -224,6 +224,7 @@ import {
   BotsSlackConfigureParams,
   BotsSlackConnectParams,
   BotsSlackDisconnectParams,
+  BotsSoulSettleParams,
   BotsUpdateParams
 } from './bots-params'
 import {
@@ -1176,6 +1177,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slackConfigure': BotsSlackConfigureParams,
   'bots.slackConnect': BotsSlackConnectParams,
   'bots.slackDisconnect': BotsSlackDisconnectParams,
+  'bots.soulApply': BotsSoulSettleParams,
+  'bots.soulDiscard': BotsSoulSettleParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
   'browser.back': ExpectUrlBrowserTarget,

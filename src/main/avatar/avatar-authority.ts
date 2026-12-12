@@ -64,8 +64,14 @@ function createAvatarAgentPort(
   return {
     presence: (target, now) =>
       readAvatarAgentPresence(avatarAgentPresenceDeps(runtime), target, now),
-    sendChat: (sessionId, text) =>
-      sendAvatarAgentMessage(avatarAgentSendDeps(runtime, avatarSessionId), sessionId, text),
+    sendChat: (sessionId, text, speaker) =>
+      sendAvatarAgentMessage(
+        avatarAgentSendDeps(runtime, avatarSessionId),
+        sessionId,
+        text,
+        undefined,
+        speaker
+      ),
     noteTerminalWrite: (handle, at) => {
       const ptyId = runtime.resolveLeafForHandle(handle)?.ptyId
       if (ptyId) {

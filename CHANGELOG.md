@@ -12,6 +12,94 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1211.0] - 2026-12-11
+
+### Added
+
+- Bots can watch the pull requests and merge requests you open on GitHub or GitLab and tell you in
+  chat when they change. You turn this on per bot for one local repository, and it stays tied to the
+  account and project you approved.
+- The phone now shows your bots and their items, and bots have a chat history view. Older bot history
+  that isn't attributed to anyone waits for your review.
+- The phone has more source control tools: browse branches and the files in a commit, see line blame,
+  abort a paused operation, resolve delete/modify conflicts, and hand a conflict to an agent.
+- GitHub and GitLab reviews on the phone have a Files view, and an older GitHub review thread opens
+  the lines it was written against.
+- Images you paste into a GitHub draft are uploaded when you publish it, and attachment images now
+  display in reviews.
+- A per-host setting previews GBK, Big5 and Shift JIS files in Git diffs, read-only.
+- If naming a new branch from your first task fails, you can retry the rename or ask for another
+  name, on desktop or phone.
+- You can fill in PDF forms and save them. If the file changed on disk in the meantime, you can save
+  a copy instead.
+- Remote document previews can play audio and video.
+- You can now manage a paired computer's MCP servers from the phone, sign in to MCP servers that
+  need it, move entries from other tools' config files into Quirky's list, and choose servers per
+  folder workspace.
+- Copilot, Amp, OpenCode and Pi now receive your MCP servers, and so can Cursor, Droid, Grok and
+  Antigravity if you opt in. A terminal running with outdated MCP settings offers to restart.
+- Plugins you've approved can open on a paired desktop and in the phone app. A plugin can also hide
+  or show projects if you separately allow that.
+- Turn on **Spoken chat replies** in Voice settings to have the answer to a dictated message read
+  aloud by a voice on your device while that chat is in front.
+- Android emulator panes accept hardware keys, composed text and multi-line paste, and computer use
+  can type into a specific field on your Mac without focusing it first.
+- `--content-file` lets a CLI file write read its content from a local file, and commands that open
+  or focus a tab now report which tab it was.
+- On the phone you can swipe a tab to close it, and the New Tab actions are laid out as tiles.
+- Settings marks the options an agent has changed until you've seen them, and settings search finds
+  Agent Approvals.
+
+### Changed
+
+- Draft pull requests can't be merged from Quirky, even when GitHub reports them as ready, and
+  merging a GitLab merge request from the phone is refused if it has new commits.
+- Checkout changes from the phone are refused while agents are working in the repository.
+- GitHub data is read with the account registered for each project, you can choose how often review
+  checks refresh, and cancelled checks are shown separately from failed ones.
+- You can move SSH schedules to the host while they're enabled without a run happening twice.
+  Running or enabling an automation from a paired device now checks its launch permissions, and
+  automation setup commands you haven't approved are refused.
+- Before repairing a damaged profile, Quirky shows what will change and asks you to confirm.
+- CLI commands from the installed app now start with less overhead.
+- The phone's dictation screens are translated into every language the app supports, and status
+  colors across the app follow the current theme.
+
+### Fixed
+
+- Removing a workspace no longer loses unsaved edits. Quirky keeps them and offers to reopen them.
+- Updating a desktop remotely saves its drafts before installing, and uninstalling leaves busy
+  terminals running.
+- The phone keeps unsent drafts and queued messages when it can't confirm they were delivered,
+  keeps attachment filenames, and won't delete a workspace's root folder or mark a conflict resolved
+  while markers remain.
+- Reused branches no longer show an old closed or merged GitLab request, a tag with the same name as
+  your branch no longer confuses it, and stacked pull requests follow the stack's base branch rules.
+- Refreshing a review now fetches new data, long branches page through their commits, and sending
+  review notes clears only the notes that were actually delivered.
+- A pull request draft is still there when you reopen Source Control.
+- Tasks shows a retry when GitLab to-dos fail to load, loads more GitLab work items, and keeps the
+  GitHub source and Linear rows matched to what you selected.
+- Jira and Linear accounts are managed on the computer you pick in Settings, and Jira text fields and
+  email links keep their formatting.
+- Bots pick up older Slack replies they had missed.
+- Android emulator sessions for devices that are gone are cleared, and several emulator errors now
+  say how to recover.
+
+### Removed
+
+- Custom commands are no longer an option for dictation cleanup.
+
+### Security
+
+- Dictation cleanup now runs with no agent tools. If it can't run that way, you get your original
+  text.
+- Connecting a bot to Slack now checks the owner's workspace and tells you what the token can access.
+- MCP delivery follows Claude's managed policy and keeps server details out of connection errors.
+- The external skill installer asks you to review changes before it replaces files.
+- Only the desktop app's own window can check or change computer use permissions, and released builds
+  verify who is connecting to the computer use helper.
+
 ## [2026.1210.5] - 2026-12-10
 
 ### Added

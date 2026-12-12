@@ -5,15 +5,13 @@ export const TERMINAL_FONT_WEIGHT_STEP = 100
 export const DEFAULT_TERMINAL_FONT_WEIGHT_BOLD = 700
 
 function normalizeWeight(fontWeight: number | null | undefined, fallback: number): number {
-  const numericFontWeight = typeof fontWeight === 'number' ? fontWeight : Number.NaN
-
-  if (!Number.isFinite(numericFontWeight)) {
+  if (typeof fontWeight !== 'number' || !Number.isFinite(fontWeight)) {
     return fallback
   }
 
   return Math.min(
     TERMINAL_FONT_WEIGHT_MAX,
-    Math.max(TERMINAL_FONT_WEIGHT_MIN, Math.round(numericFontWeight))
+    Math.max(TERMINAL_FONT_WEIGHT_MIN, Math.round(fontWeight))
   )
 }
 
