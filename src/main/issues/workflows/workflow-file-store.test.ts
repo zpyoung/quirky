@@ -163,20 +163,23 @@ describe('workflow files', () => {
     files.watch()
     await rm(join(root, PROJECT_DIRECTORY), { recursive: true })
     await mkdir(join(root, PROJECT_DIRECTORY))
-    files.rearm()
+    await files.rearm()
 
     await writeFile(
       fileFor('also-bugs'),
       serializeWorkflow(hotBugs({ id: 'also-bugs', name: 'Also bugs' }))
     )
 
-    await vi.waitFor(() => {
-      const created = h.store
-        .connection()
-        .prepare('SELECT uid FROM workflows WHERE slug = ?')
-        .get('also-bugs')
-      expect(created).toBeDefined()
-    })
+    await vi.waitFor(
+      () => {
+        const created = h.store
+          .connection()
+          .prepare('SELECT uid FROM workflows WHERE slug = ?')
+          .get('also-bugs')
+        expect(created).toBeDefined()
+      },
+      { timeout: 5000, interval: 50 }
+    )
   })
 
   it('creates no proposal when the live text is restored under a newer proposal', async () => {

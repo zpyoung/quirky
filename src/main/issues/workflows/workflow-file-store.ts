@@ -82,18 +82,21 @@ export class WorkflowFileStore {
     this.stopListening = revisions.onChange((change) => this.onRevisionChange(change))
   }
 
-  /** Starts following every project directory that has workflows. Calling it again re-arms watchers that died. */
-  watch(): void {
+  /**
+   * Starts following every project directory that has workflows. Calling it again re-arms
+   * watchers that died. Resolves once the catch-up scans it queued have finished, and never
+   * rejects, so callers may ignore the promise.
+   */
+  async watch(): Promise<void> {
     this.watching = true
-    for (const projectKey of this.projectKeys()) {
-      this.arm(projectKey)
-    }
+    const catchUps = this.projectKeys().map((projectKey) => this.arm(projectKey))
+    await Promise.all(catchUps)
   }
 
   /** Re-arms the watchers that died or lost their directory, when the store is watching at all. */
-  rearm(): void {
+  async rearm(): Promise<void> {
     if (this.watching) {
-      this.watch()
+      await this.watch()
     }
   }
 
@@ -127,7 +130,7 @@ export class WorkflowFileStore {
       }
       await this.pickUpNewFiles(projectKey)
       if (this.watching) {
-        this.arm(projectKey)
+        void this.arm(projectKey)
       }
     })
   }
@@ -173,7 +176,7 @@ export class WorkflowFileStore {
         await this.relocate(from, to)
       }
       if (this.watching) {
-        this.arm(toKey)
+        void this.arm(toKey)
       }
     })
   }
@@ -225,23 +228,24 @@ export class WorkflowFileStore {
       }
       await this.writeLive(change.workflowUid)
       if (this.watching) {
-        this.arm(change.projectKey)
+        void this.arm(change.projectKey)
       }
     })
   }
 
-  private arm(projectKey: string): void {
+  /** Resolves once the catch-up scan queued for a replaced watcher has finished; immediately otherwise. */
+  private arm(projectKey: string): Promise<void> {
     const directoryId = directoryIdOf(this.directory(projectKey))
     const armed = this.watchers.get(projectKey)
     if (armed && armed.directoryId === directoryId) {
-      return
+      return Promise.resolve()
     }
     if (armed) {
       armed.watcher.close()
       this.watchers.delete(projectKey)
     }
     if (directoryId === null) {
-      return
+      return Promise.resolve()
     }
     try {
       const watcher = watch(this.directory(projectKey), { persistent: false }, (_event, name) => {
@@ -261,11 +265,12 @@ export class WorkflowFileStore {
       })
       this.watchers.set(projectKey, { watcher, directoryId })
       if (armed) {
-        void this.scan(projectKey)
+        return this.scan(projectKey)
       }
     } catch {
       // the directory is not there yet; the next watch() or write arms it
     }
+    return Promise.resolve()
   }
 
   private async readFileText(path: string): Promise<string | null> {
