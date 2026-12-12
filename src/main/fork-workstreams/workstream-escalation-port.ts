@@ -68,7 +68,6 @@ const STABLE_CODE_FOR_WORKSTREAM_ERROR = {
   member_gate_running: 'conflict',
   stage_outputs_missing: 'conflict',
   stage_required_skip: 'conflict',
-  stage_required_skip: 'conflict',
   checkpoint_ambiguous: 'invalid_argument',
   checkpoint_member_unavailable: 'invalid_argument',
   checkpoint_not_found: 'not_found',
