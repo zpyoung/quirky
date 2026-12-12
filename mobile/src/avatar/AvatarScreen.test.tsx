@@ -241,22 +241,25 @@ function avatarWith(items: InboxItem[], overrides: Partial<AvatarSessionState> =
   }
 }
 
-function needsYouWith(items: InboxItem[]): NeedsYouController {
-  const waiting = items.map((value) => ({
+function needsYouWith(items: InboxItem[], workflowItems: InboxItem[] = []): NeedsYouController {
+  const row = (value: InboxItem) => ({
     kind: 'item' as const,
     key: `host-1:${value.id}`,
     hostId: 'host-1',
     hostLabel: 'build-box',
     item: needsYouItemView(value),
     ended: false
-  }))
+  })
+  const waiting = items.map(row)
+  const workflowApprovals = workflowItems.map(row)
   return {
     view: {
       waiting,
+      workflowApprovals,
       held: [],
       updates: [],
       banners: [],
-      count: waiting.length,
+      count: waiting.length + workflowApprovals.length,
       multiHost: false,
       loading: false
     },
@@ -465,6 +468,18 @@ describe('AvatarScreen', () => {
     act(() => tree.update(screen()))
     expect(tree.root.findAll((node) => node.props.testID === 'needs-you-sections')).toEqual([])
     expect(overlay().props.transcriptHidden).toBe(false)
+  })
+
+  it('gives the screen to a workflow approval over the transcript', () => {
+    mocks.needsYou = needsYouWith(
+      [],
+      [item('itm_wf', 'workstream-decision', 'Start work on QRK-1?', { blocked: true })]
+    )
+    mocks.avatar = avatarWith([])
+    render()
+
+    expect(tree.root.findAll((node) => node.props.testID === 'needs-you-sections')).toHaveLength(1)
+    expect(overlay().props.transcriptHidden).toBe(true)
   })
 
   it('leaves the model and permission pickers out of the avatar composer', () => {

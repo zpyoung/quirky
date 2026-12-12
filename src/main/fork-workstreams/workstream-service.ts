@@ -382,6 +382,7 @@ export class WorkstreamService {
     return {
       ...this.members.hooks(),
       onClientChatSend: (input) => this.signals.userMessagedOrchestrator(input),
+      workerBaseFor: (id, repoId) => this.workflow.workerBaseFor(id, repoId),
       onLateApproval: (id, input) => this.signals.lateApproval(id, input)
     }
   }

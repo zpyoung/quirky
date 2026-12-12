@@ -8,6 +8,8 @@ import { parseWorkflowYaml } from '../../../../../shared/issues/workflows/workfl
 import {
   computeWorkflowCanvasLayout,
   workflowEdgeMidpoint,
+  workflowNodeIsSelected,
+  workflowNodeSelectionKey,
   type WorkflowCanvasLayout
 } from './workflow-canvas-layout'
 
@@ -174,6 +176,34 @@ describe('computeWorkflowCanvasLayout', () => {
     expect(layout.nodes.some((node) => node.kind === 'missing' && node.stepId === 'nowhere')).toBe(
       true
     )
+  })
+
+  it('keeps a step named trigger apart from the trigger node in ids, edges and selection', () => {
+    const definition: WorkflowDefinition = {
+      ...parsed(BRANCHING_YAML, 'hot-bugs'),
+      start: 'trigger',
+      steps: { trigger: { type: 'notify', to: ['desktop'], next: 'end' } }
+    }
+    const layout = computeWorkflowCanvasLayout(definition)
+    expectEveryEdgeOnce(layout, definition)
+    const triggerNode = layout.nodes.find((node) => node.id === 'trigger')
+    const stepNode = layout.nodes.find((node) => node.id === 'step:trigger')
+    if (!triggerNode || !stepNode) {
+      throw new Error('expected both a trigger node and a step node')
+    }
+    expect(triggerNode.kind).toBe('trigger')
+    expect(stepNode.stepId).toBe('trigger')
+    expect(layout.edges.filter((edge) => edge.from === 'trigger')).toMatchObject([
+      { output: 'start', to: 'step:trigger' }
+    ])
+    expect(layout.edges.filter((edge) => edge.from === 'step:trigger')).toHaveLength(1)
+
+    expect(workflowNodeSelectionKey(triggerNode)).toBe('trigger')
+    expect(workflowNodeSelectionKey(stepNode)).toBe('step:trigger')
+    expect(workflowNodeIsSelected(triggerNode, 'trigger')).toBe(true)
+    expect(workflowNodeIsSelected(stepNode, 'trigger')).toBe(false)
+    expect(workflowNodeIsSelected(stepNode, 'step:trigger')).toBe(true)
+    expect(workflowNodeIsSelected(triggerNode, 'step:trigger')).toBe(false)
   })
 
   it('sizes the canvas to contain every node and edge point', () => {

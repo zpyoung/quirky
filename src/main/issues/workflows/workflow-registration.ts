@@ -228,13 +228,11 @@ export function startIssueWorkflows(
     .finally(() => files.watch())
 
   const stopFollowing = [
-    service.onChange((change) => {
-      attention.reconcileNeedsAttention()
-      moveRekeyedProjects(db, files, change.projectKeys)
-    }),
+    service.onChange((change) => moveRekeyedProjects(db, files, change.projectKeys)),
     workstreams?.onChanged((workstreamId) => engine.noteWorkChanged({ workstreamId })),
     bots?.onItemClosed((item) => engine.noteWorkChanged({ botItemId: item.id }))
   ]
+  engine.setOnPassed(() => attention.reconcileNeedsAttention())
   bindNeedsYouWorkflows(runtime, engine)
   engine.bindPorts(ports)
   engine.start()
@@ -250,6 +248,7 @@ export function startIssueWorkflows(
     }
     validation.stop()
     engine.stop()
+    engine.setOnPassed(undefined)
     engine.bindPorts(null)
     files.stop()
   }

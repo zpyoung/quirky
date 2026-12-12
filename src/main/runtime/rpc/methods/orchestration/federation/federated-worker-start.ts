@@ -180,6 +180,11 @@ export async function startFederatedWorker(args: {
           repoId: params.repo
         })
       : undefined
+  const approvedBase =
+    workstream && params.repo
+      ? getWorkstreamWorkerHooks().workerBaseFor?.(workstream.workstreamId, params.repo)
+      : null
+  const baseBranch = approvedBase ?? params.baseBranch
   const setupDecision = createsWorktree
     ? resolveWorkerSetupDecision(params.setup)
     : 'not_applicable'
@@ -199,7 +204,7 @@ export async function startFederatedWorker(args: {
       worktree,
       name: params.name ?? null,
       repo: params.repo ?? null,
-      baseBranch: params.baseBranch ?? null,
+      baseBranch: baseBranch ?? null,
       terminal: params.terminal ?? null,
       agent: params.agent ?? null,
       launch: requestedLaunch,
@@ -242,7 +247,7 @@ export async function startFederatedWorker(args: {
           worktree,
           name: params.name,
           repo: params.repo,
-          baseBranch: params.baseBranch,
+          baseBranch,
           ...(newWorktreeBranch ? { branch: newWorktreeBranch } : {}),
           displayName: params.displayName,
           ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),

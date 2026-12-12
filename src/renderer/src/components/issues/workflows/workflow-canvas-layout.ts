@@ -56,6 +56,22 @@ export function workflowStepNodeId(stepId: string): string {
   return `step:${stepId}`
 }
 
+/**
+ * What a node reports when selected: `trigger`, or a step's bare id. A step named like the trigger
+ * reports its node id instead, so selecting one never selects the other.
+ */
+export function workflowNodeSelectionKey(node: WorkflowCanvasNode): string {
+  if (node.id === WORKFLOW_TRIGGER_ID) {
+    return WORKFLOW_TRIGGER_ID
+  }
+  return node.stepId === WORKFLOW_TRIGGER_ID ? node.id : node.stepId
+}
+
+/** Whether `selected`, a node id or a selection key, names this node and no other. */
+export function workflowNodeIsSelected(node: WorkflowCanvasNode, selected: string | null): boolean {
+  return selected !== null && (selected === node.id || selected === workflowNodeSelectionKey(node))
+}
+
 function outputLabel(output: string): string {
   return output === 'start' || output === 'next' ? '' : workflowOutputFieldLabel(output)
 }

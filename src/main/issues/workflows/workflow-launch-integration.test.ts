@@ -7,6 +7,14 @@ import type {
   WorkflowDefinition,
   WorkflowStep
 } from '../../../shared/issues/workflows/workflow-types'
+import {
+  getWorkstreamWorkerHooks,
+  setWorkstreamWorkerHooks
+} from '../../runtime/orchestration/workstream-worker-hooks'
+import {
+  createWorkerWorktree,
+  resolveWorkstreamWorkerBase
+} from '../../runtime/rpc/methods/orchestration/worker/worker-worktree-creation'
 import { HUMAN } from '../issues-fixtures'
 import { hotBugs, pipelineEntry } from './workflow-engine-fixtures'
 import { realAdapterHarness, type RealAdapterHarness } from './workflow-registration-test-harness'
@@ -70,6 +78,60 @@ const workstreamOf = (run: WorkflowRunSummary) => {
   }
   return record
 }
+/** Starts a worker the way the orchestrator does, in a repo, and returns the base its worktree is created from. */
+async function workerWorktreeBase(
+  runId: string,
+  repoId: string,
+  askedFor?: string
+): Promise<string | undefined> {
+  const hooks = getWorkstreamWorkerHooks()
+  setWorkstreamWorkerHooks(r.workstreams.workerHooks())
+  try {
+    const bases: (string | undefined)[] = []
+    const runtime = {
+      showRepo: async () => ({ id: repoId }),
+      listManagedWorktrees: async () => ({ worktrees: [] }),
+      listRetiredWorktreeNames: async () => ({
+        retiredNamesByRepo: {},
+        retiredNameTiersByRepo: {}
+      }),
+      createManagedWorktree: async (request: { baseBranch?: string }) => {
+        bases.push(request.baseBranch)
+        return { worktree: { id: `${repoId}::/worktrees/w`, displayName: 'w' } }
+      },
+      listTerminals: async () => ({ terminals: [] })
+    }
+    const db = {
+      getDispatchContextById: () => ({ run_id: runId }),
+      recordWorkerStage: () => undefined
+    }
+    const workerBase = await resolveWorkstreamWorkerBase({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam reads only the methods faked above.
+      runtime: runtime as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam reads only the dispatch's run.
+      db: db as never,
+      dispatchId: 'ctx_1',
+      repoSelector: `id:${repoId}`
+    })
+    await createWorkerWorktree({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam reads only the methods faked above.
+      runtime: runtime as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam records only worker stages.
+      db: db as never,
+      dispatchId: 'ctx_1',
+      source: { repoSelector: `id:${repoId}`, parentWorktreeId: undefined },
+      params: { name: 'w', from: 'term_coord', ...(askedFor ? { baseBranch: askedFor } : {}) },
+      ...(workerBase ? { workerBase } : {}),
+      agent: 'codex',
+      withAgentTerminal: false,
+      effects: []
+    })
+    return bases[0]
+  } finally {
+    setWorkstreamWorkerHooks(hooks)
+  }
+}
+
 const workstreamFolders = (): string[] => readdirSync(join(r.root, 'quirky', 'workstreams'))
 
 /** A recovery pass, with the slot checked on both sides of it. */
@@ -234,6 +296,8 @@ describe('new workstream', () => {
     expect(stepOf(run).plan?.baseRef).toBe('main')
     expect(r.workstreams.workflow.workerBaseFor(record.id, 'repo-quirky')).toBe('main')
     expect(r.workstreams.workflow.workerBaseFor(record.id, 'repo-other')).toBeNull()
+    expect(await workerWorktreeBase(record.runId, 'repo-quirky', 'origin/dev')).toBe('main')
+    expect(await workerWorktreeBase(record.runId, 'repo-other', 'origin/dev')).toBe('origin/dev')
     expect(record.origin?.lineage).toMatchObject({ runId: run.id, stepId: 'fix' })
   })
 
