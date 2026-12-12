@@ -1,0 +1,385 @@
+import type { IssueActor } from '../../../shared/issues/issue-types'
+import type {
+  ContinuingWork,
+  WorkflowHostSettings,
+  WorkflowRunPreview,
+  WorkflowRunDetail,
+  WorkflowRunState,
+  WorkflowRunSummary
+} from '../../../shared/issues/workflows/workflow-run-types'
+import type { WorkflowValidationContext } from '../../../shared/issues/workflows/workflow-validation'
+import type { IssueStore } from '../issue-store'
+import { readProject } from '../issues-projects'
+import type { IssuesService } from '../issues-service'
+import { readNumber, readText } from '../issues-row-mapping'
+import { probeGuards } from './workflow-branch-guard'
+import { pollActiveSteps, type CompletionFilter } from './workflow-completion'
+import { detectMatches, type DetectionDeps } from './workflow-detection'
+import { liveWorkflows } from './workflow-definitions'
+import {
+  META_PAUSED,
+  errorText,
+  hostMaxActive,
+  type EngineContext
+} from './workflow-engine-context'
+import type { WorkflowRuntimePorts } from './workflow-launch-ports'
+import { reconcileSteps } from './workflow-launch-reconcile'
+import { reservationOf } from './workflow-reservations'
+import { advanceRuns } from './workflow-run-advance'
+import {
+  approveOffer,
+  cancelRun,
+  continueRunWait,
+  dismissRun,
+  releaseRun,
+  retryRun,
+  setAutomationPaused,
+  setHostMaxActive
+} from './workflow-run-commands'
+import { SLOT_STEP_KINDS, SLOT_STEP_STATES } from './workflow-run-rows'
+import { previewManualRuns, startManualRuns, type StartRunItem } from './workflow-run-start'
+import { listRunSummaries, loadRunDetail, loadRunSummary } from './workflow-run-views'
+import { WorkflowRevisions } from './workflow-revisions'
+import { drainQueue, reresolveOffers } from './workflow-start-gates'
+import { TICK_INTERVAL_MS, runTick, type TickState } from './workflow-tick'
+
+const MAX_ROUNDS_PER_PASS = 25
+const FOLDER_KEY_PREFIX = 'folder:'
+
+export type IssueWorkflowEngineOptions = {
+  store: IssueStore
+  service: IssuesService
+  now?: () => number
+  log?: (message: string, error?: unknown) => void
+  /** What validation knows about a project; the host that owns pipelines, bots and workstreams supplies it. */
+  validationContext?: (projectKey: string) => WorkflowValidationContext
+}
+
+export type PullRequestObservation = {
+  repoId: string
+  branch: string
+  number: number
+  state: 'open' | 'closed' | 'merged' | 'draft'
+  headSha: string | null
+}
+
+/**
+ * The issue workflow engine: the after-write hook that creates runs, the serialized pump that
+ * walks them, the tick, and the commands the RPC layer calls. Electron-free, like the issues
+ * service it hangs off. Until ports are bound, runs are created and do not advance.
+ */
+export class IssueWorkflowEngine {
+  readonly revisions: WorkflowRevisions
+  private readonly ctx: EngineContext
+  private readonly deps: DetectionDeps
+  private readonly tickState: TickState = { replayFailures: new Map() }
+  private boundPorts: WorkflowRuntimePorts | null = null
+  private unsubscribePipelines: (() => void) | null = null
+  private lock: Promise<unknown> = Promise.resolve()
+  private draining: Promise<void> | null = null
+  private dirty = false
+  private ticking = false
+  private timer: ReturnType<typeof setInterval> | null = null
+  private pollRequests: CompletionFilter[] = []
+  private guardRequests: { repoId: string; branch: string }[] = []
+  private reresolveRequested = false
+  private validationContextProvider: (projectKey: string) => WorkflowValidationContext
+
+  constructor(private readonly options: IssueWorkflowEngineOptions) {
+    this.ctx = {
+      store: options.store,
+      service: options.service,
+      now: options.now ?? (() => Date.now()),
+      ports: () => this.boundPorts,
+      log:
+        options.log ?? ((message, error) => console.error(`[issue-workflows] ${message}`, error)),
+      probedAt: new Map()
+    }
+    this.deps = {
+      liveWorkflows: (projectKey) => liveWorkflows(options.store.connection(), projectKey),
+      reservationOf
+    }
+    this.validationContextProvider =
+      options.validationContext ?? ((key) => this.hostlessContext(key))
+    this.revisions = new WorkflowRevisions({
+      ctx: this.ctx,
+      validationContext: (key) => this.validationContextProvider(key)
+    })
+    options.store.setAfterWrite((scope, changes) => detectMatches(scope, changes, this.deps))
+    options.service.onChange(() => this.pump())
+  }
+
+  /** Replaces what validation checks names against, once the host knows its pipelines and bots. */
+  setValidationContext(provider: (projectKey: string) => WorkflowValidationContext): void {
+    this.validationContextProvider = provider
+  }
+
+  private hostlessContext(projectKey: string): WorkflowValidationContext {
+    const stored = readProject(this.options.store.connection(), projectKey)
+    return {
+      isFolderProject: projectKey.startsWith(FOLDER_KEY_PREFIX),
+      pipelines: [],
+      repoIds: stored?.sourceRepoIds ?? [],
+      workstreams: [],
+      bots: [],
+      botsAvailable: true
+    }
+  }
+
+  /** Schedules one pass; safe to call from anywhere, any number of times. */
+  pump(): void {
+    this.dirty = true
+    if (!this.draining) {
+      this.draining = this.drain()
+    }
+  }
+
+  /** Resolves once every scheduled pass, including the ones its own writes scheduled, has finished. */
+  async settle(): Promise<void> {
+    while (this.draining) {
+      await this.draining
+    }
+  }
+
+  private async drain(): Promise<void> {
+    try {
+      while (this.dirty) {
+        this.dirty = false
+        await this.exclusive(() => this.pass())
+      }
+    } catch (error) {
+      this.ctx.log(`pass failed: ${errorText(error)}`, error)
+    } finally {
+      this.draining = null
+    }
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.lock.then(work)
+    this.lock = run.catch(() => undefined)
+    return run
+  }
+
+  private async pass(): Promise<void> {
+    if (!this.boundPorts) {
+      return
+    }
+    for (let round = 0; round < MAX_ROUNDS_PER_PASS; round += 1) {
+      let work = await advanceRuns(this.ctx)
+      work += await reconcileSteps(this.ctx, ['launching'])
+      work += drainQueue(this.ctx)
+      work += await this.serviceRequests()
+      if (work === 0) {
+        return
+      }
+    }
+  }
+
+  private async serviceRequests(): Promise<number> {
+    let work = 0
+    try {
+      for (const request of this.pollRequests.splice(0)) {
+        work += await pollActiveSteps(this.ctx, request)
+      }
+      const only = this.guardRequests.splice(0)
+      for (const request of only) {
+        await probeGuards(this.ctx, { force: true, only: request })
+      }
+      await probeGuards(this.ctx)
+      if (this.reresolveRequested) {
+        this.reresolveRequested = false
+        await reresolveOffers(this.ctx)
+      }
+    } catch (error) {
+      this.ctx.log(`pump request failed: ${errorText(error)}`, error)
+    }
+    return work
+  }
+
+  /** Binds the launchers and host services, or unbinds them with null. Runs advance once bound. */
+  bindPorts(ports: WorkflowRuntimePorts | null): void {
+    this.unsubscribePipelines?.()
+    this.unsubscribePipelines = null
+    this.boundPorts = ports
+    if (ports) {
+      this.unsubscribePipelines = ports.pipelines.onChanged(() => {
+        this.reresolveRequested = true
+        this.pump()
+      })
+      this.pump()
+    }
+  }
+
+  /** Runs the tick now and then once every minute; the first tick runs here. */
+  start(): void {
+    if (this.timer) {
+      return
+    }
+    void this.tick()
+    this.timer = setInterval(() => void this.tick(), TICK_INTERVAL_MS)
+    this.timer.unref()
+  }
+
+  stop(): void {
+    if (this.timer) {
+      clearInterval(this.timer)
+      this.timer = null
+    }
+  }
+
+  /** One pass of the periodic work, then everything it set moving. Never runs two at once. */
+  async tick(): Promise<void> {
+    if (this.ticking) {
+      return
+    }
+    this.ticking = true
+    try {
+      await this.exclusive(() => runTick(this.ctx, this.deps, this.tickState))
+    } finally {
+      this.ticking = false
+    }
+    this.pump()
+    await this.settle()
+  }
+
+  /** A polled pull request is an accelerator: it makes the branch guards for that branch probe now. */
+  notePullRequest(input: PullRequestObservation): void {
+    this.guardRequests.push({ repoId: input.repoId, branch: input.branch })
+    this.pump()
+  }
+
+  /** A workstream record or bot item changed; the steps that launched it are asked how it is going. */
+  noteWorkChanged(input: CompletionFilter = {}): void {
+    this.pollRequests.push(input)
+    this.pump()
+  }
+
+  /** Takes the cards of offers down after something other than the engine ended their runs. */
+  noteOffersEnded(offerIds: string[]): void {
+    for (const offerId of offerIds) {
+      this.boundPorts?.attention.resolve({ kind: 'offer', offerId }, 'ended')
+    }
+  }
+
+  /** What a manual run would do for each issue, for the Run on these dialog and `run` in the CLI. */
+  async previewRuns(input: {
+    workflowUid: string
+    issueUids: string[]
+  }): Promise<WorkflowRunPreview[]> {
+    return previewManualRuns(this.ctx, input)
+  }
+
+  async startRuns(
+    input: { workflowUid: string; workflowRev: number; items: StartRunItem[] },
+    actor: IssueActor
+  ): Promise<WorkflowRunSummary[]> {
+    const runs = await startManualRuns(this.ctx, input, actor)
+    this.pump()
+    return runs
+  }
+
+  async approve(input: { offerId: string }, actor: IssueActor): Promise<WorkflowRunDetail> {
+    const run = approveOffer(this.ctx, input.offerId, actor)
+    this.pump()
+    return run
+  }
+
+  async dismiss(
+    input: { runId: string; offerId?: string },
+    actor: IssueActor
+  ): Promise<WorkflowRunDetail> {
+    const run = dismissRun(this.ctx, input, actor)
+    this.pump()
+    return run
+  }
+
+  async release(
+    input: { runId: string; mode: 'now' | 'against-base' },
+    actor: IssueActor
+  ): Promise<WorkflowRunDetail> {
+    const run = releaseRun(this.ctx, input, actor)
+    this.pump()
+    return run
+  }
+
+  async continueWait(
+    input: { runId: string; stepId: string },
+    actor: IssueActor
+  ): Promise<WorkflowRunDetail> {
+    const run = continueRunWait(this.ctx, input, actor)
+    this.pump()
+    return run
+  }
+
+  async retry(
+    input: { runId: string; stepId?: string },
+    actor: IssueActor
+  ): Promise<WorkflowRunDetail> {
+    const run = retryRun(this.ctx, input, actor)
+    this.pump()
+    return run
+  }
+
+  async cancel(
+    input: { runId: string },
+    actor: IssueActor
+  ): Promise<{ run: WorkflowRunDetail; continuing: ContinuingWork[] }> {
+    const result = cancelRun(this.ctx, input, actor)
+    this.pump()
+    return result
+  }
+
+  async setPaused(
+    input: { paused: boolean; onResume?: 'start' | 'dismiss' },
+    actor: IssueActor
+  ): Promise<void> {
+    setAutomationPaused(this.ctx, input, actor)
+    this.pump()
+  }
+
+  async setHostMax(hostMax: number): Promise<void> {
+    setHostMaxActive(this.ctx, hostMax)
+    this.pump()
+  }
+
+  getRun(runId: string): WorkflowRunDetail {
+    return loadRunDetail(this.options.store.connection(), runId)
+  }
+
+  runSummary(runId: string): WorkflowRunSummary {
+    return loadRunSummary(this.options.store.connection(), runId)
+  }
+
+  listRuns(filter: {
+    projectKeys: string[]
+    states?: WorkflowRunState[]
+    workflowUid?: string
+    issueUid?: string
+    limit?: number
+  }): WorkflowRunSummary[] {
+    return listRunSummaries(this.options.store.connection(), filter)
+  }
+
+  /** The pause switch and the host's cap with what is counted against it. */
+  hostSettings(): WorkflowHostSettings {
+    const db = this.options.store.connection()
+    const active = db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM workflow_steps
+         WHERE state IN (SELECT value FROM json_each(?)) AND kind IN (SELECT value FROM json_each(?))`
+      )
+      .get(JSON.stringify(SLOT_STEP_STATES), JSON.stringify(SLOT_STEP_KINDS))
+    const held = db
+      .prepare(
+        "SELECT COUNT(DISTINCT run_id) AS total FROM workflow_run_holds WHERE reason = 'paused'"
+      )
+      .get()
+    const paused = db.prepare('SELECT value FROM meta WHERE key = ?').get(META_PAUSED)
+    return {
+      paused: paused ? readText(paused, 'value') === '1' : false,
+      hostMaxActive: hostMaxActive(db),
+      activeOnHost: active ? readNumber(active, 'total') : 0,
+      heldByPause: held ? readNumber(held, 'total') : 0
+    }
+  }
+}
