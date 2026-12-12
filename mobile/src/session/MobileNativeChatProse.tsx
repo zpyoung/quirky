@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react'
 import { Image, Pressable, Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { MobileMarkdown } from '../components/MobileMarkdown'
+import { MobileMarkdownFullSize } from '../components/MobileMarkdownFullSize'
+import type { MarkdownExpandableRender } from '../components/mobile-markdown-blocks'
 import {
   withoutPendingClaimMarkerTail,
   type MobileMarkdownClaimRender
@@ -35,6 +37,18 @@ import {
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 
+/** Chat prose owns full-size expansion: code, diagrams and tables open in the modal sheet. */
+const renderChatExpandable: MarkdownExpandableRender = (args) => (
+  <MobileMarkdownFullSize
+    title={args.title}
+    copyText={args.copyText}
+    expandLabel={args.expandLabel}
+    keepMounted={args.keepMounted}
+    renderFull={args.renderFull}
+  >
+    {args.children}
+  </MobileMarkdownFullSize>
+)
 /** Verified-chip assets for this chat's workspace, provided by the overlay; an explicit
  *  `chipAssets` prop on a leaf wins. Null where no opener exists, so mentions stay plain text. */
 export const MobileNativeChatChipAssetsContext = createContext<MobileMarkdownChipAssets | null>(
@@ -145,7 +159,7 @@ export function Prose({
         onOpenFile={onOpenFile}
         onLongPress={onLongPress}
         chips={chips}
-        expandable
+        renderExpandable={renderChatExpandable}
       />
     )
   }

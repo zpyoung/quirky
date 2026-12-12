@@ -1,5 +1,5 @@
 import type { Code, List, RootContent, Table } from 'mdast'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, createElement, useState, type ReactNode } from 'react'
 import { colors, spacing } from '../theme/mobile-theme'
 import { MobileMarkdownMath } from './MobileMarkdownMath'
 import {
@@ -28,7 +28,6 @@ import {
   resolveGitHubAttachmentImageSource,
   type GitHubAttachmentImageUrls
 } from '../../../src/shared/github/attachment-images'
-import { MobileMarkdownFullSize } from './MobileMarkdownFullSize'
 
 /** Prose base size — passed to MermaidDiagram fallback mono text. */
 const MERMAID_BASE = 13
@@ -47,9 +46,21 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   attachmentImageUrls?: GitHubAttachmentImageUrls
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
-  /** Chat prose: code, tables and diagrams offer a full-size view. */
-  expandable?: boolean
+  /** Full-size presentation for a code block, diagram or table, injected by the owning
+   *  route (chat prose). Absent elsewhere, so shared Markdown carries no copy/clipboard
+   *  surface into routes that never expand. */
+  renderExpandable?: MarkdownExpandableRender
 }
+
+/** Presentation of one expandable block; the injector owns the full-size component. */
+export type MarkdownExpandableRender = (args: {
+  title: string
+  copyText?: string
+  expandLabel?: string
+  keepMounted?: boolean
+  renderFull: () => ReactNode
+  children: ReactNode
+}) => ReactNode
 
 /** How a paragraph draws in the container holding it. */
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
@@ -69,10 +80,10 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
         key={`${node.value}:${occurrence}`}
         source={node.value}
         base={MERMAID_BASE}
-        expandable={!ctx.expandable}
+        expandable={!ctx.renderExpandable}
       />
     )
-    if (!ctx.expandable) {
+    if (!ctx.renderExpandable) {
       return diagram
     }
   }
@@ -85,24 +96,21 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
       </MarkdownText>
     </View>
   )
-  if (!ctx.expandable || ctx.growing || !codeFenceClosed(node)) {
+  if (!ctx.renderExpandable || ctx.growing || !codeFenceClosed(node)) {
     return block
   }
-  return (
-    <MobileMarkdownFullSize
-      key={key}
-      title={diagram ? 'Mermaid diagram' : node.lang || 'Code'}
-      copyText={node.value}
-      expandLabel={diagram ? 'Open mermaid diagram full size' : undefined}
-      keepMounted={diagram !== null}
-      renderFull={() => (
-        <MarkdownText selectable style={codeText}>
-          {node.value}
-        </MarkdownText>
-      )}
-    >
-      {block}
-    </MobileMarkdownFullSize>
+  return createElement(
+    Fragment,
+    { key },
+    ctx.renderExpandable({
+      title: diagram ? 'Mermaid diagram' : node.lang || 'Code',
+      copyText: node.value,
+      expandLabel: diagram ? 'Open mermaid diagram full size' : undefined,
+      keepMounted: diagram !== null,
+      renderFull: () =>
+        createElement(MarkdownText, { selectable: true, style: codeText }, node.value),
+      children: block
+    })
   )
 }
 
@@ -180,12 +188,13 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
       {table}
     </ScrollView>
   )
-  return ctx.expandable && !ctx.growing ? (
-    <MobileMarkdownFullSize key={key} title="Table" renderFull={() => table}>
-      {scroller}
-    </MobileMarkdownFullSize>
-  ) : (
-    scroller
+  if (!ctx.renderExpandable || ctx.growing) {
+    return scroller
+  }
+  return createElement(
+    Fragment,
+    { key },
+    ctx.renderExpandable({ title: 'Table', renderFull: () => table, children: scroller })
   )
 }
 

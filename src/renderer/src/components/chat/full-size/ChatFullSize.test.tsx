@@ -66,7 +66,7 @@ function LiveVisual() {
       onDialogHostChange: live.onDialogHostChange
     }),
     createElement('div', { ref: live.inlineHostRef }),
-    live.liveHost &&
+    live.inlineHost &&
       createPortal(
         createElement(DirectiveVisualFrame, {
           document: { revision: 'r1', html: 'chart', path: '/v' },
@@ -74,7 +74,7 @@ function LiveVisual() {
           themeScope: scope,
           onRetired: () => undefined
         }),
-        live.liveHost
+        live.inlineHost
       )
   )
 }
@@ -86,11 +86,27 @@ it('moves the one sandboxed frame into full size and back instead of starting a 
   expect(frame.tagName).toBe('IFRAME')
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
+  // SAFETY: feature-detected at runtime; older lib.dom types may not declare moveBefore.
+  const platformMoves =
+    typeof (document.body as Node & { moveBefore?: unknown }).moveBefore === 'function'
+  const expectPresented = function (dialog: HTMLElement): void {
+    expect(document.contains(frame)).toBe(true)
+    expect(screen.getByTitle('Chart')).toBe(frame)
+    if (platformMoves) {
+      expect(dialog.contains(frame)).toBe(true)
+    } else {
+      expect(frame.parentElement?.style.position).toBe('fixed')
+    }
+  }
 
   fireEvent.click(trigger)
   const dialog = await screen.findByRole('dialog')
-  // The very same frame node, still the only one in the document, now inside the dialog.
-  await waitFor(() => expect(dialog.contains(frame)).toBe(true))
+  // The very same frame node, still the only one in the document, presented by the dialog:
+  // moved inside it where the platform moves nodes state-preservingly, else pinned over it
+  // in place, so its browsing context is never restarted either way.
+  await waitFor(function () {
+    expectPresented(dialog)
+  })
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
   expect(screen.queryAllByTitle('Chart')).toHaveLength(1)
 
@@ -101,12 +117,15 @@ it('moves the one sandboxed frame into full size and back instead of starting a 
   expect(document.contains(frame)).toBe(true)
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
   expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
+  expect(frame.parentElement?.style.position).not.toBe('fixed')
   const srcdoc = frame.getAttribute('srcdoc')
 
   // Reopening moves that same frame again; its document is not resolved or loaded twice.
   fireEvent.click(trigger)
   const reopened = await screen.findByRole('dialog')
-  await waitFor(() => expect(reopened.contains(frame)).toBe(true))
+  await waitFor(function () {
+    expectPresented(reopened)
+  })
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
   expect(frame.getAttribute('srcdoc')).toBe(srcdoc)
   // Live mode focuses the dialog itself on open, so Escape reaches it instead of the frame.
@@ -118,6 +137,7 @@ it('moves the one sandboxed frame into full size and back instead of starting a 
   expect(document.contains(frame)).toBe(true)
   expect(document.querySelectorAll('iframe')).toHaveLength(1)
   expect(frame.getAttribute('srcdoc')).toBe(srcdoc)
+  expect(frame.parentElement?.style.position).not.toBe('fixed')
 })
 
 it('offers no full-size view while the fence is still being written', () => {

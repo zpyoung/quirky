@@ -29,6 +29,14 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
 }))
 
+// The view's markdown chain reaches the native clipboard through the full-size sheet's copy
+// button; the native module has no build outside the Expo runtime, so it is stubbed here, at
+// the same test boundary as the react-native stub above (same setup as the shared harness).
+vi.mock('expo-clipboard', async () => {
+  const { expoClipboardStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
+  return expoClipboardStub()
+})
+
 vi.mock('react-native-gesture-handler', () => {
   const chain = {
     runOnJS: () => chain,

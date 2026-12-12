@@ -2,6 +2,8 @@ import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileMarkdown } from './MobileMarkdown'
+import { MobileMarkdownFullSize } from './MobileMarkdownFullSize'
+import type { MarkdownExpandableRender } from './mobile-markdown-blocks'
 import { MobileNativeChatVisual } from '../session/MobileNativeChatVisual'
 import type { MobileNativeChatVisualSource } from '../session/mobile-native-chat-visual-read'
 
@@ -85,10 +87,25 @@ function createNodeMock(element: ReactElement) {
   return node
 }
 
+const renderFullSize: MarkdownExpandableRender = (args) => (
+  <MobileMarkdownFullSize
+    title={args.title}
+    copyText={args.copyText}
+    expandLabel={args.expandLabel}
+    keepMounted={args.keepMounted}
+    renderFull={args.renderFull}
+  >
+    {args.children}
+  </MobileMarkdownFullSize>
+)
+
 function draw(expandable: boolean): ReactTestRenderer {
   act(() => {
     renderer = create(
-      createElement(MobileMarkdown, { content: `\`\`\`ts\n${CODE}\n\`\`\``, expandable }),
+      createElement(MobileMarkdown, {
+        content: `\`\`\`ts\n${CODE}\n\`\`\``,
+        ...(expandable ? { renderExpandable: renderFullSize } : {})
+      }),
       { createNodeMock }
     )
   })
@@ -97,9 +114,13 @@ function draw(expandable: boolean): ReactTestRenderer {
 
 function drawContent(content: string, expandable: boolean): ReactTestRenderer {
   act(() => {
-    renderer = create(createElement(MobileMarkdown, { content, expandable }), {
-      createNodeMock
-    })
+    renderer = create(
+      createElement(MobileMarkdown, {
+        content,
+        ...(expandable ? { renderExpandable: renderFullSize } : {})
+      }),
+      { createNodeMock }
+    )
   })
   return renderer!
 }

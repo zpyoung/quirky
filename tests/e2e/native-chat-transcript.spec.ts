@@ -88,14 +88,18 @@ function turnWith(chat: Locator, text: string): Locator {
   return chat.locator('section[data-turn-key]').filter({ hasText: text })
 }
 
-/** The starts the host persisted for each turn in a journal page, in journal order. */
+/**
+ * The starts the host persisted for each turn in a journal page, in journal order: the
+ * provider turn-open `startedAt` the stamp is drawn from, falling back to the earlier
+ * send-acceptance `requestedAt` — the precedence `chat-turns` projects onto a turn.
+ */
 function persistedTurnStarts(items: readonly AgentJournalRenderItem[]): number[] {
   const byTurn = new Map<string, { sequence: number; at: number }>()
   for (const item of items) {
     if (item.body.kind !== 'turn') {
       continue
     }
-    const at = item.body.requestedAt ?? item.body.startedAt
+    const at = item.body.startedAt ?? item.body.requestedAt
     if (at === undefined) {
       continue
     }

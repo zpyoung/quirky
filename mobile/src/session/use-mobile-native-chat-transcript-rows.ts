@@ -47,7 +47,8 @@ export type {
 } from './mobile-native-chat-transcript-row-entries'
 
 /** The shared plan over the phone's rows, mapped back to row indexes: a run draws at its
- *  first row with calls, or at its first member when it has none. */
+ *  first member row, so a thought or skill row that opens it heads it and keeps its owner
+ *  when later calls join the run. */
 function mobileNativeChatTranscriptPlan({
   rows,
   turnKeys,
@@ -133,7 +134,7 @@ function mobileNativeChatTranscriptPlan({
     if (row.kind !== 'run') {
       continue
     }
-    const headKey = row.stepKeys.find((key) => kinds.get(key) === 'tool') ?? row.stepKeys[0]
+    const headKey = row.stepKeys[0]
     const head = headKey === undefined ? undefined : rowOf.get(headKey)
     if (head === undefined) {
       continue

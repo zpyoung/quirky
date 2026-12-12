@@ -16,8 +16,18 @@ import ts from 'typescript-api'
  * in an import it does not call, and the first two are exactly what a census must not count.
  */
 
-/** A grant whose call site is a function this closure calls. */
-const callRow = (grants, callee, seam, why) => ({ kind: 'call', grants, callee, seam, why })
+/**
+ * A grant whose call site is a function this closure calls. `optional` rows may be declared in a
+ * route's `optionalGrants` instead of its required `grants`; every other row must be required.
+ */
+const callRow = (grants, callee, seam, why, optional = false) => ({
+  kind: 'call',
+  grants,
+  callee,
+  seam,
+  why,
+  optional
+})
 /** A grant whose call site is an import: the bundler substitutes the module, so reaching it is use. */
 const importRow = (grants, specifier, why) => ({ kind: 'import', grants, specifier, why })
 
@@ -29,7 +39,10 @@ const importRow = (grants, specifier, why) => ({ kind: 'import', grants, specifi
  * `mobile-web-app-session-dictation-capture.test.mjs` and `externalNavigation` has
  * `mobile-web-app-external-navigation-grant.test.mjs`, so those six are not repeated here. The
  * media three share one seam and one row: `useMediaPicker` is the only way in, and `canPickMedia`
- * is `pick && read && release`, so a route reaching it needs all three or none of them.
+ * is `pick && read && release`, so a route reaching it needs all three declared. That row is
+ * `optional`: the session route declares the three as required grants, while the explorer route
+ * declares them as optional grants for its upload actions, which a shell without them simply
+ * refuses. No other row may be covered by an optional declaration.
  *
  * `externalNavigation` could not be a row here whatever it owned, and that is the rule rather than a
  * detail: a row is a call site the walk can find, and the shell's cancelled-navigation behaviour has
@@ -70,7 +83,8 @@ export const PAGE_GRANT_CALL_SITES = [
     ['native.media.pick', 'native.media.read', 'native.media.release'],
     'useMediaPicker',
     'src/platform/media-picker.web.ts',
-    'the picker runs the OS permission prompt inside the shell and hands back a handle'
+    'the picker runs the OS permission prompt inside the shell and hands back a handle',
+    true
   )
 ]
 
@@ -151,6 +165,10 @@ export function grantsNeeded(mobileDir, closure, readModule) {
  * One row's verdict: every route whose closure reaches that seam and whose entry does not name its
  * grants, as `<pathname> needs <grant>`.
  *
+ * An `optional` row is covered by a declaration in either lane, so the explorer route satisfies
+ * the media row through its optional grants while a required row still demands its own lane. A
+ * route struck out of both lanes is reported missing exactly as before.
+ *
  * Per row rather than per manifest, so a grant struck out of an entry reds a case named after that
  * grant. A single whole-manifest check would red under every row at once and say only that
  * something was missing.
@@ -162,8 +180,11 @@ export async function grantsMissingForRow(mobileDir, routes, closureOf, row, rea
     if (grantCallSites(mobileDir, closure, row, readModule).length === 0) {
       continue
     }
+    const declared = row.optional
+      ? [...route.grants, ...(route.optionalGrants ?? [])]
+      : route.grants
     for (const grant of row.grants) {
-      if (!route.grants.includes(grant)) {
+      if (!declared.includes(grant)) {
         missing.push(`${route.pathname} needs ${grant}`)
       }
     }

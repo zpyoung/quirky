@@ -395,7 +395,63 @@ describe('WorkRun', () => {
         turnEnv={{ ...env, target: { kind: 'environment', environmentId: 'env-1' } }}
       />
     )
+    // The only call is still running, so no count is invented for it and no elapsed is shown.
+    expect(liveHeader()).toBe('Working')
+  })
+
+  it('counts a finished command in a remote live run header when no host clock sample arrived', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(HOST_START + 64_000)
+    const items: AgentJournalRenderItem[] = [
+      {
+        itemId: 'u1',
+        revision: 1,
+        sequence: 1,
+        observedAt: HOST_START - 2_000,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
+      },
+      {
+        itemId: 'c0',
+        revision: 1,
+        sequence: 2,
+        observedAt: HOST_START - 1_000,
+        body: {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'echo done' },
+          callId: 'c0',
+          state: 'completed',
+          exitCode: 0
+        }
+      },
+      {
+        itemId: 'c1',
+        revision: 1,
+        sequence: 3,
+        observedAt: HOST_START,
+        body: {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'sleep 64' },
+          callId: 'c1',
+          state: 'running'
+        }
+      }
+    ]
+    render(
+      <Runs
+        items={items}
+        workDetail="compact"
+        live
+        trailing
+        turnEnv={{ ...env, target: { kind: 'environment', environmentId: 'env-1' } }}
+      />
+    )
+    // The finished command counts; elapsed is still omitted without a host clock, and the
+    // running command remains the step drawn as current.
     expect(liveHeader()).toBe('Working · ran 1 command')
+    expect(drawnSteps()).toHaveLength(1)
+    expect(drawnSteps()[0]?.textContent).toContain('sleep 64')
   })
 
   it('unwraps a truncated argument while find shows its step, then re-truncates on reset', () => {

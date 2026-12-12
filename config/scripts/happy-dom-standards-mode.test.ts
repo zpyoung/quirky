@@ -1,14 +1,23 @@
 /** @vitest-environment happy-dom */
+import katex from 'katex'
 import { describe, expect, it } from 'vitest'
 import { compatModeForDoctype, installHappyDomStandardsMode } from './happy-dom-standards-mode'
 
 describe('happy-dom standards mode', () => {
-  it('gives the document a standards doctype that compatMode is derived from', () => {
+  it('gives the document a standards doctype so KaTeX can render into it', () => {
     expect(installHappyDomStandardsMode()).toBe(true)
     expect(document.doctype?.name).toBe('html')
-    expect(document.compatMode).toBe('CSS1Compat')
+    expect(document.doctype?.publicId).toBe('')
+    expect(document.doctype?.systemId).toBe('')
     expect(installHappyDomStandardsMode()).toBe(true)
-    expect(document.compatMode).toBe('CSS1Compat')
+    expect(Array.from(document.childNodes).filter((node) => node.nodeType === 10)).toHaveLength(1)
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    katex.render('x^2', host)
+    expect(host.querySelector('.katex')).not.toBeNull()
+    expect(host.textContent).toContain('x')
+    host.remove()
   })
 
   it('classifies doctypes as a browser does', () => {

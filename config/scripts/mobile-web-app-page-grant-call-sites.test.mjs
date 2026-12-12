@@ -31,6 +31,7 @@ const mobileDir = fileURLToPath(new URL('../../mobile/', import.meta.url))
 const describeClosure = mobileWebAppDependenciesPresent() ? describe : describe.skip
 
 const SESSION = '/h/[hostId]/session/[worktreeId]'
+const EXPLORER = '/h/[hostId]/files/[worktreeId]'
 
 /** Memoised: every case below walks all eight, and a closure is a bundle the walk builds. */
 const closures = new Map()
@@ -129,7 +130,11 @@ describeClosure(
       'can copy preview source under the opening grants of %s',
       async (pathname) => {
         const route = MOBILE_WEB_PAGE_ROUTES.find((entry) => entry.pathname === pathname)
-        expect(route).toBeDefined()
+        if (route === undefined) {
+          throw new Error(
+            `${pathname} has no registered page route, so its grants cannot be checked`
+          )
+        }
         const preview = await closureOf('/h/[hostId]/files/preview/[worktreeId]')
         const writerRow = PAGE_GRANT_CALL_SITES[3]
         const previewClosure = async () => preview
@@ -206,6 +211,66 @@ describeClosure(
       }
     )
 
+    it('reds the explorer route when an optional media grant is missing', async () => {
+      const explorer = MOBILE_WEB_PAGE_ROUTES.find((entry) => entry.pathname === EXPLORER)
+      if (explorer === undefined) {
+        throw new Error(`${EXPLORER} has no registered page route, so its grants cannot be checked`)
+      }
+      const mediaRow = PAGE_GRANT_CALL_SITES[5]
+      // The explorer declares the media three in its optional lane, not as required grants: its
+      // upload actions are refused, not route-blocking, on a shell that lacks them.
+      expect(mediaRow.grants.filter((grant) => explorer.grants.includes(grant))).toEqual([])
+      expect(
+        mediaRow.grants.filter((grant) => (explorer.optionalGrants ?? []).includes(grant))
+      ).toEqual(mediaRow.grants)
+      expect(
+        await grantsMissingForRow(mobileDir, [explorer], closureOf, mediaRow, readGrantModule)
+      ).toEqual([])
+      const withoutMedia = {
+        ...explorer,
+        grants: explorer.grants.filter((grant) => !mediaRow.grants.includes(grant)),
+        optionalGrants: (explorer.optionalGrants ?? []).filter(
+          (grant) => !mediaRow.grants.includes(grant)
+        )
+      }
+      expect(
+        await grantsMissingForRow(mobileDir, [withoutMedia], closureOf, mediaRow, readGrantModule)
+      ).toEqual(mediaRow.grants.map((grant) => `${EXPLORER} needs ${grant}`))
+      // The three are one capability or nothing (`canPickMedia` is all three), so striking one
+      // optional declaration reds exactly that grant and no other.
+      const withoutRead = {
+        ...explorer,
+        optionalGrants: (explorer.optionalGrants ?? []).filter(
+          (grant) => grant !== 'native.media.read'
+        )
+      }
+      expect(
+        await grantsMissingForRow(mobileDir, [withoutRead], closureOf, mediaRow, readGrantModule)
+      ).toEqual([`${EXPLORER} needs native.media.read`])
+    })
+
+    it('does not let an optional declaration cover a required grant on the explorer route', async () => {
+      const explorer = MOBILE_WEB_PAGE_ROUTES.find((entry) => entry.pathname === EXPLORER)
+      if (explorer === undefined) {
+        throw new Error(`${EXPLORER} has no registered page route, so its grants cannot be checked`)
+      }
+      const writerRow = PAGE_GRANT_CALL_SITES[3]
+      const movedToOptional = {
+        ...explorer,
+        grants: explorer.grants.filter((grant) => grant !== 'native.clipboard.write'),
+        optionalGrants: [...(explorer.optionalGrants ?? []), 'native.clipboard.write']
+      }
+      expect(
+        await grantsMissingForRow(
+          mobileDir,
+          [movedToOptional],
+          closureOf,
+          writerRow,
+          readGrantModule
+        )
+      ).toEqual([`${EXPLORER} needs native.clipboard.write`])
+    })
+
     it('reaches every one of the eight through the session route, and names where', async () => {
       const closure = await closureOf(SESSION)
       // The precondition an assertion about a closure needs: the walk read a page, not nothing.
@@ -221,9 +286,10 @@ describeClosure(
       }
     })
 
-    it('finds the clipboard reader and the media picker on the session route alone', async () => {
+    it('finds the clipboard reader on the session route alone and the media picker on the explorer and session routes', async () => {
       const readerRow = PAGE_GRANT_CALL_SITES[4]
       const mediaRow = PAGE_GRANT_CALL_SITES[5]
+      /** @type {{ reader: string[], media: string[] }} */
       const reaching = { reader: [], media: [] }
       for (const pathname of PAGE_ROUTE_MODULES.keys()) {
         const closure = await closureOf(pathname)
@@ -234,9 +300,11 @@ describeClosure(
           reaching.media.push(pathname)
         }
       }
-      // Both are the session screen's and nowhere else's, which is why no other route carries them.
+      // The reader is the session screen's and nowhere else's. The media picker is also the
+      // explorer's upload actions, which is why the explorer route declares the three media
+      // grants (in its optional lane) and the session route declares them as required.
       expect(reaching.reader).toEqual([SESSION])
-      expect(reaching.media).toEqual([SESSION])
+      expect(reaching.media).toEqual([EXPLORER, SESSION])
     })
   },
   240_000

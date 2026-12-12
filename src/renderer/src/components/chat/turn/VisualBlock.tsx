@@ -37,7 +37,7 @@ export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.J
   return (
     <div data-chat-row="visual" className="flex min-w-0 flex-col gap-1">
       <div ref={live.inlineHostRef} data-chat-full-size-inline-host="" />
-      {live.liveHost && createPortal(card, live.liveHost)}
+      {live.inlineHost && createPortal(card, live.inlineHost)}
       <div className="flex items-center gap-1">
         <ChatFullSizeButton
           title={item.body.title ?? translate('components.chat.fullSize.visualTitle', 'Visual')}

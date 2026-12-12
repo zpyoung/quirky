@@ -232,14 +232,19 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
   const refusedSubmission = await rig.handoffId(refusedA)
   const refusedDispatch = await dispatchOf(refusedSubmission)
   expect(refusedDispatch.executionOptions).toEqual(CLAUDE_PICK)
-  expect(refusedDispatch).toMatchObject({
-    body: {
-      blocks: [
-        { text: 'Queued #1\n\nrefused group a' },
-        { text: '\n\n---\n\nQueued #2\n\nrefused group b' }
-      ]
-    }
+  // The switch to Claude owes this send a handoff in front of its words, handed over at dispatch
+  // time; the journalled group itself keeps its two blocks, so only the head carries the prefix.
+  const [refusedHead, refusedSecond] = refusedDispatch.body.blocks
+  expect(refusedSecond).toEqual({
+    type: 'text',
+    text: '\n\n---\n\nQueued #2\n\nrefused group b'
   })
+  expect(refusedHead?.type).toBe('text')
+  if (refusedHead?.type === 'text') {
+    expect(refusedHead.text.endsWith('\n\nQueued #1\n\nrefused group a')).toBe(true)
+    expect(refusedHead.text).toContain('User: Queued #1\n\nfirst group a')
+    expect(refusedHead.text).toContain('— switched Codex → Claude —')
+  }
   expect(rig.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([
     working,
     firstSubmission,

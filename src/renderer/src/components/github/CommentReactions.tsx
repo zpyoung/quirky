@@ -48,6 +48,37 @@ export function CommentReactions({
   const mutationPendingRef = React.useRef(false)
   const [open, setOpen] = React.useState(false)
   const [pendingContent, setPendingContent] = React.useState<GitHubReactionContent | null>(null)
+  const [focusRestoreContent, setFocusRestoreContent] =
+    React.useState<GitHubReactionContent | null>(null)
+  // Why: the parent's rollback commit can land after this component settles and drop trigger focus to the body; restore on that commit unless focus moved elsewhere meanwhile.
+  React.useEffect(() => {
+    if (focusRestoreContent === null || pendingContent !== null) {
+      return
+    }
+    const trigger = addReactionButtonRef.current
+    if (!trigger) {
+      return
+    }
+    const activeElement = trigger.ownerDocument.activeElement
+    if (
+      activeElement !== null &&
+      activeElement !== trigger.ownerDocument.body &&
+      activeElement !== trigger
+    ) {
+      setFocusRestoreContent(null)
+      return
+    }
+    if (activeElement !== trigger) {
+      trigger.focus()
+    }
+    const restored = (reactions ?? []).some(
+      (reaction) =>
+        reaction.content === focusRestoreContent && reaction.count > 0 && reaction.viewerHasReacted
+    )
+    if (restored) {
+      setFocusRestoreContent(null)
+    }
+  }, [focusRestoreContent, pendingContent, reactions])
   if (visibleReactions.length === 0 && !onReactionChange) {
     return null
   }
@@ -63,6 +94,7 @@ export function CommentReactions({
     }
     mutationPendingRef.current = true
     setPendingContent(content)
+    setFocusRestoreContent(null)
     if (focusTriggerAfterChange) {
       addReactionButtonRef.current?.focus()
     }
@@ -75,20 +107,8 @@ export function CommentReactions({
     } finally {
       mutationPendingRef.current = false
       setPendingContent(null)
-      // Why: a failed removal rolls the reaction button back and can drop trigger focus to the body; restore it unless the user focused something else meanwhile.
       if (focusTriggerAfterChange && !changed) {
-        requestAnimationFrame(() => {
-          const trigger = addReactionButtonRef.current
-          const activeElement = trigger?.ownerDocument.activeElement
-          if (
-            trigger &&
-            (activeElement === null ||
-              activeElement === trigger.ownerDocument.body ||
-              activeElement === trigger)
-          ) {
-            trigger.focus()
-          }
-        })
+        setFocusRestoreContent(content)
       }
     }
   }

@@ -136,23 +136,28 @@ function bindHeadlessRunTerminalRetention(
         : Promise.resolve(false),
     // Why: a held-open row (settled lead, live child work, or a pending wake-up) means sleeping
     // or closing would kill background watchers the run left running.
-    runHasLiveBackgroundWork: (run) =>
-      run.terminalPaneKey
-        ? runtime
-            .getAgentStatusRowsForPane(run.terminalPaneKey)
-            .some(
-              (row) =>
-                row.workingMode === 'monitoring' ||
-                (row.mainAgent?.state === 'done' && row.state !== 'done') ||
-                row.claudeTaskWakeupPending !== undefined ||
-                row.subagents?.some(
-                  (subagent) =>
-                    subagent.state === 'working' ||
-                    subagent.state === 'waiting' ||
-                    subagent.state === 'blocked'
-                ) === true
-            )
-        : false,
+    runHasLiveBackgroundWork: (run) => {
+      if (!run.terminalPaneKey) {
+        return false
+      }
+      // Legacy host without a status reader proves no background work, so retention proceeds.
+      const read = runtime.getAgentStatusRowsForPane
+      if (typeof read !== 'function') {
+        return false
+      }
+      return (read.call(runtime, run.terminalPaneKey) ?? []).some(
+        (row) =>
+          row.workingMode === 'monitoring' ||
+          (row.mainAgent?.state === 'done' && row.state !== 'done') ||
+          row.claudeTaskWakeupPending !== undefined ||
+          row.subagents?.some(
+            (subagent) =>
+              subagent.state === 'working' ||
+              subagent.state === 'waiting' ||
+              subagent.state === 'blocked'
+          ) === true
+      )
+    },
     closeRunTerminal: async (run) => {
       // Only the run's own process: a restarted pane holds a new PTY a user may be working in.
       const handle = runOwnHandle(runtime, run)

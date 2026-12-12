@@ -8,6 +8,7 @@ import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-depende
 import {
   BROWSER_VIEWPORT_ID,
   CHAT_MIC_ID,
+  DPAD_LABEL,
   REPEAT_KEY_LABEL,
   TAP_KEY_LABEL,
   TERMINAL_MIC_ID,
@@ -45,11 +46,33 @@ const LONG_PRESS_MS = 500
 const bundles = mobileWebAppDependenciesPresent()
 const describeRender = bundles ? describe : describe.skip
 
+/**
+ * The page globals the probe routes and the shell double install in the page.
+ *
+ * SAFETY: accesses cast `globalThis` to this shape because those globals are installed by scripts
+ * serialized into the browser, where no import carries their type. Each probe route installs only
+ * the method its cases call, hence the optional methods.
+ *
+ * @typedef {object} HeldPressProbe
+ * @property {(() => { terminal: number, chat: number })} [pressOuts]
+ * @property {(() => string[])} [sent]
+ * @property {(() => string[])} [toasts]
+ * @property {(() => Array<{ method: string, params: { button: string, page: string } }>)} [requests]
+ *
+ * @typedef {typeof globalThis & { __quirkyHeldPressProbe: HeldPressProbe, __quirkyRenderCheckFaults: unknown[] }} HeldPressGlobal
+ */
+
+/** @type {import('playwright-core').Browser | null} */
 let browser = null
+/** @type {string | null} */
 let origin = null
+/** @type {string | null} */
 let scratch = null
+/** @type {import('node:http').Server | null} */
 let server = null
+/** @type {number | null} */
 let bridgeVersion = null
+/** @type {string | null} */
 let faultGrant = null
 
 beforeAll(async () => {
@@ -78,7 +101,8 @@ beforeAll(async () => {
     join(routeDir, 'command-dock-probe.tsx'),
     commandDockProbeRouteSource({
       commandDockModule: join(sessionDir, 'MobileSessionCommandDock'),
-      keyDefinitionsModule: join(terminalDir, 'terminal-key-definitions')
+      keyDefinitionsModule: join(terminalDir, 'terminal-key-definitions'),
+      modifiersModule: join(sessionDir, 'use-terminal-toolbar-modifiers')
     })
   )
   await writeFile(
@@ -94,7 +118,10 @@ beforeAll(async () => {
     outDir: join(scratch, 'bundle'),
     pageRoutes: Object.values(ROUTES).map((pathname) => ({ pathname, grants: [] }))
   })
-  const served = await createBundleServer({ outDir: built.outDir, cspHeader })
+  const served = await createBundleServer({
+    outDir: built.outDir,
+    cspHeader
+  })
   server = served.server
   origin = served.origin
   const executablePath = process.env.QUIRKY_MOBILE_WEB_RENDER_BROWSER
@@ -109,42 +136,99 @@ afterAll(async () => {
   }
 })
 
+/**
+ * @param {string} pathname
+ * @returns {Promise<{ errors: string[], page: import('playwright-core').Page }>}
+ */
 async function openProbe(pathname) {
+  if (!browser || !origin || bridgeVersion === null || faultGrant === null) {
+    throw new Error('held-press probe browser/server not started')
+  }
+  const version = bridgeVersion
+  const grant = faultGrant
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
   await page.addInitScript(installShellDouble, {
-    version: bridgeVersion,
+    version,
     sessionId: 'held-press-session',
     buildId: 'held-press-build',
     route: { pathname, params: {} },
     host: { id: 'held-host', name: 'Held Host', endpoint: 'ws://held', lastConnected: 1 },
     storage: {},
-    faultGrant,
-    grants: [faultGrant],
+    faultGrant: grant,
+    grants: [grant],
     pageRoutes: Object.values(ROUTES),
     replies: {}
   })
+  /** @type {string[]} */
   const errors = []
   page.on('pageerror', (error) => errors.push(`${error.name}: ${error.message}`))
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(`console.error: ${message.text()}`)
+    }
+  })
   await page.goto(`${origin}/`, { waitUntil: 'load' })
   await page.waitForFunction(
     () =>
-      globalThis.__quirkyHeldPressProbe !== undefined ||
-      (globalThis.__quirkyRenderCheckFaults ?? []).length > 0,
+      /** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe !== undefined ||
+      /** @type {HeldPressGlobal} */ (globalThis).__quirkyRenderCheckFaults.length > 0,
     { timeout: 60_000, polling: 100 }
   )
-  expect(await page.evaluate(() => globalThis.__quirkyRenderCheckFaults ?? [])).toEqual([])
+  expect(
+    await page.evaluate(() => /** @type {HeldPressGlobal} */ (globalThis).__quirkyRenderCheckFaults)
+  ).toEqual([])
   return { errors, page }
+}
+
+/**
+ * Waits for a probe control, and says why it never came: the page errors and bridge faults a
+ * crashed mount leaves behind, plus what the page actually painted. A bare selector timeout
+ * names none of that, so a route that throws on mount reads exactly like a slow one.
+ *
+ * @param {import('playwright-core').Page} page
+ * @param {string} selector
+ * @param {string[]} [errors]
+ * @returns {Promise<import('playwright-core').ElementHandle>}
+ */
+async function waitForVisible(page, selector, errors = []) {
+  try {
+    const handle = await page.waitForSelector(selector)
+    if (!handle) {
+      throw new Error(`selector matched nothing: ${selector}`)
+    }
+    return handle
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const faults = await page
+      .evaluate(() => /** @type {HeldPressGlobal} */ (globalThis).__quirkyRenderCheckFaults)
+      .catch(() => [])
+    const text = await page
+      .evaluate(() => document.body?.innerText?.slice(0, 500) ?? '')
+      .catch(() => '')
+    throw new Error(
+      `probe control never appeared: ${selector}\npage errors: ${JSON.stringify(errors)}\nbridge faults: ${JSON.stringify(faults)}\npage text: ${text}\noriginal: ${message}`
+    )
+  }
 }
 
 /**
  * Touch-holds `selector` for `holdMs`, reads `read()` mid-hold, then lifts. At 500 ms it plays
  * Android WebView's long-press: `contextmenu`, then — only where the touch could select text —
  * `selectionchange` and `touchcancel`, which is what the device did while page text was selectable.
+ *
+ * @template T
+ * @param {import('playwright-core').Page} page
+ * @param {string} selector
+ * @param {{ holdMs: number, read: (target: import('playwright-core').ElementHandle) => Promise<T>, errors: string[] }} options
+ * @returns {Promise<{ midHold: { selectable: boolean } & T, afterRelease: T }>}
  */
-async function holdLikeAndroidWebView(page, selector, { holdMs, read }) {
+async function holdLikeAndroidWebView(page, selector, { holdMs, read, errors }) {
   // A handle, not a locator: a label the selector matches can change as soon as the press lands.
-  const target = await page.waitForSelector(selector)
+  const target = await waitForVisible(page, selector, errors)
   const box = await target.boundingBox()
+  if (!box) {
+    throw new Error(`probe control has no bounding box: ${selector}`)
+  }
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   const input = await page.context().newCDPSession(page)
   await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
@@ -159,7 +243,9 @@ async function holdLikeAndroidWebView(page, selector, { holdMs, read }) {
       })
     )
     // The nearest explicit user-select up the tree decides, as Blink resolves `auto`.
-    for (let element = node; element; element = element.parentElement) {
+    /** @type {Element | null} */
+    let element = node instanceof Element ? node : null
+    for (; element; element = element.parentElement) {
       const value = getComputedStyle(element).userSelect
       if (value && value !== 'auto') {
         return value !== 'none'
@@ -180,7 +266,14 @@ async function holdLikeAndroidWebView(page, selector, { holdMs, read }) {
   return { midHold, afterRelease: await read(target) }
 }
 
-const pressOuts = (page) => page.evaluate(() => globalThis.__quirkyHeldPressProbe.pressOuts())
+/**
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<{ terminal: number, chat: number } | undefined>}
+ */
+const pressOuts = (page) =>
+  page.evaluate(() =>
+    /** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.pressOuts?.()
+  )
 
 describeRender(
   'held presses on the page',
@@ -190,9 +283,10 @@ describeRender(
         const { errors, page } = await openProbe(ROUTES.mic)
         const { midHold, afterRelease } = await holdLikeAndroidWebView(
           page,
-          `#${TERMINAL_MIC_ID} [aria-label="Start voice dictation"]`,
+          `#${TERMINAL_MIC_ID} [aria-label="Dictate"]`,
           {
             holdMs: 1500,
+            errors,
             read: async (mic) => ({
               label: await mic.getAttribute('aria-label'),
               pressOuts: await pressOuts(page)
@@ -201,7 +295,7 @@ describeRender(
         )
         expect(midHold).toEqual({
           selectable: false,
-          label: 'Stop voice dictation',
+          label: 'Stop and insert',
           pressOuts: { terminal: 0, chat: 0 }
         })
         expect(afterRelease.pressOuts).toEqual({ terminal: 1, chat: 0 })
@@ -216,6 +310,7 @@ describeRender(
           `#${CHAT_MIC_ID} [aria-label="Dictate"]`,
           {
             holdMs: 1500,
+            errors,
             read: async (mic) => ({
               label: await mic.getAttribute('aria-label'),
               pressOuts: await pressOuts(page)
@@ -224,7 +319,7 @@ describeRender(
         )
         expect(midHold).toEqual({
           selectable: false,
-          label: 'Stop dictation',
+          label: 'Stop and insert',
           pressOuts: { terminal: 0, chat: 0 }
         })
         // The icon under the finger swaps on press, so the release has to reach the Pressable.
@@ -235,15 +330,25 @@ describeRender(
     })
 
     describe('the key bar', () => {
+      /**
+       * @param {import('playwright-core').Page} page
+       */
       const sentCount = async (page) =>
-        (await page.evaluate(() => globalThis.__quirkyHeldPressProbe.sent())).length
+        (
+          await page.evaluate(
+            () => /** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.sent?.() ?? []
+          )
+        ).length
 
       it('keeps repeating a held arrow key until the finger lifts', async () => {
         const { errors, page } = await openProbe(ROUTES.keys)
+        // Arrow keys ride in the toolbar's D-pad panel now, not the bar itself.
+        const dpad = await waitForVisible(page, `[aria-label="${DPAD_LABEL}"]`, errors)
+        await dpad.tap()
         const { midHold, afterRelease } = await holdLikeAndroidWebView(
           page,
           `[aria-label="${REPEAT_KEY_LABEL}"]`,
-          { holdMs: 1500, read: async () => ({ sent: await sentCount(page) }) }
+          { holdMs: 1500, errors, read: async () => ({ sent: await sentCount(page) }) }
         )
         // One send on press-in, then every 45 ms from 400 ms: ~25 by 1.5 s, against 1 when the
         // long-press ends the press before the first repeat.
@@ -259,6 +364,7 @@ describeRender(
         const { errors, page } = await openProbe(ROUTES.keys)
         const { midHold } = await holdLikeAndroidWebView(page, `[aria-label="${TAP_KEY_LABEL}"]`, {
           holdMs: 1000,
+          errors,
           read: () => page.evaluate(() => ({ selection: window.getSelection()?.toString() ?? '' }))
         })
         expect(midHold).toEqual({ selectable: false, selection: '' })
@@ -268,23 +374,37 @@ describeRender(
 
       it('sends a tapped key once', async () => {
         const { errors, page } = await openProbe(ROUTES.keys)
-        const key = await page.waitForSelector(`[aria-label="${TAP_KEY_LABEL}"]`)
+        const key = await waitForVisible(page, `[aria-label="${TAP_KEY_LABEL}"]`, errors)
         await key.tap()
-        await page.waitForFunction(() => globalThis.__quirkyHeldPressProbe.sent().length === 1)
-        expect(await page.evaluate(() => globalThis.__quirkyHeldPressProbe.sent())).toEqual([
-          '\x1b'
-        ])
+        await page.waitForFunction(
+          () =>
+            /** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.sent?.()?.length ===
+            1
+        )
+        expect(
+          await page.evaluate(
+            () => /** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.sent?.() ?? []
+          )
+        ).toEqual(['\x1b'])
         expect(errors).toEqual([])
         await page.close()
       }, 300_000)
     })
 
     describe('the browser pane', () => {
-      const toasts = (page) => page.evaluate(() => globalThis.__quirkyHeldPressProbe.toasts())
+      /**
+       * @param {import('playwright-core').Page} page
+       */
+      const toasts = (page) =>
+        page.evaluate(
+          () => /** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.toasts?.() ?? []
+        )
+      /**
+       * @param {import('playwright-core').Page} page
+       */
       const clicks = (page) =>
         page.evaluate(() =>
-          globalThis.__quirkyHeldPressProbe
-            .requests()
+          (/** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.requests?.() ?? [])
             .filter((request) => request.method === 'browser.mouseClick')
             .map((request) => ({ button: request.params.button, page: request.params.page }))
         )
@@ -296,6 +416,7 @@ describeRender(
           `#${BROWSER_VIEWPORT_ID}`,
           {
             holdMs: 1000,
+            errors,
             read: async () => ({ toasts: await toasts(page), clicks: await clicks(page) })
           }
         )
@@ -314,9 +435,13 @@ describeRender(
 
       it('left-clicks once on a tap', async () => {
         const { errors, page } = await openProbe(ROUTES.browser)
-        const viewport = await page.waitForSelector(`#${BROWSER_VIEWPORT_ID}`)
+        const viewport = await waitForVisible(page, `#${BROWSER_VIEWPORT_ID}`, errors)
         await viewport.tap()
-        await page.waitForFunction(() => globalThis.__quirkyHeldPressProbe.requests().length > 0)
+        await page.waitForFunction(
+          () =>
+            (/** @type {HeldPressGlobal} */ (globalThis).__quirkyHeldPressProbe.requests?.() ?? [])
+              .length > 0
+        )
         expect(await clicks(page)).toEqual([{ button: 'left', page: 'held-press-page' }])
         expect(await toasts(page)).toEqual([])
         expect(errors).toEqual([])

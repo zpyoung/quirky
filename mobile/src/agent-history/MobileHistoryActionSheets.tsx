@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MessageSquarePlus, SquareTerminal } from 'lucide-react-native'
 import type { AiVaultSession } from '../../../src/shared/ai-vault-types'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
-import { useClipboardWriter } from '../platform/clipboard'
+import type { ClipboardWriter } from '../platform/clipboard'
 import type { MobileNewTabAgentOption } from '../session/mobile-new-tab-agent-options'
 import { historyActionAvailability, type HistoryHandoff } from './mobile-history-actions'
 import { styles } from './agent-history-styles'
@@ -98,29 +98,71 @@ export function MobileHistoryActionSheets(props: {
   )
 }
 
-export function HistoryHandoffRecovery({ prompt, open }: { prompt: string; open: () => void }) {
-  const clipboard = useClipboardWriter()
+/** The clipboard writer for Copy context, supplied only by a mount opened with the
+ *  writer: native has no grant to ask for, and a session page declares
+ *  `native.clipboard.write`. The standalone agent-history page declares neither, so
+ *  no provider wraps it and the recovery falls back to selectable text below. */
+export const HistoryCopyContext = createContext<ClipboardWriter['writeText'] | null>(null)
+
+export function useHistoryCopyWriterContext(): ClipboardWriter['writeText'] | null {
+  return useContext(HistoryCopyContext)
+}
+
+export function HistoryCopyProvider({
+  writeText,
+  children
+}: {
+  writeText: ClipboardWriter['writeText'] | null
+  children: ReactNode
+}) {
+  return <HistoryCopyContext.Provider value={writeText}>{children}</HistoryCopyContext.Provider>
+}
+
+export function HistoryHandoffRecovery({
+  prompt,
+  open,
+  onCopyContext
+}: {
+  prompt: string
+  open: () => void
+  onCopyContext?: ClipboardWriter['writeText']
+}) {
+  const contextWriteText = useHistoryCopyWriterContext()
+  const writeText = onCopyContext ?? contextWriteText
   const [message, setMessage] = useState<string | null>(null)
+  const [showPrompt, setShowPrompt] = useState(false)
   return (
-    <View style={styles.cardMetaRow}>
-      {prompt ? (
-        <Pressable
-          accessibilityRole="button"
-          style={styles.retryButton}
-          onPress={() => {
-            void clipboard.writeText(prompt).then(
-              () => setMessage('Context copied'),
-              () => setMessage('Could not copy context')
-            )
-          }}
-        >
-          <Text style={styles.retryText}>Copy context</Text>
+    <>
+      <View style={styles.cardMetaRow}>
+        {prompt ? (
+          <Pressable
+            accessibilityRole="button"
+            style={styles.retryButton}
+            onPress={() => {
+              if (writeText) {
+                void writeText(prompt).then(
+                  () => setMessage('Context copied'),
+                  () => setMessage('Could not copy context')
+                )
+              } else {
+                setShowPrompt(true)
+                setMessage('Select the text to copy')
+              }
+            }}
+          >
+            <Text style={styles.retryText}>Copy context</Text>
+          </Pressable>
+        ) : null}
+        <Pressable accessibilityRole="button" style={styles.retryButton} onPress={open}>
+          <Text style={styles.retryText}>Open agent</Text>
         </Pressable>
+        {message ? <Text style={styles.resumeBannerText}>{message}</Text> : null}
+      </View>
+      {showPrompt && prompt && !writeText ? (
+        <Text selectable style={styles.previewText}>
+          {prompt}
+        </Text>
       ) : null}
-      <Pressable accessibilityRole="button" style={styles.retryButton} onPress={open}>
-        <Text style={styles.retryText}>Open agent</Text>
-      </Pressable>
-      {message ? <Text style={styles.resumeBannerText}>{message}</Text> : null}
-    </View>
+    </>
   )
 }

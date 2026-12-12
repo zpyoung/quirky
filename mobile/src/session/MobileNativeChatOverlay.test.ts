@@ -1,4 +1,5 @@
 import { createElement, type ReactNode } from 'react'
+import type { EdgeInsets, Rect } from 'react-native-safe-area-context'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
@@ -20,6 +21,22 @@ vi.mock('react-native', () => ({
 vi.mock('expo-clipboard', async () => {
   const { expoClipboardStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
   return expoClipboardStub()
+})
+// The overlay's prose context drags in the markdown chain, which reaches safe-area through
+// the full-size sheet and the image viewer; that package's Flow entry fails to parse here
+// (Unexpected typeof), so stub it at the native boundary with zero insets/frame. The contexts
+// are real createContext values (with those defaults) so every importer gets accurate data.
+vi.mock('react-native-safe-area-context', async () => {
+  const { createContext, useContext } = await import('react')
+  const SafeAreaInsetsContext = createContext<EdgeInsets>({ top: 0, bottom: 0, left: 0, right: 0 })
+  const SafeAreaFrameContext = createContext<Rect>({ x: 0, y: 0, width: 0, height: 0 })
+  return {
+    SafeAreaInsetsContext,
+    SafeAreaFrameContext,
+    SafeAreaProvider: ({ children }: { children: ReactNode }) => children,
+    useSafeAreaInsets: () => useContext(SafeAreaInsetsContext),
+    useSafeAreaFrame: () => useContext(SafeAreaFrameContext)
+  }
 })
 vi.mock('./MobileNativeChatView', () => ({
   MobileNativeChatView: (props: { composerTray?: { content?: ReactNode } }) =>

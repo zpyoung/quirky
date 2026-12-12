@@ -177,6 +177,109 @@ export function registerAgentStatusNestedResumeTests(): void {
       )
     })
 
+    it('adopts a fresh same-agent instance session with no proven owner against it', () => {
+      vi.useFakeTimers()
+      const store = createTestStore()
+      store
+        .getState()
+        .setAgentStatus(
+          PANE,
+          { state: 'working', prompt: 'Parent work', agentType: 'claude' },
+          'Claude',
+          undefined,
+          { worktreeId: 'wt-1', tabId: 'tab-1' },
+          { providerSession: { key: 'session_id', id: 'claude-parent' } }
+        )
+      // No pane owner names the parent and no launch token ties this frame to the parent's
+      // launch: a fresh provider instance in the same pane, so its session replaces the prior.
+      store
+        .getState()
+        .setAgentStatus(
+          PANE,
+          { state: 'working', prompt: 'Fresh instance', agentType: 'claude' },
+          'Claude',
+          undefined,
+          { worktreeId: 'wt-1', tabId: 'tab-1' },
+          { providerSession: { key: 'session_id', id: 'claude-fresh' } }
+        )
+      expect(store.getState().agentStatusByPaneKey[PANE]?.providerSession).toEqual({
+        key: 'session_id',
+        id: 'claude-fresh'
+      })
+    })
+
+    it('does not let a same-launch nested CLI replace the parent session', () => {
+      vi.useFakeTimers()
+      const store = createTestStore()
+      store.getState().registerAgentLaunchConfig(
+        PANE,
+        { agentArgs: '--model sonnet', agentEnv: {} },
+        {
+          agentType: 'claude',
+          launchToken: 'launch-1',
+          tabId: 'tab-1',
+          leafId: '11111111-1111-4111-8111-111111111111'
+        }
+      )
+      store.getState().setAgentStatus(
+        PANE,
+        { state: 'working', prompt: 'Parent work', agentType: 'claude' },
+        'Claude',
+        undefined,
+        { worktreeId: 'wt-1', tabId: 'tab-1' },
+        {
+          providerSession: { key: 'session_id', id: 'claude-parent' },
+          launchToken: 'launch-1'
+        }
+      )
+      // The nested child inherits the parent launch token, and the registry recorded that
+      // token for the parent session: proven same-launch identity holds the parent session.
+      store.getState().setAgentStatus(
+        PANE,
+        { state: 'working', prompt: 'Nested hook', agentType: 'claude' },
+        'Claude',
+        undefined,
+        { worktreeId: 'wt-1', tabId: 'tab-1' },
+        {
+          providerSession: { key: 'session_id', id: 'claude-child' },
+          launchToken: 'launch-1'
+        }
+      )
+      expect(store.getState().agentStatusByPaneKey[PANE]?.providerSession).toEqual({
+        key: 'session_id',
+        id: 'claude-parent'
+      })
+    })
+
+    it('adopts a fresh-instance provider heartbeat carrying a fresh launch token', () => {
+      vi.useFakeTimers()
+      const store = createTestStore()
+      store
+        .getState()
+        .setAgentStatus(
+          PANE,
+          { state: 'working', prompt: 'Parent work', agentType: 'claude' },
+          'Claude',
+          undefined,
+          { worktreeId: 'wt-1', tabId: 'tab-1' },
+          { providerSession: { key: 'session_id', id: 'claude-parent' } }
+        )
+      store
+        .getState()
+        .recordAgentProviderSession(
+          PANE,
+          'claude',
+          { key: 'session_id', id: 'claude-fresh' },
+          undefined,
+          { worktreeId: 'wt-1', tabId: 'tab-1' },
+          { launchToken: 'fresh-launch-1' }
+        )
+      expect(store.getState().sleepingAgentSessionsByPaneKey[PANE]?.providerSession).toEqual({
+        key: 'session_id',
+        id: 'claude-fresh'
+      })
+    })
+
     it('captures Claude resume after nested Codex status and session metadata arrive', () => {
       vi.useFakeTimers()
       const store = createTestStore()

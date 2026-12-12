@@ -167,8 +167,12 @@ jobs:
             mobile/android/webview-adoption-gradle.log
             mobile/android/**/build/outputs/androidTest-results/**
             mobile/android/**/build/reports/androidTests/**
+            mobile/android/**/build/test-results/testDebugUnitTest/**
+            mobile/android/**/build/reports/tests/testDebugUnitTest/**
             mobile/modules/**/android/build/outputs/androidTest-results/**
             mobile/modules/**/android/build/reports/androidTests/**
+            mobile/modules/**/android/build/test-results/testDebugUnitTest/**
+            mobile/modules/**/android/build/reports/tests/testDebugUnitTest/**
           retention-days: 7
           if-no-files-found: ignore
 

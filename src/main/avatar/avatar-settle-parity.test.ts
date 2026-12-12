@@ -48,7 +48,9 @@ describe('settlement parity across surfaces', () => {
         code: 'avatar_cannot_settle',
         detail: { reason: 'kind-is-yours' }
       })
-      expect(stores.inbox.get(item.id)).toMatchObject({ state: 'held', resolution: null })
+      const stored = stores.inbox.get(item.id)
+      expect(stored).toMatchObject({ state: 'held' })
+      expect(stored?.resolution).toBeUndefined()
     }
     expect(runner.calls).toEqual([])
   })
@@ -125,7 +127,9 @@ describe('settlement parity across surfaces', () => {
     expect(error).toBeInstanceOf(AvatarSettlementError)
     expect(error instanceof AvatarSettlementError ? error.code : null).toBe('item_answer_on_source')
     expect(runner.calls).toEqual([])
-    expect(stores.inbox.get(saved.id)).toMatchObject({ state: 'direct', resolution: null })
+    const stored = stores.inbox.get(saved.id)
+    expect(stored).toMatchObject({ state: 'direct' })
+    expect(stored?.resolution).toBeUndefined()
   })
 
   it('never synthesizes a watcher approval from an empty answer', async () => {
@@ -135,7 +139,9 @@ describe('settlement parity across surfaces', () => {
       .catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(AvatarSettlementError)
     expect(runner.calls.filter((call) => call.method === 'heimdall:command')).toEqual([])
-    expect(stores.inbox.get(saved.id)).toMatchObject({ state: 'held', resolution: null })
+    const stored = stores.inbox.get(saved.id)
+    expect(stored).toMatchObject({ state: 'held' })
+    expect(stored?.resolution).toBeUndefined()
   })
 
   it('reports the ending the source made while a settlement action ran, without logging a settle', async () => {

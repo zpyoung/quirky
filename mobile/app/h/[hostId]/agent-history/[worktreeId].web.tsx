@@ -13,6 +13,9 @@ export default withWorkspaceRoute(function MobileAgentSessionHistoryScreen() {
     worktreeId?: string | string[]
     name?: string | string[]
   }>()
+  // No copy writer here on purpose: this page's manifest declares no
+  // `native.clipboard.write`, so Copy context reveals the prompt as selectable
+  // text for an explicit copy instead of asking the shell for a grant it lacks.
   return (
     <MobileAgentSessionHistoryPanel
       hostId={firstParam(params.hostId)}

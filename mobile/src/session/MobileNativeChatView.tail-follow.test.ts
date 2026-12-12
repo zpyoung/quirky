@@ -8,10 +8,9 @@ import {
   render,
   root,
   scrollAwayFromTail,
-  scrollToEnd,
-  scrollToOffset,
   update
 } from './MobileNativeChatView.harness.test-fixture'
+import { scrollToEnd, scrollToOffset } from './MobileNativeChatView.render-stubs.test-fixture'
 
 vi.mock('react-native', async () => {
   const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')

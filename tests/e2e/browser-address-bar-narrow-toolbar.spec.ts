@@ -102,7 +102,9 @@ async function addressBarInputWidth(page: Page): Promise<number> {
  * blank-url did-finish-load handler. Settling them separately just lets whichever
  * settled first drift back while the next one runs, so re-assert all of them
  * together until they hold at the same time. The interval must clear the 200ms
- * blur-close timer in BrowserAddressBar for the collapse to register.
+ * blur-close timer in BrowserAddressBar for the collapse to register, and focus
+ * is parked on the Reload button: the blank guest can re-grab the address bar
+ * while it attaches, so a bare blur() does not prove the resting state.
  */
 async function settleToSqueezedRestingState(
   page: Page,
@@ -120,7 +122,7 @@ async function settleToSqueezedRestingState(
         ])
         // Chrome flanking the pane is everything the toolbar didn't get.
         await setWindowWidth(electronApp, innerWidth - toolbar + TARGET_TOOLBAR_WIDTH)
-        await addressBarInput(page).evaluate((node) => node.blur())
+        await browserToolbar(page).getByRole('button', { name: 'Reload', exact: true }).focus()
         const measuredToolbar = await toolbarWidth(page)
         return {
           toolbar:

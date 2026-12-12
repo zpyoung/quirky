@@ -88,7 +88,7 @@ export function BotSoulChange(props: {
         {' · '}
         {translate('components.avatar.bots.soulNotApplied', 'not applied yet')}
       </p>
-      <div className="h-48 overflow-hidden rounded-md border">
+      <div className="flex h-48 flex-col overflow-hidden rounded-md border">
         <Suspense fallback={null}>
           <DiffViewer
             modelKey={`bot-soul:${botId}:${pending.hash}`}

@@ -223,7 +223,7 @@ export class PipelineStore {
     })
   }
 
-  async gateOverridesForRepo(repoId: string) {
+  gateOverridesForRepo = async (repoId: string) => {
     const empty: PipelineGateOverridesByStage = {}
     if (!repoId.trim()) {
       return empty

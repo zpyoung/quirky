@@ -19,15 +19,11 @@ export function compatModeForDoctype(doctype: DoctypeLike | null): 'CSS1Compat' 
   return 'BackCompat'
 }
 
-/** Give the document a standards doctype when missing and teach Document to report compatMode from it. */
+/** Give the document a standards doctype when missing and teach its Document prototype to report compatMode from it. */
 export function installHappyDomStandardsMode(): boolean {
   const document = globalThis.document
-  const documentClass = globalThis.Document
-  if (!document || !documentClass) {
+  if (!document) {
     return false
-  }
-  if (Object.getOwnPropertyDescriptor(documentClass.prototype, 'compatMode')) {
-    return true
   }
   if (!document.doctype) {
     document.insertBefore(
@@ -35,7 +31,19 @@ export function installHappyDomStandardsMode(): boolean {
       document.documentElement
     )
   }
-  Object.defineProperty(documentClass.prototype, 'compatMode', {
+  if ('compatMode' in document) {
+    return true
+  }
+  // globalThis.Document is a sibling subclass of the HTMLDocument instance behind
+  // `document`, so patch the prototype that owns `doctype` in its own chain instead.
+  let prototype = Object.getPrototypeOf(document)
+  while (prototype && !Object.getOwnPropertyDescriptor(prototype, 'doctype')) {
+    prototype = Object.getPrototypeOf(prototype)
+  }
+  if (!prototype) {
+    return false
+  }
+  Object.defineProperty(prototype, 'compatMode', {
     configurable: true,
     enumerable: true,
     get(this: Document) {

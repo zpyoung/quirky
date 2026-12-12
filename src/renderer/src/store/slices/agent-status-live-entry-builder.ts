@@ -166,22 +166,34 @@ export function buildAgentStatusLiveEntry(
     ? existing.providerSession
     : undefined
   // Why: a plugin hook's nested same-agent CLI (e.g. `claude -p` from a Stop hook) inherits the
-  // pane env and reports its own session; the host's pane owner, or a fresh launch, is the only
-  // evidence a different same-agent session genuinely replaced this pane's.
+  // pane env and reports its own session. Only proven identity may hold the prior session back:
+  // the host pane owner still naming it, or the incoming launch token matching the token the
+  // registry recorded for that prior session. An unproven different session is a genuine
+  // replacement — a fresh provider instance, or a new session after a confirmed quit record.
   const sleepingRecord = state.sleepingAgentSessionsByPaneKey[paneKey]
   const priorProviderSession =
     existingProviderSession ??
     (sleepingRecord?.agent === identity.agentType ? sleepingRecord.providerSession : undefined)
   const hostOwnerSession =
     metadata?.paneOwner?.agent === identity.agentType ? metadata.paneOwner.session : undefined
-  const registryLaunchToken = state.agentLaunchConfigByPaneKey[paneKey]?.identity.launchToken
-  const freshLaunch =
-    metadata?.launchToken !== undefined &&
-    registryLaunchToken !== undefined &&
-    metadata.launchToken !== registryLaunchToken
+  const registryEntryForLaunch = state.agentLaunchConfigByPaneKey[paneKey]
+  const registryLaunchToken = registryEntryForLaunch?.identity.launchToken
+  const incomingLaunchToken = metadata?.launchToken
+  const provenSameLaunchAsPrior = Boolean(
+    incomingLaunchToken !== undefined &&
+    registryLaunchToken === incomingLaunchToken &&
+    priorProviderSession &&
+    registryEntryForLaunch?.identity.providerSession &&
+    agentProviderSessionsEqual(
+      identity.agentType,
+      registryEntryForLaunch.identity.providerSession,
+      priorProviderSession
+    )
+  )
   const protectsPriorProviderSession = Boolean(
     metadata?.providerSession &&
     priorProviderSession &&
+    metadata.providerSession.id !== priorProviderSession.id &&
     (existing === undefined || existing.agentType === identity.agentType) &&
     !agentProviderSessionsEqual(
       identity.agentType,
@@ -189,8 +201,7 @@ export function buildAgentStatusLiveEntry(
       priorProviderSession
     ) &&
     hostOwnerSession !== metadata.providerSession.id &&
-    !freshLaunch &&
-    (hostOwnerSession === priorProviderSession.id || existing?.state !== 'done')
+    (hostOwnerSession === priorProviderSession.id || provenSameLaunchAsPrior)
   )
   const providerSession = protectsPriorProviderSession
     ? priorProviderSession

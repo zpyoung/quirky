@@ -288,10 +288,23 @@ test.describe('Tasks page', () => {
       )
       .toBe(true)
     if (renderedSources.some((source) => source.source === 'github' && source.active)) {
-      await expect(quirkyPage.getByRole('button', { name: 'Issues', exact: true })).toBeVisible()
-      await expect(quirkyPage.getByRole('button', { name: 'PRs', exact: true })).toBeVisible()
-      await expect(quirkyPage.getByRole('button', { name: 'Projects', exact: true })).toBeVisible()
-      await expect(quirkyPage.getByPlaceholder(/Search GitHub (issues|PRs)/i)).toBeVisible()
+      // Why: the left rail has its own Issues tool, so resolve the GitHub kind
+      // tabs inside the tasks toolbar instead of page-wide.
+      const githubModeToolbar = quirkyPage.locator('[data-rail-page-toolbar]')
+      await expect(
+        githubModeToolbar.getByRole('button', { name: 'Issues', exact: true })
+      ).toBeVisible()
+      await expect(
+        githubModeToolbar.getByRole('button', { name: 'PRs', exact: true })
+      ).toBeVisible()
+      await expect(
+        githubModeToolbar.getByRole('button', { name: 'Projects', exact: true })
+      ).toBeVisible()
+      await expect(
+        quirkyPage
+          .locator('[data-contextual-tour-target="tasks-search-presets"]')
+          .getByPlaceholder(/Search GitHub (issues|PRs)/i)
+      ).toBeVisible()
     }
   })
 

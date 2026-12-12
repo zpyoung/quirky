@@ -74,6 +74,7 @@ export default function BrowserAddressBar({
   loadFailed = false
 }: BrowserAddressBarProps): React.ReactElement {
   const [open, setOpen] = useState(false)
+  const [expandOnFocus, setExpandOnFocus] = useState(false)
   const listboxId = `browser-history-listbox-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
@@ -93,7 +94,7 @@ export default function BrowserAddressBar({
   const blurCloseTimerRef = useRef<number | null>(null)
   const closingResetTimerRef = useRef<number | null>(null)
   const slotRef = useRef<HTMLDivElement | null>(null)
-  const overlay = useBrowserAddressBarOverlay(slotRef, open)
+  const overlay = useBrowserAddressBarOverlay(slotRef, expandOnFocus || open)
 
   const clearAddressBarTimers = useCallback((): void => {
     if (blurCloseTimerRef.current !== null) {
@@ -164,6 +165,7 @@ export default function BrowserAddressBar({
     }
     restoreTypedQuery()
     setOpen(false)
+    setExpandOnFocus(false)
   }, [restoreTypedQuery])
 
   const removeSuggestion = useRemoveSuggestionRow(restoreTypedQuery)
@@ -215,12 +217,14 @@ export default function BrowserAddressBar({
     inputRef.current?.select()
     openedAtRef.current = Date.now()
     // Why: an empty bar is a blank tab, whose New Tab page already lists what the dropdown would.
+    setExpandOnFocus(value === '')
     if (value !== '') {
       setOpen(true)
     }
   }, [inputRef, value])
 
   const handleBlur = useCallback(() => {
+    setExpandOnFocus(false)
     // Why: delay close so that clicking a suggestion item registers before
     // the popover unmounts. Without this, onSelect never fires because the
     // mousedown on PopoverContent triggers input blur first.
@@ -290,7 +294,13 @@ export default function BrowserAddressBar({
     selectedRow,
     switchFocused,
     prePreviewValueRef,
-    handleEscapeKeyDown,
+    handleEscapeKeyDown: (event) => {
+      const handled = handleEscapeKeyDown(event)
+      if (handled && !open) {
+        setExpandOnFocus(false)
+      }
+      return handled
+    },
     removeSuggestion,
     handleTabKey: switchToTab.handleTabKey,
     switchToTab: switchToTab.switchToTab,
@@ -299,7 +309,7 @@ export default function BrowserAddressBar({
     restoreTypedQuery
   })
 
-  useBrowserAddressBarDismissal(open, dismissSuggestions)
+  useBrowserAddressBarDismissal(open || overlay, dismissSuggestions)
 
   useEffect(() => {
     if (!dismissSuggestionsRef) {
@@ -334,10 +344,11 @@ export default function BrowserAddressBar({
           if (!next && inputRef.current && document.activeElement === inputRef.current) {
             return
           }
-          if (!next) {
-            restoreTypedQuery()
+          if (next) {
+            setOpen(true)
+          } else {
+            dismissSuggestions()
           }
-          setOpen(next)
         }}
       >
         {/* Why anchor, not trigger: the form must not carry button semantics or toggle closed on click. */}
@@ -349,11 +360,14 @@ export default function BrowserAddressBar({
               'flex items-center gap-2 rounded-lg bg-muted px-2.5 transition-colors focus-within:bg-background focus-within:ring-[3px] focus-within:ring-ring/50',
               // Position against the toolbar row so the overlay spans it, not the squeezed slot.
               overlay
-                ? 'absolute inset-x-2 top-1/2 z-30 h-8 -translate-y-1/2 bg-background shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
+                ? 'absolute inset-x-2 top-1/2 z-30 h-8 -translate-y-1/2 bg-background shadow-floating'
                 : 'relative min-w-0 flex-1'
             )}
             // Why: a press on padding or the leading icon must move focus off a focused guest at once.
             onMouseDown={(event) => {
+              if (!open && document.activeElement === inputRef.current) {
+                setExpandOnFocus(true)
+              }
               if (event.target !== inputRef.current) {
                 event.preventDefault()
                 blurFocusedWebview()

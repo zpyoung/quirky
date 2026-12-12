@@ -63,6 +63,14 @@ test('bot settings switch the Pull requests channel and settle a SOUL.md edit', 
   await expect(change).toBeVisible({ timeout: 15_000 })
   await expect(change.getByText('SOUL.md changed on disk', { exact: false })).toBeVisible()
   await expect(change.locator('.monaco-diff-editor')).toBeVisible({ timeout: 15_000 })
+  const diffBox = await change.locator('.monaco-diff-editor').boundingBox()
+  expect(diffBox?.height ?? 0).toBeGreaterThan(100)
+  expect(diffBox?.width ?? 0).toBeGreaterThan(100)
+  await expect(change.locator('.monaco-diff-editor')).toContainText(
+    'idle 15 minutes, at most 2 nudges'
+  )
+  await expect(change.getByTestId('bot-soul-apply')).toBeVisible()
+  await expect(change.getByTestId('bot-soul-discard')).toBeVisible()
   await testInfo.attach('bot-settings-soul-pending', {
     body: await soul.screenshot(),
     contentType: 'image/png'

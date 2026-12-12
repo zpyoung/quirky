@@ -3,7 +3,11 @@ import { memo, useContext, useMemo, type ReactNode } from 'react'
 import { Text as NativeText, View } from 'react-native'
 import { MARKDOWN_TONES, scaledMarkdownText, styles } from './mobile-markdown-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { renderBlocks, type MarkdownBlockContext } from './mobile-markdown-blocks'
+import {
+  renderBlocks,
+  type MarkdownBlockContext,
+  type MarkdownExpandableRender
+} from './mobile-markdown-blocks'
 import { MarkdownText } from './mobile-markdown-text'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { useMobileMarkdownTree } from './use-mobile-markdown-tree'
@@ -42,8 +46,10 @@ type Props = {
   growing?: boolean
   /** The surface under the text: `userMessage` inside your own message's bubble. */
   tone?: keyof typeof MARKDOWN_TONES
-  /** Native-chat replies: code blocks and tables offer a full-size view in a modal. */
-  expandable?: boolean
+  /** Full-size presentation for code blocks, diagrams and tables, injected by the owning
+   *  route (native-chat prose). Without it they render inline only. Must be referentially
+   *  stable (this component is memoized). */
+  renderExpandable?: MarkdownExpandableRender
 }
 
 function MobileMarkdownContent({
@@ -59,7 +65,7 @@ function MobileMarkdownContent({
   chips,
   growing = false,
   tone: toneName = 'default',
-  expandable = false
+  renderExpandable
 }: Props) {
   useMobileColorScheme()
   // Interactive children own their touches and must forward the row action.
@@ -93,7 +99,7 @@ function MobileMarkdownContent({
     ...(renderClaim ? { renderClaim } : {}),
     ...(chips ? { chips } : {}),
     mermaidOccurrences: new Map(),
-    expandable
+    ...(renderExpandable ? { renderExpandable } : {})
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
   return (

@@ -3,11 +3,16 @@ import type { PageClosurePins } from './page-closure'
 /**
  * The goldens the file preview adds to the C3 closure, and what each one did at the bridge.
  *
- * Five families, all recorded at `mobile-file-preview-request.ts` and its grant refresh: the two
+ * Five families recorded at `mobile-file-preview-request.ts` and its grant refresh: the two
  * text reads (`files.read` for a worktree file, `files.readTerminalArtifact` for an artifact), the
  * two image reads that answer base64 the screen composes into a `data:` URI, and the artifact save.
  * Every non-matrix golden here replays byte-identically, so the preview's own reads and its one
  * write are certified as bytes rather than as a named divergence.
+ *
+ * A sixth family shares this half because the preview's worktree save pins its mutation through
+ * it: `files.mutation-ownership`, recorded at `mobile-file-mutation-ownership.ts` and reached via
+ * `pinWorkspaceFileMutation`. Its two scenarios script complete replies and replay identical; its
+ * three `matrix-` partitions are the recorder's absent-result replies at the same requests.
  *
  * What these do not exercise: no golden replays a save twice, so `files.writeTerminalArtifact` is
  * not certified idempotent or retry-safe, and the grant refresh is driven only through
@@ -28,6 +33,13 @@ export const C3_PREVIEW_CLOSURE_FAMILIES: PageClosurePins = {
     'matrix-files.preview-load-files.readterminalartifact-1': 'result-absent-settlement',
     'matrix-files.preview-load-files.readterminalartifact-2': 'result-absent-settlement',
     'matrix-files.preview-load-files.resolveterminalpath-1': 'result-absent-settlement'
+  },
+  'files.mutation-ownership': {
+    'files-ownership-local': 'identical',
+    'files-ownership-ssh': 'identical',
+    'matrix-files.mutation-ownership-ssh.getstate-1': 'result-absent-settlement',
+    'matrix-files.mutation-ownership-status.get-1': 'result-absent-settlement',
+    'matrix-files.mutation-ownership-worktree.show-1': 'result-absent-settlement'
   },
   'files.preview-save': {
     'files-save-blind': 'identical',

@@ -41,22 +41,8 @@ function ReactionHarness({ result }: { result: DeferredResult }) {
   )
 }
 
-function captureAnimationFrames() {
-  const callbacks: FrameRequestCallback[] = []
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-    callbacks.push(cb)
-    return callbacks.length
-  })
-  return () => {
-    for (const cb of callbacks) {
-      cb(0)
-    }
-  }
-}
-
 describe('CommentReactions failed removal focus', () => {
   it('restores Add reaction trigger focus when rollback drops it to the body', async () => {
-    const runAnimationFrames = captureAnimationFrames()
     const result = Promise.withResolvers()
     render(createElement(ReactionHarness, { result }))
 
@@ -73,16 +59,12 @@ describe('CommentReactions failed removal focus', () => {
     await act(async () => {
       result.resolve(false)
     })
-    act(() => {
-      runAnimationFrames()
-    })
 
     expect(screen.getByRole('button', { name: '1 rocket reaction' })).toBeTruthy()
     expect(document.activeElement).toBe(trigger)
   })
 
   it('does not steal focus back when the user moved during a failed removal', async () => {
-    const runAnimationFrames = captureAnimationFrames()
     const result = Promise.withResolvers()
     render(createElement(ReactionHarness, { result }))
 
@@ -96,9 +78,6 @@ describe('CommentReactions failed removal focus', () => {
 
     await act(async () => {
       result.resolve(false)
-    })
-    act(() => {
-      runAnimationFrames()
     })
 
     expect(screen.getByRole('button', { name: '1 rocket reaction' })).toBeTruthy()

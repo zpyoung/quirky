@@ -384,8 +384,10 @@ describe('AvatarInbox', () => {
     expect(after.needsYou).toBe(3)
   })
 
-  it('mirrors a paired permission prompt as itself without waking, and drops a kind it does not know', async () => {
-    const host = await avatarHost()
+  it('mirrors paired permission and chat prompts as themselves without waking, and drops a kind it does not know', async () => {
+    const host = await avatarHost({
+      remoteCapabilities: [AVATAR_INBOX_CAPABILITY, AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY]
+    })
     await pastSeed(host)
     await mirrorConnected(host)
 
@@ -396,19 +398,27 @@ describe('AvatarInbox', () => {
     })
     host.remote.emit({
       kind: 'item',
+      item: remoteItem('ritm_chat', 'direct', { kind: 'chat-prompt' }),
+      cursor: 'c2'
+    })
+    host.remote.emit({
+      kind: 'item',
       item: remoteItem('ritm_future', 'held', {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a newer host's kind this build does not know.
         kind: 'future-kind' as InboxItemKind
       }),
-      cursor: 'c2'
+      cursor: 'c3'
     })
 
     const local = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_perm')
     expect(local).toMatchObject({ kind: 'permission', state: 'direct' })
+    const chat = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_chat')
+    expect(chat).toMatchObject({ kind: 'chat-prompt', state: 'direct' })
     expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_future')).toBeNull()
     const state = readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox)
     expect(state.items.map((item) => item.id)).toContain(local!.id)
-    expect(state.needsYou).toBe(1)
+    expect(state.items.map((item) => item.id)).toContain(chat!.id)
+    expect(state.needsYou).toBe(2)
 
     host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
     expect(host.host.sent).toHaveLength(0)
@@ -521,7 +531,7 @@ describe('AvatarInbox', () => {
     expect(host.host.sent).toHaveLength(1)
   })
 
-  it('drops a direct Needs-you kind from a host without direct-items support', async () => {
+  it('drops direct Needs-you kinds from a host without direct-items support', async () => {
     const host = await avatarHost()
     await mirrorConnected(host)
 
@@ -533,8 +543,17 @@ describe('AvatarInbox', () => {
       }),
       cursor: 'c1'
     })
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_chat', 'direct', {
+        kind: 'chat-prompt',
+        holdKey: 'chat-prompt:sess_1:prompt_1'
+      }),
+      cursor: 'c2'
+    })
 
     expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_perm')).toBeNull()
+    expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_chat')).toBeNull()
     host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
     expect(host.host.sent).toHaveLength(0)
   })

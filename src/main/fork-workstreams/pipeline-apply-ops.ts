@@ -34,8 +34,7 @@ async function withLocalRepoGateOverrides(
   definition: PipelineDefinition,
   workstream: Workstream
 ): Promise<PipelineDefinition> {
-  const lookup = ctx.deps.pipelines.gateOverridesForRepo
-  if (!lookup) {
+  if (!ctx.deps.pipelines.gateOverridesForRepo) {
     return definition
   }
   const repoIds = new Set<string>()
@@ -47,7 +46,11 @@ async function withLocalRepoGateOverrides(
   }
   let enriched = definition
   for (const repoId of repoIds) {
-    enriched = withRepoGateOverrides(enriched, repoId, await lookup(repoId))
+    enriched = withRepoGateOverrides(
+      enriched,
+      repoId,
+      (await ctx.deps.pipelines.gateOverridesForRepo?.(repoId)) ?? {}
+    )
   }
   return enriched
 }

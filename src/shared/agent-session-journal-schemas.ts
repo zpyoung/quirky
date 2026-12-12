@@ -233,7 +233,9 @@ const MessageBody = z.object({
   sentAs: z.string().min(1).optional(),
   command: z.object({ name: z.string().min(1) }).optional(),
   skills: z.array(z.object({ name: z.string().min(1), path: z.string().min(1) })).optional(),
-  avatarHostBriefing: z.string().optional().catch(undefined),
+  // Open like `sentAs`: a briefing kind a newer host writes stays admissible, and
+  // `readAvatarHostBriefing` is where an unplaced one becomes undefined, never a known briefing.
+  avatarHostBriefing: z.string().optional(),
   // Open like `sentAs`: a state a newer host writes reads as completed, never malformed.
   state: z.string().min(1).optional(),
   completedAt: z.number().finite().optional()

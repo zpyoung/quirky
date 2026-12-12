@@ -14,7 +14,7 @@ import {
   mobileScmRead,
   type MobileScmResult
 } from './mobile-scm-operations'
-import { formatCommitTime } from './mobile-git-history'
+import { formatCommitTime } from './mobile-commit-time'
 import { styles } from './mobile-source-control-styles'
 import { MobileScmAction } from './MobileScmAction'
 

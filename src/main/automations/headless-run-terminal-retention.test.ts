@@ -439,6 +439,36 @@ describe('headless run terminal retention', () => {
     expect(h.slept).toEqual(['r0'])
   })
 
+  it('retention proceeds as before when no background-work reader is wired', async () => {
+    const runs = [makeRun('legacy', 0), makeRun('slept', 1)]
+    const closed: string[] = []
+    const forgotten: string[] = []
+    const retention = createHeadlessRunTerminalRetention({
+      listRuns: () => runs.filter((run) => !forgotten.includes(run.id)),
+      terminalClientUse: () => 'unused',
+      runTerminalAlive: () => true,
+      runPaneKept: () => false,
+      shellAloneAtPrompt: async () => false,
+      closeRunTerminal: async (run) => {
+        closed.push(run.terminalPaneKey ?? '')
+        return true
+      },
+      runOwnsWorkspace: (run) => run.id === 'slept',
+      sleepRunWorkspace: async (run) => {
+        run.terminalPtyId = null
+        return true
+      },
+      forgetRunTerminal: async (run) => {
+        forgotten.push(run.id)
+      },
+      inAutomationLane: (_automationId, operation) => operation()
+    })
+
+    await expect(retention.drain()).resolves.toBe(2)
+    expect(closed).toEqual(['tab-legacy:1'])
+    expect(forgotten).toEqual(['legacy'])
+  })
+
   it('does not sleep or close a run whose agent still has live background work', async () => {
     const runs = [makeRun('watched', 0), makeRun('plain', 1)]
     const h = harness(runs)

@@ -6,10 +6,12 @@ import {
   isAdmissibleAgentJournalRenderItem
 } from './agent-session-journal-schemas'
 import { isAdmissibleAgentJournalSubmission } from './agent-session-journal-submission-schema'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
+import {
+  readAvatarHostBriefing,
+  type AgentJournalItemBody,
+  type AgentJournalMessageItem,
+  type AgentJournalRenderItem,
+  type AgentJournalSubmission
 } from './agent-session-journal-types'
 
 const PAYLOAD = { head: 'x', byteLength: 4, digest: 'd'.repeat(64), truncated: true }
@@ -346,6 +348,51 @@ describe('forward tolerance', () => {
         turnLifecycle: { turnId: 'turn-1', state: 'completed', outcome: 7 }
       })
     ).toBe(false)
+  })
+})
+
+describe('avatar host briefing', () => {
+  const message = (avatarHostBriefing: unknown) => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Standing instructions' }],
+    avatarHostBriefing
+  })
+
+  it('reads startup and refresh off a user message, and nothing off another role', () => {
+    for (const avatarHostBriefing of ['startup', 'refresh'] as const) {
+      expect(
+        readAvatarHostBriefing({ kind: 'message', role: 'user', blocks: [], avatarHostBriefing })
+      ).toBe(avatarHostBriefing)
+      expect(
+        readAvatarHostBriefing({
+          kind: 'message',
+          role: 'assistant',
+          blocks: [],
+          avatarHostBriefing
+        })
+      ).toBeUndefined()
+      expect(isAdmissibleAgentJournalItemBody(message(avatarHostBriefing))).toBe(true)
+    }
+    expect(readAvatarHostBriefing({ kind: 'message', role: 'user', blocks: [] })).toBeUndefined()
+  })
+
+  it('keeps a briefing kind a newer host writes admissible without reading it as host speech', () => {
+    const body = message('unknown-version')
+    expect(isAdmissibleAgentJournalItemBody(body)).toBe(true)
+    // The schema neither rewrites the marker to a briefing this build knows nor drops the row.
+    expect(AgentJournalItemBodySchema.parse(body)).toMatchObject({
+      avatarHostBriefing: 'unknown-version'
+    })
+    // SAFETY: persisted rows re-enter through this unchecked decode, which is the shape the reader holds.
+    const decoded = JSON.parse(JSON.stringify(body)) as AgentJournalMessageItem
+    expect(readAvatarHostBriefing(decoded)).toBeUndefined()
+  })
+
+  it('rejects a non-string briefing marker instead of salvaging it into a briefing', () => {
+    for (const avatarHostBriefing of [7, null]) {
+      expect(isAdmissibleAgentJournalItemBody(message(avatarHostBriefing))).toBe(false)
+    }
   })
 })
 

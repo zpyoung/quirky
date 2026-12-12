@@ -5,5 +5,6 @@ if (globalThis.document !== undefined) {
   await import('./happy-dom-offscreen-canvas')
   await import('./happy-dom-mutation-observer-retention')
   await import('./happy-dom-animation-cancel')
-  await import('./happy-dom-standards-mode')
+  const { installHappyDomStandardsMode } = await import('./happy-dom-standards-mode')
+  installHappyDomStandardsMode()
 }

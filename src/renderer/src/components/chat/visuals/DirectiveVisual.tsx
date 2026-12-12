@@ -109,7 +109,7 @@ export function DirectiveVisual({
             )}
           </div>
           <div ref={live.inlineHostRef} data-chat-full-size-inline-host="" />
-          {live.liveHost &&
+          {live.inlineHost &&
             createPortal(
               <DirectiveVisualFrame
                 document={state.document}
@@ -117,7 +117,7 @@ export function DirectiveVisual({
                 themeScope={boxRef}
                 onRetired={() => setRetired(true)}
               />,
-              live.liveHost
+              live.inlineHost
             )}
         </>
       ) : (

@@ -2,6 +2,8 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode
@@ -27,23 +29,131 @@ export function useInChatFullSize(): boolean {
   return useContext(ChatFullSizeContext)
 }
 
+/** Inline styles a presented node wore before the dialog pinned it over the dialog. */
+type PinnedStyle = {
+  position: string
+  left: string
+  top: string
+  width: string
+  height: string
+  zIndex: string
+}
+
 /**
- * One live session shared by the inline block and its full-size dialog: the owner renders its
- * content once, through a portal into `liveHost` — the inline placeholder, or the dialog's host
- * while it is open — so moving to full size relocates the same DOM (and any frame's document)
- * instead of starting a second interactive session. `onDialogHostChange` is stable (a state
- * setter), so the dialog reports its host without remounting the content.
+ * One live session shared by the inline block and its full-size dialog. The owner renders
+ * its content once, through a portal into the stable inline host: the portal target never
+ * changes, so React never remounts the content (retargeting a portal would). Presenting
+ * in the dialog moves the already-mounted nodes: by moveBefore where the platform offers
+ * it (state-preserving, so a frame document and its interaction survive; a plain
+ * appendChild detaches an iframe and reloads it), else the nodes stay in place, pinned
+ * fixed over the dialog host (no reparenting at all). Either way there is exactly one
+ * mounted browsing context, and closing returns the same nodes inline. The dialog reports
+ * its host through the stable setter, and reports null as soon as it closes, so the nodes
+ * move back while the dialog is still mounted for its exit.
  */
 export function useChatFullSizeLiveSlot(): {
   inlineHostRef: (host: HTMLElement | null) => void
-  liveHost: HTMLElement | null
+  inlineHost: HTMLElement | null
   onDialogHostChange: (host: HTMLElement | null) => void
 } {
   const [inlineHost, setInlineHost] = useState<HTMLElement | null>(null)
   const [dialogHost, setDialogHost] = useState<HTMLElement | null>(null)
+  useEffect(
+    function () {
+      if (!inlineHost || !dialogHost || dialogHost === inlineHost) {
+        return
+      }
+      const inlineHostEl = inlineHost
+      const dialogHostEl = dialogHost
+      const presented = new Set<Node>()
+      const moved: Node[] = []
+      const pinned = new Map<HTMLElement, PinnedStyle>()
+      // SAFETY: feature-detected at runtime; older lib.dom types may not declare moveBefore.
+      function moveBeforeNode(target: Node, node: Node): boolean {
+        const host = target as Node & { moveBefore?: (child: Node, sibling?: Node | null) => void }
+        if (typeof host.moveBefore !== 'function') {
+          return false
+        }
+        try {
+          host.moveBefore(node, null)
+          return true
+        } catch {
+          return false
+        }
+      }
+      function pinToDialog(node: Node): void {
+        if (!(node instanceof HTMLElement) || pinned.has(node)) {
+          return
+        }
+        pinned.set(node, {
+          position: node.style.position,
+          left: node.style.left,
+          top: node.style.top,
+          width: node.style.width,
+          height: node.style.height,
+          zIndex: node.style.zIndex
+        })
+        node.style.position = 'fixed'
+        node.style.zIndex = '60'
+        placePinned(node)
+      }
+      function placePinned(node: HTMLElement): void {
+        const rect = dialogHostEl.getBoundingClientRect()
+        node.style.left = `${rect.left}px`
+        node.style.top = `${rect.top}px`
+        node.style.width = `${rect.width}px`
+        node.style.height = `${rect.height}px`
+      }
+      function present(): void {
+        for (const node of Array.from(inlineHostEl.childNodes)) {
+          if (presented.has(node)) {
+            continue
+          }
+          presented.add(node)
+          if (moveBeforeNode(dialogHostEl, node)) {
+            moved.push(node)
+          } else {
+            pinToDialog(node)
+          }
+        }
+      }
+      present()
+      const observer = new MutationObserver(present)
+      observer.observe(inlineHostEl, { childList: true })
+      function repin(): void {
+        for (const node of pinned.keys()) {
+          placePinned(node)
+        }
+      }
+      window.addEventListener('resize', repin)
+      return function () {
+        observer.disconnect()
+        window.removeEventListener('resize', repin)
+        for (const node of moved) {
+          if (node.parentNode === dialogHostEl && inlineHostEl.isConnected) {
+            if (!moveBeforeNode(inlineHostEl, node)) {
+              inlineHostEl.appendChild(node)
+            }
+          }
+        }
+        for (const entry of pinned) {
+          const node = entry[0]
+          const style = entry[1]
+          node.style.position = style.position
+          node.style.left = style.left
+          node.style.top = style.top
+          node.style.width = style.width
+          node.style.height = style.height
+          node.style.zIndex = style.zIndex
+        }
+      }
+    },
+    [dialogHost, inlineHost]
+  )
+
   return {
     inlineHostRef: setInlineHost,
-    liveHost: dialogHost ?? inlineHost,
+    inlineHost,
     onDialogHostChange: setDialogHost
   }
 }
@@ -71,11 +181,24 @@ export function ChatFullSizeButton({
   const inside = useInChatFullSize()
   const [open, setOpen] = useState(false)
   const live = onDialogHostChange !== undefined
+  const dialogHostElementRef = useRef<HTMLElement | null>(null)
   const liveHostRef = useCallback(
-    (host: HTMLElement | null) => {
+    function (host: HTMLElement | null) {
+      dialogHostElementRef.current = host
       onDialogHostChange?.(host)
     },
     [onDialogHostChange]
+  )
+  // Report null the moment the dialog closes (and the host again on a reopen during the
+  // exit), so the slot moves its nodes back while the dialog is still mounted rather than
+  // after the dialog subtree takes them with it.
+  useEffect(
+    function () {
+      if (live) {
+        onDialogHostChange?.(open ? dialogHostElementRef.current : null)
+      }
+    },
+    [live, onDialogHostChange, open]
   )
   const scope = useChatAppearanceScopeProps(
     'flex max-h-[calc(100vh-3rem)] w-[min(64rem,calc(100vw-3rem))] flex-col gap-3 p-4 sm:max-w-none'

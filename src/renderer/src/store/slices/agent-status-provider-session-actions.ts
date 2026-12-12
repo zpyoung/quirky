@@ -84,13 +84,14 @@ export function createAgentStatusProviderSessionActions(
           const existingRecordMatchesProviderSession =
             existingRecord?.agent === agent &&
             agentProviderSessionsEqual(agent, existingRecord.providerSession, providerSession)
-          // Why: a nested same-agent CLI inherits the pane env and reports its own session while
-          // the parent is live; absent a fresh launch token it must not replace the parent's.
+          // Why: a nested same-agent CLI inherits the pane env (including its launch token)
+          // and reports its own session while the parent is live; absent a fresh launch
+          // token it must not replace the parent's. A token that differs from the registered
+          // launch — or arrives with no registered launch to match — is a fresh provider
+          // instance, not that launch's nested child, so its session replaces the prior one.
           const registryLaunchToken = registryEntry?.identity.launchToken
           const freshLaunch =
-            metadata?.launchToken !== undefined &&
-            registryLaunchToken !== undefined &&
-            metadata.launchToken !== registryLaunchToken
+            metadata?.launchToken !== undefined && metadata.launchToken !== registryLaunchToken
           if (
             !freshLaunch &&
             existingStatus?.agentType === agent &&

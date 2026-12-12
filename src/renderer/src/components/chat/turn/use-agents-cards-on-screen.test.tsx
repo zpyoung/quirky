@@ -154,12 +154,26 @@ describe('AgentsCard with the chat task roster', () => {
         <AgentsCard turnKey="turn-2" agentIds={[]} roster={new Map()} />
       </StaticTaskRoster>
     )
-    const header = screen.getByRole('button', { expanded: false })
+    const header = screen.getByRole('button', { expanded: true })
     expect(header.textContent).toBe('Tasks · 1 of 2 done · 1 failed')
-    fireEvent.click(header)
+    // Starts open, and only the originating turn's card exists: turn-2 sightings move no card.
+    expect(document.querySelectorAll('[data-task-card]')).toHaveLength(1)
+    const card = header.closest('[data-task-card]')
+    expect(card?.textContent).toContain('contracts')
+    expect(card?.textContent).toContain('pnpm dev')
     const states = [...document.querySelectorAll<HTMLElement>('[data-task-state]')].map(
       (row) => row.dataset.taskState
     )
     expect(states).toEqual(['done', 'failed'])
+    fireEvent.click(header)
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelectorAll('[data-task-state]')).toHaveLength(0)
+    fireEvent.click(header)
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    expect(
+      [...document.querySelectorAll('[data-task-state]')].map((row) =>
+        row.getAttribute('data-task-state')
+      )
+    ).toEqual(['done', 'failed'])
   })
 })

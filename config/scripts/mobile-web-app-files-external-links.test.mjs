@@ -61,8 +61,9 @@ describeClosure(
 )
 
 /**
- * The preview copies loaded Markdown through the device seam. The explorer grants it too because
- * an in-document preview keeps the explorer's opening grants.
+ * The preview copies loaded Markdown through the device seam, and the explorer copies a file's
+ * relative path through it from its actions sheet. The explorer also grants it because an
+ * in-document preview keeps the explorer's opening grants.
  */
 describeClosure(
   'the clipboard the files pages reach',
@@ -72,12 +73,15 @@ describeClosure(
       expect(closure.modules.filter((file) => file.endsWith('ExpoClipboard.web.js'))).toEqual([])
     })
 
-    it('reaches the device writer through the Markdown source Copy control', async () => {
+    it('reaches the device writer through preview source Copy and the explorer Copy relative path', async () => {
       const preview = await mobileWebAppRouteClosure(PREVIEW)
       const explorer = await mobileWebAppRouteClosure(EXPLORER)
       expect(preview.local).toContain('src/components/MobileSourceCopyButton.tsx')
       expect(preview.local).toContain('src/platform/clipboard.web.ts')
-      expect(explorer.local).not.toContain('src/platform/clipboard.web.ts')
+      // The explorer's actions sheet is its own writer consumer: Copy relative path writes
+      // through `useClipboardWriter`, which the route declares as a required grant below.
+      expect(explorer.local).toContain('src/files/MobileFileExplorerActions.tsx')
+      expect(explorer.local).toContain('src/platform/clipboard.web.ts')
     })
 
     it.each(['/h/[hostId]/files/[worktreeId]', '/h/[hostId]/files/preview/[worktreeId]'])(

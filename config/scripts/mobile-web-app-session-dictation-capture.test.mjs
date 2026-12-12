@@ -1,4 +1,5 @@
-// The root keeps active dictation alive across routes; only a session screen can start one.
+// The session route owns capture; the root owns only the presentation that stays visible while the
+// session stays mounted underneath, and only a session screen can start a dictation.
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +9,7 @@ import {
 } from './build-mobile-web-app-bundle.mjs'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
-import { MobileWebBundleRouteSchema } from '../../src/shared/mobile-web-bundle/manifest-contract.ts'
+import { MobileWebBundleRouteSchema } from '../../src/shared/mobile-web-bundle/manifest-contract'
 
 /** The mobile install: the closure builds need it, and so does anything that imports a mobile
  *  module, because transforming one resolves `mobile/tsconfig.json` and its Expo base. */
@@ -18,6 +19,15 @@ const describeClosure = bundles ? describe : describe.skip
 /** The seam, as the web build resolves it: `.web.ts` wins under the builder's resolveExtensions. */
 const SEAM = 'src/platform/audio-capture/dictation-capture.web.ts'
 const DICTATION_START = 'src/session/use-mobile-session-native-chat-dictation.ts'
+
+/** The heavy host the session route mounts: speech RPC and audio capture live behind it. */
+const HOST = 'src/dictation/mobile-dictation-host.tsx'
+
+/** The light bridge at the page root: it re-provides the session host's presentation, and nothing else. */
+const PRESENTATION = 'src/dictation/mobile-dictation-presentation.tsx'
+
+/** The pill the root floats above every route while a session-mounted capture keeps running. */
+const PILL = 'src/dictation/MobileDictationPill.tsx'
 
 /** The native half, which must resolve out of a page closure rather than sit in it unused. */
 const NATIVE_SEAM = 'src/platform/audio-capture/dictation-capture.ts'
@@ -63,7 +73,7 @@ function routeModule(pathname) {
   return last === '[hostId]' ? `app/${withoutRoot}/index.tsx` : `app/${withoutRoot}.tsx`
 }
 
-/** A route that can start dictation needs all three grants, even when the root owns capture. */
+/** A route that can start dictation needs all three grants; presentation alone at the root needs none. */
 function dictationGrantsNeeded(closure) {
   return closure.local.includes(DICTATION_START) ? DICTATION_GRANTS : []
 }
@@ -102,6 +112,13 @@ describeClosure(
         if (closure.local.includes(DICTATION_START)) {
           reaching.push(route.pathname)
         }
+        // Capture is the session route's alone; every page closure carries the root's
+        // presentation (the route closure mounts the web root layout above the route).
+        const isSession = route.pathname === SESSION_PATHNAME
+        expect(closure.local.includes(SEAM), route.pathname).toBe(isSession)
+        expect(closure.local.includes(HOST), route.pathname).toBe(isSession)
+        expect(closure.local, route.pathname).toContain(PRESENTATION)
+        expect(closure.local, route.pathname).toContain(PILL)
       }
       expect(reaching).toEqual([SESSION_PATHNAME])
     })
@@ -125,18 +142,28 @@ describeClosure(
       ).toBe(true)
     })
 
-    it('keeps active capture in the root without loading the session delivery and setup paths', async () => {
+    it('keeps capture in the session route and only its presentation in the root', async () => {
       const root = await mobileWebAppModuleClosure(['app/_layout'])
-      expect(root.local).toContain(SEAM)
       const session = await closureOf(SESSION)
+      // The root owns the still-visible presentation: the bridge state and the pill layer float
+      // above every route while the session screen stays mounted underneath in its stack.
+      expect(root.local).toContain(PRESENTATION)
+      expect(root.local).toContain(PILL)
+      // The session route owns capture: the heavy host, the seam it opens, and the delivery and
+      // setup paths only the starting screen loads never enter the root closure.
       for (const module of [
+        SEAM,
+        HOST,
+        'src/hooks/use-mobile-dictation.ts',
+        'src/hooks/mobile-dictation-audio-chunk.ts',
         'src/dictation/mobile-dictation-away-insert.ts',
         'src/dictation/mobile-dictation-model-operations.ts',
         'src/dictation/mobile-dictation-setup.ts'
       ]) {
-        expect(root.local).not.toContain(module)
-        expect(session.local).toContain(module)
+        expect(session.local, module).toContain(module)
+        expect(root.local, module).not.toContain(module)
       }
+      expect(root.local).not.toContain(NATIVE_SEAM)
     })
 
     it('carries the seam and not the native audio chain it stands in for', async () => {
@@ -179,6 +206,27 @@ describe('the census rule itself', () => {
   it('asks for all three grants or none, never a subset', () => {
     expect(dictationGrantsNeeded({ local: [SEAM, DICTATION_START] })).toEqual(DICTATION_GRANTS)
     expect(dictationGrantsNeeded({ local: [SEAM] })).toEqual([])
+    // Presentation at the root, with no way to start, asks for nothing either.
+    expect(dictationGrantsNeeded({ local: [PRESENTATION, PILL] })).toEqual([])
+  })
+
+  it('declares the audio grants on the session route alone and no speech grant elsewhere', () => {
+    for (const route of MOBILE_WEB_PAGE_ROUTES) {
+      const isSession = route.pathname === SESSION_PATHNAME
+      const declared = DICTATION_GRANTS.filter((grant) => route.grants.includes(grant))
+      const optional = DICTATION_GRANTS.filter((grant) =>
+        (route.optionalGrants ?? []).includes(grant)
+      )
+      // Required on the session route, which alone can start capture; neither lane anywhere else,
+      // including the root-presented pill on routes that cannot start a dictation.
+      expect(declared, route.pathname).toEqual(isSession ? DICTATION_GRANTS : [])
+      expect(optional, route.pathname).toEqual([])
+      if (!isSession) {
+        expect([...route.grants, ...(route.optionalGrants ?? [])], route.pathname).not.toContain(
+          'native.speech.act'
+        )
+      }
+    }
   })
 
   /**
@@ -197,7 +245,7 @@ describe('the census rule itself', () => {
     async () => {
       // A grant must be both listed in the manifest contract and implemented by the shell.
       const { BRIDGE_NATIVE_VERB_NAMES } =
-        await import('../../mobile/src/mobile-web-shell/bridge/bridge-native-verbs.ts')
+        await import('../../mobile/src/mobile-web-shell/bridge/bridge-native-verbs')
       expect(new Set(DICTATION_GRANTS).size).toBe(3)
       for (const grant of DICTATION_GRANTS) {
         expect(BRIDGE_NATIVE_VERB_NAMES, grant).toContain(grant)

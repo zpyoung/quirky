@@ -280,6 +280,8 @@ describe('mobile RPC allowlist', () => {
       'agentSession.switchHarness',
       'agentSession.readVisual',
       'agentSession.item',
+      'agentSession.readPosition',
+      'agentSession.markRead',
       'agentSession.brainstorm.start',
       'agentSession.brainstorm.submit',
       'agentSession.brainstorm.draft',
