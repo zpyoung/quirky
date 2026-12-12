@@ -1,0 +1,356 @@
+name: Mercury runtime release
+run-name: ${{ github.event_name == 'pull_request' && format('Mercury runtime rehearsal PR {0}', github.event.pull_request.number) || format('Mercury runtime sign {0}{1}', github.ref_name, inputs.stage && ' + stage' || '') }}
+
+# Builds the pinned fork commit without secrets, then (manual dispatch from a protected ref only)
+# signs, notarizes, verifies and optionally stages it as an immutable draft release. Pull requests
+# run the build and a no-secret rehearsal that proves each verification refusal.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - .github/workflows/mercury-runtime-release.yml
+      - config/mercury-runtime/**
+      - config/scripts/mercury-runtime-*
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: After signing and verification, stage the bundle as a draft release
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: mercury-runtime-release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # A notarized Developer ID Mach-O from a published Quirky release: the rehearsal's positive control.
+  FIXTURE_TAG: v2026.1212.0
+  FIXTURE_ASSET: quirkyd-darwin-arm64.tar.gz
+  FIXTURE_SHA256: 1cff9440a10e99553c76883003bc214ebdedfc6beb9833f914b0cff08e5d9a43
+
+jobs:
+  pin:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      fork_repository: ${{ steps.pin.outputs.fork_repository }}
+      fork_sha: ${{ steps.pin.outputs.fork_sha }}
+      entrypoint: ${{ steps.pin.outputs.entrypoint }}
+      binary: ${{ steps.pin.outputs.binary }}
+      identifier: ${{ steps.pin.outputs.identifier }}
+      team_id: ${{ steps.pin.outputs.team_id }}
+      reviewed: ${{ steps.reviewed.outputs.reviewed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/mercury-runtime
+            config/scripts/mercury-runtime-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - id: pin
+        name: Read the reviewed pin
+        run: node config/scripts/mercury-runtime-release.mjs pin >> "$GITHUB_OUTPUT"
+      - name: Refuse a dispatch from an untrusted ref
+        if: github.event_name == 'workflow_dispatch'
+        run: node config/scripts/mercury-runtime-release.mjs assert-trusted-run
+      - id: reviewed
+        name: Require the fork commit to be merged into a reviewed branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORK: ${{ steps.pin.outputs.fork_repository }}
+          SHA: ${{ steps.pin.outputs.fork_sha }}
+          BRANCHES: ${{ steps.pin.outputs.reviewed_branches }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          reviewed=false
+          for branch in $BRANCHES; do
+            status=$(gh api "repos/$FORK/compare/$branch...$SHA" --jq .status || true)
+            echo "$FORK $SHA against $branch: ${status:-unknown}"
+            if [[ "$status" == behind || "$status" == identical ]]; then
+              reviewed=true
+            fi
+          done
+          echo "reviewed=$reviewed" >> "$GITHUB_OUTPUT"
+          if [[ "$reviewed" != true ]]; then
+            if [[ "$EVENT" == workflow_dispatch ]]; then
+              echo "::error::$SHA is not merged into a reviewed branch of $FORK; refusing to sign it."
+              exit 1
+            fi
+            echo "::warning::$SHA is not merged into a reviewed branch yet; the rehearsal still runs."
+          fi
+
+  build:
+    needs: pin
+    # No secrets, no caches and no Quirky code: this job runs fork code.
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      artifact-digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ needs.pin.outputs.fork_repository }}
+          ref: ${{ needs.pin.outputs.fork_sha }}
+          path: fork
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build the unsigned gateway from the pinned fork commit
+        env:
+          ENTRYPOINT: ${{ needs.pin.outputs.entrypoint }}
+          FORK_SHA: ${{ needs.pin.outputs.fork_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C fork rev-parse HEAD)" = "$FORK_SHA"
+          out="$RUNNER_TEMP/mercury-unsigned"
+          cd fork
+          env -i HOME="$HOME" PATH="$PATH" TMPDIR="$RUNNER_TEMP" LANG=en_US.UTF-8 \
+            bash "./$ENTRYPOINT" "$out"
+          ls -l "$out"
+      - id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: mercury-unsigned
+          path: ${{ runner.temp }}/mercury-unsigned
+          if-no-files-found: error
+          retention-days: 7
+
+  rehearse:
+    needs: [pin, build]
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Fetch the notarized positive control
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/fixture"
+          mkdir -p "$dir"
+          gh release download "$FIXTURE_TAG" -R "$GITHUB_REPOSITORY" --pattern "$FIXTURE_ASSET" --dir "$dir"
+          echo "$FIXTURE_SHA256  $dir/$FIXTURE_ASSET" | shasum -a 256 -c
+          tar -xzf "$dir/$FIXTURE_ASSET" -C "$dir" quirkyd/quirkyd
+      - name: Rehearse signing with a throwaway identity
+        env:
+          BINARY: ${{ needs.pin.outputs.binary }}
+          IDENTIFIER: ${{ needs.pin.outputs.identifier }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/rehearsal-identity"
+          mkdir -p "$work" "$RUNNER_TEMP/self-signed"
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Mercury rehearsal' \
+            -addext 'keyUsage=critical,digitalSignature' -addext 'extendedKeyUsage=critical,codeSigning' \
+            -keyout "$work/key.pem" -out "$work/cert.pem"
+          password=$(/usr/bin/openssl rand -hex 16)
+          /usr/bin/openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" \
+            -passout "pass:$password" -out "$work/identity.p12"
+          cp "$RUNNER_TEMP/unsigned/$BINARY" "$RUNNER_TEMP/self-signed/$BINARY"
+          CSC_LINK=$(base64 < "$work/identity.p12") CSC_KEY_PASSWORD="$password" MERCURY_SIGN_REHEARSAL=1 \
+            bash config/scripts/mercury-runtime-sign.sh "$RUNNER_TEMP/self-signed/$BINARY" "$IDENTIFIER" "$RUNNER_TEMP/self-signed"
+          rm -rf "$work"
+      - name: Prove every verification refusal
+        env:
+          BINARY: ${{ needs.pin.outputs.binary }}
+        run: >-
+          node config/scripts/mercury-runtime-rehearsal.mjs
+          --unsigned "$RUNNER_TEMP/unsigned"
+          --fixture "$RUNNER_TEMP/fixture/quirkyd/quirkyd"
+          --self-signed "$RUNNER_TEMP/self-signed/$BINARY"
+          --summary "$GITHUB_STEP_SUMMARY"
+
+  sign:
+    needs: [pin, build]
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'zpyoung/quirky' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/avatar-bots-mercury') &&
+      needs.pin.outputs.reviewed == 'true'
+    # Holds signing material: runs only Quirky code from this commit and never runs the binary.
+    runs-on: macos-15
+    environment: mercury-signing
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/mercury-runtime
+            config/scripts/mercury-runtime-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Refuse an untrusted run
+        run: node config/scripts/mercury-runtime-release.mjs assert-trusted-run
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Validate the unsigned build before any secret is loaded
+        run: node config/scripts/mercury-runtime-release.mjs validate-unsigned "$RUNNER_TEMP/unsigned"
+      - name: Sign and notarize
+        env:
+          BINARY: ${{ needs.pin.outputs.binary }}
+          IDENTIFIER: ${{ needs.pin.outputs.identifier }}
+          MERCURY_TEAM_ID: ${{ needs.pin.outputs.team_id }}
+          CSC_LINK: ${{ secrets.MAC_CERTS }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/signing" "$RUNNER_TEMP/signed"
+          cp "$RUNNER_TEMP/unsigned/$BINARY" "$RUNNER_TEMP/signing/$BINARY"
+          bash config/scripts/mercury-runtime-sign.sh "$RUNNER_TEMP/signing/$BINARY" "$IDENTIFIER" "$RUNNER_TEMP/signed"
+      - name: Package the signed archive and detached manifest
+        env:
+          BINARY: ${{ needs.pin.outputs.binary }}
+          MERCURY_UNSIGNED_ARTIFACT_DIGEST: ${{ needs.build.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          node config/scripts/mercury-runtime-release.mjs package "$RUNNER_TEMP/unsigned" \
+            "$RUNNER_TEMP/signing/$BINARY" "$RUNNER_TEMP/signed/notarization.json" "$RUNNER_TEMP/signed"
+          rm "$RUNNER_TEMP/signed/notarization.json"
+      - name: Verify signature, team and notarization ticket
+        run: |
+          # The ticket can take a few minutes to reach Apple's lookup service after acceptance.
+          for attempt in 1 2 3 4 5 6; do
+            if node config/scripts/mercury-runtime-release.mjs verify "$RUNNER_TEMP/signed"; then
+              exit 0
+            fi
+            sleep 30
+          done
+          exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mercury-signed
+          path: ${{ runner.temp }}/signed
+          if-no-files-found: error
+          retention-days: 90
+
+  verify:
+    needs: [pin, sign]
+    # Re-verifies with no secrets, then launches the binary quarantined like a downloaded file.
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/mercury-runtime
+            config/scripts/mercury-runtime-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ needs.pin.outputs.fork_repository }}
+          ref: ${{ needs.pin.outputs.fork_sha }}
+          path: fork
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-signed
+          path: ${{ runner.temp }}/signed
+      - name: Verify the signed bundle
+        run: node config/scripts/mercury-runtime-release.mjs verify "$RUNNER_TEMP/signed"
+      - name: Launch the quarantined binary and run the fork's verifier
+        env:
+          BINARY: ${{ needs.pin.outputs.binary }}
+          TEAM_ID: ${{ needs.pin.outputs.team_id }}
+        run: |
+          set -euo pipefail
+          slot=$(mktemp -d "$RUNNER_TEMP/launch.XXXXXX")
+          node config/scripts/mercury-runtime-release.mjs extract "$RUNNER_TEMP/signed" "$BINARY" "$slot/$BINARY"
+          node config/scripts/mercury-runtime-release.mjs extract "$RUNNER_TEMP/signed" RELIQUARY-NOTICE "$slot/expected-notice"
+          xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" "$slot/$BINARY"
+          (cd "$slot" && env -i HOME="$slot" PATH=/usr/bin:/bin "./$BINARY" --licenses > "$slot/licenses.txt")
+          cmp <(printf '%s\n' "$(cat "$slot/expected-notice")") <(printf '%s\n' "$(cat "$slot/licenses.txt")")
+          bash fork/packaging/quirky/verify-signature.sh "$slot/$BINARY" "$RUNNER_TEMP/signed/mercury-manifest.json" "$TEAM_ID"
+
+  stage:
+    needs: [sign, verify]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.stage && github.repository == 'zpyoung/quirky' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/avatar-bots-mercury')
+    runs-on: ubuntu-24.04
+    environment: mercury-release
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/mercury-runtime
+            config/scripts/mercury-runtime-*
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Refuse an untrusted run
+        run: node config/scripts/mercury-runtime-release.mjs assert-trusted-run
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-signed
+          path: ${{ runner.temp }}/signed
+      - name: Stage an immutable draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          releases() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | {tag_name, draft, assets: [.assets[] | {name, digest}]}' | jq -s . > "$RUNNER_TEMP/releases.json"
+          }
+          plan() {
+            node config/scripts/mercury-runtime-release.mjs stage-plan "$RUNNER_TEMP/signed" "$RUNNER_TEMP/releases.json"
+          }
+          releases
+          plan > "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt"
+          tag=$(sed -n 's/^tag=//p' "$RUNNER_TEMP/plan.txt")
+          state=$(sed -n 's/^state=//p' "$RUNNER_TEMP/plan.txt")
+          if [[ "$state" == new ]]; then
+            files=()
+            for asset in $(sed -n 's/^assets=//p' "$RUNNER_TEMP/plan.txt"); do
+              files+=("$RUNNER_TEMP/signed/$asset")
+            done
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Mercury runtime $tag" \
+              --notes "Signed and notarized Mercury gateway from run $GITHUB_RUN_ID. Do not edit assets: staged artifacts are immutable." \
+              "${files[@]}"
+            releases
+            plan | grep -qx 'state=identical'
+          fi
+          echo "Staged $tag as a draft release." >> "$GITHUB_STEP_SUMMARY"
