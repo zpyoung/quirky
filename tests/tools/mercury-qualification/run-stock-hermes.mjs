@@ -342,6 +342,21 @@ class StockProvider extends FakeProvider {
         operations: [{ name, action: args.edit ? 'patch' : 'create', content }]
       })
     }
+    // stock defers MCP tools behind its tool_call bridge instead of listing them directly
+    if (
+      first &&
+      scenario === 'mcp' &&
+      !tools.some((t) => t.endsWith('quirky_pipeline_propose')) &&
+      tools.includes('tool_call')
+    )
+      return call('tool_call', {
+        calls: [
+          {
+            name: 'mcp__quirky__quirky_pipeline_propose',
+            arguments: { name: args.pipeline ?? 'nightly-tidy', steps: ['scan', 'propose'] }
+          }
+        ]
+      })
     if (scenario === 'terminal-guarded') {
       if (first) return call('terminal', { command: `rm -rf ${args.dir}` })
       res.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -670,11 +685,12 @@ await scenario(
         })
         const offered =
           provider.requests.slice(since).find((r) => r.scenario === 'mcp')?.tools ?? []
-        check(
-          offered.some((t) => t.endsWith('quirky_pipeline_propose')),
-          `MCP tool not offered: ${offered.join(',')}`,
-          failures
-        )
+        const reachable = offered.some((t) => t.endsWith('quirky_pipeline_propose'))
+          ? 'listed'
+          : offered.includes('tool_call')
+            ? 'tool_call bridge'
+            : 'unreachable'
+        check(reachable !== 'unreachable', `MCP tool not offered: ${offered.join(',')}`, failures)
         const afterApprove = mcp.calls.length
         check(afterApprove === 1, `${afterApprove} MCP effects for one approved call`, failures)
         const denied = await gw.turn(s.sid, '[[mq:mcp]] Propose again.', { decide: () => 'deny' })
@@ -696,6 +712,7 @@ await scenario(
               denied_turn: denied.approvals.length
             },
             offered_mcp_tools: offered.filter((t) => t.startsWith('mcp__')),
+            mcp_reachable_via: reachable,
             approved_turn_text: ok.text,
             denied_turn_text: denied.text,
             mcp_rpc_sequence: [...new Set(mcp.rpc)]
