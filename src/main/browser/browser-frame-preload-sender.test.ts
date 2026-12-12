@@ -44,15 +44,19 @@ vi.mock('./browser-manager', () => ({
   }
 }))
 
-function guest(id: number) {
-  const mainFrame = {
-    frameTreeNodeId: id,
-    origin: `https://page-${id}.test`,
+function frame(origin: string, frameTreeNodeId: number) {
+  return {
+    frameTreeNodeId,
+    origin,
     detached: false,
     isDestroyed: () => false,
     send: vi.fn(),
     _sendInternal: vi.fn()
   }
+}
+
+function guest(id: number) {
+  const mainFrame = frame(`https://page-${id}.test`, id)
   const sender = Object.assign(new EventEmitter(), {
     id,
     getType: () => 'webview',
@@ -62,7 +66,11 @@ function guest(id: number) {
   return { sender, senderFrame: mainFrame, reply: vi.fn() }
 }
 
-function emit(channel: string, event: ReturnType<typeof guest>, ...args: unknown[]): void {
+type FrameEvent = Pick<ReturnType<typeof guest>, 'sender' | 'reply'> & {
+  senderFrame: object | null
+}
+
+function emit(channel: string, event: FrameEvent, ...args: unknown[]): void {
   const listener = mocks.listeners.get(channel)
   if (!listener) {
     throw new Error(`Missing ${channel} listener`)
@@ -130,4 +138,64 @@ it('attributes print refusals and agent-lead replies to the sending guest and fr
     [BROWSER_PRINTS_HERE_CHANNEL, true]
   ])
   expect(b.reply).not.toHaveBeenCalled()
+})
+
+it('passes no frame on for a print refusal that arrives without one', () => {
+  const a = guest(1)
+  emit(BROWSER_PRINT_REFUSED_CHANNEL, { ...a, senderFrame: null })
+  expect(mocks.printRefusal.mock.calls).toEqual([[a.sender.id, null]])
+})
+
+it('ignores visibility reports that are not from a live guest frame', () => {
+  const notGuest = guest(10)
+  Object.assign(notGuest.sender, { getType: () => 'window' })
+  const detached = guest(11)
+  detached.senderFrame.detached = true
+  const live = guest(12)
+
+  emit(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, notGuest, 'visible')
+  emit(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, detached, 'visible')
+  emit(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, live, 'sideways')
+  emit(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, { ...live, senderFrame: null }, 'visible')
+
+  for (const reporter of [notGuest, detached, live]) {
+    expect(reporter.senderFrame._sendInternal).not.toHaveBeenCalled()
+    expect(reporter.sender._sendInternal).not.toHaveBeenCalled()
+  }
+})
+
+it('sends a subframe’s visibility to that subframe only', () => {
+  const page = guest(13)
+  const child = frame('https://child.test', 99)
+
+  emit(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, { ...page, senderFrame: child }, 'hidden')
+
+  expect(child._sendInternal.mock.calls).toEqual([['GUEST_INSTANCE_VISIBILITY_CHANGE', 'hidden']])
+  expect(page.senderFrame._sendInternal).not.toHaveBeenCalled()
+  expect(page.sender._sendInternal).not.toHaveBeenCalled()
+})
+
+it('keeps a pending passkey request when a stale, unbound or malformed report says it settled', () => {
+  const a = guest(20)
+  const unbound = guest(21)
+  const stale = frame(a.senderFrame.origin, a.senderFrame.frameTreeNodeId)
+  try {
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, a, true)
+    const request = getBrowserPasskeyFallbackRequest(a.sender.id)
+    expect(request?.origin).toBe(a.senderFrame.origin)
+
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, { ...a, senderFrame: stale }, false)
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, { ...a, senderFrame: null }, false)
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, a, 'false')
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, unbound, false)
+
+    expect(getBrowserPasskeyFallbackRequest(a.sender.id)).toEqual(request)
+    expect(getBrowserPasskeyRequest(unbound.sender.id)).toBeUndefined()
+
+    a.senderFrame.detached = true
+    expect(getBrowserPasskeyRequest(a.sender.id)).toBeUndefined()
+  } finally {
+    a.sender.emit('destroyed')
+    unbound.sender.emit('destroyed')
+  }
 })
