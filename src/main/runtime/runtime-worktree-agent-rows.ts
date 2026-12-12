@@ -1,6 +1,7 @@
 import { isFreshNonDoneAgentStatus } from '../../shared/agent-status-types'
 import { isAgentStatusFresh } from '../../shared/agent-status-freshness'
 import type { RuntimeWorktreeAgentRow, RuntimeWorktreePsSummary } from '../../shared/runtime-types'
+import { claudePromptCacheDeadline } from '../../shared/claude-prompt-cache-deadline'
 import { mergeWorktreeSummaryStatus } from './runtime-worktree-status-projection'
 import {
   resolveRuntimeWorktreeSidebarStatus,
@@ -38,15 +39,16 @@ export function attachRuntimeWorktreeAgentRows(args: {
       continue
     }
     const orchestration = args.orchestrationByPaneKey?.[source.paneKey]
-    const cacheExpiresAt = source.stateStartedAt + promptCacheTtlMs
-    const showPromptCache =
-      promptCacheTtlMs > 0 &&
-      cacheExpiresAt > now &&
-      source.connectionId === null &&
-      source.agentType === 'claude' &&
-      source.state === 'done' &&
-      !source.interrupted &&
-      (source.hasLivePty === true || source.structuredHost === 'owned')
+    const promptCacheExpiresAt = claudePromptCacheDeadline({
+      ttlMs: promptCacheTtlMs,
+      now,
+      agentType: source.agentType,
+      state: source.state,
+      stateStartedAt: source.stateStartedAt,
+      interrupted: source.interrupted,
+      local: source.connectionId === null,
+      ownerLive: source.hasLivePty === true || source.structuredHost === 'owned'
+    })
     const row: RuntimeWorktreeAgentRow = {
       paneKey: source.paneKey,
       parentPaneKey: orchestration?.parentPaneKey ?? null,
@@ -70,7 +72,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.mainAgent ? { mainAgent: source.mainAgent } : {}),
       stateStartedAt: source.stateStartedAt,
       updatedAt: source.updatedAt,
-      ...(showPromptCache ? { promptCacheExpiresAt: cacheExpiresAt } : {}),
+      ...(promptCacheExpiresAt !== undefined ? { promptCacheExpiresAt } : {}),
       ...(source.children !== undefined ? { children: source.children } : {}),
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),

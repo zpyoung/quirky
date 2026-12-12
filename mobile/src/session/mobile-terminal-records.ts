@@ -27,6 +27,7 @@ export type MobileTerminalSessionTab = {
   status?: 'pending-handle' | 'ready'
   terminal: string | null
   agentStatus?: AgentStatusEntry | null
+  promptCacheExpiresAt?: number
   /** Host-provided launch context still parked as an unsent TUI-input draft. */
   launchDraft?: string
   launchDraftCreatedAt?: number
@@ -79,6 +80,7 @@ type MobileSessionTabLike =
       agent?: string
       chatProvider?: true
       chatStatus?: unknown
+      promptCacheExpiresAt?: number
       isActive?: boolean
     }
 
@@ -142,6 +144,7 @@ function mobileSessionTabEqual(
         // still has to reach the chat composer.
         a.launchDraft === b.launchDraft &&
         a.launchDraftCreatedAt === b.launchDraftCreatedAt &&
+        a.promptCacheExpiresAt === b.promptCacheExpiresAt &&
         JSON.stringify(a.agentStatus ?? null) === JSON.stringify(b.agentStatus ?? null) &&
         mobileTerminalThemesEqual(a.terminalTheme, b.terminalTheme)
       )
@@ -183,6 +186,7 @@ function mobileSessionTabEqual(
         a.sessionId === b.sessionId &&
         a.agent === b.agent &&
         a.chatProvider === b.chatProvider &&
+        a.promptCacheExpiresAt === b.promptCacheExpiresAt &&
         JSON.stringify(a.chatStatus ?? null) === JSON.stringify(b.chatStatus ?? null)
       )
   }

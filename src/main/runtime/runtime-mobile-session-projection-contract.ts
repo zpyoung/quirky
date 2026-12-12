@@ -21,6 +21,8 @@ export type RuntimeMobileSessionProjectionHost = {
   getProviderSessionSnapshot(): AgentStatusIpcPayload[]
   getStatusSnapshot(): AgentStatusIpcPayload[]
   getLeafKey(tabId: string, leafId: string): string
+  /** The host's cache lifetime for Claude; absent or zero when the timer is off. */
+  getPromptCacheTtlMs?(): number
   findPty(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,

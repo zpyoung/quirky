@@ -4,10 +4,12 @@ import { ChevronLeft, MoreHorizontal, PanelLeftOpen, PanelRight } from 'lucide-r
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
 import { StatusDot } from '../components/StatusDot'
+import { PromptCacheCountdown } from '../components/PromptCacheCountdown'
 import { styles } from './mobile-session-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { getMobileSessionTabTitle } from './mobile-terminal-tab-agent'
+import { activeTabCacheDeadline } from './mobile-session-cache-deadline'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 export function MobileSessionHeader({
@@ -40,6 +42,7 @@ export function MobileSessionHeader({
   const revealSidebar = useHostSidebarReveal()
   const active = visibleTabs.find((tab) => tab.id === activeSessionTabId)
   const title = active ? getMobileSessionTabTitle(active) : 'Workspace'
+  const cacheExpiresAt = activeTabCacheDeadline(active, connState)
   const openTabs = Gesture.Pan()
     .runOnJS(true)
     .activeOffsetX(-18)
@@ -97,6 +100,9 @@ export function MobileSessionHeader({
             <Text style={styles.sessionMetaText} numberOfLines={1}>
               {worktreeName || terminalSummary}
             </Text>
+            {cacheExpiresAt !== undefined ? (
+              <PromptCacheCountdown expiresAt={cacheExpiresAt} style={styles.sessionMetaText} />
+            ) : null}
           </Pressable>
         </View>
         {showHeaderMoreButton ? (

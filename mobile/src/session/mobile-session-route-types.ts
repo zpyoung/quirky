@@ -25,6 +25,8 @@ export type MobileSessionTab =
       status?: 'pending-handle' | 'ready'
       terminal: string | null
       agentStatus?: AgentStatusEntry | null
+      /** The owning host's Claude cache deadline on its clock; absent from older hosts. */
+      promptCacheExpiresAt?: number
       /** Agent Quirky launched in this terminal, if any. This makes chat eligible
        *  before the first live agent-status update reaches the mobile client. */
       launchAgent?: TuiAgent
@@ -43,6 +45,7 @@ export type MobileSessionTab =
       /** Set by a host that read this phone's chat identity capability: the tab is a Chat. */
       chatProvider?: true
       chatStatus?: RuntimeMobileSessionAgentTabStatus & MirroredEvidenceReceipt
+      promptCacheExpiresAt?: number
       isActive: boolean
     }
   | {

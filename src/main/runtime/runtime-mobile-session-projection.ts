@@ -1,11 +1,12 @@
 import { frameAgentStatus } from './frame-agent-status'
+import { claudePromptCacheDeadline } from '../../shared/claude-prompt-cache-deadline'
 import {
   normalizeCompatibleAgentStatusEntryForOwner,
   normalizeCompatibleAgentTitleForOwner,
   resolveCompatibleAgentTypeForOwner
 } from '../../shared/agent-title-owner'
 import { resolvePaneAgentOwnerRecord } from '../../shared/pane-agent-owner'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
+import type { AgentStatusEntry, AgentStatusIpcPayload } from '../../shared/agent-status-types'
 import type {
   RuntimeMobileSessionClientTab,
   RuntimeMobileSessionTabsResult,
@@ -113,7 +114,12 @@ export function projectRuntimeMobileSessionTabs(
       continue
     }
     if (tab.type === 'agent-session') {
-      tabs.push(withStructuredChatStatus(tab, snapshot.worktree, getHookRowsForPane))
+      tabs.push(
+        withStructuredChatStatus(tab, snapshot.worktree, getHookRowsForPane, {
+          ttlMs: host.getPromptCacheTtlMs?.() ?? 0,
+          now: Date.now()
+        })
+      )
       continue
     }
     const syncedTab = host.tabs.get(tab.parentTabId)
@@ -276,6 +282,19 @@ export function projectRuntimeMobileSessionTabs(
       typeof rawTurnCompletedAt === 'number' && Number.isFinite(rawTurnCompletedAt)
         ? rawTurnCompletedAt
         : undefined
+    const clientStatus: AgentStatusEntry | undefined = projectedAgentStatus.agentStatus
+    const promptCacheExpiresAt = clientStatus
+      ? claudePromptCacheDeadline({
+          ttlMs: host.getPromptCacheTtlMs?.() ?? 0,
+          now: Date.now(),
+          agentType: clientStatus.agentType,
+          state: clientStatus.state,
+          stateStartedAt: clientStatus.stateStartedAt,
+          interrupted: clientStatus.interrupted,
+          local: terminalPty?.connectionId === null,
+          ownerLive: terminalPty !== null
+        })
+      : undefined
     tabs.push({
       type: 'terminal',
       id: tab.id,
@@ -290,6 +309,7 @@ export function projectRuntimeMobileSessionTabs(
       ...(launchAgent ? { launchAgent } : {}),
       ...clientAgentStatus,
       ...(turnCompletedAt !== undefined ? { turnCompletedAt } : {}),
+      ...(promptCacheExpiresAt !== undefined ? { promptCacheExpiresAt } : {}),
       ...(tab.parentLayout ? { parentLayout: tab.parentLayout } : {}),
       ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
       ...(tab.color != null ? { color: tab.color } : {}),

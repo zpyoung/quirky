@@ -28,6 +28,8 @@ export type RuntimeMobileSessionTerminalTab = {
   agentStatus?: AgentStatusEntry | null
   /** Event-only lead-turn end time for paired clients; never persisted in AgentStatusEntry. */
   turnCompletedAt?: number
+  /** The owning host's Claude cache deadline on its own clock; absent from older hosts. */
+  promptCacheExpiresAt?: number
   launchAgent?: TuiAgent
   startupCwd?: string
   parentLayout?: TerminalLayoutSnapshot
@@ -135,6 +137,8 @@ export type RuntimeMobileSessionAgentTab = {
   chatProvider?: true
   /** The host's structured status row for this chat. Optional: old hosts never send it. */
   chatStatus?: RuntimeMobileSessionAgentTabStatus
+  /** The owning host's Claude cache deadline on its own clock; absent from older hosts. */
+  promptCacheExpiresAt?: number
   color?: string | null
   isPinned?: boolean
   isActive: boolean

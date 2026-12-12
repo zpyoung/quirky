@@ -14,9 +14,10 @@ vi.mock('../telemetry/cohort-classifier', () => ({
 const WORKTREE_ID = 'repo-1::/workspace/app'
 const SESSION = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d'
 
-function projectChatTab(store: AgentHookServer, worktree: string) {
+function projectChatTab(store: AgentHookServer, worktree: string, cacheTtlMs?: number) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat tab reads only the live browser tabs and the pane's status rows; the rest finalizes the result.
   const host = {
+    ...(cacheTtlMs !== undefined ? { getPromptCacheTtlMs: () => cacheTtlMs } : {}),
     getLiveBrowserTabs: () => new Map(),
     getProviderSessionRows: (paneKey: string) => store.getStatusSnapshotForPane(paneKey),
     sanitizeGroups: () => [],
@@ -72,5 +73,52 @@ describe('a chat tab on the phone', () => {
       chatStatus: { state: 'working', structuredHostOwned: true }
     })
     expect(projectChatTab(store, 'repo-1::/workspace/other')).not.toHaveProperty('chatStatus')
+  })
+
+  describe('Claude cache deadline', () => {
+    const TTL_MS = 300_000
+
+    function settledChat(options: { owned: boolean; agent?: 'claude' | 'codex' }) {
+      const store = new AgentHookServer()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields a structured status summary needs for ingest.
+      const summary = {
+        sessionId: SESSION,
+        workspaceId: WORKTREE_ID,
+        agent: options.agent ?? 'claude',
+        status: 'idle',
+        latestPrompt: 'ship the thing',
+        updatedAt: Date.now(),
+        ...(options.owned ? { hostExecutionOwned: true } : {})
+      } as AgentSessionStatusSummary
+      store.ingestStructuredStatus(
+        summary,
+        makeStructuredAgentStatusSubject(
+          {
+            executionHostId: 'local',
+            wslDistro: null,
+            workspaceId: WORKTREE_ID,
+            workspaceKind: 'git-worktree'
+          },
+          SESSION
+        )
+      )
+      return store
+    }
+
+    it('is the settled row’s start plus the host lifetime, and only for an owned Claude chat', () => {
+      const owned = settledChat({ owned: true })
+      const startedAt = owned.getStatusSnapshot()[0]?.stateStartedAt
+      expect(projectChatTab(owned, WORKTREE_ID, TTL_MS)).toMatchObject({
+        promptCacheExpiresAt: (startedAt ?? 0) + TTL_MS
+      })
+      for (const tab of [
+        projectChatTab(owned, WORKTREE_ID, 0),
+        projectChatTab(owned, WORKTREE_ID),
+        projectChatTab(settledChat({ owned: false }), WORKTREE_ID, TTL_MS),
+        projectChatTab(settledChat({ owned: true, agent: 'codex' }), WORKTREE_ID, TTL_MS)
+      ]) {
+        expect(tab).not.toHaveProperty('promptCacheExpiresAt')
+      }
+    })
   })
 })

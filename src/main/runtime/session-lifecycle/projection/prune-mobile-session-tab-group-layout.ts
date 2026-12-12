@@ -140,6 +140,10 @@ export abstract class QuirkyRuntimeWithPruneMobileSessionTabGroupLayout extends 
       getProviderSessionSnapshot: () => this.getAgentProviderSessionSnapshotFn?.() ?? [],
       getStatusSnapshot: () => this.getAgentStatusSnapshotFn?.() ?? [],
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
+      getPromptCacheTtlMs: () => {
+        const settings = this.store?.getSettings()
+        return settings?.promptCacheTimerEnabled ? (settings.promptCacheTtlMs ?? 0) : 0
+      },
       findPty: (worktreeId, tab, options) =>
         this.findPtyForMobileTerminalTab(worktreeId, tab, options),
       getRetainedStatus: (paneKey, pty, tab, getRows) =>

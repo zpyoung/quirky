@@ -1,4 +1,5 @@
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
+import { claudePromptCacheDeadline } from '../../shared/claude-prompt-cache-deadline'
 import { agentVerdictFields } from '../../shared/agent-main-agent-verdict'
 import type {
   RuntimeMobileSessionAgentTab,
@@ -13,7 +14,8 @@ import {
 export function withStructuredChatStatus(
   tab: RuntimeMobileSessionAgentTab,
   worktreeId: string,
-  getRowsForPane: (paneKey: string) => readonly AgentStatusIpcPayload[]
+  getRowsForPane: (paneKey: string) => readonly AgentStatusIpcPayload[],
+  promptCache?: { ttlMs: number; now: number }
 ): RuntimeMobileSessionAgentTab {
   const paneKey = structuredAgentSessionPaneKey(
     structuredAgentSessionTabId(tab.sessionId),
@@ -41,5 +43,20 @@ export function withStructuredChatStatus(
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     ...(row.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {})
   }
-  return { ...tab, chatStatus }
+  const promptCacheExpiresAt = promptCache
+    ? claudePromptCacheDeadline({
+        ...promptCache,
+        agentType: row.agentType,
+        state: row.state,
+        stateStartedAt: row.stateStartedAt,
+        interrupted: row.interrupted,
+        local: row.connectionId == null,
+        ownerLive: row.structuredHost === 'owned'
+      })
+    : undefined
+  return {
+    ...tab,
+    chatStatus,
+    ...(promptCacheExpiresAt !== undefined ? { promptCacheExpiresAt } : {})
+  }
 }
