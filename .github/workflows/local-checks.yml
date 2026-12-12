@@ -554,7 +554,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - uses: ./.github/actions/build-mobile-web-bundle
-      - name: Verify the merged generated catalogs
+      - name: Show what the generator would change
+        run: |
+          pnpm run generate:rpc-params-catalog
+          git --no-pager diff -- src/shared/rpc-contract/rpc-params-catalog.generated.ts
+      - name: Verify (after regeneration) the merged generated catalogs
         run: |
           pnpm run verify:rpc-params-catalog
           pnpm run verify:localization-catalogs
