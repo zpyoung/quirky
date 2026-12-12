@@ -73,6 +73,7 @@ export class GatewayClient {
     const ws = new WebSocket(url, protocols)
     const client = new GatewayClient(ws)
     await new Promise((resolve, reject) => {
+      setTimeout(() => reject(new Error('websocket open timed out')), 15_000)
       ws.addEventListener('open', resolve, { once: true })
       ws.addEventListener(
         'error',

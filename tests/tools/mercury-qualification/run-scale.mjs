@@ -80,7 +80,15 @@ async function firstResponse(client, label) {
   }
 }
 
-// Materialize dormant profiles with one completed conversation each, then stop them.
+const progress = (stage) => {
+  console.log(`[scale] ${new Date().toISOString()} ${stage}`)
+  writeFileSync(
+    join(out, 'partial.json'),
+    JSON.stringify(sanitizeResults({ stage, ...results }, ids), null, 2)
+  )
+}
+
+progress('seeding dormant profiles')
 const dormantSeed = []
 for (const name of dormant) {
   const h = await launchOwner(ctx, dirs[name], { label: name })
@@ -91,7 +99,7 @@ for (const name of dormant) {
   dormantSeed.push({ name, cold_start_ms: round(h.readyMs), ...fr })
 }
 
-// Mode A: lazy per-profile owners.
+progress('lazy per-profile owners')
 {
   const handles = []
   const perProfile = {}
@@ -137,7 +145,6 @@ for (const name of dormant) {
   }
 }
 
-// Mode B: one shared `gateway host` listener for the active set, then for all 26 profiles.
 async function hostMode(names, label) {
   const env = gatewayEnv(root, {
     HERMES_HOME: join(root, 'hermes-home'),
@@ -185,6 +192,7 @@ async function hostMode(names, label) {
     sockets[name] = { c, rec, wsUrl }
     perProfile[name] = await firstResponse(c, `${label}-${name}`)
   }
+  progress(`host ${label}: isolation`)
   const isolation = await hostIsolation(sockets)
   for (const { c } of Object.values(sockets)) c.close()
   await new Promise((r) => setTimeout(r, 2000))
@@ -242,11 +250,13 @@ async function hostIsolation(sockets) {
 }
 
 try {
+  progress('shared host, 6 profiles')
   results.modes.shared_host_active = await hostMode(active, 'active')
 } catch (e) {
   results.modes.shared_host_active = { error: String(e.stack ?? e).slice(0, 1500) }
 }
 try {
+  progress('shared host, 26 profiles')
   results.modes.shared_host_all = await hostMode([...active, ...dormant], 'all')
 } catch (e) {
   results.modes.shared_host_all = { error: String(e.stack ?? e).slice(0, 1500) }
