@@ -35,7 +35,7 @@ describe('selectMobileFoldedTestResults', () => {
       test('t2', 'call-2'),
       test('t3', 'not-loaded')
     ])
-    expect([...folded]).toEqual(['t1', 't2'])
+    expect([...folded.rows]).toEqual(['t1', 't2'])
   })
 
   it('folds a result only into a call of its own turn when a later turn reuses the call id', () => {
@@ -56,6 +56,35 @@ describe('selectMobileFoldedTestResults', () => {
       result('t1', 'turn-1'),
       result('t2', 'turn-2')
     ])
-    expect([...folded]).toEqual(['t1'])
+    expect([...folded.rows]).toEqual(['t1'])
+    expect([...folded.callVerdicts.keys()]).toEqual(['c1'])
+  })
+
+  it("carries a failed verdict to its call's item when the command exited 0 (SC-5)", () => {
+    // `pytest || true` with one failed test: the host derives a failed verdict from the counts
+    const pytest = (agentId?: string) => ({
+      ...item('call-1', {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'pytest || true' },
+        state: 'completed',
+        exitCode: 0,
+        callId: 'tu-1'
+      }),
+      ...(agentId === undefined ? {} : { agentId })
+    })
+    const verdict = item('t1', {
+      kind: 'test-result',
+      callId: 'tu-1',
+      command: 'pytest || true',
+      state: 'failed',
+      failed: 1,
+      passed: 4
+    })
+    expect(selectMobileFoldedTestResults([pytest(), verdict]).callVerdicts).toEqual(
+      new Map([['call-1', { state: 'failed', failed: 1 }]])
+    )
+    // a subagent's call with the same id is not the root's result's call
+    expect(selectMobileFoldedTestResults([pytest('T3'), verdict]).callVerdicts.size).toBe(0)
   })
 })

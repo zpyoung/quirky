@@ -28,7 +28,10 @@ import { nativeChatToolLineIdentity } from '../../../src/shared/native-chat-tool
 import { pairNativeChatToolResults } from '../../../src/shared/native-chat-tool-pairing'
 import { nativeChatToolRunOutcome } from '../../../src/shared/native-chat-tool-run-outcome'
 import { nativeChatWorkRunBlockSteps } from '../../../src/shared/native-chat-work-run-block-steps'
-import { nativeChatWorkRunDisclosure } from '../../../src/shared/native-chat-work-run-disclosure'
+import {
+  nativeChatWorkRunDisclosure,
+  nativeChatWorkRunWorking
+} from '../../../src/shared/native-chat-work-run-disclosure'
 import {
   formatNativeChatStepDuration,
   nativeChatWorkRunDurationMs,
@@ -260,12 +263,6 @@ export function ToolRun({
     ? asides.after.length +
       Array.from(asides.before.values()).reduce((count, rows) => count + rows.length, 0)
     : 0
-  // Live is the turn's state, not a call's: deriving it from "some call is running"
-  // flipped the header to settled and back around every call.
-  const live =
-    activeTurnIsWorking === true && !awaitingAnswer
-      ? trailing !== false
-      : selectActiveToolCall(blocks, { activeTurnIsWorking }) !== null
   const own = useMemo(() => {
     if (plan) {
       return null
@@ -289,6 +286,13 @@ export function ToolRun({
     workDetail,
     override
   })
+  // Live is the turn's state, not a call's: deriving it from "some call is running" flipped the
+  // header to settled and back around every call. A run narration closed stays live while the
+  // disclosure still shows its step in progress.
+  const live =
+    activeTurnIsWorking === true && !awaitingAnswer
+      ? nativeChatWorkRunWorking({ live: true, trailing: trailing !== false, disclosure })
+      : selectActiveToolCall(blocks, { activeTurnIsWorking }) !== null
   const open = disclosure.expanded
   const summary = summarizeNativeChatWorkRun(steps)
   const phrases = nativeChatWorkRunPhrases(summary)
@@ -319,6 +323,18 @@ export function ToolRun({
         : fill(NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN, callCount)
   const outcome = nativeChatToolRunOutcome(blocks, { activeTurnIsWorking })
   const shown = useMemo(() => new Set(disclosure.visible), [disclosure.visible])
+  const testFailedBlocks = useMemo(() => {
+    const failedKeys = new Set(
+      steps.flatMap((step) => (step.kind === 'tool' && step.testFailed ? [step.key] : []))
+    )
+    const failed = new Set<NativeChatBlock>()
+    for (const [block, key] of blockSteps ?? []) {
+      if (failedKeys.has(key)) {
+        failed.add(block)
+      }
+    }
+    return failed
+  }, [blockSteps, steps])
   // A folded run draws only the steps it shows: its failures and the step in progress.
   const foldedBlocks = useMemo(
     () =>
@@ -384,7 +400,7 @@ export function ToolRun({
           />
         ))}
         {/* Only a stated success is marked done, and never while live. */}
-        {!live && outcome.succeeded ? (
+        {!live && outcome.succeeded && summary.failed === 0 ? (
           <Check size={12 * fontScale} color={colors.textMuted} strokeWidth={2} />
         ) : null}
       </Pressable>
@@ -397,6 +413,7 @@ export function ToolRun({
         >
           <ToolRunMemberList
             blocks={blocks}
+            testFailedBlocks={testFailedBlocks}
             previousTodoWrite={previousTodoWrite}
             previousUpdatePlan={previousUpdatePlan}
             disclosureId={disclosureId}
@@ -409,6 +426,7 @@ export function ToolRun({
         <View style={styles.members}>
           <ToolRunMemberList
             blocks={foldedBlocks}
+            testFailedBlocks={testFailedBlocks}
             previousTodoWrite={previousTodoWrite}
             previousUpdatePlan={previousUpdatePlan}
             disclosureId={disclosureId}
@@ -439,6 +457,7 @@ const NO_STEPS: readonly NativeChatWorkRunStep[] = []
  *  so a collapsed run pays for none of the pairing. */
 function ToolRunMemberList({
   blocks,
+  testFailedBlocks,
   disclosureId,
   asides,
   previousTodoWrite,
@@ -447,6 +466,8 @@ function ToolRunMemberList({
   onOpenFile
 }: {
   blocks: NativeChatBlock[]
+  /** Calls whose tests failed, which read as failed whatever their exit code. */
+  testFailedBlocks: ReadonlySet<NativeChatBlock>
   disclosureId?: string
   asides?: MobileNativeChatToolRunAsides
   previousTodoWrite?: NativeChatToolCallBlock
@@ -516,18 +537,20 @@ function ToolRunMemberList({
     }
     const lineIdentity = nativeChatToolLineIdentity(block, seen, true)
     const result = block.type === 'tool-call' ? resultByCall.get(block) : undefined
+    const testFailed = testFailedBlocks.has(block)
     // folded or open, a failed call opens on its output: the step the reader must see
     const failed =
-      block.type === 'tool-call' &&
-      nativeChatWorkRunStepFailed({
-        key: lineIdentity,
-        kind: 'tool',
-        name: block.name,
-        input: block.input,
-        outcome: nativeChatWorkRunToolOutcome(block, false),
-        ...(block.exitCode === undefined ? {} : { exitCode: block.exitCode }),
-        ...(result?.isError ? { resultError: true } : {})
-      })
+      testFailed ||
+      (block.type === 'tool-call' &&
+        nativeChatWorkRunStepFailed({
+          key: lineIdentity,
+          kind: 'tool',
+          name: block.name,
+          input: block.input,
+          outcome: nativeChatWorkRunToolOutcome(block, false),
+          ...(block.exitCode === undefined ? {} : { exitCode: block.exitCode }),
+          ...(result?.isError ? { resultError: true } : {})
+        }))
     return (
       <MobileNativeChatToolLine
         key={lineIdentity}
@@ -535,6 +558,7 @@ function ToolRunMemberList({
         block={block}
         result={result}
         initialOpen={failed}
+        testFailed={testFailed}
         disclosureKey={
           disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
         }

@@ -642,6 +642,73 @@ describe('ToolRun', () => {
     })
   })
 
+  it('folds a Compact run to a command whose tests failed although it exited 0 (SC-5)', () => {
+    // `pytest || true` with one failed test: the host derives a failed verdict from the counts
+    const blocks: NativeChatBlock[] = [
+      { type: 'tool-call', name: 'Bash', input: { command: 'ls' }, exitCode: 0 },
+      { type: 'tool-result', output: 'a.ts' },
+      { type: 'tool-call', name: 'Bash', input: { command: 'pytest || true' }, exitCode: 0 },
+      { type: 'tool-result', output: '1 failed, 4 passed' }
+    ]
+    const planned = nativeChatWorkRunBlockSteps(blocks, {
+      turnEnded: true,
+      observedAt: null,
+      keyOf: (_block, index) => `step:${index}`,
+      testVerdictOf: (block) =>
+        block === blocks[2] ? { state: 'failed', failed: 1 } : { state: 'passed' }
+    })
+    act(() => {
+      renderer = create(
+        createElement(
+          MobileNativeChatRunEnvContext.Provider,
+          { value: { workDetail: 'compact' } },
+          createElement(ToolRun, {
+            blocks,
+            plan: {
+              stepKeys: planned.steps.map((step) => step.key),
+              steps: planned.steps,
+              blockSteps: planned.blockSteps,
+              rowSteps: new Map<string, string>()
+            },
+            activeTurnIsWorking: false
+          })
+        )
+      )
+    })
+    const texts = textIn(renderer!.root)
+    expect(texts).toContain(' · 1 failed')
+    expect(texts).toContain('1 failed, 4 passed')
+    expect(texts).not.toContain('a.ts')
+    expect(renderer!.root.findAll((node) => String(node.type) === 'Check')).toHaveLength(0)
+  })
+
+  it('keeps a command running past narration live until it settles (SC-10)', () => {
+    // narration after the command closes the run, so it is not the turn's trailing row
+    const run = (state: 'running' | 'completed') =>
+      createElement(ToolRun, {
+        blocks: [
+          { type: 'tool-call', name: 'Bash', input: { command: 'ls' }, state: 'completed' },
+          { type: 'tool-call', name: 'Bash', input: { command: 'pnpm build' }, state }
+        ],
+        activeTurnIsWorking: true,
+        trailing: false
+      })
+    const head = () => renderer!.root.findAll((node) => String(node.type) === 'Pressable')[0]!
+    const spinners = () =>
+      renderer!.root.findAll((node) => String(node.type) === 'ActivityIndicator')
+    act(() => {
+      renderer = create(run('running'))
+    })
+    expect(head().props.accessibilityLabel).toMatch(/^Working/)
+    expect(spinners()).toHaveLength(1)
+    expect(textIn(renderer!.root)).toContain('pnpm build')
+    act(() => {
+      renderer!.update(run('completed'))
+    })
+    expect(head().props.accessibilityLabel).not.toMatch(/^Working/)
+    expect(spinners()).toHaveLength(0)
+  })
+
   it("leads a subagent's run head with the subagent's name, keeping the counts (SC-13)", () => {
     act(() => {
       renderer = create(

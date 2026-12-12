@@ -162,6 +162,7 @@ export function MobileNativeChatToolLine({
   result,
   disclosureKey,
   initialOpen = false,
+  testFailed = false,
   fontScale,
   onOpenFile
 }: {
@@ -174,6 +175,8 @@ export function MobileNativeChatToolLine({
   disclosureKey?: string
   /** Opens on its output until the reader closes it: a failed call's. */
   initialOpen?: boolean
+  /** The tests the call ran failed, whatever its exit code: it reads as failed. */
+  testFailed?: boolean
   fontScale: number
   onOpenFile?: (path: string) => void
 }): React.JSX.Element {
@@ -185,7 +188,10 @@ export function MobileNativeChatToolLine({
   const fullCommand = label?.commandDetail ?? null
   // A call the reader stopped was cut short, not failed.
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : null
-  const failed = lifecycle === 'failed' || (lifecycle !== 'interrupted' && result?.isError === true)
+  const failed =
+    testFailed ||
+    lifecycle === 'failed' ||
+    (lifecycle !== 'interrupted' && result?.isError === true)
   const verb = label?.verb ? NATIVE_CHAT_TOOL_ROW_VERB_COPY[label.verb] : null
   // The run's header already says these ran; the row is the command itself.
   const commandAlone = label?.command === true && verb !== null && label.target.length > 0

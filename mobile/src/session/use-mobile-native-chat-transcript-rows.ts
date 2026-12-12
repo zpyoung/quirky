@@ -33,6 +33,7 @@ import {
   type NativeChatMessage
 } from '../../../src/shared/native-chat-types'
 import { nativeChatWorkRunMember } from '../../../src/shared/native-chat-work-run'
+import type { MobileFoldedTestResults } from './mobile-native-chat-test-result-rows'
 
 import {
   mobileNativeChatTurnPlans,
@@ -89,6 +90,8 @@ type PlanContext = {
   hiddenTaskRow: boolean
   /** A test result whose call's step shows the same output. */
   foldedTestResult: boolean
+  /** Test verdicts by the journal item id of the call they name. */
+  callVerdicts: MobileFoldedTestResults['callVerdicts']
   turnEnded: boolean
   liveReasoningId: string | undefined
   steps: Map<string, NativeChatWorkRunStep>
@@ -182,6 +185,10 @@ function rowEntries(message: NativeChatMessage, context: PlanContext): NativeCha
   const { steps, blockSteps } = nativeChatWorkRunBlockSteps(message.blocks, {
     turnEnded: context.turnEnded,
     observedAt: message.timestamp,
+    testVerdictOf: (block) => {
+      const source = nativeChatBlockSource(block)
+      return source ? context.callVerdicts.get(source.itemId) : undefined
+    },
     keyOf: (block, index) => {
       const source = nativeChatBlockSource(block)
       return source
@@ -247,7 +254,7 @@ function mobileNativeChatTranscriptPlan({
   scopeKey: string
   skillUseIds: ReadonlySet<string>
   hiddenTaskRows: ReadonlySet<string>
-  foldedTestResults: ReadonlySet<string>
+  foldedTestResults: MobileFoldedTestResults
 }): MobileNativeChatTranscriptPlan {
   const rowOf = new Map<string, number>()
   const entries: NativeChatTranscriptEntry[] = []
@@ -273,7 +280,8 @@ function mobileNativeChatTranscriptPlan({
       receipt,
       isSkillUse: skillUseIds.has(message.id),
       hiddenTaskRow: hiddenTaskRows.has(message.id),
-      foldedTestResult: foldedTestResults.has(message.id),
+      foldedTestResult: foldedTestResults.rows.has(message.id),
+      callVerdicts: foldedTestResults.callVerdicts,
       turnEnded: status?.workedSeconds !== undefined && status.workedSeconds !== null,
       liveReasoningId,
       steps,
@@ -352,7 +360,7 @@ function mobileNativeChatTranscriptPlan({
     }
   }
   for (const [index, message] of rows.entries()) {
-    if (foldedTestResults.has(message.id)) {
+    if (foldedTestResults.rows.has(message.id)) {
       joined.add(index)
     }
   }
@@ -366,7 +374,7 @@ const NO_PLAN: MobileNativeChatTranscriptPlan = {
 }
 const NO_SKILL_USES: ReadonlySet<string> = new Set()
 const NO_HIDDEN_ROWS: ReadonlySet<string> = new Set()
-const NO_FOLDED_TEST_RESULTS: ReadonlySet<string> = new Set()
+const NO_FOLDED_TEST_RESULTS: MobileFoldedTestResults = { rows: new Set(), callVerdicts: new Map() }
 
 const NO_TURN_PLANS: MobileNativeChatTurnPlans = {
   footers: new Map(),
@@ -394,9 +402,9 @@ export function useMobileNativeChatTranscriptRows({
   enabled: boolean
   /** Rows holding only tasks whose card draws on another row: they draw nothing. */
   hiddenTaskRows?: ReadonlySet<string>
-  /** Test results whose call's step shows the same output, by row id: they draw nothing and
-   *  never split the run around that step. */
-  foldedTestResults?: ReadonlySet<string>
+  /** Test results whose call's step shows the same output: they draw nothing, never split the
+   *  run around that step, and carry their verdict to it. */
+  foldedTestResults?: MobileFoldedTestResults
   /** The chat's identity, which scopes its step keys. */
   scopeKey?: string
   /** Rows that record a skill running, by row id: steps of the run around them. */
@@ -423,7 +431,7 @@ export function useMobileNativeChatTranscriptRows({
       enabled
         ? rows.findLastIndex(
             (row) =>
-              !foldedTestResults.has(row.id) &&
+              !foldedTestResults.rows.has(row.id) &&
               nativeChatRowSpeaksOrActs(
                 row,
                 nativeChatRowRendersProse(row),

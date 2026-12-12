@@ -31,6 +31,7 @@ import {
   NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT
 } from './mobile-native-chat-task-roster'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
+import type { MobileFoldedTestResults } from './mobile-native-chat-test-result-rows'
 import { nativeChatRowsInDrawOrder } from '../../../src/shared/native-chat-turn-grouping'
 import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import {
@@ -164,8 +165,9 @@ export function useMobileNativeChatTurnDisclosure({
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   /** Rows that record a skill running, by row id: steps of the run around them. */
   skillUseIds?: ReadonlySet<string>
-  /** Test results whose call's step shows the same output, by row id: they draw nothing. */
-  foldedTestResults?: ReadonlySet<string>
+  /** Test results whose call's step shows the same output: they draw nothing, and their verdict
+   *  marks that step. */
+  foldedTestResults?: MobileFoldedTestResults
   /** The background tasks the host holds now, for the task cards. */
   taskLive?: readonly NativeChatTaskReport[]
   /** Open prompts by the task that asked, in queue order. */

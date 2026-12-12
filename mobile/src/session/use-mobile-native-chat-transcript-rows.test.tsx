@@ -8,6 +8,7 @@ import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disc
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
+import type { MobileFoldedTestResults } from './mobile-native-chat-test-result-rows'
 
 function PromptHarness({
   messages,
@@ -295,7 +296,7 @@ describe('work run steps on the phone, as desktop plans them', () => {
     messages: readonly NativeChatMessage[]
     receipts?: ReadonlyMap<string, NativeChatResolvedPrompt>
     skillUseIds?: ReadonlySet<string>
-    foldedTestResults?: ReadonlySet<string>
+    foldedTestResults?: MobileFoldedTestResults
   }): React.JSX.Element {
     const disclosure = useMobileNativeChatTurnDisclosure({
       messages,
@@ -448,7 +449,10 @@ describe('work run steps on the phone, as desktop plans them', () => {
       toolRow('c3'),
       answer('a1')
     ]
-    const resolved = resolve({ messages, foldedTestResults: new Set(['t1', 't2']) })
+    const resolved = resolve({
+      messages,
+      foldedTestResults: { rows: new Set(['t1', 't2']), callVerdicts: new Map() }
+    })
     expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
       'c1',
       'c2',
@@ -464,5 +468,36 @@ describe('work run steps on the phone, as desktop plans them', () => {
       true,
       false
     ])
+  })
+
+  it('marks a command failed when its tests failed although it exited 0 (SC-5)', () => {
+    // `pytest || true` with one failed test: the host derives a failed verdict from the counts
+    const pytest: NativeChatMessage = {
+      ...toolRow('c1'),
+      blocks: [
+        {
+          type: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pytest || true' },
+          state: 'completed',
+          exitCode: 0
+        }
+      ]
+    }
+    const messages = foldMobileNativeChatMessages(
+      [userMessage('u1'), toolRow('c0'), pytest, systemRow('t1'), answer('a1')],
+      'claude'
+    )
+    const resolved = resolve({
+      messages,
+      foldedTestResults: {
+        rows: new Set(['t1']),
+        callVerdicts: new Map([['c1', { state: 'failed', failed: 1 }]])
+      }
+    })
+    const plan = resolved.find((row) => row.workRunPlan)?.workRunPlan
+    expect(plan?.steps).toHaveLength(2)
+    expect(plan?.steps[0]).not.toHaveProperty('testFailed')
+    expect(plan?.steps[1]).toMatchObject({ exitCode: 0, testFailed: true, failedTests: 1 })
   })
 })
