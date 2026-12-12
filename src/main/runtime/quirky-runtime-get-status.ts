@@ -80,10 +80,12 @@ import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilitie
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
 import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
+import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from '../../shared/issues/workflows/workflow-capability'
 
 type RuntimeStatusHost = {
   getAvailableAuthoritativeWindow(): unknown
   getUsageRateLimits(): unknown
+  getIssueWorkflowEngine(): unknown
   getRecordedTerminalSleepHandles(
     ptyIds: Iterable<string>,
     terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
@@ -155,7 +157,10 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
-          statusHost.getUsageRateLimits() !== null)
+          statusHost.getUsageRateLimits() !== null) &&
+        // Why: the engine exists only when the issue store opened, and the methods need it.
+        (capability !== ISSUE_WORKFLOWS_RUNTIME_CAPABILITY ||
+          statusHost.getIssueWorkflowEngine() !== null)
     )
     if (hasOffscreen || hasHeadlessCommands) {
       capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)

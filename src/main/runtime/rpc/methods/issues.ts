@@ -1,4 +1,6 @@
-import { defineMethod } from '../core'
+import { IssuesError } from '../../../../shared/issues/issues-error'
+import type { IssueStartReservation } from '../../../../shared/issues/issue-types'
+import { defineMethod, type RpcContext } from '../core'
 import {
   DecisionCreateInputSchema,
   DecisionGetInputSchema,
@@ -13,6 +15,8 @@ import {
   IssueListQuerySchema,
   IssueRefSchema,
   IssueRelateInputSchema,
+  IssueReleaseStartInputSchema,
+  IssueReserveStartInputSchema,
   IssueSettingsGetInputSchema,
   IssueSettingsInputSchema,
   IssueStartWorkInputSchema,
@@ -26,6 +30,37 @@ import {
   IssueViewSaveInputSchema,
   ISSUES_RPC_METHOD
 } from '../../../../shared/rpc-contract/issues-params'
+
+/** Takes down the approval cards of runs a manual start dropped. */
+function endDroppedOffers(runtime: RpcContext['runtime'], dropped: { offerIds: string[] }[]): void {
+  const offerIds = dropped.flatMap((run) => run.offerIds)
+  if (offerIds.length > 0) {
+    runtime.getIssueWorkflowEngine()?.noteOffersEnded(offerIds)
+  }
+}
+
+/** Adds the workflow's name to a "workflow is working this issue" conflict, for the start dialog. */
+function nameWorkingWorkflow(runtime: RpcContext['runtime'], error: unknown): unknown {
+  if (
+    !(error instanceof IssuesError) ||
+    error.code !== 'conflict' ||
+    error.details?.reason !== 'workflow_running' ||
+    typeof error.details.runId !== 'string'
+  ) {
+    return error
+  }
+  try {
+    const run = runtime.getIssueWorkflowEngine()?.runSummary(error.details.runId)
+    return run
+      ? new IssuesError('conflict', error.message, {
+          ...error.details,
+          workflowName: run.workflowName
+        })
+      : error
+  } catch {
+    return error
+  }
+}
 
 /** Agents get full rights, so these methods carry no attestation; the actor is recorded instead. */
 export const ISSUES_METHODS = [
@@ -98,7 +133,38 @@ export const ISSUES_METHODS = [
     handler: async (params, ctx) => {
       const service = ctx.runtime.requireIssuesService()
       const actor = await ctx.runtime.resolveIssueActor(ctx, params.target)
-      return service.startWork(params, actor)
+      try {
+        const { result, dropped } = await service.startWorkReporting(params, actor)
+        endDroppedOffers(ctx.runtime, dropped)
+        return result
+      } catch (error) {
+        throw nameWorkingWorkflow(ctx.runtime, error)
+      }
+    }
+  }),
+  defineMethod({
+    name: ISSUES_RPC_METHOD.reserveStart,
+    permission: 'workspace',
+    params: IssueReserveStartInputSchema,
+    handler: async (params, ctx): Promise<IssueStartReservation> => {
+      const service = ctx.runtime.requireIssuesService()
+      const actor = await ctx.runtime.resolveIssueActor(ctx, params.target)
+      try {
+        const { reservationId, expiresAt, dropped } = await service.reserveStart(params, actor)
+        endDroppedOffers(ctx.runtime, dropped)
+        return { reservationId, expiresAt }
+      } catch (error) {
+        throw nameWorkingWorkflow(ctx.runtime, error)
+      }
+    }
+  }),
+  defineMethod({
+    name: ISSUES_RPC_METHOD.releaseStart,
+    permission: 'workspace',
+    params: IssueReleaseStartInputSchema,
+    handler: async (params, { runtime }) => {
+      await runtime.requireIssuesService().releaseStart(params)
+      return { ok: true as const }
     }
   }),
   defineMethod({

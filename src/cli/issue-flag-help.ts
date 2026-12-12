@@ -31,7 +31,29 @@ const ISSUE_FLAG_HELP: Record<string, string> = {
   context: '--context <text>       Background for a decision',
   decision: '--decision <text>      What was decided',
   consequences: '--consequences <text>  What the decision commits you to',
-  'superseded-by': '--superseded-by <id>   Decision that replaces this one, required for superseded'
+  'superseded-by':
+    '--superseded-by <id>   Decision that replaces this one, required for superseded',
+  workflow:
+    '--workflow <slug>      Workflow slug; positional for most workflow commands, a filter for `workflow runs`',
+  archived: '--archived             List archived workflows instead of listed ones',
+  rev: '--rev <n>              Show this revision of the workflow instead of its working copy',
+  yaml: '--yaml                 Print only the workflow YAML',
+  file: '--file <path|->        Workflow YAML file, or - for stdin',
+  template: '--template <id>        Starter: fix-a-bug|route-to-a-workstream|follow-up-after-merge',
+  name: '--name <text>          Workflow name',
+  'max-active': '--max-active <n>      Most runs of the workflow that work at once (1 to 20)',
+  approval: '--approval <mode>     ask|auto: whether start-work steps wait for approval',
+  'also-runs':
+    '--also-runs <bool>     true makes the workflow run alongside the claiming one, never starting work',
+  assume: '--assume <step>=<out>  Output a step ends with in a test; repeat for several steps',
+  issue:
+    '--issue <id>           Issue id, such as QRK-42; repeat for several where a command allows',
+  matches: '--matches              Run on every open issue the trigger matches now',
+  state: '--state <s,...>        Run states to list, such as active,held,failed',
+  limit: '--limit <n>            Most runs to list',
+  'run-id': '--run-id <id>          Workflow run id, such as wfr_...',
+  offer: '--offer <id>           Approve exactly this offer; refused if the plan changed',
+  step: '--step <id>            Step to retry from, instead of the failed step'
 }
 
 const DECISION_STATUS_HELP = '--status <status>      proposed|accepted|rejected|superseded'
