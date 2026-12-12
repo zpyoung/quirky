@@ -18,17 +18,23 @@ const normalize = (p) =>
 const paths = new Map()
 const execs = new Map()
 for (const line of trace.split('\n')) {
-  if (!line.includes('hermes-gateway')) continue
+  if (!line.includes('hermes-gateway')) {
+    continue
+  }
   const op = line.trim().split(/\s+/)[1] ?? ''
   for (const m of line.matchAll(/(\/[^\s"]+)/g)) {
     const p = normalize(m[1])
-    if (p.startsWith('<DISPOSABLE_ROOT>')) continue
+    if (p.startsWith('<DISPOSABLE_ROOT>')) {
+      continue
+    }
     const key = p.replace(/\/[^/]+\.(sqlite3?|db|wal|shm|json|lock|token)$/, '/*.$1')
     paths.set(key, (paths.get(key) ?? 0) + 1)
   }
   if (/exec/i.test(op)) {
     const target = line.match(/(\/[^\s]+)/)?.[1]
-    if (target) execs.set(normalize(target), (execs.get(normalize(target)) ?? 0) + 1)
+    if (target) {
+      execs.set(normalize(target), (execs.get(normalize(target)) ?? 0) + 1)
+    }
   }
 }
 
@@ -43,7 +49,7 @@ const summary = {
   trace_lines: trace ? trace.split('\n').length : 0,
   paths_outside_disposable_roots: outside,
   python_paths_touched: outside.filter((p) => /python|\.hermes\b|hermes-python-host/i.test(p)),
-  personal_home_paths_touched: outside.filter((p) => /^\/Users\//.test(p)),
+  personal_home_paths_touched: outside.filter((p) => p.startsWith('/Users/')),
   programs_executed: Object.fromEntries(execs),
   sandbox_denials: [...new Set(denials)].slice(0, 200)
 }

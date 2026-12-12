@@ -81,7 +81,7 @@ Fake provider with zero inference latency, so "first delta" is gateway overhead 
 
 Disk is 84 MB for the shared binary, 2.4 MiB for an empty dormant profile, 3.4 MiB for an active one after a turn, and 69 MiB for all 26. Stock Hermes needed 4.8 s to emit `gateway.ready` over stdio and 1.0 s to restart, against 304 ms and 77 ms for Mercury. Those numbers come from different runners and process models, so treat them as order of magnitude only.
 
-In the shared host, a fact written by one profile didn't reach a sibling's model request, so memory stayed separate. The host still doesn't qualify as an isolation mode for Bots: every mounted profile uses the provider credential from the host environment, all profiles run tools as one OS user in one process, and idle CPU rises with each mounted profile.
+In the shared host, a fact written by one profile didn't reach a sibling's model request, and a private ticket minted for one profile was refused at the WebSocket upgrade on a sibling's mount. The host still doesn't qualify as an isolation mode for Bots: every mounted profile uses the provider credential from the host environment, all profiles run tools as one OS user in one process, and idle CPU rises with each mounted profile.
 
 ## Source findings
 

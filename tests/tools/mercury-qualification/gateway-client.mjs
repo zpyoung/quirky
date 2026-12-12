@@ -5,13 +5,15 @@ import { join } from 'node:path'
 /** Mints a one-use WebSocket ticket with the profile's reusable gateway token. */
 export async function mintTicket(httpUrl, token) {
   const res = await fetch(
-    new URL('/api/auth/ws-ticket', httpUrl.endsWith('/') ? httpUrl : httpUrl + '/'),
+    new URL('/api/auth/ws-ticket', httpUrl.endsWith('/') ? httpUrl : `${httpUrl}/`),
     {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` }
     }
   )
-  if (!res.ok) throw new Error(`ticket mint failed: HTTP ${res.status}`)
+  if (!res.ok) {
+    throw new Error(`ticket mint failed: HTTP ${res.status}`)
+  }
   return (await res.json()).ticket
 }
 
@@ -48,17 +50,22 @@ function controlCall(socketPath, verb, params) {
       reject(e)
     })
     sock.on('connect', () =>
-      sock.write(JSON.stringify({ protocol: 1, id: 1, verb, params }) + '\n')
+      sock.write(`${JSON.stringify({ protocol: 1, id: 1, verb, params })}\n`)
     )
     sock.on('data', (d) => {
       buf += d
       const nl = buf.indexOf('\n')
-      if (nl < 0) return
+      if (nl === -1) {
+        return
+      }
       clearTimeout(timer)
       sock.end()
       const reply = JSON.parse(buf.slice(0, nl))
-      if (reply.ok === false) reject(Object.assign(new Error(`control ${verb} refused`), { reply }))
-      else resolve(reply.result)
+      if (reply.ok === false) {
+        reject(Object.assign(new Error(`control ${verb} refused`), { reply }))
+      } else {
+        resolve(reply.result)
+      }
     })
   })
 }
@@ -67,8 +74,11 @@ function controlCall(socketPath, verb, params) {
 export class GatewayClient {
   static async open(wsUrl, ticket, { native = true } = {}) {
     const url = new URL(wsUrl)
-    if (native) url.searchParams.set('native_dial', '1')
-    else url.searchParams.set('ticket', ticket)
+    if (native) {
+      url.searchParams.set('native_dial', '1')
+    } else {
+      url.searchParams.set('ticket', ticket)
+    }
     const protocols = native ? ['hermes-gateway-v1', `hermes-gateway-ticket.${ticket}`] : undefined
     const ws = new WebSocket(url, protocols)
     const client = new GatewayClient(ws)
@@ -101,8 +111,9 @@ export class GatewayClient {
     ws.addEventListener('message', (m) => this.onFrame(String(m.data)))
     ws.addEventListener('close', (e) => {
       this.closed = { code: e.code, reason: e.reason }
-      for (const p of this.pending.values())
+      for (const p of this.pending.values()) {
         p.reject(new Error(`socket closed ${e.code} ${e.reason}`))
+      }
       this.pending.clear()
     })
   }
@@ -121,7 +132,9 @@ export class GatewayClient {
       const event = { ...msg.params, receivedAt: at }
       this.events.push(event)
       this.waiters = this.waiters.filter((w) => {
-        if (!w.pred(event)) return true
+        if (!w.pred(event)) {
+          return true
+        }
         clearTimeout(w.timer)
         w.resolve(event)
         return false
@@ -155,14 +168,17 @@ export class GatewayClient {
   /** Call that throws on a JSON-RPC error. */
   async request(method, params = {}, timeoutMs) {
     const reply = await this.call(method, params, timeoutMs)
-    if (reply.error)
+    if (reply.error) {
       throw Object.assign(new Error(`${method}: ${reply.error.message}`), { rpcError: reply.error })
+    }
     return reply.result
   }
 
   waitEvent(pred, timeoutMs = 30_000, { fromIndex = 0 } = {}) {
     const existing = this.events.slice(fromIndex).find(pred)
-    if (existing) return Promise.resolve(existing)
+    if (existing) {
+      return Promise.resolve(existing)
+    }
     return new Promise((resolve, reject) => {
       const waiter = { pred, resolve }
       waiter.timer = setTimeout(() => {

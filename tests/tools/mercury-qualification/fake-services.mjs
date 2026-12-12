@@ -22,7 +22,9 @@ export class FakeProvider {
   }
 
   close() {
-    for (const res of this.hung) res.destroy()
+    for (const res of this.hung) {
+      res.destroy()
+    }
     return new Promise((r) => this.server.close(r))
   }
 
@@ -61,7 +63,7 @@ export class FakeProvider {
       const raw = JSON.stringify(request.messages ?? [])
       const messages = request.messages ?? []
       const last = messages.at(-1) ?? {}
-      const lastUser = [...messages].reverse().find((m) => m.role === 'user')
+      const lastUser = messages.toReversed().find((m) => m.role === 'user')
       const userText = contentText(lastUser?.content)
       const isSubagent = raw.includes('You are a subagent')
       const marker = parseMarker(isSubagent ? findSubagentGoal(messages) : userText)
@@ -79,14 +81,16 @@ export class FakeProvider {
         messageCount: messages.length,
         userMessageCount: messages.filter((m) => m.role === 'user').length,
         tools: (request.tools ?? []).map((t) => t.function?.name).filter(Boolean),
-        subagent: isSubagent || /^child/.test(marker?.name ?? ''),
+        subagent: isSubagent || (marker?.name ?? '').startsWith('child'),
         factsSeen: [...this.facts].filter(([, text]) => raw.includes(text)).map(([id]) => id),
         lastToolContent: last.role === 'tool' ? contentText(last.content).slice(0, 400) : null,
         closedEarlyAt: null
       }
       this.requests.push(entry)
       res.on('close', () => {
-        if (!res.writableEnded) entry.closedEarlyAt = performance.now()
+        if (!res.writableEnded) {
+          entry.closedEarlyAt = performance.now()
+        }
       })
       this.reply(entry, res)
     })
@@ -97,7 +101,9 @@ export class FakeProvider {
     const { scenario, args, lastRole, lastToolContent } = entry
     const after = lastRole === 'tool'
     const send = (chunks) => {
-      for (const c of chunks) res.write(`data: ${JSON.stringify(c)}\n\n`)
+      for (const c of chunks) {
+        res.write(`data: ${JSON.stringify(c)}\n\n`)
+      }
       res.write('data: [DONE]\n\n')
       res.end()
     }
@@ -114,14 +120,18 @@ export class FakeProvider {
       case 'hello':
         return text(args.reply ?? 'Hello from the fixture.')
       case 'terminal':
-        if (after) return text(`TOOL_${verdict()}`)
+        if (after) {
+          return text(`TOOL_${verdict()}`)
+        }
         return tool('terminal', { command: `printf ran > ${args.file}` })
       case 'slow':
         res.write(`data: ${JSON.stringify(textChunks('Waiting')[0])}\n\n`)
         this.hung.push(res)
         return
       case 'remember':
-        if (after) return text(`MEMORY_${verdict() === 'RAN' ? 'STORED' : 'DENIED'}`)
+        if (after) {
+          return text(`MEMORY_${verdict() === 'RAN' ? 'STORED' : 'DENIED'}`)
+        }
         return tool('memory', {
           target: 'memory',
           operations: [{ action: 'add', content: this.facts.get(args.fact) }]
@@ -131,18 +141,20 @@ export class FakeProvider {
       case 'history':
         return text(`HISTORY:${entry.userMessageCount}`)
       case 'skill':
-        if (after)
+        if (after) {
           return text(
             /pending|review|proposal/i.test(lastToolContent ?? '')
               ? 'SKILL_PROPOSED'
               : `SKILL_${verdict()}`
           )
+        }
         return tool('skill_manage', skillProposal(args))
       case 'delegate':
-        if (after)
+        if (after) {
           return text(
             lastToolContent?.includes('CHILD_DONE') ? 'DELEGATION_OK' : `DELEGATION_${verdict()}`
           )
+        }
         return tool('delegate_task', {
           action: 'start',
           tasks: Array.from({ length: Number(args.tasks ?? 1) }, (_, i) => ({
@@ -152,14 +164,20 @@ export class FakeProvider {
       case 'child':
         return text('CHILD_DONE')
       case 'child-recurse':
-        if (after) return text('CHILD_DONE')
-        if (!entry.tools.includes('delegate_task')) return text('CHILD_DONE no-delegate-tool')
+        if (after) {
+          return text('CHILD_DONE')
+        }
+        if (!entry.tools.includes('delegate_task')) {
+          return text('CHILD_DONE no-delegate-tool')
+        }
         return tool('delegate_task', {
           action: 'start',
           tasks: [{ goal: '[[mq:child]] grandchild' }]
         })
       case 'mcp':
-        if (after) return text(`PIPELINE_${verdict()}`)
+        if (after) {
+          return text(`PIPELINE_${verdict()}`)
+        }
         return tool(
           entry.tools.find((t) => t.endsWith('quirky_pipeline_propose')) ??
             'mcp__quirky_pipeline_propose',
@@ -188,7 +206,9 @@ function skillProposal(args) {
     action: args.edit ? 'edit' : 'create',
     files: [{ action: 'put', path: 'SKILL.md', content }]
   }
-  if (args.edit) op.expected_revision = Number(args.edit)
+  if (args.edit) {
+    op.expected_revision = Number(args.edit)
+  }
   return { action: 'propose', operations: [op] }
 }
 
@@ -217,8 +237,12 @@ function toolChunk(id, name, args) {
 }
 
 function contentText(content) {
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) return content.map((p) => p.text ?? '').join('')
+  if (typeof content === 'string') {
+    return content
+  }
+  if (Array.isArray(content)) {
+    return content.map((p) => p.text ?? '').join('')
+  }
   return ''
 }
 
@@ -229,7 +253,9 @@ function findSubagentGoal(messages) {
 
 export function parseMarker(text) {
   const m = /\[\[mq:([a-z-]+)([^\]]*)\]\]/.exec(text ?? '')
-  if (!m) return null
+  if (!m) {
+    return null
+  }
   const args = {}
   for (const part of m[2].trim().split(/\s+/).filter(Boolean)) {
     const [k, ...v] = part.split('=')

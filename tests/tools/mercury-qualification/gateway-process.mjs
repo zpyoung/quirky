@@ -60,7 +60,7 @@ export function writeSandboxProfile(root) {
 export function gatewayEnv(root, extra = {}) {
   return {
     HOME: join(root, 'home'),
-    TMPDIR: join(root, 'tmp') + '/',
+    TMPDIR: `${join(root, 'tmp')}/`,
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
     LANG: 'en_US.UTF-8',
     USER: 'mercury-qualification',
@@ -108,10 +108,14 @@ export async function startGateway({
     rl.on('line', (line) => {
       stdoutLines.push(line)
       const trimmed = line.trim()
-      if (!trimmed.startsWith('{')) return
+      if (!trimmed.startsWith('{')) {
+        return
+      }
       try {
         records.push(JSON.parse(trimmed))
-        if (records.length < expectLines) return
+        if (records.length < expectLines) {
+          return
+        }
         clearTimeout(timer)
         resolve(expectLines === 1 ? records[0] : records)
       } catch {
@@ -128,8 +132,9 @@ export async function startGateway({
     stdoutLines,
     stderr: () => Buffer.concat(stderrChunks).toString('utf8'),
     async stop(signal = 'SIGTERM', graceMs = 20_000) {
-      if (child.exitCode !== null || child.signalCode !== null)
+      if (child.exitCode !== null || child.signalCode !== null) {
         return { code: child.exitCode, signal: child.signalCode }
+      }
       const exited = new Promise((resolve) =>
         child.once('exit', (code, sig) => resolve({ code, signal: sig }))
       )
@@ -137,7 +142,9 @@ export async function startGateway({
       const timer = setTimeout(() => child.kill('SIGKILL'), graceMs)
       const result = await exited
       clearTimeout(timer)
-      if (logPath) writeFileSync(logPath, handle.stderr())
+      if (logPath) {
+        writeFileSync(logPath, handle.stderr())
+      }
       return result
     }
   }
@@ -164,7 +171,9 @@ export function processTree(rootPid) {
     }))
   const byParent = new Map()
   for (const r of rows) {
-    if (!byParent.has(r.ppid)) byParent.set(r.ppid, [])
+    if (!byParent.has(r.ppid)) {
+      byParent.set(r.ppid, [])
+    }
     byParent.get(r.ppid).push(r)
   }
   const result = []
@@ -221,8 +230,13 @@ export function diskBytes(dir) {
   let total = 0
   const walk = (p) => {
     const st = lstatSync(p)
-    if (st.isDirectory()) for (const e of readdirSync(p)) walk(join(p, e))
-    else total += st.size
+    if (st.isDirectory()) {
+      for (const e of readdirSync(p)) {
+        walk(join(p, e))
+      }
+    } else {
+      total += st.size
+    }
   }
   try {
     walk(dir)
@@ -254,8 +268,11 @@ export function listTree(dir, prefix = '') {
   for (const e of entries.sort()) {
     const rel = prefix ? `${prefix}/${e}` : e
     const st = statSync(join(dir, rel))
-    if (st.isDirectory()) out.push(`${rel}/`, ...listTree(dir, rel))
-    else out.push(`${rel} (${(st.mode & 0o777).toString(8)})`)
+    if (st.isDirectory()) {
+      out.push(`${rel}/`, ...listTree(dir, rel))
+    } else {
+      out.push(`${rel} (${(st.mode & 0o777).toString(8)})`)
+    }
   }
   return out
 }

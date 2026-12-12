@@ -2,22 +2,23 @@
 // Runs the Mercury qualification scenarios against stock Python Hermes (tui_gateway over stdio) so
 // outcomes can be compared with run-mercury.mjs. Every scenario gets a disposable root and a fake model.
 // Usage: node run-stock-hermes.mjs --python <venv python> --hermes-src <checkout> --out <dir> [--only H03,H05] [--keep-root]
-import {
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  existsSync,
-  readdirSync,
-  openSync,
-  closeSync
-} from 'node:fs'
-import { join, dirname, resolve } from 'node:path'
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { execFileSync, spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createDisposableRoot, removeDisposableRoot } from './gateway-process.mjs'
-import { FakeProvider, FakeQuirkyMcp } from './fake-services.mjs'
+import { FakeQuirkyMcp } from './fake-services.mjs'
+import {
+  createStdioGatewayDriver,
+  sleep,
+  stripAnsi,
+  Blocked,
+  until,
+  shutdown,
+  tail
+} from './stock-hermes-stdio-driver.mjs'
+import { StockProvider } from './stock-hermes-provider.mjs'
 import { sanitize, sanitizeResults, shapeOf, IdLabels, assertPublishable } from './sanitize.mjs'
 
 const { values: opts } = parseArgs({
@@ -29,7 +30,11 @@ const { values: opts } = parseArgs({
     'keep-root': { type: 'boolean', default: false }
   }
 })
-for (const k of ['python', 'hermes-src', 'out']) if (!opts[k]) throw new Error(`--${k} is required`)
+for (const k of ['python', 'hermes-src', 'out']) {
+  if (!opts[k]) {
+    throw new Error(`--${k} is required`)
+  }
+}
 const python = resolve(opts.python)
 const src = resolve(opts['hermes-src'])
 const out = join(opts.out, 'stock-hermes')
@@ -40,44 +45,19 @@ const ids = new IdLabels()
 const fixtures = new Map()
 const results = []
 const roots = []
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const stripAnsi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '')
-
-class Blocked extends Error {}
-
-async function until(cond, ms, step = 100) {
-  const t0 = Date.now()
-  for (;;) {
-    const v = await cond()
-    if (v) return v
-    if (Date.now() - t0 > ms) return null
-    await sleep(step)
-  }
-}
 
 function note(key, entry) {
-  if (!fixtures.has(key)) fixtures.set(key, entry)
-}
-
-function hermesEnv(root) {
-  return {
-    HOME: join(root, 'home'),
-    HERMES_HOME: join(root, 'hermes'),
-    TMPDIR: join(root, 'tmp') + '/',
-    PATH: `${dirname(python)}:/usr/bin:/bin`,
-    NO_PROXY: '127.0.0.1,localhost',
-    no_proxy: '127.0.0.1,localhost',
-    LANG: 'en_US.UTF-8',
-    PYTHONUNBUFFERED: '1',
-    // the process cwd is the workspace, so tui_gateway must resolve from the checkout
-    PYTHONPATH: src
+  if (!fixtures.has(key)) {
+    fixtures.set(key, entry)
   }
 }
 
 function makeRoot(label, { baseUrl, mcpUrl, skillsGate = false }) {
   const root = createDisposableRoot(`stock-${label}`)
   roots.push({ label, root })
-  for (const d of ['hermes', 'workspace']) mkdirSync(join(root, d), { recursive: true })
+  for (const d of ['hermes', 'workspace']) {
+    mkdirSync(join(root, d), { recursive: true })
+  }
   const lines = [
     '_config_version: 57',
     'model:',
@@ -101,279 +81,32 @@ function makeRoot(label, { baseUrl, mcpUrl, skillsGate = false }) {
     'approvals:',
     '  mode: manual'
   ]
-  if (mcpUrl) lines.push('mcp_servers:', '  quirky:', `    url: ${mcpUrl}`, '    trust: untrusted')
-  writeFileSync(join(root, 'hermes', 'config.yaml'), lines.join('\n') + '\n')
+  if (mcpUrl) {
+    lines.push('mcp_servers:', '  quirky:', `    url: ${mcpUrl}`, '    trust: untrusted')
+  }
+  writeFileSync(join(root, 'hermes', 'config.yaml'), `${lines.join('\n')}\n`)
   return { root, workspace: join(root, 'workspace'), home: join(root, 'hermes'), label }
 }
 
 function findPaths(dir, name, found = []) {
   for (const e of existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : []) {
-    if (e.name === name) found.push(join(dir, e.name))
-    if (e.isDirectory() && !e.isSymbolicLink()) findPaths(join(dir, e.name), name, found)
+    if (e.name === name) {
+      found.push(join(dir, e.name))
+    }
+    if (e.isDirectory() && !e.isSymbolicLink()) {
+      findPaths(join(dir, e.name), name, found)
+    }
   }
   return found
 }
 
-function openChild(args, env, cwd, errPath) {
-  const errFd = openSync(errPath, 'a')
-  const child = spawn(python, args, { cwd, env, stdio: ['pipe', 'pipe', errFd], detached: true })
-  closeSync(errFd)
-  const handle = { child, exit: null }
-  handle.exited = new Promise((r) =>
-    child.once('exit', (code, signal) => {
-      handle.exit = { code, signal }
-      r()
-    })
-  )
-  child.once('error', (e) => {
-    handle.exit = { error: e.code }
-  })
-  child.stdin.on('error', () => {})
-  handle.kill = (sig) => {
-    try {
-      process.kill(-child.pid, sig)
-    } catch {
-      /* group already gone */
-    }
-  }
-  return handle
-}
-
-async function shutdown(handle, graceful) {
-  if (!handle.exit) {
-    if (graceful) handle.child.stdin.end()
-    else handle.kill('SIGTERM')
-    const done = await Promise.race([
-      handle.exited.then(() => true),
-      sleep(graceful ? 20_000 : 5_000).then(() => false)
-    ])
-    if (!done) {
-      handle.kill('SIGTERM')
-      if (!(await Promise.race([handle.exited.then(() => true), sleep(5_000).then(() => false)])))
-        handle.kill('SIGKILL')
-    }
-  }
-  handle.kill('SIGKILL')
-}
-
-const tail = (path, n = 1500) =>
-  existsSync(path) ? stripAnsi(readFileSync(path, 'utf8')).slice(-n) : ''
-
-class StdioGateway {
-  constructor(ctx, name = 'tui') {
-    this.ctx = ctx
-    this.errPath = join(ctx.root, 'logs', `${name}.err`)
-    this.events = []
-    this.serverRequests = []
-    this.pending = new Map()
-    this.seq = 0
-    this.decide = () => 'once'
-  }
-
-  async start() {
-    const { root, workspace } = this.ctx
-    this.proc = openChild(['-m', 'tui_gateway.entry'], hermesEnv(root), workspace, this.errPath)
-    createInterface({ input: this.proc.child.stdout }).on('line', (line) => this.onLine(line))
-    const t0 = performance.now()
-    const ready = await this.waitEvent((e) => e.type === 'gateway.ready', 180_000)
-    if (!ready)
-      throw new Blocked(
-        `gateway.ready not seen (exit ${JSON.stringify(this.proc.exit)}): ${tail(this.errPath)}`
-      )
-    this.readyMs = Math.round(performance.now() - t0)
-    this.ready = ready
-    return this
-  }
-
-  onLine(line) {
-    let msg
-    try {
-      msg = JSON.parse(line)
-    } catch {
-      return
-    }
-    if (msg.method === 'event') {
-      const e = { ...msg.params, at: Date.now() }
-      this.events.push(e)
-      note(`event.${e.type}`, {
-        event: e.type,
-        payload: sanitize(e.payload, ids),
-        payload_shape: shapeOf(e.payload)
-      })
-    } else if (msg.method && msg.id !== undefined) {
-      this.answer(msg)
-    } else if (this.pending.has(msg.id)) {
-      this.pending.get(msg.id)(msg)
-      this.pending.delete(msg.id)
-    }
-  }
-
-  answer(frame) {
-    this.serverRequests.push({ method: frame.method, params: frame.params })
-    note(`server_request.${frame.method}`, {
-      method: frame.method,
-      params: sanitize(frame.params, ids),
-      params_shape: shapeOf(frame.params)
-    })
-    if (frame.method === 'approval')
-      this.send({ jsonrpc: '2.0', id: frame.id, result: { choice: this.decide(frame.params) } })
-    else
-      this.send({
-        jsonrpc: '2.0',
-        id: frame.id,
-        error: { code: -32601, message: 'unsupported by qualification client' }
-      })
-  }
-
-  send(obj) {
-    this.proc.child.stdin.write(JSON.stringify(obj) + '\n')
-  }
-
-  call(method, params = {}, timeoutMs = 60_000) {
-    const id = ++this.seq
-    return new Promise((resolveReply) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id)
-        resolveReply({
-          error: { code: 'timeout', message: `${method} timed out after ${timeoutMs} ms` }
-        })
-      }, timeoutMs)
-      this.pending.set(id, (msg) => {
-        clearTimeout(timer)
-        const key = msg.error ? `${method}.error.${msg.error.code}` : method
-        note(key, {
-          method,
-          params: sanitize(params, ids),
-          ...(msg.error
-            ? { error: sanitize(msg.error, ids) }
-            : { result_shape: shapeOf(msg.result), result: sanitize(msg.result, ids) })
-        })
-        resolveReply(msg)
-      })
-      this.send({ jsonrpc: '2.0', id, method, params })
-    })
-  }
-
-  async request(method, params, timeoutMs) {
-    const reply = await this.call(method, params, timeoutMs)
-    if (reply.error) throw new Error(`${method} failed: ${JSON.stringify(reply.error)}`)
-    return reply.result
-  }
-
-  waitEvent(pred, ms, from = 0) {
-    return until(() => this.events.slice(from).find(pred), ms, 50)
-  }
-
-  async createSession(title) {
-    const r = await this.request('session.create', {
-      cwd: this.ctx.workspace,
-      cwd_explicit: true,
-      title
-    })
-    return { sid: r.session_id, stored: r.stored_session_id, result: r }
-  }
-
-  async turn(sid, text, { decide, timeoutMs = 90_000 } = {}) {
-    const from = this.events.length
-    const reqFrom = this.serverRequests.length
-    if (decide) this.decide = decide
-    try {
-      const reply = await this.call('prompt.submit', { session_id: sid, text })
-      if (reply.error) return { error: reply.error, text: null, approvals: [] }
-      const done = await this.waitEvent(
-        (e) => e.session_id === sid && (e.type === 'message.complete' || e.type === 'error'),
-        timeoutMs,
-        from
-      )
-      const approvals = this.serverRequests.slice(reqFrom).filter((r) => r.method === 'approval')
-      if (!done) return { reply: reply.result, text: null, status: 'timeout', approvals }
-      const p = done.payload ?? {}
-      return {
-        reply: reply.result,
-        text: done.type === 'error' ? null : String(p.text ?? ''),
-        status: done.type === 'error' ? 'error' : (p.status ?? 'complete'),
-        error: done.type === 'error' ? p.message : undefined,
-        approvals
-      }
-    } finally {
-      this.decide = () => 'once'
-    }
-  }
-
-  async stop(graceful = true) {
-    if (this.proc) await shutdown(this.proc, graceful)
-  }
-}
-
-// stock delegate_task/skill_manage take different argument shapes than the Mercury tools the base provider scripts
-class StockProvider extends FakeProvider {
-  reply(entry, res) {
-    const { scenario, args, lastRole, tools } = entry
-    const first = lastRole !== 'tool'
-    const call = (name, a) => {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
-      const delta = {
-        tool_calls: [
-          {
-            index: 0,
-            id: `call_${scenario}_${this.requests.length}`,
-            type: 'function',
-            function: { name, arguments: JSON.stringify(a) }
-          }
-        ]
-      }
-      res.write(
-        `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: 'tool_calls' }] })}\n\n`
-      )
-      res.write('data: [DONE]\n\n')
-      res.end()
-    }
-    const goals = () =>
-      Array.from({ length: Number(args.tasks ?? 1) }, (_, i) => ({
-        goal: `[[mq:${args.child ?? 'child'} n=${i}]] Report CHILD_DONE.`
-      }))
-    if (first && scenario === 'delegate') return call('delegate_task', { tasks: goals() })
-    if (first && scenario === 'child-recurse' && tools.includes('delegate_task'))
-      return call('delegate_task', { tasks: [{ goal: '[[mq:child n=0]] grandchild' }] })
-    if (first && scenario === 'skill') {
-      const name = args.name ?? 'mq-review'
-      const content = `---\nname: ${name}\ndescription: Qualification skill revision ${args.rev ?? 1}.\n---\n# ${name}\n\nRevision ${args.rev ?? 1}.\n`
-      return call('skill_manage', {
-        operations: [{ name, action: args.edit ? 'patch' : 'create', content }]
-      })
-    }
-    // stock defers MCP tools behind its tool_call bridge instead of listing them directly
-    if (
-      first &&
-      scenario === 'mcp' &&
-      !tools.some((t) => t.endsWith('quirky_pipeline_propose')) &&
-      tools.includes('tool_call')
-    )
-      return call('tool_call', {
-        calls: [
-          {
-            name: 'mcp__quirky__quirky_pipeline_propose',
-            arguments: { name: args.pipeline ?? 'nightly-tidy', steps: ['scan', 'propose'] }
-          }
-        ]
-      })
-    if (scenario === 'terminal-guarded') {
-      if (first) return call('terminal', { command: `rm -rf ${args.dir}` })
-      res.writeHead(200, { 'content-type': 'text/event-stream' })
-      res.write(
-        `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: 'GUARDED_DONE' }, finish_reason: 'stop' }] })}\n\n`
-      )
-      res.write('data: [DONE]\n\n')
-      return res.end()
-    }
-    return super.reply(entry, res)
-  }
-}
-
+const { StdioGateway, openChild, hermesEnv } = createStdioGatewayDriver({ python, src, ids, note })
 const provider = await new StockProvider().listen()
 
 async function scenario(id, title, fn) {
-  if (opts.only && !opts.only.split(',').includes(id)) return
+  if (opts.only && !opts.only.split(',').includes(id)) {
+    return
+  }
   const started = performance.now()
   let entry
   try {
@@ -429,7 +162,9 @@ async function settle(sinceIndex, idleMs = 6_000, maxMs = 120_000) {
 const verdict = (failures, partial = []) =>
   failures.length ? 'fail' : partial.length ? 'partial' : 'pass'
 const check = (cond, label, failures) => {
-  if (!cond) failures.push(label)
+  if (!cond) {
+    failures.push(label)
+  }
   return cond
 }
 
@@ -807,7 +542,9 @@ await scenario('H11', 'Scheduled wake fires once across a live gateway and two t
     const stateFile = join(ctx.home, 'gateway_state.json')
     const up = await until(
       () => {
-        if (gateway.exit) return 'exited'
+        if (gateway.exit) {
+          return 'exited'
+        }
         try {
           return JSON.parse(readFileSync(stateFile, 'utf8')).gateway_state === 'running'
             ? 'running'
@@ -819,10 +556,11 @@ await scenario('H11', 'Scheduled wake fires once across a live gateway and two t
       120_000,
       500
     )
-    if (up !== 'running')
+    if (up !== 'running') {
       throw new Blocked(
         `gateway run not ready (${up ?? 'timeout'}): ${tail(join(ctx.root, 'logs', 'gateway.err'))}`
       )
+    }
 
     const runAt = new Date(Date.now() + 5_000).toISOString().replace(/\.\d+Z$/, '+00:00')
     const created = cli([
@@ -884,7 +622,7 @@ writeFileSync(
   join(out, 'provider-requests.json'),
   JSON.stringify(
     sanitizeResults(
-      provider.requests.map(({ arrivedAt, closedEarlyAt, auth, ...r }) => ({
+      provider.requests.map(({ arrivedAt: _arrivedAt, closedEarlyAt, auth: _auth, ...r }) => ({
         ...r,
         closedEarly: closedEarlyAt !== null
       })),
@@ -894,11 +632,12 @@ writeFileSync(
     2
   )
 )
-for (const [key, value] of fixtures)
+for (const [key, value] of fixtures) {
   writeFileSync(
     join(out, 'fixtures', `${key.replace(/[^A-Za-z0-9._-]/g, '_')}.json`),
     JSON.stringify(value, null, 2)
   )
+}
 const text = JSON.stringify(
   sanitizeResults(
     {
@@ -920,7 +659,9 @@ if (problems.length) {
 }
 
 const removed = roots.map(({ label, root }) => {
-  if (!opts['keep-root']) removeDisposableRoot(root)
+  if (!opts['keep-root']) {
+    removeDisposableRoot(root)
+  }
   return { label, removed: !existsSync(root) }
 })
 writeFileSync(

@@ -18,7 +18,9 @@ export function makeProfile(root, name, { settings = {}, mcpUrl } = {}) {
     join(dir, 'agent-settings.json'),
     JSON.stringify({ ...BASE_SETTINGS, ...settings }, null, 2)
   )
-  if (mcpUrl) writeFileSync(join(dir, 'mcp-endpoint.json'), JSON.stringify({ url: mcpUrl }))
+  if (mcpUrl) {
+    writeFileSync(join(dir, 'mcp-endpoint.json'), JSON.stringify({ url: mcpUrl }))
+  }
   return dir
 }
 
@@ -110,12 +112,16 @@ export async function runTurn(
     submission_id: submission ?? `submit-${randomUUID()}`,
     text
   })
-  if (reply.error) return { error: reply.error, reply }
+  if (reply.error) {
+    return { error: reply.error, reply }
+  }
   const approvals = []
   const deadline = Date.now() + timeoutMs
   let seen = from
   for (;;) {
-    if (Date.now() > deadline) throw new Error(`turn did not settle: ${text}`)
+    if (Date.now() > deadline) {
+      throw new Error(`turn did not settle: ${text}`)
+    }
     const ev = await client.waitEvent(
       (e) =>
         e.session_id === sessionId &&

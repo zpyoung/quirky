@@ -18,7 +18,7 @@ import {
   round
 } from './gateway-process.mjs'
 import { FakeProvider } from './fake-services.mjs'
-import { GatewayClient, mintPrivateTicket, mintTicket } from './gateway-client.mjs'
+import { GatewayClient, mintPrivateTicket } from './gateway-client.mjs'
 import {
   makeProfile,
   launchOwner,
@@ -130,7 +130,9 @@ progress('lazy per-profile owners')
   const lazyWakeMs = performance.now() - lazyStart
   wc.close()
   await wake.stop()
-  for (const h of handles) await h.stop()
+  for (const h of handles) {
+    await h.stop()
+  }
   results.modes.lazy_per_profile_owners = {
     processes_running: handles.length,
     dormant_profiles_running: 0,
@@ -174,8 +176,11 @@ async function hostMode(names, label) {
   const records = Array.isArray(h.startup) ? h.startup : [h.startup]
   const startupShape = sanitize(records[0], ids)
   const byHome = new Map()
-  for (const r of records.flatMap((x) => (Array.isArray(x.profiles) ? x.profiles : [x])))
-    if (r.home) byHome.set(r.home, r)
+  for (const r of records.flatMap((x) => (Array.isArray(x.profiles) ? x.profiles : [x]))) {
+    if (r.home) {
+      byHome.set(r.home, r)
+    }
+  }
   const perProfile = {}
   const sockets = {}
   for (const name of names.slice(0, 6)) {
@@ -194,7 +199,9 @@ async function hostMode(names, label) {
   }
   progress(`host ${label}: isolation`)
   const isolation = await hostIsolation(sockets)
-  for (const { c } of Object.values(sockets)) c.close()
+  for (const { c } of Object.values(sockets)) {
+    c.close()
+  }
   await new Promise((r) => setTimeout(r, 2000))
   const idle = await sampleIdle([h.child.pid], idleMs)
   await h.stop()
@@ -214,7 +221,9 @@ async function hostMode(names, label) {
 
 async function hostIsolation(sockets) {
   const names = Object.keys(sockets)
-  if (names.length < 2) return { checked: false }
+  if (names.length < 2) {
+    return { checked: false }
+  }
   const [a, b] = names
   const factId = `host-${a}-fact`
   provider.registerFact(factId, `MQ-FACT-HOST-${randomUUID().slice(0, 8)}`)

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the executed-evidence matrix from the downloaded qualification artifacts.
 // Usage: node report.mjs <artifacts-dir> <out-dir>
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const [inDir, outDir] = process.argv.slice(2)
@@ -13,15 +13,20 @@ function find(name) {
     const dir = stack.pop()
     for (const e of readdirSync(dir)) {
       const p = join(dir, e)
-      if (statSync(p).isDirectory()) stack.push(p)
-      else if (p.endsWith(name)) return p
+      if (statSync(p).isDirectory()) {
+        stack.push(p)
+      } else if (p.endsWith(name)) {
+        return p
+      }
     }
   }
   return null
 }
 const load = (name) => {
   const p = find(name)
-  if (!p) return null
+  if (!p) {
+    return null
+  }
   const text = readFileSync(p, 'utf8')
   return name.endsWith('.jsonl')
     ? text
@@ -148,13 +153,14 @@ row(
     ? `6 profiles in 1 process: ready ${shared.host_ready_ms} ms, idle RSS max ${shared.idle?.rss_mib_max} MiB; 26 profiles: ${sharedAll?.error ? 'error' : `ready ${sharedAll?.host_ready_ms} ms, idle RSS max ${sharedAll?.idle?.rss_mib_max} MiB`}; memory leak to sibling: ${sharedIso?.other_profile_sees_fact}; cross-profile ticket: ${sharedIso?.cross_profile_redemption}; provider credential shared by every mounted profile`
     : String(shared?.error ?? '').slice(0, 300)
 )
-for (const u of upstream ?? [])
+for (const u of upstream ?? []) {
   row(
     'Upstream suites',
     `cargo test --test ${u.suite}`,
     u.exit === 0 ? 'pass' : 'fail',
     `${u.summary} (${u.seconds}s)`
   )
+}
 row(
   'Live provider',
   'Direct Anthropic test',
