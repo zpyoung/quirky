@@ -44,10 +44,6 @@ export type FeatureWallTourDepthInput = {
   lastGroupId: FeatureWallWorkflowId | null
 }
 
-const DEPTH_STEP_RANK = new Map<FeatureWallTourDepthStep, number>(
-  FEATURE_WALL_TOUR_DEPTH_STEPS.map((step, index) => [step, index])
-)
-
 const AGENT_DEPTH_STEP: Record<AgentsStepId, FeatureWallTourDepthStep> = {
   statuses: 'agents_statuses',
   usage: 'agents_usage',
@@ -66,19 +62,8 @@ const REVIEW_DEPTH_STEP: Record<ReviewStepId, FeatureWallTourDepthStep> = {
   ship: 'review_ship'
 }
 
-function getFurthestDepthStep(
-  steps: Iterable<FeatureWallTourDepthStep>
-): FeatureWallTourDepthStep | undefined {
-  let furthest: FeatureWallTourDepthStep | undefined
-  let furthestRank = -1
-  for (const step of steps) {
-    const rank = DEPTH_STEP_RANK.get(step) ?? -1
-    if (rank > furthestRank) {
-      furthest = step
-      furthestRank = rank
-    }
-  }
-  return furthest
+function completedCount(flags: Record<string, boolean>): number {
+  return Object.values(flags).filter(Boolean).length
 }
 
 export function getFeatureWallTourDepthStep(input: {
@@ -102,14 +87,24 @@ export function getFeatureWallTourDepthStep(input: {
 export function buildFeatureWallTourDepthSummary(
   input: FeatureWallTourDepthInput
 ): FeatureWallTourDepthSummary {
-  const visitedDepthSteps = [
-    ...(input.visitedWorkflows.has('workspaces') ? (['workspaces'] as const) : []),
-    ...(input.visitedWorkflows.has('tasks') ? (['tasks'] as const) : []),
-    ...[...input.visitedAgentSteps].map((step) => AGENT_DEPTH_STEP[step]),
-    ...[...input.visitedWorkbenchSteps].map((step) => WORKBENCH_DEPTH_STEP[step]),
-    ...[...input.visitedReviewSteps].map((step) => REVIEW_DEPTH_STEP[step])
-  ]
-  const furthestStep = getFurthestDepthStep(visitedDepthSteps)
+  const visited = new Set<FeatureWallTourDepthStep>()
+  if (input.visitedWorkflows.has('workspaces')) {
+    visited.add('workspaces')
+  }
+  if (input.visitedWorkflows.has('tasks')) {
+    visited.add('tasks')
+  }
+  for (const step of input.visitedAgentSteps) {
+    visited.add(AGENT_DEPTH_STEP[step])
+  }
+  for (const step of input.visitedWorkbenchSteps) {
+    visited.add(WORKBENCH_DEPTH_STEP[step])
+  }
+  for (const step of input.visitedReviewSteps) {
+    visited.add(REVIEW_DEPTH_STEP[step])
+  }
+  // rank follows the tour catalog, not the order in which a user visited the steps.
+  const furthestStep = FEATURE_WALL_TOUR_DEPTH_STEPS.findLast((step) => visited.has(step))
   return {
     ...(furthestStep ? { furthest_step: furthestStep } : {}),
     ...(input.lastGroupId ? { last_group_id: input.lastGroupId } : {}),
@@ -118,10 +113,10 @@ export function buildFeatureWallTourDepthSummary(
       input.visitedAgentSteps.size +
       input.visitedWorkbenchSteps.size +
       input.visitedReviewSteps.size,
-    completed_workflow_count: Object.values(input.workflowDone).filter(Boolean).length,
+    completed_workflow_count: completedCount(input.workflowDone),
     completed_substep_count:
-      Object.values(input.agentStepDone).filter(Boolean).length +
-      Object.values(input.workbenchStepDone).filter(Boolean).length +
-      Object.values(input.reviewStepDone).filter(Boolean).length
+      completedCount(input.agentStepDone) +
+      completedCount(input.workbenchStepDone) +
+      completedCount(input.reviewStepDone)
   }
 }
