@@ -394,7 +394,7 @@ describe('palette live status', () => {
     })
 
     expect(testContainer.querySelector('[data-spinner]')).toBeNull()
-    expect(testContainer.querySelector('svg.animate-pulse')?.classList).toContain(
+    expect(testContainer.querySelector('.lucide-activity')?.classList).toContain(
       'text-agent-working'
     )
     expect(dotLabels()).toEqual(['Monitoring background tasks'])
