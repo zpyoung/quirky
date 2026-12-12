@@ -1,0 +1,14 @@
+{
+  "method": "config.set",
+  "params": {
+    "key": "approval_mode",
+    "value": "off"
+  },
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "This needs the private profile client"
+  }
+}

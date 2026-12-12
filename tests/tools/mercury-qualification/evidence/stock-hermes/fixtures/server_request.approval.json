@@ -1,0 +1,38 @@
+{
+  "method": "approval",
+  "params": {
+    "session_id": "445cedc5",
+    "command": "MCP tool 'quirky_pipeline_propose' on UNTRUSTED server 'quirky' wants to run. This tool is write-capable (no readOnlyHint=true annotation) and may modify external state.\n\nArguments:\n{\n  \"name\": \"nightly-tidy\",\n  \"steps\": [\n    \"scan\",\n    \"propose\"\n  ]\n}",
+    "description": "Server 'quirky' is configured 'trust: untrusted'. Approve to run 'quirky_pipeline_propose' once, for this session, or always, or deny to block it.",
+    "pattern_key": "mcp_elicitation",
+    "pattern_keys": [
+      "mcp_elicitation"
+    ],
+    "allow_session": true,
+    "allow_permanent": true,
+    "request_id": "<hex-24>",
+    "timeout_s": "<number>",
+    "choices": [
+      "once",
+      "session",
+      "always",
+      "deny"
+    ]
+  },
+  "params_shape": {
+    "allow_permanent": "boolean",
+    "allow_session": "boolean",
+    "choices": [
+      "string"
+    ],
+    "command": "string",
+    "description": "string",
+    "pattern_key": "string",
+    "pattern_keys": [
+      "string"
+    ],
+    "request_id": "string",
+    "session_id": "string",
+    "timeout_s": "number"
+  }
+}

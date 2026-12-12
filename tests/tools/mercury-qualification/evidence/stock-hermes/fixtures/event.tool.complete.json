@@ -1,0 +1,49 @@
+{
+  "event": "tool.complete",
+  "payload": {
+    "tool_id": "call_remember_5",
+    "name": "memory",
+    "args": {
+      "target": "memory",
+      "operations": [
+        {
+          "action": "add",
+          "content": "MQ-FACT-STOCK-42ecbeff"
+        }
+      ]
+    },
+    "duration_s": 0.015477180480957031,
+    "result": {
+      "success": true,
+      "done": true,
+      "target": "memory",
+      "usage": "1% — 22/2,200 chars",
+      "entry_count": 1,
+      "message": "Applied 1 operation(s).",
+      "note": "Write saved. This update is complete — do not repeat it."
+    }
+  },
+  "payload_shape": {
+    "args": {
+      "operations": [
+        {
+          "action": "string",
+          "content": "string"
+        }
+      ],
+      "target": "string"
+    },
+    "duration_s": "number",
+    "name": "string",
+    "result": {
+      "done": "boolean",
+      "entry_count": "number",
+      "message": "string",
+      "note": "string",
+      "success": "boolean",
+      "target": "string",
+      "usage": "string"
+    },
+    "tool_id": "string"
+  }
+}

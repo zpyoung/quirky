@@ -1,0 +1,59 @@
+{
+  "event": "subagent.complete",
+  "payload": {
+    "goal": "[[mq:child n=1]] Report CHILD_DONE.",
+    "task_count": 2,
+    "task_index": 1,
+    "subagent_id": "sa-1-9684afd9",
+    "child_session_id": "20261212_143203_6a6b01",
+    "delegation_id": "deleg_a7f54f20",
+    "depth": 0,
+    "model": "mq-fixture",
+    "tool_count": 0,
+    "toolsets": [
+      "browser",
+      "code_execution",
+      "computer_use",
+      "connections",
+      "file",
+      "image_gen",
+      "session_search",
+      "skills",
+      "terminal",
+      "todo",
+      "tts",
+      "vision",
+      "web"
+    ],
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "reasoning_tokens": 0,
+    "api_calls": 1,
+    "text": "CHILD_DONE",
+    "status": "completed",
+    "summary": "CHILD_DONE",
+    "duration_seconds": 0.22
+  },
+  "payload_shape": {
+    "api_calls": "number",
+    "child_session_id": "string",
+    "delegation_id": "string",
+    "depth": "number",
+    "duration_seconds": "number",
+    "goal": "string",
+    "input_tokens": "number",
+    "model": "string",
+    "output_tokens": "number",
+    "reasoning_tokens": "number",
+    "status": "string",
+    "subagent_id": "string",
+    "summary": "string",
+    "task_count": "number",
+    "task_index": "number",
+    "text": "string",
+    "tool_count": "number",
+    "toolsets": [
+      "string"
+    ]
+  }
+}

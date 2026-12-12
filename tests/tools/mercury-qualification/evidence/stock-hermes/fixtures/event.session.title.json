@@ -1,0 +1,11 @@
+{
+  "event": "session.title",
+  "payload": {
+    "session_id": "20261212_143131_375d76",
+    "title": "[[mq:slow]] hang"
+  },
+  "payload_shape": {
+    "session_id": "string",
+    "title": "string"
+  }
+}

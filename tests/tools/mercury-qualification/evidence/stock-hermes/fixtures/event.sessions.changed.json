@@ -1,0 +1,37 @@
+{
+  "event": "sessions.changed",
+  "payload": {
+    "profiles": [
+      "default"
+    ],
+    "changes": [
+      {
+        "profile": "default",
+        "seq": 1,
+        "full_refresh": false,
+        "tree_changed": false,
+        "session_ids": [
+          "20261212_143131_375d76"
+        ]
+      }
+    ],
+    "broadcast_id": "<hex-2>:1"
+  },
+  "payload_shape": {
+    "broadcast_id": "string",
+    "changes": [
+      {
+        "full_refresh": "boolean",
+        "profile": "string",
+        "seq": "number",
+        "session_ids": [
+          "string"
+        ],
+        "tree_changed": "boolean"
+      }
+    ],
+    "profiles": [
+      "string"
+    ]
+  }
+}

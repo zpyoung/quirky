@@ -1,0 +1,100 @@
+{
+  "method": "session.resume",
+  "params": {
+    "session_id": "20261212_143142_53a9e8"
+  },
+  "result_shape": {
+    "inflight": "null",
+    "info": {
+      "branch": "string",
+      "cwd": "string",
+      "desktop_contract": "number",
+      "lazy": "boolean",
+      "model": "string",
+      "profile_name": "string",
+      "project": "null",
+      "skills": {},
+      "tools": {}
+    },
+    "message_count": "number",
+    "messages": [
+      {
+        "role": "string",
+        "row_id": "number",
+        "text": "string",
+        "timestamp": "number"
+      }
+    ],
+    "messages_omitted": "boolean",
+    "resumed": "string",
+    "running": "boolean",
+    "session_id": "string",
+    "session_key": "string",
+    "started_at": "number",
+    "status": "string"
+  },
+  "result": {
+    "session_id": "82559abc",
+    "resumed": "20261212_143142_53a9e8",
+    "message_count": 5,
+    "messages": [
+      {
+        "role": "user",
+        "text": "[[mq:remember fact=stock-fact]] Remember this.",
+        "timestamp": "<number>",
+        "row_id": 1
+      },
+      {
+        "role": "tool",
+        "name": "memory",
+        "context": "+memory: \"MQ-FACT-STOCK-42ecbeff\"",
+        "tool_call_id": "call_remember_5",
+        "timestamp": "<number>",
+        "args": {
+          "target": "memory",
+          "operations": [
+            {
+              "action": "add",
+              "content": "MQ-FACT-STOCK-42ecbeff"
+            }
+          ]
+        }
+      },
+      {
+        "role": "assistant",
+        "text": "MEMORY_STORED",
+        "timestamp": "<number>",
+        "row_id": 4
+      },
+      {
+        "role": "user",
+        "text": "[[mq:hello reply=SECOND]] again",
+        "timestamp": "<number>",
+        "row_id": 5
+      },
+      {
+        "role": "assistant",
+        "text": "SECOND",
+        "timestamp": "<number>",
+        "row_id": 6
+      }
+    ],
+    "messages_omitted": false,
+    "info": {
+      "cwd": "<DISPOSABLE_ROOT>/workspace",
+      "branch": "",
+      "project": null,
+      "model": "mq-fixture",
+      "tools": {},
+      "skills": {},
+      "lazy": true,
+      "desktop_contract": 8,
+      "profile_name": "default"
+    },
+    "inflight": null,
+    "running": false,
+    "session_key": "20261212_143142_53a9e8",
+    "started_at": "<number>",
+    "status": "idle"
+  }
+}

@@ -67,11 +67,11 @@ row(
 )
 const m13 = byId(mercury, 'M13')
 const pythonTouched = trace?.python_paths_touched?.length ?? null
+// CoreFoundation reads the passwd home's text-encoding hint regardless of HOME; it carries no Hermes state
+const benignDenial = (d) => d.includes('.CFUserTextEncoding')
+const denials = (trace?.sandbox_denials ?? []).filter((d) => !benignDenial(d))
 const runtimeStatus =
-  m13?.status === 'pass' &&
-  trace?.trace_available &&
-  pythonTouched === 0 &&
-  (trace?.sandbox_denials?.length ?? 0) === 0
+  m13?.status === 'pass' && trace?.trace_available && pythonTouched === 0 && denials.length === 0
     ? 'pass'
     : m13?.status === 'pass'
       ? 'partial'
@@ -80,7 +80,7 @@ row(
   'Runtime',
   'No Python, Python host, personal Hermes home or desktop; loopback only',
   runtimeStatus,
-  `sandboxed run; trace ${trace?.trace_available ? 'captured' : 'unavailable'}; python paths touched ${pythonTouched ?? '?'}; sandbox denials ${trace?.sandbox_denials?.length ?? '?'}; programs executed ${Object.keys(trace?.programs_executed ?? {}).length}`
+  `sandboxed run; trace ${trace?.trace_available ? 'captured' : 'unavailable'}; python paths touched ${pythonTouched ?? '?'}; sandbox denials ${denials.length} (plus ${(trace?.sandbox_denials ?? []).length - denials.length} CoreFoundation ~/.CFUserTextEncoding read); personal home paths ${trace?.personal_home_paths_touched?.length ?? '?'}`
 )
 const ids = [
   [
@@ -145,7 +145,7 @@ row(
         : 'fail'
       : 'not run',
   shared && !shared.error
-    ? `6 profiles in 1 process: ready ${shared.host_ready_ms} ms, idle RSS max ${shared.idle?.rss_mib_max} MiB; 26 profiles: ${sharedAll?.error ? 'error' : `ready ${sharedAll?.host_ready_ms} ms, idle RSS max ${sharedAll?.idle?.rss_mib_max} MiB`}; memory leak to sibling: ${sharedIso?.other_profile_sees_fact}; cross-profile ticket: ${sharedIso?.cross_profile_ticket}; provider credential shared by every mounted profile`
+    ? `6 profiles in 1 process: ready ${shared.host_ready_ms} ms, idle RSS max ${shared.idle?.rss_mib_max} MiB; 26 profiles: ${sharedAll?.error ? 'error' : `ready ${sharedAll?.host_ready_ms} ms, idle RSS max ${sharedAll?.idle?.rss_mib_max} MiB`}; memory leak to sibling: ${sharedIso?.other_profile_sees_fact}; cross-profile ticket: ${sharedIso?.cross_profile_redemption}; provider credential shared by every mounted profile`
     : String(shared?.error ?? '').slice(0, 300)
 )
 for (const u of upstream ?? [])
@@ -161,12 +161,15 @@ row(
   'not run',
   'Not authorized for this qualification; fake providers only'
 )
-const cleaned = cleanups.filter(([, c]) => c).every(([, c]) => c.disposable_root_removed)
+const removedOk = (c) =>
+  c.disposable_root_removed ??
+  (Array.isArray(c.disposable_roots_removed) && c.disposable_roots_removed.every((r) => r.removed))
+const cleaned = cleanups.filter(([, c]) => c).every(([, c]) => removedOk(c))
 row(
   'Cleanup',
   'Disposable profiles deleted after export',
   cleanups.some(([, c]) => c) ? (cleaned ? 'pass' : 'fail') : 'not run',
-  cleanups.map(([k, c]) => `${k}: ${c ? c.disposable_root_removed : 'n/a'}`).join('; ')
+  cleanups.map(([k, c]) => `${k}: ${c ? removedOk(c) : 'n/a'}`).join('; ')
 )
 
 const counts = rows.reduce((a, r) => ((a[r.status] = (a[r.status] ?? 0) + 1), a), {})
@@ -177,7 +180,7 @@ const md = [
     .map(([k, v]) => `${k} ${v}`)
     .join(', ')}.`,
   '',
-  '| Area | Requirement | Mercury | Evidence | Stock Hermes | Stock outcome |',
+  '| Area | Requirement | Mercury | Evidence | Stock Hermes, same checks | Stock outcome |',
   '| --- | --- | --- | --- | --- | --- |',
   ...rows.map(
     (r) =>

@@ -1,0 +1,54 @@
+{
+  "method": "prompt.receipt",
+  "params": {
+    "session_id": "session-create-<hex-6>",
+    "admission_id": "<hex-9>",
+    "include_result": true
+  },
+  "result_shape": {
+    "admission_id": "string",
+    "authority_epoch": "number",
+    "execution_generation": "number",
+    "outcome": "string",
+    "ref": {
+      "profile_id": "string",
+      "session_id": "string"
+    },
+    "result": {
+      "error": "null",
+      "partial": "boolean",
+      "route": {
+        "model": "string",
+        "provider": "string"
+      },
+      "status": "string",
+      "text": "string"
+    },
+    "route_generation": "number",
+    "sequence": "number",
+    "status": "string"
+  },
+  "result": {
+    "admission_id": "<hex-9>",
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "outcome": "complete",
+    "ref": {
+      "profile_id": "<DISPOSABLE_ROOT>/profiles/avatar",
+      "session_id": "session-create-<hex-6>"
+    },
+    "result": {
+      "error": null,
+      "partial": false,
+      "route": {
+        "model": "mq-fixture",
+        "provider": "http://127.0.0.1:<PORT>/v1"
+      },
+      "status": "complete",
+      "text": "Hello from the fixture."
+    },
+    "route_generation": 1,
+    "sequence": 1,
+    "status": "terminal"
+  }
+}

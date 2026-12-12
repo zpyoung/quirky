@@ -1,0 +1,15 @@
+{
+  "payload": {
+    "actor_id": "loopback:local",
+    "authority_epoch": 1,
+    "change_events": false,
+    "heartbeat": true,
+    "instance_id": "<hex-1>",
+    "profile_id": "<DISPOSABLE_ROOT>/profiles/avatar",
+    "replay_epoch": "<hex-2>",
+    "session_authority": true,
+    "skin": {}
+  },
+  "type": "gateway.ready",
+  "receivedAt": 690.490042
+}

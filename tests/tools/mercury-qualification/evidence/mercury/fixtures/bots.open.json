@@ -1,0 +1,30 @@
+{
+  "method": "bots.open",
+  "params": {
+    "bot_id": "bot-owner-<uuid-7>"
+  },
+  "result_shape": {
+    "bot": {
+      "description": "string",
+      "display_name": "string",
+      "emoji": "string",
+      "id": "string",
+      "name": "string",
+      "scope_id": "null"
+    },
+    "scope_id": "null",
+    "session_id": "string"
+  },
+  "result": {
+    "bot": {
+      "description": "Qualification bot bot-a",
+      "display_name": "bot-a",
+      "emoji": "",
+      "id": "bot-owner-<uuid-7>",
+      "name": "bot-a",
+      "scope_id": null
+    },
+    "scope_id": null,
+    "session_id": "chat-18f08890212ac860-7bc-0"
+  }
+}

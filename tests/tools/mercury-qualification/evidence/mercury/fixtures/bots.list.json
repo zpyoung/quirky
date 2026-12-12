@@ -1,0 +1,36 @@
+{
+  "method": "bots.list",
+  "params": {},
+  "result_shape": {
+    "bots": [
+      {
+        "description": "string",
+        "display_name": "string",
+        "emoji": "string",
+        "id": "string",
+        "name": "string",
+        "scope_id": "null"
+      }
+    ]
+  },
+  "result": {
+    "bots": [
+      {
+        "description": "Qualification bot bot-a",
+        "display_name": "bot-a",
+        "emoji": "",
+        "id": "bot-owner-<uuid-7>",
+        "name": "bot-a",
+        "scope_id": null
+      },
+      {
+        "description": "Qualification bot bot-b",
+        "display_name": "bot-b",
+        "emoji": "",
+        "id": "bot-owner-<uuid-8>",
+        "name": "bot-b",
+        "scope_id": null
+      }
+    ]
+  }
+}

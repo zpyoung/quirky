@@ -1,0 +1,23 @@
+{
+  "event": "projects.changed",
+  "payload": {
+    "profiles": [
+      "default"
+    ],
+    "profile_seqs": {
+      "default": 1
+    },
+    "full_refresh": true,
+    "broadcast_id": "<hex-1>:1"
+  },
+  "payload_shape": {
+    "broadcast_id": "string",
+    "full_refresh": "boolean",
+    "profile_seqs": {
+      "default": "number"
+    },
+    "profiles": [
+      "string"
+    ]
+  }
+}

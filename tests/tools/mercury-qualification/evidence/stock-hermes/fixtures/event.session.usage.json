@@ -1,0 +1,31 @@
+{
+  "event": "session.usage",
+  "payload": {
+    "usage": {
+      "model": "mq-fixture",
+      "input": 0,
+      "output": 0,
+      "reasoning": 0,
+      "prompt": 0,
+      "completion": 0,
+      "total": 0,
+      "calls": 1,
+      "compressions": 0,
+      "active_subagents": 0
+    }
+  },
+  "payload_shape": {
+    "usage": {
+      "active_subagents": "number",
+      "calls": "number",
+      "completion": "number",
+      "compressions": "number",
+      "input": "number",
+      "model": "string",
+      "output": "number",
+      "prompt": "number",
+      "reasoning": "number",
+      "total": "number"
+    }
+  }
+}

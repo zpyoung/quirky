@@ -1,0 +1,31 @@
+{
+  "event": "tool.start",
+  "payload": {
+    "tool_id": "call_remember_5",
+    "name": "memory",
+    "context": "+memory: \"MQ-FACT-STOCK-42ecbeff\"",
+    "args": {
+      "target": "memory",
+      "operations": [
+        {
+          "action": "add",
+          "content": "MQ-FACT-STOCK-42ecbeff"
+        }
+      ]
+    }
+  },
+  "payload_shape": {
+    "args": {
+      "operations": [
+        {
+          "action": "string",
+          "content": "string"
+        }
+      ],
+      "target": "string"
+    },
+    "context": "string",
+    "name": "string",
+    "tool_id": "string"
+  }
+}

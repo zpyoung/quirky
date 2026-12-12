@@ -1,0 +1,23 @@
+{
+  "method": "skill.review.reject",
+  "params": {
+    "proposal_id": "ms-000001a26ab25f1c-000007b6-0000000000000002",
+    "expected_revision": "ms-000001a26ab25f1c-000007b6-0000000000000002:1"
+  },
+  "result_shape": {
+    "id": "string",
+    "revision": "string",
+    "skills": [
+      "string"
+    ],
+    "status": "string"
+  },
+  "result": {
+    "id": "ms-000001a26ab25f1c-000007b6-0000000000000002",
+    "revision": "ms-000001a26ab25f1c-000007b6-0000000000000002:1",
+    "skills": [
+      "mq-review"
+    ],
+    "status": "rejected"
+  }
+}

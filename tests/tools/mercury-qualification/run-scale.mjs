@@ -244,7 +244,7 @@ async function hostIsolation(sockets) {
     stored: stored.text,
     other_profile_sees_fact: recallB.text?.includes(factId) ?? null,
     own_profile_sees_fact: recallA.text?.includes(factId) ?? null,
-    cross_profile_ticket: crossTicket,
+    cross_profile_redemption: crossTicket,
     provider_key_shared_by_all_profiles: true
   }
 }

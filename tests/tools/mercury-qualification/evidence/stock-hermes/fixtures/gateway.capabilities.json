@@ -1,0 +1,12 @@
+{
+  "method": "gateway.capabilities",
+  "params": {},
+  "result_shape": {
+    "per_session_exclusive_submit": "boolean",
+    "resumed_handshake": "boolean"
+  },
+  "result": {
+    "per_session_exclusive_submit": true,
+    "resumed_handshake": false
+  }
+}

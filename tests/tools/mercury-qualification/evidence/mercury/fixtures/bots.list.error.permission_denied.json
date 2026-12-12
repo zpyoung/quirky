@@ -1,0 +1,11 @@
+{
+  "method": "bots.list",
+  "params": {},
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "This account cannot access that operation"
+  }
+}

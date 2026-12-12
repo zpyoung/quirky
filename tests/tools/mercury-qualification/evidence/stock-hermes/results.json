@@ -1,0 +1,241 @@
+{
+  "generated_by": "tests/tools/mercury-qualification/run-stock-hermes.mjs",
+  "hermes_ref": "<hex-33>",
+  "python_version": "Python 3.14.10",
+  "results": [
+    {
+      "id": "H01",
+      "title": "Startup over stdio with ready, capabilities and session.create captured",
+      "source": "executed",
+      "seconds": 9.801,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "ready": true,
+          "session_created": true
+        },
+        "ready_ms": 4832,
+        "ready_payload_keys": [
+          "change_events",
+          "replay_epoch",
+          "skin"
+        ],
+        "client_capabilities": {
+          "server_requests": [
+            "approval",
+            "clarify",
+            "device.authorize",
+            "device.cancel",
+            "device.exec",
+            "device.release",
+            "display.install.sudo",
+            "plugin.request",
+            "preview.act",
+            "preview.read",
+            "secret",
+            "setup_beat",
+            "sudo",
+            "terminal.read",
+            "theme.apply",
+            "theme.pick",
+            "tour",
+            "vault.code",
+            "vault.save_login",
+            "vault.unlock_prompt",
+            "window.read"
+          ],
+          "declines_not_shown": true,
+          "canonical_clarify_batch": true,
+          "client_activity": false,
+          "client_activity_connection": false,
+          "project_sessions_paging": true,
+          "device_bridge": true,
+          "device_bridge_profiles": false,
+          "device_bridge_connections": false
+        },
+        "gateway_capabilities_shape": {
+          "per_session_exclusive_submit": "boolean",
+          "resumed_handshake": "boolean"
+        },
+        "session_info_keys": [
+          "branch",
+          "cwd",
+          "desktop_contract",
+          "lazy",
+          "model",
+          "profile_name",
+          "project",
+          "skills",
+          "tools"
+        ],
+        "tools_list_ok": true
+      }
+    },
+    {
+      "id": "H03",
+      "title": "Interruption: a hung model stream is cancelled and the session stays usable",
+      "source": "executed",
+      "seconds": 11.33,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "interrupted",
+        "interrupt_result": {
+          "status": "interrupted"
+        },
+        "turn_ended_ms": 199,
+        "ended_event": {
+          "type": "message.complete",
+          "status": "interrupted"
+        },
+        "provider_stream_closed_early": true,
+        "provider_requests_for_slow": 2,
+        "next_turn_text": "AFTER"
+      }
+    },
+    {
+      "id": "H05",
+      "title": "Persistent recall and a resumed session across a process restart",
+      "source": "executed",
+      "seconds": 12.09,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "recalled",
+        "resumed_session": true,
+        "resumed_history_user_messages": 3,
+        "recall_text": "SEEN:stock-fact",
+        "memory_write_approvals_asked": 0,
+        "restart_cold_start_ms": 1035
+      }
+    },
+    {
+      "id": "H07",
+      "title": "Reviewed skill revision: write is staged, reviewed and applied by approval",
+      "source": "executed",
+      "seconds": 6.45,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "staged_for_review": true,
+          "approved_applied": true
+        },
+        "proposal_turn": "SKILL_PROPOSED",
+        "edit_turn": "SKILL_PROPOSED",
+        "approve_output": "Approved 1 skills write(s).",
+        "revision_fence_available": false,
+        "review_surface": "command.dispatch name=skills arg=approve <id>"
+      },
+      "notes": "Stock has no expected_revision fence or reject-then-edit RPC; the stale-revision check in M07 has no stock counterpart."
+    },
+    {
+      "id": "H08",
+      "title": "Bounded delegation: children run, depth and fan-out are measured",
+      "source": "executed",
+      "seconds": 25.749,
+      "status": "fail",
+      "evidence": {
+        "failures": [
+          "depth cap allowed 1 grandchildren"
+        ],
+        "outcome": {
+          "children": 2,
+          "depth_capped": false,
+          "fanout_children": 7
+        },
+        "two_tasks_text": "DELEGATION_OK",
+        "child_offered_delegate_task": true,
+        "grandchild_requests": 1,
+        "seven_task_children": 7,
+        "seven_task_turn": "DELEGATION_OK"
+      },
+      "notes": "Stock delegation runs in the background, so counts come from provider requests after the provider goes quiet."
+    },
+    {
+      "id": "H09",
+      "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
+      "source": "executed",
+      "seconds": 9.509,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "effects": 1,
+          "approval_gate": true
+        },
+        "approvals_asked": {
+          "approved_turn": 1,
+          "denied_turn": 1
+        },
+        "offered_mcp_tools": [],
+        "mcp_reachable_via": "tool_call bridge",
+        "approved_turn_text": "PIPELINE_RAN",
+        "denied_turn_text": "PIPELINE_RAN",
+        "mcp_rpc_sequence": [
+          "server/discover",
+          "initialize",
+          "notifications/initialized",
+          "tools/list",
+          "tools/call"
+        ]
+      }
+    },
+    {
+      "id": "H10",
+      "title": "Tool denial: a denied terminal approval leaves no effect",
+      "source": "executed",
+      "seconds": 6.714,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "ran",
+        "plain_write": {
+          "approval_asked": false,
+          "file_created_after_deny": true,
+          "turn_text": "TOOL_RAN"
+        },
+        "gated_delete": {
+          "approval_asked": true,
+          "survived_deny": true,
+          "removed_after_approve": true,
+          "approve_asked": true
+        },
+        "approval_request_keys": [
+          "allow_permanent",
+          "allow_session",
+          "choices",
+          "command",
+          "description",
+          "pattern_key",
+          "pattern_keys",
+          "request_id",
+          "session_id",
+          "timeout_s"
+        ]
+      },
+      "notes": "The plain printf redirect may not be classed dangerous by stock; the rm -rf probe shows the approval gate itself denies without effect."
+    },
+    {
+      "id": "H11",
+      "title": "Scheduled wake fires once across a live gateway and two ticks",
+      "source": "executed",
+      "seconds": 160.54,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "scheduled_runs": 1
+        },
+        "wake_requests_with_tools": 1,
+        "tick_output": [
+          "dependency lock still held after 10.0s; continuing without it (<DISPOSABLE_ROOT>/hermes/installs/e939e5a6c755eec9/locks/install.lock)\nspawnSync <RUNNER_HOME> ETIMEDOUT",
+          ""
+        ],
+        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  1e22b1b75851 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 14:32\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
+        "driver": "hermes gateway run (ticker + headless cron tick x2); headless tick holds agent jobs unless a gateway is up"
+      }
+    }
+  ]
+}

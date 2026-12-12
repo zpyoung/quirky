@@ -1,0 +1,52 @@
+{
+  "method": "skill.review.get",
+  "params": {
+    "proposal_id": "ms-000001a26ab25eed-000007b6-0000000000000001"
+  },
+  "result_shape": {
+    "changes": [
+      {
+        "archived": "boolean",
+        "base_revision": "null",
+        "before_archived": "null",
+        "changed_files": [
+          {
+            "after": "string",
+            "before": "null",
+            "path": "string"
+          }
+        ],
+        "name": "string"
+      }
+    ],
+    "id": "string",
+    "revision": "string",
+    "skills": [
+      "string"
+    ],
+    "status": "string"
+  },
+  "result": {
+    "changes": [
+      {
+        "archived": false,
+        "base_revision": null,
+        "before_archived": null,
+        "changed_files": [
+          {
+            "after": "---\nname: mq-review\ndescription: Qualification skill revision 1.\n---\n# mq-review\n\nRevision 1.\n",
+            "before": null,
+            "path": "SKILL.md"
+          }
+        ],
+        "name": "mq-review"
+      }
+    ],
+    "id": "ms-000001a26ab25eed-000007b6-0000000000000001",
+    "revision": "ms-000001a26ab25eed-000007b6-0000000000000001:1",
+    "skills": [
+      "mq-review"
+    ],
+    "status": "pending"
+  }
+}

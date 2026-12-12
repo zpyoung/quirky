@@ -1,0 +1,17 @@
+{
+  "method": "session.create",
+  "params": {
+    "request_id": "probe-provider-<uuid-3>",
+    "source": "gui",
+    "title": "probe provider",
+    "cwd": "<DISPOSABLE_ROOT>/workspace",
+    "provider": "anthropic"
+  },
+  "error": {
+    "code": 4403,
+    "data": {
+      "reason": "permission_denied"
+    },
+    "message": "Saved providers require the private profile client"
+  }
+}

@@ -1,0 +1,894 @@
+{
+  "counts": {
+    "pass": 19,
+    "partial": 2,
+    "not run": 1
+  },
+  "rows": [
+    {
+      "area": "Build",
+      "requirement": "Pinned fork builds with --locked on clean Apple Silicon macOS; provenance recorded",
+      "status": "pass",
+      "evidence": "rustc rustc 1.100.1 (20ddd0171 2026-11-25); lock 554101c9c61d; 446s; 84252912 bytes; 4 linked libs; fork pin == upstream main: true",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Runtime",
+      "requirement": "No Python, Python host, personal Hermes home or desktop; loopback only",
+      "status": "pass",
+      "evidence": "sandboxed run; trace captured; python paths touched 0; sandbox denials 0 (plus 1 CoreFoundation ~/.CFUserTextEncoding read); personal home paths 1",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Protocol",
+      "requirement": "M01 Port 0 startup, gateway.ready, runtime.describe, rpc.discover captured",
+      "status": "pass",
+      "evidence": "—",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Protocol",
+      "requirement": "M02 Unsupported creation parameters and upstream-only methods recorded",
+      "status": "pass",
+      "evidence": "—",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Lifecycle",
+      "requirement": "M03 create, attach, stream, approve, deny, cancel, interrupt, reconnect, retry",
+      "status": "pass",
+      "evidence": "{\"interrupt\":\"interrupted\",\"denial\":\"denied_no_effect\"}",
+      "stock": "pass",
+      "stock_outcome": "\"interrupted\""
+    },
+    {
+      "area": "Authority",
+      "requirement": "M04 Unauthorized mutation rejected with no state change",
+      "status": "pass",
+      "evidence": "—",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Memory",
+      "requirement": "M05 Persistent recall and resumed session across restart",
+      "status": "pass",
+      "evidence": "{\"recall\":\"recalled\",\"resumed\":\"history_carried\"}",
+      "stock": "pass",
+      "stock_outcome": "\"recalled\""
+    },
+    {
+      "area": "Memory",
+      "requirement": "M06 Two bots keep isolated memories",
+      "status": "partial",
+      "evidence": "— notes: bots were registered by seeding bots.json because the gateway exposes no bot creation RPC",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Skills",
+      "requirement": "M07 Reviewed skill revision",
+      "status": "pass",
+      "evidence": "{\"staged_for_review\":true,\"approved_applied\":true,\"stale_refused\":true}",
+      "stock": "pass",
+      "stock_outcome": "{\"staged_for_review\":true,\"approved_applied\":true}"
+    },
+    {
+      "area": "Delegation",
+      "requirement": "M08 Bounded delegation",
+      "status": "pass",
+      "evidence": "{\"children\":2,\"depth_capped\":true,\"fanout_capped\":true}",
+      "stock": "fail",
+      "stock_outcome": "{\"children\":2,\"depth_capped\":false,\"fanout_children\":7}"
+    },
+    {
+      "area": "MCP",
+      "requirement": "M09 Quirky MCP pipeline proposal",
+      "status": "pass",
+      "evidence": "{\"effects\":1,\"approval_gate\":true}",
+      "stock": "pass",
+      "stock_outcome": "{\"effects\":1,\"approval_gate\":true}"
+    },
+    {
+      "area": "Policy",
+      "requirement": "M10 Tool denial",
+      "status": "pass",
+      "evidence": "\"denied_no_effect\"",
+      "stock": "pass",
+      "stock_outcome": "\"ran\""
+    },
+    {
+      "area": "Scheduling",
+      "requirement": "M11 Scheduled wake, idempotent trigger",
+      "status": "pass",
+      "evidence": "{\"scheduled_runs\":1,\"trigger_runs\":1}",
+      "stock": "pass",
+      "stock_outcome": "{\"scheduled_runs\":1}"
+    },
+    {
+      "area": "Recovery",
+      "requirement": "M12 Crash mid-turn: no replay, unknown held until resolved",
+      "status": "pass",
+      "evidence": "—",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Runtime",
+      "requirement": "M13 Idle process tree, open files and sockets",
+      "status": "pass",
+      "evidence": "—",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Scale",
+      "requirement": "Avatar + 5 active bots + 20 dormant: lazy per-profile owners",
+      "status": "pass",
+      "evidence": "cold start median 181.47 ms; first delta median 22.65 ms; idle RSS max 171.69 MiB over 6 processes; idle CPU 1.83% of a core; lazy wake 196.57 ms",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Scale",
+      "requirement": "Shared gateway host as an isolation mode",
+      "status": "partial",
+      "evidence": "6 profiles in 1 process: ready 367.36 ms, idle RSS max 85.97 MiB; 26 profiles: ready 1814.57 ms, idle RSS max 91.75 MiB; memory leak to sibling: false; cross-profile ticket: undefined; provider credential shared by every mounted profile",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Upstream suites",
+      "requirement": "cargo test --test websocket",
+      "status": "pass",
+      "evidence": "test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.67s (149s)",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Upstream suites",
+      "requirement": "cargo test --test profile_host",
+      "status": "pass",
+      "evidence": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s (9s)",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Upstream suites",
+      "requirement": "cargo test --test managed_skills",
+      "status": "pass",
+      "evidence": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s (6s)",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Live provider",
+      "requirement": "Direct Anthropic test",
+      "status": "not run",
+      "evidence": "Not authorized for this qualification; fake providers only",
+      "stock": "—",
+      "stock_outcome": "—"
+    },
+    {
+      "area": "Cleanup",
+      "requirement": "Disposable profiles deleted after export",
+      "status": "pass",
+      "evidence": "mercury: true; scale: true; stock-hermes: true",
+      "stock": "—",
+      "stock_outcome": "—"
+    }
+  ],
+  "provenance": {
+    "mercury": {
+      "repository": "zpyoung/mercury-hermes-rust-rewrite",
+      "pin": "cda9167e28368f1bad57dbb8a8d123897c94ff51",
+      "upstream_repository": "https://github.com/itsflownium/mercury-hermes-rust-rewrite.git",
+      "upstream_main": "cda9167e28368f1bad57dbb8a8d123897c94ff51",
+      "pin_is_ancestor_of_upstream_main": true,
+      "commits_only_in_fork_pin": 0,
+      "commits_only_in_upstream_main": 0,
+      "hermes_agent_upstream_ref": "56b897886c4709c56b915c6e8b3bf90654052fca"
+    },
+    "toolchain": {
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25);binary: rustc;commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf;commit-date: 2026-11-25;host: aarch64-apple-darwin;release: 1.100.1;LLVM version: 23.1.5;",
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "host": "Darwin arm64",
+      "macos": "15.8.3",
+      "xcode": "Xcode 16.4 Build version 16F6 "
+    },
+    "build": {
+      "command": "cargo build --locked --release -p hermes-gateway --bin hermes-gateway ",
+      "features": "default",
+      "profile": "release (strip = true, from workspace Cargo.toml)",
+      "rustflags": null,
+      "cargo_lock_sha256": "554101c9c61d51651fa8ad4283204f7df2642ad3728c833618135701fbcc5f8d",
+      "seconds": 446,
+      "target_cache_restored": true
+    },
+    "binary": {
+      "sha256": "4f8ff8e8421e3a29b7a4ec27e3eca5f1faf4518c881ed3e0c2738d74ba941474",
+      "bytes": 84252912,
+      "linked_libraries": [
+        "/usr/lib/libSystem.B.dylib",
+        "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+        "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+        "/usr/lib/libiconv.2.dylib"
+      ],
+      "crate_count": 520,
+      "python_related_strings": 109
+    }
+  },
+  "scale": {
+    "provider": "deterministic fake (zero inference latency)",
+    "idle_seconds": 30,
+    "modes": {
+      "lazy_per_profile_owners": {
+        "processes_running": 6,
+        "dormant_profiles_running": 0,
+        "all_active_ready_sequential_ms": 1093.62,
+        "cold_start_ms_median": 181.47,
+        "first_delta_ms_median": 22.65,
+        "idle": {
+          "duration_s": 30,
+          "rss_mib_max": 171.69,
+          "rss_mib_mean": 171.54,
+          "cpu_seconds": 0.55,
+          "cpu_percent_of_one_core": 1.83,
+          "process_count_max": 6
+        },
+        "rss_mib_per_process": [
+          28.95,
+          29.08,
+          28.34,
+          28.38,
+          28.34,
+          28.59
+        ],
+        "lazy_wake_to_first_reply_ms": 196.57,
+        "lazy_wake_first": {
+          "session_create_ms": 25.66,
+          "submit_to_provider_ms": 23.17,
+          "submit_to_first_delta_ms": 32.83,
+          "submit_to_complete_ms": 32.89,
+          "ok": true
+        },
+        "per_profile": {
+          "avatar": {
+            "cold_start_ms": 169.9,
+            "session_create_ms": 21.84,
+            "submit_to_provider_ms": 24.78,
+            "submit_to_first_delta_ms": 28.75,
+            "submit_to_complete_ms": 28.79,
+            "ok": true
+          },
+          "bot-1": {
+            "cold_start_ms": 173.67,
+            "session_create_ms": 20.18,
+            "submit_to_provider_ms": 19.23,
+            "submit_to_first_delta_ms": 22.48,
+            "submit_to_complete_ms": 22.52,
+            "ok": true
+          },
+          "bot-2": {
+            "cold_start_ms": 176.41,
+            "session_create_ms": 18.96,
+            "submit_to_provider_ms": 20.39,
+            "submit_to_first_delta_ms": 22.97,
+            "submit_to_complete_ms": 23.01,
+            "ok": true
+          },
+          "bot-3": {
+            "cold_start_ms": 200.99,
+            "session_create_ms": 18.8,
+            "submit_to_provider_ms": 19.77,
+            "submit_to_first_delta_ms": 22.36,
+            "submit_to_complete_ms": 22.42,
+            "ok": true
+          },
+          "bot-4": {
+            "cold_start_ms": 190.31,
+            "session_create_ms": 19.5,
+            "submit_to_provider_ms": 19.44,
+            "submit_to_first_delta_ms": 21.67,
+            "submit_to_complete_ms": 21.69,
+            "ok": true
+          },
+          "bot-5": {
+            "cold_start_ms": 181.47,
+            "session_create_ms": 19.72,
+            "submit_to_provider_ms": 20.09,
+            "submit_to_first_delta_ms": 22.65,
+            "submit_to_complete_ms": 22.69,
+            "ok": true
+          }
+        }
+      },
+      "shared_host_active": {
+        "profiles_mounted": 6,
+        "processes_running": 1,
+        "host_ready_ms": 367.36,
+        "startup_record_shape": {
+          "http_url": "http://127.0.0.1:<PORT>",
+          "implementation": "hermes-rust",
+          "profiles": [
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-1>",
+              "home": "<DISPOSABLE_ROOT>/profiles/avatar",
+              "instance_id": "<hex-2>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-3>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-1",
+              "instance_id": "<hex-4>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-5>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-2",
+              "instance_id": "<hex-6>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-7>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-3",
+              "instance_id": "<hex-8>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-9>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-4",
+              "instance_id": "<hex-10>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-11>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-5",
+              "instance_id": "<hex-12>",
+              "state": "ready"
+            }
+          ]
+        },
+        "first_delta_ms_median": 19.4,
+        "idle": {
+          "duration_s": 30,
+          "rss_mib_max": 85.97,
+          "rss_mib_mean": 85.95,
+          "cpu_seconds": 0.62,
+          "cpu_percent_of_one_core": 2.07,
+          "process_count_max": 1
+        },
+        "isolation": {
+          "checked": true,
+          "stored": "MEMORY_STORED",
+          "other_profile_sees_fact": false,
+          "own_profile_sees_fact": true,
+          "cross_profile_ticket": "<REDACTED>",
+          "provider_key_shared_by_all_profiles": true
+        },
+        "per_profile": {
+          "avatar": {
+            "session_create_ms": 39.9,
+            "submit_to_provider_ms": 25.16,
+            "submit_to_first_delta_ms": 26.92,
+            "submit_to_complete_ms": 26.94,
+            "ok": true
+          },
+          "bot-1": {
+            "session_create_ms": 19.08,
+            "submit_to_provider_ms": 11.58,
+            "submit_to_first_delta_ms": 13.44,
+            "submit_to_complete_ms": 13.47,
+            "ok": true
+          },
+          "bot-2": {
+            "session_create_ms": 19.26,
+            "submit_to_provider_ms": 15.15,
+            "submit_to_first_delta_ms": 19.4,
+            "submit_to_complete_ms": 19.46,
+            "ok": true
+          },
+          "bot-3": {
+            "session_create_ms": 20.87,
+            "submit_to_provider_ms": 15.21,
+            "submit_to_first_delta_ms": 18.02,
+            "submit_to_complete_ms": 18.04,
+            "ok": true
+          },
+          "bot-4": {
+            "session_create_ms": 19.58,
+            "submit_to_provider_ms": 13.53,
+            "submit_to_first_delta_ms": 16.11,
+            "submit_to_complete_ms": 16.14,
+            "ok": true
+          },
+          "bot-5": {
+            "session_create_ms": 22.87,
+            "submit_to_provider_ms": 18.1,
+            "submit_to_first_delta_ms": 25.88,
+            "submit_to_complete_ms": 25.98,
+            "ok": true
+          }
+        }
+      },
+      "shared_host_all": {
+        "profiles_mounted": 26,
+        "processes_running": 1,
+        "host_ready_ms": 1814.57,
+        "startup_record_shape": {
+          "http_url": "http://127.0.0.1:<PORT>",
+          "implementation": "hermes-rust",
+          "profiles": [
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-13>",
+              "home": "<DISPOSABLE_ROOT>/profiles/avatar",
+              "instance_id": "<hex-14>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-15>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-1",
+              "instance_id": "<hex-16>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-17>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-2",
+              "instance_id": "<hex-18>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-19>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-3",
+              "instance_id": "<hex-20>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-21>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-4",
+              "instance_id": "<hex-22>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-23>",
+              "home": "<DISPOSABLE_ROOT>/profiles/bot-5",
+              "instance_id": "<hex-24>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-25>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-01",
+              "instance_id": "<hex-26>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-27>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-02",
+              "instance_id": "<hex-28>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-29>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-03",
+              "instance_id": "<hex-30>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-31>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-04",
+              "instance_id": "<hex-32>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-33>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-05",
+              "instance_id": "<hex-34>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-35>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-06",
+              "instance_id": "<hex-36>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-37>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-07",
+              "instance_id": "<hex-38>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-39>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-08",
+              "instance_id": "<hex-40>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-41>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-09",
+              "instance_id": "<hex-42>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-43>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-10",
+              "instance_id": "<hex-44>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-45>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-11",
+              "instance_id": "<hex-46>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-47>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-12",
+              "instance_id": "<hex-48>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-49>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-13",
+              "instance_id": "<hex-50>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-51>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-14",
+              "instance_id": "<hex-52>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-53>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-15",
+              "instance_id": "<hex-54>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-55>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-16",
+              "instance_id": "<hex-56>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-57>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-17",
+              "instance_id": "<hex-58>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-59>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-18",
+              "instance_id": "<hex-60>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-61>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-19",
+              "instance_id": "<hex-62>",
+              "state": "ready"
+            },
+            {
+              "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-63>",
+              "home": "<DISPOSABLE_ROOT>/profiles/dormant-20",
+              "instance_id": "<hex-64>",
+              "state": "ready"
+            }
+          ]
+        },
+        "first_delta_ms_median": 21.5,
+        "idle": {
+          "duration_s": 30,
+          "rss_mib_max": 91.75,
+          "rss_mib_mean": 91.74,
+          "cpu_seconds": 2.39,
+          "cpu_percent_of_one_core": 7.97,
+          "process_count_max": 1
+        },
+        "isolation": {
+          "checked": true,
+          "stored": "MEMORY_STORED",
+          "other_profile_sees_fact": false,
+          "own_profile_sees_fact": true,
+          "cross_profile_ticket": "<REDACTED>",
+          "provider_key_shared_by_all_profiles": true
+        },
+        "per_profile": {
+          "avatar": {
+            "session_create_ms": 189.86,
+            "submit_to_provider_ms": 22.74,
+            "submit_to_first_delta_ms": 32.2,
+            "submit_to_complete_ms": 32.36,
+            "ok": true
+          },
+          "bot-1": {
+            "session_create_ms": 26.68,
+            "submit_to_provider_ms": 18.51,
+            "submit_to_first_delta_ms": 21.5,
+            "submit_to_complete_ms": 21.57,
+            "ok": true
+          },
+          "bot-2": {
+            "session_create_ms": 30.29,
+            "submit_to_provider_ms": 15.71,
+            "submit_to_first_delta_ms": 18.73,
+            "submit_to_complete_ms": 18.83,
+            "ok": true
+          },
+          "bot-3": {
+            "session_create_ms": 23.92,
+            "submit_to_provider_ms": 15.16,
+            "submit_to_first_delta_ms": 18.04,
+            "submit_to_complete_ms": 18.09,
+            "ok": true
+          },
+          "bot-4": {
+            "session_create_ms": 40.89,
+            "submit_to_provider_ms": 18.74,
+            "submit_to_first_delta_ms": 21.45,
+            "submit_to_complete_ms": 21.5,
+            "ok": true
+          },
+          "bot-5": {
+            "session_create_ms": 27.77,
+            "submit_to_provider_ms": 19.48,
+            "submit_to_first_delta_ms": 23.62,
+            "submit_to_complete_ms": 23.65,
+            "ok": true
+          }
+        }
+      }
+    },
+    "disk": {
+      "binary_bytes": 84254720,
+      "active_profile_bytes_median": 3534848,
+      "dormant_profile_bytes_median": 2478080,
+      "all_profiles_bytes": 72744960
+    },
+    "dormant_seed": {
+      "cold_start_ms_median": 189.76,
+      "first_delta_ms_median": 24.73
+    }
+  },
+  "stock_results": [
+    {
+      "id": "H01",
+      "title": "Startup over stdio with ready, capabilities and session.create captured",
+      "source": "executed",
+      "seconds": 9.801,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "ready": true,
+          "session_created": true
+        },
+        "ready_ms": 4832,
+        "ready_payload_keys": [
+          "change_events",
+          "replay_epoch",
+          "skin"
+        ],
+        "client_capabilities": {
+          "server_requests": [
+            "approval",
+            "clarify",
+            "device.authorize",
+            "device.cancel",
+            "device.exec",
+            "device.release",
+            "display.install.sudo",
+            "plugin.request",
+            "preview.act",
+            "preview.read",
+            "secret",
+            "setup_beat",
+            "sudo",
+            "terminal.read",
+            "theme.apply",
+            "theme.pick",
+            "tour",
+            "vault.code",
+            "vault.save_login",
+            "vault.unlock_prompt",
+            "window.read"
+          ],
+          "declines_not_shown": true,
+          "canonical_clarify_batch": true,
+          "client_activity": false,
+          "client_activity_connection": false,
+          "project_sessions_paging": true,
+          "device_bridge": true,
+          "device_bridge_profiles": false,
+          "device_bridge_connections": false
+        },
+        "gateway_capabilities_shape": {
+          "per_session_exclusive_submit": "boolean",
+          "resumed_handshake": "boolean"
+        },
+        "session_info_keys": [
+          "branch",
+          "cwd",
+          "desktop_contract",
+          "lazy",
+          "model",
+          "profile_name",
+          "project",
+          "skills",
+          "tools"
+        ],
+        "tools_list_ok": true
+      }
+    },
+    {
+      "id": "H03",
+      "title": "Interruption: a hung model stream is cancelled and the session stays usable",
+      "source": "executed",
+      "seconds": 11.33,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "interrupted",
+        "interrupt_result": {
+          "status": "interrupted"
+        },
+        "turn_ended_ms": 199,
+        "ended_event": {
+          "type": "message.complete",
+          "status": "interrupted"
+        },
+        "provider_stream_closed_early": true,
+        "provider_requests_for_slow": 2,
+        "next_turn_text": "AFTER"
+      }
+    },
+    {
+      "id": "H05",
+      "title": "Persistent recall and a resumed session across a process restart",
+      "source": "executed",
+      "seconds": 12.09,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "recalled",
+        "resumed_session": true,
+        "resumed_history_user_messages": 3,
+        "recall_text": "SEEN:stock-fact",
+        "memory_write_approvals_asked": 0,
+        "restart_cold_start_ms": 1035
+      }
+    },
+    {
+      "id": "H07",
+      "title": "Reviewed skill revision: write is staged, reviewed and applied by approval",
+      "source": "executed",
+      "seconds": 6.45,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "staged_for_review": true,
+          "approved_applied": true
+        },
+        "proposal_turn": "SKILL_PROPOSED",
+        "edit_turn": "SKILL_PROPOSED",
+        "approve_output": "Approved 1 skills write(s).",
+        "revision_fence_available": false,
+        "review_surface": "command.dispatch name=skills arg=approve <id>"
+      },
+      "notes": "Stock has no expected_revision fence or reject-then-edit RPC; the stale-revision check in M07 has no stock counterpart."
+    },
+    {
+      "id": "H08",
+      "title": "Bounded delegation: children run, depth and fan-out are measured",
+      "source": "executed",
+      "seconds": 25.749,
+      "status": "fail",
+      "evidence": {
+        "failures": [
+          "depth cap allowed 1 grandchildren"
+        ],
+        "outcome": {
+          "children": 2,
+          "depth_capped": false,
+          "fanout_children": 7
+        },
+        "two_tasks_text": "DELEGATION_OK",
+        "child_offered_delegate_task": true,
+        "grandchild_requests": 1,
+        "seven_task_children": 7,
+        "seven_task_turn": "DELEGATION_OK"
+      },
+      "notes": "Stock delegation runs in the background, so counts come from provider requests after the provider goes quiet."
+    },
+    {
+      "id": "H09",
+      "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
+      "source": "executed",
+      "seconds": 9.509,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "effects": 1,
+          "approval_gate": true
+        },
+        "approvals_asked": {
+          "approved_turn": 1,
+          "denied_turn": 1
+        },
+        "offered_mcp_tools": [],
+        "mcp_reachable_via": "tool_call bridge",
+        "approved_turn_text": "PIPELINE_RAN",
+        "denied_turn_text": "PIPELINE_RAN",
+        "mcp_rpc_sequence": [
+          "server/discover",
+          "initialize",
+          "notifications/initialized",
+          "tools/list",
+          "tools/call"
+        ]
+      }
+    },
+    {
+      "id": "H10",
+      "title": "Tool denial: a denied terminal approval leaves no effect",
+      "source": "executed",
+      "seconds": 6.714,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "ran",
+        "plain_write": {
+          "approval_asked": false,
+          "file_created_after_deny": true,
+          "turn_text": "TOOL_RAN"
+        },
+        "gated_delete": {
+          "approval_asked": true,
+          "survived_deny": true,
+          "removed_after_approve": true,
+          "approve_asked": true
+        },
+        "approval_request_keys": [
+          "allow_permanent",
+          "allow_session",
+          "choices",
+          "command",
+          "description",
+          "pattern_key",
+          "pattern_keys",
+          "request_id",
+          "session_id",
+          "timeout_s"
+        ]
+      },
+      "notes": "The plain printf redirect may not be classed dangerous by stock; the rm -rf probe shows the approval gate itself denies without effect."
+    },
+    {
+      "id": "H11",
+      "title": "Scheduled wake fires once across a live gateway and two ticks",
+      "source": "executed",
+      "seconds": 160.54,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "scheduled_runs": 1
+        },
+        "wake_requests_with_tools": 1,
+        "tick_output": [
+          "dependency lock still held after 10.0s; continuing without it (<DISPOSABLE_ROOT>/hermes/installs/e939e5a6c755eec9/locks/install.lock)\nspawnSync <RUNNER_HOME> ETIMEDOUT",
+          ""
+        ],
+        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  1e22b1b75851 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 14:32\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
+        "driver": "hermes gateway run (ticker + headless cron tick x2); headless tick holds agent jobs unless a gateway is up"
+      }
+    }
+  ]
+}

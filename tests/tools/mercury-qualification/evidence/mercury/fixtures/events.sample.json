@@ -1,0 +1,20 @@
+{
+  "admission_id": "<hex-9>",
+  "authority_epoch": 1,
+  "execution_generation": 1,
+  "payload": {
+    "error": null,
+    "partial": false,
+    "route": {
+      "model": "mq-fixture",
+      "provider": "http://127.0.0.1:<PORT>/v1"
+    },
+    "status": "complete",
+    "text": "Hello from the fixture."
+  },
+  "replay_epoch": "<hex-7>",
+  "seq": 6,
+  "session_id": "session-create-<hex-6>",
+  "type": "message.complete",
+  "receivedAt": 911.038
+}

@@ -1,15 +1,16 @@
 name: Mercury gateway qualification
 on:
-  push:
-    branches: ['zpyoung/mercury-995-gateway-proof']
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'tests/tools/mercury-qualification/**'
+      - '!tests/tools/mercury-qualification/evidence/**'
       - '.github/workflows/mercury-qualification.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: mercury-qualification-${{ github.ref }}
+  group: mercury-qualification-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: false
 env:
   MERCURY_REPOSITORY: zpyoung/mercury-hermes-rust-rewrite
@@ -18,6 +19,7 @@ env:
   HERMES_REF: 56b897886c4709c56b915c6e8b3bf90654052fca
 jobs:
   build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -125,6 +127,7 @@ jobs:
           retention-days: 90
 
   upstream-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 90
     steps:
@@ -162,6 +165,7 @@ jobs:
           retention-days: 90
 
   stock-hermes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 60
     steps:
