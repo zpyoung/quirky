@@ -30,6 +30,7 @@ on:
             workspace-bulk-commit-protection,
             workspace-cleanup-budget-progress,
             workspace-card-polish,
+            workspace-main-integration,
             workspace-volume-identity,
             workspace-folder-archive-receipt,
             workspace-phone-folder-archive,
@@ -344,6 +345,29 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/quirky-runtime.test.ts
           -t 'fresh, single-use confirmation|clean phone worktree'
+
+  workspace-main-integration:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-main-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Verify workspace callers of the merged main helpers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/shared/worktree-name-suggestion.test.ts
+          src/shared/worktree/retired-name-registry.test.ts
+          src/shared/worktree/sort-order-update.test.ts
+          src/renderer/src/store/slices/worktrees/listing/worktree-sort-order-patch.test.ts
+          src/main/workspace-cleanup-runner.test.ts
+          src/main/workspace-cleanup-pass-progress.test.ts
+          src/main/workspace-cleanup-prunable-registration.test.ts
 
   workspace-card-polish:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-card-polish'
