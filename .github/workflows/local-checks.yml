@@ -64,6 +64,7 @@ on:
             avatar-pane-polish,
             avatar-phone-status,
             avatar-source-open,
+            avatar-thread-blocks,
             avatar-briefing-locales
           ]
         default: contracts
@@ -557,6 +558,47 @@ jobs:
           mobile/src/needs-you/needs-you-source-target.ts
           mobile/src/needs-you/NeedsYouRow.tsx
           mobile/src/needs-you/NeedsYouFloorDetail.tsx
+
+  avatar-thread-blocks:
+    if: inputs.diagnostics == 'avatar-thread-blocks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm run build:packages
+      - name: Check mounted phone Avatar thread blocks
+        env:
+          QUIRKY_AVATAR_THREAD_SCREENSHOTS: ${{ runner.temp }}/avatar-thread-blocks
+        run: |
+          export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome)"
+          test -x "$QUIRKY_MOBILE_WEB_RENDER_BROWSER"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            config/scripts/mobile-web-app-avatar-thread-blocks-render.test.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: avatar-thread-blocks-screenshots
+          path: ${{ runner.temp }}/avatar-thread-blocks/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Verify the shipped mobile web bundle and original byte cap
+        if: '!cancelled()'
+        run: pnpm run build:mobile-web
+      - name: Check phone claim chips
+        if: '!cancelled()'
+        run: >-
+          pnpm --dir mobile exec vitest run
+          src/avatar/AvatarClaim.test.tsx
 
   avatar-briefing-locales:
     if: inputs.diagnostics == 'avatar-briefing-locales' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')
