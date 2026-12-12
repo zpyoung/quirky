@@ -180,25 +180,24 @@ describe('PipelinesSettingsSection', () => {
       'Reproduce with a failing test, fix it, simplify, review, and open a draft PR.'
     )
 
-    // Canvas renders single-agent rounds (Simplify), check-then-fix rounds (Review), gate diamonds, skip arcs
+    // Canvas renders single-agent rounds (Simplify), the review-kind node (Review), gate diamonds, skip arcs
     const simplifyStage = container.querySelector('[data-stage-id="simplify"]')
     expect(simplifyStage).not.toBeNull()
     expect(container.querySelector('[data-node-kind="single-agent"]')).not.toBeNull()
-    expect(container.querySelector('[data-node-kind="check"]')).not.toBeNull()
-    expect(container.querySelector('[data-node-kind="fix"]')).not.toBeNull()
+    expect(container.querySelector('[data-node-kind="review"]')).not.toBeNull()
     expect(container.querySelector('[data-gate-stage-id="reproduce"]')).not.toBeNull()
     expect(container.querySelector('[data-skip-stage-id="simplify"]')).not.toBeNull()
 
     // Explicitly no "Pipeline as a list" view
     expect(screen.queryByText(/Pipeline as a list/i)).not.toBeInTheDocument()
 
-    // Clicking Review check node opens docked popover on Rounds tab
-    const checkNode = container.querySelector('[data-node-kind="check"]')!
-    await user.click(checkNode)
+    // Clicking the Review node opens the docked popover on the Lenses tab
+    const reviewNode = container.querySelector('[data-node-kind="review"]')!
+    await user.click(reviewNode)
 
     const popover = screen.getByRole('dialog', { name: 'Stage settings' })
     expect(popover).toBeInTheDocument()
-    expect(within(popover).getByRole('tab', { name: 'Rounds' })).toHaveAttribute(
+    expect(within(popover).getByRole('tab', { name: 'Lenses' })).toHaveAttribute(
       'aria-selected',
       'true'
     )
