@@ -381,13 +381,11 @@ test('refuses another owner, missing and unpaired sources without opening anythi
     const cases: {
       title: string
       host: string
-      allowedWorkstreamOwners: (string | null)[]
       item: InboxItem
     }[] = [
       {
         title: 'Another paired owner (decision)',
         host: BYSTANDER,
-        allowedWorkstreamOwners: [null],
         item: passedItem({
           hostId: bystanderHost,
           id: 'itm_wrong_owner_decision',
@@ -401,7 +399,6 @@ test('refuses another owner, missing and unpaired sources without opening anythi
       {
         title: 'Missing decision on the right owner',
         host: HOST,
-        allowedWorkstreamOwners: [null, ownerEnvironment.id],
         item: passedItem({
           hostId: ownerHost,
           id: 'itm_missing_decision',
@@ -415,7 +412,6 @@ test('refuses another owner, missing and unpaired sources without opening anythi
       {
         title: 'Missing workstream on the right owner',
         host: HOST,
-        allowedWorkstreamOwners: [null, ownerEnvironment.id],
         item: passedItem({
           hostId: ownerHost,
           id: 'itm_missing_workstream',
@@ -429,7 +425,6 @@ test('refuses another owner, missing and unpaired sources without opening anythi
       {
         title: 'Pairing no longer present (watcher)',
         host: 'paired host',
-        allowedWorkstreamOwners: [null],
         item: passedItem({
           hostId: retiredHost,
           id: 'itm_retired_pairing_watcher',
@@ -443,7 +438,6 @@ test('refuses another owner, missing and unpaired sources without opening anythi
       {
         title: 'Another paired owner (watcher)',
         host: BYSTANDER,
-        allowedWorkstreamOwners: [null],
         item: passedItem({
           hostId: bystanderHost,
           id: 'itm_wrong_owner_watcher',
@@ -470,7 +464,7 @@ test('refuses another owner, missing and unpaired sources without opening anythi
           workstreamOwner: state?.workstreamOwnerEnvironmentById[workstreamId] ?? null
         }
       }, WORKSTREAM_ID)
-    for (const { title, host, allowedWorkstreamOwners } of cases) {
+    for (const { title, host } of cases) {
       const row = avatar.getByTestId('avatar-batch-item').filter({ hasText: title })
       await expect(row).toBeVisible({ timeout: 45_000 })
       await row.getByRole('button', { name: /^Open on / }).click()
@@ -481,8 +475,12 @@ test('refuses another owner, missing and unpaired sources without opening anythi
       await expect(page.getByTestId('decision-detail-sheet')).toBeHidden()
       const after = await navigation()
       expect(after, title).toMatchObject({ view: 'terminal', watcher: null })
-      // Reading the real owner's workstream may record that owner; no other host may be recorded.
-      expect(allowedWorkstreamOwners, title).toContain(after.workstreamOwner)
+      // The desktop may already map the workstream to its real owner; a refused open must never
+      // record the bystander or a retired pairing.
+      expect(
+        [null, ownerEnvironment.id],
+        `${title}: workstream owner ${after.workstreamOwner} (owner ${ownerEnvironment.id}, bystander ${bystanderEnvironment.id})`
+      ).toContain(after.workstreamOwner)
     }
   } finally {
     await bystander.dispose()
