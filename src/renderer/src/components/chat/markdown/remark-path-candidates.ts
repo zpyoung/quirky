@@ -15,6 +15,17 @@ export function isPathCandidate(content: string): boolean {
   return WHOLE_PATH_CANDIDATE.test(content)
 }
 
+const WHOLE_FILE_NAME_CANDIDATE =
+  /^([\w][\w.-]*\.(?=[A-Za-z0-9]{1,8}(?::\d+(?::\d+)?)?$)[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)(?::\d+(?::\d+)?)?$/
+
+/**
+ * True when inline code is nothing but one bare file name with a lettered extension, optionally with
+ * a line and column. Prose never becomes one: only a writer's own code span names a file this way.
+ */
+export function isFileNameCandidate(content: string): boolean {
+  return WHOLE_FILE_NAME_CANDIDATE.test(content)
+}
+
 /** Splits a written candidate into its path and optional line, as `openFile` wants them. */
 export function splitPathCandidate(candidate: string): { path: string; line?: number } {
   const match = /^(.*?)(?::(\d+)(?::\d+)?)?$/.exec(candidate)
@@ -31,7 +42,7 @@ function collect(parent: Root | Parent, found: Set<string>) {
         found.add(match[0])
       }
     } else if (child.type === 'inlineCode') {
-      if (isPathCandidate(child.value)) {
+      if (isPathCandidate(child.value) || isFileNameCandidate(child.value)) {
         found.add(child.value)
       }
     } else if ('children' in child && !SKIPPED_PARENTS.has(child.type)) {

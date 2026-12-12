@@ -724,6 +724,13 @@ jobs:
           files=(
             src/renderer/src/components/chat/markdown/ChatMarkdown.tsx
             src/renderer/src/components/chat/markdown/ChatMarkdown.streaming-assets.test.tsx
+            src/renderer/src/components/chat/markdown/components.tsx
+            src/renderer/src/components/chat/markdown/remark-path-candidates.ts
+            src/renderer/src/components/chat/markdown/remark-plugins.test.ts
+            src/renderer/src/components/chat/turn/chat-workspace-filename-lookup.ts
+            src/renderer/src/components/chat/turn/chat-workspace-filename-lookup.test.ts
+            src/renderer/src/components/chat/turn/use-chat-markdown-wiring.ts
+            src/renderer/src/components/chat/turn/use-chat-markdown-wiring.test.tsx
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
@@ -738,7 +745,9 @@ jobs:
             ./node_modules/.bin/vitest run --config config/vitest.config.ts \
             src/renderer/src/components/chat/markdown/ChatMarkdown.streaming-assets.test.tsx \
             src/renderer/src/components/chat/markdown/remark-plugins.test.ts \
-            src/renderer/src/components/chat/markdown/fences.test.ts
+            src/renderer/src/components/chat/markdown/fences.test.ts \
+            src/renderer/src/components/chat/turn/chat-workspace-filename-lookup.test.ts \
+            src/renderer/src/components/chat/turn/use-chat-markdown-wiring.test.tsx
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

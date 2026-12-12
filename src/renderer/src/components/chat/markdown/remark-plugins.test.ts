@@ -6,6 +6,7 @@ import { remarkHtmlAllowlist } from './remark-html-allowlist'
 import { remarkMark } from './remark-mark'
 import {
   collectPathCandidates,
+  isFileNameCandidate,
   isPathCandidate,
   PATH_CANDIDATE,
   remarkPathCandidates,
@@ -66,6 +67,23 @@ describe('path candidate helpers', () => {
     expect(isPathCandidate('src/a.ts:4')).toBe(true)
     expect(isPathCandidate('see src/a.ts')).toBe(false)
     expect(isPathCandidate('a.ts')).toBe(false)
+  })
+
+  it('isFileNameCandidate accepts only a whole bare file name with a lettered extension', () => {
+    expect(isFileNameCandidate('logic.md')).toBe(true)
+    expect(isFileNameCandidate('logic.md:12')).toBe(true)
+    expect(isFileNameCandidate('a.tar.gz')).toBe(true)
+    expect(isFileNameCandidate('src/logic.md')).toBe(false)
+    expect(isFileNameCandidate('see logic.md')).toBe(false)
+    expect(isFileNameCandidate('v1.2.3')).toBe(false)
+    expect(isFileNameCandidate('logic')).toBe(false)
+  })
+
+  it('collectPathCandidates takes a bare name from inline code, never from prose', () => {
+    expect(collectPathCandidates('open `logic.md` and notes.md and `src/a.ts`')).toEqual([
+      'logic.md',
+      'src/a.ts'
+    ])
   })
 
   it('splitPathCandidate separates the path from the line', () => {

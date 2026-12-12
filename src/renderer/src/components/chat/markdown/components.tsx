@@ -13,7 +13,7 @@ import { RemoteImageChip } from './blocks/RemoteImageChip'
 import { RenderError } from './blocks/RenderError'
 import type { OpenFenceAtEnd } from './fences'
 import { explainMath, readMathFailure } from './math-errors'
-import { isPathCandidate } from './remark-path-candidates'
+import { isFileNameCandidate, isPathCandidate } from './remark-path-candidates'
 import { FilesContext, ImagesContext, RuntimeContext } from './runtime'
 import { useChatMediaTrigger } from '../chat-media-gallery-context'
 
@@ -280,7 +280,11 @@ function InlineCode({ children, ...rest }: ComponentProps<'code'> & ExtraProps) 
   const text = textOf(children)
   const marked: unknown = 'data-path-candidate' in rest ? rest['data-path-candidate'] : undefined
   const candidate =
-    typeof marked === 'string' ? marked : isPathCandidate(text) && !insideLink ? text : undefined
+    typeof marked === 'string'
+      ? marked
+      : (isPathCandidate(text) || isFileNameCandidate(text)) && !insideLink
+        ? text
+        : undefined
   const resolved = candidate ? files[candidate] : undefined
   if (candidate && resolved) {
     return <PathChip candidate={candidate} line={resolved.line} />

@@ -19,6 +19,8 @@ import {
 import { openNativeChatWebLink } from '../../native-chat/native-chat-web-link-actions'
 import { useNativeChatFileLinkContext } from '../../native-chat/use-native-chat-file-link-context'
 import type { ChatMarkdownAssets } from '../markdown'
+import { isFileNameCandidate } from '../markdown/remark-path-candidates'
+import { findUniqueWorkspaceFileByName } from './chat-workspace-filename-lookup'
 
 const PATH_WITH_POSITION = /^(.*?)(?::(\d+))?(?::(\d+))?$/
 
@@ -44,6 +46,8 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
     }
     const pathExists = createTerminalPathExistenceBatch()
     const existsCache: TerminalPathExistsCache = new Map()
+    // bare names found deeper in the workspace, by the name as written; settled once per resolution
+    const foundByName = new Map<string, string>()
     const openFile = (href: string): void => {
       const target = resolveNativeChatFileLink(href, context)
       if (!target) {
@@ -84,12 +88,29 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
             } catch {
               found[candidate] = null
             }
+            if (found[candidate] === null && isFileNameCandidate(candidate)) {
+              const relative = await findUniqueWorkspaceFileByName(
+                {
+                  worktreeId: context.worktreeId,
+                  worktreePath: context.worktreePath,
+                  runtimeEnvironmentId: context.runtimeEnvironmentId
+                },
+                pathText
+              )
+              if (relative !== null) {
+                foundByName.set(pathText, `${context.worktreePath.replace(/\/+$/, '')}/${relative}`)
+                found[candidate] = line === null ? {} : { line }
+              }
+            }
           })
         )
         return found
       },
       resolveImages: async (srcs) => Object.fromEntries(srcs.map((src) => [src, null])),
-      openFile: (path, line) => openFile(line === undefined ? path : `${path}:${line}`)
+      openFile: (path, line) => {
+        const target = foundByName.get(path) ?? path
+        openFile(line === undefined ? target : `${target}:${line}`)
+      }
     }
     const onOpenLink = (href: string): void => {
       const route = routeNativeChatHref(href)

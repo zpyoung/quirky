@@ -82,6 +82,15 @@ describe('ChatMarkdown resolved assets while the message streams', () => {
     expect(replacement.resolveImages).not.toHaveBeenCalled()
   })
 
+  it('draws a bare file name in inline code as a chip once it resolves, and keeps it as code otherwise', async () => {
+    const assets = assetsFor({ 'logic.md': {} })
+    const text = 'Read `logic.md` and `other.md`'
+    const { container } = render(view({ text, streaming: false, assets }))
+    await waitFor(() => expect(chips(container)).toEqual(['logic.md']))
+    expect(assets.resolveFiles).toHaveBeenCalledExactlyOnceWith(['logic.md', 'other.md'])
+    expect(container.querySelector('code')?.textContent).toBe('other.md')
+  })
+
   it('shows nothing before a stream has settled for the first time', () => {
     const assets = assetsFor({ 'src/a.ts': {} })
     const { container } = render(view({ text: settledText, streaming: true, assets }))
