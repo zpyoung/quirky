@@ -404,12 +404,19 @@ function findMacTerminalHostSignatureProblems(bundle, helperId, expectedTeamId) 
 }
 
 function assertMacTerminalHostSignature(appPath, appId, expectedTeamId) {
-  const { bundle } = macTerminalHostPaths(appPath)
+  const { bundle, terminalHostBin } = macTerminalHostPaths(appPath)
   const problems = findMacTerminalHostSignatureProblems(
     bundle,
     macTerminalHostId(appId),
     expectedTeamId
   )
+  // A hashed identifier would make the daemon refuse the Rust host and fall back to node-pty.
+  const hostIdentifier = readCodesignDetails(terminalHostBin).identifier
+  if (hostIdentifier !== RUST_TERMINAL_HOST_EXECUTABLE) {
+    problems.push(
+      `Rust terminal host signed identifier is ${hostIdentifier}, expected ${RUST_TERMINAL_HOST_EXECUTABLE}`
+    )
+  }
   if (problems.length > 0) {
     throw new Error(`[macos-terminal-host] ${problems.join('; ')}`)
   }

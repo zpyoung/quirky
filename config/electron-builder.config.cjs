@@ -1,6 +1,6 @@
 const { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
-const { join, resolve } = require('node:path')
+const { basename, join, resolve } = require('node:path')
 const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
@@ -752,6 +752,10 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   const args = ['--force', '--sign', identity]
   if (isMacRelease) {
     args.push('--options', 'runtime', '--timestamp')
+  }
+  // The daemon requires exactly this identifier before it starts the Rust host; codesign would append a hash.
+  if (basename(helperPath) === 'quirky-terminal-host') {
+    args.push('--identifier', 'quirky-terminal-host')
   }
   if (entitlements) {
     args.push('--entitlements', entitlements)

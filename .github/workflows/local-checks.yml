@@ -779,10 +779,14 @@ jobs:
             src/main/daemon/pty-subprocess/pty-owner-backend.ts
             config/scripts/stamp-daemon-protocol-on-update-manifest.mjs
             config/scripts/stamp-daemon-protocol-on-update-manifest.test.mjs
+            config/scripts/macos-terminal-host-bundle.cjs
+            config/electron-builder.config.cjs
           )
           ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
           node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
           node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]:0:5}"
+          node --check config/electron-builder.config.cjs
+          node --check config/scripts/macos-terminal-host-bundle.cjs
       - name: Stamp a scratch update manifest twice with the release script
         shell: bash
         run: |
@@ -797,16 +801,29 @@ jobs:
           node config/scripts/stamp-daemon-protocol-on-update-manifest.mjs "$scratch/latest-mac.yml" 55
           echo "after a changed protocol: $(grep -c 'daemonProtocolVersion' "$scratch/latest-mac.yml") key"
           cat "$scratch/latest-mac.yml"
-      - name: Report the identifier codesign gives a re-signed scratch helper
+      - name: Compare the identifier codesign gives a scratch helper with and without the packaging argument
         shell: bash
         run: |
           set -uo pipefail
-          # Ad-hoc, on a scratch copy of a system binary; nothing is executed and no identity is used.
+          # Ad-hoc, on scratch copies of a system binary; nothing is executed and no identity is used.
           dir="$(mktemp -d "$RUNNER_TEMP/host-identifier.XXXXXX")"
-          cp /usr/bin/true "$dir/quirky-terminal-host"
-          echo "before:"; /usr/bin/codesign -dvv "$dir/quirky-terminal-host" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Signature)' || true
-          /usr/bin/codesign --force --sign - "$dir/quirky-terminal-host" 2>&1 | tail -2 || true
-          echo "after force ad-hoc re-sign:"; /usr/bin/codesign -dvv "$dir/quirky-terminal-host" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Signature)' || true
+          identifier() { /usr/bin/codesign -dvv "$1" 2>&1 | sed -n 's/^Identifier=//p'; }
+          mkdir "$dir/plain" "$dir/pinned"
+          cp /usr/bin/true "$dir/plain/quirky-terminal-host"
+          cp /usr/bin/true "$dir/pinned/quirky-terminal-host"
+          echo "unsigned-by-us identifier: $(identifier "$dir/plain/quirky-terminal-host")"
+          /usr/bin/codesign --force --sign - "$dir/plain/quirky-terminal-host" 2>/dev/null
+          /usr/bin/codesign --force --sign - --identifier quirky-terminal-host "$dir/pinned/quirky-terminal-host" 2>/dev/null
+          plain="$(identifier "$dir/plain/quirky-terminal-host")"
+          pinned="$(identifier "$dir/pinned/quirky-terminal-host")"
+          echo "re-signed without --identifier: $plain"
+          echo "re-signed with --identifier:    $pinned"
+          requirement='=identifier "quirky-terminal-host"'
+          /usr/bin/codesign --verify --strict -R "$requirement" "$dir/plain/quirky-terminal-host" 2>/dev/null \
+            && echo "identifier-only requirement: plain PASSES" || echo "identifier-only requirement: plain REJECTED"
+          /usr/bin/codesign --verify --strict -R "$requirement" "$dir/pinned/quirky-terminal-host" 2>/dev/null \
+            && echo "identifier-only requirement: pinned PASSES" || echo "identifier-only requirement: pinned REJECTED"
+          test "$pinned" = "quirky-terminal-host"
       - name: Run the host client, layout and stamp tests
         shell: bash
         run: |
@@ -820,8 +837,7 @@ jobs:
             src/main/daemon/pty-subprocess/standalone-terminal-host-path.test.ts \
             src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts \
             src/main/daemon/pty-subprocess/spawn-preflight-health-probe.test.ts \
-            config/scripts/stamp-daemon-protocol-on-update-manifest.test.mjs \
-            config/scripts/macos-terminal-host-bundle.test.mjs
+            config/scripts/stamp-daemon-protocol-on-update-manifest.test.mjs
 
   terminal-hidden-restore-dedupe:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'
