@@ -98,7 +98,7 @@ async function resolvePipelineCaller(
   }
 }
 
-function assertPeerGateCaller(context: RpcContext): void {
+export function assertPeerGateCaller(context: RpcContext): void {
   const clientKind: string | undefined = context.clientKind
   if (
     context.caller?.kind !== 'paired-device' ||

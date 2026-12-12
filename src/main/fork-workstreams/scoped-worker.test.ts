@@ -16,6 +16,8 @@ import {
   type ScopedWorkerDeps
 } from './scoped-worker'
 import { headOf } from './scoped-worker-git'
+import { executeScopedWorkerOp } from './scoped-worker-peer'
+import { bindPeerTaskPort, parsePeerPath, peerMemberPath } from './scoped-worker-peer-client'
 
 type LaunchArgs = Parameters<WorkstreamPipelinesDeps['launchWorker']>[0]
 
@@ -649,5 +651,137 @@ describe('folder member', () => {
     await worker.discard(record, folder)
 
     expect(existsSync(folder)).toBe(true)
+  })
+})
+
+describe('peer member', () => {
+  const peerHost = 'runtime:env-1'
+  const peerMember: Member = { ...member, hostId: peerHost }
+  let peerData = ''
+  let ops: string[] = []
+  let peerDown = false
+  const peerPath = peerMemberPath('env-1', member.workspaceKey)
+
+  beforeEach(() => {
+    peerData = join(root, 'peer-data')
+    ops = []
+    peerDown = false
+    // the loopback peer runs the real peer-side ops against the test repo
+    bindPeerTaskPort({
+      supportsPeerTasks: async () => true,
+      call: async (_environmentId, workspaceKey, op, args) => {
+        if (peerDown) {
+          throw new Error('peer unreachable')
+        }
+        ops.push(op)
+        return executeScopedWorkerOp(
+          {
+            userDataDir: peerData,
+            resolveLocalWorkspace: () => ({
+              kind: 'git',
+              path: repo,
+              repoId: 'repo-1',
+              branch: null
+            })
+          },
+          { workspaceKey, op, args }
+        )
+      }
+    })
+  })
+
+  afterEach(() => bindPeerTaskPort(null))
+
+  function dispatchPeer(): Promise<TaskRunRecord> {
+    return dispatchGit({ member: peerMember, memberPath: peerPath })
+  }
+
+  function realWorktree(record: TaskRunRecord): string {
+    const real = parsePeerPath(worktreeOf(record))?.worktreePath
+    if (!real) {
+      throw new Error('record has no peer worktree')
+    }
+    return real
+  }
+
+  it('forks the worktree on the peer and launches the session in it as a terminal worker', async () => {
+    const base = await headOf(repo)
+
+    const record = await dispatchPeer()
+
+    const real = realWorktree(record)
+    expect(real).toBe(join(peerData, 'workstream-pipelines', workstream.id, 'tasks', 'T1-a1'))
+    expect(existsSync(real)).toBe(true)
+    expect(record).toMatchObject({ status: 'running', headAtDispatch: base, degraded: null })
+    expect(record.branch).toBe('quirky/ws_01234/T1-a1')
+    expect(launches).toHaveLength(1)
+    expect(launches[0]).toMatchObject({ memberPath: real, surface: 'terminal', member: peerMember })
+  })
+
+  it('audits, acceptance-tests and commits on the peer, then merges and cleans up there', async () => {
+    const base = await headOf(repo)
+    const record = await dispatchPeer()
+    writeFileSync(join(realWorktree(record), 'app.txt'), 'v2\n')
+
+    const result = await worker.evaluateReturn(record, {
+      ...gitSpec,
+      acceptance: ['grep -q v2 app.txt']
+    })
+
+    expect(result).toMatchObject({ outcome: 'accepted' })
+    if (result.outcome !== 'accepted') {
+      throw new Error('expected accepted')
+    }
+    expect(ops).toEqual(
+      expect.arrayContaining(['head', 'changed-paths', 'audited-tree', 'run-acceptance', 'commit'])
+    )
+
+    const merged = await worker.merge(result.record, {
+      repoPath: peerPath,
+      integrationHead: base,
+      isMemberBusy: () => false
+    })
+
+    if (!('mergeCommit' in merged)) {
+      throw new Error(`expected a merge, got ${merged.error}`)
+    }
+    expect(git(repo, ['rev-parse', 'HEAD'])).toBe(merged.mergeCommit)
+    expect(git(repo, ['show', 'HEAD:app.txt'])).toBe('v2')
+    expect(existsSync(realWorktree(record))).toBe(false)
+    expect(ops).toEqual(expect.arrayContaining(['merge', 'cleanup']))
+  })
+
+  it('reports an acceptance failure from the peer without committing', async () => {
+    const record = await dispatchPeer()
+    writeFileSync(join(realWorktree(record), 'app.txt'), 'v2\n')
+
+    const result = await worker.evaluateReturn(record, { ...gitSpec, acceptance: ['false'] })
+
+    expect(result).toMatchObject({ outcome: 'acceptance-failed', command: 'false' })
+    expect(ops).not.toContain('commit')
+  })
+
+  it('discards the peer worktree and branch', async () => {
+    const record = await dispatchPeer()
+
+    await worker.discard(record, peerPath)
+
+    expect(existsSync(realWorktree(record))).toBe(false)
+    expect(git(repo, ['branch', '--list', 'quirky/*'])).toBe('')
+  })
+
+  it('rejects the dispatch without launching when the peer is unreachable', async () => {
+    peerDown = true
+
+    await expect(dispatchPeer()).rejects.toThrow('peer unreachable')
+
+    expect(launches).toEqual([])
+  })
+
+  it('rejects an evaluation when the peer drops mid-audit, leaving the record to the caller', async () => {
+    const record = await dispatchPeer()
+    peerDown = true
+
+    await expect(worker.evaluateReturn(record, gitSpec)).rejects.toThrow('peer unreachable')
   })
 })

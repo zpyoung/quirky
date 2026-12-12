@@ -11,6 +11,7 @@ import {
 import type { ScopedWorker } from './scoped-worker'
 import { applyStalledSettlement, taskAction } from './task-graph-ops'
 import { runPass } from './task-graph-scheduler'
+import { bindPeerTaskPort, parsePeerPath, peerMemberPath } from './scoped-worker-peer-client'
 import {
   acceptanceFailure,
   CHECKPOINT_LENSES,
@@ -539,16 +540,6 @@ describe('remote members without peer tasks', () => {
     expect(recordOf(h, 'R2')).toMatchObject({ status: 'running', degraded: 'remote-serial' })
   })
 
-  it('leaves a task pending when the host can run peer tasks itself', async () => {
-    const rig = await remoteRig()
-    await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
-
-    await rig.pass({ engine: { ...rig.engine.engine, hostSupportsPeerTasks: () => true } })
-
-    expect(statusOf(h, 'R1')).toBe('pending')
-    expect(recordOf(h, 'R1').degraded).toBeNull()
-  })
-
   it('passes a stage whose members are all remote-serial without a final gate, and says so', async () => {
     const rig = await remoteRig()
     await rig.submit([task('R1', { memberKey: MEMBER_WEB })])
@@ -570,6 +561,92 @@ describe('remote members without peer tasks', () => {
     await rig.pass()
 
     expect(stalledDecisions()).toEqual([])
+  })
+})
+
+describe('remote members on a host that can run peer tasks', () => {
+  const PEER_HOST = 'runtime:env-1'
+  const GREEN = 'head_web_1'
+
+  async function peerRig(options: { supported: boolean; folder?: boolean; green?: boolean }) {
+    h.cleanup()
+    const remote = options.folder ? MEMBER_FOLDER : MEMBER_WEB
+    h = createHarness({ members: [memberOf(MEMBER_API), memberOf(remote, PEER_HOST)] })
+    bindPeerTaskPort({
+      supportsPeerTasks: async () => options.supported,
+      call: async () => {
+        throw new Error('the fake worker never reaches the peer')
+      }
+    })
+    const rig = await createRig(h)
+    await rig.submit([task('R1', { memberKey: remote })])
+    if (options.green !== false) {
+      await patchGraph(h, (graph) => {
+        graph.greenByMember[remote] = GREEN
+        graph.integrationHeadByMember[remote] = GREEN
+      })
+    }
+    return rig
+  }
+
+  afterEach(() => bindPeerTaskPort(null))
+
+  it('dispatches the task through the scoped worker with a peer path, like a local git member', async () => {
+    const rig = await peerRig({ supported: true })
+
+    await rig.pass()
+
+    expect(rig.worker.dispatched).toHaveLength(1)
+    const [input] = rig.worker.dispatched
+    expect(input).toMatchObject({ memberKind: 'git', base: GREEN, taskId: 'R1' })
+    expect(parsePeerPath(input?.memberPath ?? '')).toMatchObject({
+      environmentId: 'env-1',
+      workspaceKey: MEMBER_WEB
+    })
+    expect(recordOf(h, 'R1')).toMatchObject({ status: 'running', degraded: null })
+  })
+
+  it('audits, merges and gates the peer member through its peer path', async () => {
+    const rig = await peerRig({ supported: true })
+    await rig.pass()
+    rig.worker.finish('R1')
+
+    await rig.pass()
+
+    expect(statusOf(h, 'R1')).toBe('merged')
+    expect(rig.engine.gates[0]).toMatchObject({
+      memberKey: MEMBER_WEB,
+      repoPath: peerMemberPath('env-1', MEMBER_WEB),
+      kind: 'merge'
+    })
+    expect(graphOf(h).greenByMember[MEMBER_WEB]).toBe('merge_1')
+  })
+
+  it('runs the task serially under the orchestrator when the host lacks the capability', async () => {
+    const rig = await peerRig({ supported: false })
+
+    await rig.pass()
+
+    expect(rig.worker.dispatched).toEqual([])
+    expect(recordOf(h, 'R1')).toMatchObject({ status: 'running', degraded: 'remote-serial' })
+  })
+
+  it('keeps a folder member on a capable host remote-serial', async () => {
+    const rig = await peerRig({ supported: true, folder: true })
+
+    await rig.pass()
+
+    expect(rig.worker.dispatched).toEqual([])
+    expect(recordOf(h, 'R1')).toMatchObject({ status: 'running', degraded: 'remote-serial' })
+  })
+
+  it('runs serially when the peer head was unknown at submit, so there is no green to fork from', async () => {
+    const rig = await peerRig({ supported: true, green: false })
+
+    await rig.pass()
+
+    expect(rig.worker.dispatched).toEqual([])
+    expect(recordOf(h, 'R1')).toMatchObject({ status: 'running', degraded: 'remote-serial' })
   })
 })
 

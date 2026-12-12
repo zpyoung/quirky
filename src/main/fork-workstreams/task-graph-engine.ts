@@ -20,6 +20,11 @@ import { isLocalHostId } from './pipeline-stage-helpers'
 import { changedBetween } from './scoped-worker-git'
 import type { MemberKind, ScopedWorker } from './scoped-worker'
 import {
+  hostSupportsPeerTasks,
+  peerGitMemberPath,
+  routeTaskGraphEngine
+} from './scoped-worker-peer-client'
+import {
   findWorkItem,
   requireDraftGraph,
   taskGraphError,
@@ -55,14 +60,18 @@ async function gitLines(repoPath: string, args: string[]): Promise<string[]> {
   }
 }
 
-const DEFAULT_ENGINE: TaskGraphEngine = {
+const LOCAL_ENGINE: Omit<TaskGraphEngine, 'hostSupportsPeerTasks'> = {
   runGate: runGateCommands,
   changedBetween,
   commitsBetween: (repoPath, from, to) =>
     gitLines(repoPath, ['log', '-z', '--format=%H', `${from}..${to}`]),
   listTestFiles: (repoPath) => gitLines(repoPath, ['ls-files', '-z']),
-  grepFiles: (repoPath, token) => gitLines(repoPath, ['grep', '-l', '-z', '-F', '-e', token]),
-  hostSupportsPeerTasks: () => false
+  grepFiles: (repoPath, token) => gitLines(repoPath, ['grep', '-l', '-z', '-F', '-e', token])
+}
+
+const DEFAULT_ENGINE: TaskGraphEngine = {
+  ...routeTaskGraphEngine(LOCAL_ENGINE),
+  hostSupportsPeerTasks
 }
 
 export function resolveEngine(partial?: Partial<TaskGraphEngine>): TaskGraphEngine {
@@ -97,7 +106,11 @@ export type PassView = {
   config: TaskGraphStageConfig
 }
 
-/** Local members only: remote members need the peer capability, which this engine does not use. */
+/**
+ * Local members, plus git members on a paired runtime whose host can run peer tasks. A peer
+ * member's path is a token the routed git helpers send to its peer; other remote members have no
+ * target and run serially under the orchestrator.
+ */
 export async function resolveMemberTargets(
   ctx: PipelineRuntimeContext,
   workstream: Workstream
@@ -105,6 +118,15 @@ export async function resolveMemberTargets(
   const targets = new Map<string, MemberTarget>()
   for (const member of workstream.members) {
     if (!isLocalHostId(member.hostId, workstream.ownerHostId)) {
+      const peerPath = peerGitMemberPath(member)
+      if (peerPath && (await DEFAULT_ENGINE.hostSupportsPeerTasks(member.hostId))) {
+        targets.set(member.workspaceKey, {
+          member,
+          path: peerPath,
+          kind: 'git',
+          branch: member.branch
+        })
+      }
       continue
     }
     const resolved = await ctx.deps.resolveLocalWorkspace(member.workspaceKey)

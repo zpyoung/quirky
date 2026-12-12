@@ -21,6 +21,13 @@ import {
   mergeNoFf,
   removeTaskWorktree
 } from './scoped-worker-git'
+import {
+  forkPeerWorktree,
+  launchPathOf,
+  parsePeerPath,
+  routeScopedWorkerGit,
+  routeShellCommand
+} from './scoped-worker-peer-client'
 
 const ACCEPTANCE_TIMEOUT_SECONDS = 600
 
@@ -204,7 +211,7 @@ function requireField<T>(value: T | null, name: string): T {
  * store the returned records and cache updates.
  */
 export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
-  const git: ScopedWorkerGit = {
+  const git: ScopedWorkerGit = routeScopedWorkerGit({
     addTaskWorktree,
     auditedTreeHash,
     changedPaths,
@@ -214,10 +221,10 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
     mergeNoFf,
     removeTaskWorktree,
     ...deps.git
-  }
+  })
   const takeSnapshot = deps.snapshotFolder ?? snapshotFolder
   const diffFolder = deps.diffSnapshots ?? diffSnapshots
-  const runShell = deps.runShellCommand ?? runShellCommand
+  const runShell = routeShellCommand(deps.runShellCommand ?? runShellCommand)
   const timeoutSeconds = deps.acceptanceTimeoutSeconds ?? ACCEPTANCE_TIMEOUT_SECONDS
 
   const snapshotPath = (sessionId: string): string =>
@@ -284,9 +291,21 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
         branch = prior.branch
       } else {
         const name = `${taskId}-a${attempt}`
-        worktreePath = join(deps.userDataDir, 'workstream-pipelines', workstream.id, 'tasks', name)
         branch = `quirky/${workstream.id.slice(0, 8)}/${name}`
-        await git.addTaskWorktree(input.memberPath, worktreePath, branch, input.base)
+        const peer = parsePeerPath(input.memberPath)
+        if (peer) {
+          const fork = { workstreamId: workstream.id, name, branch, base: input.base }
+          worktreePath = await forkPeerWorktree(peer, fork)
+        } else {
+          worktreePath = join(
+            deps.userDataDir,
+            'workstream-pipelines',
+            workstream.id,
+            'tasks',
+            name
+          )
+          await git.addTaskWorktree(input.memberPath, worktreePath, branch, input.base)
+        }
         createdWorktree = true
       }
       headAtDispatch = await git.headOf(worktreePath)
@@ -298,8 +317,8 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
         stage: input.stage,
         role: input.kind === 'fix' ? 'fix' : 'work',
         member: input.member,
-        memberPath: worktreePath,
-        surface: 'chat',
+        memberPath: launchPathOf(worktreePath),
+        surface: parsePeerPath(worktreePath) ? 'terminal' : 'chat',
         agent: input.cast.agent,
         model: input.cast.model,
         effort: input.cast.effort,

@@ -6,6 +6,7 @@ import { fileCastOrSkillFailureDecision, resolveStageCast } from './pipeline-mem
 import { emitSignal } from './pipeline-context'
 import { findUnsettledStageDecision, isLocalHostId } from './pipeline-stage-helpers'
 import { ScopeLockedError } from './scoped-worker'
+import { parsePeerPath } from './scoped-worker-peer-client'
 import {
   commitRecord,
   nowIso,
@@ -74,6 +75,7 @@ async function resolveWorkerCast(env: PassEnv, item: WorkItem, target: MemberTar
     return null
   }
   const role = item.kind === 'fix' ? 'fix' : 'work'
+  const onPeer = parsePeerPath(target.path) !== null
   const cast = await resolveStageCast(env.ctx, {
     workstream: view.workstream,
     cast: view.config.implementerCast ?? view.stage.cast,
@@ -81,8 +83,8 @@ async function resolveWorkerCast(env: PassEnv, item: WorkItem, target: MemberTar
     role,
     stageSkill: null,
     allowPromptOnly: true,
-    isRemoteMember: false,
-    memberPath: target.path,
+    isRemoteMember: onPeer,
+    memberPath: onPeer ? null : target.path,
     authorFamilies: []
   })
   if (cast.ok) {
@@ -309,15 +311,14 @@ export async function dispatchStep(env: PassEnv): Promise<void> {
   for (const task of readyTasks(graph)) {
     const target = env.targets.get(task.memberKey)
     const item = findWorkItem(graph, task.id)
-    const remoteHost = target ? null : remoteMemberHost(view, task.memberKey)
-    if (remoteHost !== null) {
+    const remoteHost = remoteMemberHost(view, task.memberKey)
+    // a remote member with no peer target, or no green commit to fork from, runs serially
+    if (remoteHost !== null && (!target || graph.greenByMember[task.memberKey] === undefined)) {
       const blocked = remoteBusy.has(task.memberKey) || task.scopeFiles.some((p) => locks.has(p))
-      if (!blocked && !(await env.engine.hostSupportsPeerTasks(remoteHost))) {
-        if (await startRemoteSerial(env, task)) {
-          remoteBusy.add(task.memberKey)
-          for (const path of task.scopeFiles) {
-            locks.add(path)
-          }
+      if (!blocked && (await startRemoteSerial(env, task))) {
+        remoteBusy.add(task.memberKey)
+        for (const path of task.scopeFiles) {
+          locks.add(path)
         }
       }
       continue
