@@ -6,10 +6,11 @@ import {
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
+import { PAUSE_ALL_KEY, errorText } from './bot-chats'
 import { retireIdleBotChat } from './bot-idle-chats'
 import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
+import { BotWorkflowChats } from './bot-workflow-chats'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
 export type { BotTrigger } from './bot-trigger-queue'
@@ -18,8 +19,9 @@ export type { BotTrigger } from './bot-trigger-queue'
  * Every bot on this desktop host: the chats, registry and caps of `BotChats`, plus the changes you
  * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
-export class BotRuntime extends BotChats {
+export class BotRuntime extends BotWorkflowChats {
   private readonly deleting = new Set<string>()
+  private readonly closeListeners = new Set<(item: BotItem) => void>()
   private gatedBotRecords: boolean | null = null
   private purging: Promise<void> | undefined
 
@@ -188,6 +190,13 @@ export class BotRuntime extends BotChats {
       }
     }
     this.deps.avatar.cancelAsks([item.id])
+    for (const listener of this.closeListeners) {
+      try {
+        listener(closed)
+      } catch (error) {
+        this.warn('an item-closed listener failed', { error: errorText(error) })
+      }
+    }
     const bot = this.deps.store.getBot(item.botId)
     if (bot === null) {
       return { item: closed, journal: null }
@@ -196,6 +205,14 @@ export class BotRuntime extends BotChats {
     this.deps.store.addActivity(item.id, 'journal', journal)
     this.deps.avatar.logUpdate(bot.id, { event: 'item-closed', itemId: item.id, line: journal })
     return { item: closed, journal }
+  }
+
+  /** Told once for each item `closeItem` closes. */
+  onItemClosed(listener: (item: BotItem) => void): () => void {
+    this.closeListeners.add(listener)
+    return () => {
+      this.closeListeners.delete(listener)
+    }
   }
 
   protected override async queueOverflowed(trigger: BotTrigger): Promise<void> {

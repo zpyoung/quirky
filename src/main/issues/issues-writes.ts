@@ -63,13 +63,17 @@ export function parseLocationInput(location: string): IssueLocation {
 
 export function insertIssueRow(scope: IssueWriteScope, insert: IssueInsert): string {
   const uid = randomUUID()
+  scope.noteIssue(uid)
   const createdAt = insert.createdAt ?? scope.now
+  const lastTouchedAt = insert.lastTouchedAt ?? createdAt
+  const { lineage } = scope.origin
   scope.db
     .prepare(
       `INSERT INTO issues (uid, project_key, number, kind, title, description, status, cancel_reason,
          priority, location_json, filed_by_json, worked_by_json, revision, created_at, updated_at,
-         last_touched_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, ?, ?, ?)`
+         last_touched_at, last_external_touch_at, status_changed_at, automation_depth,
+         automation_origin_run_id, automation_origin_step_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       uid,
@@ -85,22 +89,36 @@ export function insertIssueRow(scope: IssueWriteScope, insert: IssueInsert): str
       JSON.stringify(insert.filedBy),
       createdAt,
       insert.updatedAt ?? createdAt,
-      insert.lastTouchedAt ?? createdAt
+      lastTouchedAt,
+      lastTouchedAt,
+      createdAt,
+      lineage?.depth ?? 0,
+      lineage?.runId ?? null,
+      lineage?.stepId ?? null
     )
   replaceIssueLabels(scope, uid, ensureLabels(scope, insert.projectKey, insert.labels))
   scope.touch(insert.projectKey)
   return uid
 }
 
-/** Writes changed columns, bumps the issue revision, and stamps updated and last-touched times. */
+/**
+ * Writes changed columns, bumps the issue revision, and stamps updated and last-touched times.
+ * Only a direct write counts as an outside touch; the engine's own writes leave
+ * `last_external_touch_at` alone.
+ */
 export function patchIssueRow(
   scope: IssueWriteScope,
   issue: Pick<IssueRecord, 'uid' | 'projectKey'>,
   patch: IssueRowPatch,
   options: { bumpRevision: boolean } = { bumpRevision: true }
 ): void {
+  scope.noteIssue(issue.uid)
   const sets: string[] = ['updated_at = ?', 'last_touched_at = ?']
   const values: Database.BindValue[] = [scope.now, scope.now]
+  if (scope.origin.kind === 'direct') {
+    sets.push('last_external_touch_at = ?')
+    values.push(scope.now)
+  }
   const assign = (column: string, value: Database.BindValue): void => {
     sets.push(`${column} = ?`)
     values.push(value)
@@ -119,6 +137,7 @@ export function patchIssueRow(
   }
   if (patch.status !== undefined) {
     assign('status', patch.status)
+    assign('status_changed_at', scope.now)
   }
   if (patch.cancelReason !== undefined) {
     assign('cancel_reason', patch.cancelReason)
@@ -136,12 +155,21 @@ export function patchIssueRow(
   scope.touch(issue.projectKey)
 }
 
-/** Records a comment-like touch: only `last_touched_at` moves, so edit conflicts stay unaffected. */
+/** Records a comment-like touch: only the touch times move, so edit conflicts stay unaffected. */
 export function touchIssueRow(
   scope: IssueWriteScope,
   issue: Pick<IssueRecord, 'uid' | 'projectKey'>
 ): void {
-  scope.db.prepare('UPDATE issues SET last_touched_at = ? WHERE uid = ?').run(scope.now, issue.uid)
+  scope.noteIssue(issue.uid)
+  if (scope.origin.kind === 'direct') {
+    scope.db
+      .prepare('UPDATE issues SET last_touched_at = ?, last_external_touch_at = ? WHERE uid = ?')
+      .run(scope.now, scope.now, issue.uid)
+  } else {
+    scope.db
+      .prepare('UPDATE issues SET last_touched_at = ? WHERE uid = ?')
+      .run(scope.now, issue.uid)
+  }
   scope.touch(issue.projectKey)
 }
 

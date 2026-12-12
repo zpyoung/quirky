@@ -51,6 +51,7 @@ import type { WorkspaceAttentionSlice } from './slices/workspace-attention/works
 import type { AsksSlice } from './slices/fork-ask-question-tool/asks'
 import type { NeedsYouSlice } from './slices/needs-you/needs-you-slice'
 import type { IssuesSlice } from './slices/issues'
+import type { IssueWorkflowsSlice } from './slices/issue-workflows'
 import type { LoopsSlice } from '../fork-loops/loops-slice'
 import type { WorkstreamsSlice } from '../fork-workstreams/workstreams-slice'
 import type { HeimdallFleetSlice } from './slices/fork-heimdall/fleet'
@@ -104,6 +105,7 @@ export type AppState = RepoSlice &
   StructuredChatSleptAtSlice &
   WorkspaceAttentionSlice &
   IssuesSlice &
+  IssueWorkflowsSlice &
   AsksSlice &
   NeedsYouSlice &
   LoopsSlice &

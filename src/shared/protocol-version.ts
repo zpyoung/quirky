@@ -24,6 +24,7 @@ import {
 } from './fork-workstreams/pipeline-capability'
 import { WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY } from './fork-workstreams/one-off-run'
 import { HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY } from './rpc-contract/hosted-review-verbs-capability'
+import { ISSUE_WORKFLOWS_RUNTIME_CAPABILITY } from './issues/workflows/workflow-capability'
 import {
   AVATAR_AGENT_CAPABILITY,
   AVATAR_INBOX_CAPABILITY,
@@ -215,6 +216,7 @@ export const RUNTIME_CAPABILITIES = [
   ...TASK_SOURCE_RUNTIME_CAPABILITIES,
   'ledger.v1',
   'issues.v1',
+  ISSUE_WORKFLOWS_RUNTIME_CAPABILITY,
   MCP_SERVERS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY,
   HEIMDALL_COMMANDS_RUNTIME_CAPABILITY,

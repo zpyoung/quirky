@@ -87,6 +87,7 @@ import type { HistorySwipeUiApi } from './api/ui-history-swipe-api'
 import type { UpdaterApi } from './api/updater-api'
 import type { LedgerApi } from './api/ledger-api'
 import type { IssuesApi } from './api/issues-bridge'
+import type { IssueWorkflowsApi } from './api/issue-workflows-bridge'
 import type { McpServersApi } from './api/mcp-servers-bridge'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspace-cleanup-api'
 import type { LocalhostWorktreeLabelsApi, WorkspacePortsApi } from './api/workspace-port-api'
@@ -108,6 +109,7 @@ export type PreloadApi = {
   forkSessionInfo: ForkSessionInfoApi
   ledger: LedgerApi
   issues: IssuesApi
+  issueWorkflows: IssueWorkflowsApi
   mcpServers: McpServersApi
   app: AppApi
   quirkyProfiles: QuirkyProfileApi

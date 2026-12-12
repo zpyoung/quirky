@@ -19,6 +19,7 @@ import {
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotWorkerStore } from './bot-worker-store'
 import { rowsOf } from './bot-side-store'
+import { BotWorkflowStore } from './bot-workflow-store'
 
 export type { BotMemoryHistoryRow } from './bot-side-store'
 
@@ -31,6 +32,9 @@ function openStatusList(): string {
  * still loads with the fields this build knows, and a bad row is skipped rather than fatal.
  */
 export class BotStore extends BotWorkerStore {
+  /** Items a workflow step handed to a bot; they carry the step key and a delivery record. */
+  readonly workflow = new BotWorkflowStore(this.database, this)
+
   // bots
 
   saveBot(bot: BotDefinition): void {

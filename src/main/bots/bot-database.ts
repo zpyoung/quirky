@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 7
+export const BOT_DATABASE_SCHEMA_VERSION = 8
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -196,6 +196,20 @@ CREATE TABLE IF NOT EXISTS bot_session_messages (
 );
 `
 
+// Items a workflow hands over carry the step key, and delivery records what reached the bot.
+const BOT_SCHEMA_V8_SQL = `
+ALTER TABLE bot_items ADD COLUMN external_key TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN workflow_attempt INTEGER NULL;
+ALTER TABLE bot_items ADD COLUMN workflow_lineage_json TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN workflow_text TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN delivery_state TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN delivery_session_id TEXT NULL;
+ALTER TABLE bot_items ADD COLUMN delivery_chat_id TEXT NULL;
+CREATE UNIQUE INDEX bot_items_open_external_key ON bot_items (external_key)
+  WHERE external_key IS NOT NULL
+    AND status IN ('planned', 'working', 'waiting', 'needs-you', 'snoozed');
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -218,7 +232,8 @@ export class BotDatabase {
         BOT_SCHEMA_V4_SQL,
         BOT_SCHEMA_V5_SQL,
         BOT_SCHEMA_V6_SQL,
-        BOT_SCHEMA_V7_SQL
+        BOT_SCHEMA_V7_SQL,
+        BOT_SCHEMA_V8_SQL
       ],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',

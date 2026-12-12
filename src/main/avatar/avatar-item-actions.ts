@@ -388,6 +388,9 @@ export async function runItemAction(
         ? answerWatcherApproval(run, item, answer)
         : fail('kind-is-yours', 'Only you approve a watcher.')
     case 'approval':
+      if (parseHoldKey(item.holdKey)?.kind === 'issue-workflow') {
+        return fail('kind-is-yours', 'A workflow approval is answered by the workflow engine.')
+      }
       return mode === 'user'
         ? answerApproval(run, item, answer)
         : fail('kind-is-yours', 'Only you answer an approval.')
