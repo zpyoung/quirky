@@ -16,6 +16,7 @@ import {
   readMobileMarkdownHtmlImage
 } from './mobile-markdown-preview-html'
 import { mobileMarkdownMathRules } from './mobile-markdown-math-rules'
+import { mobileMarkdownCdataBlock } from './mobile-markdown-cdata-block'
 import { appendHtmlBlock, noteInlineHtml, popContainer } from './mobile-markdown-details'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
 
@@ -24,6 +25,7 @@ import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-bound
 const markdown = new MarkdownIt({ html: true, linkify: true })
   .use(footnote)
   .use(mobileMarkdownMathRules)
+  .use(mobileMarkdownCdataBlock)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
@@ -261,6 +263,12 @@ function toTree(tokens: readonly Token[], source: string): Root {
         )
         break
       }
+      case 'mobile_cdata_block':
+        parent.children.push({
+          type: 'paragraph',
+          children: [{ type: 'text', value: token.content }]
+        })
+        break
       case 'mobile_math_block':
         parent.children.push({ type: 'math', value: token.content })
         break

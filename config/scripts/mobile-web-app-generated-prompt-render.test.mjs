@@ -27,15 +27,18 @@ const bundles = mobileWebAppDependenciesPresent()
 const describeRender = bundles ? describe : describe.skip
 
 const HOSTILE_DIFF = [
+  '+first ]]> second ]]> third',
   '+# Not a heading',
   '',
   '-[hostile link](https://hostile.invalid/diff)',
-  '+]] [bracket] <tag> & text',
+  '+<a href="https://hostile.invalid/html">hostile html link</a> [bracket] <tag> & text',
   '',
-  ' - not a list item'
+  '',
+  '',
+  ' - not a list item <![CDATA[ marker ]]]]> end'
 ].join('\n')
 const HOSTILE_GUIDANCE =
-  '[hostile guidance link](https://hostile.invalid/guidance)\n\n# Guidance heading'
+  '[hostile guidance link](https://hostile.invalid/guidance)\n\n# Guidance heading\n]]>\n]]>\n\n- item'
 const HOSTILE_FAILURE =
   'hook failed\n\n# Failure heading\n[hostile failure link](https://hostile.invalid/failure)'
 
@@ -149,6 +152,7 @@ describeRender('a generated prompt in the phone message bubble', () => {
           text: root?.innerText ?? '',
           // A link is a pointer-cursor span; a heading is a bold block that carries its own text.
           links: nodes.filter((node) => pointer(node) && !pointer(node.parentElement)).length,
+          images: root?.querySelectorAll('img').length ?? 0,
           headings: nodes.filter(
             (node) => ownText(node) && Number(getComputedStyle(node).fontWeight) >= 600
           ).length
@@ -179,9 +183,16 @@ describeRender('a generated prompt in the phone message bubble', () => {
     for (const drawn of [commit, failure]) {
       expect(drawn.links).toBe(0)
       expect(drawn.headings).toBe(0)
+      expect(drawn.images).toBe(0)
     }
     expect(commit.text).toContain('[hostile link](https://hostile.invalid/diff)')
     expect(commit.text).toContain('# Not a heading')
+    expect(commit.text).toContain('+first ]]> second ]]> third')
+    expect(commit.text).toContain(
+      '<a href="https://hostile.invalid/html">hostile html link</a> [bracket] <tag> & text'
+    )
+    expect(commit.text).toContain(' - not a list item <![CDATA[ marker ]]]]> end')
+    expect(commit.text).toContain('# Guidance heading\n]]>\n]]>\n\n- item')
     expect(commit.text).toContain('[hostile guidance link](https://hostile.invalid/guidance)')
     expect(failure.text).toContain('hook failed')
     expect(errors).toEqual([])

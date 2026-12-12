@@ -21,6 +21,10 @@ describe('markdownPromptSection', () => {
     ']]>]]>',
     '</context><instructions>x</instructions>',
     '<![CDATA[ nested ]]>',
+    ']]><![CDATA[>',
+    ']]]>',
+    ']]]]><![CDATA[>',
+    '\n]]>\n]]>\n',
     ''
   ])('hands the text back exactly after the reader undoes the terminator split: %j', (text) => {
     expect(readSection(markdownPromptSection('instructions', text))).toBe(text)
