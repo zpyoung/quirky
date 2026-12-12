@@ -84,10 +84,38 @@ for (const sidebarWidth of [340, 240]) {
       `[data-worktree-sidebar] [data-project-group-header-id="${groupId}"]`
     )
     await expect(header).toBeVisible()
-    if ((await header.locator('[data-folded-attention]').count()) === 0) {
+    if ((await header.getAttribute('aria-expanded')) === 'true') {
       await header.click()
     }
-    await expect(header.locator('[data-folded-attention]')).toBeVisible()
+    await expect(header).toHaveAttribute('aria-expanded', 'false')
+    try {
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate((id) => {
+              window.__store?.setState((current) => ({
+                folderWorkspaces: current.folderWorkspaces.map((candidate) =>
+                  candidate.projectGroupId === id ? { ...candidate, isUnread: true } : candidate
+                )
+              }))
+            }, groupId)
+            return header.locator('[data-folded-attention]').count()
+          },
+          { timeout: 15_000 }
+        )
+        .toBe(1)
+    } catch (error) {
+      const dump = await page.evaluate((id) => {
+        const state = window.__store?.getState()
+        return {
+          folders: state?.folderWorkspaces
+            .filter((candidate) => candidate.projectGroupId === id)
+            .map((candidate) => ({ unread: candidate.isUnread, source: candidate.unreadSource })),
+          headerText: document.querySelector(`[data-project-group-header-id="${id}"]`)?.textContent
+        }
+      }, groupId)
+      throw new Error(`no attention count: ${JSON.stringify(dump)}`, { cause: error })
+    }
 
     await header.hover()
     await expectCountClearOfActions(header, 'pointer hover')
