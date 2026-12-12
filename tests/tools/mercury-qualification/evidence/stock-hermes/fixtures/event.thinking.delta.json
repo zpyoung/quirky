@@ -1,7 +1,7 @@
 {
   "event": "thinking.delta",
   "payload": {
-    "text": "(´･_･`) computing..."
+    "text": "(⊙_⊙) processing..."
   },
   "payload_shape": {
     "text": "string"

@@ -1,7 +1,7 @@
 {
   "method": "skill.review.get",
   "params": {
-    "proposal_id": "ms-000001a26ab25eed-000007b6-0000000000000001"
+    "proposal_id": "ms-000001a26ad4707f-00000665-0000000000000001"
   },
   "result_shape": {
     "changes": [
@@ -42,8 +42,8 @@
         "name": "mq-review"
       }
     ],
-    "id": "ms-000001a26ab25eed-000007b6-0000000000000001",
-    "revision": "ms-000001a26ab25eed-000007b6-0000000000000001:1",
+    "id": "ms-000001a26ad4707f-00000665-0000000000000001",
+    "revision": "ms-000001a26ad4707f-00000665-0000000000000001:1",
     "skills": [
       "mq-review"
     ],

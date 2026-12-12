@@ -3,10 +3,10 @@
     "repository": "zpyoung/mercury-hermes-rust-rewrite",
     "pin": "cda9167e28368f1bad57dbb8a8d123897c94ff51",
     "upstream_repository": "https://github.com/itsflownium/mercury-hermes-rust-rewrite.git",
-    "upstream_main": "cda9167e28368f1bad57dbb8a8d123897c94ff51",
+    "upstream_main": "bef91b2819852a70623dcb84961670868a79d0fc",
     "pin_is_ancestor_of_upstream_main": true,
     "commits_only_in_fork_pin": 0,
-    "commits_only_in_upstream_main": 0,
+    "commits_only_in_upstream_main": 1,
     "hermes_agent_upstream_ref": "56b897886c4709c56b915c6e8b3bf90654052fca"
   },
   "toolchain": {
@@ -22,7 +22,7 @@
     "profile": "release (strip = true, from workspace Cargo.toml)",
     "rustflags": null,
     "cargo_lock_sha256": "554101c9c61d51651fa8ad4283204f7df2642ad3728c833618135701fbcc5f8d",
-    "seconds": 446,
+    "seconds": 390,
     "target_cache_restored": true
   },
   "binary": {

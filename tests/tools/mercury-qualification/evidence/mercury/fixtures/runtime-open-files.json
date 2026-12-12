@@ -11,9 +11,9 @@
     "<DISPOSABLE_ROOT>/profiles/avatar/mercury.db-wal",
     "<DISPOSABLE_ROOT>/profiles/avatar/cron/.runner.lock",
     "<DISPOSABLE_ROOT>/profiles/avatar/sessions/session-create-<hex-22>/session.lock",
-    "<DISPOSABLE_ROOT>/workspace",
     "<DISPOSABLE_ROOT>/profiles/avatar/sessions/session-create-<hex-23>/session.lock",
     "<DISPOSABLE_ROOT>/profiles/avatar/sessions/session-create-<hex-24>/session.lock",
+    "<DISPOSABLE_ROOT>/workspace",
     "<DISPOSABLE_ROOT>/profiles/avatar/sessions/session-create-<hex-25>/session.lock",
     "<DISPOSABLE_ROOT>/profiles/avatar/sessions/session-create-<hex-26>/session.lock",
     "<DISPOSABLE_ROOT>/profiles/avatar/cron/workspace",
@@ -25,6 +25,6 @@
   ],
   "outside_disposable_root": [],
   "sockets": [
-    "hermes-ga 1974 runner   11u    IPv4 0x82f5f7b0e7da8691      0t0                 TCP 127.0.0.1:<PORT> (LISTEN)"
+    "hermes-ga 1637 runner   11u    IPv4 0xf7781fb8c64f0964      0t0                 TCP 127.0.0.1:<PORT> (LISTEN)"
   ]
 }

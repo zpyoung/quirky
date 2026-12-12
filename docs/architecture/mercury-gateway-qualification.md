@@ -13,7 +13,7 @@ This record is for whoever picks up Mercury M02–M13 (#996–#1007). It answers
 | Stock Hermes comparison | `NousResearch/hermes-agent` at `56b897886c4709c56b915c6e8b3bf90654052fca`, the ref Mercury pins its stock comparisons to (`upstream/UPSTREAM_REF`) |
 | Build | `cargo build --locked --release -p hermes-gateway --bin hermes-gateway`, default features (includes Reliquary), rustc 1.100.1, macOS 15.8.3 arm64, Xcode 16.4, clean build in 961 s |
 | Lockfile | `Cargo.lock` sha256 `554101c9c61d51651fa8ad4283204f7df2642ad3728c833618135701fbcc5f8d`, 520 crates in the normal dependency tree |
-| Binary | 84,252,912 bytes, sha256 `4f8ff8e8421e3a29b7a4ec27e3eca5f1faf4518c881ed3e0c2738d74ba941474`, unsigned, links only `libSystem`, `libiconv`, `Security` and `CoreFoundation` |
+| Binary | 84,252,912 bytes, sha256 `4f8ff8e8421e3a29b7a4ec27e3eca5f1faf4518c881ed3e0c2738d74ba941474` from the clean build and every later build, unsigned, links only `libSystem`, `libiconv`, `Security` and `CoreFoundation` |
 | Providers | Deterministic fake OpenAI-compatible server and a fake Quirky MCP server, both on loopback. No live or paid provider was called. |
 
 ## Reproduce
@@ -45,7 +45,7 @@ The runner itself has Python 3.14 and 3.15 in Homebrew, the python.org framework
 
 ## Executed evidence
 
-Every row below ran on GitHub Actions in run [48985006227](https://github.com/zpyoung/quirky/actions/runs/48985006227) on an Apple M1 virtual runner (3 cores, 7 GiB). The sanitized artifacts are copied into [`tests/tools/mercury-qualification/evidence/`](../../tests/tools/mercury-qualification/evidence/), including `matrix.md`, the golden RPC fixtures, provider request logs and the runtime trace summary. "Stock" is the same check run against Python Hermes on a separate runner.
+Every row below ran on GitHub Actions in run [48989634401](https://github.com/zpyoung/quirky/actions/runs/48989634401) on an Apple M1 virtual runner (3 cores, 7 GiB). The sanitized artifacts are copied into [`tests/tools/mercury-qualification/evidence/`](../../tests/tools/mercury-qualification/evidence/), including `matrix.md`, the golden RPC fixtures, provider request logs and the runtime trace summary. "Stock" is the same check run against Python Hermes on a separate runner. An earlier run, 48987294592, failed M03 on a harness race: it read the second viewer's events before that socket's copy arrived. The harness now waits up to 5 s for that copy, and every other check in that run matched this one.
 
 | Scenario | Mercury | Stock Hermes | What was shown |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ Every row below ran on GitHub Actions in run [48985006227](https://github.com/zp
 | Python-free runtime | pass | n/a | Sandboxed. No Python path was opened or executed and no non-loopback socket was used. The only program executed was `/bin/bash` for the terminal tool. One denied read of `~/.CFUserTextEncoding` came from CoreFoundation and holds no Hermes state. |
 | M01 startup and discovery | pass | pass (H01) | Port 0 resolved; `gateway.ready`, `runtime.describe` and `rpc.discover` captured; 177 methods |
 | M02 unsupported parameters | pass | n/a | `yolo`, `toolsets`, `base_url` and `api_key` are refused with `unsupported_control`. `provider` needs the private client. **Unknown fields are silently ignored.** All 247 upstream contract methods missing from `rpc.discover` return `method_not_found` |
-| M03 session lifecycle | pass | interruption pass (H03) | create retry dedupes; second socket attaches and mirrors events; approve runs the command; deny leaves no file; queued prompt cancelled before reaching the provider; interrupt ends `interrupted` in 3.7 ms and closes the provider stream; stale generation refused; reconnect replays 38 events; resubmitting the same `submission_id` reuses the admission and a changed payload is refused with `admission_conflict` |
+| M03 session lifecycle | pass | interruption pass (H03) | create retry dedupes; second socket attaches and mirrors events; approve runs the command; deny leaves no file; queued prompt cancelled before reaching the provider; interrupt ends `interrupted` in 3.3 ms and closes the provider stream; stale generation refused; reconnect replays 38 events; resubmitting the same `submission_id` reuses the admission and a changed payload is refused with `admission_conflict` |
 | M04 unauthorized mutation | pass | n/a | A token-ticket socket gets `4403 permission_denied` for `config.set`, `skill.review.approve`, `cron.manage` create, `bots.list`, `session.delete` and messaging. Settings file and session unchanged. Unattached approval refused; wrong token 401; foreign Origin 403 |
 | M05 recall and resumed session | pass | pass (H05) | Memory written, owner restarted, resumed session carried 3 prior turns into the model request, fresh session recalled the fact. Mercury asked for approval on the write; stock didn't |
 | M06 two isolated bot memories | partial | n/a | Each bot recalled only its own fact; the owner profile saw neither; 0 provider requests carried another bot's fact; separate `profiles/<bot>/memories/MEMORY.md`. Partial only because bots had to be seeded into `bots.json` |
@@ -70,18 +70,18 @@ Every row below ran on GitHub Actions in run [48985006227](https://github.com/zp
 
 ### Scale
 
-Fake provider with zero inference latency, so "first delta" is gateway overhead from `prompt.submit` to the first streamed token.
+Fake provider with zero inference latency, so "first delta" is gateway overhead from `prompt.submit` to the first streamed token. Single runs on shared CI hardware vary: across three full runs, the lazy owner's ready time ranged from 130 to 196 ms and the 26-profile host's idle CPU from 6% to 8%.
 
 | Layout | Processes | Ready | First delta (median) | Idle RSS | Idle CPU |
 | --- | --- | --- | --- | --- | --- |
-| Lazy per-profile owners: Avatar + 5 Bots running, 20 dormant on disk | 6 | 181 ms per owner (1.09 s for all six in sequence) | 22.7 ms | 171.7 MiB total, about 29 MiB each | 1.8% of one core |
-| Waking a dormant profile on demand | +1 | 197 ms spawn to first reply | 32.8 ms | about 29 MiB | — |
-| Shared `gateway host`, 6 profiles | 1 | 367 ms | 19.4 ms | 86.0 MiB | 2.1% |
-| Shared `gateway host`, all 26 profiles | 1 | 1.81 s | 21.5 ms | 91.8 MiB | 8.0% |
+| Lazy per-profile owners: Avatar + 5 Bots running, 20 dormant on disk | 6 | 196 ms per owner (1.07 s for all six in sequence) | 14.3 ms | 172.3 MiB total, about 29 MiB each | 1.5% of one core |
+| Waking a dormant profile on demand | +1 | 836 ms spawn to first reply (197 ms in run 48985006227) | 29.8 ms | about 29 MiB | — |
+| Shared `gateway host`, 6 profiles | 1 | 297 ms | 17.4 ms | 76.3 MiB | 1.5% |
+| Shared `gateway host`, all 26 profiles | 1 | 1.19 s | 16.0 ms | 93.9 MiB | 6.3% |
 
-Disk is 84 MB for the shared binary, 2.4 MiB for an empty dormant profile, 3.4 MiB for an active one after a turn, and 69 MiB for all 26. Stock Hermes needed 4.8 s to emit `gateway.ready` over stdio and 1.0 s to restart, against 304 ms and 77 ms for Mercury. Those numbers come from different runners and process models, so treat them as order of magnitude only.
+Disk is 84 MB for the shared binary, 2.4 MiB for an empty dormant profile, 3.4 MiB for an active one after a turn, and 69 MiB for all 26. Stock Hermes needed 3.6 s to emit `gateway.ready` over stdio and 0.9 s to restart, against 227 ms and 103 ms for Mercury. Those numbers come from different runners and process models, so treat them as order of magnitude only.
 
-In the shared host, a fact written by one profile didn't reach a sibling's model request, and a private ticket minted for one profile was refused at the WebSocket upgrade on a sibling's mount. The host still doesn't qualify as an isolation mode for Bots: every mounted profile uses the provider credential from the host environment, all profiles run tools as one OS user in one process, and idle CPU rises with each mounted profile.
+In the shared host, a fact written by one profile didn't reach a sibling's model request, and a private ticket minted for one profile was refused at the WebSocket upgrade on a sibling's mount. The host still doesn't qualify as an isolation mode for Bots: every mounted profile uses the provider credential from the host environment, all profiles run tools as one OS user in one process, and idle CPU rises with each mounted profile (1.5% for 6, 6.3% for 26).
 
 ## Source findings
 

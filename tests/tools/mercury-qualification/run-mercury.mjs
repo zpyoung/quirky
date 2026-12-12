@@ -613,7 +613,6 @@ await runBehaviorScenarios({
   ids,
   out,
   avatarDir,
-  round,
   getAvatar: () => avatar
 })
 

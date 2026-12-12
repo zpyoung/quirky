@@ -1,12 +1,12 @@
 {
   "event": "subagent.start",
   "payload": {
-    "goal": "[[mq:child n=0]] Report CHILD_DONE.",
+    "goal": "[[mq:child n=1]] Report CHILD_DONE.",
     "task_count": 2,
-    "task_index": 0,
-    "subagent_id": "sa-0-4d63a654",
-    "child_session_id": "20261212_143203_5ea96b",
-    "delegation_id": "deleg_a7f54f20",
+    "task_index": 1,
+    "subagent_id": "sa-1-b7eeeb73",
+    "child_session_id": "20261212_151022_bb2cd6",
+    "delegation_id": "deleg_e8de563e",
     "depth": 0,
     "model": "mq-fixture",
     "tool_count": 0,
@@ -25,7 +25,7 @@
       "vision",
       "web"
     ],
-    "text": "[[mq:child n=0]] Report CHILD_DONE."
+    "text": "[[mq:child n=1]] Report CHILD_DONE."
   },
   "payload_shape": {
     "child_session_id": "string",

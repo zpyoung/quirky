@@ -1,7 +1,7 @@
 {
   "method": "session.resume",
   "params": {
-    "session_id": "20261212_143142_53a9e8"
+    "session_id": "20261212_151003_587fcd"
   },
   "result_shape": {
     "inflight": "null",
@@ -34,8 +34,8 @@
     "status": "string"
   },
   "result": {
-    "session_id": "82559abc",
-    "resumed": "20261212_143142_53a9e8",
+    "session_id": "c2359f1f",
+    "resumed": "20261212_151003_587fcd",
     "message_count": 5,
     "messages": [
       {
@@ -47,7 +47,7 @@
       {
         "role": "tool",
         "name": "memory",
-        "context": "+memory: \"MQ-FACT-STOCK-42ecbeff\"",
+        "context": "+memory: \"MQ-FACT-STOCK-d78278d0\"",
         "tool_call_id": "call_remember_5",
         "timestamp": "<number>",
         "args": {
@@ -55,7 +55,7 @@
           "operations": [
             {
               "action": "add",
-              "content": "MQ-FACT-STOCK-42ecbeff"
+              "content": "MQ-FACT-STOCK-d78278d0"
             }
           ]
         }
@@ -93,7 +93,7 @@
     },
     "inflight": null,
     "running": false,
-    "session_key": "20261212_143142_53a9e8",
+    "session_key": "20261212_151003_587fcd",
     "started_at": "<number>",
     "status": "idle"
   }

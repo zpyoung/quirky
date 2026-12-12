@@ -31,7 +31,6 @@ export async function runBehaviorScenarios({
   ids,
   out,
   avatarDir,
-  round,
   getAvatar
 }) {
   await scenario('M06', 'Two bots keep isolated memories inside one Avatar profile', async () => {

@@ -7,7 +7,7 @@
       "id": "H01",
       "title": "Startup over stdio with ready, capabilities and session.create captured",
       "source": "executed",
-      "seconds": 9.801,
+      "seconds": 7.097,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -15,7 +15,7 @@
           "ready": true,
           "session_created": true
         },
-        "ready_ms": 4832,
+        "ready_ms": 3559,
         "ready_payload_keys": [
           "change_events",
           "replay_epoch",
@@ -76,7 +76,7 @@
       "id": "H03",
       "title": "Interruption: a hung model stream is cancelled and the session stays usable",
       "source": "executed",
-      "seconds": 11.33,
+      "seconds": 8.477,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -84,7 +84,7 @@
         "interrupt_result": {
           "status": "interrupted"
         },
-        "turn_ended_ms": 199,
+        "turn_ended_ms": 303,
         "ended_event": {
           "type": "message.complete",
           "status": "interrupted"
@@ -98,7 +98,7 @@
       "id": "H05",
       "title": "Persistent recall and a resumed session across a process restart",
       "source": "executed",
-      "seconds": 12.09,
+      "seconds": 10.649,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -107,14 +107,14 @@
         "resumed_history_user_messages": 3,
         "recall_text": "SEEN:stock-fact",
         "memory_write_approvals_asked": 0,
-        "restart_cold_start_ms": 1035
+        "restart_cold_start_ms": 894
       }
     },
     {
       "id": "H07",
       "title": "Reviewed skill revision: write is staged, reviewed and applied by approval",
       "source": "executed",
-      "seconds": 6.45,
+      "seconds": 5.512,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -134,7 +134,7 @@
       "id": "H08",
       "title": "Bounded delegation: children run, depth and fan-out are measured",
       "source": "executed",
-      "seconds": 25.749,
+      "seconds": 25.452,
       "status": "fail",
       "evidence": {
         "failures": [
@@ -157,7 +157,7 @@
       "id": "H09",
       "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
       "source": "executed",
-      "seconds": 9.509,
+      "seconds": 6.912,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -186,7 +186,7 @@
       "id": "H10",
       "title": "Tool denial: a denied terminal approval leaves no effect",
       "source": "executed",
-      "seconds": 6.714,
+      "seconds": 5.956,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -221,7 +221,7 @@
       "id": "H11",
       "title": "Scheduled wake fires once across a live gateway and two ticks",
       "source": "executed",
-      "seconds": 160.54,
+      "seconds": 156.95,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -230,10 +230,10 @@
         },
         "wake_requests_with_tools": 1,
         "tick_output": [
-          "dependency lock still held after 10.0s; continuing without it (<DISPOSABLE_ROOT>/hermes/installs/e939e5a6c755eec9/locks/install.lock)\nspawnSync <RUNNER_HOME> ETIMEDOUT",
+          "spawnSync <RUNNER_HOME> ETIMEDOUT",
           ""
         ],
-        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  1e22b1b75851 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 14:32\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
+        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  209654547235 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 15:11\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
         "driver": "hermes gateway run (ticker + headless cron tick x2); headless tick holds agent jobs unless a gateway is up"
       }
     }

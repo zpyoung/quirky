@@ -611,13 +611,13 @@
             "exit_code": 0,
             "output": "",
             "pid": "<number>",
-            "session_id": "proc_92232a00fe7af2197e0c02e9",
+            "session_id": "proc_d5c41a212f2ef1729e71ada9",
             "status": "exited",
             "stderr": "",
             "stdout": "",
             "truncated": false
           },
-          "result_text": "{\"cwd\":\"<DISPOSABLE_ROOT>/workspace\",\"exit_code\":0,\"output\":\"\",\"pid\":1965,\"session_id\":\"proc_92232a00fe7af2197e0c02e9\",\"status\":\"exited\",\"stderr\":\"\",\"stdout\":\"\",\"truncated\":false}",
+          "result_text": "{\"cwd\":\"<DISPOSABLE_ROOT>/workspace\",\"exit_code\":0,\"output\":\"\",\"pid\":1626,\"session_id\":\"proc_d5c41a212f2ef1729e71ada9\",\"status\":\"exited\",\"stderr\":\"\",\"stdout\":\"\",\"truncated\":false}",
           "tool_id": "call_terminal_2"
         },
         "replay_epoch": "<hex-7>",

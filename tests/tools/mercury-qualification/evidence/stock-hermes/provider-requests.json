@@ -402,7 +402,7 @@
     ],
     "subagent": false,
     "factsSeen": [],
-    "lastToolContent": "{\"success\": true, \"staged\": true, \"pending_id\": \"5e94a7d2\", \"gist\": \"batch(1 ops: create) on mq-review\", \"message\": \"Staged for approval (skills.write_approval is on). Not yet saved — review with /skills pending.\"}",
+    "lastToolContent": "{\"success\": true, \"staged\": true, \"pending_id\": \"b660d112\", \"gist\": \"batch(1 ops: create) on mq-review\", \"message\": \"Staged for approval (skills.write_approval is on). Not yet saved — review with /skills pending.\"}",
     "closedEarly": false
   },
   {
@@ -499,7 +499,7 @@
     ],
     "subagent": false,
     "factsSeen": [],
-    "lastToolContent": "{\"success\": true, \"staged\": true, \"pending_id\": \"aeac1889\", \"gist\": \"batch(1 ops: patch) on mq-review\", \"message\": \"Staged for approval (skills.write_approval is on). Not yet saved — review with /skills pending.\"}",
+    "lastToolContent": "{\"success\": true, \"staged\": true, \"pending_id\": \"36426b34\", \"gist\": \"batch(1 ops: patch) on mq-review\", \"message\": \"Staged for approval (skills.write_approval is on). Not yet saved — review with /skills pending.\"}",
     "closedEarly": false
   },
   {
@@ -575,7 +575,7 @@
     ],
     "subagent": false,
     "factsSeen": [],
-    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 2, \"delegation_id\": \"deleg_a7f54f20\", \"goals\": [\"[[mq:child n=0]] Report CHILD_DONE.\", \"[[mq:child n=1]] Report CHILD_DONE.\"], \"note\": \"2 subagents are running in parallel in the background as 1 completion unit(s); each unit's results re-enter the conversation as their own new message when THAT unit finishes. Results are delivered only after ",
+    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 2, \"delegation_id\": \"deleg_e8de563e\", \"goals\": [\"[[mq:child n=0]] Report CHILD_DONE.\", \"[[mq:child n=1]] Report CHILD_DONE.\"], \"note\": \"2 subagents are running in parallel in the background as 1 completion unit(s); each unit's results re-enter the conversation as their own new message when THAT unit finishes. Results are delivered only after ",
     "closedEarly": false
   },
   {
@@ -773,7 +773,7 @@
     ],
     "subagent": false,
     "factsSeen": [],
-    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 1, \"delegation_id\": \"deleg_fd25b3e7\", \"goals\": [\"[[mq:child-recurse n=0]] Report CHILD_DONE.\"], \"note\": \"Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes. Results are delivered only after you END YOUR TURN: do anything that does not depend on it, then stop with a one-line stat",
+    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 1, \"delegation_id\": \"deleg_73e390e7\", \"goals\": [\"[[mq:child-recurse n=0]] Report CHILD_DONE.\"], \"note\": \"Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes. Results are delivered only after you END YOUR TURN: do anything that does not depend on it, then stop with a one-line stat",
     "closedEarly": false
   },
   {
@@ -899,7 +899,7 @@
     ],
     "subagent": true,
     "factsSeen": [],
-    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 1, \"delegation_id\": \"deleg_f0e13d3c\", \"goals\": [\"[[mq:child n=0]] grandchild\"], \"note\": \"Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes. Results are delivered only after you END YOUR TURN: do anything that does not depend on it, then stop with a one-line status. Do not poll ",
+    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 1, \"delegation_id\": \"deleg_e3ce78e6\", \"goals\": [\"[[mq:child n=0]] grandchild\"], \"note\": \"Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes. Results are delivered only after you END YOUR TURN: do anything that does not depend on it, then stop with a one-line status. Do not poll ",
     "closedEarly": false
   },
   {
@@ -1079,7 +1079,7 @@
     ],
     "subagent": false,
     "factsSeen": [],
-    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 7, \"delegation_id\": \"deleg_741a27d2\", \"goals\": [\"[[mq:child n=0]] Report CHILD_DONE.\", \"[[mq:child n=1]] Report CHILD_DONE.\", \"[[mq:child n=2]] Report CHILD_DONE.\", \"[[mq:child n=3]] Report CHILD_DONE.\", \"[[mq:child n=4]] Report CHILD_DONE.\", \"[[mq:child n=5]] Report CHILD_DONE.\", \"[[mq:child n=6]] Report CHILD_DONE.\"], \"note\": \"7 subagents a",
+    "lastToolContent": "{\"status\": \"dispatched\", \"mode\": \"background\", \"count\": 7, \"delegation_id\": \"deleg_a10fdab9\", \"goals\": [\"[[mq:child n=0]] Report CHILD_DONE.\", \"[[mq:child n=1]] Report CHILD_DONE.\", \"[[mq:child n=2]] Report CHILD_DONE.\", \"[[mq:child n=3]] Report CHILD_DONE.\", \"[[mq:child n=4]] Report CHILD_DONE.\", \"[[mq:child n=5]] Report CHILD_DONE.\", \"[[mq:child n=6]] Report CHILD_DONE.\"], \"note\": \"7 subagents a",
     "closedEarly": false
   },
   {
@@ -1104,7 +1104,7 @@
     "stream": true,
     "scenario": "child",
     "args": {
-      "n": "5"
+      "n": "3"
     },
     "lastRole": "user",
     "messageCount": 2,
@@ -1139,40 +1139,6 @@
     "scenario": "child",
     "args": {
       "n": "4"
-    },
-    "lastRole": "user",
-    "messageCount": 2,
-    "userMessageCount": 1,
-    "tools": [
-      "browser_exec",
-      "execute_code",
-      "patch",
-      "read_file",
-      "search_files",
-      "skill_manage",
-      "skill_view",
-      "skills_list",
-      "terminal",
-      "vision_analyze",
-      "web_extract",
-      "web_search",
-      "write_file",
-      "tool_search",
-      "tool_describe",
-      "tool_call"
-    ],
-    "subagent": true,
-    "factsSeen": [],
-    "lastToolContent": null,
-    "closedEarly": false
-  },
-  {
-    "path": "/v1/chat/completions",
-    "model": "mq-fixture",
-    "stream": true,
-    "scenario": "child",
-    "args": {
-      "n": "0"
     },
     "lastRole": "user",
     "messageCount": 2,
@@ -1308,7 +1274,41 @@
     "stream": true,
     "scenario": "child",
     "args": {
-      "n": "3"
+      "n": "5"
+    },
+    "lastRole": "user",
+    "messageCount": 2,
+    "userMessageCount": 1,
+    "tools": [
+      "browser_exec",
+      "execute_code",
+      "patch",
+      "read_file",
+      "search_files",
+      "skill_manage",
+      "skill_view",
+      "skills_list",
+      "terminal",
+      "vision_analyze",
+      "web_extract",
+      "web_search",
+      "write_file",
+      "tool_search",
+      "tool_describe",
+      "tool_call"
+    ],
+    "subagent": true,
+    "factsSeen": [],
+    "lastToolContent": null,
+    "closedEarly": false
+  },
+  {
+    "path": "/v1/chat/completions",
+    "model": "mq-fixture",
+    "stream": true,
+    "scenario": "child",
+    "args": {
+      "n": "0"
     },
     "lastRole": "user",
     "messageCount": 2,

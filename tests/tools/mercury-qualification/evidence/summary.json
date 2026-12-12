@@ -9,7 +9,7 @@
       "area": "Build",
       "requirement": "Pinned fork builds with --locked on clean Apple Silicon macOS; provenance recorded",
       "status": "pass",
-      "evidence": "rustc rustc 1.100.1 (20ddd0171 2026-11-25); lock 554101c9c61d; 446s; 84252912 bytes; 4 linked libs; fork pin == upstream main: true",
+      "evidence": "rustc rustc 1.100.1 (20ddd0171 2026-11-25); lock 554101c9c61d; 390s; 84252912 bytes; 4 linked libs; fork pin == upstream main: false",
       "stock": "—",
       "stock_outcome": "—"
     },
@@ -129,7 +129,7 @@
       "area": "Scale",
       "requirement": "Avatar + 5 active bots + 20 dormant: lazy per-profile owners",
       "status": "pass",
-      "evidence": "cold start median 181.47 ms; first delta median 22.65 ms; idle RSS max 171.69 MiB over 6 processes; idle CPU 1.83% of a core; lazy wake 196.57 ms",
+      "evidence": "cold start median 196.33 ms; first delta median 14.3 ms; idle RSS max 172.25 MiB over 6 processes; idle CPU 1.5% of a core; lazy wake 836.35 ms",
       "stock": "—",
       "stock_outcome": "—"
     },
@@ -137,7 +137,7 @@
       "area": "Scale",
       "requirement": "Shared gateway host as an isolation mode",
       "status": "partial",
-      "evidence": "6 profiles in 1 process: ready 367.36 ms, idle RSS max 85.97 MiB; 26 profiles: ready 1814.57 ms, idle RSS max 91.75 MiB; memory leak to sibling: false; cross-profile ticket: undefined; provider credential shared by every mounted profile",
+      "evidence": "6 profiles in 1 process: ready 297.19 ms, idle RSS max 76.28 MiB; 26 profiles: ready 1189.85 ms, idle RSS max 93.88 MiB; memory leak to sibling: false; cross-profile ticket: refused: websocket error: ; provider credential shared by every mounted profile",
       "stock": "—",
       "stock_outcome": "—"
     },
@@ -145,7 +145,7 @@
       "area": "Upstream suites",
       "requirement": "cargo test --test websocket",
       "status": "pass",
-      "evidence": "test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.67s (149s)",
+      "evidence": "test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.95s (186s)",
       "stock": "—",
       "stock_outcome": "—"
     },
@@ -153,7 +153,7 @@
       "area": "Upstream suites",
       "requirement": "cargo test --test profile_host",
       "status": "pass",
-      "evidence": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s (9s)",
+      "evidence": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.11s (15s)",
       "stock": "—",
       "stock_outcome": "—"
     },
@@ -161,7 +161,7 @@
       "area": "Upstream suites",
       "requirement": "cargo test --test managed_skills",
       "status": "pass",
-      "evidence": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s (6s)",
+      "evidence": "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.90s (11s)",
       "stock": "—",
       "stock_outcome": "—"
     },
@@ -187,10 +187,10 @@
       "repository": "zpyoung/mercury-hermes-rust-rewrite",
       "pin": "cda9167e28368f1bad57dbb8a8d123897c94ff51",
       "upstream_repository": "https://github.com/itsflownium/mercury-hermes-rust-rewrite.git",
-      "upstream_main": "cda9167e28368f1bad57dbb8a8d123897c94ff51",
+      "upstream_main": "bef91b2819852a70623dcb84961670868a79d0fc",
       "pin_is_ancestor_of_upstream_main": true,
       "commits_only_in_fork_pin": 0,
-      "commits_only_in_upstream_main": 0,
+      "commits_only_in_upstream_main": 1,
       "hermes_agent_upstream_ref": "56b897886c4709c56b915c6e8b3bf90654052fca"
     },
     "toolchain": {
@@ -206,7 +206,7 @@
       "profile": "release (strip = true, from workspace Cargo.toml)",
       "rustflags": null,
       "cargo_lock_sha256": "554101c9c61d51651fa8ad4283204f7df2642ad3728c833618135701fbcc5f8d",
-      "seconds": 446,
+      "seconds": 390,
       "target_cache_restored": true
     },
     "binary": {
@@ -229,80 +229,80 @@
       "lazy_per_profile_owners": {
         "processes_running": 6,
         "dormant_profiles_running": 0,
-        "all_active_ready_sequential_ms": 1093.62,
-        "cold_start_ms_median": 181.47,
-        "first_delta_ms_median": 22.65,
+        "all_active_ready_sequential_ms": 1069.38,
+        "cold_start_ms_median": 196.33,
+        "first_delta_ms_median": 14.3,
         "idle": {
           "duration_s": 30,
-          "rss_mib_max": 171.69,
-          "rss_mib_mean": 171.54,
-          "cpu_seconds": 0.55,
-          "cpu_percent_of_one_core": 1.83,
+          "rss_mib_max": 172.25,
+          "rss_mib_mean": 172.11,
+          "cpu_seconds": 0.45,
+          "cpu_percent_of_one_core": 1.5,
           "process_count_max": 6
         },
         "rss_mib_per_process": [
-          28.95,
-          29.08,
-          28.34,
-          28.38,
-          28.34,
-          28.59
+          28.63,
+          29.06,
+          28.47,
+          28.59,
+          29,
+          28.5
         ],
-        "lazy_wake_to_first_reply_ms": 196.57,
+        "lazy_wake_to_first_reply_ms": 836.35,
         "lazy_wake_first": {
-          "session_create_ms": 25.66,
-          "submit_to_provider_ms": 23.17,
-          "submit_to_first_delta_ms": 32.83,
-          "submit_to_complete_ms": 32.89,
+          "session_create_ms": 26.23,
+          "submit_to_provider_ms": 27.12,
+          "submit_to_first_delta_ms": 29.8,
+          "submit_to_complete_ms": 29.82,
           "ok": true
         },
         "per_profile": {
           "avatar": {
-            "cold_start_ms": 169.9,
-            "session_create_ms": 21.84,
-            "submit_to_provider_ms": 24.78,
-            "submit_to_first_delta_ms": 28.75,
-            "submit_to_complete_ms": 28.79,
+            "cold_start_ms": 180.81,
+            "session_create_ms": 16.55,
+            "submit_to_provider_ms": 12.23,
+            "submit_to_first_delta_ms": 13.56,
+            "submit_to_complete_ms": 13.57,
             "ok": true
           },
           "bot-1": {
-            "cold_start_ms": 173.67,
-            "session_create_ms": 20.18,
-            "submit_to_provider_ms": 19.23,
-            "submit_to_first_delta_ms": 22.48,
-            "submit_to_complete_ms": 22.52,
+            "cold_start_ms": 196.33,
+            "session_create_ms": 12.87,
+            "submit_to_provider_ms": 12.61,
+            "submit_to_first_delta_ms": 14.3,
+            "submit_to_complete_ms": 14.32,
             "ok": true
           },
           "bot-2": {
-            "cold_start_ms": 176.41,
-            "session_create_ms": 18.96,
-            "submit_to_provider_ms": 20.39,
-            "submit_to_first_delta_ms": 22.97,
-            "submit_to_complete_ms": 23.01,
+            "cold_start_ms": 207.33,
+            "session_create_ms": 13.41,
+            "submit_to_provider_ms": 11.29,
+            "submit_to_first_delta_ms": 12.87,
+            "submit_to_complete_ms": 12.88,
             "ok": true
           },
           "bot-3": {
-            "cold_start_ms": 200.99,
-            "session_create_ms": 18.8,
-            "submit_to_provider_ms": 19.77,
-            "submit_to_first_delta_ms": 22.36,
-            "submit_to_complete_ms": 22.42,
+            "cold_start_ms": 203.25,
+            "session_create_ms": 16.1,
+            "submit_to_provider_ms": 12.82,
+            "submit_to_first_delta_ms": 14.64,
+            "submit_to_complete_ms": 14.69,
             "ok": true
           },
           "bot-4": {
-            "cold_start_ms": 190.31,
-            "session_create_ms": 19.5,
-            "submit_to_provider_ms": 19.44,
-            "submit_to_first_delta_ms": 21.67,
-            "submit_to_complete_ms": 21.69,
+            "cold_start_ms": 127.43,
+            "session_create_ms": 14.8,
+            "submit_to_provider_ms": 13.21,
+            "submit_to_first_delta_ms": 14.82,
+            "submit_to_complete_ms": 14.83,
             "ok": true
           },
           "bot-5": {
-            "cold_start_ms": 181.47,
-            "session_create_ms": 19.72,
-            "submit_to_provider_ms": 20.09,
-            "submit_to_first_delta_ms": 22.65,
-            "submit_to_complete_ms": 22.69,
+            "cold_start_ms": 153.46,
+            "session_create_ms": 12.5,
+            "submit_to_provider_ms": 12.05,
+            "submit_to_first_delta_ms": 14.12,
+            "submit_to_complete_ms": 14.15,
             "ok": true
           }
         }
@@ -310,7 +310,7 @@
       "shared_host_active": {
         "profiles_mounted": 6,
         "processes_running": 1,
-        "host_ready_ms": 367.36,
+        "host_ready_ms": 297.19,
         "startup_record_shape": {
           "http_url": "http://127.0.0.1:<PORT>",
           "implementation": "hermes-rust",
@@ -353,13 +353,13 @@
             }
           ]
         },
-        "first_delta_ms_median": 19.4,
+        "first_delta_ms_median": 17.43,
         "idle": {
           "duration_s": 30,
-          "rss_mib_max": 85.97,
-          "rss_mib_mean": 85.95,
-          "cpu_seconds": 0.62,
-          "cpu_percent_of_one_core": 2.07,
+          "rss_mib_max": 76.28,
+          "rss_mib_mean": 76.25,
+          "cpu_seconds": 0.45,
+          "cpu_percent_of_one_core": 1.5,
           "process_count_max": 1
         },
         "isolation": {
@@ -367,50 +367,50 @@
           "stored": "MEMORY_STORED",
           "other_profile_sees_fact": false,
           "own_profile_sees_fact": true,
-          "cross_profile_ticket": "<REDACTED>",
+          "cross_profile_redemption": "refused: websocket error: ",
           "provider_key_shared_by_all_profiles": true
         },
         "per_profile": {
           "avatar": {
-            "session_create_ms": 39.9,
-            "submit_to_provider_ms": 25.16,
-            "submit_to_first_delta_ms": 26.92,
-            "submit_to_complete_ms": 26.94,
+            "session_create_ms": 31.64,
+            "submit_to_provider_ms": 14.3,
+            "submit_to_first_delta_ms": 16.01,
+            "submit_to_complete_ms": 16.03,
             "ok": true
           },
           "bot-1": {
-            "session_create_ms": 19.08,
-            "submit_to_provider_ms": 11.58,
-            "submit_to_first_delta_ms": 13.44,
-            "submit_to_complete_ms": 13.47,
+            "session_create_ms": 14.8,
+            "submit_to_provider_ms": 14.07,
+            "submit_to_first_delta_ms": 17.02,
+            "submit_to_complete_ms": 17.08,
             "ok": true
           },
           "bot-2": {
-            "session_create_ms": 19.26,
-            "submit_to_provider_ms": 15.15,
-            "submit_to_first_delta_ms": 19.4,
-            "submit_to_complete_ms": 19.46,
+            "session_create_ms": 21.47,
+            "submit_to_provider_ms": 11.37,
+            "submit_to_first_delta_ms": 14.38,
+            "submit_to_complete_ms": 14.43,
             "ok": true
           },
           "bot-3": {
-            "session_create_ms": 20.87,
-            "submit_to_provider_ms": 15.21,
-            "submit_to_first_delta_ms": 18.02,
-            "submit_to_complete_ms": 18.04,
+            "session_create_ms": 23.55,
+            "submit_to_provider_ms": 14.59,
+            "submit_to_first_delta_ms": 17.43,
+            "submit_to_complete_ms": 17.49,
             "ok": true
           },
           "bot-4": {
-            "session_create_ms": 19.58,
-            "submit_to_provider_ms": 13.53,
-            "submit_to_first_delta_ms": 16.11,
-            "submit_to_complete_ms": 16.14,
+            "session_create_ms": 21.91,
+            "submit_to_provider_ms": 15.3,
+            "submit_to_first_delta_ms": 18.48,
+            "submit_to_complete_ms": 18.5,
             "ok": true
           },
           "bot-5": {
-            "session_create_ms": 22.87,
-            "submit_to_provider_ms": 18.1,
-            "submit_to_first_delta_ms": 25.88,
-            "submit_to_complete_ms": 25.98,
+            "session_create_ms": 21.43,
+            "submit_to_provider_ms": 18.18,
+            "submit_to_first_delta_ms": 20.61,
+            "submit_to_complete_ms": 20.63,
             "ok": true
           }
         }
@@ -418,7 +418,7 @@
       "shared_host_all": {
         "profiles_mounted": 26,
         "processes_running": 1,
-        "host_ready_ms": 1814.57,
+        "host_ready_ms": 1189.85,
         "startup_record_shape": {
           "http_url": "http://127.0.0.1:<PORT>",
           "implementation": "hermes-rust",
@@ -581,13 +581,13 @@
             }
           ]
         },
-        "first_delta_ms_median": 21.5,
+        "first_delta_ms_median": 16.04,
         "idle": {
           "duration_s": 30,
-          "rss_mib_max": 91.75,
-          "rss_mib_mean": 91.74,
-          "cpu_seconds": 2.39,
-          "cpu_percent_of_one_core": 7.97,
+          "rss_mib_max": 93.88,
+          "rss_mib_mean": 93.84,
+          "cpu_seconds": 1.88,
+          "cpu_percent_of_one_core": 6.27,
           "process_count_max": 1
         },
         "isolation": {
@@ -595,50 +595,50 @@
           "stored": "MEMORY_STORED",
           "other_profile_sees_fact": false,
           "own_profile_sees_fact": true,
-          "cross_profile_ticket": "<REDACTED>",
+          "cross_profile_redemption": "refused: websocket error: ",
           "provider_key_shared_by_all_profiles": true
         },
         "per_profile": {
           "avatar": {
-            "session_create_ms": 189.86,
-            "submit_to_provider_ms": 22.74,
-            "submit_to_first_delta_ms": 32.2,
-            "submit_to_complete_ms": 32.36,
+            "session_create_ms": 97.56,
+            "submit_to_provider_ms": 15.94,
+            "submit_to_first_delta_ms": 17.9,
+            "submit_to_complete_ms": 17.96,
             "ok": true
           },
           "bot-1": {
-            "session_create_ms": 26.68,
-            "submit_to_provider_ms": 18.51,
-            "submit_to_first_delta_ms": 21.5,
-            "submit_to_complete_ms": 21.57,
+            "session_create_ms": 14.23,
+            "submit_to_provider_ms": 13.6,
+            "submit_to_first_delta_ms": 16.04,
+            "submit_to_complete_ms": 16.07,
             "ok": true
           },
           "bot-2": {
-            "session_create_ms": 30.29,
-            "submit_to_provider_ms": 15.71,
-            "submit_to_first_delta_ms": 18.73,
-            "submit_to_complete_ms": 18.83,
+            "session_create_ms": 26.54,
+            "submit_to_provider_ms": 19.36,
+            "submit_to_first_delta_ms": 21.13,
+            "submit_to_complete_ms": 21.26,
             "ok": true
           },
           "bot-3": {
-            "session_create_ms": 23.92,
-            "submit_to_provider_ms": 15.16,
-            "submit_to_first_delta_ms": 18.04,
-            "submit_to_complete_ms": 18.09,
+            "session_create_ms": 14.03,
+            "submit_to_provider_ms": 8.3,
+            "submit_to_first_delta_ms": 9.75,
+            "submit_to_complete_ms": 9.78,
             "ok": true
           },
           "bot-4": {
-            "session_create_ms": 40.89,
-            "submit_to_provider_ms": 18.74,
-            "submit_to_first_delta_ms": 21.45,
-            "submit_to_complete_ms": 21.5,
+            "session_create_ms": 14.93,
+            "submit_to_provider_ms": 9.1,
+            "submit_to_first_delta_ms": 10.56,
+            "submit_to_complete_ms": 10.58,
             "ok": true
           },
           "bot-5": {
-            "session_create_ms": 27.77,
-            "submit_to_provider_ms": 19.48,
-            "submit_to_first_delta_ms": 23.62,
-            "submit_to_complete_ms": 23.65,
+            "session_create_ms": 13.71,
+            "submit_to_provider_ms": 9.36,
+            "submit_to_first_delta_ms": 10.8,
+            "submit_to_complete_ms": 10.82,
             "ok": true
           }
         }
@@ -651,8 +651,8 @@
       "all_profiles_bytes": 72744960
     },
     "dormant_seed": {
-      "cold_start_ms_median": 189.76,
-      "first_delta_ms_median": 24.73
+      "cold_start_ms_median": 199.21,
+      "first_delta_ms_median": 22.85
     }
   },
   "stock_results": [
@@ -660,7 +660,7 @@
       "id": "H01",
       "title": "Startup over stdio with ready, capabilities and session.create captured",
       "source": "executed",
-      "seconds": 9.801,
+      "seconds": 7.097,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -668,7 +668,7 @@
           "ready": true,
           "session_created": true
         },
-        "ready_ms": 4832,
+        "ready_ms": 3559,
         "ready_payload_keys": [
           "change_events",
           "replay_epoch",
@@ -729,7 +729,7 @@
       "id": "H03",
       "title": "Interruption: a hung model stream is cancelled and the session stays usable",
       "source": "executed",
-      "seconds": 11.33,
+      "seconds": 8.477,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -737,7 +737,7 @@
         "interrupt_result": {
           "status": "interrupted"
         },
-        "turn_ended_ms": 199,
+        "turn_ended_ms": 303,
         "ended_event": {
           "type": "message.complete",
           "status": "interrupted"
@@ -751,7 +751,7 @@
       "id": "H05",
       "title": "Persistent recall and a resumed session across a process restart",
       "source": "executed",
-      "seconds": 12.09,
+      "seconds": 10.649,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -760,14 +760,14 @@
         "resumed_history_user_messages": 3,
         "recall_text": "SEEN:stock-fact",
         "memory_write_approvals_asked": 0,
-        "restart_cold_start_ms": 1035
+        "restart_cold_start_ms": 894
       }
     },
     {
       "id": "H07",
       "title": "Reviewed skill revision: write is staged, reviewed and applied by approval",
       "source": "executed",
-      "seconds": 6.45,
+      "seconds": 5.512,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -787,7 +787,7 @@
       "id": "H08",
       "title": "Bounded delegation: children run, depth and fan-out are measured",
       "source": "executed",
-      "seconds": 25.749,
+      "seconds": 25.452,
       "status": "fail",
       "evidence": {
         "failures": [
@@ -810,7 +810,7 @@
       "id": "H09",
       "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
       "source": "executed",
-      "seconds": 9.509,
+      "seconds": 6.912,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -839,7 +839,7 @@
       "id": "H10",
       "title": "Tool denial: a denied terminal approval leaves no effect",
       "source": "executed",
-      "seconds": 6.714,
+      "seconds": 5.956,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -874,7 +874,7 @@
       "id": "H11",
       "title": "Scheduled wake fires once across a live gateway and two ticks",
       "source": "executed",
-      "seconds": 160.54,
+      "seconds": 156.95,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -883,10 +883,10 @@
         },
         "wake_requests_with_tools": 1,
         "tick_output": [
-          "dependency lock still held after 10.0s; continuing without it (<DISPOSABLE_ROOT>/hermes/installs/e939e5a6c755eec9/locks/install.lock)\nspawnSync <RUNNER_HOME> ETIMEDOUT",
+          "spawnSync <RUNNER_HOME> ETIMEDOUT",
           ""
         ],
-        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  1e22b1b75851 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 14:32\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
+        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  209654547235 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 15:11\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
         "driver": "hermes gateway run (ticker + headless cron tick x2); headless tick holds agent jobs unless a gateway is up"
       }
     }

@@ -1,8 +1,8 @@
 {
   "method": "skill.review.reject",
   "params": {
-    "proposal_id": "ms-000001a26ab25f1c-000007b6-0000000000000002",
-    "expected_revision": "ms-000001a26ab25f1c-000007b6-0000000000000002:1"
+    "proposal_id": "ms-000001a26ad470ae-00000665-0000000000000002",
+    "expected_revision": "ms-000001a26ad470ae-00000665-0000000000000002:1"
   },
   "result_shape": {
     "id": "string",
@@ -13,8 +13,8 @@
     "status": "string"
   },
   "result": {
-    "id": "ms-000001a26ab25f1c-000007b6-0000000000000002",
-    "revision": "ms-000001a26ab25f1c-000007b6-0000000000000002:1",
+    "id": "ms-000001a26ad470ae-00000665-0000000000000002",
+    "revision": "ms-000001a26ad470ae-00000665-0000000000000002:1",
     "skills": [
       "mq-review"
     ],

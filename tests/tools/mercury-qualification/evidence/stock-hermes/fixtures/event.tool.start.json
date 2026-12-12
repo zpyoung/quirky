@@ -3,13 +3,13 @@
   "payload": {
     "tool_id": "call_remember_5",
     "name": "memory",
-    "context": "+memory: \"MQ-FACT-STOCK-42ecbeff\"",
+    "context": "+memory: \"MQ-FACT-STOCK-d78278d0\"",
     "args": {
       "target": "memory",
       "operations": [
         {
           "action": "add",
-          "content": "MQ-FACT-STOCK-42ecbeff"
+          "content": "MQ-FACT-STOCK-d78278d0"
         }
       ]
     }

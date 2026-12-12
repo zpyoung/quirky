@@ -4,9 +4,9 @@
     "goal": "[[mq:child n=1]] Report CHILD_DONE.",
     "task_count": 2,
     "task_index": 1,
-    "subagent_id": "sa-1-9684afd9",
-    "child_session_id": "20261212_143203_6a6b01",
-    "delegation_id": "deleg_a7f54f20",
+    "subagent_id": "sa-1-b7eeeb73",
+    "child_session_id": "20261212_151022_bb2cd6",
+    "delegation_id": "deleg_e8de563e",
     "depth": 0,
     "model": "mq-fixture",
     "tool_count": 0,
@@ -32,7 +32,7 @@
     "text": "CHILD_DONE",
     "status": "completed",
     "summary": "CHILD_DONE",
-    "duration_seconds": 0.22
+    "duration_seconds": 0.27
   },
   "payload_shape": {
     "api_calls": "number",

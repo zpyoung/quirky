@@ -1,3 +1,3 @@
-{"suite":"websocket","exit":0,"seconds":149,"summary":"test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.67s"}
-{"suite":"profile_host","exit":0,"seconds":9,"summary":"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.84s"}
-{"suite":"managed_skills","exit":0,"seconds":6,"summary":"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.51s"}
+{"suite":"websocket","exit":0,"seconds":186,"summary":"test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.95s"}
+{"suite":"profile_host","exit":0,"seconds":15,"summary":"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.11s"}
+{"suite":"managed_skills","exit":0,"seconds":11,"summary":"test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.90s"}
