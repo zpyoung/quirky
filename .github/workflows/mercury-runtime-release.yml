@@ -117,6 +117,8 @@ jobs:
           cd fork
           env -i HOME="$HOME" PATH="$PATH" TMPDIR="$RUNNER_TEMP" LANG=en_US.UTF-8 \
             bash "./$ENTRYPOINT" "$out"
+          env -i HOME="$HOME" PATH="$PATH" TMPDIR="$RUNNER_TEMP" LANG=en_US.UTF-8 \
+            bash ./packaging/quirky/verify-build.sh "$out" "$FORK_SHA"
           ls -l "$out"
       - id: upload
         uses: actions/upload-artifact@v7
@@ -154,6 +156,14 @@ jobs:
           gh release download "$FIXTURE_TAG" -R "$GITHUB_REPOSITORY" --pattern "$FIXTURE_ASSET" --dir "$dir"
           echo "$FIXTURE_SHA256  $dir/$FIXTURE_ASSET" | shasum -a 256 -c
           tar -xzf "$dir/$FIXTURE_ASSET" -C "$dir" quirkyd/quirkyd
+      - name: Launch the unsigned build's probes
+        env:
+          BINARY: ${{ needs.pin.outputs.binary }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/unsigned"
+          chmod 0755 "$dir/$BINARY"
+          bash config/scripts/mercury-runtime-launch-smoke.sh "$dir/$BINARY" "$dir/RELIQUARY-NOTICE" "$dir/mercury-build.json"
       - name: Rehearse signing with a throwaway identity
         env:
           BINARY: ${{ needs.pin.outputs.binary }}
@@ -287,16 +297,18 @@ jobs:
       - name: Launch the quarantined binary and run the fork's verifier
         env:
           BINARY: ${{ needs.pin.outputs.binary }}
-          TEAM_ID: ${{ needs.pin.outputs.team_id }}
         run: |
           set -euo pipefail
+          signed="$RUNNER_TEMP/signed"
           slot=$(mktemp -d "$RUNNER_TEMP/launch.XXXXXX")
-          node config/scripts/mercury-runtime-release.mjs extract "$RUNNER_TEMP/signed" "$BINARY" "$slot/$BINARY"
-          node config/scripts/mercury-runtime-release.mjs extract "$RUNNER_TEMP/signed" RELIQUARY-NOTICE "$slot/expected-notice"
+          for member in "$BINARY" RELIQUARY-NOTICE mercury-build.json; do
+            node config/scripts/mercury-runtime-release.mjs extract "$signed" "$member" "$slot/$member"
+          done
           xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;" "$slot/$BINARY"
-          (cd "$slot" && env -i HOME="$slot" PATH=/usr/bin:/bin "./$BINARY" --licenses > "$slot/licenses.txt")
-          cmp <(printf '%s\n' "$(cat "$slot/expected-notice")") <(printf '%s\n' "$(cat "$slot/licenses.txt")")
-          bash fork/packaging/quirky/verify-signature.sh "$slot/$BINARY" "$RUNNER_TEMP/signed/mercury-manifest.json" "$TEAM_ID"
+          bash config/scripts/mercury-runtime-launch-smoke.sh "$slot/$BINARY" "$slot/RELIQUARY-NOTICE" "$slot/mercury-build.json"
+          manifest="$signed/mercury-manifest.json"
+          bash fork/packaging/quirky/verify-signature.sh "$slot/$BINARY" "$(jq -er .binary.teamId "$manifest")" \
+            "$(jq -er .binary.sha256 "$manifest")" "$slot/mercury-build.json" "$(jq -er .binary.unsignedSha256 "$manifest")"
 
   stage:
     needs: [sign, verify]
