@@ -82,72 +82,83 @@ export async function expectDeclaredSurfaceExecutes(
 ): Promise<void> {
   const retirement = vi.fn()
   const runtime = runtimeStub({ retireStructuredAttention: retirement })
-  for (const { method, hostMethod, result, clientCapability, refusal } of STRUCTURED_CALLS) {
-    const atRestCreate =
-      method === 'agentSession.create' &&
-      build.capabilities.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) &&
-      clientCapabilities.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY)
-    const expectedHostMethod = atRestCreate ? 'create' : hostMethod
-    const otherCreateMethod =
-      method === 'agentSession.create' ? (atRestCreate ? 'attach' : 'create') : null
-    // Two methods share one host method, so "has been called" would already be
-    // true from the earlier one: only this call's own delta pins the pairing.
-    const before = expectedHostMethod ? hostCalls[expectedHostMethod].mock.calls.length : 0
-    const otherBefore = otherCreateMethod ? hostCalls[otherCreateMethod].mock.calls.length : 0
-    const replies = await callBuild(
-      build,
-      method,
-      paramsFor(method),
-      { clientKind: 'runtime', clientCapabilities },
-      runtime
-    )
-    if (clientCapability && !clientCapabilities.includes(clientCapability)) {
-      expect(replies).toMatchObject([
-        {
-          ok: false,
-          error: { message: expect.stringContaining('structured_agent_session_unsupported') }
+  // The gate swallows a failed audit write into this log line, so a green suite must not carry one.
+  const consoleError = vi.spyOn(console, 'error')
+  let auditFailureLogs: string[] = []
+  try {
+    for (const { method, hostMethod, result, clientCapability, refusal } of STRUCTURED_CALLS) {
+      const atRestCreate =
+        method === 'agentSession.create' &&
+        build.capabilities.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) &&
+        clientCapabilities.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY)
+      const expectedHostMethod = atRestCreate ? 'create' : hostMethod
+      const otherCreateMethod =
+        method === 'agentSession.create' ? (atRestCreate ? 'attach' : 'create') : null
+      // Two methods share one host method, so "has been called" would already be
+      // true from the earlier one: only this call's own delta pins the pairing.
+      const before = expectedHostMethod ? hostCalls[expectedHostMethod].mock.calls.length : 0
+      const otherBefore = otherCreateMethod ? hostCalls[otherCreateMethod].mock.calls.length : 0
+      const replies = await callBuild(
+        build,
+        method,
+        paramsFor(method),
+        { clientKind: 'runtime', clientCapabilities },
+        runtime
+      )
+      if (clientCapability && !clientCapabilities.includes(clientCapability)) {
+        expect(replies).toMatchObject([
+          {
+            ok: false,
+            error: { message: expect.stringContaining('structured_agent_session_unsupported') }
+          }
+        ])
+        if (expectedHostMethod) {
+          expect(hostCalls[expectedHostMethod].mock.calls.length).toBe(before)
         }
-      ])
-      if (expectedHostMethod) {
-        expect(hostCalls[expectedHostMethod].mock.calls.length).toBe(before)
+        continue
       }
-      continue
+      if (expectedHostMethod) {
+        expect(
+          hostCalls[expectedHostMethod].mock.calls.length - before,
+          `${build.label}: ${method} did not reach the host: ${JSON.stringify(replies)}`
+        ).toBe(1)
+      }
+      if (otherCreateMethod) {
+        expect(hostCalls[otherCreateMethod].mock.calls.length - otherBefore).toBe(0)
+      }
+      if (method === 'agentSession.acknowledgeAttention') {
+        expect(retirement).toHaveBeenCalledExactlyOnceWith(ATTENTION_READ)
+      }
+      if (refusal) {
+        expect(replies, `${build.label}: ${method} must refuse exactly once`).toMatchObject([
+          { ok: false, error: { message: expect.stringContaining(refusal) } }
+        ])
+        continue
+      }
+      for (const reply of replies) {
+        expect(
+          reply,
+          `${build.label}: ${method} was refused: ${JSON.stringify(reply)}`
+        ).toMatchObject({ ok: true })
+      }
+      if (result) {
+        // The declared answer, not merely a non-refusal: a handler that is
+        // registered and returns an execution error, or hands back someone else's
+        // envelope, fails here rather than passing as "reached the host".
+        expect(replies, `${build.label}: ${method} must answer exactly once`).toHaveLength(1)
+        expect(replies[0], `${build.label}: ${method} answered off-contract`).toMatchObject({
+          ok: true,
+          result
+        })
+      }
     }
-    if (expectedHostMethod) {
-      expect(
-        hostCalls[expectedHostMethod].mock.calls.length - before,
-        `${build.label}: ${method} did not reach the host: ${JSON.stringify(replies)}`
-      ).toBe(1)
-    }
-    if (otherCreateMethod) {
-      expect(hostCalls[otherCreateMethod].mock.calls.length - otherBefore).toBe(0)
-    }
-    if (method === 'agentSession.acknowledgeAttention') {
-      expect(retirement).toHaveBeenCalledExactlyOnceWith(ATTENTION_READ)
-    }
-    if (refusal) {
-      expect(replies, `${build.label}: ${method} must refuse exactly once`).toMatchObject([
-        { ok: false, error: { message: expect.stringContaining(refusal) } }
-      ])
-      continue
-    }
-    for (const reply of replies) {
-      expect(
-        reply,
-        `${build.label}: ${method} was refused: ${JSON.stringify(reply)}`
-      ).toMatchObject({ ok: true })
-    }
-    if (result) {
-      // The declared answer, not merely a non-refusal: a handler that is
-      // registered and returns an execution error, or hands back someone else's
-      // envelope, fails here rather than passing as "reached the host".
-      expect(replies, `${build.label}: ${method} must answer exactly once`).toHaveLength(1)
-      expect(replies[0], `${build.label}: ${method} answered off-contract`).toMatchObject({
-        ok: true,
-        result
-      })
-    }
+  } finally {
+    auditFailureLogs = consoleError.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.includes('[public-contract] recording the call failed'))
+    consoleError.mockRestore()
   }
+  expect(auditFailureLogs, `${build.label}: the activity trail refused a recorded call`).toEqual([])
 }
 
 export function expectItemDetailNegotiation(builds: readonly AgentSessionWireBuild[]): void {

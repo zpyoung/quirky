@@ -534,6 +534,38 @@ describe('method routing', () => {
       result: { ok: false, refusal: { code: 'agent_session_operation_conflict' } }
     })
     expect(hostCalls.attach).not.toHaveBeenCalled()
+    expect(recordStructuredRpcActivity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        method: 'agentSession.create',
+        outcome: 'refused',
+        summary: expect.stringMatching(/\(refused\)$/),
+        workspaceId: 'workspace-1'
+      })
+    )
+  })
+
+  it('records nothing for a create from a client that lacks the capability', async () => {
+    const worktree = 'id:workspace-1'
+    const params = {
+      envelope: envelope({
+        expectedRuntimeFence: null,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.create',
+          sessionId: SESSION,
+          fields: { worktree, agent: 'codex' }
+        })
+      }),
+      worktree,
+      agent: 'codex'
+    }
+    expect(
+      await call('agentSession.create', params, { clientKind: 'runtime', clientCapabilities: [] })
+    ).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('structured_agent_session_unsupported') }
+    })
+    expect(hostCalls.attach).not.toHaveBeenCalled()
+    expect(recordStructuredRpcActivity).not.toHaveBeenCalled()
   })
 
   it.each(['agent-session:with-colon', 'web-terminal-local-surface'])(

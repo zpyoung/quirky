@@ -35,6 +35,7 @@ on:
             native-chat-rewind-buffer,
             native-chat-composer-focus,
             native-chat-tabs-open-close,
+            native-chat-audit-fixtures,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -663,6 +664,44 @@ jobs:
     with:
       ref: ${{ github.sha }}
       test_files: '["tests/e2e/structured-chat-tabs-open-close.spec.ts"]'
+
+  native-chat-audit-fixtures:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-audit-fixtures'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: node config/scripts/install-electron-package-binary.mjs
+      - name: Check the audit fixtures
+        shell: bash
+        run: |
+          files=(
+            src/main/runtime/rpc/methods/structured-agent-session.test.ts
+            src/main/runtime/rpc/methods/structured-agent-session-rpc.test-fixture.ts
+            tests/e2e/cross-version-wire/structured-agent-session-surface-execution.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify the structured session audit trail
+        shell: bash
+        run: |
+          git log -1 --format='audit fixture source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts \
+            src/main/runtime/rpc/methods/structured-agent-session.test.ts \
+            tests/e2e/cross-version-wire/cross-version-agent-session-wire.unit.test.ts \
+            tests/e2e/cross-version-wire/cross-version-agent-session-model-options.unit.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
