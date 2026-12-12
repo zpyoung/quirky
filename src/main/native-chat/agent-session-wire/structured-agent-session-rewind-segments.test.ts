@@ -458,9 +458,12 @@ describe('host rewind across harness segments', () => {
     const statusesOf = async (id: string) =>
       (await storage.read({ kind: 'list-session', sessionId: id })).map((row) => row.status)
 
-    vi.spyOn(RewindCheckpointService.prototype, 'deleteSessionCheckpoints').mockRejectedValueOnce(
-      new Error('process died')
-    )
+    const commitPurge = store.purgeConversation.bind(store)
+    // the process dies right after the purge commits, before any checkpoint cleanup ran
+    vi.spyOn(store, 'purgeConversation').mockImplementationOnce(async (id) => {
+      await commitPurge(id)
+      throw new Error('process died')
+    })
     await expect(host.purgeConversation(sessionId, async () => {})).rejects.toThrow('process died')
     expect(store.getRecord(sessionId)).toBeNull()
     expect(await refsOf(sessionId)).not.toBe('')
