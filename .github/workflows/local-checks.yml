@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            codex-credential-store-guards,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -542,25 +541,6 @@ jobs:
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
-
-  codex-credential-store-guards:
-    if: inputs.diagnostics == 'codex-credential-store-guards'
-    runs-on: macos-15
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          native-runtime: node
-      - name: Check unsupported credential stores are refused and left unchanged
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/codex-accounts/runtime-home-read-only-launch-resolution.test.ts
-          src/main/codex-accounts/service-add-account-from-home.test.ts
-          src/main/codex-accounts/service-account-add-login.test.ts
-          src/main/codex-accounts/service-account-selection-and-removal.test.ts
 
   phone-cli-updates:
     if: inputs.diagnostics == 'phone-cli-updates'
