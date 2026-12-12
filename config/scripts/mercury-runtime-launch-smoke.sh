@@ -1,7 +1,7 @@
 #!/bin/bash
 # Launches the gateway's two side-effect-free probes with an empty environment and checks them
-# against the bundle: --licenses must print RELIQUARY-NOTICE, and --build-info must report the same
-# runtimeAuthorization the build record declares.
+# against the bundle: --licenses must print RELIQUARY-NOTICE, and --build-info's authorization must
+# match the runtimeAuthorization the build record declares.
 set -euo pipefail
 
 binary=${1:?usage: mercury-runtime-launch-smoke.sh <binary> <notice> <build-record>}
@@ -18,7 +18,8 @@ if ! cmp -s <(probe --licenses) <(cat "$notice"; printf '\n'); then
   echo 'mercury-runtime: launch-mismatch: --licenses does not print RELIQUARY-NOTICE' >&2
   exit 1
 fi
-reported=$(probe --build-info | jq -cS '.runtimeAuthorization')
+reported=$(probe --build-info |
+  jq -cS '.authorization | {contract, required, supportedVersions: .supported_versions}')
 declared=$(jq -cS '.runtimeAuthorization' "$record")
 if [ "$reported" != "$declared" ]; then
   echo "mercury-runtime: launch-mismatch: --build-info reports $reported, build record declares $declared" >&2
