@@ -266,6 +266,75 @@ describe('ToolRun', () => {
     })
   })
 
+  // before the fix the line never named how a call that reported no end stopped, and the run's
+  // planned outcome, which knows the turn ended around a running call, never reached the line
+  describe('a call that never reported its own end, as desktop labels it', () => {
+    const settledRun = (blocks: NativeChatBlock[]) => {
+      const planned = nativeChatWorkRunBlockSteps(blocks, {
+        turnEnded: true,
+        observedAt: null,
+        keyOf: (_block, index) => `step:${index}`
+      })
+      act(() => {
+        renderer = create(
+          createElement(
+            MobileNativeChatRunEnvContext.Provider,
+            { value: { workDetail: 'detailed' } },
+            createElement(ToolRun, {
+              blocks,
+              plan: {
+                stepKeys: planned.steps.map((step) => step.key),
+                steps: planned.steps,
+                blockSteps: planned.blockSteps,
+                rowSteps: new Map<string, string>()
+              },
+              activeTurnIsWorking: false
+            })
+          )
+        )
+      })
+      return renderer!
+    }
+
+    it('reads a command still running when its turn ended as Interrupted, not failed', () => {
+      const tree = settledRun([
+        { type: 'tool-call', name: 'Bash', input: { command: 'pnpm build' }, state: 'running' }
+      ])
+      expect(textIn(tree.root)).toContain('Interrupted')
+      expect(textIn(tree.root)).not.toContain('Failed')
+      const glyph = tree.root.find((node) => String(node.type) === 'SquareTerminal')
+      expect(glyph.props.color).not.toBe(colors.statusRed)
+    })
+
+    it('reads a call whose owner stopped reporting as Unverifiable', () => {
+      const tree = settledRun([
+        {
+          type: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pnpm build' },
+          state: 'failed',
+          endedAs: 'unverifiable'
+        }
+      ])
+      expect(textIn(tree.root)).toContain('Unverifiable')
+    })
+
+    it('names a nonzero exit code rather than how the call stopped', () => {
+      const tree = settledRun([
+        {
+          type: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pnpm build' },
+          state: 'failed',
+          endedAs: 'interrupted',
+          exitCode: 130
+        }
+      ])
+      expect(textIn(tree.root)).toContain('exit 130')
+      expect(textIn(tree.root)).not.toContain('Interrupted')
+    })
+  })
+
   describe('edits and searches, as desktop draws them', () => {
     const openRow = (tree: ReactTestRenderer, label: string): void => {
       act(() => {

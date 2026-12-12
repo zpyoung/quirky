@@ -13,6 +13,7 @@ import {
 } from '../../../src/shared/native-chat-tool-identity'
 import { nativeChatToolIconName } from '../../../src/shared/native-chat-tool-icon'
 import { formatNativeChatStepDuration } from '../../../src/shared/native-chat-work-run-duration'
+import type { NativeChatWorkRunToolOutcome } from '../../../src/shared/native-chat-work-run-steps'
 import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
   nativeChatToolLineLabel
@@ -35,6 +36,11 @@ import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-s
 import { toolStyles as styles, toolType } from './mobile-native-chat-tool-styles'
 
 const RESULT_LABEL = 'Result'
+/** Desktop's step labels for a call that never reported its own end. */
+const ENDED_EARLY_LABEL: Partial<Record<NativeChatWorkRunToolOutcome, string>> = {
+  interrupted: 'Interrupted',
+  unverifiable: 'Unverifiable'
+}
 const NO_SEARCH_RESULTS: NativeChatWebSearchResult[] = []
 
 /** Desktop parity: `NativeChatSearchResults`. The search's hits as links. */
@@ -163,6 +169,7 @@ export function MobileNativeChatToolLine({
   disclosureKey,
   initialOpen = false,
   testFailed = false,
+  outcome,
   fontScale,
   onOpenFile
 }: {
@@ -177,6 +184,8 @@ export function MobileNativeChatToolLine({
   initialOpen?: boolean
   /** The tests the call ran failed, whatever its exit code: it reads as failed. */
   testFailed?: boolean
+  /** How the run's plan says the call ended, which knows when its turn ended around it. */
+  outcome?: NativeChatWorkRunToolOutcome
   fontScale: number
   onOpenFile?: (path: string) => void
 }): React.JSX.Element {
@@ -212,7 +221,13 @@ export function MobileNativeChatToolLine({
   const type = toolType(fontScale)
   const iconSize = 15 * fontScale
   const exitCode = call && Number.isSafeInteger(call.exitCode) ? call.exitCode : undefined
-  const duration = call ? formatNativeChatStepDuration(nativeChatToolDurationMs(call)) : null
+  // as desktop: a nonzero exit code says more than how the call stopped
+  const endedEarly =
+    call && outcome && (exitCode === undefined || exitCode === 0)
+      ? (ENDED_EARLY_LABEL[outcome] ?? null)
+      : null
+  const duration =
+    call && !endedEarly ? formatNativeChatStepDuration(nativeChatToolDurationMs(call)) : null
 
   return (
     <View testID={memberId}>
@@ -254,6 +269,9 @@ export function MobileNativeChatToolLine({
             <Text style={[styles.lineMeta, type.meta, exitCode !== 0 && styles.errorText]}>
               {`exit ${exitCode}`}
             </Text>
+          ) : null}
+          {endedEarly ? (
+            <Text style={[styles.lineMeta, type.meta, styles.errorText]}>{endedEarly}</Text>
           ) : null}
           {duration ? <Text style={[styles.lineMeta, type.meta]}>{duration}</Text> : null}
           {hasDetail ? (

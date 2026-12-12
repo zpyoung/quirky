@@ -40,7 +40,8 @@ import {
 import {
   nativeChatWorkRunStepFailed,
   nativeChatWorkRunToolOutcome,
-  type NativeChatWorkRunStep
+  type NativeChatWorkRunStep,
+  type NativeChatWorkRunToolOutcome
 } from '../../../src/shared/native-chat-work-run-steps'
 import {
   nativeChatWorkRunPhraseEnglish,
@@ -323,17 +324,23 @@ export function ToolRun({
         : fill(NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN, callCount)
   const outcome = nativeChatToolRunOutcome(blocks, { activeTurnIsWorking })
   const shown = useMemo(() => new Set(disclosure.visible), [disclosure.visible])
-  const testFailedBlocks = useMemo(() => {
-    const failedKeys = new Set(
-      steps.flatMap((step) => (step.kind === 'tool' && step.testFailed ? [step.key] : []))
+  const { testFailedBlocks, outcomes } = useMemo(() => {
+    const toolSteps = new Map(
+      steps.flatMap((step) => (step.kind === 'tool' ? [[step.key, step] as const] : []))
     )
     const failed = new Set<NativeChatBlock>()
+    const byBlock = new Map<NativeChatBlock, NativeChatWorkRunToolOutcome>()
     for (const [block, key] of blockSteps ?? []) {
-      if (failedKeys.has(key)) {
+      const step = toolSteps.get(key)
+      if (!step || block.type !== 'tool-call') {
+        continue
+      }
+      byBlock.set(block, step.outcome)
+      if (step.testFailed) {
         failed.add(block)
       }
     }
-    return failed
+    return { testFailedBlocks: failed, outcomes: byBlock }
   }, [blockSteps, steps])
   // A folded run draws only the steps it shows: its failures and the step in progress.
   const foldedBlocks = useMemo(
@@ -414,6 +421,7 @@ export function ToolRun({
           <ToolRunMemberList
             blocks={blocks}
             testFailedBlocks={testFailedBlocks}
+            outcomes={outcomes}
             previousTodoWrite={previousTodoWrite}
             previousUpdatePlan={previousUpdatePlan}
             disclosureId={disclosureId}
@@ -427,6 +435,7 @@ export function ToolRun({
           <ToolRunMemberList
             blocks={foldedBlocks}
             testFailedBlocks={testFailedBlocks}
+            outcomes={outcomes}
             previousTodoWrite={previousTodoWrite}
             previousUpdatePlan={previousUpdatePlan}
             disclosureId={disclosureId}
@@ -458,6 +467,7 @@ const NO_STEPS: readonly NativeChatWorkRunStep[] = []
 function ToolRunMemberList({
   blocks,
   testFailedBlocks,
+  outcomes,
   disclosureId,
   asides,
   previousTodoWrite,
@@ -468,6 +478,8 @@ function ToolRunMemberList({
   blocks: NativeChatBlock[]
   /** Calls whose tests failed, which read as failed whatever their exit code. */
   testFailedBlocks: ReadonlySet<NativeChatBlock>
+  /** Each call's planned outcome, which knows when its turn ended around it. */
+  outcomes: ReadonlyMap<NativeChatBlock, NativeChatWorkRunToolOutcome>
   disclosureId?: string
   asides?: MobileNativeChatToolRunAsides
   previousTodoWrite?: NativeChatToolCallBlock
@@ -538,6 +550,10 @@ function ToolRunMemberList({
     const lineIdentity = nativeChatToolLineIdentity(block, seen, true)
     const result = block.type === 'tool-call' ? resultByCall.get(block) : undefined
     const testFailed = testFailedBlocks.has(block)
+    const outcome =
+      block.type === 'tool-call'
+        ? (outcomes.get(block) ?? nativeChatWorkRunToolOutcome(block, false))
+        : undefined
     // folded or open, a failed call opens on its output: the step the reader must see
     const failed =
       testFailed ||
@@ -547,7 +563,7 @@ function ToolRunMemberList({
           kind: 'tool',
           name: block.name,
           input: block.input,
-          outcome: nativeChatWorkRunToolOutcome(block, false),
+          outcome: outcome ?? 'completed',
           ...(block.exitCode === undefined ? {} : { exitCode: block.exitCode }),
           ...(result?.isError ? { resultError: true } : {})
         }))
@@ -559,6 +575,7 @@ function ToolRunMemberList({
         result={result}
         initialOpen={failed}
         testFailed={testFailed}
+        outcome={outcome}
         disclosureKey={
           disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
         }
