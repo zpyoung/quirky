@@ -709,3 +709,87 @@ describe('a background task selected on its card or in the strip (SC-12)', () =>
     expect(header(mounted).props.accessibilityState).toEqual({ expanded: true })
   })
 })
+
+describe('the strip opened to a task selected on its card', () => {
+  let renderer: ReactTestRenderer | null = null
+  const ROW_HEIGHT = 44
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  const agents: NativeChatTaskRow[] = Array.from({ length: 12 }, (_, index) => ({
+    id: `agent-${index}`,
+    kind: 'agent',
+    label: `agent ${index}`,
+    state: 'working'
+  }))
+
+  function element(revealed: Props['revealed']) {
+    return createElement(MobileNativeChatBackgroundTasks, {
+      tasks: tasksFor(null),
+      roster: { running: agents.length, needsYou: 0, runningTasks: agents },
+      revealed
+    })
+  }
+
+  // react-test-renderer lays nothing out: each roster row reports its place by its index
+  function mountMeasured(): { mounted: ReactTestRenderer; scrollTo: ReturnType<typeof vi.fn> } {
+    const scrollTo = vi.fn()
+    const content = { list: true }
+    const mounted = create(createElement('View'), {
+      createNodeMock: (node) => {
+        const prop = (name: string): unknown =>
+          typeof node.props === 'object' && node.props !== null
+            ? Reflect.get(node.props, name)
+            : undefined
+        if (node.type === 'ScrollView') {
+          return { scrollTo }
+        }
+        if (prop('testID') === 'background-tasks-content') {
+          return content
+        }
+        const index = /^agent (\d+),/.exec(String(prop('accessibilityLabel')))?.[1]
+        return index === undefined
+          ? null
+          : {
+              measureLayout: (
+                relativeTo: unknown,
+                onSuccess: (left: number, top: number, width: number, height: number) => void
+              ) => {
+                if (relativeTo === content) {
+                  onSuccess(0, Number(index) * ROW_HEIGHT, 300, ROW_HEIGHT)
+                }
+              }
+            }
+      }
+    })
+    renderer = mounted
+    act(() => mounted.update(element(null)))
+    return { mounted, scrollTo }
+  }
+
+  it('opens a long list scrolled to the late row selected on its card', () => {
+    const { mounted, scrollTo } = mountMeasured()
+    act(() => mounted.update(element({ taskId: 'agent-11' })))
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    expect(scrollTo).toHaveBeenCalledWith({ y: 11 * ROW_HEIGHT, animated: false })
+  })
+
+  it('scrolls again on each new selection while open, and not on a redraw', () => {
+    const { mounted, scrollTo } = mountMeasured()
+    const first = { taskId: 'agent-11' }
+    act(() => mounted.update(element(first)))
+    act(() => mounted.update(element(first)))
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+
+    // the reader scrolled away; the same task selected again brings its row back
+    act(() => mounted.update(element({ taskId: 'agent-11' })))
+    expect(scrollTo).toHaveBeenCalledTimes(2)
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 11 * ROW_HEIGHT, animated: false })
+
+    act(() => mounted.update(element({ taskId: 'agent-3' })))
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 3 * ROW_HEIGHT, animated: false })
+  })
+})

@@ -1,4 +1,13 @@
-import { memo, useContext, useMemo, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import {
   Dimensions,
   type LayoutChangeEvent,
@@ -90,6 +99,10 @@ function kindIconColor(kind: TaskKind): string {
 /** What a host row's task is in the chat's roster, which knows the prompt it waits on. */
 type RosterTaskLookup = (row: AgentChildRowModel) => NativeChatTaskRow | undefined
 
+/** Where the row a selection opened the list to registers itself, and reports each layout, so the
+ *  list can scroll to it. */
+type RevealedRowTarget = { ref: RefObject<View | null>; onLayout: () => void }
+
 function TaskRow({
   row,
   now,
@@ -99,7 +112,8 @@ function TaskRow({
   onStop,
   rosterTask,
   onSelect,
-  revealedTaskId
+  revealedTaskId,
+  revealTarget
 }: {
   row: AgentChildRowModel
   now: number
@@ -112,6 +126,7 @@ function TaskRow({
   onSelect: (task: NativeChatTaskRow) => void
   /** The task selected on its card, whose row stands out once the list opens to it. */
   revealedTaskId: string | null
+  revealTarget: RevealedRowTarget
 }): React.JSX.Element {
   useMobileColorScheme()
   const { lead, trail } = mobileAgentChildRowText(row, now)
@@ -140,7 +155,11 @@ function TaskRow({
   const revealed = revealedTaskId !== null && revealedTaskId === (row.providerId ?? row.id)
   return (
     <>
-      <View testID="background-task-row" style={[styles.row, revealed && styles.revealed]}>
+      <View
+        testID="background-task-row"
+        style={[styles.row, revealed && styles.revealed]}
+        {...(revealed ? revealTarget : {})}
+      >
         {task && opensPrompt ? (
           <Pressable
             accessibilityRole="button"
@@ -187,6 +206,7 @@ function TaskRow({
               rosterTask={rosterTask}
               onSelect={onSelect}
               revealedTaskId={revealedTaskId}
+              revealTarget={revealTarget}
             />
           ))}
         </View>
@@ -200,11 +220,14 @@ function TaskRow({
 function RosterAgentRow({
   task,
   detailOpen,
-  onPress
+  onPress,
+  revealTarget
 }: {
   task: NativeChatTaskRow
   detailOpen: boolean
   onPress: (task: NativeChatTaskRow) => void
+  /** Set on the row a selection on its card opened the list to. */
+  revealTarget: RevealedRowTarget | undefined
 }): React.JSX.Element {
   useMobileColorScheme()
   const details = useContext(MobileNativeChatSubagentDetailsContext)
@@ -220,6 +243,7 @@ function RosterAgentRow({
         accessibilityRole="button"
         accessibilityLabel={`${task.label}, ${state}`}
         {...(opensPrompt ? {} : { accessibilityState: { expanded: detailOpen } })}
+        {...revealTarget}
         hitSlop={4}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}
         onPress={() => onPress(task)}
@@ -291,6 +315,32 @@ function MobileNativeChatBackgroundTasksImpl({
   const rosterTasks = useMemo(
     () => new Map((roster?.runningTasks ?? []).map((task) => [task.id, task])),
     [roster]
+  )
+  const scroller = useRef<ScrollView | null>(null)
+  const content = useRef<View | null>(null)
+  const revealedRow = useRef<View | null>(null)
+  const scrollPending = useRef(false)
+  // the list is capped in height, so a late task's row opens out of view unless scrolled to
+  const scrollToRevealedRow = useCallback((): void => {
+    const row = revealedRow.current
+    const list = content.current
+    if (!scrollPending.current || !row || !list) {
+      return
+    }
+    row.measureLayout(list, (_left, top) => {
+      scrollPending.current = false
+      scroller.current?.scrollTo({ y: top, animated: false })
+    })
+  }, [])
+  useLayoutEffect(() => {
+    if (openedFor) {
+      scrollPending.current = true
+      scrollToRevealedRow()
+    }
+  }, [openedFor, scrollToRevealedRow])
+  const revealTarget = useMemo<RevealedRowTarget>(
+    () => ({ ref: revealedRow, onLayout: scrollToRevealedRow }),
+    [scrollToRevealedRow]
   )
   // Before the first layout, the window less the strip's own margins, so it opens in its final form.
   const [narrow, setNarrow] = useState(
@@ -393,64 +443,70 @@ function MobileNativeChatBackgroundTasksImpl({
           </View>
         </Pressable>
         {expanded ? (
-          <ScrollView style={styles.body} nestedScrollEnabled>
-            {rosterAgents.length > 0 ? (
-              <View style={styles.group}>
-                <Text style={styles.groupLabel}>{backgroundTaskGroupLabel('agent', say)}</Text>
-                {rosterAgents.map((task) => (
-                  <RosterAgentRow
-                    key={task.id}
-                    task={task}
-                    detailOpen={detailTaskId === task.id}
-                    onPress={selectTask}
-                  />
-                ))}
-              </View>
-            ) : null}
-            {groups.length > 0 ? (
-              groups.map((group) => (
-                <View key={group.kind} style={styles.group}>
-                  <Text style={styles.groupLabel}>{backgroundTaskGroupLabel(group.kind, say)}</Text>
-                  {group.tasks.map((entry) => (
-                    <TaskRow
-                      key={entry.row.id}
-                      row={entry.row}
-                      now={now}
-                      hostNow={hostNow}
-                      supportsTaskStop={view.supportsStop}
-                      stopping={stopping}
-                      onStop={onStop}
-                      rosterTask={rosterTask}
-                      onSelect={selectTask}
-                      revealedTaskId={revealedTaskId}
+          <ScrollView ref={scroller} style={styles.body} nestedScrollEnabled>
+            <View ref={content} collapsable={false} testID="background-tasks-content">
+              {rosterAgents.length > 0 ? (
+                <View style={styles.group}>
+                  <Text style={styles.groupLabel}>{backgroundTaskGroupLabel('agent', say)}</Text>
+                  {rosterAgents.map((task) => (
+                    <RosterAgentRow
+                      key={task.id}
+                      task={task}
+                      detailOpen={detailTaskId === task.id}
+                      onPress={selectTask}
+                      revealTarget={revealedTaskId === task.id ? revealTarget : undefined}
                     />
                   ))}
                 </View>
-              ))
-            ) : rosterAgents.length > 0 ? null : (
-              <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
-            )}
-            {view.incomplete && groups.length > 0 ? (
-              <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
-            ) : null}
-            {view.offersStopAll ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={say('stopAll')}
-                accessibilityState={{ disabled: stopping.all }}
-                disabled={stopping.all}
-                hitSlop={6}
-                style={({ pressed }) => [
-                  styles.textAction,
-                  styles.stopAll,
-                  pressed && styles.pressed,
-                  stopping.all && styles.disabled
-                ]}
-                onPress={() => onStop()}
-              >
-                <Text style={styles.actionLabel}>{say('stop')}</Text>
-              </Pressable>
-            ) : null}
+              ) : null}
+              {groups.length > 0 ? (
+                groups.map((group) => (
+                  <View key={group.kind} style={styles.group}>
+                    <Text style={styles.groupLabel}>
+                      {backgroundTaskGroupLabel(group.kind, say)}
+                    </Text>
+                    {group.tasks.map((entry) => (
+                      <TaskRow
+                        key={entry.row.id}
+                        row={entry.row}
+                        now={now}
+                        hostNow={hostNow}
+                        supportsTaskStop={view.supportsStop}
+                        stopping={stopping}
+                        onStop={onStop}
+                        rosterTask={rosterTask}
+                        onSelect={selectTask}
+                        revealedTaskId={revealedTaskId}
+                        revealTarget={revealTarget}
+                      />
+                    ))}
+                  </View>
+                ))
+              ) : rosterAgents.length > 0 ? null : (
+                <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
+              )}
+              {view.incomplete && groups.length > 0 ? (
+                <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
+              ) : null}
+              {view.offersStopAll ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={say('stopAll')}
+                  accessibilityState={{ disabled: stopping.all }}
+                  disabled={stopping.all}
+                  hitSlop={6}
+                  style={({ pressed }) => [
+                    styles.textAction,
+                    styles.stopAll,
+                    pressed && styles.pressed,
+                    stopping.all && styles.disabled
+                  ]}
+                  onPress={() => onStop()}
+                >
+                  <Text style={styles.actionLabel}>{say('stop')}</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </ScrollView>
         ) : null}
       </View>
