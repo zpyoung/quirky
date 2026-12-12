@@ -17,6 +17,7 @@ import {
   readStructuredAgentSessionReadPosition
 } from '@/runtime/structured-agent-session-client'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/runtime-host-contact-regained'
+import { subscribeLocalRuntimeCapabilitiesKnown } from '@/runtime/local-runtime-capabilities'
 
 /** Whether the owner can be reading this chat: the window is shown, and the list is laid out and
  *  not behind a sheet. */
@@ -49,8 +50,9 @@ function replyEnds(scroller: HTMLElement, replyIds: ReadonlySet<string>): Native
  * opens and only then starts writing; returns the reply the unread line sits above for this visit,
  * or null. Advances the host's place as the foreground reader brings each reply's end into view,
  * and sends what waits when the chat is hidden or left; drops it when the journal epoch is
- * replaced. A read that fails is asked again when contact with a server's host returns, for the same
- * session and epoch only. An older host gets no line and no writes.
+ * replaced. A read that fails, its capability probe included, is asked again when contact with a
+ * server's host returns, or when the local runtime reports its capabilities, for the same session
+ * and epoch only. A host that answered it predates read positions gets no line and no writes.
  */
 export function useChatReadPosition({
   target,
@@ -149,10 +151,14 @@ export function useChatReadPosition({
               read()
             }
           })
-        : null
+        : subscribeLocalRuntimeCapabilitiesKnown(() => {
+            if (open) {
+              read()
+            }
+          })
     return () => {
       open = false
-      stopListening?.()
+      stopListening()
       const next = currentVisit()
       // what waits belongs to the replaced epoch, which the host may no longer keep or take
       if (next.sessionId === sessionId && next.targetKey === targetKey && next.epoch !== epoch) {

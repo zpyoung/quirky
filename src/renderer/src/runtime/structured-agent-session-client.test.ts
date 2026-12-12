@@ -254,4 +254,27 @@ describe('read position capability', () => {
       position: null
     })
   })
+
+  it('rejects when a server cannot be probed, so a failed status.get never reads as an older host', async () => {
+    mocks.supportsCapability.mockRejectedValue(new Error('status.get timed out'))
+    await expect(readStructuredAgentSessionReadPosition(target, 's1')).rejects.toThrow(
+      'status.get timed out'
+    )
+    await expect(markStructuredAgentSessionRead(target, 's1', position)).rejects.toThrow(
+      'status.get timed out'
+    )
+    expect(mocks.call).not.toHaveBeenCalled()
+  })
+
+  it('rejects while the local runtime has not answered, and reads its confirmed absence as none', async () => {
+    const local = { kind: 'local' } as const
+    mocks.readLocalCapabilities.mockReturnValue(null)
+    mocks.ensureLocalCapabilities.mockResolvedValue(null)
+    await expect(readStructuredAgentSessionReadPosition(local, 's1')).rejects.toThrow()
+    await expect(markStructuredAgentSessionRead(local, 's1', position)).rejects.toThrow()
+    mocks.ensureLocalCapabilities.mockResolvedValue([])
+    await expect(readStructuredAgentSessionReadPosition(local, 's1')).resolves.toBeNull()
+    await expect(markStructuredAgentSessionRead(local, 's1', position)).resolves.toBeNull()
+    expect(mocks.call).not.toHaveBeenCalled()
+  })
 })

@@ -19,6 +19,14 @@ vi.mock('@/runtime/runtime-host-contact-regained', () => ({
   }
 }))
 
+const localCapabilities = vi.hoisted(() => ({ listeners: new Set<() => void>() }))
+vi.mock('@/runtime/local-runtime-capabilities', () => ({
+  subscribeLocalRuntimeCapabilitiesKnown: (listener: () => void) => {
+    localCapabilities.listeners.add(listener)
+    return () => localCapabilities.listeners.delete(listener)
+  }
+}))
+
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 const SERVER: RuntimeClientTarget = { kind: 'environment', environmentId: 'server-1' }
 
@@ -64,6 +72,7 @@ afterEach(() => {
   client.markStructuredAgentSessionRead.mockReset()
   client.readStructuredAgentSessionReadPosition.mockReset()
   contact.listeners.clear()
+  localCapabilities.listeners.clear()
 })
 
 async function openOn(epoch: string, target: RuntimeClientTarget = LOCAL) {
@@ -125,6 +134,34 @@ describe('useChatReadPosition', () => {
     expect(wroteFor('epoch-1')).toEqual([
       [SERVER, 'session-1', { epoch: 'epoch-1', itemId: 'a1', position: { sequence: 1, index: 0 } }]
     ])
+  })
+
+  it('asks the local runtime again once it reports capabilities after the opening probe failed', async () => {
+    client.readStructuredAgentSessionReadPosition.mockRejectedValueOnce(
+      new Error('The local runtime has not reported its capabilities.')
+    )
+    const view = await openOn('epoch-1', LOCAL)
+    expect(client.readStructuredAgentSessionReadPosition).toHaveBeenCalledTimes(1)
+
+    await act(async () => localCapabilities.listeners.forEach((listener) => listener()))
+    await act(async () => {})
+    expect(client.readStructuredAgentSessionReadPosition).toHaveBeenCalledTimes(2)
+    view.unmount()
+    await act(async () => {})
+    expect(wroteFor('epoch-1')).toEqual([
+      [LOCAL, 'session-1', { epoch: 'epoch-1', itemId: 'a1', position: { sequence: 1, index: 0 } }]
+    ])
+  })
+
+  it('draws no line, writes nothing and asks no more once a server answered it predates read positions', async () => {
+    client.readStructuredAgentSessionReadPosition.mockResolvedValue(null)
+    const view = await openOn('epoch-1', SERVER)
+    await regainContact()
+    expect(client.readStructuredAgentSessionReadPosition).toHaveBeenCalledTimes(1)
+    expect(view.result.current).toBeNull()
+    view.unmount()
+    await act(async () => {})
+    expect(client.markStructuredAgentSessionRead).not.toHaveBeenCalled()
   })
 
   it("ignores a retried read that answers after the chat's epoch changed", async () => {

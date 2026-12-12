@@ -62,6 +62,24 @@ async function structuredAgentSessionHostSupports(
   }
 }
 
+/** Whether the host advertises `capability`, for a caller that retries: a probe that fails or has
+ *  not answered rejects rather than reading as unsupported, so only a host that answered without
+ *  the capability resolves false. */
+async function structuredAgentSessionHostProvenSupports(
+  target: RuntimeClientTarget,
+  capability: RuntimeCapability
+): Promise<boolean> {
+  if (target.kind === 'local') {
+    const capabilities =
+      readLocalRuntimeCapabilitiesOrUnknown() ?? (await ensureLocalRuntimeCapabilities())
+    if (capabilities === null) {
+      throw new Error('The local runtime has not reported its capabilities.')
+    }
+    return capabilities.includes(capability)
+  }
+  return runtimeEnvironmentSupportsCapability(target.environmentId, capability)
+}
+
 export function supportsStructuredAgentSessionInteractionMode(
   target: RuntimeClientTarget
 ): Promise<boolean> {
@@ -328,13 +346,14 @@ export async function acknowledgeStructuredAgentSessionAttention(
 }
 
 /** The owner's last seen reply in this chat, as the owning host keeps it. Null when the host
- *  predates read positions, so the caller draws no unread line; a failed read rejects. */
+ *  answered that it predates read positions, so the caller draws no unread line; a failed read,
+ *  or a capability probe that failed, rejects so the caller can ask again. */
 export async function readStructuredAgentSessionReadPosition(
   target: RuntimeClientTarget,
   sessionId: string
 ): Promise<AgentSessionReadPositionReply | null> {
   if (
-    !(await structuredAgentSessionHostSupports(
+    !(await structuredAgentSessionHostProvenSupports(
       target,
       AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY
     ))
@@ -347,14 +366,15 @@ export async function readStructuredAgentSessionReadPosition(
 }
 
 /** Advances the owner's last seen reply on the owning host and returns the place it now keeps;
- *  null when the host predates read positions, in which case nothing is sent. */
+ *  null when the host answered that it predates read positions, in which case nothing is sent. A
+ *  failed write or capability probe rejects, so the write is tried again. */
 export async function markStructuredAgentSessionRead(
   target: RuntimeClientTarget,
   sessionId: string,
   position: AgentSessionReadPosition
 ): Promise<AgentSessionMarkReadReply | null> {
   if (
-    !(await structuredAgentSessionHostSupports(
+    !(await structuredAgentSessionHostProvenSupports(
       target,
       AGENT_SESSION_READ_POSITION_RUNTIME_CAPABILITY
     ))
