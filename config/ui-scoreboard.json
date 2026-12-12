@@ -59,6 +59,13 @@
       "runId": 48898887404,
       "specs": ["config/scripts/mobile-web-app-avatar-status-render.test.mjs"],
       "artifacts": ["avatar-phone-status-screenshots"]
+    },
+    {
+      "id": "avatar-source-open",
+      "sourceSha": "5bd1910f6bd5488657088a6f2c0e078b7646f7b7",
+      "runId": 48909573487,
+      "specs": ["config/scripts/mobile-web-app-avatar-source-open-render.test.mjs"],
+      "artifacts": ["avatar-source-open-screenshots"]
     }
   ]
 }
