@@ -30,6 +30,7 @@ type ReplayFacts = {
   peakInFlightBurst: number
   completedAtMs: number
   inFlightAtEnd: number
+  trace: string[]
 }
 
 afterEach(() => {
@@ -88,6 +89,7 @@ async function replayAlternateScreenBurst(options: {
   let seqOrdered = true
   let snapshotFrames = 0
   const acks: { at: number; bytes: number }[] = []
+  const trace: string[] = []
 
   const produce = (pieces: number): void => {
     for (let i = 0; i < pieces; i++) {
@@ -113,6 +115,7 @@ async function replayAlternateScreenBurst(options: {
       const bytes = frame.payload.byteLength
       delivered += bytes
       inFlight += bytes
+      trace.push(`${now}:+${bytes}=${inFlight}`)
       seqOrdered &&= (frame.seq ?? 0) > lastSeq
       lastSeq = frame.seq ?? lastSeq
       const start = Math.max(now, linkFreeAt)
@@ -131,6 +134,7 @@ async function replayAlternateScreenBurst(options: {
       const { bytes } = acks.shift()!
       ackedOnce = true
       inFlight -= bytes
+      trace.push(`${now}:-${bytes}=${inFlight}`)
       handlers.get(STREAM_ID)?.(
         decodeTerminalStreamFrame(
           encodeTerminalStreamFrame({
@@ -176,7 +180,8 @@ async function replayAlternateScreenBurst(options: {
     peakInFlightBeforeFirstAck: peakBeforeFirstAck,
     peakInFlightBurst: peakBurst,
     completedAtMs,
-    inFlightAtEnd: inFlight
+    inFlightAtEnd: inFlight,
+    trace
   }
 }
 
