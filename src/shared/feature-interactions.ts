@@ -53,38 +53,35 @@ export function hasFeatureInteraction(
   return normalizeFeatureInteractionRecord(state?.[id]) !== null
 }
 
-export function normalizeFeatureInteractionTelemetryBuckets(
-  value: unknown
-): FeatureInteractionTelemetryBucketState {
+function normalizeKnownInteractions<T>(
+  value: unknown,
+  decode: (entry: unknown) => T | null
+): Partial<Record<FeatureInteractionId, T>> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}
   }
 
   const input = value as Record<string, unknown>
-  const out: FeatureInteractionTelemetryBucketState = {}
+  const out: Partial<Record<FeatureInteractionId, T>> = {}
   for (const id of FEATURE_INTERACTION_IDS) {
-    const bucket = input[id]
-    if (isFeatureInteractionUsageBucket(bucket)) {
-      out[id] = bucket
+    const entry = decode(input[id])
+    if (entry !== null) {
+      out[id] = entry
     }
   }
   return out
 }
 
-export function normalizeFeatureInteractions(value: unknown): FeatureInteractionState {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    return {}
-  }
+export function normalizeFeatureInteractionTelemetryBuckets(
+  value: unknown
+): FeatureInteractionTelemetryBucketState {
+  return normalizeKnownInteractions(value, (bucket) =>
+    isFeatureInteractionUsageBucket(bucket) ? bucket : null
+  )
+}
 
-  const input = value as Record<string, unknown>
-  const out: FeatureInteractionState = {}
-  for (const id of FEATURE_INTERACTION_IDS) {
-    const record = normalizeFeatureInteractionRecord(input[id])
-    if (record) {
-      out[id] = record
-    }
-  }
-  return out
+export function normalizeFeatureInteractions(value: unknown): FeatureInteractionState {
+  return normalizeKnownInteractions(value, normalizeFeatureInteractionRecord)
 }
 
 function normalizeFeatureInteractionRecord(value: unknown): FeatureInteractionRecord | null {
