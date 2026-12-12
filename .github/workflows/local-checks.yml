@@ -572,6 +572,10 @@ jobs:
           src/shared/fork-workstreams/liaison-preamble.test.ts
           src/shared/fork-workstreams/orchestrator-preamble.test.ts
           src/main/runtime/orchestration/preamble.test.ts
+          src/main/runtime/orchestration/agent-facing-parity.test.ts
+          src/renderer/src/lib/agent-row-primary-text.test.ts
+          src/renderer/src/store/slices/agent-generated-tab-title.test.ts
+          src/shared/agent-status-types.test.ts
           src/main/native-chat/consult/consult-context-builder.test.ts
           src/main/native-chat/consult/debate-runner.test.ts
           src/main/native-chat/harness-switch/handoff-builder.test.ts
@@ -583,6 +587,7 @@ jobs:
           files=(
             src/shared/text-generation/markdown-prompt-section.test.ts
             src/shared/text-generation/generated-prompt-data-separation.test.ts
+            src/main/runtime/orchestration/preamble.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
