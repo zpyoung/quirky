@@ -592,9 +592,11 @@ describe('terminal close and handle incarnation continuity', () => {
 
     it('refuses the old handle once the same PTY id names a new incarnation', async () => {
       const { harness, runtime, handle } = await createDetachedWorker()
-      runtime.markRendererReloading(1)
-      harness.replaceIncarnation('44444444-4444-4444-8444-444444444444')
-      harness.syncFixtureGraph()
+      runtime.registerPty(PTY_ID, WORKTREE_ID, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID,
+        incarnationId: '44444444-4444-4444-8444-444444444444'
+      })
 
       await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
 
