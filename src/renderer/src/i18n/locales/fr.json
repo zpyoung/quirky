@@ -21318,6 +21318,8 @@
       "copyId": "Copier l'ID de session Quirky",
       "refreshBeforeEnd": "Terminer est indisponible tant que les PTY ne sont pas actualisés.",
       "endUnsupported": "Terminer est indisponible pour ce terminal. Son hôte ne prend pas en charge les contrôles de sécurité requis. Fermez-le depuis son onglet ou sur son hôte.",
+      "endStale": "Ce terminal a changé ou s'est terminé depuis son affichage dans la liste. Actualisez avant de réessayer.",
+      "endAmbiguous": "Terminer est indisponible pour ce terminal. Plusieurs hôtes de terminaux signalent son ID, donc Quirky ne peut pas déterminer lequel en est propriétaire. Fermez-le depuis son onglet ou sur son hôte.",
       "checkingTabs": "Vérification des onglets…",
       "endTitle": "Terminer {{terminal}} ?",
       "endDescription": "Cela termine le terminal et ses processus enfants. Le travail non enregistré peut être perdu.",

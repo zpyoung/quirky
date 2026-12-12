@@ -21306,6 +21306,8 @@
       "copyId": "Copiar ID de sesión de Quirky",
       "refreshBeforeEnd": "Terminar no está disponible hasta que se actualicen los PTY.",
       "endUnsupported": "Terminar no está disponible para esta terminal. Su host no admite las comprobaciones de seguridad necesarias. Ciérrala desde su pestaña o en su host.",
+      "endStale": "Esta terminal cambió o terminó desde que apareció en la lista. Actualiza antes de volver a intentarlo.",
+      "endAmbiguous": "Terminar no está disponible para esta terminal. Más de un host de terminales informa de su ID, así que Quirky no puede saber cuál es el propietario. Ciérrala desde su pestaña o en su host.",
       "checkingTabs": "Comprobando pestañas…",
       "endTitle": "¿Terminar {{terminal}}?",
       "endDescription": "Esto termina la terminal y sus procesos secundarios. Puede perderse trabajo sin guardar.",

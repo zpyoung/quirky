@@ -21300,6 +21300,8 @@
       "copyId": "复制 Quirky 会话 ID",
       "refreshBeforeEnd": "刷新 PTY 之前无法结束。",
       "endUnsupported": "此终端无法结束。其主机不支持所需的安全检查。请从其标签页或在其主机上关闭。",
+      "endStale": "此终端在列出后已更改或已结束。请刷新后重试。",
+      "endAmbiguous": "此终端无法结束。有多个终端主机报告了它的 ID，因此 Quirky 无法判断哪个主机拥有它。请从其标签页或在其主机上关闭。",
       "checkingTabs": "正在检查标签页…",
       "endTitle": "结束 {{terminal}}？",
       "endDescription": "这会结束该终端及其子进程。未保存的工作可能会丢失。",

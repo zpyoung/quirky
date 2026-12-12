@@ -39,6 +39,7 @@ on:
             terminal-partial-paste,
             terminal-quick-command-policy,
             terminal-resource-fenced-kill,
+            terminal-resource-pty-locales,
             terminal-rpc-record,
             terminal-rpc-replay,
             terminal-scrollback-commit,
@@ -443,6 +444,71 @@ jobs:
             src/renderer/src/components/status-bar/resource-session-removal-render-budget.test.tsx \
             src/renderer/src/components/status-bar/ResourceUsageStatusSegment.rows.test.tsx \
             src/renderer/src/components/status-bar/resource-pty-view-model.test.ts
+
+  terminal-resource-pty-locales:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-resource-pty-locales'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the two fenced-stop labels in every shipped locale
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml
+          cat > "$RUNNER_TEMP/check-resource-pty-locales.mjs" <<'EOF_CHECK'
+          import { readFileSync } from 'node:fs'
+          import { pathToFileURL } from 'node:url'
+          import { join } from 'node:path'
+          const root = process.cwd()
+          const policy = await import(pathToFileURL(join(root, 'config/scripts/locale-translation-policy.mjs')))
+          const verifier = await import(pathToFileURL(join(root, 'config/scripts/verify-localization-catalog.mjs')))
+          const read = (name) => JSON.parse(readFileSync(join(root, 'src/renderer/src/i18n/locales', `${name}.json`), 'utf8'))
+          const flatten = (catalog) => new Map(policy.collectStringLeaves(catalog).map(({ key, value }) => [key, value]))
+          const variables = (value) => [...value.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map((match) => match[1]).sort().join('|')
+          const KEYS = ['resourceManager.pty.endStale', 'resourceManager.pty.endAmbiguous']
+          const SIBLING = 'resourceManager.pty.endUnsupported'
+          const en = flatten(read('en'))
+          const failures = []
+          const check = (ok, message) => { if (!ok) failures.push(message) }
+          for (const key of [SIBLING, ...KEYS]) check(typeof en.get(key) === 'string', `en.json is missing ${key}`)
+          for (const locale of ['ja', 'es', 'zh', 'fr', 'ko']) {
+            const entries = flatten(read(locale))
+            check(typeof entries.get(SIBLING) === 'string', `${locale}: sibling ${SIBLING} is missing`)
+            const extras = [...entries.keys()].filter((key) => key.startsWith('resourceManager.pty.') && !en.has(key))
+            check(extras.length === 0, `${locale}: keys not in en.json: ${extras.join(', ')}`)
+            const scopedEn = new Map()
+            const scopedLocale = new Map()
+            for (const key of KEYS) {
+              const value = entries.get(key)
+              check(typeof value === 'string' && value.trim() !== '', `${locale}: ${key} is missing`)
+              if (typeof value !== 'string') continue
+              check(value !== en.get(key), `${locale}: ${key} is still English`)
+              check(variables(value) === variables(en.get(key)), `${locale}: ${key} changes interpolation variables`)
+              const repaired = policy.repairTranslatedValue({ key, enValue: en.get(key), localeValue: value, locale })
+              check(repaired === value, `${locale}: ${key} would be rewritten by the glossary policy: ${repaired}`)
+              scopedEn.set(key, en.get(key))
+              scopedLocale.set(key, value)
+              console.log(`${locale} ${key}: ${value}`)
+            }
+            const ambiguous = entries.get(KEYS[1]) ?? ''
+            check(ambiguous.includes('Quirky') && /\bID\b/.test(ambiguous), `${locale}: ambiguous label drops Quirky or ID`)
+            const regressions = verifier.collectGenericTermRegressions(scopedEn, scopedLocale, locale)
+            check(regressions.length === 0, `${locale}: generic term regressions: ${JSON.stringify(regressions)}`)
+          }
+          if (failures.length > 0) {
+            console.error(failures.join('\n'))
+            process.exit(1)
+          }
+          console.log('Checked 2 labels in 5 locales: present, translated, same variables, glossary policy unchanged, no extra keys.')
+          EOF_CHECK
+          node "$RUNNER_TEMP/check-resource-pty-locales.mjs"
 
   terminal-hidden-restore-dedupe:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'
