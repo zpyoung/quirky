@@ -449,7 +449,7 @@ describe('routed helpers', () => {
     expect(sent).not.toHaveProperty('now')
   })
 
-  it('reads a peer diff as empty rather than throwing when the peer fails', async () => {
+  it('refuses a peer diff it cannot read, and reads peer test files as empty', async () => {
     bindPeerTaskPort({
       supportsPeerTasks: async () => true,
       call: async () => {
@@ -465,7 +465,9 @@ describe('routed helpers', () => {
     })
     const member = peerMemberPath('env-1', MEMBER_KEY)
 
-    expect(await engine.changedBetween(member, 'a', 'b', ['src/x.ts'])).toEqual([])
+    await expect(engine.changedBetween(member, 'a', 'b', ['src/x.ts'])).rejects.toMatchObject({
+      reason: 'scoped_worker_unavailable'
+    })
     expect(await engine.listTestFiles(member)).toEqual([])
   })
 
