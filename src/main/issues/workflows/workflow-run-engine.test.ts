@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/issues/workflows/workflow-types'
 import { serializeWorkflow } from '../../../shared/issues/workflows/workflow-yaml'
 import { HUMAN, QUIRKY_KEY } from '../issues-fixtures'
+import { listSteps } from './workflow-run-rows'
 import {
   DAY,
   MINUTE,
@@ -429,6 +430,44 @@ describe('waits', () => {
       (entry) => entry.type === 'comment'
     )
     expect(comments.map((entry) => entry.body)).toEqual([`Draft PR ${PR} is up`])
+  })
+
+  it('ends a merge wait when a merged pull request is observed, without waiting for the tick', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      auto(waitAfterFix({ type: 'wait', for: 'pr_merged', timeout: '14d', met: 'end' }))
+    )
+    const { run } = await urgentRun(h)
+    h.review.byUrlResults.set(PR, OPEN)
+    h.endWork(run.id, { state: 'done', prUrl: PR })
+    await h.settle()
+    expect(h.detail(run.id).state).toBe('waiting')
+
+    const intent = listSteps(h.store.connection(), run.id).find(
+      (step) => step.stepId === 'fix'
+    )?.launchIntent
+    h.review.byUrlResults.set(PR, MERGED)
+    h.engine.notePullRequest({
+      repoId: 'other-repo',
+      branch: intent?.branchName ?? '',
+      number: 960,
+      state: 'merged',
+      headSha: null
+    })
+    await h.settle()
+    expect(h.detail(run.id).state).toBe('waiting')
+
+    h.engine.notePullRequest({
+      repoId: 'repo-quirky',
+      branch: intent?.branchName ?? '',
+      number: 960,
+      state: 'merged',
+      headSha: null
+    })
+    await h.settle()
+
+    expect(h.detail(run.id).state).toBe('done')
+    expect(h.detail(run.id).steps.find((step) => step.stepId === 'gate')?.output).toBe('met')
   })
 
   it('takes met when an approval wait is approved, and not met when its offer is dismissed', async () => {

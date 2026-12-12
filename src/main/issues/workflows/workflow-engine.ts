@@ -41,12 +41,21 @@ import {
   setAutomationPaused,
   setHostMaxActive
 } from './workflow-run-commands'
-import { SLOT_STEP_KINDS, SLOT_STEP_STATES, readOffer } from './workflow-run-rows'
+import {
+  SLOT_STEP_KINDS,
+  SLOT_STEP_STATES,
+  START_WORK_KINDS,
+  listSteps,
+  readOffer,
+  readRun,
+  readStep
+} from './workflow-run-rows'
 import { previewManualRuns, startManualRuns, type StartRunItem } from './workflow-run-start'
 import { listRunSummaries, loadRunDetail, loadRunSummary } from './workflow-run-views'
 import { WorkflowRevisions } from './workflow-revisions'
 import { drainQueue, reresolveOffers } from './workflow-start-gates'
 import { TICK_INTERVAL_MS, runTick, type TickState } from './workflow-tick'
+import { evaluateWait } from './workflow-waits'
 
 const MAX_ROUNDS_PER_PASS = 25
 const FOLDER_KEY_PREFIX = 'folder:'
@@ -62,12 +71,55 @@ export type IssueWorkflowEngineOptions = {
   onPassed?: () => void
 }
 
+type BranchRef = { repoId: string; branch: string }
+type WaitRef = { runId: string; stepId: string }
+
 export type PullRequestObservation = {
   repoId: string
   branch: string
   number: number
   state: 'open' | 'closed' | 'merged' | 'draft'
   headSha: string | null
+}
+
+/** The waiting merge waits whose start-work step ran on this repo and branch. */
+function mergeWaitsOn(ctx: EngineContext, subject: BranchRef): WaitRef[] {
+  const db = ctx.store.connection()
+  const rows = db
+    .prepare(
+      `SELECT s.run_id, s.step_id FROM workflow_steps s JOIN workflow_runs r ON r.id = s.run_id
+       WHERE s.state = 'waiting' AND s.kind = 'wait' AND r.state IN ('waiting', 'pending')
+       ORDER BY s.entered_at, s.rowid`
+    )
+    .all()
+  const matches: WaitRef[] = []
+  for (const row of rows) {
+    const runId = readText(row, 'run_id')
+    const stepId = readText(row, 'step_id')
+    const run = readRun(db, runId)
+    const step = readStep(db, runId, stepId)
+    const wait = run
+      ? readDefinition(db, run.workflowUid, run.workflowRev).steps[stepId]
+      : undefined
+    if (!run || !step || wait?.type !== 'wait') {
+      continue
+    }
+    if (wait.for !== 'pr_merged' && wait.for !== 'branch_merged') {
+      continue
+    }
+    const steps = listSteps(db, runId)
+    const index = steps.findIndex((candidate) => candidate.stepId === stepId)
+    const earlier = steps
+      .slice(0, index === -1 ? steps.length : index)
+      .findLast((candidate) => START_WORK_KINDS.includes(candidate.kind))
+    if (
+      earlier?.plan?.repoId === subject.repoId &&
+      earlier.launchIntent?.branchName === subject.branch
+    ) {
+      matches.push({ runId, stepId })
+    }
+  }
+  return matches
 }
 
 /**
@@ -88,7 +140,7 @@ export class IssueWorkflowEngine {
   private ticking = false
   private timer: ReturnType<typeof setInterval> | null = null
   private pollRequests: CompletionFilter[] = []
-  private guardRequests: { repoId: string; branch: string }[] = []
+  private guardRequests = new Map<string, BranchRef>()
   private reresolveRequested = false
   private validationContextProvider: (projectKey: string) => WorkflowValidationContext
   private fileStore: WorkflowFileStore | null = null
@@ -190,9 +242,13 @@ export class IssueWorkflowEngine {
       for (const request of this.pollRequests.splice(0)) {
         work += await pollActiveSteps(this.ctx, request)
       }
-      const only = this.guardRequests.splice(0)
+      const only = [...this.guardRequests.values()]
+      this.guardRequests.clear()
       for (const request of only) {
         await probeGuards(this.ctx, { force: true, only: request })
+        for (const wait of mergeWaitsOn(this.ctx, request)) {
+          work += (await evaluateWait(this.ctx, wait.runId, wait.stepId, { force: true })) ? 1 : 0
+        }
       }
       await probeGuards(this.ctx)
       if (this.reresolveRequested) {
@@ -210,6 +266,7 @@ export class IssueWorkflowEngine {
     this.unsubscribePipelines?.()
     this.unsubscribePipelines = null
     this.boundPorts = ports
+    this.guardRequests.clear()
     if (ports) {
       this.unsubscribePipelines = ports.pipelines.onChanged(() => {
         this.reresolveRequested = true
@@ -252,9 +309,18 @@ export class IssueWorkflowEngine {
     this.fileStore?.rearm()
   }
 
-  /** A polled pull request is an accelerator: it makes the branch guards for that branch probe now. */
+  /**
+   * A polled pull request is an accelerator: it makes the branch guards and merge waits for that
+   * branch probe now. Dropped while ports are unbound, because the periodic probes recover it.
+   */
   notePullRequest(input: PullRequestObservation): void {
-    this.guardRequests.push({ repoId: input.repoId, branch: input.branch })
+    if (!this.boundPorts) {
+      return
+    }
+    this.guardRequests.set(`${input.repoId}\0${input.branch}`, {
+      repoId: input.repoId,
+      branch: input.branch
+    })
     this.pump()
   }
 

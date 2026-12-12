@@ -66,6 +66,50 @@ describe('the branch guard', () => {
     expect(guard(h, run.id)).toMatchObject({ status: 'merged', reviewNumber: 951, baseRef: 'main' })
   })
 
+  it('coalesces pull request observations of one branch into a single probe', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    h.review.byBranchResult = open()
+    await heldRun(h)
+    const before = h.review.byBranchCalls.length
+
+    for (let index = 0; index < 1000; index += 1) {
+      h.engine.notePullRequest({
+        repoId: 'repo-quirky',
+        branch: BRANCH,
+        number: 951,
+        state: 'open',
+        headSha: 'c0ffee'
+      })
+    }
+    await h.settle()
+
+    expect(h.review.byBranchCalls.length - before).toBe(1)
+  })
+
+  it('drops pull request observations while the ports are unbound', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    h.review.byBranchResult = open()
+    await heldRun(h)
+    h.engine.bindPorts(null)
+
+    for (let index = 0; index < 1000; index += 1) {
+      h.engine.notePullRequest({
+        repoId: 'repo-quirky',
+        branch: BRANCH,
+        number: 951,
+        state: 'open',
+        headSha: 'c0ffee'
+      })
+    }
+    const before = h.review.byBranchCalls.length
+    h.engine.bindPorts(h.ports)
+    await h.settle()
+
+    expect(h.review.byBranchCalls.length - before).toBe(0)
+  })
+
   it('drops a released run that no longer matches the trigger', async () => {
     const h = workflowHarness()
     h.saveWorkflow(hotBugs())
