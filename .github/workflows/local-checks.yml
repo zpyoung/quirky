@@ -41,6 +41,7 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
+            main-merge-check,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -541,6 +542,30 @@ jobs:
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
+
+  main-merge-check:
+    if: inputs.diagnostics == 'main-merge-check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - name: Verify the merged generated catalogs
+        run: |
+          pnpm run verify:rpc-params-catalog
+          pnpm run verify:localization-catalogs
+      - name: Check the RPC seams both sides touched
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/rpc/public-method-coverage.test.ts
+          src/shared/host-operation-ownership.test.ts
+          src/main/runtime/rpc/avatar-input-boundary.test.ts
+          src/cli/public-cli/rpc-command.test.ts
 
   phone-cli-updates:
     if: inputs.diagnostics == 'phone-cli-updates'
