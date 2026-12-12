@@ -21498,6 +21498,7 @@
         "tabRevisions": "Revisiones",
         "revisions": "Revisiones",
         "rev": "Rev. {{rev}}",
+        "revRejected": "Rev. {{rev}} (rechazada)",
         "loading": "Cargando el flujo de trabajo…",
         "noRevisions": "Este flujo de trabajo no tiene revisiones guardadas."
       },

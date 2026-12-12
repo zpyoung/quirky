@@ -297,6 +297,23 @@ describe('archiving and restoring', () => {
     expect(h.detail(run.id)).toMatchObject({ state: 'active', workflowRev: 1 })
   })
 
+  it('lists a proposal rejected by archiving above the live revision', () => {
+    const h = workflowHarness()
+    const uid = h.saveWorkflow(hotBugs())
+    save(h, hotBugs({ maxActive: 2 }), { byUser: false })
+
+    const archived = h.engine.revisions.setArchived(
+      { workflowUid: uid, archived: true, byUser: false },
+      AGENT
+    )
+
+    expect(archived.workflow.liveRev).toBe(1)
+    expect(archived.workflow.revisions).toEqual([
+      { rev: 1, status: 'live' },
+      { rev: 2, status: 'rejected' }
+    ])
+  })
+
   it('restores a workflow disabled, after the neighbour it was listed under, even after a reorder', () => {
     const h = workflowHarness({ bind: false })
     h.saveWorkflow(named('a'), { enable: false })

@@ -24231,6 +24231,7 @@
         "tabRevisions": "Revisions",
         "revisions": "Revisions",
         "rev": "Rev {{rev}}",
+        "revRejected": "Rev {{rev}} (rejected)",
         "loading": "Loading the workflow…",
         "noRevisions": "This workflow has no saved revisions."
       },

@@ -104,6 +104,19 @@ export function newestRevision(db: Database.Database, workflowUid: string): Revi
   return row ? revisionFromRow(row) : null
 }
 
+function storedRevisions(
+  db: Database.Database,
+  workflowUid: string
+): { rev: number; status: RevisionRow['status'] }[] {
+  return db
+    .prepare('SELECT * FROM workflow_revisions WHERE workflow_uid = ? ORDER BY rev')
+    .all(workflowUid)
+    .map((row) => {
+      const { rev, status } = revisionFromRow(row)
+      return { rev, status }
+    })
+}
+
 export function proposedRevision(db: Database.Database, workflowUid: string): RevisionRow | null {
   const row = db
     .prepare("SELECT * FROM workflow_revisions WHERE workflow_uid = ? AND status = 'proposed'")
@@ -213,6 +226,7 @@ export function buildWorkflowDetail(
   const proposal = proposedRevision(db, workflowUid)
   return {
     ...summary,
+    revisions: storedRevisions(db, workflowUid),
     yaml: live?.yaml ?? '',
     definition: readDefinition(db, workflowUid, shown),
     problems: problemsOf(workflow),

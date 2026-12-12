@@ -21492,6 +21492,7 @@
         "tabRevisions": "リビジョン",
         "revisions": "リビジョン",
         "rev": "リビジョン {{rev}}",
+        "revRejected": "リビジョン {{rev}}(却下)",
         "loading": "ワークフローを読み込み中…",
         "noRevisions": "このワークフローには保存されたリビジョンがありません。"
       },

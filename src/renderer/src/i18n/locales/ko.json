@@ -21510,6 +21510,7 @@
         "tabRevisions": "리비전",
         "revisions": "리비전",
         "rev": "리비전 {{rev}}",
+        "revRejected": "리비전 {{rev}} (거부됨)",
         "loading": "워크플로를 불러오는 중…",
         "noRevisions": "이 워크플로에는 저장된 리비전이 없습니다."
       },
