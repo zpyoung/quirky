@@ -2,6 +2,7 @@ import { dirname } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/execution-host'
 import {
   WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY,
+  WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY,
   WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
 } from '../../shared/fork-workstreams/pipeline-capability'
 import { peerMemberStateSchema } from '../../shared/fork-workstreams/workstream-pipeline-schema'
@@ -17,11 +18,13 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/structured
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { setWorkstreamOrchestratorActivityHook } from '../runtime/rpc/methods/fork-workstreams/workstreams'
 import { bindWorkstreamPipelines } from '../runtime/rpc/methods/fork-workstreams/pipelines'
+import { bindScopedWorkerPeer } from '../runtime/rpc/methods/fork-workstreams/scoped-worker-peer-methods'
 import {
   PipelineGateRunner,
   createLocalWorkspaceResolver,
   createStructuredSessionStatusReader
 } from './pipeline-gate-runner'
+import { defaultReadGitDirty, defaultReadGitHead } from './pipeline-git-readers'
 import { PipelineLockedTests } from './pipeline-locked-tests'
 import { PipelineMonitor } from './pipeline-monitor'
 import {
@@ -33,6 +36,12 @@ import {
   workspaceKeyForSession
 } from './pipeline-registration-ports'
 import { PipelineStore } from './pipeline-store'
+import {
+  bindPeerTaskPort,
+  createPeerTaskPort,
+  routeGitDirtyReader,
+  routeGitHeadReader
+} from './scoped-worker-peer-client'
 import type { WorkstreamSupervision } from './supervisor-registration'
 import { readAgentRows } from './workstream-agent-rows'
 import { WorkstreamAuthorship } from './workstream-authorship'
@@ -153,6 +162,14 @@ export function registerWorkstreamPipelines(args: {
   registerHostTurnObserverListener(authorship.turnListener)
 
   const { hasPeerCapability, readPeerMemberState } = createPeerCapabilityPort(runtime)
+  bindPeerTaskPort(
+    createPeerTaskPort({
+      capability: WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY,
+      hasCapability: hasPeerCapability,
+      callPeer: (environmentId, method, params, timeoutMs) =>
+        callPeer(runtime, environmentId, method, params, timeoutMs)
+    })
+  )
   const lockedTests = new PipelineLockedTests(userDataDir)
   const gateRunner = new PipelineGateRunner({
     userDataDir,
@@ -210,6 +227,8 @@ export function registerWorkstreamPipelines(args: {
     isSessionAlive: sessionPorts.isSessionAlive,
     stopSession: sessionPorts.stopSession,
     userDataDir,
+    readGitHead: routeGitHeadReader(defaultReadGitHead),
+    readGitDirty: routeGitDirtyReader(defaultReadGitDirty),
     readPeerMemberState,
     isMemberBusy: (workspaceKey) => gateRunner.isMemberBusy(workspaceKey),
     retireWithdrawnAsks: (workstream, withdrawn) =>
@@ -293,6 +312,7 @@ export function registerWorkstreamPipelines(args: {
     monitor,
     listStageSkills: createPipelineStageSkillLister(store)
   })
+  bindScopedWorkerPeer(runtime, { userDataDir, resolveLocalWorkspace })
   setWorkstreamOrchestratorActivityHook((workstreamId) => {
     void monitor.acknowledgeOrchestratorActivity(workstreamId).catch(() => undefined)
   })

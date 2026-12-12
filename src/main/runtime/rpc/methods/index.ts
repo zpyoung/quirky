@@ -85,6 +85,7 @@ import { LOOPS_METHODS } from './fork-loops/loops'
 import { WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
 import { WORKSTREAM_ONE_OFF_METHODS } from './fork-workstreams/one-off-runs'
 import { PIPELINE_METHODS } from './fork-workstreams/pipelines'
+import { SCOPED_WORKER_PEER_METHODS } from './fork-workstreams/scoped-worker-peer-methods'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
@@ -116,6 +117,7 @@ const RPC_METHOD_GROUPS = [
   LOOPS_METHODS,
   WORKSTREAM_METHODS,
   PIPELINE_METHODS,
+  SCOPED_WORKER_PEER_METHODS,
   WORKSTREAM_ONE_OFF_METHODS,
   AVATAR_METHODS,
   AVATAR_INBOX_METHODS,
