@@ -14,6 +14,7 @@ import {
   type FixMemberTarget,
   type PacketRef
 } from './review-stage-fix-env'
+import { haltMainTree } from './review-stage-fix-merge'
 
 function unique(values: string[]): string[] {
   return [...new Set(values)]
@@ -129,6 +130,14 @@ export async function gateStep(env: FixEnv): Promise<void> {
         ref.packet.record.status === 'merged' &&
         ref.packet.record.degraded === null
     )
+    if ((await env.ctx.readGitHead(target.path)) !== head) {
+      await haltMainTree(env, 'not at its integration head')
+      return
+    }
+    if ((await env.ctx.readGitDirty(target.path)) !== false) {
+      await haltMainTree(env, 'dirty')
+      return
+    }
     const window = await packetsSinceGreen(env, merged, target, green, head)
     const selection = selectGate({
       build: null,

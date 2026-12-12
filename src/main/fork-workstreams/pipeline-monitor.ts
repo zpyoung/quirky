@@ -25,7 +25,6 @@ import {
   isLocalHostId,
   LIAISON_PIPELINE_SIGNAL_KINDS
 } from './pipeline-stage-helpers'
-import { isReviewFixSession } from './review-stage-fix-sessions'
 import { isScopedWorkerSession } from './stage-kind-sessions'
 import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 import type { WorkstreamSignal } from './workstream-service-ports'
@@ -201,8 +200,7 @@ export class PipelineMonitor {
       const stageStillOpen =
         isCurrentStage && (currentState?.status === 'open' || currentState?.status === 'in-round')
       const scoped = currentState
-        ? isScopedWorkerSession(matchedStage, currentState, sessionId) ||
-          isReviewFixSession(matchedStage, currentState, sessionId)
+        ? isScopedWorkerSession(matchedStage, currentState, sessionId)
         : false
 
       await this.deps.workstreams.mutate(workstreamId, (draft) => {
@@ -332,8 +330,7 @@ export class PipelineMonitor {
       this.pendingNeedsInput.delete(binding.sessionId)
       const stageState = run.stages[stage.id]
       const scoped = stageState
-        ? isScopedWorkerSession(stage, stageState, binding.sessionId) ||
-          isReviewFixSession(stage, stageState, binding.sessionId)
+        ? isScopedWorkerSession(stage, stageState, binding.sessionId)
         : false
       const initialFingerprint =
         binding.role !== 'check' && !scoped

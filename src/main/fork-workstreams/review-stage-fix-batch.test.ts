@@ -63,6 +63,8 @@ function createRig() {
   const gateRuns: string[][] = []
   const gateResults: GateRecord['result'][] = []
   let mergeSeq = 0
+  let gateHold: Promise<void> = Promise.resolve()
+  h.gitDirty.set(h.apiDir, false)
 
   const worker: ScopedWorker = {
     dispatch: async (input) => {
@@ -89,6 +91,7 @@ function createRig() {
       }
       mergeSeq += 1
       const mergeCommit = `merge_${mergeSeq}`
+      h.gitHeads.set(h.apiDir, mergeCommit)
       return { mergeCommit, record: { ...record, status: 'merged', mergeCommit } }
     },
     discard: async () => undefined
@@ -96,6 +99,7 @@ function createRig() {
 
   const runGateCommands: ReviewStageDeps['runGateCommands'] = async (input) => {
     gateRuns.push(input.commands)
+    await gateHold
     const result = gateResults.shift() ?? 'passed'
     return {
       record: {
@@ -123,8 +127,16 @@ function createRig() {
   })
 
   return {
+    worker,
     dispatched,
     merges,
+    holdGates: () => {
+      let release = () => {}
+      gateHold = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return release
+    },
     gateRuns,
     script: (sessionId: string, ...results: EvaluateResult[]) => {
       evaluations.set(sessionId, results)
@@ -306,6 +318,50 @@ describe('merge and gate', () => {
 
     expect(packetOf('p1').record.status).toBe('stopped')
     expect(signalKinds(h)).toContain('stage-task-stopped')
+  })
+})
+
+describe('batch gate', () => {
+  it('merges every accepted packet of a member in one pass and gates them once', async () => {
+    await seed([packet('p1'), packet('p2')])
+
+    await rig.pass()
+
+    expect(rig.merges).toEqual(['quirky/ws/p1', 'quirky/ws/p2'])
+    expect(rig.gateRuns).toEqual([['test-p1', 'test-p2']])
+    expect(reviewOf().greenByMember[MEMBER_API]).toBe('merge_2')
+  })
+
+  it('does not gate or advance green when the member HEAD moved after the merge', async () => {
+    await seed([packet('p1')])
+    const moved: MergeResult = {
+      mergeCommit: 'merge_x',
+      record: { ...packet('p1').record, status: 'merged', mergeCommit: 'merge_x' }
+    }
+    rig.scriptMerge('quirky/ws/p1', moved)
+
+    await rig.pass()
+
+    expect(rig.gateRuns).toHaveLength(0)
+    expect(reviewOf().greenByMember[MEMBER_API]).toBe(START)
+    expect(signalKinds(h)).toContain('stage-main-tree-paused')
+  })
+
+  it('audits a session id passed to a call that arrives mid-pass in the rerun', async () => {
+    await seed([packet('p1'), packet('p2')])
+    h.aliveSessions.add('fix_p2')
+    const release = rig.holdGates()
+
+    const first = rig.pass()
+    await vi.waitFor(() => expect(rig.gateRuns).toHaveLength(1))
+    const second = runReviewFixPass(runtimeCtx(h), WS, STAGE, rig.worker, {
+      returnedSessionIds: new Set(['fix_p2']),
+      commitsBetween: async () => []
+    })
+    release()
+    await Promise.all([first, second])
+
+    expect(packetOf('p2').record.status).toBe('merged')
   })
 })
 

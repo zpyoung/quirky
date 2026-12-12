@@ -1,4 +1,5 @@
 import { optionsForStageDecision } from '../../shared/fork-workstreams/pipeline-decision-outcomes'
+import { launchPendingFixPackets } from './fix-packet-launch'
 import type { PipelineRuntimeContext } from './pipeline-context'
 import { buildStageDecisionQuestion, findUnsettledStageDecision } from './pipeline-stage-helpers'
 import type { ScopedWorker } from './scoped-worker'
@@ -158,6 +159,7 @@ async function passOnce(
   await advanceCheckpoints(env)
   await openCheckpointsStep(env)
   await dispatchStep(env)
+  await launchPendingFixPackets(ctx, wsId, stageId, worker)
   await finalGateStep(env)
   await stallStep(env)
 }

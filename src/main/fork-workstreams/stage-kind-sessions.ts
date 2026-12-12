@@ -2,9 +2,9 @@ import type {
   PipelineStage,
   StageRunState
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import { isReviewFixSession } from './review-stage-fix-sessions'
 
-/** Whether a stage session is a task or checkpoint-fix worker the scheduler launched and audits. */
-export function isScopedWorkerSession(
+function isTaskGraphSession(
   stage: PipelineStage,
   state: StageRunState,
   sessionId: string
@@ -19,6 +19,15 @@ export function isScopedWorkerSession(
       checkpoint.round?.fixPackets.some((packet) => packet.record.sessionId === sessionId)
     )
   )
+}
+
+/** Whether a stage session is a task, checkpoint-fix or review-fix worker the stage audits. */
+export function isScopedWorkerSession(
+  stage: PipelineStage,
+  state: StageRunState,
+  sessionId: string
+): boolean {
+  return isTaskGraphSession(stage, state, sessionId) || isReviewFixSession(stage, state, sessionId)
 }
 
 const INTERRUPTED_BY_RESTART = 'Interrupted by host restart (interrupted-by-restart).'
