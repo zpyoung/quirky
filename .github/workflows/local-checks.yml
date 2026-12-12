@@ -41,6 +41,7 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
+            terminal-agent-sessions,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -538,6 +539,41 @@ jobs:
             src/main/runtime/workspaces/workspace-activation.ts
             src/main/runtime/workspaces/workspace-creation.ts
             src/main/automations/headless-automation-agent-launch.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  terminal-agent-sessions:
+    if: inputs.diagnostics == 'terminal-agent-sessions'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check exact terminal agent identity across list, show, read, send and wait
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/terminal/identity/terminal-agent-session-id.test.ts
+          src/main/runtime/rpc/methods/agent-terminal-session-query.test.ts
+          src/main/runtime/rpc/methods/agent-send-target.test.ts
+          src/main/runtime/rpc/methods/terminal/terminal-send-agent-session-fence.test.ts
+          src/main/runtime/rpc/methods/agent-wait-terminal-fence.test.ts
+          src/cli/handlers/agent-session-commands.test.ts
+          src/cli/handlers/agent-send-wait.test.ts
+      - name: Lint and typecheck the new fixtures
+        if: ${{ !cancelled() }}
+        run: |
+          files=(
+            src/main/runtime/terminal/identity/terminal-agent-session-id.test.ts
+            src/main/runtime/rpc/methods/agent-send-target.test.ts
+            src/main/runtime/rpc/methods/terminal/terminal-send-agent-session-fence.test.ts
+            src/main/runtime/rpc/methods/agent-wait-terminal-fence.test.ts
+            src/cli/handlers/agent-session-commands.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
