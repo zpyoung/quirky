@@ -588,6 +588,7 @@ jobs:
             src/shared/text-generation/markdown-prompt-section.test.ts
             src/shared/text-generation/generated-prompt-data-separation.test.ts
             src/main/runtime/orchestration/preamble.ts
+            src/main/runtime/orchestration/preamble.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

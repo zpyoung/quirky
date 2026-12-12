@@ -26,7 +26,9 @@ function afterWorkerDoneSection(result: string) {
 }
 
 function cliFence(result: string): string {
-  const match = result.match(/=== CLI COMMANDS ===\n\n```sh\n([\s\S]*?)\n```/)
+  const match = result.match(
+    /=== CLI COMMANDS ===\n\n<instructions>\n\n```sh\n([\s\S]*?)\n```\n\n<\/instructions>/
+  )
   expect(match).not.toBeNull()
   return match?.[1] ?? ''
 }
