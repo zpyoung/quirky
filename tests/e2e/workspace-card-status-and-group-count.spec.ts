@@ -10,7 +10,11 @@ import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 const tempRoots: string[] = []
 const TAGS_IN_ASSIGNMENT_ORDER = ['urgent', 'release-2.4', 'flaky-ci', 'needs-design']
 const TAGS_STORED_ALPHABETICALLY = ['flaky-ci', 'needs-design', 'release-2.4', 'urgent']
-const SIDEBAR_WIDTHS = [340, 240]
+const SIDEBAR_MODES = [
+  { label: 'normal', dragBy: 0 },
+  { label: 'narrow', dragBy: -80 }
+]
+const MIN_NARROWING = 20
 
 test.afterAll(() => {
   for (const root of tempRoots.splice(0)) {
@@ -18,14 +22,37 @@ test.afterAll(() => {
   }
 })
 
-async function openSidebarAtWidth(page: Page, sidebarWidth: number): Promise<void> {
+async function sidebarWidthOf(page: Page): Promise<number> {
+  const box = await page.locator('[data-worktree-sidebar]').first().boundingBox()
+  if (!box) {
+    throw new Error('The worktree sidebar has no box')
+  }
+  return Math.round(box.width)
+}
+
+/** Drags the real column separator, and fails if the sidebar did not actually get narrower. */
+async function openSidebar(page: Page, mode: (typeof SIDEBAR_MODES)[number]): Promise<number> {
   await page.setViewportSize({ width: 1280, height: 900 })
   await waitForSessionReady(page)
-  await page.evaluate(async (width) => {
-    await window.api.ui.set({ sidebarWidth: width })
-  }, sidebarWidth)
-  await page.reload()
-  await waitForSessionReady(page)
+  const normalWidth = await sidebarWidthOf(page)
+  if (mode.dragBy === 0) {
+    return normalWidth
+  }
+  const separator = page.getByRole('separator', { name: 'Resize left column' })
+  const box = await separator.boundingBox()
+  if (!box) {
+    throw new Error('The left column separator has no box')
+  }
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width / 2, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + mode.dragBy / 2, y, { steps: 5 })
+  await page.mouse.move(box.x + box.width / 2 + mode.dragBy, y, { steps: 5 })
+  await page.mouse.up()
+  await expect
+    .poll(() => sidebarWidthOf(page), { message: `sidebar was ${normalWidth}px before the drag` })
+    .toBeLessThanOrEqual(normalWidth - MIN_NARROWING)
+  return sidebarWidthOf(page)
 }
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -122,17 +149,17 @@ async function expectCountClearOfActions(header: Locator, mode: string): Promise
   await expect(header.locator('[data-repo-header-collapse-affordance]')).toHaveCount(1)
 }
 
-for (const sidebarWidth of SIDEBAR_WIDTHS) {
+for (const sidebarMode of SIDEBAR_MODES) {
   for (const ownerHostLabelled of [false, true]) {
     const hostNote = ownerHostLabelled ? 'with an owner host label' : 'without a host label'
-    test(`a collapsed group's attention count stays clear of its hover actions at ${sidebarWidth}px ${hostNote}`, async ({
+    test(`a collapsed group's attention count stays clear of its hover actions in a ${sidebarMode.label} sidebar ${hostNote}`, async ({
       quirkyPage: page
     }, testInfo) => {
       const folderPath = realpathSync(
         mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-group-count-'))
       )
       tempRoots.push(folderPath)
-      await openSidebarAtWidth(page, sidebarWidth)
+      const sidebarWidth = await openSidebar(page, sidebarMode)
 
       const groupId = await seedGroupNeedingYou(page, folderPath)
       const header = page.locator(
@@ -203,7 +230,11 @@ for (const sidebarWidth of SIDEBAR_WIDTHS) {
 
       await header.hover()
       await expectCountClearOfActions(header, 'pointer hover')
-      await capture(page, testInfo, `group-${sidebarWidth}-${ownerHostLabelled ? 'host' : 'plain'}`)
+      await capture(
+        page,
+        testInfo,
+        `group-${sidebarMode.label}-${sidebarWidth}px-${ownerHostLabelled ? 'host' : 'plain'}`
+      )
 
       await page.mouse.move(640, 880)
       await expect(header.locator('[data-repo-header-actions]')).toHaveCSS('opacity', '0')
@@ -294,11 +325,11 @@ async function seedMonitoringCard(page: Page): Promise<string> {
   )
 }
 
-for (const sidebarWidth of SIDEBAR_WIDTHS) {
-  test(`a worktree card shows the monitoring ring and alphabetical chips at ${sidebarWidth}px`, async ({
+for (const sidebarMode of SIDEBAR_MODES) {
+  test(`a worktree card shows the monitoring ring and alphabetical chips in a ${sidebarMode.label} sidebar`, async ({
     quirkyPage: page
   }, testInfo) => {
-    await openSidebarAtWidth(page, sidebarWidth)
+    const sidebarWidth = await openSidebar(page, sidebarMode)
     await waitForActiveWorktree(page)
     const worktreeId = await seedMonitoringCard(page)
     const row = page
@@ -318,12 +349,12 @@ for (const sidebarWidth of SIDEBAR_WIDTHS) {
     await expect
       .poll(() => ring.evaluate((element) => getComputedStyle(element).animationName))
       .toBe('pulse')
-    await capture(page, testInfo, `card-${sidebarWidth}-motion`)
+    await capture(page, testInfo, `card-${sidebarMode.label}-${sidebarWidth}px-motion`)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect
       .poll(() => ring.evaluate((element) => getComputedStyle(element).animationName))
       .toBe('none')
-    await capture(page, testInfo, `card-${sidebarWidth}-reduced-motion`)
+    await capture(page, testInfo, `card-${sidebarMode.label}-${sidebarWidth}px-reduced-motion`)
 
     await expect
       .poll(() =>
