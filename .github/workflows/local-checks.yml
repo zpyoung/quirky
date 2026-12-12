@@ -29,6 +29,7 @@ on:
             workspace-removal-identity,
             workspace-bulk-commit-protection,
             workspace-cleanup-budget-progress,
+            workspace-card-polish,
             workspace-volume-identity,
             workspace-folder-archive-receipt,
             workspace-phone-folder-archive,
@@ -343,6 +344,36 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/quirky-runtime.test.ts
           -t 'fresh, single-use confirmation|clean phone worktree'
+
+  workspace-card-polish:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-card-polish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Verify status glyphs and palette status
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/renderer/src/components/sidebar/StatusIndicator.test.ts
+          src/renderer/src/components/sidebar/status-indicator-glyphs.test.ts
+          src/renderer/src/components/cmd-j/palette-live-status.test.tsx
+          src/renderer/src/components/sidebar/worktree-tags/fold-tag-chips.test.ts
+      - name: Typecheck card polish files
+        env:
+          RAYON_NUM_THREADS: '2'
+          TSRS_FAST: '0'
+        run: >-
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
+          src/renderer/src/components/sidebar/StatusIndicator.tsx
+          src/renderer/src/components/sidebar/StatusIndicator.test.ts
+          src/renderer/src/components/sidebar/status-indicator-glyphs.ts
+          src/renderer/src/components/cmd-j/palette-live-status.test.tsx
 
   workspace-sidebar-removal-holds:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-sidebar-removal-holds'
