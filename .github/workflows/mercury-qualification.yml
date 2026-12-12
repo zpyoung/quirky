@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: mercury-qualification-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   MERCURY_REPOSITORY: zpyoung/mercury-hermes-rust-rewrite
   MERCURY_PIN: cda9167e28368f1bad57dbb8a8d123897c94ff51
@@ -182,11 +182,12 @@ jobs:
           python-version: '3.14'
       - name: Install stock Hermes into an isolated virtualenv
         run: |
-          python3.14 -m venv .cache/stock-venv
-          .cache/stock-venv/bin/pip install --quiet -e '.cache/hermes-agent[mcp]'
-          .cache/stock-venv/bin/python -VV
+          python3.14 -m pip install --quiet uv && python3.14 -m uv --version
+          cd .cache/hermes-agent
+          python3.14 -m uv sync --frozen --extra mcp --python "$(command -v python3.14)"
+          .venv/bin/python -VV
       - name: Run the comparison scenarios against stock Hermes
-        run: node tests/tools/mercury-qualification/run-stock-hermes.mjs --python "$PWD/.cache/stock-venv/bin/python" --hermes-src "$PWD/.cache/hermes-agent" --out .cache/results
+        run: node tests/tools/mercury-qualification/run-stock-hermes.mjs --python "$PWD/.cache/hermes-agent/.venv/bin/python" --hermes-src "$PWD/.cache/hermes-agent" --out .cache/results
       - uses: actions/upload-artifact@v7
         if: always()
         with:
