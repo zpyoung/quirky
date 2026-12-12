@@ -121,6 +121,26 @@ vi.mock('../platform/keyboard-occlusion', () => ({
   useSoftKeyboard: () => ({ height: 0, visible: false })
 }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: async () => [] }))
+vi.mock('../components/ConfirmModal', async () => {
+  const { createElement } = await import('react')
+  return {
+    ConfirmModal: (props: {
+      visible: boolean
+      confirmLabel: string
+      onConfirm: () => void
+      onCancel: () => void
+    }) =>
+      props.visible
+        ? createElement('Pressable', {
+            accessibilityLabel: props.confirmLabel,
+            onPress: () => {
+              props.onConfirm()
+              props.onCancel()
+            }
+          })
+        : null
+  }
+})
 vi.mock('./use-avatar', () => ({ useAvatar: () => mocks.avatar }))
 // the shared list's own states are covered by NeedsYouScreen.test; here it is only what the screen mounts
 vi.mock('../needs-you/use-needs-you', () => ({ useNeedsYou: () => mocks.needsYou }))
