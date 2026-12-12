@@ -3,23 +3,29 @@
  * CLI for the Mercury runtime release workflow. Each refusal exits 1 with a stable
  * `mercury-runtime: <code>:` line on stderr.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { ArchiveError } from './mercury-runtime-archive.mjs'
 import {
   DEFAULT_PIN_PATH,
   MANIFEST,
   MercuryRuntimeError,
-  assertTrustedRun,
   check,
   checkSigned,
   fail,
   packageSigned,
   parseJson,
-  planStage,
-  readPin,
-  validateUnsigned
+  readPin
 } from './mercury-runtime-artifact.mjs'
+import {
+  SIGNING_REQUEST_PATH,
+  assertProtectedEnvironment,
+  assertRollbackRetained,
+  assertTrustedRun,
+  authorizeArtifact,
+  parseSigningRequest,
+  requestFor
+} from './mercury-runtime-authorization.mjs'
 import { verifySigned } from './mercury-runtime-signature.mjs'
 
 function option(args, name, fallback) {
@@ -30,6 +36,15 @@ function option(args, name, fallback) {
   const value = args[index + 1]
   args.splice(index, 2)
   return value
+}
+
+function readRequest(pin) {
+  check(existsSync(SIGNING_REQUEST_PATH), 'request-missing', `${SIGNING_REQUEST_PATH} is missing`)
+  return parseSigningRequest(readFileSync(SIGNING_REQUEST_PATH, 'utf8'), pin)
+}
+
+function readJsonFile(path, what) {
+  return parseJson(readFileSync(path, 'utf8'), what)
 }
 
 function runCli(argv) {
@@ -45,36 +60,48 @@ function runCli(argv) {
         entrypoint: pin.entrypoint,
         binary: pin.binary,
         identifier: pin.identifier,
-        team_id: pin.teamId
+        team_id: pin.teamId,
+        rollback_run_id: pin.rollback?.runId ?? ''
       }
       for (const [key, value] of Object.entries(lines)) {
         process.stdout.write(`${key}=${value}\n`)
       }
       return
     }
-    case 'assert-trusted-run':
-      assertTrustedRun(process.env)
-      return
-    case 'validate-unsigned': {
-      const { build } = validateUnsigned(resolve(args[0]), pin)
-      process.stdout.write(
-        `${JSON.stringify({ version: build.version, fork: build.fork, binary: build.binary })}\n`
-      )
+    case 'authorize-run': {
+      const changed = readFileSync(args[0], 'utf8').split('\n').filter(Boolean)
+      assertTrustedRun(process.env, changed)
+      readRequest(pin)
       return
     }
+    case 'assert-protected-environment':
+      assertProtectedEnvironment(
+        readJsonFile(args[0], 'environment'),
+        readJsonFile(args[1], 'branch policies')
+      )
+      return
+    case 'authorize-artifact': {
+      const { build } = authorizeArtifact(resolve(args[0]), pin, readRequest(pin))
+      process.stdout.write(`authorized ${build.version} from ${build.fork.sha}\n`)
+      return
+    }
+    case 'request-for':
+      process.stdout.write(`${JSON.stringify(requestFor(resolve(args[0]), pin), null, 2)}\n`)
+      return
     case 'package': {
       const [unsignedDir, signedBinaryPath, notarizationPath, outDir] = args
-      const unsigned = validateUnsigned(resolve(unsignedDir), pin)
+      const unsigned = authorizeArtifact(resolve(unsignedDir), pin, readRequest(pin))
       const env = process.env
       const { archive, manifest } = packageSigned({
         unsigned,
         signedBinary: readFileSync(signedBinaryPath),
-        notarization: parseJson(readFileSync(notarizationPath, 'utf8'), 'notarization result'),
+        notarization: readJsonFile(notarizationPath, 'notarization result'),
         pin,
         provenance: {
           repository: env.GITHUB_REPOSITORY,
           sha: env.GITHUB_SHA,
           ref: env.GITHUB_REF,
+          event: env.GITHUB_EVENT_NAME,
           workflow: env.GITHUB_WORKFLOW_REF,
           runId: env.GITHUB_RUN_ID,
           runAttempt: env.GITHUB_RUN_ATTEMPT,
@@ -98,20 +125,16 @@ function runCli(argv) {
       const [dir, member, destination] = args
       const entry = checkSigned(resolve(dir), pin).members.get(member)
       check(entry !== undefined, 'missing-file', `${member} is not in the archive`)
-      writeFileSync(destination, entry.data, { mode: entry.executable ? 0o755 : 0o644, flag: 'wx' })
+      writeFileSync(destination, entry.data, {
+        mode: entry.executable ? 0o755 : 0o644,
+        flag: 'wx'
+      })
       return
     }
-    case 'stage-plan': {
-      const plan = planStage(
-        resolve(args[0]),
-        pin,
-        parseJson(readFileSync(args[1], 'utf8'), 'release list')
-      )
-      process.stdout.write(
-        `tag=${plan.tag}\nstate=${plan.state}\nassets=${[...plan.assets.keys()].join(' ')}\n`
-      )
+    case 'check-rollback':
+      check(pin.rollback !== null, 'usage', 'the pin names no rollback')
+      assertRollbackRetained(resolve(args[0]), pin.rollback)
       return
-    }
     default:
       fail('usage', `unknown command ${command}`)
   }

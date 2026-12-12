@@ -3,8 +3,7 @@
  * Quirky-side gate for the managed Mercury runtime artifact.
  *
  * Validates the fork's unsigned build output, packages the signed binary into a deterministic
- * archive with a detached manifest, verifies that bundle (digests, notices, pin, Developer ID
- * signature, team, notarization) and plans immutable release staging. Every refusal exits non-zero
+ * archive with a detached manifest, and checks that bundle (digests, notices, pin, rollback). Every refusal exits non-zero
  * with a stable `mercury-runtime: <code>:` prefix so CI can assert why it failed closed.
  *
  * Node built-ins only: this runs in the job that holds signing material. The CLI is
@@ -20,7 +19,6 @@ export const BUILD_RECORD = 'mercury-build.json'
 export const MANIFEST = 'mercury-manifest.json'
 export const NOTARIZATION_LOG = 'notarization-log.json'
 export const TRUSTED_REPOSITORY = 'zpyoung/quirky'
-export const TRUSTED_REFS = Object.freeze(['refs/heads/main', 'refs/heads/avatar-bots-mercury'])
 export const TARGET = 'aarch64-apple-darwin'
 export const POLICY_CONTRACT = 'execution-policy-v1'
 export const POLICY_VERSION = 1
@@ -121,39 +119,16 @@ function validateRollback(rollback) {
   check(
     isObject(rollback) &&
       VERSION.test(rollback.version ?? '') &&
-      isNonEmptyString(rollback.tag) &&
+      /^[1-9][0-9]*$/.test(rollback.runId ?? '') &&
       SHA256.test(rollback.manifestSha256 ?? '') &&
       SHA256.test(rollback.archiveSha256 ?? ''),
     'pin-invalid',
-    'pin.rollback must be null or {version, tag, manifestSha256, archiveSha256}'
+    'pin.rollback must be null or {version, runId, manifestSha256, archiveSha256}'
   )
 }
 
 export function readPin(path = DEFAULT_PIN_PATH) {
   return parsePin(readFileSync(path, 'utf8'))
-}
-
-/**
- * Refuses unless this is a manual dispatch of the trusted repository from a protected ref, running
- * the workflow file from the same commit it checked out.
- */
-export function assertTrustedRun(env) {
-  check(
-    env.GITHUB_EVENT_NAME === 'workflow_dispatch',
-    'untrusted-run',
-    'only workflow_dispatch may sign'
-  )
-  check(env.GITHUB_REPOSITORY === TRUSTED_REPOSITORY, 'untrusted-run', 'repository is not trusted')
-  check(
-    TRUSTED_REFS.includes(env.GITHUB_REF),
-    'untrusted-run',
-    `ref ${env.GITHUB_REF} is not trusted`
-  )
-  check(
-    SHA.test(env.GITHUB_SHA ?? '') && env.GITHUB_SHA === env.GITHUB_WORKFLOW_SHA,
-    'untrusted-run',
-    'workflow file must come from the checked-out commit'
-  )
 }
 
 /** Returns a reason string when the bytes are not a thin arm64 Mach-O executable, else null. */
@@ -343,10 +318,6 @@ export function validateUnsigned(dir, pin) {
 
 export function archiveName(build) {
   return `mercury-gateway-${build.version}-darwin-arm64.tar.gz`
-}
-
-export function releaseTag(manifest) {
-  return `mercury-runtime-v${manifest.version}-${manifest.fork.sha.slice(0, 12)}`
 }
 
 /**
@@ -551,51 +522,4 @@ export function checkSigned(dir, pin) {
     'manifest provenance must name the trusted Quirky commit'
   )
   return { manifest, members }
-}
-
-function assetDigests(release) {
-  return new Map((release?.assets ?? []).map((asset) => [asset.name, asset.digest]))
-}
-
-/**
- * Decides how to stage a verified bundle given the repository's releases (GitHub REST shape, drafts
- * included). Returns `{ tag, state: 'new' | 'identical', assets }`; a tag whose assets differ is a
- * conflict, because staged artifacts are immutable. A pinned rollback target must still be retained.
- */
-export function planStage(dir, pin, releases) {
-  const { manifest } = checkSigned(dir, pin)
-  const tag = releaseTag(manifest)
-  const assets = new Map([
-    [manifest.archive.name, `sha256:${manifest.archive.sha256}`],
-    [MANIFEST, `sha256:${sha256(readFileSync(join(dir, MANIFEST)))}`],
-    [NOTARIZATION_LOG, `sha256:${sha256(readFileSync(join(dir, NOTARIZATION_LOG)))}`]
-  ])
-  if (pin.rollback) {
-    const target = releases.find((release) => release.tag_name === pin.rollback.tag)
-    const digests = assetDigests(target)
-    check(
-      target !== undefined && !target.draft,
-      'rollback-missing',
-      `rollback release ${pin.rollback.tag} is not retained`
-    )
-    check(
-      digests.get(MANIFEST) === `sha256:${pin.rollback.manifestSha256}` &&
-        [...digests.values()].includes(`sha256:${pin.rollback.archiveSha256}`),
-      'rollback-missing',
-      `rollback release ${pin.rollback.tag} no longer holds the pinned digests`
-    )
-  }
-  const existing = releases.filter((release) => release.tag_name === tag)
-  check(existing.length <= 1, 'release-conflict', `more than one release uses ${tag}`)
-  if (existing.length === 0) {
-    return { tag, state: 'new', assets }
-  }
-  const digests = assetDigests(existing[0])
-  check(
-    digests.size === assets.size &&
-      [...assets].every(([name, digest]) => digests.get(name) === digest),
-    'release-conflict',
-    `${tag} already holds different assets; staged artifacts are immutable`
-  )
-  return { tag, state: 'identical', assets }
 }

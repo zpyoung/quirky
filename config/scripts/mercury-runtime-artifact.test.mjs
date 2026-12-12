@@ -8,11 +8,9 @@ import {
   BUILD_RECORD,
   MANIFEST,
   NOTARIZATION_LOG,
-  assertTrustedRun,
   checkSigned,
   packageSigned,
   parsePin,
-  planStage,
   readPin,
   sha256,
   validateUnsigned
@@ -70,34 +68,11 @@ function signedDir(name, mutate = () => {}) {
   return out
 }
 
-describe('pin and run trust', () => {
+describe('pin', () => {
   it('refuses a pin that names a branch or short SHA instead of a commit', () => {
     for (const sha of ['main', 'cda9167']) {
       const text = JSON.stringify({ ...pin, fork: { ...pin.fork, sha } })
       expect(code(() => parsePin(text))).toBe('pin-mutable-ref')
-    }
-  })
-
-  it('allows signing only from a manual dispatch of a protected ref', () => {
-    const trusted = {
-      GITHUB_EVENT_NAME: 'workflow_dispatch',
-      GITHUB_REPOSITORY: 'zpyoung/quirky',
-      GITHUB_REF: 'refs/heads/avatar-bots-mercury',
-      GITHUB_SHA: 'a'.repeat(40),
-      GITHUB_WORKFLOW_SHA: 'a'.repeat(40)
-    }
-    expect(code(() => assertTrustedRun(trusted))).toBe('accepted')
-    for (const change of [
-      { GITHUB_EVENT_NAME: 'pull_request' },
-      { GITHUB_REPOSITORY: 'someone/quirky' },
-      { GITHUB_REF: 'refs/heads/feature' },
-      { GITHUB_REF: 'refs/tags/v1' },
-      { GITHUB_WORKFLOW_SHA: 'b'.repeat(40) }
-    ]) {
-      expect(
-        code(() => assertTrustedRun({ ...trusted, ...change })),
-        JSON.stringify(change)
-      ).toBe('untrusted-run')
     }
   })
 })
@@ -300,55 +275,5 @@ describe('archive reader', () => {
     ]
   ])('refuses %s', (_, data, expected) => {
     expect(code(() => readArchive(data))).toBe(expected)
-  })
-})
-
-describe('stage plan', () => {
-  const asRelease = (tag, out, draft = true) => {
-    const manifest = JSON.parse(readFileSync(join(out, MANIFEST), 'utf8'))
-    return {
-      tag_name: tag,
-      draft,
-      assets: [
-        { name: manifest.archive.name, digest: `sha256:${manifest.archive.sha256}` },
-        { name: MANIFEST, digest: `sha256:${sha256(readFileSync(join(out, MANIFEST)))}` },
-        {
-          name: NOTARIZATION_LOG,
-          digest: `sha256:${sha256(readFileSync(join(out, NOTARIZATION_LOG)))}`
-        }
-      ]
-    }
-  }
-
-  it('stages once, accepts an identical retry and refuses to replace different assets', () => {
-    const out = signedDir('stage')
-    const plan = planStage(out, pin, [])
-    expect(plan).toMatchObject({
-      state: 'new',
-      tag: `mercury-runtime-v0.3.0-${pin.fork.sha.slice(0, 12)}`
-    })
-    expect(planStage(out, pin, [asRelease(plan.tag, out)]).state).toBe('identical')
-    const changed = asRelease(plan.tag, out)
-    changed.assets[0].digest = `sha256:${'9'.repeat(64)}`
-    expect(code(() => planStage(out, pin, [changed]))).toBe('release-conflict')
-  })
-
-  it('refuses to stage when the pinned rollback target is no longer retained', () => {
-    const previous = signedDir('previous')
-    const previousManifest = JSON.parse(readFileSync(join(previous, MANIFEST), 'utf8'))
-    const rollback = {
-      version: '0.2.0',
-      tag: 'mercury-runtime-v0.2.0-previous',
-      manifestSha256: sha256(readFileSync(join(previous, MANIFEST))),
-      archiveSha256: previousManifest.archive.sha256
-    }
-    const withRollback = { ...pin, rollback }
-    const out = signedDir('next', ({ manifest }) => (manifest.rollback = rollback))
-    const retained = asRelease(rollback.tag, previous, false)
-    expect(planStage(out, withRollback, [retained]).state).toBe('new')
-    expect(code(() => planStage(out, withRollback, []))).toBe('rollback-missing')
-    expect(code(() => planStage(out, withRollback, [{ ...retained, draft: true }]))).toBe(
-      'rollback-missing'
-    )
   })
 })

@@ -21,7 +21,6 @@ import {
   MANIFEST,
   NOTARIZATION_LOG,
   packageSigned,
-  planStage,
   readPin,
   validateUnsigned
 } from './mercury-runtime-artifact.mjs'
@@ -137,11 +136,6 @@ try {
   expect('signed bundle with the notarized control verifies end to end', ['accepted'], () =>
     verifySigned(good, fixturePin)
   )
-  expect('verified bundle plans a new immutable release', ['accepted'], () => {
-    if (planStage(good, fixturePin, []).state !== 'new') {
-      throw Object.assign(new Error('unexpected plan'), { code: 'unexpected-plan' })
-    }
-  })
   expect('bundle around a modified binary is refused', ['signature-invalid'], () =>
     verifySigned(signedBundle('tampered', tampered), fixturePin)
   )
