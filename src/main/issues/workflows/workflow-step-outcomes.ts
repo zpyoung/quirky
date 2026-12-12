@@ -69,8 +69,8 @@ export function takeOutput(
   const step = readDefinition(scope.db, run.workflowUid, run.workflowRev).steps[stepId]
   const target = step ? targetFor(step, output) : undefined
   if (target === undefined) {
-    if (output === 'failed') {
-      endRun(scope, fx, runId, 'failed', run.failure?.reason ?? reason, actor)
+    if (run.failure) {
+      endRun(scope, fx, runId, 'failed', run.failure.reason, actor)
     } else {
       endRun(scope, fx, runId, output === 'not_met' ? 'not_met' : 'done', reason, actor)
     }

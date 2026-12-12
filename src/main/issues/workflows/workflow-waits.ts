@@ -14,7 +14,11 @@ import type { WorkflowStep } from '../../../shared/issues/workflows/workflow-typ
 import type { IssueWriteScope } from '../issue-store'
 import { readProject } from '../issues-projects'
 import { readText, requireIssue } from '../issues-row-mapping'
-import { GUARD_PROBE_INTERVAL_MS, evaluateBranch } from './workflow-branch-guard'
+import {
+  GUARD_PROBE_INTERVAL_MS,
+  evaluateBranch,
+  type BranchVerdict
+} from './workflow-branch-guard'
 import { readDefinition } from './workflow-definitions'
 import { recomputeRunState } from './workflow-holds'
 import type { ReviewProbeResult } from './workflow-launch-ports'
@@ -105,6 +109,34 @@ async function probeReview(probe: () => Promise<ReviewProbeResult>): Promise<Rev
   }
 }
 
+/** Keeps the review and branch head a probe found, so a reused branch name never reads another review. */
+function rememberBranchReview(
+  ctx: EngineContext,
+  run: RunRow,
+  step: StepRow,
+  verdict: BranchVerdict
+): void {
+  const { identity, headCommit } = verdict
+  const learnsReview = identity !== null && !step.result?.review
+  const learnsHead = headCommit !== null && headCommit !== step.result?.branchHead
+  if (!learnsReview && !learnsHead) {
+    return
+  }
+  writeTx(ctx, runOrigin(ctx.store.connection(), run, step.stepId), (scope) => {
+    const current = readStep(scope.db, run.id, step.stepId)
+    if (!current || current.state !== 'waiting') {
+      return
+    }
+    updateStep(scope, current, {
+      result_json: JSON.stringify({
+        ...current.result,
+        ...(identity && !current.result?.review ? { review: identity } : {}),
+        ...(headCommit && learnsHead ? { branchHead: headCommit } : {})
+      })
+    })
+  })
+}
+
 async function decideWait(
   ctx: EngineContext,
   run: RunRow,
@@ -159,10 +191,11 @@ async function decideWait(
       const verdict = await evaluateBranch(ports.review, {
         repoId,
         branch,
-        headCommit: null,
+        headCommit: step.result?.branchHead ?? null,
         baseRef: earlier?.plan?.baseRef ?? null,
         known: step.result?.review ?? null
       })
+      rememberBranchReview(ctx, run, step, verdict)
       if (verdict.status === 'merged') {
         return { output: 'met', reason: null }
       }

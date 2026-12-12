@@ -21,7 +21,7 @@ import {
   type EngineContext,
   type TxEffects
 } from './workflow-engine-context'
-import { addHold, hasEverLaunched, recomputeRunState } from './workflow-holds'
+import { addHold, hasEverLaunched, isTerminalRunState, recomputeRunState } from './workflow-holds'
 import type { LaunchIntent } from './workflow-launch-ports'
 import { isPlanFailure, pinPrepared, preparePlan, type PreparedPlan } from './workflow-plan'
 import { endRun } from './workflow-run-finish'
@@ -163,6 +163,9 @@ export function passCapGate(
   deps: GateDeps
 ): GateOutcome {
   const run = requireRun(scope.db, runId)
+  if (isTerminalRunState(run.state)) {
+    return 'dropped'
+  }
   const step = requireStep(scope.db, runId, stepId)
   const plan = step.plan
   if (!plan) {
@@ -264,6 +267,11 @@ function raiseOffer(
   )
 }
 
+function runIsLive(scope: IssueWriteScope, runId: string): boolean {
+  const run = readRun(scope.db, runId)
+  return run !== null && !isTerminalRunState(run.state)
+}
+
 function enterApproved(
   scope: IssueWriteScope,
   fx: TxEffects,
@@ -317,10 +325,13 @@ export async function enterStartWork(ctx: EngineContext, runId: string): Promise
   const deps = gateDeps(ctx)
   if (run.preapprovedStepId === stepId && run.preapprovedPlan) {
     const plan = run.preapprovedPlan
-    writeTx(ctx, origin, (scope, fx) =>
+    return writeTx(ctx, origin, (scope, fx) => {
+      if (!runIsLive(scope, runId)) {
+        return false
+      }
       enterApproved(scope, fx, run, step, plan, run.startedBy, deps)
-    )
-    return true
+      return true
+    })
   }
   const prepared = await preparePlan(ctx, {
     issueUid: run.issueUid,
@@ -331,11 +342,14 @@ export async function enterStartWork(ctx: EngineContext, runId: string): Promise
   })
   if (isPlanFailure(prepared.plan)) {
     const { reason } = prepared.plan
-    writeTx(ctx, origin, (scope, fx) => {
+    return writeTx(ctx, origin, (scope, fx) => {
+      if (!runIsLive(scope, runId)) {
+        return false
+      }
       insertStep(scope, { runId, stepId, kind: step.action, state: 'queued' })
       recordStartWorkOutcome(scope, fx, runId, stepId, { output: 'failed', reason })
+      return true
     })
-    return true
   }
   const mode = approvalMode(def, step)
   const result = writeTx(ctx, origin, (scope, fx) =>

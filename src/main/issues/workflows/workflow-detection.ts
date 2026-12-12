@@ -167,11 +167,12 @@ export function considerMatch(
   return { outcome: 'run', runId }
 }
 
-function applyCreationHolds(
+/** Adds every hold a new run starts with: chain depth, the pauses, and the filing branch's guard. */
+export function applyCreationHolds(
   scope: IssueWriteScope,
   runId: string,
-  workflow: LiveWorkflow,
-  after: IssueMatchFacts
+  workflow: Pick<LiveWorkflow, 'pausedReason'>,
+  after: Pick<IssueMatchFacts, 'uid' | 'projectKey' | 'automationDepth'>
 ): void {
   const run = requireRun(scope.db, runId)
   if (after.automationDepth > MAX_CHAIN_DEPTH) {

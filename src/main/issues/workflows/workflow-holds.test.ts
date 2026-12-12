@@ -70,6 +70,29 @@ describe('stacked holds', () => {
     expect(h.attention.requests).toHaveLength(1)
   })
 
+  it('dismisses on resume only the runs the pause alone holds, and leaves a branch hold in force', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    h.review.byBranchResult = OPEN
+    await h.engine.setPaused({ paused: true }, HUMAN)
+    const { run: stacked } = await fileFromBranch(h, 'Filed from a branch')
+    const plain = await h.fileIssue('Plain', { priority: 'urgent' })
+    await h.settle()
+    const plainRun = h.runOf(plain.id)
+    expect(reasonsOf(h, stacked.id)).toEqual(['paused', 'branch'])
+    expect(reasonsOf(h, plainRun.id)).toEqual(['paused'])
+
+    await h.engine.setPaused({ paused: false, onResume: 'dismiss' }, HUMAN)
+    await h.settle()
+
+    expect(h.detail(plainRun.id).state).toBe('dismissed')
+    expect(h.detail(stacked.id)).toMatchObject({ state: 'held' })
+    expect(reasonsOf(h, stacked.id)).toEqual(['branch'])
+
+    await mergeBranch(h)
+    expect(h.detail(stacked.id).state).toBe('pending')
+  })
+
   it('releases a chain-depth hold on request and leaves the pause in force', async () => {
     const h = workflowHarness()
     const gaps: WorkflowDefinition = hotBugs({

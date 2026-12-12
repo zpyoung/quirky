@@ -172,6 +172,24 @@ function refuse(ctx: EngineContext, run: RunRow, step: StepRow, reason: string):
   })
 }
 
+/**
+ * A refusal the engine makes itself, before it asks any launcher. A step that is already
+ * reconciling has been through a launch whose effect is unknown, so it stays there and keeps
+ * its slot and reservation; only a step that never tried to launch is known to have no effect.
+ */
+function refuseUnlessAttempted(
+  ctx: EngineContext,
+  run: RunRow,
+  step: StepRow,
+  reason: string
+): void {
+  if (step.state === 'reconciling') {
+    markReconciling(ctx, run, step, reason)
+    return
+  }
+  refuse(ctx, run, step, reason)
+}
+
 function markReconciling(ctx: EngineContext, run: RunRow, step: StepRow, reason: string): void {
   writeTx(ctx, runOrigin(ctx.store.connection(), run, step.stepId), (scope, fx) => {
     const current = requireStep(scope.db, run.id, step.stepId)
@@ -220,6 +238,11 @@ function markReconciling(ctx: EngineContext, run: RunRow, step: StepRow, reason:
   })
 }
 
+function runHasEnded(ctx: EngineContext, runId: string): boolean {
+  const current = readRun(ctx.store.connection(), runId)
+  return current === null || isTerminalRunState(current.state)
+}
+
 async function findWork(launcher: StartWorkLauncher, stepKey: string): Promise<FoundWork> {
   try {
     return await launcher.find(stepKey)
@@ -256,12 +279,12 @@ export async function reconcileAndLaunch(
       plan.action === 'hand_to_bot'
         ? "Bots don't run on this host"
         : `${ACTION_LABEL[plan.action]} isn't available on this host`
-    refuse(ctx, run, step, reason)
+    refuseUnlessAttempted(ctx, run, step, reason)
     return
   }
   const issue = loadIssue(db, run.issueUid)
   if (!issue) {
-    refuse(ctx, run, step, 'the issue was deleted')
+    refuseUnlessAttempted(ctx, run, step, 'the issue was deleted')
     return
   }
   const stepKey = `${runId}/${stepId}`
@@ -287,6 +310,10 @@ export async function reconcileAndLaunch(
   const found = await findWork(launcher, stepKey)
   switch (found.state) {
     case 'none':
+      if (runHasEnded(ctx, runId)) {
+        refuse(ctx, run, step, 'the run ended before its work launched')
+        return
+      }
       await settle(() => launcher.launch(plan, origin, issue, launchIntent))
       return
     case 'incomplete':
