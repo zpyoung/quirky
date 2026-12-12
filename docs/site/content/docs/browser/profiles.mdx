@@ -22,9 +22,15 @@ The browser user agent is an app-wide choice because documents and web workers m
 
 Import cookies from Chrome or Edge (or from a cookie file) into a profile from Settings or the browser toolbar. Quirky replaces existing cookies only for domains included in the import, so sign-ins for unrelated sites in the same profile stay intact. Google cookies are excluded — import menus show **Google logins aren't imported** and tell you to **Sign in to Google directly in Quirky.** After an import that skipped Google cookies, a separate warning names the host that ran the import: open a browser in Quirky on that host with the same profile, then sign in.
 
-Quirky restores session cookies for persistent browser profiles when encrypted storage is available. Quitting the app may leave you signed in after a restart. To end a site's session, sign out on the site before quitting.
-
 When a site requests a discoverable passkey from a USB security key and the key offers multiple accounts, Quirky opens an account picker instead of silently canceling the sign-in. Choose the account you want or cancel the request. Platform passkeys stored by the operating system are not available in Quirky yet; this flow is for external FIDO security keys.
+
+## Staying signed in after you quit
+
+Quirky keeps you signed in across restarts. Some sites log you in with a cookie that has no expiry date, which a regular browser forgets when it quits. Quirky saves those cookies for each profile, encrypted with your system's secure storage, and puts them back before your tabs reopen. There's no setting to turn this off.
+
+It needs secure storage. Without it, Quirky saves nothing and those sites sign you out when you quit. If Quirky can't read a profile's saved cookies at launch, it restores nothing for that profile and leaves the file alone, so you sign in again.
+
+To sign out, use the site's own sign-out. Quirky records the change within a second or so, so the site stays signed out after a restart. To sign out of every site in a profile, open **Settings → Browser → Session & Cookies**, pick the host and profile, and choose **Clear cookies…**. **Clear Google cookies…** does the same for Google only. Deleting a profile also deletes its saved sign-ins.
 
 ## Use a profile
 
