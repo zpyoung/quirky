@@ -711,6 +711,9 @@ jobs:
           files=(
             src/main/ipc/browser-preview-tool-authorization.test.ts
             src/main/browser/extensions/api-runtime/browser-extension-tab-layout.test.ts
+            src/main/ipc/browser-viewer-file-upload-ipc.test.ts
+            src/main/browser/browser-viewer-files.test.ts
+            src/main/runtime/rpc/methods/browser-viewer-files.test.ts
           )
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
           RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \

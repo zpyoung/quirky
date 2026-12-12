@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, relative } from 'node:path'
 import type { WebContents } from 'electron'
@@ -176,6 +176,32 @@ describe('streamed browser file admission', () => {
     await expect(
       finishBrowserViewerFiles('desktop-a', { requestId, accept: true })
     ).rejects.toMatchObject({ code: 'browser_tab_changed' })
+  })
+
+  it('refuses another desktop or an unknown request before staging any bytes', async () => {
+    const requestId = requestChooser()
+    const attempts = [
+      { deviceId: 'desktop-b', requestId },
+      { deviceId: 'desktop-a', requestId: 'unknown-request' }
+    ]
+    for (const attempt of attempts) {
+      await expect(
+        beginBrowserViewerFiles(attempt.deviceId, {
+          requestId: attempt.requestId,
+          files: [{ filename: 'selected.txt', byteLength: 2 }]
+        })
+      ).rejects.toMatchObject({ code: 'browser_tab_changed' })
+      await expect(
+        writeBrowserViewerFile(attempt.deviceId, {
+          requestId: attempt.requestId,
+          fileIndex: 0,
+          offset: 0,
+          contentBase64: 'aGk='
+        })
+      ).rejects.toMatchObject({ code: 'browser_tab_changed' })
+    }
+    expect(await readdir(join(root, 'scratch'), { recursive: true }).catch(() => [])).toEqual([])
+    await stage(requestId)
   })
 
   it('retires a chooser on a same-URL reload before exposing staged files', async () => {
