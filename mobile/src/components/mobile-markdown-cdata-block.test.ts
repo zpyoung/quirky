@@ -7,9 +7,15 @@ function nodeTypes(node: Nodes): string[] {
   return [node.type, ...('children' in node ? node.children.flatMap(nodeTypes) : [])]
 }
 
+const TAG_LINE = /^<\/?[a-z_]+>$/
+
+/** The paragraphs of plain text a section leaves, not counting its own tag lines. */
 function literalText(source: string): string[] {
   return parseMobileMarkdownTree(source, false).children.flatMap((node) =>
-    node.type === 'paragraph' && node.children.length === 1 && node.children[0]?.type === 'text'
+    node.type === 'paragraph' &&
+    node.children.length === 1 &&
+    node.children[0]?.type === 'text' &&
+    !TAG_LINE.test(node.children[0].value)
       ? [node.children[0].value]
       : []
   )
