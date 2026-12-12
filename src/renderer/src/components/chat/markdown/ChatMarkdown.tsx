@@ -104,11 +104,16 @@ function settle<T>(
   })
 }
 
-/** Resolves path candidates and image sources through the caller's assets, caching per assets instance. */
+/**
+ * Resolves path candidates and image sources through the caller's assets, caching per assets instance.
+ * While `settled` is false nothing new is requested and the text is not scanned: the resolved entries
+ * the instance already holds stay visible, and anything else waits for the stream to settle.
+ */
 function useAssetResolutions(
   assets: ChatMarkdownAssets | undefined,
   files: string[],
-  images: string[]
+  images: string[],
+  settled: boolean
 ) {
   const [version, setVersion] = useState(0)
   useEffect(() => {
@@ -140,6 +145,19 @@ function useAssetResolutions(
     if (!cache) {
       return resolved
     }
+    if (!settled) {
+      for (const [key, file] of cache.files) {
+        if (file) {
+          resolved.files[key] = file
+        }
+      }
+      for (const [key, url] of cache.images) {
+        if (url) {
+          resolved.images[key] = url
+        }
+      }
+      return resolved
+    }
     for (const key of files) {
       if (cache.files.has(key)) {
         resolved.files[key] = cache.files.get(key) ?? null
@@ -152,7 +170,7 @@ function useAssetResolutions(
     }
     return resolved
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- version changes when a request settles and fills the cache
-  }, [assets, files, images, version])
+  }, [assets, files, images, settled, version])
 }
 
 /** Keeps the chart-source context identical while the sources themselves are unchanged. */
@@ -210,16 +228,13 @@ export function ChatMarkdown({
     [hasAssets, remarkPlugins, components, renderers, extension]
   )
 
-  const resolving = hasAssets && !streaming
-  const files = useMemo(
-    () => (resolving ? collectPathCandidates(text) : NO_STRINGS),
-    [resolving, text]
-  )
+  const settled = hasAssets && !streaming
+  const files = useMemo(() => (settled ? collectPathCandidates(text) : NO_STRINGS), [settled, text])
   const images = useMemo(
-    () => (resolving ? collectLocalImageSources(text) : NO_STRINGS),
-    [resolving, text]
+    () => (settled ? collectLocalImageSources(text) : NO_STRINGS),
+    [settled, text]
   )
-  const resolved = useAssetResolutions(resolving ? assets : undefined, files, images)
+  const resolved = useAssetResolutions(assets, files, images, settled)
   const sources = useStableSources(useMemo(() => collectChartSources(text), [text]))
   const openFence = useMemo(() => (streaming ? openFenceAtEnd(text) : null), [streaming, text])
   const caretInBlock = openFence !== null

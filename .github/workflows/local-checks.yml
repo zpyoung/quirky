@@ -36,6 +36,7 @@ on:
             native-chat-composer-focus,
             native-chat-tabs-open-close,
             native-chat-audit-fixtures,
+            native-chat-markdown-assets,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -702,6 +703,40 @@ jobs:
             src/main/runtime/rpc/methods/structured-agent-session.test.ts \
             tests/e2e/cross-version-wire/cross-version-agent-session-wire.unit.test.ts \
             tests/e2e/cross-version-wire/cross-version-agent-session-model-options.unit.test.ts
+
+  native-chat-markdown-assets:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-markdown-assets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check the streaming asset files
+        shell: bash
+        run: |
+          files=(
+            src/renderer/src/components/chat/markdown/ChatMarkdown.tsx
+            src/renderer/src/components/chat/markdown/ChatMarkdown.streaming-assets.test.tsx
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify resolved assets while a message streams
+        shell: bash
+        run: |
+          git log -1 --format='markdown assets source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts \
+            src/renderer/src/components/chat/markdown/ChatMarkdown.streaming-assets.test.tsx \
+            src/renderer/src/components/chat/markdown/remark-plugins.test.ts \
+            src/renderer/src/components/chat/markdown/fences.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
