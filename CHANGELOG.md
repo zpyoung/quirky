@@ -12,6 +12,31 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1212.0] - 2026-12-12
+
+### Added
+
+- Bots have a new **Pull requests** channel that you switch on in the bot's Settings. A bot on it
+  wakes when one of your pull requests opens, leaves draft, turns red or green, hits a conflict or
+  gets requested changes, and keeps one item per pull request.
+- Bots can see which agent session owns a pull request's worktree, read its recent turns and send it
+  a message labeled with the bot's name. A message waits while you're active in that session, and a
+  session gets at most one bot message every 5 minutes.
+- The Shepherd bot template now uses the channel to keep your ready-for-review pull requests moving:
+  it nudges the owning session or starts a fix agent, and asks you when it's stuck. It takes no
+  action on drafts.
+- You can edit a bot's `SOUL.md` on disk. The change shows up in Settings as a diff, and the bot
+  keeps its current instructions until you choose **Apply change**.
+
+### Changed
+
+- A bot can merge a pull request only if one of your rules allows it, and the merge is tied to a
+  specific commit. A rule you add while a merge is held can still stop it.
+- A Shepherd you haven't edited moves to the new instructions automatically. If you have edited it,
+  you're offered the new template as a change you can apply or discard.
+- Parts of the app's internal code were simplified, including the package that runs background
+  processes.
+
 ## [2026.1211.0] - 2026-12-11
 
 ### Added
