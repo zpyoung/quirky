@@ -28,12 +28,24 @@ const reply = (itemId: string, text: string, state?: 'running' | 'completed') =>
     ...(state ? { state } : {})
   })
 
+const callBody = (
+  callId: string,
+  state: 'running' | 'completed' | 'failed',
+  name = 'Read'
+): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name,
+  input: { file_path: '/a.ts' },
+  callId,
+  state
+})
+
 const call = (
   itemId: string,
   callId: string,
   state: 'running' | 'completed' | 'failed',
   name = 'Read'
-) => row(itemId, { kind: 'tool-call', name, input: { file_path: '/a.ts' }, callId, state })
+) => row(itemId, callBody(callId, state, name))
 
 const options = { sessionAgent: 'claude' }
 
@@ -123,6 +135,100 @@ describe('projectChatTurns', () => {
     }
     expect(block.calls).toHaveLength(1)
     expect(block.calls[0]?.itemId).toBe('c1-done')
+  })
+
+  it('keeps a failed call in its turn when a later turn reuses its call id', () => {
+    const inTurn = (turnItemId: string) => ({
+      turnScope: { kind: 'turn' as const, turnItemId }
+    })
+    const testResult = (itemId: string, state: 'passed' | 'failed', turnItemId: string) =>
+      row(
+        itemId,
+        {
+          kind: 'test-result',
+          callId: 'call_0',
+          command: 'pnpm test',
+          state,
+          passed: state === 'passed' ? 3 : 2,
+          failed: state === 'passed' ? 0 : 1
+        },
+        inTurn(turnItemId)
+      )
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        row('c1', callBody('call_0', 'running'), inTurn('turn-1')),
+        row('c1-done', callBody('call_0', 'failed'), inTurn('turn-1')),
+        testResult('t1', 'failed', 'turn-1'),
+        user('u2'),
+        row('c2', callBody('call_0', 'completed'), inTurn('turn-2')),
+        testResult('t2', 'passed', 'turn-2')
+      ],
+      options
+    )
+    const callsOf = (index: number) =>
+      turns[index]?.blocks.flatMap((block) =>
+        block.type === 'activity'
+          ? block.calls.map((item) => [item.itemId, item.body.state])
+          : block.type === 'test-result'
+            ? [[block.item.itemId, block.item.body.state]]
+            : []
+      )
+    expect(callsOf(0)).toEqual([
+      ['c1-done', 'failed'],
+      ['t1', 'failed']
+    ])
+    expect(callsOf(1)).toEqual([
+      ['c2', 'completed'],
+      ['t2', 'passed']
+    ])
+  })
+
+  it('reads a turn from the user message before it when the host states none', () => {
+    const turns = projectChatTurns(
+      [user('u1'), call('c1', 'call_0', 'failed'), user('u2'), call('c2', 'call_0', 'completed')],
+      options
+    )
+    expect(
+      turns.map((turn) =>
+        turn.blocks.flatMap((block) =>
+          block.type === 'activity' ? block.calls.map((item) => item.itemId) : []
+        )
+      )
+    ).toEqual([['c1'], ['c2']])
+  })
+
+  it('hides a spawn call only in the turn whose task row names it', () => {
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        call('c1', 'call_0', 'completed', 'Agent'),
+        row('s1', {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [
+            {
+              type: 'subagent',
+              id: 'T1',
+              label: 'T1',
+              state: 'working',
+              groupId: 'g1',
+              run: 'call_0'
+            }
+          ]
+        }),
+        user('u2'),
+        call('c2', 'call_0', 'completed', 'Read')
+      ],
+      options
+    )
+    expect(
+      turns.map((turn) =>
+        turn.blocks.flatMap((block) =>
+          block.type === 'activity' ? block.calls.map((item) => item.itemId) : []
+        )
+      )
+    ).toEqual([[], ['c2']])
   })
 
   it('hides a plan approval a plan item names and keeps other asks', () => {

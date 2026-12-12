@@ -4,13 +4,21 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../../../shared/agent-session-journal-types'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
+import {
+  agentJournalItemSubagentId,
+  isRootAgentJournalItem
+} from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import { claimBackgroundTaskTwins } from '../../../../shared/native-chat-background-task-row'
 import { nativeChatTaskSightings } from '../../../../shared/native-chat-task-roster'
+import {
+  agentJournalCallTurns,
+  nativeChatTaskSpawnCallKeys,
+  nativeChatToolCallKey
+} from '../../../../shared/native-chat-tool-call-revisions'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
@@ -91,21 +99,27 @@ function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
   return block
 }
 
-/** The calls a task's row names as the one that started it; the task card stands for each, so its
- *  activity never draws it as well. */
-function taskSpawnCallIds(items: readonly AgentJournalRenderItem[]): Set<string> {
-  const ids = new Set<string>()
+/** The calls a task's row names as the one that started it, as call keys; the task card stands for
+ *  each, so its activity never draws it as well. */
+function taskSpawnCallKeys(
+  items: readonly AgentJournalRenderItem[],
+  callTurns: ReadonlyMap<string, string>
+): Set<string> {
+  const keys = new Set<string>()
   for (const item of items) {
     if (item.body.kind !== 'message') {
       continue
     }
-    for (const sighting of nativeChatTaskSightings(item.body.blocks, '')) {
-      if (sighting.spawnCallId !== undefined) {
-        ids.add(sighting.spawnCallId)
-      }
+    const turn = callTurns.get(item.itemId) ?? ''
+    for (const key of nativeChatTaskSpawnCallKeys(
+      item.body.blocks,
+      agentJournalItemSubagentId(item),
+      turn
+    )) {
+      keys.add(key)
     }
   }
-  return ids
+  return keys
 }
 
 /** Approvals a plan item answers beside its plan, which the plan panel owns. */
@@ -135,7 +149,8 @@ function proseParts(blocks: readonly NativeChatBlock[]): { part: number; text: s
 /**
  * The journal as turns. A user message opens a turn, and rows before the first one go in a turn
  * with no user. Everything else lands in the open turn in journal order, with one block per
- * identity: tool calls by `callId`, test results by `callId`, plans by version, visuals by view,
+ * identity: tool calls and test results by producer, turn and `callId` (`nativeChatToolCallKey`),
+ * plans by version, visuals by view,
  * brainstorm steps by step, pings by direction and ping id, and changes by turn, each holding its
  * newest revision where it first appeared. Rows a subagent
  * produced stay out except the roster blocks that name subagents. Those and background task rows
@@ -151,7 +166,8 @@ export function projectChatTurns(
 ): ChatTurn[] {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
-  const spawnCalls = taskSpawnCallIds(items)
+  const callTurns = agentJournalCallTurns(items)
+  const spawnCalls = taskSpawnCallKeys(items, callTurns)
   const taskCards = new Map<string, Extract<ChatBlock, { type: 'agents' }>>()
   const draftByUserItem = new Map<string, Draft>()
   const turnRecords: {
@@ -370,7 +386,15 @@ export function projectChatTurns(
     }
 
     if (isKind(item, 'tool-call')) {
-      const key = item.body.callId
+      const { callId } = item.body
+      const key =
+        callId === undefined
+          ? undefined
+          : nativeChatToolCallKey(
+              agentJournalItemSubagentId(item),
+              callTurns.get(item.itemId) ?? '',
+              callId
+            )
       if (key !== undefined && spawnCalls.has(key)) {
         continue
       }
@@ -400,7 +424,11 @@ export function projectChatTurns(
     } else if (isKind(item, 'diff')) {
       current(item).turn.blocks.push({ type: 'file-change', item })
     } else if (isKind(item, 'test-result')) {
-      const identity = `test:${item.body.callId}`
+      const identity = `test:${nativeChatToolCallKey(
+        agentJournalItemSubagentId(item),
+        callTurns.get(item.itemId) ?? '',
+        item.body.callId
+      )}`
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'test-result' as const, item }
         current(item).turn.blocks.push(block)
