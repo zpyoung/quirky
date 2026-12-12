@@ -578,6 +578,9 @@ jobs:
         env:
           RAYON_NUM_THREADS: '2'
         run: node scripts/check-tests-typecheck-ratchet.mjs
+      - name: Re-run the corrected countdown test
+        if: ${{ !cancelled() }}
+        run: pnpm exec vitest run src/components/PromptCacheCountdown.test.tsx
       - name: Lint
         if: ${{ !cancelled() }}
         run: pnpm lint

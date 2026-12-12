@@ -20,9 +20,8 @@ describe('PromptCacheCountdown', () => {
     act(() => {
       renderer = create(<PromptCacheCountdown expiresAt={expiresAt} style={undefined} />)
     })
-    return renderer?.toJSON() === null
-      ? null
-      : (renderer?.root.findByType('Text').children.join('') ?? null)
+    const drawn = renderer?.root.findAll((node) => node.type === 'Text')[0]
+    return drawn ? drawn.children.join('') : null
   }
 
   it('counts whole seconds down from the host deadline', () => {
