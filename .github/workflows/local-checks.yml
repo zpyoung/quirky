@@ -31,7 +31,8 @@ on:
             remote-host-macos-crash-loop-brake,
             remote-host-install-lock-single-winner,
             remote-host-v2-required-feedback,
-            remote-host-ipc-ssh-hydration-fixtures
+            remote-host-ipc-ssh-hydration-fixtures,
+            remote-host-ssh-startup-migration-fixtures
           ]
         default: contracts
 permissions:
@@ -369,6 +370,46 @@ jobs:
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
+
+  remote-host-ssh-startup-migration-fixtures:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/zpyoung/overnight-remote-hosts' &&
+      inputs.diagnostics == 'remote-host-ssh-startup-migration-fixtures'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Verify SSH IPC startup tests run the migration lifecycle without logged errors
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/ipc/ssh/ssh-handler-reregistration.test.ts \
+            src/main/ipc/ssh/ssh-target-registry.test.ts \
+            src/main/ipc/ssh/ssh-connect-pairing-repair-reset.test.ts \
+            src/main/ipc/ssh/ssh-connect-decision-cancellation.test.ts \
+            src/main/ipc/ssh/ssh-host-user-disconnect.test.ts \
+            src/main/ipc/ssh/ssh-sign-in-requirement.test.ts \
+            src/main/ipc/ssh/ssh-app-shutdown.test.ts \
+            src/main/ipc/ssh/ssh-credential-cancel.test.ts \
+            src/main/ipc/ssh/ssh.test.ts \
+            src/main/ipc/ssh/ssh-state-broadcast-fanout.test.ts \
+            src/main/ipc/ssh/ssh-disconnect-cancellation.test.ts \
+            src/main/ipc/ssh/ssh-managed-setup-outcome.test.ts \
+            src/main/startup/headless-serve-ssh-registration.test.ts 2>&1 | tee startup.log
+          if grep -E "\[quirkyd-migration\]|\[ssh\] Could not|is not a function|TypeError" startup.log; then
+            echo "::error::SSH startup logged an unmodeled migration lifecycle error"
+            exit 1
+          fi
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
