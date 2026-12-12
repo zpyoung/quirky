@@ -75,6 +75,11 @@ describe('pin', () => {
       expect(code(() => parsePin(text))).toBe('pin-mutable-ref')
     }
   })
+
+  it('refuses keys it does not enforce, such as an entitlement allowlist', () => {
+    const text = JSON.stringify({ ...pin, entitlements: ['com.apple.security.cs.allow-jit'] })
+    expect(code(() => parsePin(text))).toBe('pin-invalid')
+  })
 })
 
 describe('unsigned fork output', () => {

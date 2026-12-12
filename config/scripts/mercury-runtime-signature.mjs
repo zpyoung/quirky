@@ -1,12 +1,16 @@
 /**
  * macOS signature checks for the Mercury runtime gate: a valid, hardened, notarized Developer ID
- * Application signature from the pinned team and identifier, carrying only the pinned entitlements.
+ * Application signature from the pinned team and identifier, carrying no entitlements.
  */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { check, checkSigned } from './mercury-runtime-artifact.mjs'
+import {
+  assertNoEntitlements,
+  entitlementKeysFromInspection
+} from './mercury-runtime-entitlements.mjs'
 
 const DEVELOPER_ID =
   'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
@@ -17,7 +21,8 @@ function codesign(args) {
 }
 
 function detailsOf(path) {
-  const { output } = codesign(['-d', '--verbose=4', path])
+  const { ok, output } = codesign(['-d', '--verbose=4', path])
+  check(ok, 'signature-invalid', `codesign could not describe the signature: ${output}`)
   const field = (name) => output.match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1]
   return {
     identifier: field('Identifier'),
@@ -26,13 +31,32 @@ function detailsOf(path) {
   }
 }
 
-/** Returns the entitlement keys embedded in a signature. */
-export function entitlementKeys(path) {
-  const { stdout } = spawnSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', path], {
+function parsePlist(xml) {
+  const result = spawnSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '--', '-'], {
+    input: xml,
     encoding: 'utf8'
   })
-  return [...(stdout ?? '').matchAll(/<key>([^<]*)<\/key>/g)].map((match) => match[1])
+  if (result.error || result.signal || result.status !== 0) {
+    throw new Error(String(result.stderr || result.error?.message || result.signal).trim())
+  }
+  return JSON.parse(result.stdout)
 }
+
+/** Returns the entitlement keys embedded in a signature; throws entitlements-unreadable on doubt. */
+export function entitlementKeys(path) {
+  const result = spawnSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', path], {
+    encoding: 'utf8'
+  })
+  return entitlementKeysFromInspection(result, parsePlist)
+}
+
+/** The Identifier a valid signature records. */
+export function signedIdentifier(path) {
+  return detailsOf(path).identifier
+}
+
+/** The macOS plist parser the gate uses, for the rehearsal's malformed-blob cases. */
+export const parseEntitlementsPlist = parsePlist
 
 /** Throws not-notarized unless Apple's notarization service has a ticket for this binary. */
 export function assertNotarized(path) {
@@ -40,8 +64,11 @@ export function assertNotarized(path) {
   check(result.ok, 'not-notarized', `notarization check failed: ${result.output}`)
 }
 
-/** Verifies a Mach-O on disk is a hardened, notarized Developer ID signature from the pinned team. */
-export function verifySignature(path, pin) {
+/**
+ * Verifies the signature identity without the entitlement policy: valid, Developer ID, pinned team
+ * and identifier, hardened runtime and notarized. Only the rehearsal's controls call it directly.
+ */
+export function verifyDeveloperIdSignature(path, pin) {
   const valid = codesign(['--verify', '--strict', '--verbose=2', path])
   check(valid.ok, 'signature-invalid', `signature is invalid: ${valid.output}`)
   const developerId = codesign(['--verify', '--strict', '-R', `=${DEVELOPER_ID}`, path])
@@ -70,13 +97,13 @@ export function verifySignature(path, pin) {
     'hardened-runtime-missing',
     'signature lacks the hardened runtime'
   )
-  const extra = entitlementKeys(path).filter((key) => !pin.entitlements.includes(key))
-  check(
-    extra.length === 0,
-    'entitlements-present',
-    `signature carries entitlements the pin does not allow: ${extra.join(', ')}`
-  )
   assertNotarized(path)
+}
+
+/** Verifies a Mach-O on disk is a hardened, notarized, entitlement-free Developer ID signature. */
+export function verifySignature(path, pin) {
+  verifyDeveloperIdSignature(path, pin)
+  assertNoEntitlements(entitlementKeys(path))
 }
 
 /** Full verification of a signed bundle directory, including the binary's signature on macOS. */

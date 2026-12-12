@@ -29,6 +29,16 @@ const REPOSITORY = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/
 const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
 const VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$/
 const TEAM = /^[A-Z0-9]{10}$/
+const PIN_KEYS = Object.freeze([
+  'schemaVersion',
+  'fork',
+  'entrypoint',
+  'binary',
+  'identifier',
+  'teamId',
+  'requiredFiles',
+  'rollback'
+])
 const MAX_FILE_BYTES = 512 * 1024 * 1024
 const MH_MAGIC_64 = 0xfeedfacf
 const CPU_TYPE_ARM64 = 0x0100000c
@@ -74,6 +84,8 @@ export function parseJson(text, what) {
 export function parsePin(text) {
   const pin = parseJson(text, 'release pin')
   check(isObject(pin) && pin.schemaVersion === 1, 'pin-invalid', 'pin schemaVersion must be 1')
+  const unknown = Object.keys(pin).filter((key) => !PIN_KEYS.includes(key))
+  check(unknown.length === 0, 'pin-invalid', `pin has unknown keys: ${unknown.join(', ')}`)
   check(isObject(pin.fork), 'pin-invalid', 'pin.fork must be an object')
   check(
     REPOSITORY.test(pin.fork.repository ?? ''),
@@ -102,12 +114,6 @@ export function parsePin(text) {
   check(FILE_NAME.test(pin.binary ?? ''), 'pin-invalid', 'pin.binary must be a plain file name')
   check(/^[A-Za-z0-9.-]+$/.test(pin.identifier ?? ''), 'pin-invalid', 'pin.identifier is invalid')
   check(TEAM.test(pin.teamId ?? ''), 'pin-invalid', 'pin.teamId must be a 10-character team ID')
-  check(
-    Array.isArray(pin.entitlements) &&
-      pin.entitlements.every((key) => /^[A-Za-z0-9.-]+$/.test(key)),
-    'pin-invalid',
-    'pin.entitlements must list the entitlement keys the signature may carry'
-  )
   check(
     Array.isArray(pin.requiredFiles) &&
       pin.requiredFiles.length > 0 &&

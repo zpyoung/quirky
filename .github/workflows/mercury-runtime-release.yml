@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # A notarized Developer ID Mach-O from a published Quirky release: the rehearsal's positive control.
+  # Notarized Developer ID Mach-Os from a published Quirky release: the rehearsal's test-only controls.
   FIXTURE_TAG: v2026.1212.0
   FIXTURE_ASSET: quirkyd-darwin-arm64.tar.gz
   FIXTURE_SHA256: 1cff9440a10e99553c76883003bc214ebdedfc6beb9833f914b0cff08e5d9a43
@@ -224,7 +224,8 @@ jobs:
           mkdir -p "$dir"
           gh release download "$FIXTURE_TAG" -R "$GITHUB_REPOSITORY" --pattern "$FIXTURE_ASSET" --dir "$dir"
           echo "$FIXTURE_SHA256  $dir/$FIXTURE_ASSET" | shasum -a 256 -c
-          tar -xzf "$dir/$FIXTURE_ASSET" -C "$dir" quirkyd/quirkyd
+          tar -xzf "$dir/$FIXTURE_ASSET" -C "$dir" quirkyd/quirkyd quirkyd/bin/quirky-sidecar \
+            quirkyd/bin/quirky-terminal-host quirkyd/ripgrep/darwin-arm64/rg
       - name: Launch the unsigned build's probes
         env:
           BINARY: ${{ needs.gate.outputs.binary }}
@@ -257,7 +258,7 @@ jobs:
         run: >-
           node config/scripts/mercury-runtime-rehearsal.mjs
           --unsigned "$RUNNER_TEMP/unsigned"
-          --fixture "$RUNNER_TEMP/fixture/quirkyd/quirkyd"
+          --controls "$RUNNER_TEMP/fixture/quirkyd"
           --self-signed "$RUNNER_TEMP/self-signed/$BINARY"
           --summary "$GITHUB_STEP_SUMMARY"
 
