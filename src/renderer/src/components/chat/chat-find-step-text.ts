@@ -123,10 +123,14 @@ export function chatFindStepText(
   return fields.length > 0 ? { key, fields } : null
 }
 
-/** What a step's text depends on, so a cached copy is reused until the step's revision moves. */
-function stepRevision(source: ChatTranscriptSource | undefined): unknown {
+/**
+ * What a step's text depends on: the journal item it currently draws and that item's revision.
+ * A step keeps its key while a call settles into a later item with the same revision number, so
+ * the key alone cannot tell the two apart. Undefined for a source no run draws as a step.
+ */
+export function chatFindStepVersion(source: ChatTranscriptSource | undefined): string | undefined {
   if (source?.kind === 'call') {
-    return source.call.revision
+    return JSON.stringify([source.call.itemId, source.call.revision])
   }
   if (source?.kind !== 'block') {
     return undefined
@@ -134,22 +138,34 @@ function stepRevision(source: ChatTranscriptSource | undefined): unknown {
   const { block } = source
   switch (block.type) {
     case 'reasoning':
-      return block.text
+      return JSON.stringify([block.itemId, block.text])
     case 'skill-use':
     case 'ask':
-      return block.item.revision
+      return JSON.stringify([block.item.itemId, block.item.revision])
     default:
       return undefined
   }
 }
 
+/** A call's full output as the reader loaded it, tagged with the version it was read for. */
+export type ChatLoadedOutput = { version: string | undefined; output: string }
+
+/** The loaded output while it still belongs to the item `source` draws, else undefined, so an
+ *  older item's full output never stands in for a newer item's. */
+export function chatCurrentLoadedOutput(
+  loaded: ChatLoadedOutput | undefined,
+  source: ChatTranscriptSource | undefined
+): string | undefined {
+  return loaded && loaded.version === chatFindStepVersion(source) ? loaded.output : undefined
+}
+
 type CachedStepText = {
-  revision: unknown
+  version: string | undefined
   loadedOutput: string | undefined
   text: ChatFindStepText | null
 }
 
-/** `chatFindStepText`, kept per step key and rebuilt only when that step's revision or loaded
+/** `chatFindStepText`, kept per step key and rebuilt only when that step's version or loaded
  *  output changes. */
 export function createChatFindStepTextCache(
   words: ChatFindStepWords
@@ -160,13 +176,13 @@ export function createChatFindStepTextCache(
 ) => ChatFindStepText | null {
   const cache = new Map<string, CachedStepText>()
   return (key, source, loadedOutput) => {
-    const revision = stepRevision(source)
+    const version = chatFindStepVersion(source)
     const cached = cache.get(key)
-    if (cached && cached.revision === revision && cached.loadedOutput === loadedOutput) {
+    if (cached && cached.version === version && cached.loadedOutput === loadedOutput) {
       return cached.text
     }
     const text = chatFindStepText(key, source, loadedOutput, words)
-    cache.set(key, { revision, loadedOutput, text })
+    cache.set(key, { version, loadedOutput, text })
     return text
   }
 }

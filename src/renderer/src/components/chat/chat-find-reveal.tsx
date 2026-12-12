@@ -8,9 +8,11 @@ import {
   type SyntheticEvent
 } from 'react'
 import {
+  chatCurrentLoadedOutput,
   createChatFindStepTextCache,
   type ChatFindStepText,
-  type ChatFindStepWords
+  type ChatFindStepWords,
+  type ChatLoadedOutput
 } from './chat-find-step-text'
 import type { ChatTranscriptSource } from './chat-transcript-plan'
 import { useChatWorkRunStepReveal, type ChatWorkRunRevealTarget } from './chat-work-run-overrides'
@@ -59,13 +61,14 @@ export function useChatFindRunPublisher(
 }
 
 /**
- * The steps' searchable text in run order, reused per step until its revision or loaded output
- * moves, and a revision number that changes only when some step's text did.
+ * The steps' searchable text in run order, reused per step until its version or loaded output
+ * moves, and a revision number that changes only when some step's text did. A loaded output
+ * counts only while it was read for the item the step draws now.
  */
 export function useChatFindStepTexts(
   stepKeys: readonly string[],
   sources: ReadonlyMap<string, ChatTranscriptSource>,
-  loadedOutputs: ReadonlyMap<string, string>,
+  loadedOutputs: ReadonlyMap<string, ChatLoadedOutput>,
   words: ChatFindStepWords
 ): { steps: readonly ChatFindStepText[]; revision: number } {
   const [textOf] = useState(() => createChatFindStepTextCache(words))
@@ -74,7 +77,8 @@ export function useChatFindStepTexts(
     revision: 0
   })
   const steps = stepKeys.flatMap((key) => {
-    const text = textOf(key, sources.get(key), loadedOutputs.get(key))
+    const source = sources.get(key)
+    const text = textOf(key, source, chatCurrentLoadedOutput(loadedOutputs.get(key), source))
     return text ? [text] : []
   })
   if (

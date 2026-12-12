@@ -47,9 +47,12 @@ import {
   useChatFindStepTexts
 } from '../chat-find-reveal'
 import {
+  chatCurrentLoadedOutput,
+  chatFindStepVersion,
   chatWorkRunCallOutput,
   chatWorkRunCallText,
-  type ChatFindStepWords
+  type ChatFindStepWords,
+  type ChatLoadedOutput
 } from '../chat-find-step-text'
 import { approvalReceiptWord } from './AskRow'
 import { ChatBrowserRunPageButton } from './ChatBrowserPageButton'
@@ -166,7 +169,7 @@ function stepMeta(step: Extract<NativeChatWorkRunStep, { kind: 'tool' }>): {
 
 const FIND_STEP_WORDS: ChatFindStepWords = { approvalDecision: approvalReceiptWord }
 
-const NO_LOADED_OUTPUTS: ReadonlyMap<string, string> = new Map()
+const NO_LOADED_OUTPUTS: ReadonlyMap<string, ChatLoadedOutput> = new Map()
 
 /** One call: its glyph, name and argument, then its command and bounded output. A failed call
  *  opens on its output; any other opens on click, or while find shows a match inside. */
@@ -178,9 +181,10 @@ function CallStep({
 }: {
   step: Extract<NativeChatWorkRunStep, { kind: 'tool' }>
   call: RenderItemOf<'tool-call'>
-  /** The full output, once the reader loaded it; held by the run so find searches it. */
+  /** The full output, once the reader loaded it for this call's current item; held by the run
+   *  so find searches it. */
   loadedOutput: string | undefined
-  onLoadedOutput: (stepKey: string, output: string) => void
+  onLoadedOutput: (stepKey: string, loaded: ChatLoadedOutput) => void
 }): React.JSX.Element {
   const { sessionId, target } = useChatTurnEnv()
   const failed = nativeChatWorkRunStepFailed(step)
@@ -193,6 +197,7 @@ function CallStep({
   const output = chatWorkRunCallOutput(call, loadedOutput)
   const truncated = loadedOutput === undefined && call.body.output?.truncated === true
   const loadFull = useCallback(async () => {
+    const version = chatFindStepVersion({ kind: 'call', call })
     setLoading(true)
     try {
       if (!(await supportsStructuredAgentSessionItemDetail(target))) {
@@ -200,12 +205,12 @@ function CallStep({
       }
       const item = await readStructuredAgentSessionItem(target, sessionId, call.itemId)
       if (item?.body.kind === 'tool-call' && item.body.output) {
-        onLoadedOutput(step.key, item.body.output.head)
+        onLoadedOutput(step.key, { version, output: item.body.output.head })
       }
     } finally {
       setLoading(false)
     }
-  }, [call.itemId, onLoadedOutput, sessionId, step.key, target])
+  }, [call, onLoadedOutput, sessionId, step.key, target])
   return (
     <li
       data-run-step="tool"
@@ -373,8 +378,8 @@ export function WorkRun({
   )
   const [override, setOverride] = useChatWorkRunOverride(stepKeys)
   const [loadedOutputs, setLoadedOutputs] = useState(NO_LOADED_OUTPUTS)
-  const onLoadedOutput = useCallback((stepKey: string, output: string) => {
-    setLoadedOutputs((current) => new Map(current).set(stepKey, output))
+  const onLoadedOutput = useCallback((stepKey: string, loaded: ChatLoadedOutput) => {
+    setLoadedOutputs((current) => new Map(current).set(stepKey, loaded))
   }, [])
   const findSteps = useChatFindStepTexts(stepKeys, sources, loadedOutputs, FIND_STEP_WORDS)
   const reveal = useChatWorkRunRevealSetter()
@@ -475,7 +480,7 @@ export function WorkRun({
                   key={step.key}
                   step={step}
                   call={source.call}
-                  loadedOutput={loadedOutputs.get(step.key)}
+                  loadedOutput={chatCurrentLoadedOutput(loadedOutputs.get(step.key), source)}
                   onLoadedOutput={onLoadedOutput}
                 />
               )
