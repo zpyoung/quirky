@@ -474,7 +474,8 @@ describe('PipelinesSettingsSection', () => {
     await user.click(screen.getByRole('menuitem', { name: /SDD preset/ }))
 
     const taskGraphNode = container.querySelector('[data-node-kind="task-graph"]')!
-    const reviewNode = container.querySelector('[data-node-kind="review"]')!
+    // the Bug-fix starter already has a review stage; the preset's review node comes last
+    const reviewNode = Array.from(container.querySelectorAll('[data-node-kind="review"]')).at(-1)!
     expect(taskGraphNode).not.toBeNull()
     expect(reviewNode).not.toBeNull()
     expect(taskGraphNode.compareDocumentPosition(reviewNode)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
