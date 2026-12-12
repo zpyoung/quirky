@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useChatTurnEnv } from './chat-turn-env'
 import { InterruptedRow } from './InterruptedRow'
+import { chatFooterClockStart } from './turn-footer-clock'
 
 const COPIED_RESET_MS = 1500
 
@@ -36,19 +37,25 @@ function footerText(key: NativeChatTurnFooterKey, duration: string | null): stri
  */
 export function TurnFooter({
   ending,
-  startedAt,
+  turnId,
+  recordedStartedAt,
   durationMs,
   copyText
 }: {
   ending: NativeChatTurnEnding
-  startedAt: number
+  turnId: string | null
+  /** The host's stamp for the turn's start, which only a local chat may compare with this clock. */
+  recordedStartedAt: number
   durationMs: number | undefined
   /** The answer's markdown; null when this ending offers no Copy. */
   copyText: string | null
 }): React.JSX.Element {
-  const { stopTurn } = useChatTurnEnv()
+  const { stopTurn, target, liveRun } = useChatTurnEnv()
   const live = ending === 'running' || ending === 'waiting'
   const now = useNow(1000, live)
+  const [firstSeenAt] = useState(() => Date.now())
+  const startedAt =
+    chatFooterClockStart({ turnId, recordedStartedAt, target, liveRun }) ?? firstSeenAt
   const seconds = live
     ? Math.max(0, (now - startedAt) / 1000)
     : durationMs === undefined

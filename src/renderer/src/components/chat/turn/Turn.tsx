@@ -517,7 +517,8 @@ export function Turn({
       <PeersWaitingLine turn={turn} />
       <TurnFooter
         ending={layout.ending}
-        startedAt={turn.startedAt}
+        turnId={turn.turnId}
+        recordedStartedAt={turn.startedAt}
         durationMs={end?.durationMs}
         copyText={copyOffered ? answerMarkdown : null}
       />

@@ -156,8 +156,17 @@ export function ChatView({
   tabId,
   avatarFeed
 }: ChatViewProps): React.JSX.Element {
-  const { journalItems, prompts, send, respond, cancel, turnId, rewind, subagentRoster } =
-    controller
+  const {
+    journalItems,
+    prompts,
+    send,
+    respond,
+    cancel,
+    turnId,
+    rewind,
+    subagentRoster,
+    workingStartedAt
+  } = controller
   const orchestratedWorkstream = useAppStore((state) =>
     workstreamForOrchestratorSession(state.workstreamsById, sessionId)
   )
@@ -249,6 +258,9 @@ export function ChatView({
       stopTurn: () => {
         void cancel(turnId ?? undefined)
       },
+      ...(turnId !== null && workingStartedAt !== null && workingStartedAt !== undefined
+        ? { liveRun: { turnId, startedAt: workingStartedAt } }
+        : {}),
       markdown,
       onOpenPlan,
       onOpenVisual,
@@ -287,6 +299,7 @@ export function ChatView({
       subagentRoster,
       target,
       turnId,
+      workingStartedAt,
       workspaceRoot,
       worktreeId
     ]
@@ -300,7 +313,7 @@ export function ChatView({
     return running
   }, [subagentRoster])
   const status: ChatHeaderStatus = controller.isWorking
-    ? { kind: 'working', startedAt: controller.workingStartedAt ?? null }
+    ? { kind: 'working', startedAt: workingStartedAt ?? null }
     : prompts.length > 0
       ? { kind: 'waiting' }
       : turns.some((turn) => turn.user !== null)

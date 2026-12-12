@@ -12,6 +12,7 @@ import type { WorkspaceImage } from '../panels/view-render/view-runtime'
 import type { AgentsCardWatch } from './use-agents-cards-on-screen'
 import type { ChatForkActions } from '../session/use-chat-fork'
 import type { ChatReplyTarget } from './ChatReply'
+import type { ChatLiveRun } from './turn-footer-clock'
 
 /** What the blocks of a turn need from the chat around them, supplied once by `ChatView`. */
 export type ChatTurnEnv = {
@@ -25,6 +26,8 @@ export type ChatTurnEnv = {
   cancelAsk: (item: StructuredPromptItem) => void
   /** Stops the running turn; absent where the chat cannot stop it, which hides the footer's Stop. */
   stopTurn?: () => void
+  /** The running turn and its start on this clock; absent while no turn runs. */
+  liveRun?: ChatLiveRun
   markdown: { assets: ChatMarkdownAssets | undefined; onOpenLink: (href: string) => void }
   onOpenPlan: ((version: number) => void) | undefined
   onOpenVisual: ((viewId: string) => void) | undefined

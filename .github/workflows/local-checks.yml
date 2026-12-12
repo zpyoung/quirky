@@ -39,6 +39,7 @@ on:
             native-chat-markdown-assets,
             native-chat-checkpoint-retirement,
             native-chat-abort-paths,
+            native-chat-turn-clock,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -848,6 +849,47 @@ jobs:
             src/shared/agent-session-refusal-notice.test.ts \
             src/shared/agent-session-refusal-notice-stop.test.ts \
             src/shared/agent-session-write-failure.test.ts
+
+  native-chat-turn-clock:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-turn-clock'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check the turn clock files
+        shell: bash
+        run: |
+          files=(
+            src/renderer/src/components/chat/ChatView.tsx
+            src/renderer/src/components/chat/turn/Turn.tsx
+            src/renderer/src/components/chat/turn/TurnFooter.tsx
+            src/renderer/src/components/chat/turn/TurnFooter.clock.test.tsx
+            src/renderer/src/components/chat/turn/chat-turn-env.ts
+            src/renderer/src/components/chat/turn/turn-footer-clock.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify the running footer clock
+        shell: bash
+        run: |
+          git log -1 --format='turn clock source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts \
+            src/renderer/src/components/chat/turn/TurnFooter.clock.test.tsx \
+            src/renderer/src/components/chat/turn/Turn.attribution.test.tsx \
+            src/shared/structured-agent-turn-clock-anchor.test.ts \
+            src/renderer/src/components/native-chat/use-structured-agent-turn-timing.test.tsx
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
