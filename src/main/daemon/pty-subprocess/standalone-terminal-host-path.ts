@@ -57,9 +57,10 @@ function inferDaemonTerminalHost(entry: string): InferredTerminalHost {
       verifyInstalledSignature: false
     }
   }
+  // Only the source-checkout layout above is trusted development; any other layout must prove its signer.
   return {
     path: join(directory, 'bin', TERMINAL_HOST_EXECUTABLE_NAME),
-    verifyInstalledSignature: false
+    verifyInstalledSignature: true
   }
 }
 

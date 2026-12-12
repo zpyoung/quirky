@@ -44,6 +44,7 @@ on:
             terminal-mobile-reopen-restore,
             terminal-bash-prompt-trace,
             terminal-explicit-launched-close,
+            terminal-rust-host-signature,
             terminal-rpc-record,
             terminal-rpc-replay,
             terminal-scrollback-commit,
@@ -753,6 +754,74 @@ jobs:
             src/main/runtime/rpc/methods/terminal-manifest-characterization.test.ts \
             src/main/runtime/rpc/methods/orchestration/worker/worker-release-recovery.test.ts \
             src/cli/handlers/terminal.test.ts
+
+  terminal-rust-host-signature:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-rust-host-signature'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Check the host verification and manifest stamp files
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            src/main/daemon/pty-subprocess/standalone-terminal-host-path.ts
+            src/main/daemon/pty-subprocess/standalone-terminal-host-path.test.ts
+            src/main/daemon/pty-subprocess/rust-pty-host-client.ts
+            src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts
+            src/main/daemon/pty-subprocess/pty-owner-backend.ts
+            config/scripts/stamp-daemon-protocol-on-update-manifest.mjs
+            config/scripts/stamp-daemon-protocol-on-update-manifest.test.mjs
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]:0:5}"
+      - name: Stamp a scratch update manifest twice with the release script
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/manifest-stamp.XXXXXX")"
+          printf 'version: 2026.1210.5\nfiles:\n  - url: Quirky.zip\n    sha512: asset-digest\n' > "$scratch/latest-mac.yml"
+          node config/scripts/stamp-daemon-protocol-on-update-manifest.mjs "$scratch/latest-mac.yml" 54
+          cp "$scratch/latest-mac.yml" "$scratch/first.yml"
+          node config/scripts/stamp-daemon-protocol-on-update-manifest.mjs "$scratch/latest-mac.yml" 54
+          cmp "$scratch/first.yml" "$scratch/latest-mac.yml"
+          echo "daemonProtocolVersion keys: $(grep -c 'daemonProtocolVersion' "$scratch/latest-mac.yml")"
+          node config/scripts/stamp-daemon-protocol-on-update-manifest.mjs "$scratch/latest-mac.yml" 55
+          echo "after a changed protocol: $(grep -c 'daemonProtocolVersion' "$scratch/latest-mac.yml") key"
+          cat "$scratch/latest-mac.yml"
+      - name: Report the identifier codesign gives a re-signed scratch helper
+        shell: bash
+        run: |
+          set -uo pipefail
+          # Ad-hoc, on a scratch copy of a system binary; nothing is executed and no identity is used.
+          dir="$(mktemp -d "$RUNNER_TEMP/host-identifier.XXXXXX")"
+          cp /usr/bin/true "$dir/quirky-terminal-host"
+          echo "before:"; /usr/bin/codesign -dvv "$dir/quirky-terminal-host" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Signature)' || true
+          /usr/bin/codesign --force --sign - "$dir/quirky-terminal-host" 2>&1 | tail -2 || true
+          echo "after force ad-hoc re-sign:"; /usr/bin/codesign -dvv "$dir/quirky-terminal-host" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Signature)' || true
+      - name: Run the host client, layout and stamp tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/rust-host-signature.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/daemon/pty-subprocess/standalone-terminal-host-path.test.ts \
+            src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts \
+            src/main/daemon/pty-subprocess/spawn-preflight-health-probe.test.ts \
+            config/scripts/stamp-daemon-protocol-on-update-manifest.test.mjs \
+            config/scripts/macos-terminal-host-bundle.test.mjs
 
   terminal-hidden-restore-dedupe:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'
