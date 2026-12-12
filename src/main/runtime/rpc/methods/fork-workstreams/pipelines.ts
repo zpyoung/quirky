@@ -11,16 +11,26 @@ import {
   workstreamPipelineApplyParams,
   workstreamPipelineSwitchParams,
   workstreamStageAdvanceParams,
+  workstreamStageFixPacketsParams,
   workstreamStageHandoffParams,
   workstreamStageLaunchParams,
+  workstreamStageLensRelaunchParams,
+  workstreamStageLensReportParams,
+  workstreamStageReworkParams,
+  workstreamStageRulingsParams,
   workstreamStageShowParams,
   workstreamStageSkipRequestParams,
-  workstreamStageVerdictParams
+  workstreamStageTaskActionParams,
+  workstreamStageTasksAmendParams,
+  workstreamStageTasksSubmitParams,
+  workstreamStageVerdictParams,
+  workstreamStageVetoParams
 } from '../../../../../shared/fork-workstreams/workstream-rpc-contract'
 import type {
   StageAdvanceResult,
   StageLaunchResult
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
+import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
 import type { PipelineGateRunner } from '../../../../fork-workstreams/pipeline-gate-runner'
 import type { PipelineMonitor } from '../../../../fork-workstreams/pipeline-monitor'
 import type { PipelineStore } from '../../../../fork-workstreams/pipeline-store'
@@ -88,7 +98,7 @@ async function resolvePipelineCaller(
   }
 }
 
-function assertPeerGateCaller(context: RpcContext): void {
+export function assertPeerGateCaller(context: RpcContext): void {
   const clientKind: string | undefined = context.clientKind
   if (
     context.caller?.kind !== 'paired-device' ||
@@ -128,6 +138,20 @@ function projectLaunchResult(result: StageLaunchResult): StageLaunchResult {
 
 function projectAdvanceResult(result: StageAdvanceResult): StageAdvanceResult {
   return { ...result, workstream: projectWorkstreamForWire(result.workstream) }
+}
+
+/** Runs one stage-kind op as the resolved caller; the facade op owns the role check. */
+async function runStageKindOp(
+  context: RpcContext,
+  method: string,
+  params: { id?: string },
+  run: (pipelines: WorkstreamPipelines, caller: PipelineCaller) => Promise<Workstream>
+): Promise<{ workstream: Workstream }> {
+  const { pipelines, monitor } = requireWorkstreamPipelines(context.runtime)
+  const caller = await resolvePipelineCaller(context, method, params)
+  const workstream = await run(pipelines, caller)
+  noteOrchestratorActivity(context.runtime, monitor, workstream.id, caller)
+  return { workstream: projectWorkstreamForWire(workstream) }
 }
 
 export const PIPELINE_METHODS = [
@@ -328,6 +352,89 @@ export const PIPELINE_METHODS = [
       const workstream = await pipelines.writeHandoff(params.id, params, caller)
       noteOrchestratorActivity(context.runtime, monitor, workstream.id, caller)
       return { workstream: projectWorkstreamForWire(workstream) }
+    }
+  }),
+  defineMethod({
+    name: 'workstream.stageTasksSubmit',
+    permission: 'workspace',
+    params: workstreamStageTasksSubmitParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageTasksSubmit', params, (pipelines, caller) =>
+        pipelines.submitTaskGraph(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageTasksAmend',
+    permission: 'workspace',
+    params: workstreamStageTasksAmendParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageTasksAmend', params, (pipelines, caller) =>
+        pipelines.amendTaskGraph(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageTaskAction',
+    permission: 'workspace',
+    params: workstreamStageTaskActionParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageTaskAction', params, (pipelines, caller) =>
+        pipelines.taskAction(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageRework',
+    permission: 'workspace',
+    params: workstreamStageReworkParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageRework', params, (pipelines, caller) =>
+        pipelines.recordRework(params.id, { ...params, supersede: true }, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageLensReport',
+    permission: 'workspace',
+    params: workstreamStageLensReportParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageLensReport', params, (pipelines, caller) =>
+        pipelines.recordLensReport(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageLensRelaunch',
+    permission: 'workspace',
+    params: workstreamStageLensRelaunchParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageLensRelaunch', params, (pipelines, caller) =>
+        pipelines.relaunchLens(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageRulings',
+    permission: 'workspace',
+    params: workstreamStageRulingsParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageRulings', params, (pipelines, caller) =>
+        pipelines.submitRulings(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageFixPackets',
+    permission: 'workspace',
+    params: workstreamStageFixPacketsParams,
+    handler: (params, context) =>
+      runStageKindOp(context, 'workstream.stageFixPackets', params, (pipelines, caller) =>
+        pipelines.submitFixPackets(params.id, params, caller)
+      )
+  }),
+  defineMethod({
+    name: 'workstream.stageVeto',
+    permission: 'workspace',
+    params: workstreamStageVetoParams,
+    handler: async (params, context) => {
+      assertUserTransport(context)
+      return await runStageKindOp(context, 'workstream.stageVeto', params, (pipelines, caller) =>
+        pipelines.vetoRuling(params.id, params, caller)
+      )
     }
   }),
   defineMethod({

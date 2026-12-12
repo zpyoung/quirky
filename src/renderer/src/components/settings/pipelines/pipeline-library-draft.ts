@@ -5,6 +5,11 @@ import {
 } from '../../../../../shared/fork-workstreams/pipeline-yaml'
 import { DEFAULT_STAGE_LIMITS } from '../../../../../shared/fork-workstreams/workstream-pipeline-schema'
 import type {
+  LensSpec,
+  ReviewStageConfig,
+  TaskGraphStageConfig
+} from '../../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import type {
   PipelineDefinition,
   PipelineLibraryEntry,
   PipelineStage,
@@ -12,6 +17,8 @@ import type {
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
 
 export type PipelineEditorMode = 'form' | 'yaml'
+
+export type AddStageKind = 'standard' | 'task-graph' | 'review' | 'sdd-preset'
 
 export function fileNameForEntry(entry: PipelineLibraryEntry): string {
   const normalized = entry.filePath.replace(/\\/g, '/')
@@ -70,6 +77,85 @@ export function createEmptyStage(existing: readonly PipelineStage[]): PipelineSt
     required: false,
     limits: { ...DEFAULT_STAGE_LIMITS }
   }
+}
+
+const SDD_LENS_DEFAULTS = [
+  { id: 'correctness', name: 'Correctness', idPrefix: 'C' },
+  { id: 'spec-compliance', name: 'Spec compliance', idPrefix: 'S' },
+  { id: 'security', name: 'Security', idPrefix: 'X' }
+] as const
+
+export function createSddLenses(): LensSpec[] {
+  return SDD_LENS_DEFAULTS.map((lens) => ({
+    id: lens.id,
+    name: lens.name,
+    skill: 'adversarial-review',
+    prompt: `lens: ${lens.id}, depth: deep`,
+    cast: { primary: { kind: 'rule', rule: 'different-family' }, fallbacks: [] },
+    idPrefix: lens.idPrefix
+  }))
+}
+
+function createTaskGraphConfig(): TaskGraphStageConfig {
+  return {
+    width: 4,
+    requireGraphApproval: false,
+    implementerCast: null,
+    gate: {
+      build: null,
+      targetedTest: null,
+      testGlob: null,
+      fullSuite: { command: 'pnpm test', ci: null, timeoutSeconds: 1800 },
+      mergeGateCi: null,
+      timeoutSeconds: 600
+    },
+    checkpoints: { enabled: true, maxOpen: 2, lenses: createSddLenses() }
+  }
+}
+
+function createReviewConfig(): ReviewStageConfig {
+  return {
+    lenses: createSddLenses(),
+    threshold: 'LOW',
+    roundCap: 5,
+    closureRounds: true,
+    entryGate: { command: 'pnpm test', ci: null, timeoutSeconds: 1800 },
+    fixers: { cast: null, width: 4 }
+  }
+}
+
+export function createStageOfKind(
+  kind: 'task-graph' | 'review',
+  existing: readonly PipelineStage[]
+): PipelineStage {
+  const base = createEmptyStage(existing)
+  const isTaskGraph = kind === 'task-graph'
+  return {
+    ...base,
+    id: uniqueStageId(isTaskGraph ? 'implement' : 'review', existing),
+    name: isTaskGraph ? 'Implement' : 'Review',
+    prompt: isTaskGraph ? 'Implement the approved task graph.' : 'Review the implemented changes.',
+    kind,
+    taskGraph: isTaskGraph ? createTaskGraphConfig() : null,
+    review: isTaskGraph ? null : createReviewConfig()
+  }
+}
+
+export function createSddPresetStages(existing: readonly PipelineStage[]): PipelineStage[] {
+  const taskGraph = createStageOfKind('task-graph', existing)
+  taskGraph.outputs = [{ key: 'taskContracts', path: 'task-contracts.json' }]
+  const review = createStageOfKind('review', [...existing, taskGraph])
+  review.inputs = [{ stageId: taskGraph.id, output: 'taskContracts' }]
+  return [taskGraph, review]
+}
+
+export function insertStagesAfter(
+  stages: readonly PipelineStage[],
+  index: number,
+  added: readonly PipelineStage[]
+): PipelineStage[] {
+  const insertAt = index !== -1 ? index + 1 : stages.length
+  return [...stages.slice(0, insertAt), ...added, ...stages.slice(insertAt)]
 }
 
 export function evaluatePipelineLibraryDraft({

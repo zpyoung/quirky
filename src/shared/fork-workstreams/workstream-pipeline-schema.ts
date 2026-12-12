@@ -1,8 +1,33 @@
 import { z } from 'zod'
 import { ISSUE_KINDS } from '../issues/issue-types'
-import type { TuiAgent } from '../tui-agent'
-import { isTuiAgent } from '../tui-agent-config'
-import { hostUnionArms, openEnum, salvagingArray } from '../zod-salvage'
+import { openEnum, salvagingArray } from '../zod-salvage'
+import {
+  isoTimestampSchema,
+  obj,
+  persistedTuiAgentSchema,
+  strictTuiAgentSchema
+} from './pipeline-schema-primitives'
+import {
+  MODEL_FAMILY_VALUES,
+  CAST_RULE_VALUES,
+  EVIDENCE_GATE_CHECK_VALUES,
+  PIPELINE_RUN_STATUS_VALUES,
+  STAGE_STATUS_VALUES,
+  STAGE_SESSION_ROLE_VALUES,
+  STAGE_PASSED_BY_VALUES,
+  STAGE_SKIPPED_BY_VALUES,
+  STAGE_DECISION_KIND_VALUES,
+  STAGE_DECISION_DEGRADED_REASON_VALUES,
+  MEMBER_GATE_CHECK_STATUS_VALUES,
+  MEMBER_GATE_CHECK_REASON_VALUES,
+  PIPELINE_VALIDATION_TAB_VALUES
+} from './pipeline-schema-enum-values'
+import {
+  buildStageKindDefinitionSchemas,
+  gateCacheEntrySchema,
+  reviewRunStateSchema,
+  taskGraphRunStateSchema
+} from './pipeline-stage-kinds-schema'
 import type {
   AuthorRecord,
   CastOverride,
@@ -12,12 +37,9 @@ import type {
   MemberGateCheckResult,
   PeerGateCheckSpec,
   PeerMemberState,
-  PipelineActivityKind,
   PipelineDefinition,
-  PipelineLiaisonSignalKind,
   PipelineLibraryEntry,
   PipelineRun,
-  PipelineSignalKind,
   PipelineStage,
   PipelineValidationIssue,
   RoundSide,
@@ -35,6 +57,63 @@ import type {
   TierCandidate
 } from './workstream-pipeline-types'
 
+export {
+  CHECKPOINT_STATUS_VALUES,
+  CI_PROVIDER_VALUES,
+  FINDING_CONFIDENCE_VALUES,
+  GATE_CACHE_STATUS_VALUES,
+  GATE_RECORD_KIND_VALUES,
+  GATE_RECORD_RESULT_VALUES,
+  GATE_VIA_VALUES,
+  LEDGER_ORIGIN_VALUES,
+  LENS_REPORT_STATUS_VALUES,
+  LENS_ROUND_LENS_STATUS_VALUES,
+  LENS_ROUND_MODE_VALUES,
+  REWORK_RULING_BY_VALUES,
+  REWORK_RULING_VALUES,
+  RULING_DECISION_VALUES,
+  SEVERITY_VALUES,
+  STAGE_KIND_VALUES,
+  TASK_DEGRADED_VALUES,
+  TASK_GRAPH_APPROVAL_VALUES,
+  TASK_STATUS_VALUES
+} from './pipeline-stage-kinds-types'
+export {
+  MODEL_FAMILY_VALUES,
+  CAST_RULE_VALUES,
+  EVIDENCE_GATE_CHECK_VALUES,
+  PIPELINE_RUN_STATUS_VALUES,
+  STAGE_STATUS_VALUES,
+  STAGE_SESSION_ROLE_VALUES,
+  STAGE_PASSED_BY_VALUES,
+  STAGE_SKIPPED_BY_VALUES,
+  STAGE_DECISION_KIND_VALUES,
+  STAGE_DECISION_DEGRADED_REASON_VALUES,
+  MEMBER_GATE_CHECK_STATUS_VALUES,
+  MEMBER_GATE_CHECK_REASON_VALUES,
+  PIPELINE_VALIDATION_TAB_VALUES,
+  PIPELINE_STARTER_VALUES
+} from './pipeline-schema-enum-values'
+export {
+  PIPELINE_ACTIVITY_KIND_VALUES,
+  PIPELINE_LIAISON_SIGNAL_KIND_VALUES,
+  PIPELINE_SIGNAL_KIND_VALUES
+} from './pipeline-signal-kind-values'
+export {
+  gateCacheEntrySchema,
+  taskSpecSchema,
+  taskRunRecordSchema,
+  gateRecordSchema,
+  findingSchema,
+  lensReportSchema,
+  rulingSchema,
+  ledgerEntrySchema,
+  lensRoundRecordSchema,
+  checkpointRecordSchema,
+  taskGraphRunStateSchema,
+  reviewRunStateSchema
+} from './pipeline-stage-kinds-schema'
+
 export const PIPELINE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
 export const DEFAULT_STAGE_LIMITS: StageLimits = {
@@ -45,153 +124,12 @@ export const DEFAULT_STAGE_LIMITS: StageLimits = {
   relaunches: 2
 }
 
-export const MODEL_FAMILY_VALUES = [
-  'claude',
-  'openai',
-  'gemini',
-  'grok',
-  'deepseek',
-  'qwen',
-  'mistral',
-  'kimi',
-  'unknown'
-] as const
-
-export const CAST_RULE_VALUES = ['different-family', 'cheap-tier', 'strong-tier', 'any'] as const
-export const EVIDENCE_GATE_CHECK_VALUES = [
-  'test-fails-now',
-  'fails-at-base-passes-now',
-  'tests-pass',
-  'draft-pr-open',
-  'shell'
-] as const
-export const PIPELINE_RUN_STATUS_VALUES = ['running', 'completed', 'stopped'] as const
-export const STAGE_STATUS_VALUES = [
-  'waiting',
-  'open',
-  'in-round',
-  'checking-gate',
-  'waiting-on-you',
-  'passed',
-  'skipped'
-] as const
-export const STAGE_SESSION_ROLE_VALUES = ['work', 'check', 'fix'] as const
-export const STAGE_PASSED_BY_VALUES = ['gate', 'approved', 'accepted'] as const
-export const STAGE_SKIPPED_BY_VALUES = ['condition', 'liaison', 'user'] as const
-export const STAGE_DECISION_KIND_VALUES = [
-  'stage-approval',
-  'handoff-approval',
-  'round-cap',
-  'attempts-exhausted',
-  'check-errors',
-  'relaunches-exhausted',
-  'stage-skip',
-  'cast-fallback',
-  'missing-skill',
-  'stuck-hard-limit',
-  'unanswered-question'
-] as const
-export const STAGE_DECISION_DEGRADED_REASON_VALUES = [
-  'folder',
-  'remote-host-unsupported',
-  'remote-check'
-] as const
-export const MEMBER_GATE_CHECK_STATUS_VALUES = [
-  'passed',
-  'failed',
-  'check-error',
-  'commit-first',
-  'member-busy',
-  'not-applicable'
-] as const
-export const MEMBER_GATE_CHECK_REASON_VALUES = [
-  'member-changed',
-  'interrupted-by-restart',
-  'peer-unreachable',
-  'test-too-large',
-  'locked-test-corrupt',
-  'folder-workspace',
-  'remote-host-unsupported'
-] as const
-export const PIPELINE_VALIDATION_TAB_VALUES = [
-  'instructions',
-  'gate',
-  'rounds',
-  'io',
-  'handoff',
-  'skip',
-  'limits',
-  'meta'
-] as const
-export const PIPELINE_STARTER_VALUES = ['feature', 'bug-fix', 'blank'] as const
-
-export const PIPELINE_ACTIVITY_KIND_VALUES = hostUnionArms<PipelineActivityKind>({
-  'pipeline-applied': true,
-  'pipeline-switched': true,
-  'stage-opened': true,
-  'stage-passed': true,
-  'stage-skipped': true,
-  'stage-gate-failed': true,
-  'stage-verdict-refused': true,
-  'stage-stuck': true,
-  'pipeline-completed': true
-})
-
-export const PIPELINE_LIAISON_SIGNAL_KIND_VALUES = hostUnionArms<PipelineLiaisonSignalKind>({
-  'pipeline-applied': true,
-  'pipeline-switched': true,
-  'pipeline-complete': true,
-  'pipeline-stopped': true,
-  'stage-passed': true,
-  'stage-skipped': true,
-  'stage-orchestrator-unresponsive': true
-})
-
-export const PIPELINE_SIGNAL_KIND_VALUES = hostUnionArms<PipelineSignalKind>({
-  'pipeline-applied': true,
-  'pipeline-switched': true,
-  'pipeline-complete': true,
-  'pipeline-stopped': true,
-  'stage-opened': true,
-  'stage-skipped': true,
-  'stage-passed': true,
-  'stage-session-launched': true,
-  'stage-session-launch-failed': true,
-  'stage-round-finished': true,
-  'stage-rounds-ended': true,
-  'stage-gate-passed': true,
-  'stage-gate-failed': true,
-  'stage-decision-settled': true,
-  'stage-decision-reopened': true,
-  'stage-session-idle': true,
-  'stage-session-no-progress': true,
-  'stage-session-over-budget': true,
-  'stage-session-ended-early': true,
-  'stage-question-unanswered': true,
-  'stage-orchestrator-unresponsive': true,
-  'stage-rewake': true
-})
-
-const isoTimestampSchema = z.string()
 const modelFamilySchema = openEnum(MODEL_FAMILY_VALUES, 'unknown')
 const stageSessionRoleSchema = openEnum(STAGE_SESSION_ROLE_VALUES, 'work')
 const pipelineRunStatusSchema = openEnum(PIPELINE_RUN_STATUS_VALUES, 'running')
 const stageStatusSchema = openEnum(STAGE_STATUS_VALUES, 'open')
 const stagePassedBySchema = openEnum(STAGE_PASSED_BY_VALUES, 'gate')
 const stageSkippedBySchema = openEnum(STAGE_SKIPPED_BY_VALUES, 'user')
-
-// Persisted records accept any non-empty agent id so older builds never quarantine newer agents.
-const persistedTuiAgentSchema = z.custom<TuiAgent>(
-  (value): value is TuiAgent => typeof value === 'string' && value.length > 0,
-  { message: 'invalid agent id' }
-)
-const strictTuiAgentSchema = z.custom<TuiAgent>((value) => isTuiAgent(value), {
-  message: 'Unknown agent'
-})
-
-function obj<T extends z.ZodRawShape>(strict: boolean, shape: T) {
-  return strict ? z.strictObject(shape) : z.looseObject(shape)
-}
 
 export const tierCandidateSchema: z.ZodType<TierCandidate, unknown> = z.looseObject({
   agent: persistedTuiAgentSchema,
@@ -272,6 +210,14 @@ function buildDefinitionSchemas(strict: boolean) {
     noProgressMinutes: z.number().int().min(1).default(DEFAULT_STAGE_LIMITS.noProgressMinutes),
     relaunches: z.number().int().min(0).default(DEFAULT_STAGE_LIMITS.relaunches)
   })
+  const {
+    stageKind,
+    lensSpec,
+    ciGateSpec,
+    gateCommandSpec,
+    taskGraphStageConfig,
+    reviewStageConfig
+  } = buildStageKindDefinitionSchemas(strict, stageCast)
   const pipelineStage: z.ZodType<PipelineStage, unknown> = obj(strict, {
     id: z.string(),
     name: z.string(),
@@ -288,7 +234,10 @@ function buildDefinitionSchemas(strict: boolean) {
     handoffApproval: z.boolean().default(false),
     skipConditions: z.array(stageSkipCondition).default([]),
     required: z.boolean().default(false),
-    limits: stageLimits.default(() => ({ ...DEFAULT_STAGE_LIMITS }))
+    limits: stageLimits.default(() => ({ ...DEFAULT_STAGE_LIMITS })),
+    kind: stageKind.optional(),
+    taskGraph: taskGraphStageConfig.nullable().optional(),
+    review: reviewStageConfig.nullable().optional()
   })
   const pipelineDefinition: z.ZodType<PipelineDefinition, unknown> = obj(strict, {
     id: z.string(),
@@ -307,6 +256,11 @@ function buildDefinitionSchemas(strict: boolean) {
     stageRounds,
     stageSkipCondition,
     stageLimits,
+    lensSpec,
+    ciGateSpec,
+    gateCommandSpec,
+    taskGraphStageConfig,
+    reviewStageConfig,
     pipelineStage,
     pipelineDefinition
   }
@@ -320,6 +274,11 @@ export const {
   stageRounds: stageRoundsSchema,
   stageSkipCondition: stageSkipConditionSchema,
   stageLimits: stageLimitsSchema,
+  lensSpec: lensSpecSchema,
+  ciGateSpec: ciGateSpecSchema,
+  gateCommandSpec: gateCommandSpecSchema,
+  taskGraphStageConfig: taskGraphStageConfigSchema,
+  reviewStageConfig: reviewStageConfigSchema,
   pipelineStage: pipelineStageSchema,
   pipelineDefinition: pipelineDefinitionSchema
 } = buildDefinitionSchemas(false)
@@ -461,7 +420,9 @@ export const stageRunStateSchema: z.ZodType<StageRunState, unknown> = z.looseObj
   skippedBy: stageSkippedBySchema.nullable().default(null),
   skipReason: z.string().nullable().default(null),
   openedAt: isoTimestampSchema.nullable().default(null),
-  finishedAt: isoTimestampSchema.nullable().default(null)
+  finishedAt: isoTimestampSchema.nullable().default(null),
+  taskGraph: taskGraphRunStateSchema.nullable().optional(),
+  review: reviewRunStateSchema.nullable().optional()
 })
 
 export const pipelineRunSchema: z.ZodType<PipelineRun, unknown> = z.looseObject({
@@ -474,7 +435,8 @@ export const pipelineRunSchema: z.ZodType<PipelineRun, unknown> = z.looseObject(
   orchestratorUnresponsiveSince: isoTimestampSchema.nullable().default(null),
   rewakeSentAt: isoTimestampSchema.nullable().default(null),
   appliedAt: isoTimestampSchema,
-  updatedAt: isoTimestampSchema
+  updatedAt: isoTimestampSchema,
+  gateCache: z.record(z.string(), gateCacheEntrySchema).optional()
 })
 
 export const stageDecisionMetaSchema: z.ZodType<StageDecisionMeta, unknown> = z.looseObject({

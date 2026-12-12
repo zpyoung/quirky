@@ -3,11 +3,22 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
+import type {
+  LedgerEntry,
+  LensRoundRecord,
+  TaskRunRecord,
+  TaskStatus
+} from '../../../src/shared/fork-workstreams/pipeline-stage-kinds-types'
 import type { LiaisonSummaryVersion } from '../../../src/shared/fork-workstreams/liaison-summary-types'
 import type {
   Decision,
   WorkstreamLiaison
 } from '../../../src/shared/fork-workstreams/workstream-decision-types'
+import type {
+  PipelineRun,
+  PipelineStage,
+  StageRunState
+} from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import { colors } from '../theme/mobile-theme'
 import type { RpcClient } from '../transport/rpc-client'
 import { WorkstreamDashboardScreen } from './WorkstreamDashboardScreen'
@@ -28,6 +39,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+  Modal: 'Modal',
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
@@ -199,6 +211,223 @@ function entry(overrides: Partial<WorkstreamEntry> = {}): WorkstreamEntry {
     liaisonSummaryCapable: true,
     ...overrides
   }
+}
+
+function pipelineStage(id: string, name: string): PipelineStage {
+  return {
+    id,
+    name,
+    skill: null,
+    prompt: null,
+    interactive: false,
+    cast: null,
+    continueSession: false,
+    gate: { kind: 'approval' },
+    rounds: null,
+    inputs: [],
+    outputs: [],
+    handoffTemplate: null,
+    handoffApproval: false,
+    skipConditions: [],
+    required: false,
+    limits: {
+      softMinutes: 30,
+      hardMinutes: 60,
+      idleMinutes: 10,
+      noProgressMinutes: 10,
+      relaunches: 1
+    }
+  }
+}
+
+function stageState(stageId: string, overrides: Partial<StageRunState>): StageRunState {
+  return {
+    stageId,
+    status: 'open',
+    round: 0,
+    attempts: 0,
+    relaunches: 0,
+    consecutiveCheckErrors: 0,
+    extraRounds: 0,
+    extraAttempts: 0,
+    extraRelaunches: 0,
+    castOverrides: {},
+    allowPromptOnly: false,
+    startingCommitByMember: {},
+    sessions: [],
+    rounds: [],
+    verdicts: [],
+    gateResults: [],
+    gateRun: null,
+    checkWrittenPaths: {},
+    declaredTest: null,
+    lockedTest: null,
+    reproTestModifiedByFix: false,
+    outputs: {},
+    handoffNote: null,
+    passedBy: null,
+    skippedBy: null,
+    skipReason: null,
+    openedAt: null,
+    finishedAt: null,
+    ...overrides
+  }
+}
+
+function pipelineRunAt(stageId: string, name: string, state: StageRunState): PipelineRun {
+  return {
+    id: 'run_1',
+    pipelineId: 'pipe_1',
+    definition: {
+      id: 'pipe_1',
+      name: 'Pipeline',
+      description: '',
+      defaultFor: [],
+      stages: [pipelineStage(stageId, name)]
+    },
+    status: 'running',
+    currentStageId: stageId,
+    stages: { [stageId]: state },
+    orchestratorUnresponsiveSince: null,
+    rewakeSentAt: null,
+    appliedAt: AT,
+    updatedAt: AT
+  }
+}
+
+function taskRecord(status: TaskStatus, heldBy: string[] = []): TaskRunRecord {
+  return {
+    status,
+    attempt: 1,
+    base: null,
+    headAtDispatch: null,
+    worktreePath: null,
+    branch: null,
+    sessionId: null,
+    treeHash: null,
+    commit: null,
+    mergeCommit: null,
+    heldBy,
+    stopReason: null,
+    reworkRulings: [],
+    waitingForSlotSince: null,
+    degraded: null
+  }
+}
+
+function taskSpec(id: string, title: string) {
+  return {
+    id,
+    title,
+    contract: '',
+    acceptance: [],
+    scopeFiles: [],
+    memberKey: 'm1',
+    dependsOn: [],
+    orderAfter: []
+  }
+}
+
+function taskGraphState(): StageRunState {
+  return stageState('tasks', {
+    taskGraph: {
+      tasks: [
+        taskSpec('a', 'Rate lookup'),
+        taskSpec('b', 'Totals'),
+        taskSpec('c', 'Rounding'),
+        taskSpec('d', 'Receipts')
+      ],
+      revision: 1,
+      amendments: [],
+      records: {
+        a: taskRecord('merged'),
+        b: taskRecord('running'),
+        c: taskRecord('accepted', ['b']),
+        d: taskRecord('stopped')
+      },
+      greenByMember: {},
+      integrationHeadByMember: {},
+      gates: [],
+      checkpoints: [],
+      approval: 'approved',
+      mainTreePaused: false
+    }
+  })
+}
+
+function lensRound(): LensRoundRecord {
+  const lens = (status: 'reported' | 'running') => ({
+    sessionId: null,
+    status,
+    relaunches: 0,
+    report: null
+  })
+  return {
+    round: 1,
+    mode: 'full',
+    rangeBase: 'a',
+    rangeHead: 'b',
+    lenses: { l1: lens('reported'), l2: lens('reported'), l3: lens('running') },
+    rulingsComplete: false,
+    fixPackets: []
+  }
+}
+
+function reviewState(): StageRunState {
+  return stageState('review', {
+    review: {
+      entryGate: null,
+      rounds: [lensRound()],
+      gates: [],
+      greenByMember: {},
+      integrationHeadByMember: {},
+      stageStartByMember: {}
+    }
+  })
+}
+
+function ledgerEntry(
+  id: string,
+  severity: 'CRITICAL' | 'HIGH' | 'LOW',
+  ruling: LedgerEntry['ruling']
+): LedgerEntry {
+  return {
+    finding: {
+      id,
+      lensId: 'l1',
+      title: id,
+      detail: '',
+      severity,
+      confidence: 'HIGH',
+      category: 'bug',
+      location: null,
+      evidence: []
+    },
+    ruling,
+    stageId: 'review',
+    origin: 'review',
+    firstRound: 1,
+    lastSeenRound: 1,
+    seenInRounds: [1],
+    vetoedAt: null
+  }
+}
+
+function accepted(findingId: string, effectiveSeverity: 'CRITICAL' | 'HIGH' | 'LOW' | null) {
+  return {
+    findingId,
+    decision: 'accept' as const,
+    effectiveSeverity,
+    reason: '',
+    by: 'orchestrator',
+    at: AT
+  }
+}
+
+function textsOf(): string[] {
+  return tree.root
+    .findAll((node) => isHost(node, 'Text'))
+    .map((node) => [node.props.children].flat().join(''))
 }
 
 let tree: ReactTestRenderer
@@ -626,6 +855,88 @@ describe('WorkstreamDashboardScreen', () => {
 
     expect(shows('This desktop does not support the workstream dashboard.')).toBe(true)
     expect(chatOverlays()).toHaveLength(0)
+  })
+})
+
+describe('Stage progress on the Dashboard segment', () => {
+  it('opens the task list read-only from the Progress action and counts statuses', () => {
+    mocks.entries = [
+      entry({
+        pipelinesCapable: true,
+        pipelineRun: pipelineRunAt('tasks', 'Build tasks', taskGraphState())
+      })
+    ]
+    renderScreen()
+
+    expect(shows('1 merged · 1 running · 1 held · 1 stopped')).toBe(true)
+    expect(shows('Rate lookup')).toBe(false)
+    pressByLabel('Progress')
+
+    expect(textsOf()).toEqual(
+      expect.arrayContaining([
+        'Rate lookup',
+        'Totals',
+        'Rounding',
+        'Receipts',
+        'merged',
+        'running',
+        'held',
+        'stopped',
+        'Read-only. Edit the graph on desktop.'
+      ])
+    )
+  })
+
+  it('shows the findings digest with effective severity and ruling state for a review stage', () => {
+    mocks.entries = [
+      entry({
+        pipelinesCapable: true,
+        pipelineRun: pipelineRunAt('review', 'Review', reviewState()),
+        rulingsLedger: [
+          ledgerEntry('F-1', 'LOW', accepted('F-1', 'CRITICAL')),
+          ledgerEntry('F-2', 'HIGH', {
+            ...accepted('F-2', null),
+            decision: 'reject'
+          }),
+          ledgerEntry('F-3', 'HIGH', null)
+        ]
+      })
+    ]
+    renderScreen()
+
+    expect(shows('2 of 3 lenses reported · 1 CRITICAL open')).toBe(true)
+    pressByLabel('Progress')
+
+    expect(textsOf()).toEqual(
+      expect.arrayContaining([
+        'F-1 · CRITICAL',
+        'accepted',
+        'F-2 · HIGH',
+        'rejected',
+        'F-3 · HIGH',
+        'awaiting ruling',
+        'Veto rulings on desktop.'
+      ])
+    )
+  })
+
+  it('keeps a pending decision on the flat options path beside the Progress action', () => {
+    mocks.entries = [
+      entry({
+        pipelinesCapable: true,
+        pipelineRun: pipelineRunAt('tasks', 'Build tasks', taskGraphState()),
+        decisions: [decision(1, 'Which library?')]
+      })
+    ]
+    renderScreen()
+
+    expect(shows('Write the helper')).toBe(true)
+    expect(shows('Allow decimal.js')).toBe(true)
+    expect(
+      tree.root.findAll(
+        (node) => isHost(node, 'Pressable') && node.props.accessibilityLabel === 'Progress'
+      )
+    ).toHaveLength(1)
   })
 })
 

@@ -17,6 +17,7 @@ import {
 } from '../../shared/native-chat-shared-skills'
 import { resolveNativeChatSessionOptionDefaults } from '../../shared/native-chat-session-option-defaults'
 import { isQuirkySessionId } from '../../shared/quirky-session-address'
+import { isTerminalHandle } from '../../shared/terminal-handle-prefix'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
 import { projectStructuredAgentSessionStatus } from '../../shared/structured-agent-session-projection'
@@ -44,6 +45,7 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
 import type { ObservedStageSession, PendingPromptInfo } from './pipeline-monitor'
+import { createTerminalSessionObserver, rememberRemoteSession } from './remote-session-liveness'
 import { readAgentRows } from './workstream-agent-rows'
 import type { WorkstreamAuthorship } from './workstream-authorship'
 import { callPeer } from './workstream-host-reads'
@@ -197,6 +199,8 @@ export function createStageWorkerLauncher(
               }
             }
           : {}),
+        // a scoped worker's task worktree is not the member workspace; only a terminal can start there
+        ...(args.memberPath ? { cwd: args.memberPath } : {}),
         surface: 'terminal'
       })
       if (!isAgentLaunchResult(raw) || raw.outcome.kind !== 'terminal') {
@@ -209,7 +213,8 @@ export function createStageWorkerLauncher(
         agent: args.agent,
         model: args.model
       })
-      return { sessionId: raw.outcome.handle }
+      rememberRemoteSession(raw.outcome.handle, host.environmentId)
+      return { sessionId: raw.outcome.handle, surface: 'terminal' }
     }
 
     const scope = await runtime.showTerminalWorkspaceLaunchScope(selectorFor(targetKey))
@@ -220,6 +225,8 @@ export function createStageWorkerLauncher(
     }
     const sessionId =
       args.surface === 'chat' ? createStructuredAgentSessionId(args.agent, randomUUID) : undefined
+    // a scoped worker's task worktree is not the member workspace; the launch downgrades to a terminal
+    const cwd = args.memberPath && args.memberPath !== scope.path ? args.memberPath : undefined
     const intent: AgentLaunchIntent = {
       agent: args.agent,
       target: {
@@ -231,6 +238,7 @@ export function createStageWorkerLauncher(
       prompt: { text: args.brief, delivery: 'submit' },
       ...(Object.keys(sessionOptions).length > 0 ? { sessionOptions } : {}),
       ...(sessionId ? { sessionId } : {}),
+      ...(cwd ? { cwd } : {}),
       surface: args.surface
     }
     const context: RpcContext = { runtime }
@@ -251,7 +259,7 @@ export function createStageWorkerLauncher(
           `${args.workstream.name} · ${args.stage.name}`
         )
         .catch(() => undefined)
-      return { sessionId: result.outcome.sessionId }
+      return { sessionId: result.outcome.sessionId, surface: 'chat' }
     }
     await authorship.recordTerminalWorker({
       workstreamId: args.workstream.id,
@@ -260,11 +268,22 @@ export function createStageWorkerLauncher(
       agent: args.agent,
       model: args.model
     })
-    return { sessionId: result.outcome.handle }
+    return { sessionId: result.outcome.handle, surface: 'terminal' }
   }
 }
 
+function promptOptions(
+  options: readonly { id: string; label: string; description?: string | null }[]
+): { id: string; label: string; description?: string }[] {
+  return options.map((option) => ({
+    id: option.id,
+    label: option.label,
+    ...(option.description ? { description: option.description } : {})
+  }))
+}
+
 export function createPipelineSessionPorts(runtime: QuirkyRuntimeService) {
+  const terminals = createTerminalSessionObserver(runtime)
   const sendStructuredTurn = async (sessionId: string, text: string): Promise<{ ok: boolean }> => {
     const host = getStructuredAgentSessionHost()
     if (!host) {
@@ -315,7 +334,11 @@ export function createPipelineSessionPorts(runtime: QuirkyRuntimeService) {
     await runtime.closeTerminal(sessionId).catch(() => undefined)
   }
 
-  const isSessionAlive = (sessionId: string): boolean => {
+  const isSessionAlive = async (sessionId: string): Promise<boolean> => {
+    const remote = await terminals.isRemoteSessionAlive(sessionId)
+    if (remote !== null) {
+      return remote
+    }
     if (isQuirkySessionId(sessionId)) {
       const record =
         getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ??
@@ -382,23 +405,26 @@ export function createPipelineSessionPorts(runtime: QuirkyRuntimeService) {
   const observeSession = async (binding: {
     surface: 'chat' | 'terminal'
     sessionId: string
+    hostId?: string
   }): Promise<ObservedStageSession> => {
+    const remote = await terminals.observeRemote(binding)
+    if (remote) {
+      return remote
+    }
     if (binding.surface !== 'chat') {
-      const rows = readAgentRows(runtime)
-      const match = rows.find((row) => row.paneKey === binding.sessionId)
-      if (!match) {
-        return { alive: false, status: 'idle' }
-      }
-      const status =
-        match.phase === 'working' ? 'working' : match.phase === 'needs-you' ? 'attention' : 'idle'
-      return { alive: true, status }
+      return terminals.observeLocal(binding.sessionId, readAgentRows(runtime))
     }
     const host = getStructuredAgentSessionHost()
+    const record = host
+      ? host.deps.store.getRecord(binding.sessionId)
+      : readAgentSessionRecordStore()?.getRecord(binding.sessionId)
+    // a scoped worker launched in its task worktree is a terminal even though its binding says chat
+    if (!record && isTerminalHandle(binding.sessionId)) {
+      return terminals.observeLocal(binding.sessionId, readAgentRows(runtime))
+    }
     if (!host) {
-      const record = readAgentSessionRecordStore()?.getRecord(binding.sessionId)
       return { alive: Boolean(record && !record.lease.deathEvidence), status: 'idle' }
     }
-    const record = host.deps.store.getRecord(binding.sessionId)
     if (!record || record.lease.deathEvidence) {
       return { alive: false, status: 'idle' }
     }
@@ -451,25 +477,17 @@ export function createPipelineSessionPorts(runtime: QuirkyRuntimeService) {
     }
     for (let i = snapshot.items.length - 1; i >= 0; i -= 1) {
       const body = snapshot.items[i]?.body
-      if (body?.kind === 'approval' && body.resolution.state === 'pending') {
+      const pending =
+        (body?.kind === 'approval' || body?.kind === 'question') &&
+        body.resolution.state === 'pending'
+      if (body?.kind === 'approval' && pending) {
         return {
           question: body.title || body.detail || 'Approval requested',
-          options: body.options.map((option) => ({
-            id: option.id,
-            label: option.label,
-            ...(option.description ? { description: option.description } : {})
-          }))
+          options: promptOptions(body.options)
         }
       }
-      if (body?.kind === 'question' && body.resolution.state === 'pending') {
-        return {
-          question: body.question,
-          options: body.options.map((option) => ({
-            id: option.id,
-            label: option.label,
-            ...(option.description ? { description: option.description } : {})
-          }))
-        }
+      if (body?.kind === 'question' && pending) {
+        return { question: body.question, options: promptOptions(body.options) }
       }
     }
     return null

@@ -16,6 +16,7 @@ import {
   tailOf
 } from '../native-chat/agent-session-timeline/test-result-derivation'
 import { buildStageDecisionQuestion } from './pipeline-stage-helpers'
+import { isScopedWorkerSession } from './stage-kind-sessions'
 import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 
 export const UNANSWERED_QUESTION_MS = 5 * 60_000
@@ -90,6 +91,7 @@ export type MonitorSessionEvaluationDeps = {
     summary: string
   ) => void
   onSessionEnded: (sessionId: string) => Promise<void>
+  onScopedWorkerReturned?: (workstreamId: string, stageId: string, sessionId: string) => void
   onWorkerNeedsInput: (sessionId: string, prompt?: PendingPromptInfo) => void
   onWorkerResolved: (sessionId: string) => void
 }
@@ -244,6 +246,8 @@ export async function evaluateTrackedSessionTick(args: {
 }): Promise<void> {
   const { deps, entry, workstream, stage, binding, nowMs } = args
   const run = workstream.pipelineRun!
+  const stageState = run.stages[stage.id]
+  const scoped = stageState ? isScopedWorkerSession(stage, stageState, binding.sessionId) : false
 
   const dt = Math.max(0, nowMs - entry.lastTickAt)
   entry.lastTickAt = nowMs
@@ -325,6 +329,16 @@ export async function evaluateTrackedSessionTick(args: {
           decision.stage.sessionId === binding.sessionId &&
           decision.stage.kind === 'unanswered-question'))
   )
+  // a scoped worker's finished turn is audited even while the stage is interactive or paused
+  if (scoped) {
+    if (obs.status === 'working') {
+      entry.turnEndedIdleNotified = false
+    } else if (obs.status === 'idle' && obs.hasCompletedTurn && !entry.turnEndedIdleNotified) {
+      entry.turnEndedIdleNotified = true
+      entry.idleNotified = true
+      deps.onScopedWorkerReturned?.(workstream.id, stage.id, binding.sessionId)
+    }
+  }
   if (stage.interactive || entry.waitingOnUser || hasOpenSessionDecision) {
     return
   }
@@ -345,7 +359,12 @@ export async function evaluateTrackedSessionTick(args: {
     }
 
     inspectRepeatedFailingCommands(deps.emitSignal, workstream.id, stage, binding, entry, obs)
-  } else if (obs.status === 'idle' && obs.hasCompletedTurn && !entry.turnEndedIdleNotified) {
+  } else if (
+    !scoped &&
+    obs.status === 'idle' &&
+    obs.hasCompletedTurn &&
+    !entry.turnEndedIdleNotified
+  ) {
     entry.turnEndedIdleNotified = true
     entry.idleNotified = true
     deps.emitSignal(
@@ -357,7 +376,7 @@ export async function evaluateTrackedSessionTick(args: {
   }
 
   // 4. File-change no-progress (work and fix ONLY, never check)
-  if (binding.role !== 'check') {
+  if (binding.role !== 'check' && !scoped) {
     const fp = await deps.readBindingFingerprint(workstream, binding)
     if (fp !== null) {
       if (entry.lastTreeFingerprint !== null && fp !== entry.lastTreeFingerprint) {

@@ -17,6 +17,7 @@ import {
   truncateLabel,
   type PipelineStageLayout
 } from './pipeline-canvas-layout'
+import { stageKindNodeLabels } from './pipeline-canvas-kind-labels'
 import type { StagePopoverTab } from './StageEditorPopover'
 import { translate } from '@/i18n/i18n'
 
@@ -69,7 +70,7 @@ function CanvasNodeBox({
   onSelect
 }: {
   x: number
-  kind: 'work' | 'check' | 'fix' | 'single-agent'
+  kind: 'work' | 'check' | 'fix' | 'single-agent' | 'task-graph' | 'review'
   accentColor: string
   topLabel: string
   bottomLabel: string
@@ -135,6 +136,9 @@ export function PipelineCanvasStageNode({
   onSelectStage: (stageId: string, tab: StagePopoverTab) => void
 }): React.JSX.Element {
   const { stage, index, stageX, panelW, prevOutX, prevExitLabel, entryX, exitX, diamondX } = item
+  const kindNode = stageKindNodeLabels(stage)
+  const gateTab: StagePopoverTab =
+    stage.kind === 'task-graph' ? 'tasks' : stage.kind === 'review' ? 'exit' : 'gate'
   const isInvalid = stageIssues.length > 0
   const panelStroke = isInvalid
     ? 'var(--destructive)'
@@ -356,6 +360,16 @@ export function PipelineCanvasStageNode({
             onSelect={() => onSelectStage(stage.id, 'rounds')}
           />
         </g>
+      ) : kindNode ? (
+        <CanvasNodeBox
+          x={entryX}
+          kind={kindNode.kind}
+          accentColor={kindNode.accentColor}
+          topLabel={kindNode.top}
+          bottomLabel={kindNode.bottom}
+          ariaLabel={`${stage.name} ${kindNode.full}`}
+          onSelect={() => onSelectStage(stage.id, kindNode.tab)}
+        />
       ) : (
         <CanvasNodeBox
           x={entryX}
@@ -392,10 +406,10 @@ export function PipelineCanvasStageNode({
         className="cursor-pointer outline-none"
         onClick={(event) => {
           event.stopPropagation()
-          onSelectStage(stage.id, 'gate')
+          onSelectStage(stage.id, gateTab)
         }}
         onKeyDown={(event) =>
-          handleInteractiveKeyDown(event, () => onSelectStage(stage.id, 'gate'))
+          handleInteractiveKeyDown(event, () => onSelectStage(stage.id, gateTab))
         }
       >
         <polygon

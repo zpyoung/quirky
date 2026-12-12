@@ -1,6 +1,12 @@
 import type { z } from 'zod'
 import { PIPELINE_ID_REGEX, PIPELINE_VALIDATION_TAB_VALUES } from './workstream-pipeline-schema'
 import type {
+  GateCommandSpec,
+  LensSpec,
+  ReviewStageConfig,
+  TaskGraphStageConfig
+} from './pipeline-stage-kinds-types'
+import type {
   PipelineDefinition,
   PipelineLibraryEntry,
   PipelineStage,
@@ -20,8 +26,15 @@ function isValidationTab(value: unknown): value is PipelineValidationTab {
   return typeof value === 'string' && PIPELINE_VALIDATION_TAB_VALUES.some((tab) => tab === value)
 }
 
-function tabForStagePathSegment(segment: string | undefined): PipelineValidationTab {
+function tabForStagePathSegment(
+  segment: string | undefined,
+  subsegment?: string | number
+): PipelineValidationTab {
   switch (segment) {
+    case 'taskGraph':
+      return subsegment === 'checkpoints' ? 'checkpoints' : 'tasks'
+    case 'review':
+      return subsegment === 'lenses' ? 'lenses' : 'exit'
     case 'gate':
       return 'gate'
     case 'rounds':
@@ -55,6 +68,7 @@ export function mapZodIssue(
       isPlainRecord(rawStage) && typeof rawStage.id === 'string' ? rawStage.id : undefined
     const section = typeof path[2] === 'string' ? path[2] : undefined
     const lastSegment = path.at(-1)
+    const tabKey = path[3]
     const field =
       typeof lastSegment === 'string'
         ? lastSegment
@@ -63,7 +77,7 @@ export function mapZodIssue(
           : undefined
     return {
       ...(stageId !== undefined ? { stageId } : {}),
-      tab: tabForStagePathSegment(section),
+      tab: tabForStagePathSegment(section, typeof tabKey === 'symbol' ? undefined : tabKey),
       ...(field !== undefined ? { field } : {}),
       code: issue.code,
       message: issue.message
@@ -83,6 +97,157 @@ function hasInstructions(
   side: { skill: string | null; prompt: string | null } | undefined
 ): boolean {
   return side !== undefined && Boolean(side.skill?.trim() || side.prompt?.trim())
+}
+
+type IssuePush = (tab: PipelineValidationTab, field: string, code: string, message: string) => void
+
+const LENS_ID_PREFIX = /^[A-Z]{1,3}$/
+
+function validateLenses(
+  lenses: readonly LensSpec[],
+  tab: PipelineValidationTab,
+  label: string,
+  push: IssuePush
+): void {
+  if (lenses.length === 0) {
+    push(tab, 'lenses', 'missing_lenses', `${label} must define at least one lens.`)
+  }
+  const ids = new Set<string>()
+  const prefixes = new Set<string>()
+  for (const lens of lenses) {
+    if (!lens.id.trim() || ids.has(lens.id)) {
+      push(tab, 'lenses', 'invalid_lens', `${label} lens id "${lens.id}" is empty or duplicated.`)
+    }
+    ids.add(lens.id)
+    if (!LENS_ID_PREFIX.test(lens.idPrefix)) {
+      push(
+        tab,
+        'lenses',
+        'invalid_lens',
+        `Lens "${lens.id}" idPrefix must be 1-3 uppercase letters (got "${lens.idPrefix}").`
+      )
+    } else if (prefixes.has(lens.idPrefix)) {
+      push(
+        tab,
+        'lenses',
+        'invalid_lens',
+        `Lens "${lens.id}" reuses idPrefix "${lens.idPrefix}" within ${label}.`
+      )
+    }
+    prefixes.add(lens.idPrefix)
+  }
+}
+
+function validateGateCommandSpec(
+  spec: GateCommandSpec,
+  tab: PipelineValidationTab,
+  field: string,
+  push: IssuePush
+): void {
+  const hasCommand = Boolean(spec.command?.trim())
+  if (hasCommand === (spec.ci !== null)) {
+    push(tab, field, 'invalid_gate_command', `${field} must set exactly one of command or ci.`)
+  }
+}
+
+function validateIntegerRange(
+  value: number,
+  range: { min: number; max: number },
+  where: { tab: PipelineValidationTab; field: string; code: string; label: string },
+  push: IssuePush
+): void {
+  if (!Number.isInteger(value) || value < range.min || value > range.max) {
+    push(
+      where.tab,
+      where.field,
+      where.code,
+      `${where.label} must be an integer between ${range.min} and ${range.max} (got ${value}).`
+    )
+  }
+}
+
+function validateTaskGraphConfig(config: TaskGraphStageConfig, push: IssuePush): void {
+  validateIntegerRange(
+    config.width,
+    { min: 1, max: 8 },
+    { tab: 'tasks', field: 'width', code: 'invalid_width', label: 'taskGraph.width' },
+    push
+  )
+  validateGateCommandSpec(config.gate.fullSuite, 'tasks', 'fullSuite', push)
+  if (config.checkpoints.enabled) {
+    validateIntegerRange(
+      config.checkpoints.maxOpen,
+      { min: 1, max: 4 },
+      {
+        tab: 'checkpoints',
+        field: 'maxOpen',
+        code: 'invalid_checkpoint_cap',
+        label: 'taskGraph.checkpoints.maxOpen'
+      },
+      push
+    )
+    validateLenses(config.checkpoints.lenses, 'checkpoints', 'Checkpoint lenses', push)
+  }
+}
+
+function validateReviewConfig(config: ReviewStageConfig, push: IssuePush): void {
+  validateLenses(config.lenses, 'lenses', 'Review lenses', push)
+  validateIntegerRange(
+    config.roundCap,
+    { min: 1, max: 10 },
+    { tab: 'exit', field: 'roundCap', code: 'invalid_round_cap', label: 'review.roundCap' },
+    push
+  )
+  validateIntegerRange(
+    config.fixers.width,
+    { min: 1, max: 8 },
+    { tab: 'exit', field: 'width', code: 'invalid_width', label: 'review.fixers.width' },
+    push
+  )
+  validateGateCommandSpec(config.entryGate, 'exit', 'entryGate', push)
+}
+
+function validateStageKind(stage: PipelineStage, push: IssuePush): void {
+  if (stage.kind !== 'task-graph' && stage.kind !== 'review') {
+    return
+  }
+  if (stage.rounds !== null) {
+    push('rounds', 'rounds', 'rounds_not_allowed', `A ${stage.kind} stage must not define rounds.`)
+  }
+  if (stage.gate.kind !== 'orchestrator') {
+    push(
+      'gate',
+      'kind',
+      'gate_kind_not_orchestrator',
+      `A ${stage.kind} stage requires an orchestrator gate.`
+    )
+  }
+  if (stage.kind === 'task-graph') {
+    if (stage.skill?.trim().endsWith('subagent-driven-development')) {
+      push(
+        'instructions',
+        'skill',
+        'sdd_skill_in_task_graph',
+        'A task-graph stage replaces subagent-driven-development; remove the skill.'
+      )
+    }
+    if (stage.taskGraph) {
+      validateTaskGraphConfig(stage.taskGraph, push)
+    } else {
+      push(
+        'tasks',
+        'taskGraph',
+        'missing_task_graph_config',
+        'task-graph stage requires taskGraph.'
+      )
+    }
+    return
+  }
+  if (stage.review) {
+    validateReviewConfig(stage.review, push)
+  } else {
+    push('lenses', 'review', 'missing_review_config', 'review stage requires review.')
+  }
 }
 
 function validateStage(
@@ -108,8 +273,11 @@ function validateStage(
     push('instructions', 'name', 'empty_stage_name', 'Stage name must not be empty.')
   }
 
+  validateStageKind(stage, push)
+
+  const isEngineKind = stage.kind === 'task-graph' || stage.kind === 'review'
   if (!stage.rounds) {
-    if (!hasInstructions(stage)) {
+    if (!isEngineKind && !hasInstructions(stage)) {
       push(
         'instructions',
         'skill',

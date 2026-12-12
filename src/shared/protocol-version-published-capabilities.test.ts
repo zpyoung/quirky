@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY,
-  WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY
+  WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY,
+  WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY,
+  WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
 } from './fork-workstreams/pipeline-capability'
 import { RUNTIME_CAPABILITIES } from './protocol-version'
 
@@ -189,6 +191,8 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'workstream-liaison-summary.v1',
   'workstream-pipelines.v1',
   'workstream-pipelines-peer-gate.v1',
+  'workstream-pipelines-stage-kinds.v1',
+  'workstream-pipelines-peer-tasks.v1',
   'hosted-review-verbs.v1',
   'avatar-inbox.v1',
   'needs-you.v1',
@@ -200,8 +204,12 @@ describe('RUNTIME_CAPABILITIES', () => {
     expect(RUNTIME_CAPABILITIES).toEqual(expect.arrayContaining(PUBLISHED_RUNTIME_CAPABILITIES))
   })
 
-  it('publishes both workstream pipeline capabilities', () => {
+  it('publishes every workstream pipeline capability', () => {
     expect(RUNTIME_CAPABILITIES).toContain(WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY)
     expect(RUNTIME_CAPABILITIES).toContain(WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY)
+    expect(RUNTIME_CAPABILITIES).toContain(WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY)
+    expect(RUNTIME_CAPABILITIES).toContain(WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY)
+    expect(WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY).toBe('workstream-pipelines-stage-kinds.v1')
+    expect(WORKSTREAM_PIPELINES_PEER_TASKS_CAPABILITY).toBe('workstream-pipelines-peer-tasks.v1')
   })
 })

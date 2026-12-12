@@ -149,7 +149,15 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'workstream stage advance',
       'workstream stage skip',
       'workstream stage verdict',
-      'workstream stage handoff'
+      'workstream stage handoff',
+      'workstream stage tasks submit',
+      'workstream stage tasks amend',
+      'workstream stage task',
+      'workstream stage rework',
+      'workstream stage lens-report',
+      'workstream stage lens-relaunch',
+      'workstream stage rulings',
+      'workstream stage fix-packets'
     ],
     load: async () => (await import('./fork-workstreams/handlers.js')).WORKSTREAM_HANDLERS
   },

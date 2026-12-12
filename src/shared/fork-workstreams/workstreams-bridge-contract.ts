@@ -59,6 +59,8 @@ import type {
   WorkstreamUpdateSettingsParams
 } from './workstream-types'
 
+export type WorkstreamStageVetoParams = { id: string; findingId: string }
+
 export const WORKSTREAMS_CHANGED_CHANNEL = 'workstreams:changed'
 export const PIPELINES_CHANGED_CHANNEL = 'pipelines:changed'
 
@@ -103,6 +105,7 @@ export type WorkstreamsBridge = {
   stageSkipRequest: (
     params: WorkstreamStageSkipRequestParams
   ) => Promise<WorkstreamStageSkipRequestResult>
+  stageVeto: (params: WorkstreamStageVetoParams) => Promise<WorkstreamMutationResult>
   onPipelinesChanged: (callback: () => void) => () => void
   oneOffPreflight: (
     params: WorkstreamOneOffPreflightParams

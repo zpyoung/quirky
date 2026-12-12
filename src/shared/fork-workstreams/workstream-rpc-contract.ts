@@ -1,8 +1,6 @@
 import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import { z } from 'zod'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
-import type { WorkspaceKey } from '../folder-workspace-types'
-import { isWorkspaceKey } from '../workspace-scope'
 import {
   decisionSchema,
   standingRuleSchema,
@@ -28,6 +26,11 @@ import {
   stageSessionBindingSchema,
   stageViewSchema
 } from './workstream-pipeline-schema'
+import {
+  optionalIdParam,
+  workspaceKeyParam,
+  workstreamResult
+} from './workstream-rpc-param-primitives'
 
 /** Gated on `workstream-liaison.v1`. */
 export const WORKSTREAM_LIAISON_RPC_METHODS = [
@@ -46,7 +49,7 @@ export const WORKSTREAM_LIAISON_RPC_METHODS = [
   'workstream.summaryMarkSeen'
 ] as const
 
-/** Gated on `workstream-pipelines.v1` (peer methods on `workstream-pipelines-peer-gate.v1`). */
+/** Gated on `workstream-pipelines.v1` (the stage-kind methods on `workstream-pipelines-stage-kinds.v1`, peer methods on `workstream-pipelines-peer-gate.v1`). */
 export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'pipeline.list',
   'pipeline.stageSkills',
@@ -62,11 +65,22 @@ export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'workstream.stageSkipRequest',
   'workstream.stageVerdict',
   'workstream.stageHandoff',
+  'workstream.stageTasksSubmit',
+  'workstream.stageTasksAmend',
+  'workstream.stageTaskAction',
+  'workstream.stageRework',
+  'workstream.stageLensReport',
+  'workstream.stageLensRelaunch',
+  'workstream.stageRulings',
+  'workstream.stageFixPackets',
+  'workstream.stageVeto',
   'pipeline.runGateCheck',
   'pipeline.readMemberState'
 ] as const
 
 export * from './one-off-run-contract'
+export * from './pipeline-stage-kinds-rpc-contract'
+export * from './workstream-rpc-error-codes'
 
 /** Gated on `workstream-one-off-runs.v1`; kept out of WORKSTREAM_RPC_METHODS and the mobile lists. */
 export const WORKSTREAM_ONE_OFF_RPC_METHODS = [
@@ -119,62 +133,7 @@ export const WORKSTREAM_MOBILE_RPC_METHODS = [
   ...WORKSTREAM_LIAISON_MOBILE_RPC_METHODS
 ] as const
 
-export const WORKSTREAM_ERROR_CODES = [
-  'workstream_not_found',
-  'not_owner',
-  'workstream_archived',
-  'todo_not_found',
-  'todo_ids_mismatch',
-  'workstream_not_archived',
-  'worker_not_member',
-  'invalid_worker_cap',
-  'workstream_name_required',
-  'tracker_already_linked',
-  'tracker_not_found',
-  'workspace_in_other_workstream',
-  'cannot_remove_attached',
-  'workstream_worker_cap',
-  'attachment_outside_workstream',
-  'attachment_too_large',
-  'attachment_source_missing',
-  'decision_not_found',
-  'decision_state',
-  'decision_on_floor',
-  'precedent_not_allowed',
-  'rule_not_found',
-  'caller_not_allowed',
-  'liaison_not_enabled',
-  'liaison_cannot_start_workers',
-  'summary_invalid',
-  'pipeline_not_found',
-  'pipeline_invalid',
-  'pipeline_already_exists',
-  'pipeline_not_active',
-  'stage_not_found',
-  'stage_not_open',
-  'stage_gate_in_progress',
-  'round_cap_reached',
-  'round_check_required',
-  'relaunches_exhausted',
-  'verdict_from_author',
-  'member_commit_first',
-  'member_busy',
-  'member_gate_running',
-  'stage_outputs_missing',
-  'stage_required_skip'
-] as const
-
-export type WorkstreamErrorCode = (typeof WORKSTREAM_ERROR_CODES)[number]
-
-const workspaceKeyParam = z.custom<WorkspaceKey>(
-  (value) => typeof value === 'string' && isWorkspaceKey(value),
-  { message: 'invalid workspace key' }
-)
-
 const idParams = z.object({ id: z.string() })
-const workstreamResult = z.object({ workstream: workstreamSchema })
-// orchestrator-facing calls omit id and resolve it from the verified caller session
-const optionalIdParam = z.string().optional()
 
 export const workstreamListParams = z.object({
   archived: z.boolean().optional(),
