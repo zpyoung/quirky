@@ -4,7 +4,9 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../shared/agent-session-journal-types'
 import {
+  chatCurrentLoadedOutput,
   chatFindStepText,
+  chatFindStepVersion,
   chatWorkRunCallText,
   createChatFindStepTextCache,
   type ChatFindStepWords
@@ -15,12 +17,13 @@ const words: ChatFindStepWords = { approvalDecision: () => 'Denied' }
 
 function callSource(
   body: Partial<AgentJournalToolCallItem> = {},
-  revision = 1
+  revision = 1,
+  itemId = 'c1'
 ): ChatTranscriptSource {
   return {
     kind: 'call',
     call: {
-      itemId: 'c1',
+      itemId,
       revision,
       sequence: 1,
       observedAt: 1_000,
@@ -171,6 +174,38 @@ describe('createChatFindStepTextCache', () => {
     expect(textOf('s1', callSource({}, 2), undefined)).not.toBe(first)
     const revised = textOf('s1', callSource({}, 2), undefined)
     expect(textOf('s1', callSource({}, 2), 'full output')).not.toBe(revised)
+  })
+
+  it('rereads a running step that settles into a later item with the same revision (SC-15)', () => {
+    const textOf = createChatFindStepTextCache(words)
+    const output = (head: string) => ({ head, byteLength: 4_000, digest: 'd', truncated: true })
+    const running = callSource({ state: 'running', output: output('building') }, 1, 'c1')
+    const settled = callSource(
+      { state: 'completed', output: output('src/SkillFileSheet.tsx') },
+      1,
+      'c1-done'
+    )
+    expect(textOf('s1', running, undefined)?.fields).toContainEqual({
+      field: 'output',
+      text: 'building'
+    })
+    expect(textOf('s1', settled, undefined)?.fields).toContainEqual({
+      field: 'output',
+      text: 'src/SkillFileSheet.tsx'
+    })
+  })
+})
+
+describe('chatCurrentLoadedOutput', () => {
+  it('drops output loaded for an earlier item once the step draws a later one (SC-15)', () => {
+    const running = callSource({ state: 'running' }, 1, 'c1')
+    const settled = callSource({ state: 'completed' }, 1, 'c1-done')
+    const loaded = { version: chatFindStepVersion(running), output: 'partial log' }
+    expect(chatCurrentLoadedOutput(loaded, running)).toBe('partial log')
+    expect(chatCurrentLoadedOutput(loaded, settled)).toBeUndefined()
+    expect(
+      chatCurrentLoadedOutput(loaded, callSource({ state: 'running' }, 2, 'c1'))
+    ).toBeUndefined()
   })
 })
 

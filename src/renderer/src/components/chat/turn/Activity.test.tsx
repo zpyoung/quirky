@@ -223,7 +223,7 @@ describe('WorkRun', () => {
     expect(drawnSteps()).toHaveLength(7)
   })
 
-  it('keeps a hand-opened run and its loaded output when a revision lands as its own item', async () => {
+  it('keeps a hand-opened step open but drops output loaded for the item a revision replaced', async () => {
     const payload = (head: string, truncated: boolean) => ({
       head,
       byteLength: 4_096,
@@ -267,9 +267,12 @@ describe('WorkRun', () => {
       <Runs items={[user, running, make('x2', 'completed')]} workDetail="compact" live={false} />
     )
     expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
-    expect(screen.getByText('full output')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Load full output' })).not.toBeInTheDocument()
-    expect(readItem).toHaveBeenCalledTimes(1)
+    // x1's full output is older than x2's head, so it must not mask it (SC-15)
+    expect(screen.queryByText('full output')).not.toBeInTheDocument()
+    expect(screen.getByText('partial')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Load full output' }))
+    expect(await screen.findByText('full output')).toBeInTheDocument()
+    expect(readItem).toHaveBeenLastCalledWith({ kind: 'local' }, 'session-1', 'x2')
   })
 
   it('reads a settled run as worked time and counts, with a dot for its tool kind', () => {
