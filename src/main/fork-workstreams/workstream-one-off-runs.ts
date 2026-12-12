@@ -1,6 +1,14 @@
+import type { PipelineDefinition } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { OneOffOutcome, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { WorkstreamLifecycle } from './workstream-lifecycle'
-import { findActiveOneOff, oneOffError, type OneOffCreateInput } from './workstream-one-off-create'
+import {
+  findActiveOneOff,
+  findRecordByOrigin,
+  oneOffError,
+  type OneOffCreateInput
+} from './workstream-one-off-create'
+import type { ProvisioningEntry } from './workstream-provisioning-journal'
+import type { ResumeCreateOptions } from './workstream-workflow-recovery'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 
 type WorkspaceTarget = { hostId: string; workspaceKey: string }
@@ -14,6 +22,34 @@ export class WorkstreamOneOffRuns {
 
   create(input: OneOffCreateInput): Promise<Workstream> {
     return this.lifecycle.createOneOff(input)
+  }
+
+  /** The run a workflow step made, highest attempt first, archived runs included. */
+  findByOrigin(stepKey: string): Workstream | null {
+    const found = findRecordByOrigin(
+      this.book.all().filter((record) => record.oneOff),
+      stepKey
+    )
+    return found ? structuredClone(found) : null
+  }
+
+  /** The identity a workflow step chose before its record exists, when a create was cut short. */
+  provisioningFor(stepKey: string): ProvisioningEntry | null {
+    return this.book.journal.find(stepKey)
+  }
+
+  /** Finishes a half-made run in place, without a second orchestrator. */
+  resumeCreate(
+    id: string,
+    pinnedDefinition?: PipelineDefinition,
+    options?: ResumeCreateOptions
+  ): Promise<Workstream> {
+    return this.lifecycle.resumeCreate(id, pinnedDefinition, options)
+  }
+
+  /** Removes a half-made run only when everything it started is proven gone. */
+  abandonCreate(id: string): Promise<{ proven: boolean; remaining: string[] }> {
+    return this.lifecycle.abandonCreate(id)
   }
 
   /**

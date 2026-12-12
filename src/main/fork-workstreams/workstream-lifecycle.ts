@@ -1,17 +1,21 @@
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
+import type { PipelineDefinition } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type {
   Member,
   OneOffOutcome,
   Workstream,
   WorkstreamCreateParams
 } from '../../shared/fork-workstreams/workstream-types'
+import type { WorkflowOrigin } from '../../shared/issues/workflows/workflow-run-types'
 import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
 import { describeDiscardedChanges } from './workstream-close'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { workstreamError } from './workstream-escalation-port'
 import { readWorkstreamDoc, type TrackerBriefDetails } from './workstream-folder'
 import {
+  beginProvisioning,
   createOneOffRun,
+  findRecordByOrigin,
   recordOneOffEnd,
   type AttachSingleMember,
   type OneOffCreateInput,
@@ -19,17 +23,25 @@ import {
   rollbackCreatedWorkstream,
   type RecordCreationDeps
 } from './workstream-one-off-create'
+import {
+  abandonCreateRecord,
+  resumeCreateRecord,
+  type RecoveryDeps,
+  type ResumeCreateOptions
+} from './workstream-workflow-recovery'
 import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
 import { WorkstreamLiaisonLifecycle, notifyLiaisonState } from './workstream-liaison-lifecycle'
 
 export type WorkstreamLifecyclePipelineHooks = {
-  validatePipelineBeforeCreate?: (pipelineId: string) => Promise<void>
+  /** With `pinned`, that definition is validated and the library is not read. */
+  validatePipelineBeforeCreate?: (pipelineId: string, pinned?: PipelineDefinition) => Promise<void>
   onPipelineApplyOnCreate?: (
     workstreamId: string,
     pipelineId: string,
-    startStageId?: string | null
+    startStageId?: string | null,
+    pinned?: PipelineDefinition
   ) => Promise<void>
   onWorkstreamClosed?: (workstream: Workstream) => Promise<void>
   onDecisionsWithdrawn?: (
@@ -78,17 +90,62 @@ export class WorkstreamLifecycle {
           ...this.deps,
           hooks: pipelineHooksByPorts.get(this.ports),
           attachMember: this.attachMember,
-          launchOrchestrator: (id, mode, brief) => this.launchOrchestrator(id, mode, brief)
+          launchOrchestrator: (id, mode, brief) => this.launchOrchestrator(id, mode, brief),
+          resumeCreate: (id, pinned, options) =>
+            resumeCreateRecord(this.recoveryDeps(), id, pinned, options)
         },
         input
       )
     )
   }
 
+  private recoveryDeps(): RecoveryDeps {
+    return {
+      ...this.deps,
+      hooks: pipelineHooksByPorts.get(this.ports),
+      attachMember: this.attachMember,
+      launchOrchestrator: (id, mode, brief) => this.launchOrchestrator(id, mode, brief),
+      recoverLiaison: (id) => this.liaison.recoverMissingSeat(id)
+    }
+  }
+
+  /** Finishes a half-made workflow-origin record in place; see `resumeCreateRecord`. */
+  resumeCreate(
+    id: string,
+    pinned?: PipelineDefinition,
+    options: ResumeCreateOptions = {}
+  ): Promise<Workstream> {
+    return resumeCreateRecord(this.recoveryDeps(), id, pinned, options)
+  }
+
+  /** Gives up on a half-made record only when all it started is proven gone. */
+  abandonCreate(id: string): Promise<{ proven: boolean; remaining: string[] }> {
+    return abandonCreateRecord(this.recoveryDeps(), id)
+  }
+
   private async createLocked(input: WorkstreamCreateParams): Promise<Workstream> {
     const hooks = pipelineHooksByPorts.get(this.ports)
+    const { origin, pinnedDefinition } = input
+    const earlier = origin
+      ? findRecordByOrigin(
+          this.book.all().filter((record) => !record.oneOff),
+          origin.stepKey
+        )
+      : null
+    if (origin && earlier) {
+      if (earlier.archivedAt === null) {
+        return this.resumeCreate(earlier.id, pinnedDefinition, {
+          attempt: origin.attempt,
+          ...(input.pipelineId ? { pipelineId: input.pipelineId } : {})
+        })
+      }
+      if ((earlier.origin?.attempt ?? 0) >= origin.attempt) {
+        return structuredClone(earlier)
+      }
+      return this.reopenForRetry(earlier.id, origin, input)
+    }
     if (input.pipelineId) {
-      await hooks?.validatePipelineBeforeCreate?.(input.pipelineId)
+      await hooks?.validatePipelineBeforeCreate?.(input.pipelineId, pinnedDefinition)
     }
     const tracker = input.tracker ?? null
     let details: TrackerBriefDetails | null = null
@@ -119,6 +176,14 @@ export class WorkstreamLifecycle {
       throw workstreamError('workstream_name_required', 'A workstream needs a name or a ticket.')
     }
 
+    const journaled = origin
+      ? await beginProvisioning(this.deps, origin, {
+          name,
+          trackerKey: tracker?.key,
+          workspaceKey: null,
+          orchestratorAgent: input.orchestratorAgent
+        })
+      : undefined
     const { id, folder, homeWorkspaceId } = await provisionRecord(this.deps, {
       name,
       tracker,
@@ -128,21 +193,45 @@ export class WorkstreamLifecycle {
       orchestratorLaunchOverrides: input.orchestratorLaunchOverrides,
       anchorRepoId: input.anchorRepoId ?? null,
       liaisonEnabled: true,
-      oneOff: null
+      oneOff: null,
+      ...(origin ? { origin } : {}),
+      ...(input.workerBase ? { workerBase: input.workerBase } : {}),
+      ...(journaled ? { journaled } : {})
     })
     const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
     if (input.pipelineId) {
       try {
-        await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId)
+        await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId, undefined, pinnedDefinition)
       } catch (error) {
-        await rollbackCreatedWorkstream(this.deps, id, folder.folderPath, homeWorkspaceId, hooks)
+        if (!origin) {
+          await rollbackCreatedWorkstream(this.deps, id, folder.folderPath, homeWorkspaceId, hooks)
+        }
         throw error
       }
     }
     await this.book.serialize(id, async () => {
       await this.launchOrchestrator(id, 'fresh', brief.trim())
+      if (origin && this.book.require(id).orchestrator.state === 'stopped') {
+        // a stopped result does not show that no session began, so recovery asks before it launches again
+        throw new Error('The orchestrator did not start.')
+      }
       await this.liaison.launch(id, 'fresh')
     })
+    return structuredClone(this.book.require(id))
+  }
+
+  /** A Retry of an ended workstream step: reopen the record under the new attempt and apply the pinned pipeline again. */
+  private async reopenForRetry(
+    id: string,
+    origin: WorkflowOrigin,
+    input: WorkstreamCreateParams
+  ): Promise<Workstream> {
+    await this.reopen(id, { origin, resetPipeline: Boolean(input.pipelineId) })
+    if (input.pipelineId) {
+      await pipelineHooksByPorts
+        .get(this.ports)
+        ?.onPipelineApplyOnCreate?.(id, input.pipelineId, undefined, input.pinnedDefinition)
+    }
     return structuredClone(this.book.require(id))
   }
 
@@ -354,8 +443,15 @@ export class WorkstreamLifecycle {
     await this.book.logLine(record, summary)
   }
 
-  /** Re-checks the members kept at close, then starts a fresh orchestrator on a new Run. */
-  reopen(id: string): Promise<Workstream> {
+  /**
+   * Re-checks the members kept at close, then starts a fresh orchestrator on a new Run. A workflow
+   * Retry passes the step's new `origin`, which is stored in the same commit, and `resetPipeline`
+   * to drop the finished pipeline run so the pinned one can be applied again.
+   */
+  reopen(
+    id: string,
+    options: { origin?: WorkflowOrigin; resetPipeline?: boolean } = {}
+  ): Promise<Workstream> {
     return this.book.serialize(id, async () => {
       const record = this.book.requireOwned(id)
       if (record.oneOff) {
@@ -399,6 +495,12 @@ export class WorkstreamLifecycle {
         draft.orchestrator.agentSessionId = sessionId
         draft.orchestrator.providerSessionId = null
         draft.orchestrator.state = 'starting'
+        if (options.origin) {
+          draft.origin = options.origin
+        }
+        if (options.resetPipeline) {
+          draft.pipelineRun = null
+        }
         for (const member of dropped) {
           this.book.pushActivity(
             draft,
