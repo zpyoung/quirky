@@ -54,6 +54,7 @@ import { createWorkspaceAttentionSlice } from './workspace-attention/workspace-a
 import { createAsksSlice } from './fork-ask-question-tool/asks'
 import { createNeedsYouSlice } from './needs-you/needs-you-slice'
 import { createIssuesSlice } from './issues'
+import { createIssueWorkflowsSlice } from './issue-workflows'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
 import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
 import { createHeimdallFleetSlice } from './fork-heimdall/fleet'
@@ -123,6 +124,7 @@ export function createTestStore() {
         ...createStructuredChatSleptAtSlice(...a),
         ...createWorkspaceAttentionSlice(...a),
         ...createIssuesSlice(...a),
+        ...createIssueWorkflowsSlice(...a),
         ...createAsksSlice(...a),
         ...createNeedsYouSlice(...a),
         ...createLoopsSlice(...a),
