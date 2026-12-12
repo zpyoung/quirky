@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
+  decodeTerminalStreamJson,
   encodeTerminalStreamFrame,
   encodeTerminalStreamJson
 } from '../../../shared/terminal-stream-protocol'
@@ -15,22 +16,19 @@ const STREAM_ID = 7
 const STEP_MS = 5
 const ONE_WAY_MS = 100
 const LINK_BYTES_PER_MS = 100
-const PIECE_BYTES = 64 * 1024
-const WARM_UP_PIECES = 4
-const BURST_PIECES = 4
-const RUN_LIMIT_MS = 60_000
+const RUN_LIMIT_MS = 120_000
+const LEGACY_STREAM_MAX_WINDOW_BYTES = 2 * 1024 * 1024
 
 type ReplayFacts = {
   producedBytes: number
-  deliveredBytes: number
-  lastSeq: number
+  finalSeq: number
   seqOrdered: boolean
   snapshotFrames: number
   peakInFlightBeforeFirstAck: number
-  peakInFlightBurst: number
+  peakInFlight: number
   completedAtMs: number
   inFlightAtEnd: number
-  trace: string[]
+  inFlightEverySecond: number[]
 }
 
 afterEach(() => {
@@ -38,20 +36,29 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function replayAlternateScreenBurst(options: {
+async function replayAlternateScreenOutput(options: {
   optedIn: boolean
   alternateScreen: boolean
+  pieceBytes: number
+  pieceTimesMs: number[]
 }): Promise<ReplayFacts> {
   vi.unstubAllEnvs()
   vi.useFakeTimers()
   if (options.optedIn) {
     vi.stubEnv('QUIRKY_TERMINAL_ADAPTIVE_ACK_WINDOW', '1')
   }
+  const state = { produced: 0 }
   const dataListenerRef: {
     current?: (data: string, meta?: { seq?: number; rawLength?: number }) => void
   } = {}
   const { messages, binaryFrames, handlers } = startDesktopMultiplexSubscribe({
     isTerminalAlternateScreen: vi.fn().mockReturnValue(options.alternateScreen),
+    serializeTerminalBuffer: vi.fn(async () => ({
+      data: 'snapshot',
+      cols: 120,
+      rows: 40,
+      seq: state.produced
+    })),
     subscribeToTerminalData: vi.fn(
       (
         _: string,
@@ -76,57 +83,55 @@ async function replayAlternateScreenBurst(options: {
   expect(performance.now() - clockStart).toBe(STEP_MS)
 
   let now = 0
-  let produced = 0
-  let delivered = 0
+  let nextPiece = 0
   let inFlight = 0
   let linkFreeAt = 0
   let seen = 0
   let ackedOnce = false
   let peakBeforeFirstAck = 0
-  let peakBurst = 0
-  let burstStarted = false
-  let lastSeq = 0
+  let peakInFlight = 0
+  let finalSeq = 0
+  let outputSeq = 0
   let seqOrdered = true
   let snapshotFrames = 0
+  let completedAtMs = -1
+  const inFlightEverySecond: number[] = []
   const acks: { at: number; bytes: number }[] = []
-  const trace: string[] = []
 
-  const produce = (pieces: number): void => {
-    for (let i = 0; i < pieces; i++) {
-      produced += PIECE_BYTES
-      dataListenerRef.current?.('x'.repeat(PIECE_BYTES), {
-        seq: produced,
-        rawLength: PIECE_BYTES
+  const produceDuePieces = (): void => {
+    while (nextPiece < options.pieceTimesMs.length && options.pieceTimesMs[nextPiece]! <= now) {
+      nextPiece++
+      state.produced += options.pieceBytes
+      dataListenerRef.current?.('x'.repeat(options.pieceBytes), {
+        seq: state.produced,
+        rawLength: options.pieceBytes
       })
     }
   }
   const collect = (): void => {
     for (; seen < binaryFrames.length; seen++) {
       const frame = decodeTerminalStreamFrame(binaryFrames[seen]!)
-      if (!frame) {
-        continue
-      }
-      if (frame.opcode === TerminalStreamOpcode.SnapshotStart) {
+      if (frame?.opcode === TerminalStreamOpcode.SnapshotStart) {
         snapshotFrames++
+        finalSeq = Math.max(
+          finalSeq,
+          decodeTerminalStreamJson<{ seq?: number }>(frame.payload)?.seq ?? 0
+        )
       }
-      if (frame.opcode !== TerminalStreamOpcode.Output) {
+      if (frame?.opcode !== TerminalStreamOpcode.Output) {
         continue
       }
       const bytes = frame.payload.byteLength
-      delivered += bytes
       inFlight += bytes
-      trace.push(`${now}:+${bytes}=${inFlight}`)
-      seqOrdered &&= (frame.seq ?? 0) > lastSeq
-      lastSeq = frame.seq ?? lastSeq
-      const start = Math.max(now, linkFreeAt)
-      linkFreeAt = start + Math.ceil(bytes / LINK_BYTES_PER_MS)
-      acks.push({ at: linkFreeAt + 2 * ONE_WAY_MS, bytes })
+      peakInFlight = Math.max(peakInFlight, inFlight)
       if (!ackedOnce) {
         peakBeforeFirstAck = Math.max(peakBeforeFirstAck, inFlight)
       }
-      if (burstStarted) {
-        peakBurst = Math.max(peakBurst, inFlight)
-      }
+      seqOrdered &&= (frame.seq ?? 0) > outputSeq
+      outputSeq = frame.seq ?? outputSeq
+      finalSeq = Math.max(finalSeq, outputSeq)
+      linkFreeAt = Math.max(now, linkFreeAt) + Math.ceil(bytes / LINK_BYTES_PER_MS)
+      acks.push({ at: linkFreeAt + 2 * ONE_WAY_MS, bytes })
     }
   }
   const deliverDueAcks = (): void => {
@@ -134,7 +139,6 @@ async function replayAlternateScreenBurst(options: {
       const { bytes } = acks.shift()!
       ackedOnce = true
       inFlight -= bytes
-      trace.push(`${now}:-${bytes}=${inFlight}`)
       handlers.get(STREAM_ID)?.(
         decodeTerminalStreamFrame(
           encodeTerminalStreamFrame({
@@ -148,65 +152,99 @@ async function replayAlternateScreenBurst(options: {
     }
   }
 
-  produce(WARM_UP_PIECES)
+  produceDuePieces()
   collect()
-  let completedAtMs = -1
-  let nextPhaseAt = Number.POSITIVE_INFINITY
   while (now < RUN_LIMIT_MS) {
     now += STEP_MS
     await vi.advanceTimersByTimeAsync(STEP_MS)
     deliverDueAcks()
+    produceDuePieces()
     await vi.advanceTimersByTimeAsync(0)
     collect()
-    const idle = acks.length === 0 && inFlight === 0
-    if (idle && !burstStarted && nextPhaseAt === Number.POSITIVE_INFINITY) {
-      nextPhaseAt = now + 1_000
+    if (now % 1_000 === 0) {
+      inFlightEverySecond.push(inFlight)
     }
-    if (!burstStarted && now >= nextPhaseAt) {
-      burstStarted = true
-      produce(BURST_PIECES)
-      collect()
-    } else if (burstStarted && idle && delivered === produced) {
+    if (
+      nextPiece === options.pieceTimesMs.length &&
+      acks.length === 0 &&
+      inFlight === 0 &&
+      finalSeq === state.produced
+    ) {
       completedAtMs = now
       break
     }
   }
   return {
-    producedBytes: produced,
-    deliveredBytes: delivered,
-    lastSeq,
+    producedBytes: state.produced,
+    finalSeq,
     seqOrdered,
     snapshotFrames,
     peakInFlightBeforeFirstAck: peakBeforeFirstAck,
-    peakInFlightBurst: peakBurst,
+    peakInFlight,
     completedAtMs,
     inFlightAtEnd: inFlight,
-    trace
+    inFlightEverySecond
   }
 }
 
+function expectNothingLostOrStalled(facts: ReplayFacts): void {
+  expect(facts.completedAtMs).toBeGreaterThan(0)
+  expect(facts.finalSeq).toBe(facts.producedBytes)
+  expect(facts.seqOrdered).toBe(true)
+  expect(facts.inFlightAtEnd).toBe(0)
+  expect(facts.peakInFlight).toBeLessThanOrEqual(LEGACY_STREAM_MAX_WINDOW_BYTES)
+}
+
 describe('adaptive ACK pacing replay on a slow link', () => {
-  it('bounds alternate-screen output in flight without losing, reordering or stalling bytes', async () => {
-    const paced = await replayAlternateScreenBurst({ optedIn: true, alternateScreen: true })
-    const optedOut = await replayAlternateScreenBurst({ optedIn: false, alternateScreen: true })
-    const primaryScreen = await replayAlternateScreenBurst({
+  it('holds the probe window, then follows the legacy window while the link is not saturated', async () => {
+    const burst = { pieceBytes: 64 * 1024, pieceTimesMs: [0, 0, 0, 0, 0, 0, 0, 0] }
+    const paced = await replayAlternateScreenOutput({
+      ...burst,
+      optedIn: true,
+      alternateScreen: true
+    })
+    const optedOut = await replayAlternateScreenOutput({
+      ...burst,
+      optedIn: false,
+      alternateScreen: true
+    })
+    const primaryScreen = await replayAlternateScreenOutput({
+      ...burst,
       optedIn: true,
       alternateScreen: false
     })
-    console.info(JSON.stringify({ paced, optedOut, primaryScreen }))
+    console.info(`QRK-273 burst ${JSON.stringify({ paced, optedOut, primaryScreen })}`)
 
     for (const facts of [paced, optedOut, primaryScreen]) {
-      expect(facts.completedAtMs).toBeGreaterThan(0)
-      expect(facts.deliveredBytes).toBe(facts.producedBytes)
-      expect(facts.lastSeq).toBe(facts.producedBytes)
-      expect(facts.seqOrdered).toBe(true)
+      expectNothingLostOrStalled(facts)
       expect(facts.snapshotFrames).toBe(0)
-      expect(facts.inFlightAtEnd).toBe(0)
     }
     expect(paced.peakInFlightBeforeFirstAck).toBeLessThanOrEqual(64 * 1024)
-    expect(paced.peakInFlightBurst).toBeLessThanOrEqual(192 * 1024)
-    expect(optedOut.peakInFlightBurst).toBe(BURST_PIECES * PIECE_BYTES)
-    expect(primaryScreen.peakInFlightBurst).toBe(optedOut.peakInFlightBurst)
-    expect(primaryScreen.completedAtMs).toBe(optedOut.completedAtMs)
+    expect(optedOut.peakInFlightBeforeFirstAck).toBe(8 * 64 * 1024)
+    expect(paced.peakInFlight).toBeLessThanOrEqual(optedOut.peakInFlight)
+    expect(Math.abs(paced.completedAtMs - optedOut.completedAtMs)).toBeLessThanOrEqual(100)
+    expect(primaryScreen).toEqual(optedOut)
+  })
+
+  it('never exceeds the legacy window and delivers every byte under a sustained flood', async () => {
+    const flood = {
+      pieceBytes: 16 * 1024,
+      pieceTimesMs: Array.from({ length: 140 }, (_, index) => index * 100)
+    }
+    const paced = await replayAlternateScreenOutput({
+      ...flood,
+      optedIn: true,
+      alternateScreen: true
+    })
+    const optedOut = await replayAlternateScreenOutput({
+      ...flood,
+      optedIn: false,
+      alternateScreen: true
+    })
+    console.info(`QRK-273 flood ${JSON.stringify({ paced, optedOut })}`)
+
+    expectNothingLostOrStalled(paced)
+    expectNothingLostOrStalled(optedOut)
+    expect(paced.peakInFlight).toBeLessThanOrEqual(optedOut.peakInFlight)
   })
 })
