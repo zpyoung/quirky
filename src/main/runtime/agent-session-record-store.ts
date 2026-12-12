@@ -3,7 +3,7 @@
 
 import { backfillAgentSessionPermissionModes } from './agent-session-permission-backfill'
 import { agentSessionRefusalError } from '../../shared/agent-session-wire-refusals'
-import { applyRewindCheckpointStorage } from '../native-chat/checkpoints/rewind-checkpoint-sqlite'
+import { purgeConversationRows } from './agent-session-conversation-purge-rows'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
@@ -167,22 +167,7 @@ export class AgentSessionRecordStore {
     return this.transactions.commitReceipt({
       write: (db) => {
         state.write(db)
-        // the exact chat's checkpoint rows become cleanup debt in the same commit as its purge
-        applyRewindCheckpointStorage(db, {
-          kind: 'mark-deleting',
-          sessionId,
-          capturedAt: Date.now()
-        })
-        for (const table of [
-          'journal_rows',
-          'journal_sessions',
-          'journal_repairs',
-          'journal_imports',
-          'journal_set_aside',
-          'journal_rewind_undo'
-        ]) {
-          db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId)
-        }
+        purgeConversationRows(db, sessionId)
       },
       committed: state.committed
     })

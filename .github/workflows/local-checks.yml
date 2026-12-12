@@ -771,6 +771,7 @@ jobs:
           files=(
             src/main/native-chat/agent-session-wire/structured-agent-session-conversation-lifetime.ts
             src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts
+            src/main/runtime/agent-session-conversation-purge-rows.ts
             src/main/runtime/agent-session-record-store.ts
             src/main/runtime/structured-agent-session-runtime.ts
           )
