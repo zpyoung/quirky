@@ -160,7 +160,12 @@ describeRender('a generated prompt in the phone message bubble', () => {
         throw new Error(`The probe did not draw its Markdown: ${JSON.stringify(body)}`, { cause })
       })
     // The control proves this probe can see a heading and a link when Markdown makes them.
-    expect(await facts('control')).toMatchObject({ headings: 1, links: 1 })
+    const markup = (id) =>
+      page.evaluate((target) => document.getElementById(target)?.innerHTML.slice(0, 1800), id)
+    expect(
+      await facts('control'),
+      `control markup: ${await markup('control')} commit markup: ${await markup('commit')}`
+    ).toMatchObject({ headings: 1, links: 1 })
 
     const commit = await facts('commit')
     const failure = await facts('failure')
