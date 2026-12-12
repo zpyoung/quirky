@@ -2,7 +2,7 @@
 // pinned members and a receipt written before the folder was renamed into place. Read-only, and
 // cheap enough for every launch: a full hash is only ever taken by an install.
 
-import { lstatSync, readFileSync, readdirSync, type Stats } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { lstat, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -76,22 +76,6 @@ export type InstalledRuntimeReleases = {
   broken: string[]
   /** Some folder could not be read, so whether it is whole is unknown. */
   unreadable: boolean
-}
-
-export function resolveInstalledRuntimeRelease(
-  root: string,
-  pin: ManagedRuntimePin | null
-): InstalledRuntimeReleases {
-  let names: string[]
-  try {
-    names = readdirSync(root)
-  } catch (error) {
-    return { release: null, broken: [], unreadable: !isDefinitiveAbsence(error) }
-  }
-  const reads = names
-    .filter((name) => !name.startsWith('.'))
-    .map((name) => ({ name, read: readRelease(join(root, name), name) }))
-  return selectInstalledRelease(root, pin, reads)
 }
 
 export async function resolveInstalledRuntimeReleaseAsync(
@@ -216,31 +200,6 @@ export async function reclaimRuntimeReleases(
     stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
   )
   return stale.filter((_, index) => results[index]?.status === 'rejected')
-}
-
-function readRelease(folder: string, version: string): ReleaseRead {
-  try {
-    const receiptPath = join(folder, RUNTIME_RELEASE_RECEIPT)
-    const stat = lstatSync(receiptPath)
-    if (!lstatSync(folder).isDirectory() || !stat.isFile() || stat.size > RECEIPT_MAX_BYTES) {
-      return 'broken'
-    }
-    const receipt = parseReleaseReceipt(readFileSync(receiptPath, 'utf8'), version)
-    if (!receipt) {
-      return 'broken'
-    }
-    const whole = receipt.members.every((member) => {
-      const path = releaseMemberPath(folder, member.path)
-      if (!path) {
-        return false
-      }
-      const file = lstatSync(path)
-      return file.size === member.bytes && runnableFile(file)
-    })
-    return whole ? { releaseId: receipt.releaseId } : 'broken'
-  } catch (error) {
-    return isDefinitiveAbsence(error) ? 'broken' : 'unreadable'
-  }
 }
 
 async function readReleaseAsync(folder: string, version: string): Promise<ReleaseRead> {

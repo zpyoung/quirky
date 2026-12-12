@@ -3,13 +3,13 @@
 // lifecycle (one install at a time, cancel, status); `commit` marks the point a cancel can't undo.
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { ManagedRuntimeOperation } from '../../shared/managed-runtime-install'
+import { pathExists } from '../ipc/shell-owned-path-target'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import {
-  resolveInstalledRuntimeRelease,
+  resolveInstalledRuntimeReleaseAsync,
   RUNTIME_RELEASE_RECEIPT,
   writeRuntimeReleaseReceipt,
   type ManagedRuntime,
@@ -51,9 +51,9 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
   const { label } = input.runtime
   const folder = join(root, pin.version)
   await mkdir(root, { recursive: true })
-  if (existsSync(folder)) {
-    const receiptCurrent = (): boolean =>
-      resolveInstalledRuntimeRelease(root, pin).release?.current === true
+  if (await pathExists(folder)) {
+    const receiptCurrent = async (): Promise<boolean> =>
+      (await resolveInstalledRuntimeReleaseAsync(root, pin)).release?.current === true
     publish({ phase: 'verifying' })
     // Without member hashes, only a receipt for this exact archive proves a copy whole.
     const whole =
@@ -66,11 +66,11 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
               return false
             }
           )
-        : receiptCurrent()
+        : await receiptCurrent()
     if (whole) {
       await validate(input, folder)
       signal.throwIfAborted()
-      if (!receiptCurrent()) {
+      if (!(await receiptCurrent())) {
         // Whole members without a valid receipt read as damaged; rewriting it ends that loop.
         await rm(join(folder, RUNTIME_RELEASE_RECEIPT), { force: true })
         await writeRuntimeReleaseReceipt(folder, pin)
@@ -137,7 +137,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await writeRuntimeReleaseReceipt(release, pin)
     signal.throwIfAborted()
     // A damaged copy moves into staging, which is deleted below or reclaimed on the next start.
-    if (existsSync(folder)) {
+    if (await pathExists(folder)) {
       await rename(folder, join(staging, 'damaged'))
     }
     await rename(release, folder)

@@ -18,9 +18,9 @@ export function invalidateUserSshConfigHostCache(): void {
   cachedConfigHosts = null
 }
 
-function getUserSshConfigHosts(refresh: boolean): SshConfigHost[] {
+async function getUserSshConfigHosts(refresh: boolean): Promise<SshConfigHost[]> {
   if (refresh || cachedConfigHosts === null) {
-    cachedConfigHosts = loadUserSshConfig()
+    cachedConfigHosts = await loadUserSshConfig()
   }
   return cachedConfigHosts
 }
@@ -75,14 +75,14 @@ export function searchSshConfigHosts(
   }
 }
 
-export function listUserSshConfigHostSummaries(
+export async function listUserSshConfigHostSummaries(
   existingTargets: readonly Pick<SshTarget, 'configHost' | 'label'>[],
   query?: string,
   suppressedAliases?: readonly string[],
   options?: { refresh?: boolean }
-): SshConfigHostListResult {
+): Promise<SshConfigHostListResult> {
   return searchSshConfigHosts(
-    getUserSshConfigHosts(options?.refresh === true),
+    await getUserSshConfigHosts(options?.refresh === true),
     existingTargets,
     query,
     suppressedAliases
@@ -94,9 +94,10 @@ export async function resolveUserSshConfigHost(
   resolver: (host: string) => Promise<SshResolvedConfig | null> = resolveWithSshG,
   // Why: read the file again rather than the picker-session cache — the point of the check
   // below is to catch a row the user edited out of ~/.ssh/config after opening the picker.
-  loadConfigHosts: () => SshConfigHost[] = () => getUserSshConfigHosts(true)
+  loadConfigHosts: () => SshConfigHost[] | Promise<SshConfigHost[]> = () =>
+    getUserSshConfigHosts(true)
 ): Promise<SshConfigHostResolution | null> {
-  const configHosts = loadConfigHosts()
+  const configHosts = await loadConfigHosts()
   // Why: `ssh -G` answers for unknown aliases too, echoing the alias back as the hostname.
   // Resolving one would mint a target for a host that is no longer configured.
   if (!configHostMatches(configHosts, alias)) {

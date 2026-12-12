@@ -21,7 +21,7 @@ export type PlainSshTerminalDeps = {
   /** True only while the host's move to its Quirky server is blocked. */
   isMoveBlocked: (targetId: string) => boolean
   findSsh: () => string | null
-  mayConfigClaimAlias: (alias: string) => boolean
+  mayConfigClaimAlias: (alias: string) => boolean | Promise<boolean>
   loadPtySpawn: () => Promise<typeof pty.spawn>
   homeDir: () => string
 }
@@ -141,11 +141,15 @@ export async function openPlainSshTerminal(
     releaseSlot(target.id, slot)
     return { ok: false, reason: 'ssh-missing', message: SSH_MISSING_MESSAGE }
   }
+  const aliasUnclaimed = target.configHost
+    ? !(await deps.mayConfigClaimAlias(target.configHost))
+    : false
+  if (!stillClaimed()) {
+    return { ok: false, reason: 'cancelled' }
+  }
   const args = buildPlainSshTerminalArgs(
     target,
-    target.configHost && !deps.mayConfigClaimAlias(target.configHost)
-      ? { aliasClaimedByConfig: false }
-      : undefined
+    aliasUnclaimed ? { aliasClaimedByConfig: false } : undefined
   )
   let proc: pty.IPty
   try {

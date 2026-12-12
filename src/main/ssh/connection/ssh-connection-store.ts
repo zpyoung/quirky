@@ -155,7 +155,9 @@ export class SshConnectionStore {
    * config-sourced ones in place (so a rotated port takes effect), never touch
    * manual targets. Returns the inserted and updated targets.
    */
-  importFromSshConfig(options?: { reAdopt?: boolean }): SshTarget[] {
+  async importFromSshConfig(options?: { reAdopt?: boolean }): Promise<SshTarget[]> {
+    // Why read first: everything after this await mutates the store without yielding.
+    const configHosts = await loadUserSshConfig()
     const readoptions: SshRepoReadoption[] = []
     // Why: the explicit Import action re-adopts every config host, so it clears
     // all tombstones first. The passive on-open sync passes no flag and keeps
@@ -168,7 +170,6 @@ export class SshConnectionStore {
     const deletedAliases = new Set(
       this.store.getDeletedSshConfigAliases().map((alias) => normalizeSshConfigAlias(alias))
     )
-    const configHosts = loadUserSshConfig()
     const existingTargets = this.store.getSshTargets()
     // Map config-managed targets (and legacy targets that strongly look like
     // prior imports) by their config alias so a repeat import reconciles instead

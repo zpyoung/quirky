@@ -1,6 +1,7 @@
-import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { glob, readFile, realpath, stat } from 'node:fs/promises'
 import { homedir, hostname, userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
+import { pathExists } from '../../ipc/shell-owned-path-target'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
 
 type PathApi = typeof posix | typeof win32
@@ -19,7 +20,7 @@ const MAX_INCLUDE_GLOB_MATCHES = 256
 const MAX_INCLUDE_FILE_BYTES = 1024 * 1024
 const TARGET_DEPENDENT_INCLUDE_TOKENS = new Set(['h', 'n', 'p', 'r', 'j', 'k', 'C'])
 
-export function expandSshConfigIncludes(configPath: string): string {
+export async function expandSshConfigIncludes(configPath: string): Promise<string> {
   const home = homedir()
   const pathApi = getPathApi(configPath)
   const currentUser = getCurrentUser()
@@ -35,21 +36,21 @@ export function expandSshConfigIncludes(configPath: string): string {
     username: currentUser
   }
 
-  return expandSshConfigFile(configPath, context, []).join('\n')
+  return (await expandSshConfigFile(configPath, context, [])).join('\n')
 }
 
-function expandSshConfigFile(
+async function expandSshConfigFile(
   filePath: string,
   context: IncludeExpansionContext,
   activeStack: string[],
   enclosingBlock = 'Host *'
-): string[] {
-  const canonicalPath = getCanonicalPath(filePath)
+): Promise<string[]> {
+  const canonicalPath = await getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
     return []
   }
 
-  const rawContent = readCachedFile(canonicalPath, context)
+  const rawContent = await readCachedFile(canonicalPath, context)
   if (rawContent === null) {
     return []
   }
@@ -70,8 +71,13 @@ function expandSshConfigFile(
 
     // OpenSSH reads included files, and the lines after the Include, in the enclosing Host/Match block, so no included file's options may attach to the last Host of the file before it.
     for (const includeArg of splitOpenSshArguments(directive.rawValue)) {
-      for (const matchedPath of resolveIncludePaths(includeArg, context)) {
-        const includedLines = expandSshConfigFile(matchedPath, context, nextStack, currentBlock)
+      for (const matchedPath of await resolveIncludePaths(includeArg, context)) {
+        const includedLines = await expandSshConfigFile(
+          matchedPath,
+          context,
+          nextStack,
+          currentBlock
+        )
         if (includedLines.length > 0) {
           appendExpandedLines(expandedLines, includedLines)
           expandedLines.push(currentBlock)
@@ -91,18 +97,21 @@ function appendExpandedLines(target: string[], lines: readonly string[]): void {
   }
 }
 
-function readCachedFile(filePath: string, context: IncludeExpansionContext): string | null {
+async function readCachedFile(
+  filePath: string,
+  context: IncludeExpansionContext
+): Promise<string | null> {
   const cached = context.cache.get(filePath)
   if (cached !== undefined) {
     return cached
   }
 
-  if (!isReadableRegularFile(filePath)) {
+  if (!(await isReadableRegularFile(filePath))) {
     return null
   }
 
   try {
-    const content = readFileSync(filePath, 'utf-8')
+    const content = await readFile(filePath, 'utf-8')
     context.cache.set(filePath, content)
     return content
   } catch {
@@ -110,7 +119,10 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
   }
 }
 
-function resolveIncludePaths(pattern: string, context: IncludeExpansionContext): string[] {
+async function resolveIncludePaths(
+  pattern: string,
+  context: IncludeExpansionContext
+): Promise<string[]> {
   const withEnv = expandEnvironmentVariables(pattern)
   if (withEnv === null) {
     return []
@@ -124,7 +136,11 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
   const absolutePattern = resolveIncludePatternPath(withTokens, context)
   if (hasGlobPattern(absolutePattern)) {
     try {
-      const matches = globSync(absolutePattern).sort((left, right) => left.localeCompare(right))
+      const matches: string[] = []
+      for await (const match of glob(absolutePattern)) {
+        matches.push(match)
+      }
+      matches.sort((left, right) => left.localeCompare(right))
       if (matches.length > MAX_INCLUDE_GLOB_MATCHES) {
         console.warn(
           `[ssh] Include pattern "${absolutePattern}" matched ${matches.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
@@ -137,7 +153,7 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
     }
   }
 
-  return existsSync(absolutePattern) ? [absolutePattern] : []
+  return (await pathExists(absolutePattern)) ? [absolutePattern] : []
 }
 
 function expandEnvironmentVariables(input: string): string | null {
@@ -240,17 +256,17 @@ function hasGlobPattern(input: string): boolean {
   return /[*?[]/.test(input)
 }
 
-function getCanonicalPath(filePath: string): string | null {
+async function getCanonicalPath(filePath: string): Promise<string | null> {
   try {
-    return realpathSync.native(filePath)
+    return await realpath(filePath)
   } catch {
     return null
   }
 }
 
-function isReadableRegularFile(filePath: string): boolean {
+async function isReadableRegularFile(filePath: string): Promise<boolean> {
   try {
-    const stats = statSync(filePath)
+    const stats = await stat(filePath)
     if (!stats.isFile()) {
       console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
       return false

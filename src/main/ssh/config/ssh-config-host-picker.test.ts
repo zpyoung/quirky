@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SshConfigParser from './ssh-config-parser'
 import type { SshConfigHost } from './ssh-config-parser'
 
-const loadUserSshConfigMock = vi.hoisted(() => vi.fn<() => SshConfigHost[]>(() => []))
+const loadUserSshConfigMock = vi.hoisted(() =>
+  vi.fn<() => Promise<SshConfigHost[]>>(async () => [])
+)
 vi.mock('./ssh-config-parser', async (importOriginal) => ({
   ...(await importOriginal<typeof SshConfigParser>()),
   loadUserSshConfig: loadUserSshConfigMock
@@ -121,23 +123,27 @@ describe('SSH config host picker search', () => {
 describe('listUserSshConfigHostSummaries caching', () => {
   beforeEach(() => {
     loadUserSshConfigMock.mockClear()
-    loadUserSshConfigMock.mockReturnValue([{ host: 'prod' }, { host: 'stage' }])
+    loadUserSshConfigMock.mockResolvedValue([{ host: 'prod' }, { host: 'stage' }])
     invalidateUserSshConfigHostCache()
   })
 
-  it('parses ~/.ssh/config once per picker session and filters in memory', () => {
-    listUserSshConfigHostSummaries([], '', [], { refresh: true })
-    const filtered = listUserSshConfigHostSummaries([], 'stage')
-    listUserSshConfigHostSummaries([], 'sta')
+  it('parses ~/.ssh/config once per picker session and filters in memory', async () => {
+    await listUserSshConfigHostSummaries([], '', [], { refresh: true })
+    const filtered = await listUserSshConfigHostSummaries([], 'stage')
+    await listUserSshConfigHostSummaries([], 'sta')
 
     expect(loadUserSshConfigMock).toHaveBeenCalledTimes(1)
     expect(filtered.hosts.map((host) => host.alias)).toEqual(['stage'])
   })
 
-  it('re-reads the file when the picker reopens', () => {
-    listUserSshConfigHostSummaries([], '', [], { refresh: true })
-    loadUserSshConfigMock.mockReturnValue([{ host: 'prod' }, { host: 'stage' }, { host: 'added' }])
-    const reopened = listUserSshConfigHostSummaries([], '', [], { refresh: true })
+  it('re-reads the file when the picker reopens', async () => {
+    await listUserSshConfigHostSummaries([], '', [], { refresh: true })
+    loadUserSshConfigMock.mockResolvedValue([
+      { host: 'prod' },
+      { host: 'stage' },
+      { host: 'added' }
+    ])
+    const reopened = await listUserSshConfigHostSummaries([], '', [], { refresh: true })
 
     expect(loadUserSshConfigMock).toHaveBeenCalledTimes(2)
     expect(reopened.totalHostCount).toBe(3)

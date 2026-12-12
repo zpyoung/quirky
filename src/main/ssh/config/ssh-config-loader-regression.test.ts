@@ -1,4 +1,4 @@
-import type * as FsModule from 'node:fs'
+import type * as FsPromisesModule from 'node:fs/promises'
 import type * as OsModule from 'node:os'
 import { win32 } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 afterEach(() => {
   vi.restoreAllMocks()
   vi.resetModules()
-  vi.doUnmock('fs')
+  vi.doUnmock('fs/promises')
   vi.doUnmock('os')
 })
 
@@ -46,6 +46,36 @@ async function loadUserSshConfig() {
   return mod.loadUserSshConfig()
 }
 
+type VirtualFileSystem = {
+  exists: (filePath: string) => boolean
+  read: (filePath: string) => string
+  stat?: (filePath: string) => { isFile: () => boolean; size: number }
+  glob?: (pattern: string) => string[]
+  realpath?: (filePath: string) => string
+}
+
+function mockVirtualFileSystem(fileSystem: VirtualFileSystem): void {
+  const missing = (filePath: string): Error =>
+    Object.assign(new Error(`ENOENT: ${filePath}`), { code: 'ENOENT' })
+  vi.doMock('fs/promises', async () => {
+    const actual = await vi.importActual<typeof FsPromisesModule>('fs/promises')
+    return {
+      ...actual,
+      stat: async (filePath: string) => {
+        if (!fileSystem.exists(filePath)) {
+          throw missing(filePath)
+        }
+        return fileSystem.stat?.(filePath) ?? { isFile: () => true, size: 64 }
+      },
+      readFile: async (filePath: string) => fileSystem.read(filePath),
+      realpath: async (filePath: string) => fileSystem.realpath?.(filePath) ?? filePath,
+      glob: async function* (pattern: string) {
+        yield* fileSystem.glob?.(pattern) ?? []
+      }
+    }
+  })
+}
+
 describe('loadUserSshConfig regressions', () => {
   it('supports Windows-style home paths and include separators', async () => {
     const files = new Map<string, string>([
@@ -70,38 +100,27 @@ describe('loadUserSshConfig regressions', () => {
         'Host forward\n  HostName forward.example.com\n'
       ]
     ])
+    const readVirtual = (filePath: string): string => {
+      const content = files.get(normalizeWin(filePath))
+      if (content === undefined) {
+        throw new Error(`ENOENT: ${filePath}`)
+      }
+      return content
+    }
 
     await mockOs('C:\\Users\\Test User', 'TestUser', -1, 'winbox.example.com')
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) => files.has(normalizeWin(filePath)),
-        globSync: (pattern: string) =>
-          normalizeWin(pattern) === normalizeWin('C:/Users/Test User/.ssh/conf.d/*.conf')
-            ? [
-                normalizeWin('C:/Users/Test User/.ssh/conf.d/alpha.conf'),
-                normalizeWin('C:/Users/Test User/.ssh/conf.d/zeta.conf')
-              ]
-            : [],
-        readFileSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return content
-        },
-        realpathSync: Object.assign((filePath: string) => normalizeWin(filePath), {
-          native: (filePath: string) => normalizeWin(filePath)
-        }),
-        statSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return { isFile: () => true, size: content.length }
-        }
-      }
+    mockVirtualFileSystem({
+      exists: (filePath) => files.has(normalizeWin(filePath)),
+      read: readVirtual,
+      realpath: normalizeWin,
+      stat: (filePath) => ({ isFile: () => true, size: readVirtual(filePath).length }),
+      glob: (pattern) =>
+        normalizeWin(pattern) === normalizeWin('C:/Users/Test User/.ssh/conf.d/*.conf')
+          ? [
+              normalizeWin('C:/Users/Test User/.ssh/conf.d/alpha.conf'),
+              normalizeWin('C:/Users/Test User/.ssh/conf.d/zeta.conf')
+            ]
+          : []
     })
 
     const hosts = await loadUserSshConfig()
@@ -119,31 +138,20 @@ describe('loadUserSshConfig regressions', () => {
         'Host team\n  HostName team.example.com\n'
       ]
     ])
+    const readVirtual = (filePath: string): string => {
+      const content = files.get(normalizeWin(filePath))
+      if (content === undefined) {
+        throw new Error(`ENOENT: ${filePath}`)
+      }
+      return content
+    }
 
     await mockOs('C:\\Users\\Test User', 'TestUser', -1, 'winbox.example.com')
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) => files.has(normalizeWin(filePath)),
-        readFileSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return content
-        },
-        realpathSync: Object.assign((filePath: string) => normalizeWin(filePath), {
-          native: (filePath: string) => normalizeWin(filePath)
-        }),
-        statSync: (filePath: string) => {
-          const content = files.get(normalizeWin(filePath))
-          if (content === undefined) {
-            throw new Error(`ENOENT: ${filePath}`)
-          }
-          return { isFile: () => true, size: content.length }
-        }
-      }
+    mockVirtualFileSystem({
+      exists: (filePath) => files.has(normalizeWin(filePath)),
+      read: readVirtual,
+      realpath: normalizeWin,
+      stat: (filePath) => ({ isFile: () => true, size: readVirtual(filePath).length })
     })
 
     expect(await loadUserSshConfig()).toEqual([{ host: 'team', hostname: 'team.example.com' }])
@@ -158,30 +166,23 @@ describe('loadUserSshConfig regressions', () => {
     const unsafeReadSpy = vi.fn()
 
     await mockOs(home)
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) =>
-          filePath === configPath || filePath === unsafePath || filePath === safePath,
-        readFileSync: (filePath: string) => {
-          if (filePath === unsafePath) {
-            unsafeReadSpy()
-            throw new Error(`unexpected read: ${filePath}`)
-          }
-          if (filePath === configPath) {
-            return 'Include unsafe.conf safe.conf\n'
-          }
-          if (filePath === safePath) {
-            return 'Host safe\n  HostName safe.example.com\n'
-          }
-          throw new Error(`ENOENT: ${filePath}`)
-        },
-        realpathSync: Object.assign((filePath: string) => filePath, {
-          native: (filePath: string) => filePath
-        }),
-        statSync: (filePath: string) => ({ isFile: () => filePath !== unsafePath, size: 64 })
-      }
+    mockVirtualFileSystem({
+      exists: (filePath) =>
+        filePath === configPath || filePath === unsafePath || filePath === safePath,
+      read: (filePath) => {
+        if (filePath === unsafePath) {
+          unsafeReadSpy()
+          throw new Error(`unexpected read: ${filePath}`)
+        }
+        if (filePath === configPath) {
+          return 'Include unsafe.conf safe.conf\n'
+        }
+        if (filePath === safePath) {
+          return 'Host safe\n  HostName safe.example.com\n'
+        }
+        throw new Error(`ENOENT: ${filePath}`)
+      },
+      stat: (filePath) => ({ isFile: () => filePath !== unsafePath, size: 64 })
     })
 
     expect(await loadUserSshConfig()).toEqual([{ host: 'safe', hostname: 'safe.example.com' }])
@@ -199,31 +200,19 @@ describe('loadUserSshConfig regressions', () => {
     const readPaths = new Set<string>()
 
     await mockOs(home)
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) =>
-          filePath === configPath || includePaths.includes(filePath),
-        globSync: () => [...includePaths].toReversed(),
-        readFileSync: (filePath: string) => {
-          if (filePath === configPath) {
-            return 'Include conf.d/*.conf\n'
-          }
-          if (includePaths.includes(filePath)) {
-            readPaths.add(filePath)
-            const alias = filePath.match(/(\d+)\.conf$/)?.[1] ?? 'unknown'
-            return `Host host-${alias}\n  HostName ${alias}.example.com\n`
-          }
-          throw new Error(`ENOENT: ${filePath}`)
-        },
-        realpathSync: Object.assign((filePath: string) => filePath, {
-          native: (filePath: string) => filePath
-        }),
-        statSync: (filePath: string) => ({
-          isFile: () => filePath === configPath || includePaths.includes(filePath),
-          size: 64
-        })
+    mockVirtualFileSystem({
+      exists: (filePath) => filePath === configPath || includePaths.includes(filePath),
+      glob: () => [...includePaths].toReversed(),
+      read: (filePath) => {
+        if (filePath === configPath) {
+          return 'Include conf.d/*.conf\n'
+        }
+        if (includePaths.includes(filePath)) {
+          readPaths.add(filePath)
+          const alias = filePath.match(/(\d+)\.conf$/)?.[1] ?? 'unknown'
+          return `Host host-${alias}\n  HostName ${alias}.example.com\n`
+        }
+        throw new Error(`ENOENT: ${filePath}`)
       }
     })
 
@@ -243,33 +232,26 @@ describe('loadUserSshConfig regressions', () => {
     const oversizedReadSpy = vi.fn()
 
     await mockOs(home)
-    vi.doMock('fs', async () => {
-      const actual = await vi.importActual<typeof FsModule>('fs')
-      return {
-        ...actual,
-        existsSync: (filePath: string) =>
-          filePath === configPath || filePath === oversizedPath || filePath === safePath,
-        readFileSync: (filePath: string) => {
-          if (filePath === oversizedPath) {
-            oversizedReadSpy()
-            throw new Error(`unexpected read: ${filePath}`)
-          }
-          if (filePath === configPath) {
-            return 'Include oversized.conf safe.conf\n'
-          }
-          if (filePath === safePath) {
-            return 'Host safe\n  HostName safe.example.com\n'
-          }
-          throw new Error(`ENOENT: ${filePath}`)
-        },
-        realpathSync: Object.assign((filePath: string) => filePath, {
-          native: (filePath: string) => filePath
-        }),
-        statSync: (filePath: string) => ({
-          isFile: () => true,
-          size: filePath === oversizedPath ? 2 * 1024 * 1024 : 64
-        })
-      }
+    mockVirtualFileSystem({
+      exists: (filePath) =>
+        filePath === configPath || filePath === oversizedPath || filePath === safePath,
+      read: (filePath) => {
+        if (filePath === oversizedPath) {
+          oversizedReadSpy()
+          throw new Error(`unexpected read: ${filePath}`)
+        }
+        if (filePath === configPath) {
+          return 'Include oversized.conf safe.conf\n'
+        }
+        if (filePath === safePath) {
+          return 'Host safe\n  HostName safe.example.com\n'
+        }
+        throw new Error(`ENOENT: ${filePath}`)
+      },
+      stat: (filePath) => ({
+        isFile: () => true,
+        size: filePath === oversizedPath ? 2 * 1024 * 1024 : 64
+      })
     })
 
     expect(await loadUserSshConfig()).toEqual([{ host: 'safe', hostname: 'safe.example.com' }])

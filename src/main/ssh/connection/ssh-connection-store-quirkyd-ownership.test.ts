@@ -55,7 +55,7 @@ describe('managed quirkyd ownership of SSH targets', () => {
     expect(sshStore.getTarget(claimed.id)?.owner).toBeUndefined()
   })
 
-  it('keeps ~/.ssh/config sync from rewriting a claimed config-sourced host', () => {
+  it('keeps ~/.ssh/config sync from rewriting a claimed config-sourced host', async () => {
     mockStore.addSshTarget({
       ...base,
       id: 'ssh-config-host',
@@ -68,7 +68,7 @@ describe('managed quirkyd ownership of SSH targets', () => {
       { ...base, id: 'tmp', configHost: 'cluster', host: '10.0.0.9', port: 2222 }
     ])
 
-    expect(sshStore.importFromSshConfig()).toEqual([])
+    expect(await sshStore.importFromSshConfig()).toEqual([])
     expect(mockStore.updateSshTarget).not.toHaveBeenCalled()
   })
 

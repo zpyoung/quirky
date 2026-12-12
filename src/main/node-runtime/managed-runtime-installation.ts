@@ -13,7 +13,7 @@ import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState } from '../runtime/revisioned-state'
 import {
   reclaimRuntimeReleases,
-  resolveInstalledRuntimeRelease,
+  resolveInstalledRuntimeReleaseAsync,
   type ManagedRuntime
 } from './managed-runtime-release'
 import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
@@ -95,7 +95,10 @@ export class ManagedRuntimeInstallation {
 
   private async readInstalledFacts(): Promise<InstalledFacts> {
     const pin = this.runtime.pin()
-    const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    const { release, broken, unreadable } = await resolveInstalledRuntimeReleaseAsync(
+      this.root,
+      pin
+    )
     if (!unreadable) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
@@ -293,7 +296,10 @@ export class ManagedRuntimeInstallation {
   }
 
   private async reclaim(): Promise<void> {
-    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, this.runtime.pin())
+    const { release, unreadable } = await resolveInstalledRuntimeReleaseAsync(
+      this.root,
+      this.runtime.pin()
+    )
     if (!unreadable) {
       this.deps.onRelease?.(release?.folder ?? null)
     }

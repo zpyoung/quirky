@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { pathExists } from '../../ipc/shell-owned-path-target'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { SshTarget } from '../../../shared/ssh-types'
@@ -202,14 +202,14 @@ function splitHostPatterns(input: string): string[] {
 }
 
 /** Read and parse the user's ~/.ssh/config file. Returns empty array if not found. */
-export function loadUserSshConfig(): SshConfigHost[] {
+export async function loadUserSshConfig(): Promise<SshConfigHost[]> {
   const configPath = join(homedir(), '.ssh', 'config')
-  if (!existsSync(configPath)) {
+  if (!(await pathExists(configPath))) {
     return []
   }
 
   try {
-    const content = expandSshConfigIncludes(configPath)
+    const content = await expandSshConfigIncludes(configPath)
     return parseSshConfig(content)
   } catch {
     console.warn(`[ssh] Failed to read SSH config at ${configPath}`)

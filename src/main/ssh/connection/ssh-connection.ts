@@ -90,7 +90,10 @@ import {
   isCancelledConnectAttemptError
 } from '../ssh-connect-attempt-cancellation'
 import { SshReconnectLadder } from '../ssh-reconnect-ladder'
-import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
+import {
+  loadUserSshConfigAliasClaims,
+  mayUserSshConfigClaimAlias
+} from '../config/ssh-config-alias-claim'
 import {
   didDeferKeyboardInteractive,
   didOfferKeyboardInteractive,
@@ -970,6 +973,13 @@ export class SshConnection {
     this.useSystemSshTransport = true
     this.client = null
     this.killProxy()
+    if (this.target.configHost) {
+      // Why here: later command arguments consult the read synchronously and must not wait on disk.
+      await loadUserSshConfigAliasClaims()
+      if (!this.isCurrentConnectAttempt(connectGeneration)) {
+        throw createCancelledConnectAttemptError()
+      }
+    }
 
     // Why: this probe runs before remote platform detection; a raw echo works under POSIX shells, cmd.exe, and PowerShell, but `/bin/sh` wrapping does not.
     const channel = this.spawnTrackedSystemSshCommand('echo QUIRKY-SYSTEM-SSH-OK', {

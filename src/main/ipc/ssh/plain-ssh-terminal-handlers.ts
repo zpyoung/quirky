@@ -6,7 +6,7 @@ import {
   type PlainSshTerminalEvent
 } from '../../../shared/plain-ssh-terminal'
 import { isSshHostMoveBlocked } from '../../../shared/ssh-host-move-blocked'
-import { mayUserSshConfigClaimAlias } from '../../ssh/config/ssh-config-alias-claim'
+import { mayUserSshConfigClaimAliasAfterRead } from '../../ssh/config/ssh-config-alias-claim'
 import { getSshHostServerStatus } from '../../ssh/ssh-host-server-status'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { findSystemSsh } from '../../ssh/system-transport/system-ssh-binary'
@@ -25,7 +25,7 @@ const deps: PlainSshTerminalDeps = {
   getTarget: (targetId) => getSshTargetRegistryStore()?.getTarget(targetId),
   isMoveBlocked: (targetId) => isSshHostMoveBlocked(getSshHostServerStatus(targetId)),
   findSsh: findSystemSsh,
-  mayConfigClaimAlias: mayUserSshConfigClaimAlias,
+  mayConfigClaimAlias: mayUserSshConfigClaimAliasAfterRead,
   loadPtySpawn: async () => {
     // Why: a packaged macOS build can lose node-pty's spawn-helper exec bit; the pane paths repair it too.
     ensureNodePtySpawnHelperExecutable()

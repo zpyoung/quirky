@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeSshConfigAlias } from '../../../shared/ssh-config-alias'
@@ -53,6 +53,7 @@ function isCatchAllHostPattern(pattern: string): boolean {
 const CLAIM_CACHE_TTL_MS = 5_000
 
 let cachedClaims: { key: string; readAt: number; claims: SshConfigAliasClaims } | null = null
+let claimsRead: Promise<SshConfigAliasClaims | null> | null = null
 
 /**
  * Parse of `~/.ssh/config` (Includes expanded), or null when it cannot be read.
@@ -60,28 +61,45 @@ let cachedClaims: { key: string; readAt: number; claims: SshConfigAliasClaims } 
  * Null and empty are different answers here: an absent or unreadable file is the uncertainty case,
  * while a readable file with no matching block is the proof {@link sshConfigMayClaimAlias} needs.
  */
-export function loadUserSshConfigAliasClaims(): SshConfigAliasClaims | null {
+export function loadUserSshConfigAliasClaims(): Promise<SshConfigAliasClaims | null> {
+  claimsRead ??= readUserSshConfigAliasClaims().finally(() => {
+    claimsRead = null
+  })
+  return claimsRead
+}
+
+async function readUserSshConfigAliasClaims(): Promise<SshConfigAliasClaims | null> {
   const configPath = join(homedir(), '.ssh', 'config')
   try {
-    if (!existsSync(configPath)) {
-      return null
-    }
     // Why key on the root file only: an edited Include can go unnoticed, so the cache also expires.
-    const stats = statSync(configPath)
+    const stats = await stat(configPath)
     const key = `${stats.mtimeMs}:${stats.size}`
     const now = Date.now()
     if (cachedClaims?.key === key && now - cachedClaims.readAt < CLAIM_CACHE_TTL_MS) {
       return cachedClaims.claims
     }
-    const claims = parseSshConfigAliasClaims(expandSshConfigIncludes(configPath))
+    const claims = parseSshConfigAliasClaims(await expandSshConfigIncludes(configPath))
     cachedClaims = { key, readAt: now, claims }
     return claims
   } catch {
+    cachedClaims = null
     return null
   }
 }
 
-/** Convenience wrapper over the two above; used where the caller has no claims to inject. */
+/**
+ * Whether the last completed read of the user's ssh_config may claim this alias, for callers that
+ * cannot wait. Before any read it answers `true` (uncertain); once the read expires it keeps
+ * answering from it while a new read starts, so a later call sees an edit.
+ */
 export function mayUserSshConfigClaimAlias(alias: string): boolean {
-  return sshConfigMayClaimAlias(alias, loadUserSshConfigAliasClaims())
+  if (!cachedClaims || Date.now() - cachedClaims.readAt >= CLAIM_CACHE_TTL_MS) {
+    void loadUserSshConfigAliasClaims()
+  }
+  return sshConfigMayClaimAlias(alias, cachedClaims?.claims ?? null)
+}
+
+/** Reads the config if the verdict is missing or expired, then answers like the sync form. */
+export async function mayUserSshConfigClaimAliasAfterRead(alias: string): Promise<boolean> {
+  return sshConfigMayClaimAlias(alias, await loadUserSshConfigAliasClaims())
 }

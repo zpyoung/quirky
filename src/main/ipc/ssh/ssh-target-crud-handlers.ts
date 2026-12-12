@@ -235,10 +235,17 @@ export function registerSshTargetCrudHandlers(): void {
     checkSshTargetRemoval(args.id)
   )
 
+  // Why serialized: the store hands this import's re-adoptions over through a field that the next
+  // import overwrites, and the config read now yields between them.
+  let importInFlight: Promise<unknown> = Promise.resolve()
   ipcMain.handle('ssh:importConfig', (_event, args?: { reAdopt?: boolean }) => {
-    const targets = getSshTargetRegistryStore()!.importFromSshConfig(args)
-    const repoReadoptions = takeRepoReadoptions()
-    return { targets, repoReadoptions }
+    const run = importInFlight.then(async () => {
+      const targets = await getSshTargetRegistryStore()!.importFromSshConfig(args)
+      const repoReadoptions = takeRepoReadoptions()
+      return { targets, repoReadoptions }
+    })
+    importInFlight = run.catch(() => undefined)
+    return run
   })
 
   // Why: add-host dialog picks one config entry to prefill the form; does not

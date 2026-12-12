@@ -57,7 +57,7 @@ function writeFile(root: string, relativePath: string, content: string): string 
 }
 
 describe('loadUserSshConfig', () => {
-  it('preserves literal backslashes in quoted identity paths', () => {
+  it('preserves literal backslashes in quoted identity paths', async () => {
     const home = makeHome()
     writeFile(
       home,
@@ -72,7 +72,7 @@ Host unquoted-key
 `
     )
 
-    expect(loadUserSshConfig()).toEqual([
+    expect(await loadUserSshConfig()).toEqual([
       {
         host: 'windows-key',
         identityFile: String.raw`C:\Users\Test User\.ssh\id_ed25519`,
@@ -83,7 +83,7 @@ Host unquoted-key
     ])
   })
 
-  it('loads hosts from a single included file', () => {
+  it('loads hosts from a single included file', async () => {
     const home = makeHome()
     writeFile(home, '.ssh/config', 'Include included.conf\n')
     writeFile(
@@ -92,7 +92,7 @@ Host unquoted-key
       'Host included\n  HostName included.example.com\n  User deploy\n'
     )
 
-    expect(loadUserSshConfig()).toEqual([
+    expect(await loadUserSshConfig()).toEqual([
       {
         host: 'included',
         hostname: 'included.example.com',
@@ -101,7 +101,7 @@ Host unquoted-key
     ])
   })
 
-  it('supports OrbStack includes, Include= syntax, quoted paths, and multiple pathnames', () => {
+  it('supports OrbStack includes, Include= syntax, quoted paths, and multiple pathnames', async () => {
     const home = makeHome()
     writeFile(
       home,
@@ -115,19 +115,19 @@ Host unquoted-key
     writeFile(home, '.ssh/extras/dev.conf', 'Host dev\n  HostName dev.example.com\n')
     writeFile(home, '.ssh/quoted configs/team ssh.conf', 'Host team\n  HostName team.example.com\n')
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['orb', 'dev', 'team'])
+    expect((await loadUserSshConfig()).map((host) => host.host)).toEqual(['orb', 'dev', 'team'])
   })
 
-  it('expands glob includes in lexical order', () => {
+  it('expands glob includes in lexical order', async () => {
     const home = makeHome()
     writeFile(home, '.ssh/config', 'Include conf.d/*.conf\n')
     writeFile(home, '.ssh/conf.d/20-second.conf', 'Host second\n  HostName second.example.com\n')
     writeFile(home, '.ssh/conf.d/10-first.conf', 'Host first\n  HostName first.example.com\n')
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['first', 'second'])
+    expect((await loadUserSshConfig()).map((host) => host.host)).toEqual(['first', 'second'])
   })
 
-  it('supports relative includes, ${VAR}, and local % tokens', () => {
+  it('supports relative includes, ${VAR}, and local % tokens', async () => {
     const home = makeHome()
     process.env.QUIRKY_SSH_INCLUDE = 'from-env.conf'
     writeFile(
@@ -146,7 +146,7 @@ Host unquoted-key
     writeFile(home, '.ssh/testuser/1001.conf', 'Host by-user-id\n  HostName token.example.com\n')
     writeFile(home, '.ssh/%literal.conf', 'Host literal\n  HostName literal.example.com\n')
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual([
+    expect((await loadUserSshConfig()).map((host) => host.host)).toEqual([
       'relative',
       'env',
       'from-home',
@@ -155,7 +155,7 @@ Host unquoted-key
     ])
   })
 
-  it('expands Include directives inside Host and Match blocks', () => {
+  it('expands Include directives inside Host and Match blocks', async () => {
     const home = makeHome()
     writeFile(
       home,
@@ -177,7 +177,7 @@ Host unquoted-key
       'Host matched\n  HostName matched.example.com\n'
     )
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual([
+    expect((await loadUserSshConfig()).map((host) => host.host)).toEqual([
       'base',
       'inner',
       'matched',
@@ -185,7 +185,7 @@ Host unquoted-key
     ])
   })
 
-  it('continues parsing after a large included file', () => {
+  it('continues parsing after a large included file', async () => {
     const home = makeHome()
     writeFile(
       home,
@@ -194,7 +194,7 @@ Host unquoted-key
     )
     writeFile(home, '.ssh/large.conf', '\n'.repeat(LARGE_INCLUDE_LINE_COUNT))
 
-    expect(loadUserSshConfig()).toEqual([
+    expect(await loadUserSshConfig()).toEqual([
       {
         host: 'after',
         hostname: 'after.example.com'
@@ -202,7 +202,7 @@ Host unquoted-key
     ])
   })
 
-  it('ignores unset env includes and target-dependent tokens', () => {
+  it('ignores unset env includes and target-dependent tokens', async () => {
     const home = makeHome()
     writeFile(
       home,
@@ -211,10 +211,10 @@ Host unquoted-key
     )
     writeFile(home, '.ssh/valid.conf', 'Host valid\n  HostName valid.example.com\n')
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['valid'])
+    expect((await loadUserSshConfig()).map((host) => host.host)).toEqual(['valid'])
   })
 
-  it('terminates recursive includes and re-evaluates repeated includes', () => {
+  it('terminates recursive includes and re-evaluates repeated includes', async () => {
     const home = makeHome()
     writeFile(home, '.ssh/config', 'Include shared.conf shared.conf recursive.conf\n')
     writeFile(home, '.ssh/shared.conf', 'Host shared\n  HostName shared.example.com\n')
@@ -229,11 +229,15 @@ Host unquoted-key
       'Include recursive.conf\nHost nested\n  HostName nested.example.com\n'
     )
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
+    expect((await loadUserSshConfig()).map((host) => host.host)).toEqual([
+      'shared',
+      'nested',
+      'recursive'
+    ])
   })
 
-  it('returns an empty array when the user config does not exist', () => {
+  it('returns an empty array when the user config does not exist', async () => {
     makeHome()
-    expect(loadUserSshConfig()).toEqual([])
+    expect(await loadUserSshConfig()).toEqual([])
   })
 })
