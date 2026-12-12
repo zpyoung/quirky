@@ -29,11 +29,11 @@ import {
   createStageWorkerLauncher,
   workspaceKeyForSession
 } from './pipeline-registration-ports'
+import { createPipelineCreateHooks } from './pipeline-create-hooks'
 import { PipelineStore } from './pipeline-store'
 import type { WorkstreamSupervision } from './supervisor-registration'
 import { readAgentRows } from './workstream-agent-rows'
 import { WorkstreamAuthorship } from './workstream-authorship'
-import { workstreamError } from './workstream-escalation-port'
 import { callPeer } from './workstream-host-reads'
 import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
 import { WorkstreamPipelines } from './workstream-pipelines'
@@ -285,21 +285,16 @@ export function registerWorkstreamPipelines(args: {
     void monitor.acknowledgeOrchestratorActivity(workstreamId).catch(() => undefined)
   })
   registerWorkstreamLifecyclePipelineHooks(ports, {
-    validatePipelineBeforeCreate: async (pipelineId) => {
-      const entry = await pipelineStore.get(pipelineId)
-      if (!entry.valid || !entry.definition) {
-        throw workstreamError('pipeline_invalid', `Pipeline "${pipelineId}" is invalid.`, {
-          issues: entry.issues
-        })
-      }
-    },
-    onPipelineApplyOnCreate: async (workstreamId, pipelineId, startStageId) => {
-      await pipelines.apply(
-        workstreamId,
-        { pipelineId, ...(startStageId ? { startStageId } : {}) },
-        { agentSessionId: null, userTransport: true }
-      )
-    },
+    ...createPipelineCreateHooks({
+      getEntry: (pipelineId) => pipelineStore.get(pipelineId),
+      apply: (workstreamId, params, pinnedDefinition) =>
+        pipelines.apply(
+          workstreamId,
+          params,
+          { agentSessionId: null, userTransport: true },
+          pinnedDefinition ? { pinnedDefinition } : undefined
+        )
+    }),
     onDecisionsWithdrawn: (workstream, withdrawn) =>
       startedSupervision.retireWithdrawnAsks(workstream, withdrawn),
     onWorkstreamClosed: async (workstream) => {

@@ -33,6 +33,7 @@ import { WorkstreamMembers } from './workstream-members'
 import { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamServiceOptions, WorkstreamSignalSender } from './workstream-service-ports'
 import { appendTodo, patchTodo, reorderTodos, type TodoPatch } from './workstream-todos'
+import { WorkstreamWorkflowRecords } from './workstream-workflow-records'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 
 export type { WorkstreamPorts, WorkstreamServiceOptions } from './workstream-service-ports'
@@ -64,6 +65,8 @@ export class WorkstreamService {
   private readonly lifecycle: WorkstreamLifecycle
   /** One-off pipeline runs; callers reach them here rather than through the service. */
   readonly oneOff: WorkstreamOneOffRuns
+  /** Lookups and recovery for the records workflow steps make. */
+  readonly workflow: WorkstreamWorkflowRecords
   private userTodoChange: ((workstreamId: string, todo: Todo | null) => void) | undefined
   private milestoneListener: ((workstream: Workstream, text: string) => void) | undefined
   private readonly signals: WorkstreamLiaisonSignals
@@ -77,6 +80,7 @@ export class WorkstreamService {
       this.members.attach(id, target, actor)
     )
     this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle)
+    this.workflow = new WorkstreamWorkflowRecords(this.book, this.lifecycle)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
     this.signals = new WorkstreamLiaisonSignals(this.book, options.onSignal)
@@ -384,7 +388,14 @@ export class WorkstreamService {
 
   // todos and activity
 
-  async addTodo(id: string, input: { text: string; by: WorkstreamActor }): Promise<Workstream> {
+  /**
+   * With an `origin`, a todo already carrying its step key is returned as it is, so a repeated
+   * add from the same workflow step makes one todo.
+   */
+  async addTodo(
+    id: string,
+    input: { text: string; by: WorkstreamActor; origin?: Todo['origin'] }
+  ): Promise<Workstream> {
     const text = input.text.trim()
     if (!text) {
       throw new PublicRpcError(
@@ -399,10 +410,12 @@ export class WorkstreamService {
     return this.book.mutate(
       id,
       (draft) => {
-        added = appendTodo(draft, { text, by: input.by, at: this.book.now().toISOString() })
-        this.book.pushActivity(draft, 'todo-changed', `Todo added: ${text}`, added.id)
+        added = appendTodo(draft, { ...input, text, at: this.book.now().toISOString() })
+        if (added) {
+          this.book.pushActivity(draft, 'todo-changed', `Todo added: ${text}`, added.id)
+        }
       },
-      () => this.notifyUserTodo(id, input.by, added)
+      () => added && this.notifyUserTodo(id, input.by, added)
     )
   }
 

@@ -127,6 +127,8 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')
     },
+    sessionExists: async (sessionId) =>
+      Boolean((await installedHost(runtime)).deps.store.getRecord(sessionId)),
     lastReply: async (sessionId) => {
       const host = await installedHost(runtime)
       const { page } = await host.history({ sessionId, direction: 'tail', limit: 40 }, 'own-agent')

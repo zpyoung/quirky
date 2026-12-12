@@ -348,6 +348,23 @@ function createWorkstreamPorts(
     removeFolderWorkspace: async (id) => {
       await runtime.deleteFolderWorkspace(id)
     },
+    findFolderWorkspaceByPath: (folderPath) => {
+      const found = runtime.listFolderWorkspaces().find((entry) => entry.folderPath === folderPath)
+      return Promise.resolve(found ? { id: found.id } : null)
+    },
+    findRunByWorkstreamId: (workstreamId) =>
+      runtime
+        .getOrchestrationDb()
+        .listRuns()
+        .runs.find((run) => run.workstream_id === workstreamId)?.id ?? null,
+    isSessionLive: async (sessionId) => {
+      await runtime.ensureStructuredAgentSessionHost()
+      const host = getStructuredAgentSessionHost()
+      if (!host) {
+        throw new Error('The agent session host is not installed.')
+      }
+      return Boolean(host.deps.store.getRecord(sessionId))
+    },
     mintOrchestratorSessionId: (agent) => createStructuredAgentSessionId(agent, randomUUID),
     createRun: ({ objective, coordinatorSessionId, workstreamId }) => {
       if (!isQuirkySessionId(coordinatorSessionId)) {
