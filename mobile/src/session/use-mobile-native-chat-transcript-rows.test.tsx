@@ -313,7 +313,8 @@ describe('work run steps on the phone, as desktop plans them', () => {
     act(() => {
       renderer = create(createElement(StepHarness, props))
     })
-    const { disclosure }: Parameters<typeof Result>[0] = renderer!.root.findByType(Result).props
+    const disclosure: ReturnType<typeof useMobileNativeChatTurnDisclosure> =
+      renderer!.root.findByType(Result).props.disclosure
     return props.messages.map((message, index) => disclosure.resolveRow(index, message))
   }
 
