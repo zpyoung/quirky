@@ -69,12 +69,14 @@ export type MobileNativeChatPendingItem = {
 /**
  * The conversation's rows as the phone draws them. `subagentPrompts` names the prompt rows a
  * subagent raised (by row id) that still draw here: an answered one is a step in that subagent's
- * own scope, as on desktop; the subagent's other rows stay out.
+ * own scope, as on desktop; the subagent's other rows stay out. `statedTurns` is the turn each
+ * journal row states it belongs to (`agentJournalStatedTurns`), which scopes call joins.
  */
 export function foldMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
-  subagentPrompts?: Pick<ReadonlyMap<string, unknown>, 'has'> | null
+  subagentPrompts?: Pick<ReadonlyMap<string, unknown>, 'has'> | null,
+  statedTurns?: ReadonlyMap<string, string> | null
 ): NativeChatMessage[] {
   // The conversation only: a subagent's rows are that subagent's, and mobile shows
   // each spawn as its roster row (one line per child) rather than the child's own rows.
@@ -83,7 +85,7 @@ export function foldMobileNativeChatMessages(
   // it goes before folding and never splits a tool run. A Codex plan update draws as its task
   // list, projected after folding as desktop does, so it never takes another call's result; one
   // whose payload cannot be read draws nothing, as on desktop. A call revised by a later journal
-  // item draws once, keyed by its first item, as desktop draws it.
+  // item of its turn draws once, keyed by its first item, as desktop draws it.
   const unfolded = foldSubagentItems(
     prepareNativeChatMessages(
       mergeRevisedNativeChatToolCalls(
@@ -93,8 +95,10 @@ export function foldMobileNativeChatMessages(
               (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
               !isUndrawnProviderFrameMessage(message)
           ),
-          messages
-        )
+          messages,
+          statedTurns
+        ),
+        statedTurns
       ),
       agent
     )

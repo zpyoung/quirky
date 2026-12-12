@@ -2,7 +2,10 @@
 // first row of its turn that names one of its tasks, and every other row's roster blocks and task
 // sentences draw nowhere, so a task shows once.
 
-import { agentJournalItemSubagentId } from '../../../src/shared/agent-session-journal-producer'
+import {
+  agentJournalItemSubagentId,
+  isRootAgentJournalItem
+} from '../../../src/shared/agent-session-journal-producer'
 import type { AgentSessionBackgroundTask } from '../../../src/shared/agent-session-wire'
 import { claimBackgroundTaskTwins } from '../../../src/shared/native-chat-background-task-row'
 import { withoutSubagentGroupTwins } from '../../../src/shared/native-chat-subagent-summary'
@@ -18,6 +21,11 @@ import {
   type NativeChatTaskRoster,
   type NativeChatTaskStrip
 } from '../../../src/shared/native-chat-task-roster'
+import {
+  nativeChatCallTurnReader,
+  nativeChatTaskSpawnCallKeys,
+  nativeChatToolCallKey
+} from '../../../src/shared/native-chat-tool-call-revisions'
 import {
   isBackgroundTaskBlock,
   isSubagentBlock,
@@ -52,28 +60,44 @@ export function mobileNativeChatRunProducerLabel(
 
 /** Rows less the calls a task card stands for: the call that spawned a subagent or a background
  *  task, and its result, draw only as that task's row on its card, as on desktop. `named` is every
- *  row that may name a task, including rows the transcript does not draw itself. */
+ *  row that may name a task, including rows the transcript does not draw itself, in transcript
+ *  order. A call is matched within its producer and turn (`nativeChatToolCallKey`); `statedTurns`
+ *  is each row's stated turn by id. */
 export function mobileNativeChatWithoutTaskSpawnCalls(
   messages: readonly NativeChatMessage[],
-  named: readonly NativeChatMessage[] = messages
+  named: readonly NativeChatMessage[] = messages,
+  statedTurns?: ReadonlyMap<string, string> | null
 ): readonly NativeChatMessage[] {
-  const spawnCalls = new Set(
-    named.flatMap((message) =>
-      nativeChatTaskSightings(message.blocks, '').flatMap((sighting) =>
-        sighting.spawnCallId === undefined ? [] : [sighting.spawnCallId]
-      )
+  const turnOf = nativeChatCallTurnReader()
+  const turns = new Map<string, string>()
+  const spawnCalls = new Set<string>()
+  for (const message of named) {
+    const turn = turnOf(
+      message.id,
+      message.role === 'user' && isRootAgentJournalItem(message),
+      statedTurns?.get(message.id)
     )
-  )
+    turns.set(message.id, turn)
+    for (const key of nativeChatTaskSpawnCallKeys(
+      message.blocks,
+      agentJournalItemSubagentId(message),
+      turn
+    )) {
+      spawnCalls.add(key)
+    }
+  }
   if (spawnCalls.size === 0) {
     return messages
   }
   return messages.flatMap((message) => {
+    const producer = agentJournalItemSubagentId(message)
+    const turn = turns.get(message.id) ?? ''
     const blocks = message.blocks.filter(
       (block) =>
         !(
           (block.type === 'tool-call' || block.type === 'tool-result') &&
           block.callId !== undefined &&
-          spawnCalls.has(block.callId)
+          spawnCalls.has(nativeChatToolCallKey(producer, turn, block.callId))
         )
     )
     if (blocks.length === message.blocks.length) {

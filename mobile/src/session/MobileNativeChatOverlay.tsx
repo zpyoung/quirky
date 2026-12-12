@@ -7,6 +7,7 @@ import {
   type NativeChatReply
 } from '../../../src/shared/native-chat-reply'
 import { indexNativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
+import { agentJournalStatedTurns } from '../../../src/shared/native-chat-tool-call-revisions'
 import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -153,11 +154,18 @@ export function MobileNativeChatOverlay({
     () => indexNativeChatSubagentDetails(fullContent.messages, childViews),
     [fullContent.messages, childViews]
   )
+  const journalItems = controller.nativeChatTurnJournal?.items
+  const statedTurns = useMemo(() => agentJournalStatedTurns(journalItems), [journalItems])
   const folded = useMobileNativeChatFoldReuse(
     useMemo(
       () =>
-        foldMobileNativeChatMessages(fullContent.messages, agent, controller.nativeChatReceipts),
-      [fullContent.messages, agent, controller.nativeChatReceipts]
+        foldMobileNativeChatMessages(
+          fullContent.messages,
+          agent,
+          controller.nativeChatReceipts,
+          statedTurns
+        ),
+      [fullContent.messages, agent, controller.nativeChatReceipts, statedTurns]
     ),
     sendSurfaceId
   )

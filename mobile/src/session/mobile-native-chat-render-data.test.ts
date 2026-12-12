@@ -6,6 +6,7 @@ import type {
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { nativeChatBlockSource } from '../../../src/shared/native-chat-work-run-sources'
 import { projectStructuredItemsToNativeChat } from '../../../src/shared/structured-agent-session-projection'
+import { agentJournalStatedTurns } from '../../../src/shared/native-chat-tool-call-revisions'
 import {
   buildMobileNativeChatTransientData,
   foldMobileNativeChatMessages,
@@ -447,6 +448,48 @@ describe('a tool call revised by a later journal item', () => {
     expect(call && nativeChatBlockSource(call)?.itemId).toBe('call-first')
     expect(folded.map((message) => message.id)).toEqual(['say', 'between'])
     expect(folded[0]?.blocks.at(-1)).toMatchObject({ type: 'tool-result', output: 'built' })
+  })
+
+  it('keeps a failed call in its turn when a later turn reuses its call id', () => {
+    const userItem = (itemId: string, sequence: number): AgentJournalRenderItem => ({
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt: sequence,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'run it' }] }
+    })
+    const inTurn = (item: AgentJournalRenderItem, turnItemId: string): AgentJournalRenderItem => ({
+      ...item,
+      turnScope: { kind: 'turn', turnItemId }
+    })
+    const stated = [
+      userItem('u1', 1),
+      inTurn(callItem('call-a', 2, 'running'), 'turn-1'),
+      inTurn(callItem('call-a-done', 3, 'failed', 'boom'), 'turn-1'),
+      userItem('u2', 4),
+      inTurn(callItem('call-b', 5, 'completed', 'built'), 'turn-2')
+    ]
+    const positional = stated.map(({ turnScope: _turnScope, ...item }) => item)
+    for (const items of [stated, positional]) {
+      const folded = foldMobileNativeChatMessages(
+        projectStructuredItemsToNativeChat(items),
+        'claude',
+        null,
+        agentJournalStatedTurns(items)
+      )
+      const calls = folded.flatMap((message) =>
+        message.blocks.filter((block) => block.type === 'tool-call')
+      )
+      expect(
+        calls.map((call) => [
+          call.type === 'tool-call' && call.state,
+          nativeChatBlockSource(call)?.itemId
+        ])
+      ).toEqual([
+        ['failed', 'call-a'],
+        ['completed', 'call-b']
+      ])
+    }
   })
 })
 

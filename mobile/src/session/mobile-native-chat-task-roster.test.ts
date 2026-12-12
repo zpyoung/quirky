@@ -130,6 +130,33 @@ describe('mobileNativeChatWithoutTaskSpawnCalls', () => {
       mobileNativeChatWithoutTaskSpawnCalls([spawnCall, read], [spawnCall, read, subagent])
     ).toEqual([read])
   })
+
+  it('drops a spawn call only in the turn whose task row names it', () => {
+    const user = (id: string): NativeChatMessage => ({ ...row(id, []), role: 'user' })
+    const spawnCall = row('c1', [{ type: 'tool-call', name: 'Agent', input: {}, callId: 'call_0' }])
+    const subagent = row('s1', [
+      { type: 'subagent', id: 'T1', label: 'T1', state: 'working', groupId: 'g1', run: 'call_0' }
+    ])
+    // a later turn's provider numbers its calls from zero again
+    const reused = row('c2', [{ type: 'tool-call', name: 'Read', input: {}, callId: 'call_0' }])
+    const positional = [user('u1'), spawnCall, subagent, user('u2'), reused]
+    expect(mobileNativeChatWithoutTaskSpawnCalls(positional).map((message) => message.id)).toEqual([
+      'u1',
+      's1',
+      'u2',
+      'c2'
+    ])
+    const stated = new Map([
+      ['c1', 'turn-1'],
+      ['s1', 'turn-1'],
+      ['c2', 'turn-2']
+    ])
+    expect(
+      mobileNativeChatWithoutTaskSpawnCalls([spawnCall, subagent, reused], undefined, stated).map(
+        (message) => message.id
+      )
+    ).toEqual(['s1', 'c2'])
+  })
 })
 
 describe('mobileNativeChatRunProducerLabel', () => {
