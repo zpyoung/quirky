@@ -32,7 +32,7 @@ if [[ "$features" != default ]]; then
 fi
 
 started=$(date +%s)
-cargo build --locked --release -p hermes-gateway --bin hermes-gateway --timings "${feature_args[@]}" \
+cargo build --locked --release -p hermes-gateway --bin hermes-gateway --timings ${feature_args[@]+"${feature_args[@]}"} \
   2> >(tee "$out/cargo-build.log" >&2)
 finished=$(date +%s)
 
@@ -41,7 +41,7 @@ cp "$bin" "$out/hermes-gateway"
 cp target/cargo-timings/cargo-timing.html "$out/cargo-timing.html" 2>/dev/null || true
 
 otool -L "$bin" | tail -n +2 | awk '{print $1}' > "$out/linked-libraries.txt"
-cargo tree --locked -p hermes-gateway -e normal --prefix none "${feature_args[@]}" | sed 's/ (\*)//' | sort -u > "$out/cargo-tree.txt"
+cargo tree --locked -p hermes-gateway -e normal --prefix none ${feature_args[@]+"${feature_args[@]}"} | sed 's/ (\*)//' | sort -u > "$out/cargo-tree.txt"
 codesign -dv "$bin" > "$out/codesign.txt" 2>&1 || true
 strings -a "$bin" | grep -iE 'python|hermes-python-host|\.hermes/|uv run' | sort -u | head -200 > "$out/binary-python-strings.txt" || true
 
