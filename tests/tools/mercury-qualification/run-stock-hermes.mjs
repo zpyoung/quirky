@@ -660,6 +660,12 @@ if (problems.length) {
 
 const removed = roots.map(({ label, root }) => {
   if (!opts['keep-root']) {
+    // a timed-out `hermes cron tick` can orphan installer children that keep writing under the root
+    try {
+      execFileSync('/usr/bin/pkill', ['-KILL', '-f', root])
+    } catch {
+      // no surviving process referenced this root
+    }
     removeDisposableRoot(root)
   }
   return { label, removed: !existsSync(root) }

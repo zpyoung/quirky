@@ -24,7 +24,11 @@ export function createDisposableRoot(label) {
 }
 
 export function removeDisposableRoot(root) {
-  rmSync(root, { recursive: true, force: true })
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
+  } catch {
+    // a lingering child can still be writing; the caller records whether the root survived
+  }
 }
 
 /**

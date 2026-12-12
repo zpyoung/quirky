@@ -1,7 +1,7 @@
 name: Mercury gateway qualification
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'tests/tools/mercury-qualification/**'
       - '!tests/tools/mercury-qualification/evidence/**'
@@ -11,7 +11,7 @@ permissions:
   contents: read
 concurrency:
   group: mercury-qualification-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   MERCURY_REPOSITORY: zpyoung/mercury-hermes-rust-rewrite
   MERCURY_PIN: cda9167e28368f1bad57dbb8a8d123897c94ff51
@@ -201,7 +201,7 @@ jobs:
 
   report:
     needs: [build, qualify, scale, upstream-tests, stock-hermes]
-    if: always()
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
