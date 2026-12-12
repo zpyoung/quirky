@@ -60,13 +60,14 @@ const ReviewIdentitySchema = z.object({
   number: z.number()
 })
 
-/** What a step records about its outcome; `reconcilingSince` and `review` are engine bookkeeping. */
+/** What a step records about its outcome; `reconcilingSince`, `review` and `branchHead` are engine bookkeeping. */
 export const StepResultSchema = z.object({
   prUrl: z.string().optional(),
   filedIssueUid: z.string().optional(),
   error: z.string().optional(),
   reconcilingSince: z.number().optional(),
-  review: ReviewIdentitySchema.optional()
+  review: ReviewIdentitySchema.optional(),
+  branchHead: z.string().optional()
 })
 export type StepResult = z.infer<typeof StepResultSchema>
 

@@ -20,6 +20,7 @@ import { readText, readNumber, loadIssue } from '../issues-row-mapping'
 import { readProject } from '../issues-projects'
 import { readDefinition } from './workflow-definitions'
 import { sha256, type EngineContext } from './workflow-engine-context'
+import { isTerminalRunState } from './workflow-holds'
 import type { PlanningPort, WorkflowRuntimePorts } from './workflow-launch-ports'
 import { openOffer, readRun, readStep } from './workflow-run-rows'
 
@@ -389,7 +390,7 @@ export function basisIsStale(scope: IssueWriteScope, basis: PlanBasis): boolean 
     )
   }
   const run = readRun(scope.db, basis.runId)
-  if (!run || run.workflowRev !== basis.workflowRev || run.state === 'canceled') {
+  if (!run || run.workflowRev !== basis.workflowRev || isTerminalRunState(run.state)) {
     return true
   }
   const step = readStep(scope.db, basis.runId, basis.stepId)

@@ -20,6 +20,7 @@ import { readIssueMatchFacts, type IssueWriteScope } from '../issue-store'
 import { loadIssue } from '../issues-row-mapping'
 import { guardTargetFor } from './workflow-branch-guard'
 import { readDefinition, readWorkflow } from './workflow-definitions'
+import { applyCreationHolds } from './workflow-detection'
 import { SYSTEM_ORIGIN, writeTx, type EngineContext } from './workflow-engine-context'
 import {
   basisIsStale,
@@ -202,6 +203,16 @@ function startOne(
     actor,
     summary: `Workflow ${definition.name} was started by hand on ${loadIssue(scope.db, item.issueUid)?.id ?? 'the issue'}`
   })
+  const facts = readIssueMatchFacts(scope.db, item.issueUid)
+  if (!facts) {
+    throw stale([{ issueUid: item.issueUid, reason: 'it is no longer available' }])
+  }
+  applyCreationHolds(
+    scope,
+    runId,
+    { pausedReason: readWorkflow(scope.db, workflow.uid)?.pausedReason ?? null },
+    facts
+  )
   return runId
 }
 

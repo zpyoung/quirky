@@ -7,6 +7,8 @@ import { serializeWorkflow } from '../../../shared/issues/workflows/workflow-yam
 import { HUMAN, QUIRKY_KEY } from '../issues-fixtures'
 import {
   DAY,
+  MINUTE,
+  agentOnBranch,
   bugFixAt,
   hotBugs,
   workflowHarness,
@@ -20,6 +22,7 @@ const MERGED = {
   headSha: null
 } as const
 const CLOSED = { ...MERGED, state: 'closed' } as const
+const OPEN = { ...MERGED, state: 'open' } as const
 
 function auto(overrides: Partial<WorkflowDefinition> = {}): WorkflowDefinition {
   return hotBugs({ approval: 'auto', ...overrides })
@@ -170,6 +173,35 @@ describe('start-work gates', () => {
     expect(run.state).toBe('active')
     expect(run.offer).toBeNull()
     expect(h.attention.requests).toEqual([])
+  })
+
+  it('raises no offer and launches nothing when the run is dismissed while its first plan is being prepared', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(hotBugs())
+    let reachPlanning!: () => void
+    const planning = new Promise<void>((resolve) => {
+      reachPlanning = resolve
+    })
+    let finishPlanning!: () => void
+    const finish = new Promise<void>((resolve) => {
+      finishPlanning = resolve
+    })
+    h.ports.planning.repoLabel = async () => {
+      reachPlanning()
+      await finish
+      return 'quirky'
+    }
+    const issue = await h.fileIssue('Lock leak', { priority: 'urgent' })
+    await planning
+    const run = h.runOf(issue.id)
+
+    await h.engine.dismiss({ runId: run.id }, HUMAN)
+    finishPlanning()
+    await h.settle()
+
+    expect(h.detail(run.id)).toMatchObject({ state: 'dismissed', offer: null, steps: [] })
+    expect(h.attention.requests).toEqual([])
+    expect(h.launchers.worktreeRun.launched).toEqual([])
   })
 
   it('queues over the cap, then launches or drops after a re-check when a slot frees', async () => {
@@ -455,6 +487,33 @@ describe('waits', () => {
     expect(h.events().map((event) => event.kind)).toContain('wait-overridden')
   })
 
+  it('keeps the review a branch wait first found, so another merged review on a reused branch does not end it', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      auto(waitAfterFix({ type: 'wait', for: 'branch_merged', timeout: '14d', met: 'end' }))
+    )
+    const { run } = await urgentRun(h)
+    h.review.byBranchResult = OPEN
+    h.endWork(run.id, { state: 'done', prUrl: null })
+    await h.settle()
+    expect(h.detail(run.id).state).toBe('waiting')
+
+    const olderReview = { ...MERGED.identity, number: 41 }
+    h.review.byBranchResult = { ...MERGED, identity: olderReview }
+    h.advance(6 * MINUTE)
+    await h.engine.tick()
+    expect(h.detail(run.id).state).toBe('waiting')
+    expect(h.review.byBranchCalls.at(-1)).toMatchObject({
+      known: OPEN.identity,
+      headCommit: 'c0ffee'
+    })
+
+    h.review.byBranchResult = MERGED
+    h.advance(6 * MINUTE)
+    await h.engine.tick()
+    expect(h.detail(run.id).state).toBe('done')
+  })
+
   it('keeps a run in flight on the revision it started with', async () => {
     const h = workflowHarness()
     const follow = auto({
@@ -535,6 +594,36 @@ describe('manual runs', () => {
     expect(h.detail(started.id)).toMatchObject({ state: 'pending' })
     expect(h.detail(started.id).offer?.plan?.action).toBe('feed_workstream')
   })
+
+  it('holds a manual run on an issue filed from an unmerged branch until it is released', async () => {
+    const h = workflowHarness()
+    const uid = h.saveWorkflow(hotBugs())
+    h.review.byBranchResult = OPEN
+    const issue = await h.fileIssue('Filed from a branch', {
+      priority: 'low',
+      actor: agentOnBranch('zpyoung/composer-ime')
+    })
+    const [preview] = await h.engine.previewRuns({ workflowUid: uid, issueUids: [issue.uid] })
+    expect(preview).toMatchObject({ heldBy: 'branch', branch: 'zpyoung/composer-ime' })
+
+    const [started] = await h.engine.startRuns(
+      {
+        workflowUid: uid,
+        workflowRev: 1,
+        items: [{ issueUid: issue.uid, stepId: 'fix', planHash: preview.plan?.hash ?? null }]
+      },
+      HUMAN
+    )
+    await h.settle()
+
+    expect(h.detail(started.id)).toMatchObject({ origin: 'manual', state: 'held' })
+    expect(h.detail(started.id).holds.map((hold) => hold.reason)).toEqual(['branch'])
+    expect(h.launchers.worktreeRun.launched).toEqual([])
+
+    await h.engine.release({ runId: started.id, mode: 'now' }, HUMAN)
+    await h.settle()
+    expect(h.detail(started.id)).toMatchObject({ state: 'active', offer: null })
+  })
 })
 
 describe('launching and reconciling', () => {
@@ -574,6 +663,46 @@ describe('launching and reconciling', () => {
     await h.engine.tick()
     expect(h.detail(run.id).state).toBe('active')
     expect(h.launchers.worktreeRun.launched).toHaveLength(1)
+  })
+
+  it('keeps a reconciling launch and its slot while its launcher is unavailable', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(auto())
+    h.launchers.worktreeRun.throwAfterCreate = 'connection reset'
+    const first = await urgentRun(h, 'First')
+    const second = await urgentRun(h, 'Second')
+    expect(h.detail(first.run.id).steps[0].state).toBe('reconciling')
+
+    h.ports.worktreeRun = null
+    await h.engine.tick()
+
+    expect(h.detail(first.run.id)).toMatchObject({ state: 'launching' })
+    expect(h.detail(first.run.id).steps[0].state).toBe('reconciling')
+    expect(h.detail(second.run.id).state).toBe('queued')
+    expect(h.engine.hostSettings().activeOnHost).toBe(1)
+
+    h.ports.worktreeRun = h.launchers.worktreeRun
+    h.launchers.worktreeRun.throwAfterCreate = null
+    await h.engine.tick()
+    expect(h.detail(first.run.id).state).toBe('active')
+    expect(h.launchers.worktreeRun.launched).toEqual([`${first.run.id}/fix`])
+  })
+
+  it('does not launch for a run that ended before its work started, and frees the slot', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(auto())
+    h.launchers.worktreeRun.throwOnLaunch = 'network down'
+    const { run } = await urgentRun(h)
+    expect(h.detail(run.id).steps[0].state).toBe('reconciling')
+
+    await h.engine.cancel({ runId: run.id }, HUMAN)
+    h.launchers.worktreeRun.throwOnLaunch = null
+    await h.engine.tick()
+
+    expect(h.launchers.worktreeRun.launched).toEqual([])
+    expect(h.detail(run.id)).toMatchObject({ state: 'canceled' })
+    expect(h.detail(run.id).steps[0].state).toBe('failed')
+    expect(h.engine.hostSettings().activeOnHost).toBe(0)
   })
 
   it('fails the step only on a typed refusal, and frees the slot', async () => {
@@ -672,6 +801,33 @@ describe('failures', () => {
     const next = await urgentRun(h, 'Four')
     expect(next.run).toMatchObject({ state: 'held' })
     expect(next.run.holds.map((hold) => hold.reason)).toEqual(['workflow-paused'])
+  })
+
+  it('ends a failed run failed when it reaches an unmet wait with no not-met path', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(
+      auto({
+        steps: {
+          fix: {
+            type: 'action',
+            action: 'worktree_run',
+            pipeline: 'bug-fix',
+            done: 'gate',
+            failed: 'gate'
+          },
+          gate: { type: 'wait', for: 'pr_merged', timeout: '14d', met: 'end' }
+        }
+      })
+    )
+    const { run } = await urgentRun(h)
+
+    h.endWork(run.id, { state: 'failed', reason: 'a stage stopped' })
+    await h.settle()
+
+    expect(h.detail(run.id)).toMatchObject({
+      state: 'failed',
+      failure: { stepId: 'fix', reason: 'a stage stopped' }
+    })
   })
 
   it('resets the streak when a run finishes', async () => {

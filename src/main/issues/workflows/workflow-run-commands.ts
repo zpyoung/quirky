@@ -21,6 +21,7 @@ import { endRun } from './workflow-run-finish'
 import {
   SLOT_STEP_STATES,
   insertEvent,
+  listHolds,
   listSteps,
   openOffer,
   readOffer,
@@ -88,6 +89,9 @@ export function approveOffer(
     const refusal = offer ? offerRefusal(scope, offer) : null
     if (!offer || refusal) {
       throw refusal ?? new IssuesError('not_found', 'Workflow offer not found')
+    }
+    if (isTerminalRunState(requireRun(scope.db, offer.runId).state)) {
+      throw conflict('This is no longer waiting for a decision', 'offer_ended')
     }
     const step = requireStep(scope.db, offer.runId, offer.stepId)
     if (step.state !== (offer.kind === 'wait' ? 'waiting' : 'approval')) {
@@ -296,7 +300,8 @@ export function setAutomationPaused(
       if (!run) {
         continue
       }
-      if (input.onResume === 'dismiss') {
+      const onlyPaused = listHolds(scope.db, runId).every((hold) => hold.reason === 'paused')
+      if (input.onResume === 'dismiss' && onlyPaused) {
         endRun(scope, fx, runId, 'dismissed', 'automation was paused', actor)
       } else {
         clearHold(scope, run, 'paused', actor, 'Automation resumed')
