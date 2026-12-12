@@ -6,7 +6,7 @@ import {
   workstreamResult
 } from './workstream-rpc-param-primitives'
 
-export const STAGE_TASK_ACTION_VALUES = ['widen', 'redispatch', 'drop', 'stop'] as const
+export const STAGE_TASK_ACTION_VALUES = ['widen', 'redispatch', 'drop', 'stop', 'complete'] as const
 export const TASK_EDGE_KIND_VALUES = ['dependency', 'ordering'] as const
 export const SCOPED_WORKER_OP_VALUES = [
   'fork',
@@ -65,6 +65,7 @@ export const workstreamStageTaskActionParams = z.object({
   action: z.enum(STAGE_TASK_ACTION_VALUES),
   addScope: z.array(z.string()).optional(),
   contract: z.string().optional(),
+  head: z.string().optional(),
   reason: z.string()
 })
 export const workstreamStageTaskActionResult = workstreamResult

@@ -19,7 +19,12 @@ function satisfied(graph: TaskGraphRunState, depId: string, edge: 'dependency' |
   if (record.status === 'dropped') {
     return edge === 'ordering'
   }
-  return isDone(record) && (record.degraded === 'folder' || memberSettled(graph, spec.memberKey))
+  return (
+    isDone(record) &&
+    (record.degraded === 'folder' ||
+      record.degraded === 'remote-serial' ||
+      memberSettled(graph, spec.memberKey))
+  )
 }
 
 /**
