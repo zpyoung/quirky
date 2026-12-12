@@ -279,12 +279,15 @@ async function seedMonitoringCard(page: Page): Promise<string> {
         'codex',
         { updatedAt: now, stateStartedAt: now - 1_000 }
       )
-      const written = await store
-        .getState()
-        .updateWorktreeMeta(worktree.id, { tags: assignmentOrder, addTags: assignmentOrder })
+      // The sidebar sends its optimistic list sorted and the additions in the order they were picked.
+      const written = await store.getState().updateWorktreeMeta(worktree.id, {
+        tags: [...assignmentOrder].sort((left, right) => left.localeCompare(right)),
+        addTags: assignmentOrder
+      })
       if (!written.ok) {
         throw new Error(`Could not assign tags: ${written.error}`)
       }
+      await store.getState().fetchWorktrees(worktree.repoId)
       return worktree.id
     },
     { assignmentOrder: TAGS_IN_ASSIGNMENT_ORDER }
