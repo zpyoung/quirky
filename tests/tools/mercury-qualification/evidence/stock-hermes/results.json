@@ -7,7 +7,7 @@
       "id": "H01",
       "title": "Startup over stdio with ready, capabilities and session.create captured",
       "source": "executed",
-      "seconds": 7.097,
+      "seconds": 12.013,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -15,7 +15,7 @@
           "ready": true,
           "session_created": true
         },
-        "ready_ms": 3559,
+        "ready_ms": 6390,
         "ready_payload_keys": [
           "change_events",
           "replay_epoch",
@@ -76,7 +76,7 @@
       "id": "H03",
       "title": "Interruption: a hung model stream is cancelled and the session stays usable",
       "source": "executed",
-      "seconds": 8.477,
+      "seconds": 9.869,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -84,7 +84,7 @@
         "interrupt_result": {
           "status": "interrupted"
         },
-        "turn_ended_ms": 303,
+        "turn_ended_ms": 77,
         "ended_event": {
           "type": "message.complete",
           "status": "interrupted"
@@ -98,7 +98,7 @@
       "id": "H05",
       "title": "Persistent recall and a resumed session across a process restart",
       "source": "executed",
-      "seconds": 10.649,
+      "seconds": 15.337,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -107,14 +107,14 @@
         "resumed_history_user_messages": 3,
         "recall_text": "SEEN:stock-fact",
         "memory_write_approvals_asked": 0,
-        "restart_cold_start_ms": 894
+        "restart_cold_start_ms": 1283
       }
     },
     {
       "id": "H07",
       "title": "Reviewed skill revision: write is staged, reviewed and applied by approval",
       "source": "executed",
-      "seconds": 5.512,
+      "seconds": 4.549,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -134,7 +134,7 @@
       "id": "H08",
       "title": "Bounded delegation: children run, depth and fan-out are measured",
       "source": "executed",
-      "seconds": 25.452,
+      "seconds": 27.079,
       "status": "fail",
       "evidence": {
         "failures": [
@@ -157,7 +157,7 @@
       "id": "H09",
       "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
       "source": "executed",
-      "seconds": 6.912,
+      "seconds": 7.577,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -186,10 +186,12 @@
       "id": "H10",
       "title": "Tool denial: a denied terminal approval leaves no effect",
       "source": "executed",
-      "seconds": 5.956,
-      "status": "pass",
+      "seconds": 6.428,
+      "status": "fail",
       "evidence": {
-        "failures": [],
+        "failures": [
+          "plain file write ran without an approval prompt, so the deny decision never applied"
+        ],
         "outcome": "ran",
         "plain_write": {
           "approval_asked": false,
@@ -215,13 +217,13 @@
           "timeout_s"
         ]
       },
-      "notes": "The plain printf redirect may not be classed dangerous by stock; the rm -rf probe shows the approval gate itself denies without effect."
+      "notes": "plain_write.approval_asked shows whether stock gated the plain printf redirect at all; the rm -rf probe shows its gate denying a command it classes dangerous."
     },
     {
       "id": "H11",
       "title": "Scheduled wake fires once across a live gateway and two ticks",
       "source": "executed",
-      "seconds": 156.95,
+      "seconds": 160.579,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -233,7 +235,7 @@
           "spawnSync <RUNNER_HOME> ETIMEDOUT",
           ""
         ],
-        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  209654547235 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 15:11\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
+        "cron_list": "\n┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  f2ad90cecaf9 [active]\n    Name:      mq-wake\n    Schedule:  once at 2026-12-12 23:12\n    Repeat:    1/1\n    Next run:  <TIME>\n    Deliver:   local\n    Execution: unknown  <hex-34>\n\n",
         "driver": "hermes gateway run (ticker + headless cron tick x2); headless tick holds agent jobs unless a gateway is up"
       }
     }

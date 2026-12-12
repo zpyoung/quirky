@@ -5,11 +5,11 @@
       "id": "M01",
       "title": "Startup on loopback port 0 with ready, describe and discover captured",
       "source": "executed",
-      "seconds": 0.28,
+      "seconds": 0.246,
       "status": "pass",
       "evidence": {
         "failures": [],
-        "cold_start_ms": 227,
+        "cold_start_ms": 189,
         "health_status": 200,
         "method_count": 177,
         "capabilities": [
@@ -37,7 +37,7 @@
       "id": "M02",
       "title": "Unsupported creation parameters and upstream methods recorded",
       "source": "executed",
-      "seconds": 0.124,
+      "seconds": 0.086,
       "status": "pass",
       "evidence": {
         "outcomes": {
@@ -89,7 +89,7 @@
       "id": "M03",
       "title": "Session lifecycle: create, attach, stream, approve, deny, cancel, reconnect, retry",
       "source": "executed",
-      "seconds": 1.045,
+      "seconds": 0.962,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -109,9 +109,9 @@
           "message.delta",
           "message.complete"
         ],
-        "submit_to_first_delta_ms": 35.4,
-        "submit_to_provider_ms": 31.4,
-        "interrupt_to_complete_ms": 3.3,
+        "submit_to_first_delta_ms": 22.8,
+        "submit_to_provider_ms": 19.4,
+        "interrupt_to_complete_ms": 2.5,
         "outcome": {
           "interrupt": "interrupted",
           "denial": "denied_no_effect"
@@ -140,7 +140,7 @@
       "id": "M04",
       "title": "Unauthorized mutations are refused without changing state",
       "source": "executed",
-      "seconds": 0.029,
+      "seconds": 0.01,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -180,7 +180,7 @@
       "id": "M05",
       "title": "Persistent recall and a resumed session across an owner restart",
       "source": "executed",
-      "seconds": 0.775,
+      "seconds": 0.552,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -190,7 +190,7 @@
         },
         "recall": "SEEN:avatar-fact",
         "resumed_history": "HISTORY:3",
-        "restart_cold_start_ms": 103,
+        "restart_cold_start_ms": 76,
         "same_port_after_restart": false
       }
     },
@@ -198,7 +198,7 @@
       "id": "M06",
       "title": "Two bots keep isolated memories inside one Avatar profile",
       "source": "executed",
-      "seconds": 0.909,
+      "seconds": 0.654,
       "status": "partial",
       "evidence": {
         "failures": [],
@@ -259,7 +259,7 @@
       "id": "M07",
       "title": "Reviewed skill revision: propose, review, approve, edit with revision fence",
       "source": "executed",
-      "seconds": 0.165,
+      "seconds": 0.127,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -303,7 +303,7 @@
       "id": "M08",
       "title": "Bounded delegation: children run, depth and fan-out are capped",
       "source": "executed",
-      "seconds": 0.279,
+      "seconds": 0.133,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -325,7 +325,7 @@
       "id": "M09",
       "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
       "source": "executed",
-      "seconds": 1.455,
+      "seconds": 1.342,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -350,7 +350,7 @@
       "id": "M10",
       "title": "Tool denial by profile policy hides and refuses disabled tools",
       "source": "executed",
-      "seconds": 0.277,
+      "seconds": 0.291,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -367,7 +367,7 @@
       "id": "M11",
       "title": "Scheduled wake fires once and manual trigger retries are idempotent",
       "source": "executed",
-      "seconds": 101.302,
+      "seconds": 101.267,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -388,7 +388,7 @@
       "id": "M12",
       "title": "Crash mid-turn: no automatic replay, unknown outcome held until resolved",
       "source": "executed",
-      "seconds": 4.532,
+      "seconds": 4.339,
       "status": "pass",
       "evidence": {
         "failures": [],
@@ -441,7 +441,7 @@
       "id": "M13",
       "title": "Runtime dependencies: no Python, no personal home, loopback only",
       "source": "executed",
-      "seconds": 0.157,
+      "seconds": 0.102,
       "status": "pass",
       "evidence": {
         "failures": [],

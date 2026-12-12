@@ -8,11 +8,11 @@
       "operations": [
         {
           "action": "add",
-          "content": "MQ-FACT-STOCK-d78278d0"
+          "content": "MQ-FACT-STOCK-3bd97728"
         }
       ]
     },
-    "duration_s": 0.011140108108520508,
+    "duration_s": 0.016669034957885742,
     "result": {
       "success": true,
       "done": true,

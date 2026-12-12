@@ -1,9 +1,9 @@
 {
   "method": "command.dispatch",
   "params": {
-    "session_id": "26af4b8b",
+    "session_id": "a09fac1a",
     "name": "skills",
-    "arg": "approve b660d112"
+    "arg": "approve f21ac330"
   },
   "result_shape": {
     "output": "string",
