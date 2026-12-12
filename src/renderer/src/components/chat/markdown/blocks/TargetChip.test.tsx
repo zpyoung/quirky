@@ -7,7 +7,9 @@ import { TargetChip } from './TargetChip'
 
 afterEach(cleanup)
 
-function chipRuntime(openFile: ReturnType<typeof vi.fn>): { current: MarkdownRuntime } {
+function chipRuntime(openFile: NonNullable<MarkdownRuntime['assets']>['openFile']): {
+  current: MarkdownRuntime
+} {
   return {
     current: {
       onOpenLink: () => {},
