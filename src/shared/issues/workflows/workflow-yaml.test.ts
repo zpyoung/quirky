@@ -284,6 +284,14 @@ describe('structural problems', () => {
     expect(result.problems[0].line).toBeGreaterThan(0)
   })
 
+  it('reports an unresolved alias as a positioned syntax problem', () => {
+    const result = parseWorkflowYaml('demo', 'id: demo\nname: *missing\n')
+    expect(result.definition).toBeNull()
+    expect(result.problems).toEqual([
+      expect.objectContaining({ code: 'yaml_syntax', line: 2, column: 7 })
+    ])
+  })
+
   it('reports a document that is not a mapping at line 1', () => {
     const result = parseWorkflowYaml('demo', '- a\n- b\n')
     expect(result.definition).toBeNull()

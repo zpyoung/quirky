@@ -79,6 +79,20 @@ function positionOf(
   return line > 0 ? { line, column: col } : null
 }
 
+function unresolvedAliasRange(doc: Document): Range | null {
+  let found: Range | null = null
+  visit(doc, {
+    Alias(_key, node) {
+      if (node.resolve(doc) === undefined && node.range) {
+        found = node.range
+        return visit.BREAK
+      }
+      return undefined
+    }
+  })
+  return found
+}
+
 function problemPath(problem: WorkflowProblem): string[] {
   const field = problem.field === undefined ? [] : problem.field.split('.')
   return problem.stepId === undefined ? field : ['steps', problem.stepId, ...field]
@@ -138,7 +152,23 @@ export function parseWorkflowYaml(
     }
   }
 
-  const raw: unknown = doc.toJS()
+  let raw: unknown
+  try {
+    raw = doc.toJS()
+  } catch (error) {
+    const range = unresolvedAliasRange(doc)
+    const start = range ? lineCounter.linePos(range[0]) : null
+    return {
+      definition: null,
+      problems: [
+        {
+          code: 'yaml_syntax',
+          message: error instanceof Error ? error.message : 'Workflow YAML could not be read.',
+          ...(start && start.line > 0 ? { line: start.line, column: start.col } : {})
+        }
+      ]
+    }
+  }
   if (!isPlainRecord(raw)) {
     return {
       definition: null,
