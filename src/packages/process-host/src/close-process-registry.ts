@@ -5,22 +5,23 @@ export async function closeProcessRegistry(input: {
   closeEntry: (id: string) => Promise<boolean>
   failureMessage: string
 }): Promise<void> {
-  const errors: unknown[] = []
-  for (let attempt = 0; attempt < input.attempts && input.hasEntries(); attempt += 1) {
+  const failures: unknown[] = []
+  for (let attempt = 0; attempt < input.attempts && input.hasEntries(); attempt++) {
+    const entries = Array.from(input.entryIds())
     await Promise.all(
-      [...input.entryIds()].map(async (id) => {
+      entries.map(async (id) => {
         try {
           await input.closeEntry(id)
-        } catch (error) {
-          errors.push(error)
+        } catch (reason) {
+          failures.push(reason)
         }
       })
     )
   }
-  if (!input.hasEntries()) {
-    return
+  if (input.hasEntries()) {
+    if (failures.length) {
+      throw new AggregateError(failures, input.failureMessage)
+    }
+    throw new Error(input.failureMessage)
   }
-  throw errors.length > 0
-    ? new AggregateError(errors, input.failureMessage)
-    : new Error(input.failureMessage)
 }
