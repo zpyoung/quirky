@@ -58,6 +58,7 @@ export const workstreamsApi: WorkstreamsBridge = {
   stageShow: (params) => call('workstream.stageShow', params),
   stageAdvance: (params) => call('workstream.stageAdvance', params),
   stageSkipRequest: (params) => call('workstream.stageSkipRequest', params),
+  stageVeto: (params) => call('workstream.stageVeto', params),
   oneOffPreflight: (params) => call('workstream.oneOffPreflight', params),
   oneOffStart: (params) => call('workstream.oneOffStart', params),
   oneOffStop: (params) => call('workstream.oneOffStop', params),

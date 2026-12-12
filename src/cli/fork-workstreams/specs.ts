@@ -290,5 +290,100 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'quirky workstream stage handoff --note "Repro fails at base" --test-command "vitest run" --test-file tests/repro.test.ts'
     ]
+  },
+  {
+    path: ['workstream', 'stage', 'tasks', 'submit'],
+    summary: 'Submit the task graph for a task-graph stage',
+    usage: 'quirky workstream stage tasks submit --file <path> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'file'],
+    notes: [
+      '--file holds JSON: an array of tasks, or an object with a tasks array. Each task has id, title, contract, acceptance, scopeFiles, memberKey, dependsOn and orderAfter.',
+      ID_NOTE
+    ],
+    examples: ['quirky workstream stage tasks submit --file tasks.json']
+  },
+  {
+    path: ['workstream', 'stage', 'tasks', 'amend'],
+    summary: 'Add, revise or reclassify tasks in the submitted task graph',
+    usage: 'quirky workstream stage tasks amend --file <path> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'file'],
+    notes: ['--file holds a JSON object with any of add, revise and reclassify.', ID_NOTE],
+    examples: ['quirky workstream stage tasks amend --file amend.json']
+  },
+  {
+    path: ['workstream', 'stage', 'task'],
+    summary: 'Widen, redispatch, drop, stop or complete one task of a task-graph stage',
+    usage:
+      'quirky workstream stage task <widen|redispatch|drop|stop|complete> --task <id> --reason <text> [--add-scope <path>]... [--contract-file <path>] [--head <sha>] [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'stage',
+      'action',
+      'task',
+      'reason',
+      'add-scope',
+      'contract-file',
+      'head'
+    ],
+    positionalArgs: ['action'],
+    repeatableFlags: ['add-scope'],
+    notes: [
+      'Put the action before any flag so it is not read as a flag value.',
+      '--add-scope names files to add to the task scope (widen); --contract-file replaces the task contract (redispatch); --head is the commit to accept (complete).',
+      ID_NOTE
+    ],
+    examples: [
+      'quirky workstream stage task widen --task T3 --add-scope src/api/billing.ts --reason "Shared type lives here"'
+    ]
+  },
+  {
+    path: ['workstream', 'stage', 'rework'],
+    summary: 'Ask for a task to be reworked after a checkpoint review',
+    usage:
+      'quirky workstream stage rework --checkpoint <id> --task <id> --reason <text> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'checkpoint', 'task', 'reason'],
+    notes: [ID_NOTE],
+    examples: [
+      'quirky workstream stage rework --checkpoint cp1 --task T4 --reason "Builds on the superseded T2"'
+    ]
+  },
+  {
+    path: ['workstream', 'stage', 'lens-report'],
+    summary: 'Report the findings of the lens this session reviewed',
+    usage: 'quirky workstream stage lens-report --file <path> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'file'],
+    notes: ['--file holds the lens report as a JSON object. Only a lens session reports.', ID_NOTE],
+    examples: ['quirky workstream stage lens-report --file report.json']
+  },
+  {
+    path: ['workstream', 'stage', 'lens-relaunch'],
+    summary: 'Relaunch a lens that crashed, timed out or could not review',
+    usage: 'quirky workstream stage lens-relaunch --lens <id> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'lens'],
+    notes: [ID_NOTE],
+    examples: ['quirky workstream stage lens-relaunch --lens security-failure-modes']
+  },
+  {
+    path: ['workstream', 'stage', 'rulings'],
+    summary: 'Rule on every finding of the current review round',
+    usage: 'quirky workstream stage rulings --file <path> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'file'],
+    notes: [
+      '--file holds JSON: an array of rulings, or an object with a rulings array. Rule on every finding.',
+      ID_NOTE
+    ],
+    examples: ['quirky workstream stage rulings --file rulings.json']
+  },
+  {
+    path: ['workstream', 'stage', 'fix-packets'],
+    summary: 'Submit fix packets for the accepted findings',
+    usage: 'quirky workstream stage fix-packets --file <path> [--stage <id>] [--id <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'stage', 'file'],
+    notes: [
+      '--file holds JSON: an array of packets, or an object with a packets array. Each packet has id, findingIds, scopeFiles, acceptance, brief and memberKey.',
+      ID_NOTE
+    ],
+    examples: ['quirky workstream stage fix-packets --file packets.json']
   }
 ]

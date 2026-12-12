@@ -1,6 +1,12 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/capability'
-import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
+import {
+  WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY,
+  WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
+} from '../../shared/fork-workstreams/pipeline-capability'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { HandlerContext } from '../dispatch'
 import { exitCodeFor } from '../public-cli/exit-codes'
@@ -379,5 +385,251 @@ describe('quirky workstream stage commands', () => {
     expect(failure).toMatchObject({ code: 'invalid_argument' })
     expect(exitCodeFor(failure)).toBe(2)
     expect(callMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('quirky workstream stage-kind verbs', () => {
+  const KIND_CAPS = [
+    WORKSTREAMS_RUNTIME_CAPABILITY,
+    WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY,
+    WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
+  ]
+  const TASK = {
+    id: 'T1',
+    title: 'Add the endpoint',
+    contract: 'Expose GET /x',
+    acceptance: ['pnpm test'],
+    scopeFiles: ['src/x.ts'],
+    memberKey: 'worktree:repo::/w/api',
+    dependsOn: [],
+    orderAfter: []
+  }
+  let dir: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'stage-kind-cli-'))
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  function fileWith(name: string, content: unknown): string {
+    const path = join(dir, name)
+    writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content))
+    return path
+  }
+
+  it('sends the parsed tasks of tasks submit --file to workstream.stageTasksSubmit', async () => {
+    primeCapabilities(KIND_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+
+    await WORKSTREAM_HANDLERS['workstream stage tasks submit'](
+      context([
+        ['file', fileWith('tasks.json', [TASK])],
+        ['stage', 'implement'],
+        ['id', 'ws_1']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.stageTasksSubmit', { id: 'ws_1', stageId: 'implement', tasks: [TASK] }]
+    ])
+  })
+
+  it('accepts an object with a tasks array and sends amend bodies as given', async () => {
+    primeCapabilities(KIND_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage tasks submit'](
+      context([['file', fileWith('tasks.json', { tasks: [TASK] })]])
+    )
+    primeCapabilities(KIND_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage tasks amend'](
+      context([
+        [
+          'file',
+          fileWith('amend.json', {
+            add: [{ ...TASK, id: 'T2' }],
+            reclassify: [{ from: 'T2', to: 'T1', as: 'ordering' }]
+          })
+        ]
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.stageTasksSubmit', { tasks: [TASK] }],
+      [
+        'workstream.stageTasksAmend',
+        {
+          add: [{ ...TASK, id: 'T2' }],
+          reclassify: [{ from: 'T2', to: 'T1', as: 'ordering' }]
+        }
+      ]
+    ])
+  })
+
+  it.each<[string, string, string | undefined]>([
+    ['invalid JSON', '{not json', '--file is not valid JSON'],
+    ['a task missing required fields', JSON.stringify([{ id: 'T1' }]), '0.title'],
+    ['a missing file', '', 'Could not read --file']
+  ])(
+    'tasks submit --file with %s exits 2 without contacting the app',
+    async (_name, body, issue) => {
+      const path = body === '' ? join(dir, 'absent.json') : fileWith('bad.json', body)
+
+      const failure = await WORKSTREAM_HANDLERS['workstream stage tasks submit'](
+        context([['file', path]])
+      ).catch((error: unknown) => error)
+
+      expect(failure).toMatchObject({
+        code: 'invalid_argument',
+        message: expect.stringContaining(issue ?? '')
+      })
+      expect(exitCodeFor(failure)).toBe(2)
+      expect(callMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it('refuses every stage-kind verb on a runtime without workstream-pipelines-stage-kinds.v1', async () => {
+    const cases: [string, [string, string | boolean][]][] = [
+      ['workstream stage tasks submit', [['file', fileWith('t.json', [TASK])]]],
+      ['workstream stage tasks amend', [['file', fileWith('a.json', {})]]],
+      [
+        'workstream stage task',
+        [
+          ['action', 'drop'],
+          ['task', 'T1'],
+          ['reason', 'obsolete']
+        ]
+      ],
+      [
+        'workstream stage rework',
+        [
+          ['checkpoint', 'cp1'],
+          ['task', 'T1'],
+          ['reason', 'stale']
+        ]
+      ],
+      ['workstream stage lens-relaunch', [['lens', 'correctness']]],
+      ['workstream stage rulings', [['file', fileWith('r.json', [])]]],
+      ['workstream stage fix-packets', [['file', fileWith('p.json', [])]]]
+    ]
+    for (const [command, flags] of cases) {
+      primeCapabilities([WORKSTREAMS_RUNTIME_CAPABILITY, WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY])
+      await expect(WORKSTREAM_HANDLERS[command](context(flags)), command).rejects.toMatchObject({
+        code: 'incompatible_runtime'
+      })
+    }
+    expect(rpcCalls()).toEqual([])
+  })
+
+  it('maps stage task with its action, repeatable --add-scope, contract file and head', async () => {
+    primeCapabilities(KIND_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage task'](
+      context([
+        ['action', 'widen'],
+        ['task', 'T3'],
+        ['add-scope', ['src/a.ts', 'src/b.ts'].join('\u0000')],
+        ['contract-file', fileWith('contract.md', 'New contract')],
+        ['reason', 'shared type lives here']
+      ])
+    )
+    primeCapabilities(KIND_CAPS)
+    callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+    await WORKSTREAM_HANDLERS['workstream stage task'](
+      context([
+        ['action', 'complete'],
+        ['task', 'T3'],
+        ['head', 'abc123'],
+        ['reason', 'finished by hand']
+      ])
+    )
+
+    expect(rpcCalls()).toEqual([
+      [
+        'workstream.stageTaskAction',
+        {
+          taskId: 'T3',
+          action: 'widen',
+          addScope: ['src/a.ts', 'src/b.ts'],
+          contract: 'New contract',
+          reason: 'shared type lives here'
+        }
+      ],
+      [
+        'workstream.stageTaskAction',
+        { taskId: 'T3', action: 'complete', head: 'abc123', reason: 'finished by hand' }
+      ]
+    ])
+  })
+
+  it('rejects an unknown stage task action before contacting the app', async () => {
+    const failure = await WORKSTREAM_HANDLERS['workstream stage task'](
+      context([
+        ['action', 'explode'],
+        ['task', 'T1'],
+        ['reason', 'x']
+      ])
+    ).catch((error: unknown) => error)
+
+    expect(failure).toMatchObject({ code: 'invalid_argument' })
+    expect(callMock).not.toHaveBeenCalled()
+  })
+
+  it('maps rework, lens-relaunch, lens-report, rulings and fix-packets to their methods', async () => {
+    const report = {
+      lensId: 'correctness',
+      sessionId: 'claude_lens_1',
+      status: 'reported',
+      findings: [],
+      suppressedCount: 0,
+      contestedCount: 0,
+      advisoryCount: 0
+    }
+    const ruling = {
+      findingId: 'COR-1',
+      decision: 'accept',
+      effectiveSeverity: null,
+      reason: 'real bug',
+      by: 'orchestrator',
+      at: '2026-12-01T00:00:00.000Z'
+    }
+    const packet = {
+      id: 'P1',
+      findingIds: ['COR-1'],
+      scopeFiles: ['src/x.ts'],
+      acceptance: ['pnpm test'],
+      brief: 'Fix it',
+      memberKey: 'worktree:repo::/w/api'
+    }
+    const steps: [string, [string, string | boolean][]][] = [
+      [
+        'workstream stage rework',
+        [
+          ['checkpoint', 'cp1'],
+          ['task', 'T4'],
+          ['reason', 'builds on T2']
+        ]
+      ],
+      ['workstream stage lens-relaunch', [['lens', 'security-failure-modes']]],
+      ['workstream stage lens-report', [['file', fileWith('report.json', report)]]],
+      ['workstream stage rulings', [['file', fileWith('rulings.json', [ruling])]]],
+      ['workstream stage fix-packets', [['file', fileWith('packets.json', { packets: [packet] })]]]
+    ]
+    for (const [command, flags] of steps) {
+      primeCapabilities(KIND_CAPS)
+      callMock.mockResolvedValueOnce(response({ workstream: workstream() }))
+      await WORKSTREAM_HANDLERS[command](context(flags))
+    }
+
+    expect(rpcCalls()).toEqual([
+      ['workstream.stageRework', { checkpointId: 'cp1', taskId: 'T4', reason: 'builds on T2' }],
+      ['workstream.stageLensRelaunch', { lensId: 'security-failure-modes' }],
+      ['workstream.stageLensReport', { report }],
+      ['workstream.stageRulings', { rulings: [ruling] }],
+      ['workstream.stageFixPackets', { packets: [packet] }]
+    ])
   })
 })

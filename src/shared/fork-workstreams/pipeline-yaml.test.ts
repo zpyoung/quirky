@@ -88,6 +88,37 @@ describe('pipeline starters', () => {
     expect(validated.every((entry) => entry.valid && entry.issues.length === 0)).toBe(true)
   })
 
+  it('gives the Feature starter a task-graph Implement stage and a review Review stage', () => {
+    const stages = entryFromYaml('feature', FEATURE_STARTER_YAML).definition?.stages ?? []
+    const implement = stages.find((stage) => stage.id === 'implement')
+    const review = stages.find((stage) => stage.id === 'review')
+
+    expect(implement?.kind).toBe('task-graph')
+    expect(implement?.rounds).toBeNull()
+    expect(implement?.gate.kind).toBe('orchestrator')
+    expect(implement?.taskGraph).toMatchObject({
+      width: 4,
+      requireGraphApproval: false,
+      checkpoints: { enabled: true }
+    })
+    expect(implement?.taskGraph?.checkpoints.lenses).toHaveLength(3)
+    expect(review?.kind).toBe('review')
+    expect(review?.review).toMatchObject({
+      threshold: 'LOW',
+      roundCap: 5,
+      closureRounds: true,
+      fixers: { width: 4 }
+    })
+    expect(review?.review?.lenses).toHaveLength(3)
+  })
+
+  it('gives the Bug-fix starter a review Review stage and leaves its other stages standard', () => {
+    const stages = entryFromYaml('bug-fix', BUG_FIX_STARTER_YAML).definition?.stages ?? []
+
+    expect(stages.find((stage) => stage.id === 'review')?.kind).toBe('review')
+    expect(stages.filter((stage) => stage.id !== 'review').every((stage) => !stage.kind)).toBe(true)
+  })
+
   it('produces non-conflicting library entries via starterYamlFor', () => {
     const featureEntry = entryFromYaml('feature', FEATURE_STARTER_YAML)
     const customFromFeature = entryFromYaml(
@@ -126,7 +157,7 @@ describe('parsePipelineYaml and validatePipelineDefinition', () => {
         if (stage.id === 'reproduce' && stage.gate.kind === 'evidence') {
           return { ...stage, gate: { ...stage.gate, attempts: 11 } }
         }
-        if (stage.id === 'review' && stage.rounds) {
+        if (stage.id === 'simplify' && stage.rounds) {
           return { ...stage, rounds: { ...stage.rounds, max: 11 } }
         }
         return stage
@@ -138,7 +169,7 @@ describe('parsePipelineYaml and validatePipelineDefinition', () => {
       expect.objectContaining({ stageId: 'reproduce', tab: 'gate', field: 'attempts' })
     )
     expect(issues).toContainEqual(
-      expect.objectContaining({ stageId: 'review', tab: 'rounds', field: 'max' })
+      expect.objectContaining({ stageId: 'simplify', tab: 'rounds', field: 'max' })
     )
   })
 

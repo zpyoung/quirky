@@ -49,7 +49,7 @@ export const WORKSTREAM_LIAISON_RPC_METHODS = [
   'workstream.summaryMarkSeen'
 ] as const
 
-/** Gated on `workstream-pipelines.v1` (peer methods on `workstream-pipelines-peer-gate.v1`). */
+/** Gated on `workstream-pipelines.v1` (the stage-kind methods on `workstream-pipelines-stage-kinds.v1`, peer methods on `workstream-pipelines-peer-gate.v1`). */
 export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'pipeline.list',
   'pipeline.stageSkills',
@@ -65,6 +65,15 @@ export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'workstream.stageSkipRequest',
   'workstream.stageVerdict',
   'workstream.stageHandoff',
+  'workstream.stageTasksSubmit',
+  'workstream.stageTasksAmend',
+  'workstream.stageTaskAction',
+  'workstream.stageRework',
+  'workstream.stageLensReport',
+  'workstream.stageLensRelaunch',
+  'workstream.stageRulings',
+  'workstream.stageFixPackets',
+  'workstream.stageVeto',
   'pipeline.runGateCheck',
   'pipeline.readMemberState'
 ] as const
