@@ -44,6 +44,7 @@ import {
   ChatFindStepKeyProvider,
   useChatFindRunPublisher,
   useChatFindStepDisclosure,
+  useChatFindStepReveal,
   useChatFindStepTexts
 } from '../chat-find-reveal'
 import {
@@ -187,6 +188,8 @@ function CallStep({
   const { sessionId, target } = useChatTurnEnv()
   const failed = nativeChatWorkRunStepFailed(step)
   const { open, onToggle } = useChatFindStepDisclosure(failed, step.key)
+  // While find shows this step, its truncated argument unwraps so the active hit is visible.
+  const findRevealed = useChatFindStepReveal(step.key)
   const [loading, setLoading] = useState(false)
   const category = categorizeNativeChatTool(step.name)
   const Glyph = failed ? XCircle : category ? CATEGORY_GLYPH[category] : null
@@ -234,7 +237,11 @@ function CallStep({
           {arg ? (
             <span
               data-chat-find-field="arg"
-              className="min-w-0 flex-1 truncate font-mono text-xs text-chat-foreground-faint"
+              data-state={findRevealed ? 'find-revealed' : undefined}
+              className={cn(
+                'min-w-0 flex-1 font-mono text-xs text-chat-foreground-faint',
+                findRevealed ? '[overflow-wrap:anywhere]' : 'truncate'
+              )}
               title={arg}
             >
               {arg}
@@ -365,7 +372,7 @@ export function WorkRun({
   /** Draws a thought, skill or answered approval as its own step. */
   renderBlock: (block: ChatBlock) => React.ReactNode
 }): React.JSX.Element {
-  const { target } = useChatTurnEnv()
+  const { target, hostClockOffsetMs } = useChatTurnEnv()
   const listId = useId()
   const root = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLDivElement>(null)
@@ -388,14 +395,16 @@ export function WorkRun({
     .map(({ phrase, count }) => phraseWords(phrase, count))
     .join(', ')
   const producer = useChatWorkRunProducerLabel(stepKeys, sources)
-  // only a local chat's clock is the host's; a remote run omits its elapsed time
-  const startedAt = target.kind === 'local' ? nativeChatWorkRunStartedAt(steps) : undefined
+  // A local chat shares the host clock; a remote one converts by the sampled offset, and
+  // without either the run omits elapsed rather than mixing clocks.
+  const clockOffsetMs = target.kind === 'local' ? 0 : hostClockOffsetMs
+  const startedAt = clockOffsetMs === undefined ? undefined : nativeChatWorkRunStartedAt(steps)
   const now = useVisibleNow(header, working && startedAt !== undefined)
   const durationMs = working ? null : nativeChatWorkRunDurationMs(steps, boundaryAt)
   const duration = formatNativeChatStepDuration(durationMs)
   const elapsed =
-    working && startedAt !== undefined
-      ? formatNativeChatStepDuration(Math.max(0, now - startedAt))
+    working && startedAt !== undefined && clockOffsetMs !== undefined
+      ? formatNativeChatStepDuration(Math.max(0, now - clockOffsetMs - startedAt))
       : null
   const title = working
     ? translate('components.chat.run.working', 'Working')

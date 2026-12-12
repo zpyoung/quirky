@@ -9,7 +9,9 @@ const state = {
   openTaskPage: vi.fn(),
   openCommitAllDiffs: vi.fn()
 }
-let owner: { kind: 'local' } | null = { kind: 'local' }
+let owner: { kind: 'local' } | { kind: 'environment'; environmentId: string } | null = {
+  kind: 'local'
+}
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => state } }))
 vi.mock('@/lib/resolve-owner', () => ({ runtimeTargetForWorkspaceOwner: () => owner }))
@@ -36,9 +38,18 @@ const commitCompare = vi.fn()
 vi.mock('@/runtime/runtime-git-diff-client', () => ({
   getRuntimeGitCommitCompare: (...args: unknown[]) => commitCompare(...args)
 }))
+const listRuntimeFiles = vi.fn()
+const searchRuntimeFilePaths = vi.fn()
+vi.mock('@/runtime/runtime-file-search-client', () => ({
+  listRuntimeFiles: (...args: unknown[]) => listRuntimeFiles(...args),
+  searchRuntimeFilePaths: (...args: unknown[]) => searchRuntimeFilePaths(...args)
+}))
 
 import { IssuesRpcError } from '@/runtime/runtime-issues-client'
-import { createNativeChatChipAssets } from './native-chat-chip-targets'
+import {
+  createNativeChatChipAssets,
+  resolveUniqueBareWorkspaceFiles
+} from './native-chat-chip-targets'
 
 const repoScope = { worktreeId: 'wt-1', worktreePath: '/repo', runtimeEnvironmentId: null }
 const folderScope = {
@@ -64,6 +75,8 @@ beforeEach(() => {
   owner = { kind: 'local' }
   vi.clearAllMocks()
   issuesSummary.mockResolvedValue({ revision: 1, perProject: [qrkProject], lastConversion: null })
+  listRuntimeFiles.mockResolvedValue([])
+  searchRuntimeFilePaths.mockResolvedValue({ files: [], truncated: false })
 })
 
 describe('createNativeChatChipAssets', () => {
@@ -181,5 +194,90 @@ describe('createNativeChatChipAssets', () => {
     expect(state.retainIssuesTarget).toHaveBeenCalledWith({ workspace: 'wt-1' }, undefined, 'full')
     expect(state.selectIssue).toHaveBeenCalledWith('issues-key', 'QRK-38')
     expect(state.openIssuesPage).toHaveBeenCalledWith({ target: { workspace: 'wt-1' } })
+  })
+})
+
+describe('resolveUniqueBareWorkspaceFiles', () => {
+  it('resolves a bare filename to its sole exact-basename file in a local workspace', async () => {
+    listRuntimeFiles.mockResolvedValue([
+      'docs/quirk/specs/x/logic.md',
+      'src/logic.md.bak',
+      'docs/logic.mdx'
+    ])
+    const found = await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md', 'logic.md'])
+    expect(found.get('logic.md')).toBe('docs/quirk/specs/x/logic.md')
+    expect(listRuntimeFiles).toHaveBeenCalledOnce()
+    expect(listRuntimeFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { kind: 'local' },
+        worktreeId: 'wt-1',
+        worktreePath: '/repo'
+      }),
+      expect.objectContaining({ rootPath: '/repo', nameFilter: 'logic.md', maxResults: 32 })
+    )
+    expect(searchRuntimeFilePaths).not.toHaveBeenCalled()
+  })
+
+  it('settles ambiguous and missing bare filenames as null', async () => {
+    listRuntimeFiles.mockImplementation((_context: unknown, args: { nameFilter: string }) =>
+      args.nameFilter === 'logic.md'
+        ? ['a/logic.md', 'b/logic.md']
+        : ['src/other.md', 'logic.md.bak']
+    )
+    const found = await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md', 'missing.md'])
+    expect(found.get('logic.md')).toBeNull()
+    expect(found.get('missing.md')).toBeNull()
+  })
+
+  it('never resolves from an incomplete listing or an unsafe returned path', async () => {
+    listRuntimeFiles.mockResolvedValue(
+      Array.from({ length: 32 }, (_unused, index) => `docs/${index}/logic.md`)
+    )
+    expect(
+      (await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md'])).get('logic.md')
+    ).toBeNull()
+    listRuntimeFiles.mockResolvedValue(['../logic.md', '/logic.md', 'a//logic.md'])
+    expect(
+      (await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md'])).get('logic.md')
+    ).toBeNull()
+  })
+
+  it('resolves through the owning environment host and refuses its truncated results', async () => {
+    owner = { kind: 'environment', environmentId: 'env-1' }
+    searchRuntimeFilePaths.mockResolvedValue({
+      files: ['docs/logic.md', 'logic.md.bak'],
+      truncated: false
+    })
+    const found = await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md'])
+    expect(found.get('logic.md')).toBe('docs/logic.md')
+    expect(searchRuntimeFilePaths).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { kind: 'environment', environmentId: 'env-1' } }),
+      expect.objectContaining({ query: 'logic.md', limit: 32 })
+    )
+    expect(listRuntimeFiles).not.toHaveBeenCalled()
+    searchRuntimeFilePaths.mockResolvedValue({ files: ['docs/logic.md'], truncated: true })
+    expect(
+      (await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md'])).get('logic.md')
+    ).toBeNull()
+  })
+
+  it('leaves an unanswered lookup out and searches at most one batch of names', async () => {
+    listRuntimeFiles.mockRejectedValue(new Error('socket closed'))
+    const unanswered = await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md'])
+    expect(unanswered.has('logic.md')).toBe(false)
+    listRuntimeFiles.mockReset().mockResolvedValue([])
+    const names = Array.from({ length: 25 }, (_unused, index) => `file${index}.ts`)
+    const found = await resolveUniqueBareWorkspaceFiles(repoScope, names)
+    expect(listRuntimeFiles).toHaveBeenCalledTimes(24)
+    expect(found.has('file23.ts')).toBe(true)
+    expect(found.has('file24.ts')).toBe(false)
+  })
+
+  it('settles bare filenames as null when the workspace owner cannot be named', async () => {
+    owner = null
+    const found = await resolveUniqueBareWorkspaceFiles(repoScope, ['logic.md'])
+    expect(found.get('logic.md')).toBeNull()
+    expect(listRuntimeFiles).not.toHaveBeenCalled()
+    expect(searchRuntimeFilePaths).not.toHaveBeenCalled()
   })
 })

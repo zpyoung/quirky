@@ -160,13 +160,15 @@ function requestChips(
  * Resolves path candidates, chip targets and image sources through the caller's assets, caching per
  * assets instance; a new assets instance (another workspace) starts empty, so a late answer for the
  * previous workspace never reaches this one. A lookup the assets could not answer stays unresolved
- * and is asked again after a pause.
+ * and is asked again after a pause. While the stream is not settled, resolutions already cached (or
+ * already in flight) for this assets instance still show, but no new lookup starts until it settles.
  */
 function useAssetResolutions(
   assets: ChatMarkdownAssets | undefined,
   files: string[],
   chipTargets: ChatMarkdownChipTarget[],
-  images: string[]
+  images: string[],
+  settled: boolean
 ) {
   const chips = useMemo(() => chipTargets.map(nativeChatChipKey), [chipTargets])
   const [version, setVersion] = useState(0)
@@ -176,6 +178,25 @@ function useAssetResolutions(
       return
     }
     const cache = cacheFor(assets)
+    if (!settled) {
+      const waiting = [
+        ...files.map((key) => cache.pending.get(`file:${key}`)),
+        ...chips.map((key) => cache.pending.get(`chip:${key}`)),
+        ...images.map((key) => cache.pending.get(`image:${key}`))
+      ].flatMap((batch) => (batch ? [batch] : []))
+      if (waiting.length === 0) {
+        return
+      }
+      let live = true
+      void Promise.all(waiting).then(() => {
+        if (live) {
+          setVersion((value) => value + 1)
+        }
+      })
+      return () => {
+        live = false
+      }
+    }
     let retry: ReturnType<typeof setTimeout> | undefined
     const scheduleRetry = () => {
       const unansweredAt = [
@@ -214,7 +235,7 @@ function useAssetResolutions(
       live = false
       clearTimeout(retry)
     }
-  }, [assets, files, chips, chipTargets, images, retryRound])
+  }, [assets, files, chips, chipTargets, images, retryRound, settled])
   return useMemo(() => {
     const resolved: { files: FileResolutions; chips: ChipResolutions; images: ImageResolutions } = {
       files: {},
@@ -300,8 +321,8 @@ export function ChatMarkdown({
     [hasAssets, remarkPlugins, components, renderers, extension]
   )
 
-  const resolving = hasAssets && !streaming
-  const targets = useMemo(() => (resolving ? collectChipTargets(text) : []), [resolving, text])
+  const settled = hasAssets && !streaming
+  const targets = useMemo(() => (hasAssets ? collectChipTargets(text) : []), [hasAssets, text])
   const files = useMemo(
     () =>
       targets.length === 0
@@ -316,10 +337,10 @@ export function ChatMarkdown({
     return others.length === 0 ? NO_CHIPS : others
   }, [targets])
   const images = useMemo(
-    () => (resolving ? collectLocalImageSources(text) : NO_STRINGS),
-    [resolving, text]
+    () => (hasAssets ? collectLocalImageSources(text) : NO_STRINGS),
+    [hasAssets, text]
   )
-  const resolved = useAssetResolutions(resolving ? assets : undefined, files, chipTargets, images)
+  const resolved = useAssetResolutions(assets, files, chipTargets, images, settled)
   const sources = useStableSources(useMemo(() => collectChartSources(text), [text]))
   const openFence = useMemo(() => (streaming ? openFenceAtEnd(text) : null), [streaming, text])
   const caretInBlock = openFence !== null

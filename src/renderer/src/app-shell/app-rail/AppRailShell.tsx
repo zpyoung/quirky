@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
 import { AppRails } from './AppRails'
 import { DockFrame } from './DockFrame'
@@ -54,6 +54,10 @@ export function AppRailShell({
 }: AppRailShellProps) {
   const layout = useDockLayout()
   const [shortcutTool, setShortcutTool] = useState<DockToolId | null>(null)
+  const pendingDockFocus = useRef<{
+    frame: number
+    onFocusIn: (event: FocusEvent) => void
+  } | null>(null)
   const plugins = tools.map(({ id }) => id).filter(isPluginPanelTabKey)
   const placements = dockGroups(layout, plugins)
   const toolById = new Map(tools.map((tool) => [tool.id, tool]))
@@ -94,12 +98,23 @@ export function AppRailShell({
     onVisibleToolsChange(pageOpen ? null : open)
   }, [onVisibleToolsChange, open, pageOpen])
 
+  function cancelPendingDockFocus(): void {
+    const pending = pendingDockFocus.current
+    if (!pending) {
+      return
+    }
+    pendingDockFocus.current = null
+    cancelAnimationFrame(pending.frame)
+    document.removeEventListener('focusin', pending.onFocusIn, true)
+  }
+
   function toggleTool(id: DockToolId): boolean {
     const tool = toolById.get(id)
     if (!tool || !toolApplies(id, workspace)) {
       return false
     }
     const slot = dockHome(layout, id)
+    cancelPendingDockFocus()
     if (pageOpen) {
       onBackToWorkspace()
     } else if (open[slot] === id) {
@@ -107,11 +122,30 @@ export function AppRailShell({
       return true
     }
     dispatch({ type: 'open', id })
-    requestAnimationFrame(() =>
+    const opener = document.activeElement
+    let focusMoved = false
+    const onFocusIn = (event: FocusEvent): void => {
+      if (event.target !== opener) {
+        focusMoved = true
+      }
+    }
+    document.addEventListener('focusin', onFocusIn, true)
+    const pending = { frame: 0, onFocusIn }
+    pending.frame = requestAnimationFrame(() => {
+      document.removeEventListener('focusin', onFocusIn, true)
+      if (pendingDockFocus.current !== pending || focusMoved) {
+        return
+      }
+      pendingDockFocus.current = null
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active !== document.body && active !== opener) {
+        return
+      }
       document
         .querySelector<HTMLElement>(`[data-dock-tool="${id}"]`)
         ?.focus({ preventScroll: true })
-    )
+    })
+    pendingDockFocus.current = pending
     return true
   }
 

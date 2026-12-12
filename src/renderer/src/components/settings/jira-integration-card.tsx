@@ -1,6 +1,5 @@
 import { UnsealedCredentialNotice } from './UnsealedCredentialNotice'
 import { useState } from 'react'
-import { AlertCircle, CheckCircle2, LoaderCircle, Unlink } from 'lucide-react'
 import { JiraConnectDialog } from '@/components/jira-connect-dialog'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { Button } from '@/components/ui/button'
@@ -17,11 +16,25 @@ import { defaultScopeHost } from '@/lib/default-creation-host'
 import { ProviderHostScopeControl } from './ProviderHostScopeControl'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { translate } from '@/i18n/i18n'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import {
+  jiraDisconnect,
+  jiraStatusForTarget,
+  jiraTestConnectionForTarget
+} from '@/runtime/runtime-jira-client'
+import { toast } from 'sonner'
+import {
+  isDefaultIntegrationHost,
+  useIntegrationHostConnection
+} from './use-integration-host-connection'
+import { TaskTrackerAccountRow, type TrackerAccountVerification } from './task-tracker-account-row'
 
-type VerificationResult = { state: 'ok' | 'error'; error?: string }
-
-export function JiraIntegrationCard(): React.JSX.Element {
-  const jiraStatus = useAppStore((s) => s.jiraStatus)
+export function JiraIntegrationCard({
+  target
+}: {
+  target?: RuntimeClientTarget
+}): React.JSX.Element {
+  const defaultStatus = useAppStore((s) => s.jiraStatus)
   const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
   const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
   const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
@@ -32,15 +45,23 @@ export function JiraIntegrationCard(): React.JSX.Element {
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [testingSiteId, setTestingSiteId] = useState<string | null>(null)
-  const [testResultBySite, setTestResultBySite] = useState<Record<string, VerificationResult>>({})
+  const [testResultBySite, setTestResultBySite] = useState<
+    Record<string, TrackerAccountVerification>
+  >({})
 
   const contextMatches = jiraStatusContextKey === getProviderRuntimeContextKey(settings)
-  const checking = !contextMatches || !jiraStatusChecked
-  const connected = contextMatches && jiraStatus.connected
-  const sites = jiraStatus.sites ?? []
+  const scoped = useIntegrationHostConnection(target, jiraStatusForTarget)
+  const jiraStatus = target ? scoped.status : contextMatches ? defaultStatus : null
+  const checking = target ? scoped.loading : !contextMatches || !jiraStatusChecked
+  const unavailable = Boolean(target && scoped.failed)
+  const connected = jiraStatus?.connected === true
+  const sites = jiraStatus?.sites ?? []
   const siteCount = sites.length || (connected ? 1 : 0)
-  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
-  const credentialCopy = hasRemoteProviderRuntime(settings)
+  const defaultTarget = defaultScopeHost(settings)
+  const accountScope = useProviderAccountScope(target ?? defaultTarget, Boolean(target))
+  const credentialCopy = (
+    target ? target.kind === 'environment' : hasRemoteProviderRuntime(settings)
+  )
     ? translate(
         'auto.components.settings.task.tracker.integration.cards.2d60ec7921',
         'Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are sent to the selected remote runtime and stored there with runtime-supported encryption.'
@@ -49,11 +70,39 @@ export function JiraIntegrationCard(): React.JSX.Element {
         'auto.components.settings.task.tracker.integration.cards.977e360b71',
         'Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally and encrypted when local runtime storage supports it.'
       )
-  const subordinateRowClass = useIntegrationSubordinateRowClass('flex items-center gap-3')
   const accountScopeRowClass = useIntegrationSubordinateRowClass('text-xs')
 
+  const recheck = () => (target ? scoped.refresh() : void checkJiraConnection())
+  const refreshAfterMutation = (): void => {
+    if (target) {
+      if (mountedRef.current) {
+        scoped.refresh()
+      }
+      if (isDefaultIntegrationHost(target, defaultTarget)) {
+        void checkJiraConnection()
+      }
+    }
+  }
+
   const handleDisconnect = async (siteId?: string): Promise<void> => {
-    await disconnectJira(siteId)
+    if (target) {
+      try {
+        await jiraDisconnect(target, siteId)
+        refreshAfterMutation()
+      } catch {
+        if (mountedRef.current) {
+          toast.error(
+            translate(
+              'auto.components.settings.jira.integration.card.disconnectFailed',
+              'Could not disconnect Jira. Try again.'
+            )
+          )
+        }
+        return
+      }
+    } else {
+      await disconnectJira(siteId)
+    }
     if (mountedRef.current) {
       setTestResultBySite({})
     }
@@ -66,7 +115,14 @@ export function JiraIntegrationCard(): React.JSX.Element {
       delete next[siteId]
       return next
     })
-    const result = await testJiraConnection(siteId)
+    let result: { ok: boolean; error?: string }
+    try {
+      result = await (target
+        ? jiraTestConnectionForTarget(target, siteId)
+        : testJiraConnection(siteId))
+    } catch {
+      result = { ok: false }
+    }
     if (!mountedRef.current) {
       return
     }
@@ -106,13 +162,18 @@ export function JiraIntegrationCard(): React.JSX.Element {
       statusLabel={
         connected
           ? translate('auto.components.settings.jira.integration.card.statusConnected', 'Connected')
-          : translate(
-              'auto.components.settings.jira.integration.card.statusNotConnected',
-              'Not connected'
-            )
+          : unavailable
+            ? translate(
+                'auto.components.settings.providerAccountScope.statusUnavailable',
+                'Unavailable'
+              )
+            : translate(
+                'auto.components.settings.jira.integration.card.statusNotConnected',
+                'Not connected'
+              )
       }
       actions={
-        !checking ? (
+        !checking && !unavailable ? (
           <Button
             variant={connected ? 'outline' : 'default'}
             size="sm"
@@ -133,7 +194,7 @@ export function JiraIntegrationCard(): React.JSX.Element {
     >
       <IntegrationCardDetails>
         <UnsealedCredentialNotice
-          protection={jiraStatus.credentialProtection ?? null}
+          protection={jiraStatus?.credentialProtection ?? null}
           credentialName={translate(
             'auto.components.settings.jira.integration.card.jiraTokenName',
             'Your Jira API token'
@@ -145,74 +206,22 @@ export function JiraIntegrationCard(): React.JSX.Element {
             'Account scope'
           )}
           scope={accountScope}
+          showSettingsShortcut={!target}
           className={accountScopeRowClass}
         />
         {connected && sites.length > 0 ? (
           <div className="space-y-2">
-            {sites.map((site) => {
-              const testResult = testResultBySite[site.id]
-              const testing = testingSiteId === site.id
-              return (
-                <div key={site.id} className={subordinateRowClass}>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {site.displayName}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {site.siteUrl}
-                      {site.email ? ` · ${site.email}` : ''}
-                    </p>
-                  </div>
-                  {testResult?.state === 'ok' ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
-                      <CheckCircle2 className="size-3.5" />
-                      {translate(
-                        'auto.components.settings.task.tracker.integration.cards.a2c0015fb8',
-                        'Verified'
-                      )}
-                    </span>
-                  ) : null}
-                  {testResult?.state === 'error' ? (
-                    <span className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive">
-                      <AlertCircle className="size-3.5 shrink-0" />
-                      <span className="truncate">{testResult.error}</span>
-                    </span>
-                  ) : null}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void handleTest(site.id)}
-                    disabled={testing}
-                  >
-                    {testing ? (
-                      <>
-                        <LoaderCircle className="size-3.5 mr-1.5 animate-spin" />
-                        {translate(
-                          'auto.components.settings.task.tracker.integration.cards.3e7c10d286',
-                          'Testing...'
-                        )}
-                      </>
-                    ) : (
-                      translate(
-                        'auto.components.settings.task.tracker.integration.cards.c24e56c532',
-                        'Test'
-                      )
-                    )}
-                  </Button>
-                  <button
-                    onClick={() => void handleDisconnect(site.id)}
-                    aria-label={translate(
-                      'auto.components.settings.task.tracker.integration.cards.dd3529015d',
-                      'Disconnect {{value0}}',
-                      { value0: site.displayName }
-                    )}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive"
-                  >
-                    <Unlink className="size-3.5" />
-                  </button>
-                </div>
-              )
-            })}
+            {sites.map((site) => (
+              <TaskTrackerAccountRow
+                key={site.id}
+                name={site.displayName}
+                subtitle={`${site.siteUrl}${site.email ? ` · ${site.email}` : ''}`}
+                verification={testResultBySite[site.id]}
+                testing={testingSiteId === site.id}
+                onTest={() => void handleTest(site.id)}
+                onDisconnect={() => void handleDisconnect(site.id)}
+              />
+            ))}
             <p className="text-[11px] text-muted-foreground/70">
               {translate(
                 'auto.components.settings.task.tracker.integration.cards.8c20e76308',
@@ -229,7 +238,7 @@ export function JiraIntegrationCard(): React.JSX.Element {
               )}
             </p>
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => void checkJiraConnection()}>
+              <Button variant="ghost" size="sm" onClick={recheck}>
                 {translate(
                   'auto.components.settings.task.tracker.integration.cards.c90f2ef419',
                   'Re-check'
@@ -245,8 +254,15 @@ export function JiraIntegrationCard(): React.JSX.Element {
           </>
         ) : !checking ? (
           <>
-            <p className="text-xs text-muted-foreground">{credentialCopy}</p>
-            <Button variant="ghost" size="sm" onClick={() => void checkJiraConnection()}>
+            <p className="text-xs text-muted-foreground">
+              {unavailable
+                ? translate(
+                    'auto.components.settings.providerAccountScope.statusLookupFailed',
+                    'Could not check this host. Try again.'
+                  )
+                : credentialCopy}
+            </p>
+            <Button variant="ghost" size="sm" onClick={recheck}>
               {translate(
                 'auto.components.settings.task.tracker.integration.cards.c90f2ef419',
                 'Re-check'
@@ -259,7 +275,12 @@ export function JiraIntegrationCard(): React.JSX.Element {
       <JiraConnectDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onConnected={() => setTestResultBySite({})}
+        target={target}
+        targetSupportsScopedTokens={jiraStatus?.supportsScopedTokens}
+        onConnected={() => {
+          setTestResultBySite({})
+          refreshAfterMutation()
+        }}
         overlayClassName="z-[110]"
         contentClassName="z-[120]"
       />

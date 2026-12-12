@@ -94,8 +94,14 @@ export async function linearStatusForTarget(
 export async function linearTestConnection(
   settings: RuntimeLinearSettings,
   workspaceId?: string | null
+) {
+  return linearTestConnectionForTarget(getLinearRuntimeTarget(settings), workspaceId)
+}
+
+export async function linearTestConnectionForTarget(
+  target: RuntimeClientTarget,
+  workspaceId?: string | null
 ): Promise<LinearConnectResult> {
-  const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
     ? callRuntimeRpc<LinearConnectResult>(
         target,
@@ -108,11 +114,14 @@ export async function linearTestConnection(
     : window.api.linear.testConnection(workspaceId ? { workspaceId } : undefined)
 }
 
-export async function linearConnect(
-  settings: RuntimeLinearSettings,
+export async function linearConnect(settings: RuntimeLinearSettings, apiKey: string) {
+  return linearConnectForTarget(getLinearRuntimeTarget(settings), apiKey)
+}
+
+export async function linearConnectForTarget(
+  target: RuntimeClientTarget,
   apiKey: string
 ): Promise<LinearConnectResult> {
-  const target = getLinearRuntimeTarget(settings)
   return target.kind === 'environment'
     ? callRuntimeRpc<LinearConnectResult>(
         target,

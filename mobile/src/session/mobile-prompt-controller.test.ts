@@ -21,7 +21,10 @@ import {
   askAnswer,
   askCollapse,
   sendError,
-  getTree
+  getTree,
+  stubTransport,
+  settingsCalls,
+  nonSettingsCalls
 } from './__mocks__/mobile-prompt-controller'
 
 vi.mock('./MobileNativeChatContextTools', () => ({ MobileNativeChatContextTools: 'ContextTools' }))
@@ -39,8 +42,9 @@ const client: RpcClient = {
 }
 
 beforeEach(() => {
-  vi.mocked(client.sendRequest).mockReset().mockResolvedValue(response())
+  vi.mocked(client.sendRequest).mockReset()
   reset(client)
+  stubTransport(() => response())
 })
 afterEach(async () => {
   await unmount()
@@ -60,7 +64,7 @@ describe('prompt cards through the production controller, send contract and view
   it.each(['lost', 'unverifiable'])(
     'keeps a question actionable after %s acknowledgment',
     async (mode) => {
-      vi.mocked(client.sendRequest).mockImplementation(async (method, params) => {
+      stubTransport(async (method, params) => {
         if (
           method === 'terminal.send' &&
           typeof params === 'object' &&
@@ -106,7 +110,7 @@ describe('prompt cards through the production controller, send contract and view
     }
     const selections = [{ indices: [], other: 'custom answer' }]
     const groups = buildAskAnswerKeys(prompt, selections)
-    vi.mocked(client.sendRequest).mockResolvedValue(response(true, 'legacy'))
+    stubTransport(() => response(true, 'legacy'))
     await render({
       tab: {
         ...baseTab,
@@ -147,7 +151,7 @@ describe('prompt cards through the production controller, send contract and view
   it.each([0, 1])(
     'dismisses older-host approval choice %i like an acknowledged answer and restores Send',
     async (choice) => {
-      vi.mocked(client.sendRequest).mockResolvedValue(response(true, 'legacy'))
+      stubTransport(() => response(true, 'legacy'))
       await render({ tab: permissionTab })
       await act(async () => {
         await permissionAction(choice).props.onPress()
@@ -155,14 +159,18 @@ describe('prompt cards through the production controller, send contract and view
       expect(getController().nativeChatPermission).toBe(null)
       expect(sendButton().props.disabled).toBe(false)
       expect(sendError).not.toHaveBeenCalled()
-      expect(client.sendRequest).toHaveBeenCalledOnce()
+      expect(settingsCalls()).toEqual([
+        ['settings.get', undefined, { timeoutMs: 2000, budgetSpansConnect: true }]
+      ])
+      expect(nonSettingsCalls()).toHaveLength(1)
+      expect(nonSettingsCalls()[0]?.[0]).toBe('terminal.send')
     }
   )
 
   it.each(['refused', 'unverifiable'] as const)(
     'retains permission choices on %s',
     async (mode) => {
-      vi.mocked(client.sendRequest).mockResolvedValue(response(false, mode))
+      stubTransport(() => response(false, mode))
       await render({ tab: permissionTab })
       await act(async () => {
         await permissionAction().props.onPress()
@@ -200,15 +208,8 @@ describe('prompt cards through the production controller, send contract and view
                 })
               }
             }
-      let finish: (reply: RpcResponse) => void = () => {
-        throw new Error('write not started')
-      }
-      vi.mocked(client.sendRequest).mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve
-          })
-      )
+      const deferred = Promise.withResolvers<RpcResponse>()
+      stubTransport(() => deferred.promise)
       await render({ tab })
       let action: Promise<boolean> | undefined
       act(() => {
@@ -219,7 +220,7 @@ describe('prompt cards through the production controller, send contract and view
       visible.value = true
       await render({ tab })
       await act(async () => {
-        finish(response())
+        deferred.resolve(response())
         await action
       })
       expect(getController().nativeChatPermission).toBe(null)
@@ -243,7 +244,10 @@ describe('prompt cards through the production controller, send contract and view
     })
     expect(getController().nativeChatPermission).not.toBe(null)
     expect(sendButton().props.disabled).toBe(true)
-    expect(client.sendRequest).not.toHaveBeenCalled()
+    expect(settingsCalls()).toEqual([
+      ['settings.get', undefined, { timeoutMs: 2000, budgetSpansConnect: true }]
+    ])
+    expect(nonSettingsCalls()).toEqual([])
   })
 
   it('shows an identical heuristic question again after a new wait in terminal view', async () => {
@@ -296,7 +300,10 @@ describe('prompt cards through the production controller, send contract and view
     expect(getController().nativeChatQuestion).toBe(null)
     expect(getController().nativeChatCollapsedPrompt?.title).toBe('Pick?')
     expect(sendButton().props.disabled).toBe(false)
-    expect(client.sendRequest).not.toHaveBeenCalled()
+    expect(settingsCalls()).toEqual([
+      ['settings.get', undefined, { timeoutMs: 2000, budgetSpansConnect: true }]
+    ])
+    expect(nonSettingsCalls()).toEqual([])
   })
 
   it('keeps an acknowledged Deny hidden after the chat screen remounts on a lingering status', async () => {
@@ -316,15 +323,8 @@ describe('prompt cards through the production controller, send contract and view
   it.each(['prompt', 'session', 'PTY', 'tab', 'clear'])(
     'drops an accepted result after real %s replacement',
     async (replacement) => {
-      let finish: (reply: RpcResponse) => void = () => {
-        throw new Error('write not started')
-      }
-      vi.mocked(client.sendRequest).mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = resolve
-          })
-      )
+      const deferred = Promise.withResolvers<RpcResponse>()
+      stubTransport(() => deferred.promise)
       await render({ tab: permissionTab })
       act(() => {
         void permissionAction().props.onPress()
@@ -351,7 +351,7 @@ describe('prompt cards through the production controller, send contract and view
         tabId: replacement === 'tab' ? 'tab-2' : 'tab-1'
       })
       await act(async () => {
-        finish(response())
+        deferred.resolve(response())
       })
       expect(getController().nativeChatPermission).not.toBe(null)
       expect(permissionAction().props.disabled).toBe(false)

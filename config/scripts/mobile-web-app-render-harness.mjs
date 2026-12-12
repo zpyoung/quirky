@@ -250,6 +250,25 @@ export async function readBridgeBackNames() {
  * named.
  *
  * Serialized as a page init script, so it takes plain data and closes over nothing.
+ *
+ * @param {{
+ *   version: number,
+ *   sessionId: string,
+ *   buildId: string,
+ *   route: { pathname: string, params?: Record<string, string> } | null,
+ *   host: { id: string, name: string, endpoint: string, lastConnected: number } | null,
+ *   storage: Record<string, string>,
+ *   faultGrant: string,
+ *   grants?: string[] | null,
+ *   pageRoutes?: string[] | null,
+ *   pageRouteGrants?: { pathname: string, grants: string[] }[] | null,
+ *   backFrame?: string | null,
+ *   replies?: Record<string, unknown> | null,
+ *   streams?: string[],
+ *   windowCaps?: { maxMessageBytes: number, maxUnackedFrames: number, maxUnackedBytes: number } | null,
+ *   safeAreaInsets?: { top: number, right: number, bottom: number, left: number } | null,
+ *   ownsHostArea?: boolean
+ * }} options
  */
 export function installShellDouble({
   version,
@@ -334,6 +353,7 @@ export function installShellDouble({
   globalThis.__quirkyRenderCheckResendInit = (patch) => {
     channel.onmessage?.({ data: JSON.stringify(initFrame(patch)) })
   }
+  /** @type {{ postMessage: (json: string) => void, onmessage: ((event: { data: string }) => void) | null }} */
   const channel = {
     postMessage: (json) => {
       const frame = JSON.parse(json)
@@ -529,17 +549,25 @@ export async function waitForRecordedRequests(
  * `transformChunk` is how a check poisons one route chunk without building a second bundle.
  * `cspHeader` may be a function of the request, and `handleRequest` lets a check answer a path of
  * its own on this origin.
+ *
+ * @param {{
+ *   outDir: string,
+ *   cspHeader?: string | ((request: import('node:http').IncomingMessage) => string) | null,
+ *   documentHeaders?: Record<string, string> | null,
+ *   transformChunk?: ((path: string, bytes: Buffer) => Buffer | string) | null,
+ *   handleRequest?: ((request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, path: string) => boolean) | null
+ * }} options
  */
 export async function createBundleServer({
   outDir,
-  cspHeader,
-  documentHeaders,
-  transformChunk,
-  handleRequest
+  cspHeader = null,
+  documentHeaders = null,
+  transformChunk = null,
+  handleRequest = null
 }) {
   const requestedPaths = []
   const server = createServer((request, response) => {
-    const path = new URL(request.url, 'http://localhost').pathname
+    const path = new URL(request.url ?? '/', 'http://localhost').pathname
     // Every path this origin was asked for, the browser's own fetches included. A favicon request
     // is made by the browser process rather than the page, and Playwright's `page.on('request')`
     // never reports one, so the server is the only place a check can see it.
@@ -593,8 +621,16 @@ export async function createBundleServer({
       }
     )
   })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { server, origin: `http://127.0.0.1:${String(server.address().port)}`, requestedPaths }
+  await new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.once('listening', () => resolve(undefined))
+    server.listen(0, '127.0.0.1')
+  })
+  const address = server.address()
+  if (address === null || typeof address === 'string') {
+    throw new Error('the bundle server is not listening on a TCP port')
+  }
+  return { server, origin: `http://127.0.0.1:${address.port}`, requestedPaths }
 }
 
 /**
@@ -678,8 +714,11 @@ export function installSchedulerRecorder() {
       return schedule(recorded, ...rest)
     }
   globalThis.requestAnimationFrame = wrap(requestFrame, 'frame')
-  globalThis.setTimeout = wrap(globalThis.setTimeout.bind(globalThis), 'timer')
-  globalThis.setInterval = wrap(globalThis.setInterval.bind(globalThis), 'interval')
+  // `window` alone is `Window & typeof globalThis`, whose timers are Node's as well as the DOM's;
+  // this script only ever runs in a page, so narrow to the DOM `Window` before assigning to them.
+  const browserWindow = /** @type {Window} */ (window)
+  browserWindow.setTimeout = wrap(browserWindow.setTimeout.bind(browserWindow), 'timer')
+  browserWindow.setInterval = wrap(browserWindow.setInterval.bind(browserWindow), 'interval')
 }
 
 /** Recorded before anything else runs, so a refusal during the page's own boot is counted. */
@@ -769,7 +808,8 @@ export async function readRootComputedStyles(page) {
 export async function terminalStyleReach(page) {
   return await page.evaluate(() => {
     const sheet = [...document.styleSheets].find(
-      (one) => one.ownerNode?.id === 'quirky-terminal-document-style'
+      (one) =>
+        one.ownerNode instanceof Element && one.ownerNode.id === 'quirky-terminal-document-style'
     )
     if (!sheet) {
       return { rules: 0, outside: ['the terminal stylesheet is not in the head'] }
@@ -777,6 +817,9 @@ export async function terminalStyleReach(page) {
     const host = document.querySelector('.quirky-terminal-document-host')
     const outside = []
     for (const rule of sheet.cssRules) {
+      if (!(rule instanceof CSSStyleRule)) {
+        continue
+      }
       for (const element of document.querySelectorAll(rule.selectorText)) {
         if (!host || !host.contains(element)) {
           outside.push(`${rule.selectorText} matched ${element.tagName}`)

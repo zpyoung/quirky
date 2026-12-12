@@ -2,6 +2,7 @@ import { Platform, Pressable, Text, View } from 'react-native'
 import { useClipboardWriter } from '../platform/clipboard'
 import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
+import { MobileNativeChatChipDetail } from './MobileNativeChatChipDetail'
 import { MobileNewChatComposer } from './MobileNewChatComposer'
 import { MobileTerminalLaunchPicker } from './MobileTerminalLaunchPicker'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
@@ -78,6 +79,9 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     showToast,
     nativeChatTranscriptIsLocalReadable,
     nativeChatController,
+    nativeChatChipDetail,
+    closeNativeChatChipDetail,
+    nativeChatChipScopeKey,
     toggleTabChatView,
     toggleDisplayMode,
     readFileTab,
@@ -166,6 +170,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       <ActionSheetModal
         visible={showCreateTabDrawer}
         title="New Tab"
+        layout="tiles"
         actions={[
           ...createTabAgentActions,
           {
@@ -466,6 +471,15 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         ]}
         onClose={() => setDeleteKeyTarget(null)}
       />
+      {nativeChatChipDetail ? (
+        <MobileNativeChatChipDetail
+          key={nativeChatChipScopeKey}
+          detail={nativeChatChipDetail}
+          client={client}
+          worktreeId={worktreeId}
+          onClose={closeNativeChatChipDetail}
+        />
+      ) : null}
     </>
   )
 }

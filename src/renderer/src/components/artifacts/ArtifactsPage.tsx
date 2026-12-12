@@ -36,6 +36,7 @@ import {
 
 const EMPTY_ARTIFACTS: readonly LocalArtifact[] = []
 const EMPTY_SELECTION = { selectedIds: new Set<string>(), anchorId: null }
+const UNAVAILABLE_ARTIFACTS = 'unavailable'
 
 type ListState = {
   loading: boolean
@@ -109,7 +110,7 @@ export default function ArtifactsPage(): React.JSX.Element {
         }
       } catch {
         if (current) {
-          setList((state) => ({ ...state, loading: false, error: 'unavailable' }))
+          setList((state) => ({ ...state, loading: false, error: UNAVAILABLE_ARTIFACTS }))
         }
       }
     }

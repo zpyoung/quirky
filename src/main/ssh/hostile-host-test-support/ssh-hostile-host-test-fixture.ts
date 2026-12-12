@@ -88,7 +88,7 @@ async function buildImage(cell: DockerHostileHostCell, contextDir: string): Prom
   )
   await writeFile(join(contextDir, 'entrypoint.sh'), ENTRYPOINT)
   const image = `quirky-ssh-hostile-host:${cell.id}`
-  await run('docker', ['build', '-q', '-t', image, contextDir], 900_000)
+  await run('docker', ['build', '--progress=plain', '-t', image, contextDir], 900_000)
   return image
 }
 

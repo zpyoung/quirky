@@ -8,9 +8,8 @@ import { Callout } from '@/components/docs/prose'
 The `quirky computer` CLI lets an agent inspect and control native desktop apps — list running apps, read accessibility trees, click controls, set values, type text, scroll, and take screenshots. Use it when a task needs to operate the OS or a third-party app rather than a terminal or the built-in browser.
 
 <Callout title="Beta">
-  Computer use ships native helpers per platform and requires Accessibility (and on macOS, Screen
-  Recording) permission. The command surface is stable enough for skills to build against, but flag
-  names may still shift.
+  Computer use runs on macOS and requires Accessibility permission. Screenshots also require Screen
+  Recording permission. Command flags may change during the beta.
 </Callout>
 
 ## First-time setup
@@ -89,6 +88,7 @@ It asks macOS to start the app in the background and leaves an app that's alread
 quirky computer click --app <app> --element-index <i> --json
 quirky computer set-value --app <app> --element-index <i> --value "text" --json
 quirky computer type-text --app <app> --text "text" --json
+quirky computer type-text --app <app> --element-index <i> --text "text" --json
 quirky computer press-key --app <app> --key Return --json
 quirky computer hotkey --app <app> --key CmdOrCtrl+A --json
 quirky computer paste-text --app <app> --text "text" --json
@@ -97,7 +97,7 @@ quirky computer drag --app <app> --from-x 100 --from-y 100 --to-x 300 --to-y 300
 quirky computer perform-secondary-action --app <app> --element-index <i> --action <name> --json
 ```
 
-Prefer semantic actions (`click`, `set-value`, `perform-secondary-action`) over raw `type-text` or `press-key` — they target accessibility elements directly and survive focus changes that keyboard input doesn't.
+Use `set-value` to replace a field's value. Use `type-text --element-index` to insert at the selection in an editable native field without focusing it. Get the index from a fresh snapshot. If the field doesn't support a direct text edit, the command fails rather than typing into whatever has focus.
 
 `hotkey` and `press-key` refuse shortcuts that quit or close the app, log out, lock the screen, force-quit or end the session, such as `Cmd+Q`, `Shift+Cmd+Q`, `Ctrl+Cmd+Q` and `Option+Cmd+Esc`. The error code is `system_shortcut_blocked`. Pass `--allow-system-shortcut` to send one anyway.
 
@@ -121,7 +121,7 @@ printf '%s' "$TEXT" | quirky computer set-value \
 
 `--text-stdin` works the same way for `type-text` and `paste-text`.
 
-On Linux and Windows, action payloads also pass briefly through a local operation file while the helper runs. Stdin keeps secrets out of shell history, but it does not hide them from every local observer; avoid sending secrets unless the task explicitly requires it.
+Stdin keeps secrets out of shell history, but not from every local observer. Send secrets only when the task requires it.
 
 ## Screenshots
 

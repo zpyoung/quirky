@@ -33,6 +33,7 @@ export type TerminalFileGrant = {
   statIdentity: string | null
   // Linux can reuse inodes and coarse mtimes; the digest catches same-size content swaps.
   contentDigest: string | null
+  contentBlocks?: readonly string[]
   expiryTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -47,6 +48,7 @@ export class RuntimeTerminalFileGrants {
     clientId?: string
     stats: RuntimeFileStatLike
     contentDigest?: string | null
+    contentBlocks?: readonly string[]
   }): TerminalFileGrant {
     const grant: TerminalFileGrant = {
       id: randomUUID(),
@@ -56,7 +58,8 @@ export class RuntimeTerminalFileGrants {
       ...(args.clientId ? { clientId: args.clientId } : {}),
       expiresAt: Date.now() + TERMINAL_FILE_GRANT_TTL_MS,
       statIdentity: terminalFileStatIdentity(args.stats),
-      contentDigest: args.contentDigest ?? null
+      contentDigest: args.contentDigest ?? null,
+      contentBlocks: args.contentBlocks
     }
     this.terminalFileGrants.set(grant.id, grant)
     this.scheduleTerminalFileGrantExpiry(grant)

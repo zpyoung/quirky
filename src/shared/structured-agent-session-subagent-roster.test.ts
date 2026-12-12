@@ -9,7 +9,7 @@ import {
 function roster(
   itemId: string,
   sequence: number,
-  agents: [string, string, NativeChatSubagentState][],
+  agents: [string, string, NativeChatSubagentState, boolean?][],
   revision = 1,
   agentId?: string
 ): AgentJournalRenderItem {
@@ -26,7 +26,12 @@ function roster(
         {
           type: 'subagent-group',
           groupId: `group-${itemId}`,
-          agents: agents.map(([id, label, state]) => ({ id, label, state }))
+          agents: agents.map(([id, label, state, merged]) => ({
+            id,
+            label,
+            state,
+            ...(merged === true ? { merged: true } : {})
+          }))
         }
       ]
     }
@@ -103,6 +108,59 @@ describe('the client roster of subagents', () => {
     expect(named.size).toBe(512)
     expect(named.has('agent-599')).toBe(true)
     expect(named.has('agent-0')).toBe(false)
+  })
+
+  it('keeps a confirmed merge on ordinary revisions and drops it on a new run', () => {
+    const merged = fold([
+      roster('r-1', 2, [
+        ['a', 'review', 'completed', true],
+        ['b', 'tests', 'completed']
+      ])
+    ])
+    const revised = foldStructuredAgentSubagentRoster(merged, [
+      roster(
+        'r-1',
+        2,
+        [
+          ['a', 'review', 'completed'],
+          ['b', 'tests', 'completed']
+        ],
+        2
+      )
+    ])
+    expect(revised.get('a')?.entry.merged).toBe(true)
+    expect(revised.get('b')?.entry.merged).toBeUndefined()
+
+    const retried = foldStructuredAgentSubagentRoster(revised, [
+      roster(
+        'r-1',
+        2,
+        [
+          ['a', 'review', 'working'],
+          ['b', 'tests', 'completed']
+        ],
+        3
+      )
+    ])
+    expect(retried.get('a')?.entry.merged).toBeUndefined()
+    expect(retried.get('a')?.entry.state).toBe('working')
+  })
+
+  it('carries a history page merge onto the rows folded with it after a restart', () => {
+    const named = foldStructuredAgentSubagentRoster(
+      NO_STRUCTURED_AGENT_SUBAGENT_ROSTER,
+      [roster('r-1', 2, [['a', 'review', 'completed']], 2)],
+      [],
+      [
+        {
+          itemId: 'r-1',
+          sequence: 2,
+          revision: 1,
+          entry: { id: 'a', label: 'review', state: 'completed', merged: true }
+        }
+      ]
+    )
+    expect(named.get('a')?.entry.merged).toBe(true)
   })
 
   it('names a subagent from its own row, and forgets it with that row', () => {

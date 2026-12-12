@@ -254,22 +254,22 @@ describe('AvatarRulesView', () => {
     expect(merge.querySelector('[data-testid="avatar-rule-limit"]')).toBeNull()
   })
 
-  it('offers Confirm only on a proposed rule and confirms it', () => {
+  it('offers Confirm only on a proposed rule and confirms it', async () => {
     render()
 
     const restart = rowWith('Restart failed loops without asking')
     expect(restart.querySelector('[data-testid="avatar-rule-proposed"]')).not.toBeNull()
     expect(rowWith('Never merge').querySelector('[data-testid="avatar-rule-proposed"]')).toBeNull()
-    act(() => button(restart, 'Confirm').click())
+    await act(async () => button(restart, 'Confirm').click())
 
     expect(mocks.confirmAvatarRule).toHaveBeenCalledWith({ ruleId: 'arule_2' })
   })
 
-  it('removes an avatar rule through the avatar and a workstream rule through its workstream', () => {
+  it('removes an avatar rule through the avatar and a workstream rule through its workstream', async () => {
     render()
 
-    act(() => button(rowWith('Never merge'), 'Remove').click())
-    act(() => button(rowWith('No new dependencies'), 'Remove').click())
+    await act(async () => button(rowWith('Never merge'), 'Remove').click())
+    await act(async () => button(rowWith('No new dependencies'), 'Remove').click())
 
     expect(mocks.removeAvatarRule).toHaveBeenCalledWith('arule_1')
     expect(mocks.runWorkstreamMutation).toHaveBeenCalledWith('ws1', 'ruleRemove', {

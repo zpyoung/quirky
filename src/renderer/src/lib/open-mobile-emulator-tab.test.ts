@@ -143,7 +143,9 @@ describe('openMobileEmulatorTab', () => {
     await expect(openMobileEmulatorTab('wt-1', { targetGroupId: 'group-1' })).resolves.toBe('sim-1')
 
     expect(ensureSimulatorTab).toHaveBeenCalled()
-    expect(toast.error).toHaveBeenCalledWith('Xcode is not installed')
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^Could not start the emulator\..*\nXcode is not installed$/)
+    )
     expect(consumePrelaunchedSimulatorSession('wt-1')).toBeNull()
     expect(isManualSimulatorLaunchPending('wt-1')).toBe(false)
   })

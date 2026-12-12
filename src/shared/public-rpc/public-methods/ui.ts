@@ -28,7 +28,11 @@ export const UiListActionsResultSchema = z.object({
   )
 })
 
-export const UiRunActionResultSchema = z.object({ claimed: z.literal(true) })
+export const UiRunActionResultSchema = z.object({
+  claimed: z.literal(true),
+  tabId: z.string().min(1).optional()
+})
+export type UiRunActionResult = z.infer<typeof UiRunActionResultSchema>
 
 const UI_STATE_SPEC = definePublicMethod({
   method: 'ui.state',

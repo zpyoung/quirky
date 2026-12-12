@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AvatarSessionState, InboxItemKind } from '../../shared/avatar/avatar-types'
 import type {
   AgentJournalRenderItem,
-  AgentJournalSubmission
+  AgentJournalSubmission,
+  AvatarHostBriefing
 } from '../../shared/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { formatScreenContextEnvelope } from '../../shared/avatar/avatar-envelopes'
@@ -37,6 +38,15 @@ function usageLimitRow(): AgentJournalRenderItem {
       failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: NOW + 3_600_000 } }
     }
   } as unknown as AgentJournalRenderItem
+}
+
+/** The host briefing marker on a captured send body, in the real message-item form. */
+function sentAvatarHostBriefing(body: unknown): AvatarHostBriefing | undefined {
+  if (typeof body !== 'object' || body === null || !('avatarHostBriefing' in body)) {
+    return undefined
+  }
+  const briefing = body.avatarHostBriefing
+  return briefing === 'startup' || briefing === 'refresh' ? briefing : undefined
 }
 
 function savedState(overrides: Partial<AvatarSessionState>): AvatarSessionState {
@@ -176,6 +186,7 @@ describe('AvatarRuntime', () => {
     )
     const seed = rig.host.sent[0]!
     expect(seed.callerKey).toBe(AVATAR_WAKE_CALLER_KEY)
+    expect(sentAvatarHostBriefing(rig.host.raw.send.mock.calls[0]?.[1].body)).toBe('refresh')
     expect(seed.text).toContain('Your earlier context was cleared.')
     expect(seed.text).toContain('Never merge on Fridays')
     expect(seed.text).toContain('Watch billing-api closely')
@@ -393,6 +404,7 @@ describe('AvatarRuntime', () => {
     await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
     const wake = rig.host.sent[0]!
     expect(wake.callerKey).toBe(AVATAR_WAKE_CALLER_KEY)
+    expect(rig.host.raw.send.mock.calls[0]?.[1].body).not.toHaveProperty('avatarHostBriefing')
     expect(wake.text).toContain('<inbox-batch id="batch-1">')
     expect(rig.runtime.state().pendingWakes).toEqual({ [wake.clientMessageId]: 'batch-1' })
 

@@ -120,6 +120,19 @@ describe('registerSkillsHandlers', () => {
     return call[1] as (_event: unknown) => Promise<unknown>
   }
 
+  it('refuses an unattended update requested by an older renderer', async () => {
+    registerSkillsHandlers(store as never)
+    const handler: unknown = handleMock.mock.calls.find(
+      (entry: unknown[]) => entry[0] === 'skills:startUpdateRun'
+    )?.[1]
+    if (typeof handler !== 'function') {
+      throw new Error('skills:startUpdateRun handler was not registered')
+    }
+    await expect(
+      handler(null, ['quirky-cli'], { expectedStates: { 'quirky-cli': 'old' } })
+    ).resolves.toEqual({ started: false, reason: 'state-changed' })
+  })
+
   it('uses host skill discovery when resolved project runtime overrides stale WSL target state', async () => {
     const handler = getDiscoverHandler()
 

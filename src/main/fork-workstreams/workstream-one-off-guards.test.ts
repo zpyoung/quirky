@@ -1,8 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import type { PipelineRun } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import { makeStage } from './pipeline-test-fixtures'
+import { createEmptyStageState } from './pipeline-stage-helpers'
 import type { OneOffCreateInput } from './workstream-one-off-create'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
@@ -46,6 +49,45 @@ const ONE_OFF_INPUT: OneOffCreateInput = {
   startedBy: { kind: 'user' }
 }
 
+function draftPrCompletedRun(): PipelineRun {
+  const state = createEmptyStageState('draft-pr')
+  state.status = 'passed'
+  state.passedBy = 'gate'
+  state.gateResults = [
+    {
+      memberKey: WEB,
+      hostId: 'local',
+      status: 'passed',
+      summary: 'Draft review #948 is open (https://github.com/example/repo/pull/948).',
+      outputTail: null
+    }
+  ]
+  return {
+    id: 'run_p1',
+    pipelineId: 'bug',
+    definition: {
+      id: 'bug',
+      name: 'Bug',
+      description: '',
+      defaultFor: [],
+      stages: [
+        makeStage({
+          id: 'draft-pr',
+          name: 'Draft PR',
+          gate: { kind: 'evidence', check: 'draft-pr-open', timeoutSeconds: 120, attempts: 3 }
+        })
+      ]
+    },
+    status: 'completed',
+    currentStageId: null,
+    stages: { 'draft-pr': state },
+    orchestratorUnresponsiveSince: null,
+    rewakeSentAt: null,
+    appliedAt: '2026-12-10T00:00:00.000Z',
+    updatedAt: '2026-12-10T00:00:00.000Z'
+  }
+}
+
 describe('ordinary close and reopen refuse one-off runs', () => {
   let root: string
   let service: WorkstreamService
@@ -72,6 +114,31 @@ describe('ordinary close and reopen refuse one-off runs', () => {
     const after = service.get(run.id).workstream
     expect(after.archivedAt).toBeNull()
     expect(after.oneOff?.outcome).toBeNull()
+  })
+
+  it('retains a draft-PR run under the ordinary-close guard until it is stopped as a one-off', async () => {
+    const run = await service.oneOff.create(ONE_OFF_INPUT)
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = draftPrCompletedRun()
+    })
+
+    service.oneOff.archiveWhenFinished(run.id)
+
+    await vi.waitFor(() =>
+      expect(
+        service.get(run.id).workstream.activity.some((entry) => entry.kind === 'pr-opened')
+      ).toBe(true)
+    )
+    await expect(service.closeCommit(run.id, { removeWorkspaceKeys: [] })).rejects.toMatchObject({
+      reason: 'one_off_use_stop'
+    })
+    expect(service.get(run.id).workstream.archivedAt).toBeNull()
+
+    const stopped = await service.oneOff.archive(run.id, 'stopped')
+
+    expect(stopped.archivedAt).not.toBeNull()
+    expect(stopped.oneOff?.outcome).toBe('stopped')
+    expect(stopped.oneOff?.prUrl).toBe('https://github.com/example/repo/pull/948')
   })
 
   it('refuses to reopen an archived one-off', async () => {

@@ -23,9 +23,18 @@ import {
   type LinearTeam,
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from './mobile-tasks-legacy-foundation'
+import {
+  GitHubDraftClipboardImages,
+  useGitHubDraftClipboardImages
+} from '../components/GitHubDraftClipboardImages'
 
 export function renderMobileTasksCreateDrawer(model: ConnectionPresentationModel) {
+  return <MobileTasksCreateDrawer model={model} />
+}
+
+function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel }) {
   const {
+    client,
     createBody,
     createTask,
     createTitle,
@@ -45,6 +54,12 @@ export function renderMobileTasksCreateDrawer(model: ConnectionPresentationModel
     showCreateTask,
     taskUiReady
   } = model
+  const draftImages = useGitHubDraftClipboardImages(
+    client,
+    provider === 'github' && taskUiReady && showCreateTask && selectedCreateRepo
+      ? JSON.stringify([selectedCreateRepo.id, selectedCreateIssuePreference])
+      : null
+  )
   return (
     <BottomDrawer
       visible={taskUiReady && showCreateTask}
@@ -168,14 +183,18 @@ export function renderMobileTasksCreateDrawer(model: ConnectionPresentationModel
           multiline
           textAlignVertical="top"
         />
+        {provider === 'github' && selectedCreateRepo ? (
+          <GitHubDraftClipboardImages draft={draftImages} disabled={!taskUiReady || creatingTask} />
+        ) : null}
 
         <Pressable
           style={[
             styles.createButton,
-            (!taskUiReady || !createTitle.trim() || creatingTask) && styles.createButtonDisabled
+            (!taskUiReady || !createTitle.trim() || creatingTask || draftImages.pending) &&
+              styles.createButtonDisabled
           ]}
-          disabled={!taskUiReady || !createTitle.trim() || creatingTask}
-          onPress={() => void createTask()}
+          disabled={!taskUiReady || !createTitle.trim() || creatingTask || draftImages.pending}
+          onPress={() => void createTask(draftImages.urls, draftImages.clear)}
         >
           {creatingTask ? (
             <ActivityIndicator size="small" color={colors.bgBase} />

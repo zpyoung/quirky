@@ -238,6 +238,67 @@ describe('AvatarPane', () => {
     expect(container.querySelector('[data-testid="chat-session"]')).not.toBeNull()
   })
 
+  it('counts blocking waiting items from the shared items, not informational or held ones', () => {
+    mocks.chatHasTurns = false
+    const items = [
+      inboxItem({ id: 'itm_direct_ask', kind: 'ask', state: 'direct' }),
+      inboxItem({
+        id: 'itm_delivered_decision',
+        kind: 'workstream-decision',
+        state: 'delivered-direct'
+      }),
+      inboxItem({
+        id: 'itm_batched_approval',
+        kind: 'heimdall-approval',
+        state: 'batched',
+        batchId: 'b1'
+      }),
+      inboxItem({ id: 'itm_permission', kind: 'permission', state: 'direct' }),
+      inboxItem({ id: 'itm_held', kind: 'loop-cap', state: 'held' }),
+      inboxItem({
+        id: 'itm_finished',
+        kind: 'finished',
+        state: 'direct',
+        informational: true
+      })
+    ]
+    // the pane derives the count from the shared items, so a stale host count is ignored
+    mocks.data = { ...mocks.data, state: { ...avatarState({ items }), needsYou: 99 } }
+    render()
+
+    expect(container.querySelector('[data-testid="avatar-empty-status"]')?.textContent).toBe(
+      'Right now: 2 projects, 1 workstream running, 4 waiting on you.'
+    )
+    // every newly visible item stays in the feed the chat reads its claims from
+    const feed = lastChatProps().avatar.feed
+    if (!feed || !feed.state) {
+      throw new Error('avatar feed state not mounted')
+    }
+    expect(feed.state.items.map((item) => item.id)).toEqual(items.map((item) => item.id))
+
+    mocks.data = {
+      ...mocks.data,
+      state: {
+        ...avatarState({
+          items: [
+            inboxItem({ id: 'itm_held', kind: 'loop-cap', state: 'held' }),
+            inboxItem({
+              id: 'itm_finished',
+              kind: 'finished',
+              state: 'direct',
+              informational: true
+            })
+          ]
+        }),
+        needsYou: 99
+      }
+    }
+    render()
+    expect(container.querySelector('[data-testid="avatar-empty-status"]')?.textContent).toBe(
+      'Right now: 2 projects, 1 workstream running, nothing waiting on you.'
+    )
+  })
+
   it('refreshed: a context refresh in the log puts the pane in its refreshed state', () => {
     mocks.data = {
       ...mocks.data,
@@ -248,7 +309,7 @@ describe('AvatarPane', () => {
     expect(pane().dataset.avatarPaneState).toBe('refreshed')
   })
 
-  it('down: banner with Restart, the shared Needs you list, a disabled composer and no chat', () => {
+  it('down: banner with Restart, the shared Needs you list, a disabled composer and no chat', async () => {
     mocks.data = {
       ...mocks.data,
       thread: null,
@@ -269,7 +330,7 @@ describe('AvatarPane', () => {
     const restart = [...container.querySelectorAll('button')].find(
       (b) => b.textContent === 'Restart'
     )
-    act(() => restart?.click())
+    await act(async () => restart?.click())
     expect(mocks.setAvatarEnabled).toHaveBeenCalledWith(true)
   })
 

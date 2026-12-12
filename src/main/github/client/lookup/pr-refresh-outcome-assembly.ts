@@ -64,6 +64,7 @@ export function assemblePRRefreshFoundOutcome(args: {
       ...(headDivergedFromMergedPRAtOid ? { headDivergedFromMergedPRAtOid } : {}),
       ...(data.baseRefName ? { baseRefName: data.baseRefName } : {}),
       ...(data.headRefName ? { headRefName: data.headRefName } : {}),
+      ...(data.author === undefined ? {} : { authorLogin: data.author?.login ?? null }),
       prRepo: dataRepo ?? undefined,
       headRepo: dataHeadRepo ?? undefined,
       conflictSummary

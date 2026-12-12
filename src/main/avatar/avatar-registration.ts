@@ -108,7 +108,8 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
           [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'ask',
           ...(model ? { model } : {})
         },
-        role: 'avatar'
+        role: 'avatar',
+        avatarHostBriefing: 'startup'
       })
       await nameAvatarChat(sessionId)
       return launched
@@ -168,11 +169,20 @@ function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: 
   return {
     apply: (next) => {
       if (next && stopLocalHold === null) {
+        const hold = getAvatarHold()
         stopLocalHold =
-          getAvatarHold()?.onItem((item) => {
+          hold?.onItem((item) => {
             parts.inbox.add(item)
             parts.pass.dismissResolved()
           }) ?? null
+        // Items held while collection was off never emitted here; replay them (the inbox
+        // deduplicates ones it already woke, so re-enabling grants no second wake). Direct
+        // and delivered-direct items need no replay: avatar.state reads them from the store.
+        if (hold) {
+          for (const item of hold.items(['held'])) {
+            parts.inbox.add(item)
+          }
+        }
       }
       if (next === enabled) {
         return

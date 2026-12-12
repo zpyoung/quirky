@@ -86,11 +86,22 @@ function validateRegisteredRepo(
         }
   }
   const hintHostId = query.hostHint ? getRepoExecutionHostId(query.hostHint) : null
-  const repo =
-    (hintHostId
-      ? pathRows.find((candidate) => getRepoExecutionHostId(candidate) === hintHostId)
-      : undefined) ?? pathRows[0]
-  return { kind: 'ok', repo }
+  const repo = hintHostId
+    ? pathRows.find((candidate) => getRepoExecutionHostId(candidate) === hintHostId)
+    : undefined
+  if (repo) {
+    return { kind: 'ok', repo }
+  }
+  const first = pathRows[0]
+  const firstHostId = getRepoExecutionHostId(first)
+  if (pathRows.some((candidate) => getRepoExecutionHostId(candidate) !== firstHostId)) {
+    return {
+      kind: 'denied',
+      reason: 'host-mismatch',
+      message: 'Access denied: GitHub repository ownership is ambiguous'
+    }
+  }
+  return { kind: 'ok', repo: first }
 }
 
 function registeredRepoQuery(args: string | GitHubRepoScopedArgs): RegisteredRepoQuery {

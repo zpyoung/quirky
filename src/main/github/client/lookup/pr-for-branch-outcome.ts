@@ -11,6 +11,7 @@ import { hostedReviewLocalGitOptionArgs, githubPRStackExecutionScope } from './.
 import type { GitHubPRBranchLookupOptions } from './pull-request-lookup-data'
 import { prRefreshUpstreamError } from './../gh-error-predicates'
 import { resolvePRForBranchOutcome } from './branch-lookup-resolution'
+import { withGhProjectAccount } from '../../../git/command-runner/gh-project-account-scope'
 const reads: CoalescedProbes<PRRefreshOutcome> = new Map()
 
 export async function getPRForBranchOutcome(
@@ -47,26 +48,27 @@ export async function getPRForBranchOutcome(
   return runCoalescedProbe(
     reads,
     key,
-    async () => {
-      await acquire()
-      try {
-        return await resolvePRForBranchOutcome({
-          repoPath,
-          branchName,
-          linkedPRNumber,
-          connectionId,
-          fallbackPRNumber,
-          options,
-          localGitOptions,
-          ghOptions,
-          executionScope
-        })
-      } catch (err) {
-        return prRefreshUpstreamError(err)
-      } finally {
-        release()
-      }
-    },
+    () =>
+      withGhProjectAccount(repoPath, ghOptions.ghAccount, async () => {
+        await acquire()
+        try {
+          return await resolvePRForBranchOutcome({
+            repoPath,
+            branchName,
+            linkedPRNumber,
+            connectionId,
+            fallbackPRNumber,
+            options,
+            localGitOptions,
+            ghOptions,
+            executionScope
+          })
+        } catch (err) {
+          return prRefreshUpstreamError(err)
+        } finally {
+          release()
+        }
+      }),
     2 * 60_000
   )
 }

@@ -6,6 +6,7 @@ import { pickerModelList } from '../../../../shared/native-chat-picker-rules'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session-wire'
 import type { SessionOptionSelectChoice } from '../../../../shared/native-chat-session-options'
 import type { LaunchModelState } from './agent-launch-picker-models'
+import { translate } from '@/i18n/i18n'
 
 export function AgentLaunchModelList({
   state,
@@ -67,13 +68,28 @@ export function AgentLaunchModelList({
       className={cn('max-h-56 overflow-y-auto px-1 scrollbar-sleek', disabled && 'opacity-50')}
     >
       <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-muted-foreground">
-        <span>Models</span>
-        {refreshing && <span role="status">Refreshing…</span>}
+        <span>{translate('auto.components.agent.AgentLaunchModelList.70b2c93bc3', 'Models')}</span>
+        {refreshing && (
+          <span role="status">
+            {translate('auto.components.agent.AgentLaunchModelList.6e77eb4d46', 'Refreshing…')}
+          </span>
+        )}
       </div>
-      <div role="radiogroup" aria-label="Model" onKeyDown={moveRadioFocus}>
+      <div
+        role="radiogroup"
+        aria-label={translate('auto.components.agent.AgentLaunchModelList.90df4e8d66', 'Model')}
+        onKeyDown={moveRadioFocus}
+      >
         {(textTask || !state.defaultModel || explicitModel !== undefined) && (
           <PickerOptionRow
-            label={fixedAgent || (!textTask && !state.defaultModel) ? 'Agent decides' : 'Default'}
+            label={
+              fixedAgent || (!textTask && !state.defaultModel)
+                ? translate(
+                    'auto.components.agent.AgentLaunchModelList.8d422137a5',
+                    'Agent decides'
+                  )
+                : translate('auto.components.agent.AgentLaunchModelList.6a55176f84', 'Default')
+            }
             detail={defaultModelLabel ? `${defaultModelLabel} from Settings` : undefined}
             checked={!explicitModel}
             tabbable={!explicitModel}
@@ -102,7 +118,13 @@ export function AgentLaunchModelList({
           aria-expanded={expanded}
         >
           {expanded ? <ChevronDown /> : <ChevronRight />}
-          {expanded ? 'Fewer models' : `More models (${more.length})`}
+          {expanded
+            ? translate('auto.components.agent.AgentLaunchModelList.bc2d49c9cf', 'Fewer models')
+            : translate(
+                'auto.components.agent.AgentLaunchModelList.eddc2e1b7a',
+                'More models ({{value0}})',
+                { value0: more.length }
+              )}
         </Button>
       )}
     </div>

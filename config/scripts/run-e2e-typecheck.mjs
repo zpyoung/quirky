@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { runProcessSync } from '@quirky/process-host'
 import { withLocalCheckLock } from './local-check-lock.mjs'
 import { describeProcessFailure } from './process-failure-message.mjs'
@@ -27,26 +28,68 @@ export function runE2eTypecheck({ root = process.cwd(), execute = runProcessSync
     (result.code !== 0 &&
       (!diagnosticExit || !FILE_ERROR.test(output) || CONFIG_ERROR.test(output)))
   ) {
-    throw new Error(`tsrs ${CONFIG} failed to run: ${describeProcessFailure(result)}`)
+    // Raw output rides along so diagnostic collection can archive failed runs too.
+    throw Object.assign(
+      new Error(`tsrs ${CONFIG} failed to run: ${describeProcessFailure(result)}`),
+      { output }
+    )
   }
   return { code: result.code, output }
+}
+
+/**
+ * Run the collector for the diagnostic workflow. Validated output — including
+ * diagnostics the compiler reports with exit 1/2 — is written raw for the
+ * ratchet, whose verdict (not the compiler exit code) decides the job; a
+ * failed run still writes its raw output before rethrowing.
+ */
+export function collectE2eTypecheckOutput({
+  root = process.cwd(),
+  execute = runProcessSync,
+  outputFile,
+  writeOutput = writeFileSync
+} = {}) {
+  if (!outputFile) {
+    throw new Error('collectE2eTypecheckOutput requires an outputFile')
+  }
+  try {
+    const result = runE2eTypecheck({ root, execute })
+    writeOutput(outputFile, result.output)
+    return result
+  } catch (error) {
+    if (error instanceof Error && 'output' in error) {
+      const { output } = error
+      if (typeof output === 'string') {
+        writeOutput(outputFile, output)
+      }
+    }
+    throw error
+  }
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
     await withLocalCheckLock(
       () => {
-        if (process.argv.length > 2) {
-          throw new Error('Usage: run-e2e-typecheck.mjs')
+        const args = process.argv.slice(2)
+        if (args.length === 0) {
+          const result = runE2eTypecheck()
+          process.stdout.write(result.output)
+          process.exitCode = result.code
+          return
         }
-        const result = runE2eTypecheck()
+        if (args.length !== 2 || args[0] !== '--output-file') {
+          throw new Error('Usage: run-e2e-typecheck.mjs [--output-file path]')
+        }
+        const result = collectE2eTypecheckOutput({ outputFile: args[1] })
         process.stdout.write(result.output)
-        process.exitCode = result.code
+        // Collector validated the run; the ratchet step decides the job.
+        process.exitCode = 0
       },
       { entrypoint: true }
     )
   } catch (error) {
-    console.error(error.message)
+    console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
   }
 }

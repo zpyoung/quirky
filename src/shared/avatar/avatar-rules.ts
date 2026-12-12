@@ -309,6 +309,22 @@ function isUnsettleableKind(kind: AvatarCoverableKind): boolean {
   return AVATAR_UNSETTLEABLE_KINDS.some((unsettleable) => unsettleable === kind)
 }
 
+/**
+ * Kinds no settlement action can ever run for: an approval or chat prompt is answered only by
+ * you, a permission prompt only in its terminal, and a reopened item is yours to dismiss. A rule
+ * that permits one of these must not read as able to settle it.
+ */
+const NEVER_SETTLEABLE_KINDS: readonly AvatarCoverableKind[] = [
+  'approval',
+  'chat-prompt',
+  'permission',
+  'reopened'
+]
+
+function isNeverSettleableKind(kind: AvatarCoverableKind): boolean {
+  return NEVER_SETTLEABLE_KINDS.some((never) => never === kind)
+}
+
 /** The verbs that settle each kind, per the Settle table. A kind with none is settled only by a judgment rule. */
 const SETTLE_VERBS_BY_KIND: Partial<Record<AvatarCoverableKind, readonly string[]>> = {
   'loop-cap': ['loops:resume', 'loops:edit'],
@@ -335,7 +351,9 @@ export function ruleCoversItem(
 
 /** The kinds a judgment rule proposed from these items may cover: theirs, minus the kinds that are yours. */
 export function settleableKinds<K extends AvatarCoverableKind>(kinds: readonly K[]): K[] {
-  return [...new Set(kinds)].filter((kind) => !isUnsettleableKind(kind) && kind !== 'reopened')
+  return [...new Set(kinds)].filter(
+    (kind) => !isUnsettleableKind(kind) && !isNeverSettleableKind(kind)
+  )
 }
 
 /**
@@ -351,7 +369,7 @@ export function settleRefusal(
   if (item.state !== 'held' && item.state !== 'batched') {
     return 'item-not-open'
   }
-  if (isUnsettleableKind(item.kind)) {
+  if (isUnsettleableKind(item.kind) || isNeverSettleableKind(item.kind)) {
     return 'kind-is-yours'
   }
   if (item.floor !== null) {
@@ -381,6 +399,9 @@ export function questionAnswerRefusal(
   kind: AvatarCoverableKind,
   context: AvatarRuleContext
 ): string | null {
+  if (isNeverSettleableKind(kind)) {
+    return 'kind-is-yours'
+  }
   if (!ruleIsConfirmed(rule)) {
     return 'rule-unconfirmed'
   }

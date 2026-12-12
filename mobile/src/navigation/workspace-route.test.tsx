@@ -1,6 +1,4 @@
-import { readdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { createElement, type ReactElement } from 'react'
+import { createElement, Fragment, type ReactElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -54,6 +52,20 @@ vi.mock('../mobile-web-shell/MobileWebShellScreen', () => ({
     return createElement(Probe)
   }
 }))
+// The session page hosts the dictation and clipboard providers around its screen; their native
+// leaves (audio capture, haptics, clipboard) have no build outside the Expo runtime, so they pass
+// children through here like the shell and screens below. Host identity is read under them.
+vi.mock('../dictation/mobile-dictation-host', () => ({
+  MobileDictationHostProvider: ({ children }: { children: ReactNode }) =>
+    createElement(Fragment, null, children)
+}))
+vi.mock('../session/MobileDraftClipboardImagesProvider', () => ({
+  MobileDraftClipboardImagesProvider: ({ children }: { children: ReactNode }) =>
+    createElement(Fragment, null, children)
+}))
+vi.mock('../dictation/mobile-dictation-presentation', () => ({
+  MobileDictationPresentationBridge: () => null
+}))
 // Each workspace screen stands in as a probe reporting the server its subtree names.
 vi.mock('../files/MobileFileExplorerPanel', () => ({ MobileFileExplorerPanel: Probe }))
 vi.mock('../files/MobileFilePreviewScreen', () => ({ MobileFilePreviewScreen: Probe }))
@@ -76,6 +88,7 @@ import { FakeSession } from '../transport/rpc-session-test-fake'
 import type { RpcClient } from '../transport/rpc-client'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
 import { useWorkspaceExecutionHost } from './workspace-execution-host'
+import { productFiles } from './router-seam-census.test-support'
 import { WorkspaceRoute } from './workspace-route'
 
 const RELAYS = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
@@ -126,10 +139,9 @@ function desktop(serverCapabilities: string[] = []): FakeSession {
   return session
 }
 
-const HOST_ROUTES = fileURLToPath(new URL('../../app/h/[hostId]/', import.meta.url))
+const HOST_ROUTES = decodeURIComponent(new URL('../../app/h/[hostId]/', import.meta.url).pathname)
 // Every screen keyed by a workspace, native and page, found on disk so a new one is counted.
-const WORKSPACE_ROUTE_FILES = readdirSync(HOST_ROUTES, { recursive: true, encoding: 'utf8' })
-  .map((entry) => entry.replaceAll('\\', '/'))
+const WORKSPACE_ROUTE_FILES = productFiles(HOST_ROUTES)
   .filter((entry) => /(^|\/)\[worktreeId\](\.web)?\.tsx$/.test(entry))
   .sort()
 

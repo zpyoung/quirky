@@ -111,8 +111,14 @@ export async function readDesktopVersion() {
 }
 
 /**
+ * @typedef {{pathname: string, grants: string[], optionalGrants?: string[], canOwnHostArea?: boolean}} MobileWebBundleRoute
+ */
+
+/**
  * Manifest assembly and the on-disk write, kept apart from any one builder so the manifest shape
  * the contract module and the packaging guard read has a single producer.
+ *
+ * @param {{outDir: string, written: {bytes: Buffer, path: string, sha256: string, byteLength: number, contentType: string}[], desktopVersion: string, protocolWindow: {runtimeProtocolVersion: number, minCompatibleRuntimeProtocolVersion: number}, routes?: MobileWebBundleRoute[], env?: {[key: string]: string | undefined}}} options
  */
 export async function writeMobileWebBundleTree({
   outDir,

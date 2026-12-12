@@ -12,6 +12,8 @@ import { loadPageMermaid } from './mermaid-page-engine'
 export type MermaidDiagramProps = {
   source: string
   base: number
+  /** This diagram's own expand-to-viewer button; off when a wrapper owns full-size expansion. */
+  expandable?: boolean
 }
 
 /**
@@ -30,7 +32,11 @@ export type MermaidDiagramProps = {
  * artifact rather than the package: importing the package here emitted 103 scripts, all of them
  * already inside the generation the phone downloaded.
  */
-export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: MermaidDiagramProps) {
+export const MermaidDiagram = memo(function MermaidDiagram({
+  source,
+  base,
+  expandable = true
+}: MermaidDiagramProps) {
   const colorScheme = useMobileColorScheme()
   const hostRef = useRef<View>(null)
   // The source that failed, rather than a flag: a flag would need clearing from the effect that
@@ -96,7 +102,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
   return (
     <MermaidFrame>
       <View ref={hostRef} style={styles.host} />
-      {rendered?.source === source ? (
+      {expandable && rendered?.source === source ? (
         <Pressable
           style={styles.expand}
           accessibilityRole="button"
@@ -108,7 +114,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
           <Maximize2 size={16} color={colors.textSecondary} />
         </Pressable>
       ) : null}
-      {zoom?.source === source ? (
+      {expandable && zoom?.source === source ? (
         <MobileNativeChatImageViewer
           uri={zoom.uri}
           label="Mermaid diagram"

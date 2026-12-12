@@ -62,7 +62,7 @@ describe('nativeChatWorkRunDisclosure', () => {
       })
     expect(live([command('1'), command('2'), thinking])).toMatchObject({
       visible: ['t'],
-      current: 't'
+      current: ['t']
     })
     expect(live([command('1'), command('2')])).toMatchObject({ visible: [], current: [] })
   })

@@ -38,11 +38,14 @@ jobs:
       reused_run_id: ${{ steps.readiness.outputs.run_id }}
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
+      rust_native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.rust_native }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
       mobile_ci_tools: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_ci_tools }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
+      mobile-web-shell-native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile-web-shell-native }}
+      mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -61,6 +64,8 @@ jobs:
             /docs/readme/
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
+            /.github/scripts/check-ui-scoreboard.mjs
+            /config/ui-scoreboard.json
             /.github/workflows/
             /config/.bun-version
             /config/scripts/check-readme-local-links.mjs
@@ -84,6 +89,9 @@ jobs:
       # The full Git index retains link targets outside the sparse working tree.
       - name: Check README local links
         run: node config/scripts/check-readme-local-links.mjs
+
+      - name: Validate recorded UI evidence
+        run: node .github/scripts/check-ui-scoreboard.mjs
 
       - name: Set up Bun for required workflow validation
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -123,12 +131,23 @@ jobs:
           # thousands of paths (~330KB), so the pipe form fails every time on those.
           CHANGED_COUNT="$(wc -l < "$RUNNER_TEMP/changed-paths.txt")"
           echo "changed_count=$((CHANGED_COUNT))" >> "$GITHUB_OUTPUT"
+          native_mobile_inputs='^(mobile/(modules/quirky-mobile-web-shell/|app\.(json|config\.[cm]?[jt]s)$|package\.json$|pnpm-lock\.yaml$)|\.github/workflows/(pr|mobile-web-shell-native)\.yml$)'
+          if [ "$CHANGED_COUNT" -eq 0 ] || grep -Eq "$native_mobile_inputs" "$RUNNER_TEMP/changed-paths.txt"; then
+            echo "mobile-web-shell-native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mobile-web-shell-native=false" >> "$GITHUB_OUTPUT"
+          fi
           MOBILE_CI_ARGS=()
           if git diff --quiet --no-renames --diff-filter=ACDRTUXB "$DIFF_BASE" HEAD; then
             MOBILE_CI_ARGS=(--mobile-ci-tools --daemon-init-test-support)
           fi
           node config/scripts/pr-code-change-scope.mjs "${MOBILE_CI_ARGS[@]}" \
             < "$RUNNER_TEMP/changed-paths.txt" | tee -a "$GITHUB_OUTPUT"
+
+  rust_native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.rust_native == 'true'
+    uses: ./.github/workflows/rust-native.yml
 
   preflight:
     name: static analysis and typecheck
@@ -241,6 +260,15 @@ jobs:
 
       - wait: typecheck
 
+      - name: Ratchet changed E2E types
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          git diff --name-only --no-renames -z "$DIFF_BASE" HEAD \
+            -- tests config/tsconfig.e2e.json config/e2e-typecheck-baseline.txt > "$RUNNER_TEMP/e2e-typecheck-paths"
+          node config/scripts/check-e2e-typecheck-ratchet.mjs --changed-files "$RUNNER_TEMP/e2e-typecheck-paths"
+
       - wait: unit-plan
 
       - uses: actions/upload-artifact@v7
@@ -280,6 +308,7 @@ jobs:
       phase_diagnostics: true
       shards: ${{ needs.preflight.outputs.shards }}
       run_shards: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
+      run_macos: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
 
   # Why a sibling and not part of the test workflow: it is advisory, so it must not delay the
   # gate. Inside unit-tests.yml a caller's `needs: test` waited for it, holding verify ~36s
@@ -356,15 +385,94 @@ jobs:
         if: steps.release.outputs.exists == 'true'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
 
+  mobile-web-shell-native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.mobile-web-shell-native == 'true'
+    uses: ./.github/workflows/mobile-web-shell-native.yml
+
+  # The route-render suite bundles the page and mounts it in a real browser, so it needs the
+  # mobile install the sharded `test` job deliberately omits — which is also why it cannot ride
+  # along there: without mobile/node_modules its cases skip themselves green. Gated on the
+  # classifier's mobile_web_app output, which fires on the same prefixes this suite reads.
+  mobile_web_app:
+    name: mobile web app bundle
+    needs: [code_paths]
+    if: needs.code_paths.outputs.mobile_web_app == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Why no native-runtime: the builder is esbuild and the render checks are a browser.
+      # Nothing in this job loads node-pty.
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      # Several render checks run on WebKit as well as Chrome, because the shell's iOS
+      # WebView is WebKit and Chrome cannot stand in for it. Downloaded rather than resolved
+      # from the runner: Ubuntu ships no WebKit build to point at.
+      - name: Install WebKit for the render checks
+        id: webkit
+        background: true
+        run: pnpm exec playwright-core install --with-deps webkit
+
+      # The entry lives in mobile/ so one React resolves; without this every RN import is
+      # nothing and the bundling cases skip themselves.
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Prepare mobile route snapshot
+        id: mobile-routes
+        background: true
+        run: node config/scripts/run-mobile-web-app-checks.mjs --prepare-route-snapshot "$RUNNER_TEMP/mobile-routes.json"
+
+      # Why the runner's Google Chrome and not a downloaded chromium: Ubuntu 24.04 only ships
+      # an AppArmor userns profile for the Chrome .deb. Why fail instead of skip: a silently
+      # skipped render check is the failure this job exists to prevent.
+      - name: Resolve Chrome for the render checks
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::No Google Chrome on the runner; the render checks would silently skip."
+            exit 1
+          fi
+          "$chrome" --version
+          echo "QUIRKY_MOBILE_WEB_RENDER_BROWSER=$chrome" >> "$GITHUB_ENV"
+
+      - name: Build and verify the app bundle
+        run: pnpm run build:mobile-web
+
+      # Browser checks must observe both a finished WebKit install and the prepared snapshot.
+      - wait: [webkit, mobile-routes]
+
+      # The bundling tests skip themselves where mobile dependencies are absent, which is how
+      # they stay green in the sharded `test` job. This job installs them, so here a missing
+      # install has to fail rather than skip everything the job exists to run.
+      - name: Builder, override census and render checks
+        env:
+          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+          QUIRKY_MOBILE_WEB_PREPARED_ROUTE_SNAPSHOT: ${{ runner.temp }}/mobile-routes.json
+        run: node config/scripts/run-mobile-web-app-checks.mjs
+
   verify:
     name: PR checks passed
     # Publish an explicit result after every required dependency settles.
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     needs:
+      - rust_native
       - code_paths
       - preflight
       - test
+      - mobile_web_app
       - cross-version-wire
+      - mobile-web-shell-native
     # Evaluating job results only needs the lightweight container runner.
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -374,6 +482,8 @@ jobs:
         env:
           CODE_PATHS: ${{ needs.code_paths.result }}
           SHOULD_RUN: ${{ needs.code_paths.outputs.should_run }}
+          RUST_NATIVE: ${{ needs.rust_native.result }}
+          RUST_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.rust_native }}
           PREFLIGHT: ${{ needs.preflight.result }}
           STATIC_ANALYSIS_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis }}
           TYPECHECK_SHOULD_RUN: ${{ needs.code_paths.outputs.typecheck }}
@@ -382,6 +492,10 @@ jobs:
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
+          MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
+          MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile-web-shell-native }}
+          MOBILE_WEB_APP: ${{ needs.mobile_web_app.result }}
+          MOBILE_WEB_APP_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile_web_app }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -412,7 +526,10 @@ jobs:
             fi
           }
           # Require success when the PR has code-relevant changes
+          check_job rust_native "$RUST_NATIVE" "$RUST_NATIVE_SHOULD_RUN"
           check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
+          check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
+          check_job mobile_web_app "$MOBILE_WEB_APP" "$MOBILE_WEB_APP_SHOULD_RUN"
           exit "$failed"

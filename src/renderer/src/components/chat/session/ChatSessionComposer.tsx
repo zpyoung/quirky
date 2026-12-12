@@ -16,6 +16,7 @@ import type { StructuredAgentSessionQueuedMessagesController } from '@/component
 import type { NativeChatComposerNotice } from '@/components/native-chat/native-chat-composer-notice'
 import type { NativeChatComposerErrorDetail } from '@/components/native-chat/native-chat-composer-error-detail'
 import type { useStructuredAgentSession } from '@/components/native-chat/use-structured-agent-session'
+import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
 import { NativeChatPromptSlotNotices } from '@/components/native-chat/NativeChatComposerNotices'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { translate } from '@/i18n/i18n'
@@ -29,11 +30,16 @@ import {
   useStructuredAgentAcceptsImages
 } from '@/runtime/use-host-structured-agent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
-import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
+import {
+  structuredAgentSessionHostKey,
+  useStructuredAgentSessionHostCapability
+} from '@/runtime/structured-agent-session-host-capability'
 import { Composer } from '../composer/Composer'
+import { useChatSessionSpokenReplies } from './use-spoken-native-chat-replies'
 import { ChatReplyStrip, type ChatReplyTarget } from '../turn/ChatReply'
 import { consultSendRoute } from '../../../../../shared/consult/consult-send-route'
 import { normalizeSavedPeers } from '../../../../../shared/consult/consult-saved-peer'
+import { useBotComposerPermissionLabel } from './use-bot-composer-permission-label'
 import {
   brainstormIdeaFrom,
   composerCommandsFor,
@@ -164,8 +170,10 @@ export type ChatSessionComposerProps = {
   sendThroughLaunch: (
     text: string,
     withImages: boolean,
-    send: () => boolean | 'queued'
+    send: () => boolean | 'queued',
+    onAdmitted?: StructuredAgentSessionSendInput['onAdmitted']
   ) => boolean | 'queued'
+  spokenRepliesInForeground?: boolean
   starting: boolean
   transportEnabled: boolean
   /** Present while this chat's host may not take a turn; a send is refused with its notice. */
@@ -209,6 +217,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       worktreeId,
       queue,
       sendThroughLaunch,
+      spokenRepliesInForeground,
       starting,
       transportEnabled,
       sendBlockedReason,
@@ -225,6 +234,12 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       dismissReply,
       revealReply
     } = props
+    const spokenReplies = useChatSessionSpokenReplies({
+      enabled: spokenRepliesInForeground === true && !avatar && !controller.stopPressed,
+      scope: structuredAgentSessionHostKey(target),
+      items: controller.journalItems,
+      submissions: controller.submissions
+    })
     const composerHandle = useRef<ComposerHandle>(null)
     useImperativeHandle(
       ref,
@@ -260,6 +275,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
     const acceptsImages = useStructuredAgentAcceptsImages(target, agent, controller.acceptsImages)
     const planModeAvailable = hostAgent?.capabilities.planMode === true
     const runtimeEnvironmentId = target.kind === 'local' ? null : (target.environmentId ?? null)
+    const fixedPermissionLabel = useBotComposerPermissionLabel(worktreeId, runtimeEnvironmentId)
 
     const hostServesBrainstorm = useStructuredAgentSessionHostCapability(
       target,
@@ -366,6 +382,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         return false
       }
       onError(null)
+      const onAdmitted = options?.dictated ? spokenReplies.track : undefined
       const idea =
         brainstorm && hostServesBrainstorm && attachments.length === 0
           ? brainstormIdeaFrom(text, brainstorm.awaitingIdea)
@@ -402,6 +419,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           controller.send(text, attachments, {
             queuedAgent: messageTarget.agent,
             ...(messageTarget.options ? { options: messageTarget.options } : {}),
+            ...(onAdmitted ? { onAdmitted } : {}),
             onSettled: (outcome) => {
               if (outcome === 'recorded') {
                 setPicked((current) => (current === messageTarget ? null : current))
@@ -429,13 +447,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         onError(CHAT_MESSAGE_TOO_LARGE)
         return false
       }
-      const result = sendThroughLaunch(outgoing, attachments.length > 0, () =>
-        steer || skills.length > 0
-          ? controller.send(outgoing, attachments, {
-              ...(steer ? { steer: true } : {}),
-              ...(skills.length ? { skills } : {})
-            })
-          : controller.send(outgoing, attachments)
+      const result = sendThroughLaunch(
+        outgoing,
+        attachments.length > 0,
+        () =>
+          steer || skills.length > 0 || onAdmitted
+            ? controller.send(outgoing, attachments, {
+                ...(steer ? { steer: true } : {}),
+                ...(skills.length ? { skills } : {}),
+                ...(onAdmitted ? { onAdmitted } : {})
+              })
+            : controller.send(outgoing, attachments),
+        onAdmitted
       )
       if (quoted && result !== false) {
         dismissReply?.(quoted)
@@ -539,6 +562,13 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             }}
           />
         ) : null}
+        {spokenReplies.speaking ? (
+          <div className="mx-auto flex w-full max-w-(--chat-content-max-width) justify-end px-3 sm:px-4">
+            <Button type="button" variant="ghost" size="xs" onClick={spokenReplies.cancel}>
+              {translate('components.chat.spokenReplies.stop', 'Stop speaking')}
+            </Button>
+          </div>
+        ) : null}
         <Composer
           {...(reply && dismissReply ? { onDismissReply: () => dismissReply(reply) } : {})}
           ref={composerHandle}
@@ -546,6 +576,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onSubmit={onSubmit}
           queue={queue}
           {...(avatar === undefined ? { settings } : {})}
+          {...(fixedPermissionLabel === undefined ? {} : { fixedPermissionLabel })}
           engineChoice={engineChoice}
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}

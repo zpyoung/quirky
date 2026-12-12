@@ -2,7 +2,7 @@ import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { createNewTerminalTab } from '@/components/terminal/terminal-tab-create'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import type { Repo } from '../../../../shared/repo-types'
 import {
   buildAddProjectFromFolderModalData,
@@ -172,7 +172,16 @@ export function useFileExplorerNodeCommands({
       if (!activeWorktreeId || !node.isDirectory) {
         return
       }
-      createNewTerminalTab(activeWorktreeId, undefined, { startupCwd: node.path })
+      const state = useAppStore.getState()
+      if (
+        runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: activeWorktreeId }).kind ===
+        'ambiguous'
+      ) {
+        return
+      }
+      void state.openNewTerminalTabInActiveWorkspace({ worktreeId: activeWorktreeId }, undefined, {
+        startupCwd: node.path
+      })
     },
     [activeWorktreeId]
   )

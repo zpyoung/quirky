@@ -20,6 +20,7 @@ import { revalidateGitHubRestJson } from '../../github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../rate-limit'
 import { readPullRequestSidebarQuery } from './pull-request-sidebar-query'
 import { readBatchedPullRequestSidebarQuery } from './pull-request-sidebar-batch'
+import { noteExactLookupFailure } from './exact-lookup-rate-limit-observer'
 export async function getRestPRByNumber(
   ownerRepo: GitHubApiRepository,
   number: number,
@@ -72,14 +73,7 @@ export async function getPRByNumber(
       return null
     }
     if (sidebarData) {
-      const { stack, ...prData } = sidebarData
-      const hydrated = await hydratePullRequestLookupData(
-        ownerRepo,
-        prData,
-        ghOptions,
-        executionScope
-      )
-      return { ...hydrated, ...(stack ? { stack } : {}) }
+      return hydratePullRequestLookupData(ownerRepo, sidebarData, ghOptions, executionScope)
     }
     noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
     const { stdout } = await ghExecFileAsync(
@@ -107,6 +101,7 @@ export async function getPRByNumber(
       executionScope
     )
   } catch (err) {
+    noteExactLookupFailure(err)
     // Why: deleted/edited linked PR metadata falls back to branch discovery; quota/auth/network failures get one cheaper REST exact lookup.
     if (isNotFoundGhError(err)) {
       return null

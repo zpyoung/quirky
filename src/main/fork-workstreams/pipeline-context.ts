@@ -10,6 +10,7 @@ import type { Decision } from '../../shared/fork-workstreams/workstream-decision
 import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 import type {
   PeerMemberState,
+  PipelineGateOverridesByStage,
   PipelineLibraryEntry,
   PipelineRun,
   PipelineSignalKind,
@@ -61,6 +62,9 @@ export type WorkstreamPipelinesDeps = {
   }
   pipelines: {
     get(id: string): Promise<PipelineLibraryEntry>
+    gateOverridesForRepo?: (
+      repoId: string
+    ) => Promise<PipelineGateOverridesByStage> | PipelineGateOverridesByStage
   }
   decisions: {
     fileForPipeline(

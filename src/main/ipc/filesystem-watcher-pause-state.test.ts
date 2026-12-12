@@ -17,6 +17,7 @@ import { closeAllWatchers } from './filesystem-watcher-shutdown'
 import { registerFilesystemWatcherHandlers } from './filesystem-watcher-handlers'
 import { WatcherProcessFailure } from './parcel-watcher-process-failure'
 import { WatcherChildCapacityError } from './parcel-watcher-child-registry'
+import type { WatcherProcessHooks } from './parcel-watcher-process-subscription'
 
 type WatchCallback = (err: Error | null, events: unknown[]) => void
 type WatchHandler = (event: unknown, args: unknown) => Promise<void>
@@ -99,6 +100,26 @@ describe('local watch pause signal', () => {
     expect(pauseMessages(second)).toContainEqual({ worktreePath: '/repo', paused: true })
     // The joining subscribe retried through an install, which must not flicker "resumed".
     expect(pauseMessages(first)).not.toContainEqual({ worktreePath: '/repo', paused: false })
+  })
+
+  it('pauses installed roots and tells a joining window, then resumes both', async () => {
+    subscribeMock.mockResolvedValue({ unsubscribe: vi.fn().mockResolvedValue(undefined) })
+    const first = createWatcherSender(1)
+    await watchWorktree({ sender: first }, { worktreePath: '/repo' })
+    const hooks: WatcherProcessHooks = subscribeMock.mock.calls[0][3]
+    hooks.onDeliveryPaused?.(true)
+    const second = createWatcherSender(2)
+    await watchWorktree({ sender: second }, { worktreePath: '/repo' })
+    hooks.onDeliveryPaused?.(false)
+    expect(pauseMessages(first)).toEqual([
+      { worktreePath: '/repo', paused: false },
+      { worktreePath: '/repo', paused: true },
+      { worktreePath: '/repo', paused: false }
+    ])
+    expect(pauseMessages(second)).toEqual([
+      { worktreePath: '/repo', paused: true },
+      { worktreePath: '/repo', paused: false }
+    ])
   })
 
   it('pauses a root dropped by a non-fuse watcher error', async () => {

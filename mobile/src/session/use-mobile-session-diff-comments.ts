@@ -1,8 +1,11 @@
 import { useEffect, useCallback, useRef, useState } from 'react'
 import { useClipboardWriter } from '../platform/clipboard'
-import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
+import {
+  diffCommentMatchesDelivery,
+  type DiffCommentChanges
+} from '../../../src/shared/diff-comment-changes'
 import { sessionWorktreeRecordRead } from './mobile-session-read-operations'
-import { sessionWorktreeNotesWrite } from './mobile-session-write-operations'
+import { saveMobileWorktreeNotes } from './mobile-session-write-operations'
 import { triggerSelection, triggerSuccess, triggerError } from '../platform/haptics'
 import {
   addMobileDiffComment,
@@ -33,6 +36,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   // Why: a new agent's reply can outlast the "+" lock by a minute, and resending notes it still
   // carries would start a second agent with them. Held from the tap until that reply settles.
   const sendingDiffCommentIdsRef = useRef<ReadonlySet<string>>(new Set())
+  const deliveredDiffCommentsRef = useRef(new Map<string, DiffComment>())
   const [sendingDiffCommentIds, setSendingDiffCommentIds] = useState<ReadonlySet<string>>(
     sendingDiffCommentIdsRef.current
   )
@@ -51,18 +55,11 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   }, [client, connState, worktreeId, isFloatingWorkspaceRoute])
 
   const persistDiffComments = useCallback(
-    async (comments: readonly DiffComment[]): Promise<void> => {
+    async (changes: DiffCommentChanges): Promise<void> => {
       if (!client || connState !== 'connected') {
         throw new Error('Waiting for desktop...')
       }
-      const response = await sessionWorktreeNotesWrite.request(client, {
-        worktree: `id:${worktreeId}`,
-        diffComments: [...comments]
-      })
-      interpretOrThrowRefusalMessage(
-        () => sessionWorktreeNotesWrite.interpret(response),
-        'Failed to save review notes'
-      )
+      await saveMobileWorktreeNotes(client, worktreeId, changes, 'Failed to save review notes')
     },
     [client, connState, worktreeId]
   )
@@ -95,7 +92,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       setDiffCommentBusy(true)
       setDiffComments(result.comments)
       try {
-        await persistDiffComments(result.comments)
+        await persistDiffComments({ upsert: [result.comment], remove: [] })
         triggerSuccess()
         showToast('Note added')
         return true
@@ -124,7 +121,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       setDiffCommentBusy(true)
       setDiffComments(next)
       try {
-        await persistDiffComments(next)
+        await persistDiffComments({ upsert: [], remove: [commentId] })
         triggerSelection()
       } catch (err) {
         setDiffComments(previous)
@@ -154,7 +151,10 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
 
   const sendDiffCommentsToAgent = useCallback((): void => {
     const comments = sendableMobileDiffComments(
-      diffCommentsRef.current,
+      diffCommentsRef.current.filter((comment) => {
+        const snapshot = deliveredDiffCommentsRef.current.get(comment.id)
+        return !snapshot || !diffCommentMatchesDelivery(comment, snapshot)
+      }),
       sendingDiffCommentIdsRef.current
     )
     if (comments.length === 0) {
@@ -192,22 +192,33 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
 
   const clearDeliveredDiffComments = useCallback(
     async (delivered: readonly DiffComment[]): Promise<void> => {
-      const previous = diffCommentsRef.current
-      const next = removeDeliveredMobileDiffComments(previous, delivered)
-      if (next.length === previous.length) {
+      for (const snapshot of delivered) {
+        deliveredDiffCommentsRef.current.set(snapshot.id, snapshot)
+      }
+      const live = diffCommentsRef.current
+      const next = removeDeliveredMobileDiffComments(live, delivered)
+      if (next.length === live.length || !client || connState !== 'connected') {
         return
       }
-      setDiffCommentBusy(true)
-      setDiffComments(next)
       try {
-        await persistDiffComments(next)
+        const saved = await saveMobileWorktreeNotes(
+          client,
+          worktreeId,
+          {
+            upsert: [],
+            remove: [],
+            removeDelivered: [...delivered]
+          },
+          'Failed to clear delivered notes'
+        )
+        if (diffCommentsRef.current === live) {
+          setDiffComments(normalizeMobileDiffComments(saved, worktreeId))
+        }
       } catch {
-        setDiffComments(previous)
-      } finally {
-        setDiffCommentBusy(false)
+        showToast('Notes were sent, but the host could not safely clear them.', 3000)
       }
     },
-    [persistDiffComments]
+    [client, connState, worktreeId, showToast]
   )
   return {
     loadDiffComments,

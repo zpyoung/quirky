@@ -10,6 +10,7 @@ import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 
@@ -125,7 +126,7 @@ const styles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     color: colors.textPrimary,
-    fontSize: typography.bodySize
+    fontSize: TEXT_INPUT_FONT_SIZE
   },
   save: {
     marginTop: spacing.sm,

@@ -8,6 +8,7 @@ import {
 } from '../../shared/fork-workstreams/workstream-rpc-contract'
 import { ALL_RPC_METHODS } from './rpc/methods'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc/runtime-rpc-mobile-method-allowlist'
+import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc/runtime-rpc-mobile-method-routing'
 
 const MOBILE_DYNAMIC_RPC_METHODS = [
   // Why: computed sendRequest method names do not appear as literals in the
@@ -43,6 +44,10 @@ const MOBILE_DYNAMIC_RPC_METHODS = [
   'github.project.updateIssueCommentBySlug',
   'github.project.deleteIssueCommentBySlug',
   'hostedReview.forBranch',
+  // Phone issue chips read one issue and its summary on the owning host; the resolver
+  // passes the method name through its client wrapper, so no literal appears in mobile source.
+  'issues.get',
+  'issues.summary',
   'runtime.clientCapabilities.update',
   'agentSession.send',
   'agentSession.cancel',
@@ -227,8 +232,12 @@ describe('mobile RPC allowlist', () => {
   it('does not expose host rollback, recovery or lifecycle removal to phones', () => {
     const allowed = mobileRpcAllowlist()
     expect(
-      ['managedServer.rollback', 'managedServer.recover', 'managedServer.stop', 'managedServer.forget']
-        .filter((method) => allowed.has(method))
+      [
+        'managedServer.rollback',
+        'managedServer.recover',
+        'managedServer.stop',
+        'managedServer.forget'
+      ].filter((method) => allowed.has(method))
     ).toEqual([])
   })
 
@@ -271,6 +280,8 @@ describe('mobile RPC allowlist', () => {
       'agentSession.switchHarness',
       'agentSession.readVisual',
       'agentSession.item',
+      'agentSession.readPosition',
+      'agentSession.markRead',
       'agentSession.brainstorm.start',
       'agentSession.brainstorm.submit',
       'agentSession.brainstorm.draft',
@@ -300,7 +311,24 @@ describe('mobile RPC allowlist', () => {
     expect(mobileRpcAllowlist().has('agentSession.attach')).toBe(false)
   })
 
-  it('lets a phone upload and preview chat attachments without broader store access', () => {
+  it('routes only issues.get and issues.summary to the owning execution host for phones', function () {
+    const allowed = mobileRpcAllowlist()
+    const registered = registeredRuntimeMethods()
+    for (const method of ['issues.get', 'issues.summary']) {
+      expect(allowed.has(method), method).toBe(true)
+      expect(registered.has(method), method).toBe(true)
+      expect(MOBILE_RPC_METHOD_ROUTES.get(method), method).toBe('execution-host')
+    }
+    expect(
+      [...allowed]
+        .filter(function (method) {
+          return method.startsWith('issues.')
+        })
+        .sort()
+    ).toEqual(['issues.get', 'issues.summary'])
+  })
+
+  it('lets a phone upload and preview chat attachments without broader store access', function () {
     expect(
       [...mobileRpcAllowlist()].filter((method) => method.startsWith('agentSessionAttachment.'))
     ).toEqual([

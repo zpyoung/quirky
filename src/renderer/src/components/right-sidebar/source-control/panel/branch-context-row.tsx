@@ -417,7 +417,11 @@ export function SourceControlBranchContextRow({
             {onRebaseFromBase && (
               <SourceControlHeaderIconButton
                 icon={GitPullRequestArrow}
-                label={`Rebase onto ${baseLabel}`}
+                label={translate(
+                  'auto.components.right.sidebar.source.control.panel.branch.context.row.05af6bb345',
+                  'Rebase onto {{value0}}',
+                  { value0: baseLabel }
+                )}
                 onClick={onRebaseFromBase}
               />
             )}

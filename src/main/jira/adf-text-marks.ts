@@ -1,4 +1,9 @@
-import { escapeMarkdownLinkDestination } from './adf-media-destination'
+import { splitAtProseUrlTerminators } from '../../shared/prose-url-boundary'
+import { bareEmailSpans } from './adf-bare-email'
+import {
+  escapeMarkdownEntitySpellings,
+  escapeMarkdownTextLinkDestination
+} from './adf-media-destination'
 
 type JiraAdfRecord = Record<string, unknown>
 
@@ -25,6 +30,45 @@ export function escapeMarkdownLinkLabel(text: string): string {
     .replace(/\\/g, '\\\\')
     .replace(/([`*_~[\]<>])/g, '\\$1')
     .replace(/\r\n?|\n/g, ' ')
+}
+
+export function renderUnmarkedAdfText(text: string): string {
+  const escape = (value: string) => escapeMarkdownEntitySpellings(value, '\\&')
+  if (!text.includes('@')) {
+    return escape(text)
+  }
+  return text.replace(/\S+/gu, (token) => {
+    if (!token.includes('@')) {
+      return escape(token)
+    }
+    if (/\b(?:https?:\/\/|www\.)/i.test(token)) {
+      return escape(token)
+    }
+    const pieces = splitAtProseUrlTerminators(token)
+    return pieces
+      .map((piece, index) => {
+        const spans = index % 2 === 0 ? bareEmailSpans(piece) : []
+        let cursor = 0
+        let rendered = ''
+        for (const { start, end } of spans) {
+          const address = piece.slice(start, end)
+          const bare =
+            pieces.length === 1 &&
+            start === 0 &&
+            end === token.length &&
+            /^[-.a-z0-9+]+@[-\w]+(?:\.[a-z][-\w]*)+$/i.test(address) &&
+            !/[-\d_]$/.test(address)
+          const url = bare ? null : escapeMarkdownTextLinkDestination(`mailto:${address}`)
+          if (url) {
+            const prefix = escape(piece.slice(cursor, start))
+            rendered += `${prefix.endsWith('!') ? `${prefix.slice(0, -1)}\\!` : prefix}[${escapeMarkdownLinkLabel(address)}](${url})`
+            cursor = end
+          }
+        }
+        return rendered + escape(piece.slice(cursor))
+      })
+      .join('')
+  })
 }
 
 function markType(mark: unknown): string {
@@ -66,11 +110,11 @@ export function joinAdfInlineMarkdown(fragments: { markdown: string; marks: unkn
 export function applyAdfTextMarks(text: string, marksValue: unknown): string {
   const marks = asArray(marksValue)
   if (!text || marks.length === 0) {
-    return text
+    return renderUnmarkedAdfText(text)
   }
 
   if (!marks.some((mark) => ['link', 'code', 'strong', 'em', 'strike'].includes(markType(mark)))) {
-    return text
+    return renderUnmarkedAdfText(text)
   }
 
   const href = linkHrefFromMarks(marks)
@@ -103,7 +147,7 @@ export function applyAdfTextMarks(text: string, marksValue: unknown): string {
     return formatted
   }
 
-  const safeUrl = escapeMarkdownLinkDestination(href)
+  const safeUrl = escapeMarkdownTextLinkDestination(href)
   // Unsafe destinations retain the label without becoming clickable.
   if (!safeUrl) {
     return formatted

@@ -43,7 +43,7 @@ function child(overrides: Partial<AgentChildWorkRowView> = {}): AgentChildWorkRo
   }
 }
 
-async function rig() {
+async function rig(mergedProducers: string[] = []) {
   const journal: AgentSessionJournal = await journals.open({
     identity: {
       sessionId: 'session-1',
@@ -62,6 +62,8 @@ async function rig() {
     fence: () => 1,
     currentWork: (_sessionId, open) => new StructuredAgentSessionCurrentWork(open, 1),
     readChildWork: () => children,
+    hasMergedProducer: (sessionId, producerId) =>
+      mergedProducers.includes(`${sessionId}:${producerId}`),
     onWriteFailed: failed
   })
   const report = async (next: AgentChildWorkRowView[]) => {
@@ -90,6 +92,7 @@ async function rig() {
     saved,
     openTurn,
     failed,
+    mergedProducers,
     fail: (value: boolean) => {
       if (value) {
         vi.spyOn(journal, 'appendItem').mockRejectedValue(new Error('disk full'))
@@ -277,5 +280,52 @@ describe("each subagent's saved row", () => {
     const [row] = r.saved()
     expect(row?.block.tokens).toBe(40)
     expect(row?.item.turnScope).toMatchObject({ kind: 'turn', turnItemId: row?.block.groupId })
+  })
+
+  it('stamps a confirmed merge on only the producing child row', async () => {
+    const r = await rig(['session-1:agent-1'])
+    await r.report([
+      child(),
+      child({ id: 'record-2', providerId: 'agent-2', description: 'Read the docs' })
+    ])
+    const byId = (id: string) => r.saved().find(({ block }) => block.id === id)?.block
+    expect(byId('agent-1')).toMatchObject({ merged: true })
+    expect(byId('agent-2')).not.toHaveProperty('merged')
+  })
+
+  it('keeps a confirmed merge on an ordinary completion of the same run, never on a new run', async () => {
+    const r = await rig(['session-1:agent-1'])
+    await r.report([child()])
+    expect(r.saved()[0]?.block).toMatchObject({ merged: true })
+
+    r.mergedProducers.length = 0
+    await r.report([
+      child({ membership: 'settled', state: 'done', outcome: 'succeeded', settledAt: 150 })
+    ])
+    expect(r.saved()[0]?.block).toMatchObject({ state: 'completed', merged: true })
+
+    r.mergedProducers.push('session-1:agent-1')
+    await r.report([
+      child({ observedAt: 400, invocation: { invocationId: 'toolu_2', generation: 2 } })
+    ])
+    expect(r.saved()[0]?.block).not.toHaveProperty('merged')
+
+    await r.report([
+      child({
+        membership: 'settled',
+        state: 'done',
+        outcome: 'succeeded',
+        settledAt: 500,
+        observedAt: 400,
+        invocation: { invocationId: 'toolu_2', generation: 2 }
+      })
+    ])
+    expect(r.saved()[0]?.block).not.toHaveProperty('merged')
+  })
+
+  it('does not stamp a merge confirmed only for another session', async () => {
+    const r = await rig(['other-session:agent-1'])
+    await r.report([child()])
+    expect(r.saved()[0]?.block).not.toHaveProperty('merged')
   })
 })

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type {
   GateRunIntent,
   MemberGateCheckResult,
+  PipelineGateOverridesByStage,
   PipelineLibraryEntry,
   PipelineStage,
   StageRunState
@@ -42,6 +43,9 @@ export {
 export type HarnessOptions = {
   members?: Member[]
   pipelines?: Record<string, PipelineLibraryEntry>
+  gateOverridesForRepo?: (
+    repoId: string
+  ) => Promise<PipelineGateOverridesByStage> | PipelineGateOverridesByStage
   enabledAgents?: EnabledAgentDescriptor[]
   missingSkills?: Set<string>
   unsharedSkills?: Set<string>
@@ -279,7 +283,8 @@ export function createHarness(opts: HarnessOptions = {}) {
           throw new Error(`pipeline_not_found: ${id}`)
         }
         return structuredClone(entry)
-      }
+      },
+      ...(opts.gateOverridesForRepo ? { gateOverridesForRepo: opts.gateOverridesForRepo } : {})
     },
     decisions,
     gateRunner: { lease, runGate: (args) => gateHandler(args) },

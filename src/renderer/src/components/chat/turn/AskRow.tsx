@@ -26,6 +26,7 @@ import {
 } from '../../../../../shared/native-chat-resolution-receipt'
 import { nativeChatApprovalDecision } from '../../../../../shared/native-chat-work-run-steps'
 import { cn } from '@/lib/utils'
+import { useChatFindStepReveal } from '../chat-find-reveal'
 import { NativeChatStructuredQuestionCard } from '../../native-chat/NativeChatStructuredQuestionCard'
 import { useNativeChatPromptButtonKeys } from '../../native-chat/use-native-chat-prompt-card-focus'
 import type { StructuredPromptItem } from '../../native-chat/use-structured-agent-session'
@@ -291,11 +292,14 @@ function ApprovalReceipt({ item }: { item: RenderItemOf<'approval'> }): React.JS
           : [ShieldQuestion, 'text-chat-foreground-faint']
   const word = approvalReceiptWord(body)
   const subject = nativeChatApprovalSubject(body)
+  // While find shows this receipt, its truncated subject unwraps so the active hit is visible.
+  const findRevealed = useChatFindStepReveal()
   const outcome = receiptOutcome(body.resolution)
   return (
     <div
       data-chat-ask="resolved"
       data-approval-decision={decision}
+      data-state={findRevealed ? 'find-revealed' : undefined}
       className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
       title={outcome ?? undefined}
     >
@@ -304,7 +308,10 @@ function ApprovalReceipt({ item }: { item: RenderItemOf<'approval'> }): React.JS
         {word}
       </span>
       <span aria-hidden="true">·</span>
-      <span data-chat-find-field="subject" className="min-w-0 truncate font-mono">
+      <span
+        data-chat-find-field="subject"
+        className={cn('min-w-0 font-mono', findRevealed ? '[overflow-wrap:anywhere]' : 'truncate')}
+      >
         {subject}
       </span>
     </div>

@@ -274,8 +274,6 @@ export function ToolRun({
     return nativeChatWorkRunBlockSteps(blocks, {
       turnEnded: activeTurnIsWorking === false,
       observedAt: null,
-      // a run without a plan stays cheap until opened: pairing waits for the member list
-      pairResults: false,
       keyOf: (block) => `${runKey ?? 'run'}:${nativeChatToolLineIdentity(block, seen, true)}`
     })
   }, [activeTurnIsWorking, blocks, plan, runKey])
@@ -435,8 +433,7 @@ export function ToolRun({
 
 const NO_STEPS: readonly NativeChatWorkRunStep[] = []
 
-/** Desktop parity: `NativeChatToolRunMemberList`. Mounted only while the run is open,
- *  so a collapsed run pays for none of the pairing. */
+/** Desktop parity: `NativeChatToolRunMemberList`. */
 function ToolRunMemberList({
   blocks,
   disclosureId,

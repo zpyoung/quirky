@@ -45,6 +45,7 @@ export function GitHistoryPanel({
   collapsed,
   onToggle,
   onRefresh,
+  onLoadMore,
   onOpenCommit,
   onLoadCommitFiles,
   onOpenCommitFile,
@@ -54,6 +55,7 @@ export function GitHistoryPanel({
   collapsed: boolean
   onToggle: () => void
   onRefresh: () => void
+  onLoadMore?: () => void
   onOpenCommit?: (item: GitHistoryItem) => void
   onLoadCommitFiles?: (item: GitHistoryItem) => Promise<GitBranchChangeEntry[]>
   onOpenCommitFile?: (
@@ -89,20 +91,7 @@ export function GitHistoryPanel({
   const [filesByCommit, setFilesByCommit] = useState<Record<string, GitHistoryCommitFilesState>>({})
   // Tracks commits whose files have been loaded (or are in flight) so re-expanding
   // never refetches; an entry is cleared on error to allow a retry.
-  const loadedCommitsRef = useRef<{
-    result: GitHistoryResult | undefined
-    ids: Set<string>
-  }>(undefined!)
-  loadedCommitsRef.current ??= { result, ids: new Set() }
-
-  // A new history result can reorder or replace commits, so drop any expansion
-  // and cached file lists rather than risk showing stale files under a row.
-  const [historyResult, setHistoryResult] = useState(result)
-  if (historyResult !== result) {
-    setHistoryResult(result)
-    setExpanded(new Set())
-    setFilesByCommit({})
-  }
+  const loadedCommitsRef = useRef(new Set<string>())
 
   const handleToggleExpand = useCallback(
     (item: GitHistoryItem): void => {
@@ -117,24 +106,17 @@ export function GitHistoryPanel({
         }
         return next
       })
-      // Why: clear the in-flight lock in the click handler, not during render —
-      // a new history result can reuse commit ids with different file lists.
-      if (loadedCommitsRef.current.result !== result) {
-        loadedCommitsRef.current = { result, ids: new Set() }
-      }
-      if (!willExpand || !onLoadCommitFiles || loadedCommitsRef.current.ids.has(id)) {
+      if (!willExpand || !onLoadCommitFiles || loadedCommitsRef.current.has(id)) {
         return
       }
-      loadedCommitsRef.current.ids.add(id)
+      loadedCommitsRef.current.add(id)
       setFilesByCommit((prev) => ({ ...prev, [id]: { status: 'loading' } }))
       onLoadCommitFiles(item)
         .then((entries) => {
           setFilesByCommit((prev) => ({ ...prev, [id]: { status: 'ready', entries } }))
         })
         .catch((error: unknown) => {
-          if (loadedCommitsRef.current.result === result) {
-            loadedCommitsRef.current.ids.delete(id)
-          }
+          loadedCommitsRef.current.delete(id)
           setFilesByCommit((prev) => ({
             ...prev,
             [id]: {
@@ -150,7 +132,7 @@ export function GitHistoryPanel({
           }))
         })
     },
-    [expanded, onLoadCommitFiles, result]
+    [expanded, onLoadCommitFiles]
   )
 
   const stopResize = useCallback((): void => {
@@ -318,7 +300,7 @@ export function GitHistoryPanel({
           </Tooltip>
         </div>
       </div>
-      {!collapsed && state.status === 'error' && !result && (
+      {!collapsed && state.status === 'error' && (
         <div
           className={cn(expandedBodyClassName, 'px-6 py-2 text-[11px] text-destructive')}
           style={expandedBodyStyle}
@@ -391,6 +373,13 @@ export function GitHistoryPanel({
               </React.Fragment>
             )
           })}
+          {result?.hasMore && onLoadMore && state.status !== 'error' && (
+            <Button type="button" variant="ghost" size="xs" disabled={loading} onClick={onLoadMore}>
+              {loading
+                ? translate('sourceControl.gitHistory.loadingMoreCommits', 'Loading more commits…')
+                : translate('sourceControl.gitHistory.loadMoreCommits', 'Load more commits')}
+            </Button>
+          )}
         </div>
       )}
     </div>

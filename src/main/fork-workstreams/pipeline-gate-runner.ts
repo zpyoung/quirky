@@ -5,6 +5,7 @@ import type {
   PeerMemberState,
   PeerReadMemberStateParams,
   PeerRunGateCheckParams,
+  PipelineGateOverridesByStage,
   PipelineStage,
   StageRunState
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
@@ -29,6 +30,7 @@ import {
   runRemoteMemberGate,
   type PeerGateHostPort
 } from './pipeline-gate-peer'
+import { resolvePeerEffectiveGate, resolveStageEffectiveGate } from './pipeline-gate-repo-overrides'
 import { LockedTestTooLargeError, PipelineLockedTests } from './pipeline-locked-tests'
 import type { RollupAgentRow } from './workstream-rollup-port'
 
@@ -55,6 +57,9 @@ export type PipelineGateRunnerDeps = {
     force?: boolean
   }) => Promise<HostedReviewInfo | null>
   peer?: PeerGateHostPort
+  gateOverridesForRepo?: (
+    repoId: string
+  ) => Promise<PipelineGateOverridesByStage> | PipelineGateOverridesByStage
   now?: () => Date
   tempRootDir?: string
 }
@@ -199,7 +204,8 @@ export class PipelineGateRunner {
         stageRun,
         gate,
         member,
-        workspaceKind: workspace.kind
+        workspace,
+        stageId: stage.id
       })
       if (!resolvedSpec.ok) {
         results.push(resolvedSpec.result)
@@ -211,10 +217,10 @@ export class PipelineGateRunner {
         memberKey: member.workspaceKey,
         hostId: member.hostId,
         workspace,
-        check: gate.check,
+        check: resolvedSpec.effectiveCheck,
         command: resolvedSpec.command,
         testFilePath: resolvedSpec.testFilePath,
-        timeoutSeconds: gate.timeoutSeconds,
+        timeoutSeconds: resolvedSpec.effectiveTimeoutSeconds,
         failedTestPattern: gate.failedTestPattern,
         startingCommit: stageRun.startingCommitByMember[member.workspaceKey],
         locked: resolvedSpec.locked,
@@ -279,19 +285,29 @@ export class PipelineGateRunner {
         `Unknown workspace: ${params.workspaceKey}`
       )
     }
+    const spec = params.check
+    const peerGate = await resolvePeerEffectiveGate(this.deps.gateOverridesForRepo, {
+      spec,
+      repoId: workspace.kind === 'git' ? workspace.repoId : null,
+      memberKey: params.workspaceKey
+    })
+    if ('result' in peerGate) {
+      return peerGate.result
+    }
+    const effective = peerGate.effective
     return runLocalCycle(this.cycleDeps(), {
       workstreamId: null,
       memberKey: params.workspaceKey,
       hostId: LOCAL_EXECUTION_HOST_ID,
       workspace,
-      check: params.check.check,
-      command: params.check.command,
-      testFilePath: params.check.testFilePath,
-      timeoutSeconds: params.check.timeoutSeconds,
-      failedTestPattern: params.check.failedTestPattern,
-      startingCommit: params.check.startingCommit,
-      locked: params.check.locked,
-      checkWrittenPaths: params.check.checkWrittenPaths
+      check: effective.check,
+      command: effective.command,
+      testFilePath: spec.testFilePath,
+      timeoutSeconds: effective.timeoutSeconds,
+      failedTestPattern: spec.failedTestPattern,
+      startingCommit: spec.startingCommit,
+      locked: spec.locked,
+      checkWrittenPaths: spec.checkWrittenPaths
     })
   }
 
@@ -343,22 +359,30 @@ export class PipelineGateRunner {
     stageRun: StageRunState
     gate: Extract<PipelineStage['gate'], { kind: 'evidence' }>
     member: Member
-    workspaceKind: ResolvedLocalWorkspace['kind']
+    workspace: ResolvedLocalWorkspace
+    stageId: string
   }): Promise<
     | {
         ok: true
         command?: string
         testFilePath?: string
         locked?: { contentsUtf8: string; contentsSha256: string }
+        effectiveCheck: Extract<PipelineStage['gate'], { kind: 'evidence' }>['check']
+        effectiveTimeoutSeconds: number
       }
     | { ok: false; result: MemberGateCheckResult }
   > {
-    const { workstream, pipelineRunId, stageRun, gate, member, workspaceKind } = args
+    const { workstream, pipelineRunId, stageRun, gate, member, workspace, stageId } = args
+    const workspaceKind = workspace.kind
+    const effectiveGate = {
+      effectiveCheck: gate.check,
+      effectiveTimeoutSeconds: gate.timeoutSeconds
+    }
     if (
       workspaceKind === 'folder' &&
       (gate.check === 'draft-pr-open' || gate.check === 'fails-at-base-passes-now')
     ) {
-      return { ok: true }
+      return { ok: true, ...effectiveGate }
     }
     if (gate.check === 'test-fails-now') {
       if (!stageRun.declaredTest) {
@@ -376,7 +400,8 @@ export class PipelineGateRunner {
       return {
         ok: true,
         command: stageRun.declaredTest.command,
-        testFilePath: stageRun.declaredTest.testFilePath
+        testFilePath: stageRun.declaredTest.testFilePath,
+        ...effectiveGate
       }
     }
 
@@ -422,14 +447,16 @@ export class PipelineGateRunner {
           locked: {
             contentsUtf8: verified.utf8,
             contentsSha256: stageRun.lockedTest.contentsSha256
-          }
+          },
+          ...effectiveGate
         }
       }
       if (stageRun.declaredTest) {
         return {
           ok: true,
           command: stageRun.declaredTest.command,
-          testFilePath: stageRun.declaredTest.testFilePath
+          testFilePath: stageRun.declaredTest.testFilePath,
+          ...effectiveGate
         }
       }
       return {
@@ -444,7 +471,22 @@ export class PipelineGateRunner {
       }
     }
 
-    return { ok: true, command: gate.command }
+    const effective = await resolveStageEffectiveGate(this.deps.gateOverridesForRepo, {
+      gate,
+      memberKey: member.workspaceKey,
+      hostId: member.hostId,
+      repoId: workspace.kind === 'git' ? workspace.repoId : null,
+      stageId
+    })
+    if (!effective.ok) {
+      return effective
+    }
+    return {
+      ok: true,
+      command: effective.gate.command,
+      effectiveCheck: effective.gate.check,
+      effectiveTimeoutSeconds: effective.gate.timeoutSeconds
+    }
   }
 
   private findLockedTestStageId(workstream: Workstream, stageRun: StageRunState): string {

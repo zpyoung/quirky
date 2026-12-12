@@ -15,7 +15,7 @@ type StoreState = {
 
 const mocks = vi.hoisted(() => {
   const store: { current: StoreState | null } = { current: null }
-  return { store }
+  return { store, jiraConnect: vi.fn(), linearConnect: vi.fn() }
 })
 
 vi.mock('@/store', () => ({
@@ -26,6 +26,9 @@ vi.mock('@/store', () => ({
     return selector(mocks.store.current)
   }
 }))
+
+vi.mock('@/runtime/runtime-jira-client', () => ({ jiraConnectForTarget: mocks.jiraConnect }))
+vi.mock('@/runtime/runtime-linear-client', () => ({ linearConnectForTarget: mocks.linearConnect }))
 
 let root: Root | null = null
 
@@ -170,6 +173,26 @@ describe('JiraConnectDialog outside dismiss', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
+
+  it('sends credentials to the dialog’s selected Jira host', async () => {
+    const target = { kind: 'environment', environmentId: 'chosen-runtime' } as const
+    mocks.jiraConnect.mockResolvedValueOnce({ ok: true })
+    const onOpenChange = vi.fn()
+    await renderDialog(<JiraConnectDialog open onOpenChange={onOpenChange} target={target} />)
+    await type(inputByPlaceholder('https://example.atlassian.net'), 'https://example.atlassian.net')
+    await type(inputByPlaceholder('you@example.com'), 'jira@example.test')
+    await type(inputByPlaceholder('Atlassian API token'), 'fixture-token')
+    await click(buttonByText('Connect'))
+
+    expect(mocks.jiraConnect).toHaveBeenCalledWith(target, {
+      siteUrl: 'https://example.atlassian.net',
+      email: 'jira@example.test',
+      apiToken: 'fixture-token',
+      authType: 'cloud'
+    })
+    expect(mocks.store.current?.connectJira).not.toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
 })
 
 describe('LinearApiKeyDialog outside dismiss', () => {
@@ -201,6 +224,19 @@ describe('LinearApiKeyDialog outside dismiss', () => {
     await type(inputByPlaceholder('lin_api_...'), 'lin_api_secret')
     await pressEscape()
 
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('sends the key to the dialog’s selected Linear host', async () => {
+    const target = { kind: 'environment', environmentId: 'chosen-runtime' } as const
+    mocks.linearConnect.mockResolvedValueOnce({ ok: true })
+    const onOpenChange = vi.fn()
+    await renderDialog(<LinearApiKeyDialog open onOpenChange={onOpenChange} target={target} />)
+    await type(inputByPlaceholder('lin_api_...'), 'lin_api_fixture')
+    await click(buttonByText('Connect'))
+
+    expect(mocks.linearConnect).toHaveBeenCalledWith(target, 'lin_api_fixture')
+    expect(mocks.store.current?.connectLinear).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })

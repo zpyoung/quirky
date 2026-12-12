@@ -16,7 +16,6 @@
 1 tests/e2e/codex-ctrl-c-status.spec.ts
 2 tests/e2e/combined-diff-scroll-restore.spec.ts
 2 tests/e2e/completed-worker-retirement-resume.spec.ts
-1 tests/e2e/completed-worker-retirement-resume.unit.test.ts
 4 tests/e2e/cross-version-wire/agent-session-handle-replacement-downgrade.unit.test.ts
 1 tests/e2e/cross-version-wire/agent-session-interrupted-tool-downgrade.unit.test.ts
 2 tests/e2e/cross-version-wire/agent-session-newer-chat-refusal.unit.test.ts
@@ -24,7 +23,6 @@
 3 tests/e2e/cross-version-wire/cross-version-stop-note-test-rig.ts
 3 tests/e2e/cross-version-wire/cross-version-web-device-key.unit.test.ts
 2 tests/e2e/cross-version-wire/session-search-agent-set-downgrade.unit.test.ts
-1 tests/e2e/cross-version-wire/structured-agent-session-host-fixture.ts
 1 tests/e2e/cross-version-wire/submission-positions-downgrade.unit.test.ts
 1 tests/e2e/cross-version-wire/versioned-agent-session-wire.ts
 1 tests/e2e/editable-context-paste-ownership.spec.ts
@@ -35,8 +33,7 @@
 2 tests/e2e/github-cli-stall-repro.spec.ts
 1 tests/e2e/github-created-issue-start-prefill.spec.ts
 1 tests/e2e/headless-paired-remote-terminal-reveal-grid.spec.ts
-1 tests/e2e/headless-serve-desktop-activation.spec.ts
-5 tests/e2e/helpers/headless-paired-runtime-host.ts
+4 tests/e2e/helpers/headless-paired-runtime-host.ts
 2 tests/e2e/helpers/nested-runtime-ssh-client-route.ts
 2 tests/e2e/helpers/paired-terminal-cold-activation-oracle.ts
 1 tests/e2e/helpers/quirkyd-managed-workspace.ts
@@ -49,7 +46,6 @@
 2 tests/e2e/live-background-terminal-mount-authority.spec.ts
 1 tests/e2e/local-worktree-visibility-runtime-active.spec.ts
 1 tests/e2e/markdown-tab-scroll-restore.spec.ts
-2 tests/e2e/multi-client-navigation-isolation.spec.ts
 2 tests/e2e/orchestration-legacy-worker-missing-terminal-recovery.spec.ts
 1 tests/e2e/orchestration-worker-settlement-release-cli.spec.ts
 1 tests/e2e/orchestration-worker-terminal-visibility.spec.ts
@@ -73,7 +69,6 @@
 1 tests/e2e/restored-terminal-input-readiness.unit.test.ts
 5 tests/e2e/setup-guide-sidebar.spec.ts
 1 tests/e2e/source-control-create-pr-intent-switch.spec.ts
-2 tests/e2e/source-control-create-pr.spec.ts
 4 tests/e2e/ssh-quirkyd-auto-convert.spec.ts
 2 tests/e2e/ssh-quirkyd-browser-capabilities.spec.ts
 2 tests/e2e/ssh-quirkyd-browser-routing.spec.ts
@@ -82,13 +77,11 @@
 1 tests/e2e/ssh-quirkyd-legacy-relay-bridge.spec.ts
 1 tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts
 3 tests/e2e/structured-agent-session-read-owner.unit.test.ts
-2 tests/e2e/structured-attention-prompt-relay.unit.test.ts
 1 tests/e2e/structured-attention-read-retirement.test-fixture.tsx
 1 tests/e2e/structured-attention-read-retirement.unit.test.ts
 1 tests/e2e/structured-chat-owner-status-activation.unit.test.ts
 1 tests/e2e/tab-rename-paste-ownership.spec.ts
 1 tests/e2e/tab-rename.spec.ts
-3 tests/e2e/tasks-page.spec.ts
 1 tests/e2e/terminal-codex-cursor-jitter-repro.spec.ts
 4 tests/e2e/terminal-codex-hidden-startup-background.spec.ts
 1 tests/e2e/terminal-codex-local-typing-latency.spec.ts
@@ -101,9 +94,8 @@
 4 tests/e2e/terminal-osc8-cold-park-restore.spec.ts
 2 tests/e2e/terminal-pane-divider-capture-loss.spec.ts
 3 tests/e2e/terminal-raw-emoji-table-scroll-restore.spec.ts
-2 tests/e2e/terminal-reveal-paused-render-repro.spec.ts
 2 tests/e2e/terminal-search-results.spec.ts
-2 tests/e2e/terminal-shortcuts.spec.ts
+1 tests/e2e/terminal-shortcuts.spec.ts
 1 tests/e2e/terminal-sleep-wake-restore.spec.ts
 1 tests/e2e/terminal-tab-switch-visual-restore.spec.ts
 1 tests/e2e/terminal-tui-wheel-drain.spec.ts

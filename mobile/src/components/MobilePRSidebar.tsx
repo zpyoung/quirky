@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { RotateCw } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -28,6 +28,8 @@ import { PRReviewersSection } from './pr-sidebar/PRReviewersSection'
 import { PRChecksSection } from './pr-sidebar/PRChecksSection'
 import { PRCommentsSection } from './pr-sidebar/PRCommentsSection'
 import { PrSidebarCreateEmptyState } from './pr-sidebar/PrSidebarCreateEmptyState'
+import { MobileReviewFilesSkeleton } from '../source-control/MobileHostedReviewFiles'
+import { MobileGithubReviewFiles } from '../source-control/MobileGithubReviewFiles'
 
 type Props = {
   state: PrSidebarState
@@ -194,7 +196,7 @@ function PrSidebarContent({
   if (branch === 'loading') {
     return (
       <View style={styles.stateArea}>
-        <ActivityIndicator color={colors.textSecondary} />
+        <MobileReviewFilesSkeleton label="Loading pull request" />
         <Text style={styles.stateText}>Loading pull request…</Text>
       </View>
     )
@@ -361,6 +363,12 @@ function PrSidebarSections({
         prRepo={data.pr.prRepo ?? null}
         actions={actions}
         triage={checksTriage}
+      />
+      <MobileGithubReviewFiles
+        client={client}
+        worktreeId={worktreeId}
+        data={data}
+        onRetry={refetch}
       />
       <PRCommentsSection
         draftScope={draftScope}

@@ -32,6 +32,7 @@ on:
       - '.github/workflows/mobile.yml'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/run-mobile-ci-tests.mjs'
+      - 'config/scripts/run-mobile-web-app-checks.mjs'
       - 'config/scripts/local-check-lock.mjs'
       - 'config/scripts/oxc-cli-invocation.mjs'
       - 'config/scripts/oxlint-cli-invocation.mjs'
@@ -81,6 +82,7 @@ on:
       - '.github/workflows/mobile.yml'
       - 'config/mobile-ci.vitest.config.mjs'
       - 'config/scripts/run-mobile-ci-tests.mjs'
+      - 'config/scripts/run-mobile-web-app-checks.mjs'
       - 'config/scripts/local-check-lock.mjs'
       - 'config/scripts/script-entry-detection.mjs'
       - 'config/scripts/tsrs-typecheck-compiler.mjs'
@@ -95,12 +97,28 @@ on:
       - '!src/main/**/*.test.[jt]s'
       - '!src/main/**/*.test.[jt]sx'
       - '!src/main/**/*.test.[cm][jt]s'
+  # Manual only, and inert outside a dispatch: no pull-request or push trigger reads
+  # these inputs, the job below is gated on the dispatch event alone, and the one
+  # offered case is allowlisted again in run-mobile-web-app-checks.mjs before it can
+  # reach Vitest. It exists so a single render case can be re-run on a branch without
+  # waiting for a classifier-selected PR job.
+  workflow_dispatch:
+    inputs:
+      render_case:
+        description: The one mobile web render case allowed to run on its own.
+        required: true
+        type: choice
+        options:
+          - render
+        default: render
 
 concurrency:
   # Per commit on main, not per branch. GitHub cancels any PENDING run in a group when a new one
   # queues, whatever `cancel-in-progress` says, so one shared main group drops the middle merge of
   # three -- and a merge that breaks main there is exactly what `main-tests` checks for.
-  group: mobile-${{ github.event.pull_request.number || github.sha }}
+  # A dispatch gets its own group so re-running one case by hand cannot cancel the
+  # PR or push run its commit already has queued.
+  group: mobile-${{ github.event.pull_request.number || github.sha }}${{ github.event_name == 'workflow_dispatch' && '-dispatch' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -307,3 +325,72 @@ jobs:
         run: node ../config/scripts/run-mobile-ci-tests.mjs
 
       - wait: [production-types, test-types]
+
+  # Inert by construction: dispatch-only, read-only, no secrets, and the case name
+  # reaches the shell only through an environment variable that is matched against
+  # the same one-entry allowlist the runner enforces — never interpolated into the
+  # run script, and never passed on until it matches.
+  mobile-web-render-dispatch:
+    name: Mobile web render case (dispatch)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Why no native-runtime: the builder is esbuild and the render case is a browser.
+      # Nothing in this job loads node-pty.
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      # The entry lives in mobile/ so one React resolves; without this every RN import
+      # is nothing and the case skips itself.
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      # No WebKit download: the one allowlisted case is Chromium-only. The PR job in
+      # pr.yml installs WebKit for the engines the full family needs.
+      - name: Prepare mobile route snapshot
+        id: mobile-routes
+        background: true
+        run: node config/scripts/run-mobile-web-app-checks.mjs --prepare-route-snapshot "$RUNNER_TEMP/mobile-routes.json"
+
+      # Why the runner's Google Chrome and not a downloaded chromium: Ubuntu 24.04 only
+      # ships an AppArmor userns profile for the Chrome .deb. Why fail instead of skip:
+      # a silently skipped render case is the failure this dispatch exists to prevent.
+      - name: Resolve Chrome for the render case
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::No Google Chrome on the runner; the render case would silently skip."
+            exit 1
+          fi
+          "$chrome" --version
+          echo "QUIRKY_MOBILE_WEB_RENDER_BROWSER=$chrome" >> "$GITHUB_ENV"
+
+      - name: Build and verify the app bundle
+        run: pnpm run build:mobile-web
+
+      - wait: [mobile-routes]
+
+      - name: Run the one dispatched render case
+        env:
+          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+          QUIRKY_MOBILE_WEB_PREPARED_ROUTE_SNAPSHOT: ${{ runner.temp }}/mobile-routes.json
+          MOBILE_WEB_RENDER_CASE: ${{ inputs.render_case }}
+        run: |
+          set -euo pipefail
+          case "$MOBILE_WEB_RENDER_CASE" in
+            render) ;;
+            *) echo "::error::Unknown mobile web render case."; exit 1 ;;
+          esac
+          node config/scripts/run-mobile-web-app-checks.mjs --dispatch-case "$MOBILE_WEB_RENDER_CASE"

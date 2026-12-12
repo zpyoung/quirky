@@ -8,6 +8,7 @@ export function registerLazySkillsHandlers(store: Store, runtime: QuirkyRuntimeS
       'skills:discover',
       'skills:freshnessInventory',
       'skills:startUpdateRun',
+      'skills:applyGuardedUpdates',
       'skills:cancelUpdateRun',
       'skills:acknowledgeUpdateRun',
       'skills:getUpdateRun'

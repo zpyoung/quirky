@@ -85,6 +85,8 @@ export type PRInfo = {
   /** PR head branch name. Lets linked-PR consumers detect that the worktree
    *  has switched to a different branch and the durable link is stale. */
   headRefName?: string
+  /** The PR author's login; absent from hosts and caches that predate it, null when GitHub hides it. */
+  authorLogin?: string | null
   prRepo?: GitHubRepositoryIdentity
   headRepo?: GitHubRepositoryIdentity
   conflictSummary?: PRConflictSummary

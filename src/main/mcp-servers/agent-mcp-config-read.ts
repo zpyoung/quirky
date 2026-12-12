@@ -1,7 +1,6 @@
-// The MCP servers agents keep in their own user-level config on this host, read so Settings can
-// list them and copy one into the host list. Read only: Quirky never edits an agent's own file.
+// The MCP servers agents keep in their own user-level config on this host.
 import { createHash } from 'node:crypto'
-import { access, readFile } from 'node:fs/promises'
+import { access, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
@@ -19,18 +18,29 @@ import { resolveClaudeGlobalConfigFile } from '../claude/claude-folder-trust-fil
 import { readUserClaudeConfigDir } from '../claude-accounts/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../codex/codex-real-home-path'
 
+export async function claudeHasManagedMcpConfig(): Promise<boolean> {
+  try {
+    return (await stat('/Library/Application Support/ClaudeCode/managed-mcp.json')).isFile()
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+}
+
 /** The agents whose own MCP config Quirky reads, in the order merged rows name them. */
-export const MCP_CONFIG_AGENTS = ['claude', 'codex', 'copilot', 'amp', 'cursor'] as const
+export const MCP_CONFIG_AGENTS = ['claude', 'codex', 'copilot', 'amp', 'cursor', 'pi'] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
-type ConfigFile = {
+export type AgentMcpConfigFile = {
   path: string
   dialect: AgentMcpConfigDialect
   /** Where the servers sit in the parsed file. */
   serversPath: readonly string[]
 }
 
-const MAX_CONFIG_BYTES = 8 * 1024 * 1024
+export const MAX_AGENT_MCP_CONFIG_BYTES = 8 * 1024 * 1024
 
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
   env[name]?.trim() || undefined
@@ -56,7 +66,7 @@ async function configFileOf(
   agent: McpConfigAgent,
   env: NodeJS.ProcessEnv,
   home: string
-): Promise<ConfigFile> {
+): Promise<AgentMcpConfigFile> {
   switch (agent) {
     case 'claude':
       return {
@@ -94,7 +104,25 @@ async function configFileOf(
         dialect: 'mcp-json',
         serversPath: ['mcpServers']
       }
+    case 'pi':
+      return {
+        path: join(
+          envDir(env, 'QUIRKY_PI_SOURCE_AGENT_DIR') ??
+            envDir(env, 'PI_CODING_AGENT_DIR') ??
+            join(home, '.pi', 'agent'),
+          'mcp.json'
+        ),
+        dialect: 'mcp-json',
+        serversPath: ['mcpServers']
+      }
   }
+}
+
+export async function mcpTerminalConfigPath(
+  agent: 'claude' | 'codex',
+  env: NodeJS.ProcessEnv
+): Promise<string> {
+  return (await configFileOf(agent, env, env.HOME ?? homedir())).path
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -105,15 +133,20 @@ function record(value: unknown): Record<string, unknown> | null {
 
 type ReadEntry = { configName: string; server: McpServerConfig }
 
-async function readConfigFile(file: ConfigFile): Promise<ReadEntry[]> {
-  let text: string
+async function readConfigFile(file: AgentMcpConfigFile): Promise<ReadEntry[]> {
   try {
-    text = await readFile(file.path, 'utf8')
+    return parseAgentMcpConfig(file, await readFile(file.path, 'utf8'))
   } catch {
     return []
   }
-  if (text.length > MAX_CONFIG_BYTES) {
-    return []
+}
+
+function parseConfigServerBlock(
+  file: AgentMcpConfigFile,
+  text: string
+): Record<string, unknown> | null {
+  if (Buffer.byteLength(text, 'utf8') > MAX_AGENT_MCP_CONFIG_BYTES) {
+    return null
   }
   let root: unknown
   try {
@@ -123,17 +156,21 @@ async function readConfigFile(file: ConfigFile): Promise<ReadEntry[]> {
       const errors: ParseError[] = []
       root = parseJsonc(text, errors, { allowTrailingComma: true })
       if (errors.length > 0) {
-        return []
+        return null
       }
     }
   } catch {
-    return []
+    return null
   }
   let block: unknown = root
   for (const key of file.serversPath) {
     block = record(block)?.[key]
   }
-  const servers = record(block)
+  return record(block)
+}
+
+export function parseAgentMcpConfig(file: AgentMcpConfigFile, text: string): ReadEntry[] {
+  const servers = parseConfigServerBlock(file, text)
   if (!servers) {
     return []
   }
@@ -145,10 +182,15 @@ async function readConfigFile(file: ConfigFile): Promise<ReadEntry[]> {
   })
 }
 
-type Merged = { server: McpServerConfig; agents: string[]; files: string[] }
+type Merged = {
+  server: McpServerConfig
+  agents: string[]
+  files: string[]
+  locations: { file: AgentMcpConfigFile; configName: string }[]
+}
 
 /** Opaque, stable for one server definition: its name and the whole config, secrets included. */
-function keyOf(server: McpServerConfig): string {
+export function agentMcpConfigKey(server: McpServerConfig): string {
   return createHash('sha256').update(JSON.stringify(server)).digest('hex').slice(0, 32)
 }
 
@@ -165,15 +207,16 @@ export async function readAgentMcpServers(
     })
   )
   for (const { agent, file, entries } of reads) {
-    for (const { server } of entries) {
-      const key = keyOf(server)
-      const known = merged.get(key) ?? { server, agents: [], files: [] }
+    for (const { configName, server } of entries) {
+      const key = agentMcpConfigKey(server)
+      const known = merged.get(key) ?? { server, agents: [], files: [], locations: [] }
       if (!known.agents.includes(agent)) {
         known.agents.push(agent)
       }
       if (!known.files.includes(file.path)) {
         known.files.push(file.path)
       }
+      known.locations.push({ file, configName })
       merged.set(key, known)
     }
   }
@@ -194,6 +237,7 @@ export function discoveredMcpServers(
     agents,
     files,
     secretNames: Object.keys(('url' in server ? server.headers : server.env) ?? {}),
+    canMove: true,
     inHostList: inList.has(mcpServerTargetKey(server))
   }))
 }
@@ -202,10 +246,44 @@ export function discoveredMcpServers(
 export async function agentOwnMcpServerNames(
   agent: McpConfigAgent,
   env: NodeJS.ProcessEnv = process.env,
-  home: string = homedir()
+  home: string = homedir(),
+  cwd?: string
 ): Promise<Set<string>> {
-  const entries = await readConfigFile(await configFileOf(agent, env, home))
-  return new Set(entries.map((entry) => entry.configName))
+  const userConfig = await configFileOf(agent, env, home)
+  const sources =
+    agent === 'pi' && cwd
+      ? [userConfig, { ...userConfig, path: join(cwd, '.pi', 'mcp.json') }]
+      : [userConfig]
+  const names = await Promise.all(
+    sources.map(async (file) => {
+      try {
+        const block = parseConfigServerBlock(file, await readFile(file.path, 'utf8'))
+        return block ? Object.keys(block) : []
+      } catch {
+        return []
+      }
+    })
+  )
+  return new Set(names.flat())
+}
+
+export async function readMcpTerminalConfigNames(
+  agent: 'claude' | 'codex',
+  path: string
+): Promise<Set<string>> {
+  const file: AgentMcpConfigFile =
+    agent === 'claude'
+      ? { path, dialect: 'mcp-json', serversPath: ['mcpServers'] }
+      : { path, dialect: 'codex-toml', serversPath: ['mcp_servers'] }
+  try {
+    const block = parseConfigServerBlock(file, await readFile(path, 'utf8'))
+    return new Set(block ? Object.keys(block) : [])
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return new Set()
+    }
+    throw error
+  }
 }
 
 export function isMcpConfigAgent(agent: string): agent is McpConfigAgent {

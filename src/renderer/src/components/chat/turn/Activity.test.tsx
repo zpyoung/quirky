@@ -18,6 +18,7 @@ import { chatTaskRoster } from '../chat-task-roster'
 import { StaticTaskRoster } from './static-task-roster.test-fixture'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 import { WorkRun } from './Activity'
+import { AskRow } from './AskRow'
 
 const readItem = vi.hoisted(() => vi.fn())
 vi.mock(import('@/runtime/structured-agent-session-client'), async (importOriginal) => ({
@@ -29,6 +30,7 @@ vi.mock(import('@/runtime/structured-agent-session-client'), async (importOrigin
 afterEach(() => {
   cleanup()
   readItem.mockReset()
+  vi.useRealTimers()
 })
 
 const env: ChatTurnEnv = {
@@ -77,11 +79,19 @@ function sc5Items(): AgentJournalRenderItem[] {
 function Runs({
   items,
   workDetail,
-  live
+  live,
+  turnEnv,
+  trailing = false,
+  findStepKey,
+  drawAsks = false
 }: {
   items: AgentJournalRenderItem[]
   workDetail: NativeChatWorkDetail
   live: boolean
+  turnEnv?: ChatTurnEnv
+  trailing?: boolean
+  findStepKey?: string
+  drawAsks?: boolean
 }): React.JSX.Element {
   const overrides = useChatWorkRunOverridesStore('session-1')
   const turns = projectChatTurns(items, { sessionAgent: 'claude' })
@@ -90,8 +100,21 @@ function Runs({
     (turn) => plan.rowsByTurn.get(turn.key)?.filter((planned) => planned.kind === 'run') ?? []
   )
   return (
-    <ChatTurnEnvContext.Provider value={env}>
+    <ChatTurnEnvContext.Provider value={turnEnv ?? env}>
       <ChatWorkRunOverridesProvider value={overrides}>
+        {findStepKey ? (
+          <>
+            <button
+              type="button"
+              onClick={() => overrides.setReveal({ stepKey: findStepKey, detail: false })}
+            >
+              reveal find step
+            </button>
+            <button type="button" onClick={() => overrides.setReveal(null)}>
+              clear find reveal
+            </button>
+          </>
+        ) : null}
         {runs.map((run) => (
           <WorkRun
             key={run.key}
@@ -99,10 +122,12 @@ function Runs({
             sources={plan.sources}
             boundaryAt={run.boundaryAt}
             live={live}
-            trailing={false}
+            trailing={trailing}
             turnEnded={!live}
             workDetail={workDetail}
-            renderBlock={() => null}
+            renderBlock={(block) =>
+              drawAsks && block.type === 'ask' ? <AskRow item={block.item} /> : null
+            }
           />
         ))}
       </ChatWorkRunOverridesProvider>
@@ -299,5 +324,229 @@ describe('WorkRun', () => {
       /read 1 file, ran 1 command(?!s)/
     )
     expect(screen.getByRole('button', { name: 'Show 1 more step' })).toBeInTheDocument()
+  })
+
+  const HOST_START = 1_700_000_100_000
+  const liveItems = (): AgentJournalRenderItem[] => [
+    {
+      itemId: 'u1',
+      revision: 1,
+      sequence: 1,
+      observedAt: HOST_START - 1_000,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
+    },
+    {
+      itemId: 'c1',
+      revision: 1,
+      sequence: 2,
+      observedAt: HOST_START,
+      body: {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'sleep 64' },
+        callId: 'c1',
+        state: 'running'
+      }
+    }
+  ]
+  const liveHeader = (): string => {
+    const header = document.querySelector('[data-run-live] button')
+    if (!header) {
+      throw new Error('the live run header is missing')
+    }
+    return header.textContent ?? ''
+  }
+
+  it('shows a remote live run elapsed time from the sampled host clock offset', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(HOST_START + 64_000 + 30_000)
+    render(
+      <Runs
+        items={liveItems()}
+        workDetail="compact"
+        live
+        trailing
+        turnEnv={{
+          ...env,
+          target: { kind: 'environment', environmentId: 'env-1' },
+          hostClockOffsetMs: 30_000
+        }}
+      />
+    )
+    expect(liveHeader()).toContain('Working · 1m 4s')
+  })
+
+  it('shows a local live run elapsed time on the shared clock', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(HOST_START + 64_000)
+    render(<Runs items={liveItems()} workDetail="compact" live trailing />)
+    expect(liveHeader()).toContain('Working · 1m 4s')
+  })
+
+  it('omits a remote live run elapsed time when no host clock sample arrived', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(HOST_START + 64_000)
+    render(
+      <Runs
+        items={liveItems()}
+        workDetail="compact"
+        live
+        trailing
+        turnEnv={{ ...env, target: { kind: 'environment', environmentId: 'env-1' } }}
+      />
+    )
+    // The only call is still running, so no count is invented for it and no elapsed is shown.
+    expect(liveHeader()).toBe('Working')
+  })
+
+  it('counts a finished command in a remote live run header when no host clock sample arrived', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(HOST_START + 64_000)
+    const items: AgentJournalRenderItem[] = [
+      {
+        itemId: 'u1',
+        revision: 1,
+        sequence: 1,
+        observedAt: HOST_START - 2_000,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
+      },
+      {
+        itemId: 'c0',
+        revision: 1,
+        sequence: 2,
+        observedAt: HOST_START - 1_000,
+        body: {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'echo done' },
+          callId: 'c0',
+          state: 'completed',
+          exitCode: 0
+        }
+      },
+      {
+        itemId: 'c1',
+        revision: 1,
+        sequence: 3,
+        observedAt: HOST_START,
+        body: {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'sleep 64' },
+          callId: 'c1',
+          state: 'running'
+        }
+      }
+    ]
+    render(
+      <Runs
+        items={items}
+        workDetail="compact"
+        live
+        trailing
+        turnEnv={{ ...env, target: { kind: 'environment', environmentId: 'env-1' } }}
+      />
+    )
+    // The finished command counts; elapsed is still omitted without a host clock, and the
+    // running command remains the step drawn as current.
+    expect(liveHeader()).toBe('Working · ran 1 command')
+    expect(drawnSteps()).toHaveLength(1)
+    expect(drawnSteps()[0]?.textContent).toContain('sleep 64')
+  })
+
+  it('unwraps a truncated argument while find shows its step, then re-truncates on reset', () => {
+    const arg = `echo ${'x'.repeat(80)} needle`
+    const items = [
+      row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+      row('c1', {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: arg },
+        callId: 'c1',
+        state: 'completed',
+        exitCode: 0
+      }),
+      row('a1', { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] })
+    ]
+    const view = (findStepKey?: string) => (
+      <Runs items={items} workDetail="detailed" live={false} findStepKey={findStepKey} />
+    )
+    const { rerender } = render(view())
+    const stepKey = document
+      .querySelector('[data-chat-find-step]')
+      ?.getAttribute('data-chat-find-step')
+    if (!stepKey) {
+      throw new Error('the drawn step is missing')
+    }
+    rerender(view(stepKey))
+    const field = () => document.querySelector('[data-chat-find-field="arg"]')
+    const details = drawnSteps()[0]?.querySelector('details')
+    if (!details) {
+      throw new Error('the step disclosure is missing')
+    }
+    expect(field()).toHaveClass('truncate')
+    expect(details).not.toHaveAttribute('open')
+    const before = field()?.textContent
+    fireEvent.click(screen.getByRole('button', { name: 'reveal find step' }))
+    expect(field()).not.toHaveClass('truncate')
+    expect(field()).toHaveAttribute('data-state', 'find-revealed')
+    expect(field()?.textContent).toBe(before)
+    // find's row-level reveal does not open the step's own disclosure
+    expect(details).not.toHaveAttribute('open')
+    // the reader's native toggle (the keyboard-operable summary) still works while revealed
+    details.open = true
+    fireEvent(details, new Event('toggle'))
+    expect(details).toHaveAttribute('open')
+    fireEvent.click(screen.getByRole('button', { name: 'clear find reveal' }))
+    expect(field()).toHaveClass('truncate')
+    expect(field()).not.toHaveAttribute('data-state')
+    // reset removes only find's layer; the reader's choice stands
+    expect(details).toHaveAttribute('open')
+  })
+
+  it('unwraps a truncated approval subject while find shows its receipt, then re-truncates on reset', () => {
+    const subject = `Read the configuration file ${'x'.repeat(80)} needle`
+    const items = [
+      row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+      command('c1'),
+      row('ap1', {
+        kind: 'approval',
+        title: 'Allow workspace access?',
+        detail: subject,
+        options: [
+          { id: 'allow-once', label: 'Allow once' },
+          { id: 'deny', label: 'Deny' }
+        ],
+        resolution: {
+          state: 'resolved',
+          selectedOptionId: 'allow-once',
+          resolvedBy: 'iPhone',
+          resolvedAt: 9_000
+        }
+      }),
+      row('a1', { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] })
+    ]
+    const view = (findStepKey?: string) => (
+      <Runs items={items} workDetail="detailed" live={false} findStepKey={findStepKey} drawAsks />
+    )
+    const { rerender } = render(view())
+    const stepKey = Array.from(document.querySelectorAll('[data-chat-find-step]'))
+      .find((step) => step.querySelector('[data-chat-find-field="subject"]'))
+      ?.getAttribute('data-chat-find-step')
+    if (!stepKey) {
+      throw new Error('the approval step is missing')
+    }
+    rerender(view(stepKey))
+    const field = () => document.querySelector('[data-chat-find-field="subject"]')
+    const receipt = () => document.querySelector('[data-chat-ask="resolved"]')
+    expect(field()).toHaveClass('truncate')
+    expect(receipt()).not.toHaveAttribute('data-state')
+    fireEvent.click(screen.getByRole('button', { name: 'reveal find step' }))
+    expect(field()).not.toHaveClass('truncate')
+    expect(receipt()).toHaveAttribute('data-state', 'find-revealed')
+    expect(field()?.textContent).toBe(subject)
+    fireEvent.click(screen.getByRole('button', { name: 'clear find reveal' }))
+    expect(field()).toHaveClass('truncate')
+    expect(receipt()).not.toHaveAttribute('data-state')
   })
 })

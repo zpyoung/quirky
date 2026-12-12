@@ -1,3 +1,4 @@
+import { AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
 import { AVATAR_PRESENCE_TTL_MS, isAvatarItemKind } from '../../../../shared/avatar/avatar-types'
 import {
   AvatarInboxPresenceParams,
@@ -111,9 +112,12 @@ export const AVATAR_INBOX_METHODS = [
       assertRuntimePaired(ctx)
       const { feed } = requireAvatarInbox(ctx.runtime)
       await new Promise<void>((resolve) => {
-        // an older paired desktop would read any other kind as an ask
+        // An older paired desktop would read any other kind as an ask, so Needs-you-only kinds
+        // stream only to a client that negotiated direct-items support.
+        const directItems =
+          ctx.clientCapabilities?.includes(AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY) === true
         const stop = feed.subscribe(params.after, (event) => {
-          if (event.kind !== 'item' || isAvatarItemKind(event.item.kind)) {
+          if (event.kind !== 'item' || directItems || isAvatarItemKind(event.item.kind)) {
             emit(event)
           }
         })

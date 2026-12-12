@@ -154,6 +154,7 @@ export function registerWorkstreamPipelines(args: {
   const gateRunner = new PipelineGateRunner({
     userDataDir,
     lockedTests,
+    gateOverridesForRepo: (repoId) => pipelineStore.gateOverridesForRepo(repoId),
     resolveLocalWorkspace,
     readAgentRows: () => readAgentRows(runtime),
     listStructuredSessionStatuses,
@@ -192,7 +193,10 @@ export function registerWorkstreamPipelines(args: {
       activeIds: async () => (await service.list({})).map((summary) => summary.id),
       resolveId: (id, caller) => service.resolveId(id, caller)
     },
-    pipelines: pipelineStore,
+    pipelines: {
+      get: (id) => pipelineStore.get(id),
+      gateOverridesForRepo: (repoId) => pipelineStore.gateOverridesForRepo(repoId)
+    },
     decisions: startedSupervision.decisions,
     gateRunner,
     signal: (workstreamId, signal, target) =>

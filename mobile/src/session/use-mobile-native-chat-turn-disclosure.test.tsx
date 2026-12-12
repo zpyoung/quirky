@@ -82,6 +82,89 @@ describe('useMobileNativeChatTurnDisclosure', () => {
     }
   })
 
+  it('bounds the last run by the journal completion, and invents none without one', () => {
+    const messages: NativeChatMessage[] = [
+      userMessage('u1'),
+      { ...workRow('a1'), timestamp: 10_000 }
+    ]
+    const items = (completedAt?: number): AgentJournalRenderItem[] => [
+      {
+        itemId: 'u1',
+        revision: 0,
+        sequence: 1,
+        observedAt: 1_000,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'u1' }] },
+        turnScope: { kind: 'thread' }
+      },
+      {
+        itemId: 't1',
+        revision: 0,
+        sequence: 2,
+        observedAt: completedAt ?? 10_000,
+        body: {
+          kind: 'turn',
+          turnId: 't1',
+          state: 'completed',
+          userItemId: 'u1',
+          startedAt: 1_000,
+          ...(completedAt === undefined ? {} : { completedAt })
+        },
+        turnScope: { kind: 'thread' }
+      },
+      {
+        itemId: 'a1',
+        revision: 0,
+        sequence: 3,
+        observedAt: 10_000,
+        body: {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'ls' },
+          state: 'completed'
+        },
+        turnScope: { kind: 'turn', turnItemId: 't1' }
+      }
+    ]
+    const settledTurns = new Map([['u1', { startedAt: 1_000, workedSeconds: 9 }]])
+    const runWith = (turnJournal: NativeChatTurnJournal | undefined) => {
+      act(() => {
+        renderer = create(
+          createElement(Harness, {
+            messages,
+            enabled: true,
+            isWorking: false,
+            settledTurns,
+            ...(turnJournal ? { turnJournal } : {})
+          })
+        )
+      })
+      const row = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, messages[1])
+      const result = {
+        boundaryAt: row.workRunPlan?.boundaryAt,
+        members: row.workRun?.map((member: NativeChatMessage) => member.id),
+        turnStatus: row.turnStatus
+      }
+      act(() => renderer?.unmount())
+      renderer = null
+      return result
+    }
+
+    // The whole-seconds count would end this run at 10_000; the host recorded 10_500.
+    expect(runWith({ items: items(10_500), submissions: [] })).toEqual({
+      boundaryAt: 10_500,
+      members: ['a1'],
+      turnStatus: { startedAt: 1_000, thinking: false, workedSeconds: 9 }
+    })
+    // Legacy journals state no completion: the footer keeps the host duration,
+    // but no boundary is invented from it.
+    for (const turnJournal of [{ items: items(), submissions: [] }, undefined] as const) {
+      const run = runWith(turnJournal)
+      expect(run.boundaryAt).toBeUndefined()
+      expect(run.members).toEqual(['a1'])
+      expect(run.turnStatus).toEqual({ startedAt: 1_000, thinking: false, workedSeconds: 9 })
+    }
+  })
+
   it('keeps the footer on every render until it settles in place', () => {
     vi.useFakeTimers()
     try {

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import {
   AVATAR_DELIVERY_DEADLINE_MS,
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   type InboxItemInput
 } from '../../shared/avatar/avatar-types'
+import type { AvatarInboxSubscribeEvent } from '../../shared/rpc-contract/avatar-params'
 import {
   countNeedsYou,
   worktreeKeysWaiting,
@@ -13,6 +15,7 @@ import {
 import { AvatarDatabase } from '../avatar/avatar-database'
 import { inboxItem } from '../avatar/avatar-gate.test-fixture'
 import { AvatarHold } from '../avatar/avatar-hold'
+import { AvatarHoldFeed } from '../avatar/avatar-hold-feed'
 import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persistence'
 import { readAvatarState } from '../avatar/avatar-inbox'
 import { offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
@@ -21,6 +24,9 @@ import { createAvatarStores } from '../avatar/avatar-stores'
 import { botOrphanInput } from '../bots/bot-orphan'
 import { NeedsYouFeed } from './needs-you-feed'
 import { NeedsYouLedger, setNeedsYouLedger } from './needs-you-ledger'
+import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { AVATAR_INBOX_METHODS, bindAvatarInbox } from '../runtime/rpc/methods/avatar-inbox'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 const START = Date.UTC(2026, 11, 7, 9, 0, 0)
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -299,15 +305,64 @@ describe('NeedsYouLedger', () => {
     expect(ledger.recent(Date.now())).toHaveLength(2)
   })
 
-  it('keeps kinds only Needs you records out of the avatar state', () => {
+  it('includes kinds only Needs you records in the avatar state, with the shared count', () => {
     const { ledger, stores } = ledgerHost()
     ledger.record(permission())
     ledger.record(loopCap({ holdKey: 'loop:loop_9:cap-iterations' }))
 
     const state = readAvatarState(emptyAvatarSessionState(START), stores.inbox)
 
-    expect(state.items.map((item) => item.kind)).toEqual(['loop-cap'])
-    expect(state.needsYou).toBe(1)
+    expect(state.items.map((item) => item.kind)).toEqual(['permission', 'loop-cap'])
+    expect(state.items.map((item) => item.id)).toEqual(ledger.snapshot().map((item) => item.id))
+    expect(state.needsYou).toBe(2)
+  })
+
+  it('streams direct records and their first resolution through the paired feed, once each', () => {
+    const { ledger, hold } = ledgerHost()
+    const feed = new AvatarHoldFeed(hold, {
+      onLedgerChange: (listener) => ledger.onChange(listener)
+    })
+    const events: AvatarInboxSubscribeEvent[] = []
+    const stop = feed.subscribe(undefined, (event) => events.push(event))
+
+    ledger.record(permission())
+    ledger.record(loopCap())
+    const permissionId = ledger.snapshot().find((item) => item.kind === 'permission')?.id
+    ledger.resolve('perm:tab_1:leaf_1:100', { by: 'you', surface: 'desktop', at: START })
+    ledger.resolve('perm:tab_1:leaf_1:100', { by: 'source', at: START + 1 })
+    ledger.resolve('loop:loop_1:cap-iterations', { by: 'source', at: START + 2 })
+
+    const items = events.flatMap((event) => (event.kind === 'item' ? [event.item] : []))
+    expect(items.map((item) => [item.kind, item.state])).toEqual([
+      ['permission', 'direct'],
+      ['loop-cap', 'direct'],
+      ['permission', 'resolved'],
+      ['loop-cap', 'resolved']
+    ])
+    expect(items[0]).toMatchObject({ id: permissionId, hostId: 'local' })
+    expect(items[2]?.resolution).toMatchObject({ by: 'you', surface: 'desktop' })
+    expect(items[0]).not.toHaveProperty('counted')
+
+    const last = events.at(-1)
+    if (last?.kind !== 'item') {
+      throw new Error('no item event')
+    }
+    stop()
+    ledger.record(ciFailing())
+    ledger.resolve('ci:repo_1::feature%2Fpicker:812', {
+      by: 'you',
+      surface: 'phone',
+      at: START + 3
+    })
+    const resumed: AvatarInboxSubscribeEvent[] = []
+    const stopResumed = feed.subscribe(last.cursor, (event) => resumed.push(event))
+    expect(
+      resumed.flatMap((event) =>
+        event.kind === 'item' ? [[event.item.kind, event.item.state]] : []
+      )
+    ).toEqual([['ci-failing', 'resolved']])
+    stopResumed()
+    feed.dispose()
   })
 })
 
@@ -367,5 +422,127 @@ describe('NeedsYouFeed', () => {
 
     expect(stale.frames).toEqual([{ type: 'gap' }])
     expect(stale.stop).toBeNull()
+  })
+})
+
+describe('avatarInbox.subscribe direct-items visibility', () => {
+  afterEach(() => {
+    setNeedsYouLedger(null)
+  })
+
+  function pairedHost() {
+    const { ledger, hold } = ledgerHost()
+    const feed = new AvatarHoldFeed(hold, {
+      onLedgerChange: (listener) => ledger.onChange(listener)
+    })
+    const cleanups = new Map<string, () => void>()
+    const runtime = {
+      getRuntimeId: () => 'runtime-test',
+      registerSubscriptionCleanup: (id: string, cleanup: () => void) => {
+        cleanups.set(id, cleanup)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and avatarInbox.* read only these members.
+    } as unknown as QuirkyRuntimeService
+    bindAvatarInbox(runtime, { hold, feed })
+    const dispatcher = new RpcDispatcher({
+      runtime,
+      methods: AVATAR_INBOX_METHODS,
+      callerScope: { kind: 'runtime-paired', grants: [] }
+    })
+    return { ledger, feed, cleanups, dispatcher }
+  }
+
+  async function collectPaired(
+    host: {
+      dispatcher: RpcDispatcher
+      cleanups: Map<string, () => void>
+      feed: AvatarHoldFeed
+    },
+    clientCapabilities: readonly string[]
+  ) {
+    const replies: string[] = []
+    const dispatch = host.dispatcher.dispatchStreaming(
+      { id: 'rpc_1', authToken: 'token', method: 'avatarInbox.subscribe', params: {} },
+      (reply) => replies.push(reply),
+      {
+        clientKind: 'runtime',
+        connectionId: 'conn-1',
+        caller: { kind: 'paired-device', deviceId: 'desktop-device' },
+        clientCapabilities
+      }
+    )
+    await vi.waitFor(() =>
+      expect(replies.some((reply) => JSON.parse(reply).result?.kind === 'ready')).toBe(true)
+    )
+    const events = (): AvatarInboxSubscribeEvent[] =>
+      replies.flatMap((reply) => {
+        const frame = JSON.parse(reply)
+        return frame.result === undefined ? [] : [frame.result]
+      })
+    const stop = async () => {
+      for (const cleanup of host.cleanups.values()) {
+        cleanup()
+      }
+      await dispatch
+      host.feed.dispose()
+    }
+    return { events, replies, stop }
+  }
+
+  it('keeps direct kinds from a legacy paired client, and streams avatar-kind resolutions', async () => {
+    const host = pairedHost()
+    host.ledger.record(permission())
+    host.ledger.record(loopCap())
+    const loopCapId = host.ledger.snapshot().find((item) => item.kind === 'loop-cap')?.id
+    const legacy = await collectPaired(host, [])
+
+    const snapshot = legacy.events().flatMap((event) => (event.kind === 'item' ? [event.item] : []))
+    expect(snapshot.map((item) => [item.kind, item.id])).toEqual([['loop-cap', loopCapId]])
+
+    const replyCount = legacy.replies.length
+    host.ledger.resolve('perm:tab_1:leaf_1:100', { by: 'you', surface: 'desktop', at: START })
+    expect(legacy.replies).toHaveLength(replyCount)
+
+    host.ledger.resolve('loop:loop_1:cap-iterations', { by: 'source', at: START + 1 })
+    const items = legacy.events().flatMap((event) => (event.kind === 'item' ? [event.item] : []))
+    expect(items.map((item) => [item.kind, item.state])).toEqual([
+      ['loop-cap', 'direct'],
+      ['loop-cap', 'resolved']
+    ])
+    await legacy.stop()
+  })
+
+  it('streams direct records and their first resolution to a client that negotiated support', async () => {
+    const host = pairedHost()
+    host.ledger.record(permission())
+    host.ledger.record(loopCap())
+    const ids = host.ledger.snapshot().map((item) => item.id)
+    const capable = await collectPaired(host, [AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY])
+
+    const snapshot = capable
+      .events()
+      .flatMap((event) => (event.kind === 'item' ? [event.item] : []))
+    expect(snapshot.map((item) => [item.kind, item.id, item.hostId])).toEqual([
+      ['permission', ids[0], 'local'],
+      ['loop-cap', ids[1], 'local']
+    ])
+    expect(snapshot[0]).not.toHaveProperty('counted')
+
+    host.ledger.resolve('perm:tab_1:leaf_1:100', { by: 'you', surface: 'desktop', at: START })
+    const replyCount = capable.replies.length
+    host.ledger.resolve('perm:tab_1:leaf_1:100', { by: 'source', at: START + 1 })
+
+    const items = capable.events().flatMap((event) => (event.kind === 'item' ? [event.item] : []))
+    expect(items.map((item) => [item.kind, item.state])).toEqual([
+      ['permission', 'direct'],
+      ['loop-cap', 'direct'],
+      ['permission', 'resolved']
+    ])
+    expect(items[2]).toMatchObject({
+      id: ids[0],
+      resolution: { by: 'you', surface: 'desktop' }
+    })
+    expect(capable.replies).toHaveLength(replyCount)
+    await capable.stop()
   })
 })

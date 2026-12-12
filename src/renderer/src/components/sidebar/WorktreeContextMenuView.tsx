@@ -63,6 +63,7 @@ import {
   normalizeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host'
+import { WorktreeBranchNameMenuItem } from './WorktreeBranchNameMenuItem'
 import type { WorkspaceKey } from '../../../../shared/folder-workspace-types'
 import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
 import { useAppStore } from '@/store'
@@ -310,6 +311,14 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                 {translate('auto.components.sidebar.WorktreeContextMenu.439fa94d53', 'Update')}
               </DropdownMenuItem>
             )}
+            {menuOpen && !isMultiContext && !isDeleting && !folderWorkspaceId && worktree.branch ? (
+              <WorktreeBranchNameMenuItem
+                key={`${oneOffHostId}:${worktree.id}:${worktree.branch}`}
+                host={oneOffHostId}
+                worktreeId={worktree.id}
+                branch={worktree.branch}
+              />
+            ) : null}
             <WorktreeStatusMenuItems
               contextWorkspaceStatus={contextWorkspaceStatus}
               deletingContext={deletingContext}

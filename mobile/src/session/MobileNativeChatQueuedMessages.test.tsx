@@ -540,8 +540,9 @@ describe('MobileNativeChatQueuedMessages', () => {
     })
 
     it('Clear all captures card ids while Resume and Steer stay available', async () => {
-      const release = Promise.withResolvers<boolean>()
-      const onClearAll = vi.fn(() => release.promise)
+      let resolveClearAll: (cleared: boolean) => void = () => undefined
+      const clearAllPromise = new Promise<boolean>((resolve) => (resolveClearAll = resolve))
+      const onClearAll = vi.fn(() => clearAllPromise)
       const onResume = vi.fn(async () => true)
       const onSend = vi.fn(async () => true)
       const mounted = await mountPaused({
@@ -575,7 +576,7 @@ describe('MobileNativeChatQueuedMessages', () => {
       })
       expect(onResume).toHaveBeenCalledOnce()
       expect(onSend).toHaveBeenCalledOnce()
-      await act(async () => release.resolve(true))
+      await act(async () => resolveClearAll(true))
     })
 
     it('the chevron folds only the cards; the header and its actions stay', async () => {

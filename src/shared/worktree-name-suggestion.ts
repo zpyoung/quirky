@@ -32,8 +32,23 @@ export function suggestionPathBasename(path: string): string {
   return index === -1 ? normalized : normalized.slice(index + 1)
 }
 
-function pickRandom<T>(items: readonly T[], random: () => number): T {
-  return items[Math.floor(random() * items.length)]
+function pickAvailableName(
+  used: ReadonlySet<string>,
+  random: () => number,
+  exhaustedTiers: number
+): string {
+  for (let tier = clampExhaustedTiers(exhaustedTiers) + 1; ; tier++) {
+    const available: string[] = []
+    for (const creature of MARINE_CREATURES) {
+      const name = creatureNameAtTier(normalizeSuggestedName(creature), tier)
+      if (!used.has(name)) {
+        available.push(name)
+      }
+    }
+    if (available.length > 0) {
+      return available[Math.floor(random() * available.length)]
+    }
+  }
 }
 
 /** Picks a name no one has taken, at random rather than in list order so fresh workspaces don't
@@ -57,16 +72,7 @@ export function selectSuggestedCreatureName(
     used.add(normalizeSuggestedName(name))
   }
 
-  let tier = clampExhaustedTiers(exhaustedTiers) + 1
-  while (true) {
-    const available = MARINE_CREATURES.map((name) =>
-      creatureNameAtTier(normalizeSuggestedName(name), tier)
-    ).filter((name) => !used.has(name))
-    if (available.length > 0) {
-      return pickRandom(available, random)
-    }
-    tier += 1
-  }
+  return pickAvailableName(used, random, exhaustedTiers)
 }
 
 /** Collisions use the on-disk basename, not displayName. Retired names may retain conversation state keyed by cwd; exhaustedTiers covers compacted names a host no longer lists. */
@@ -82,5 +88,5 @@ export function suggestCreatureNameForPaths(
   for (const retiredName of retired.names) {
     used.add(normalizeSuggestedName(retiredName))
   }
-  return selectSuggestedCreatureName(used, random, retired.exhaustedTiers)
+  return pickAvailableName(used, random, retired.exhaustedTiers)
 }

@@ -8,6 +8,7 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
 import { TooltipProvider } from '../ui/tooltip'
 import { LinearIntegrationCard } from './task-tracker-integration-cards'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 const LOCAL_HOST_LABEL = getExecutionHostLabel('local')
 
@@ -29,16 +30,27 @@ type StoreState = {
 }
 
 const mocks = vi.hoisted(() => ({
-  store: { current: null as StoreState | null }
+  store: { current: null as StoreState | null },
+  status: vi.fn(),
+  disconnect: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: StoreState) => unknown) => {
-    if (!mocks.store.current) {
-      throw new Error('Store state was not installed')
-    }
-    return selector(mocks.store.current)
-  }
+  useAppStore: Object.assign(
+    (selector: (state: StoreState) => unknown) => {
+      if (!mocks.store.current) {
+        throw new Error('Store state was not installed')
+      }
+      return selector(mocks.store.current)
+    },
+    { getState: () => mocks.store.current }
+  )
+}))
+
+vi.mock('@/runtime/runtime-linear-client', () => ({
+  linearStatusForTarget: mocks.status,
+  linearDisconnectWorkspace: mocks.disconnect,
+  linearTestConnectionForTarget: vi.fn()
 }))
 
 vi.mock('@/components/linear-api-key-dialog', () => ({
@@ -85,14 +97,14 @@ function installStore(
   return state
 }
 
-async function renderCard(): Promise<HTMLDivElement> {
+async function renderCard(target?: RuntimeClientTarget): Promise<HTMLDivElement> {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
     root?.render(
       <TooltipProvider>
-        <LinearIntegrationCard />
+        <LinearIntegrationCard target={target} />
       </TooltipProvider>
     )
   })
@@ -207,6 +219,31 @@ describe('LinearIntegrationCard account scope', () => {
     })
 
     expect(state.testLinearConnection).toHaveBeenCalledWith('workspace-1')
+  })
+
+  it('disconnects a workspace from the chosen Settings host, not the default host', async () => {
+    const state = installStore(true)
+    const target = { kind: 'environment', environmentId: 'runtime-1' } as const
+    mocks.status
+      .mockResolvedValueOnce({
+        connected: true,
+        viewer: null,
+        workspaces: [
+          { id: 'remote', organizationName: 'Remote org', displayName: 'Remote workspace' }
+        ]
+      })
+      .mockResolvedValueOnce({ connected: false, viewer: null })
+    mocks.disconnect.mockResolvedValueOnce(undefined)
+    const rendered = await renderCard(target)
+    expect(rendered.textContent).toContain('Remote workspace')
+    expect(rendered.textContent).not.toContain('Acme')
+
+    await act(async () => {
+      rendered.querySelector<HTMLButtonElement>('[aria-label="Disconnect Remote org"]')?.click()
+    })
+    expect(mocks.disconnect).toHaveBeenCalledWith(target, 'remote')
+    expect(state.disconnectLinearWorkspace).not.toHaveBeenCalled()
+    expect(rendered.textContent).toContain('Not connected')
   })
 
   it('clears verification state after adding another Linear workspace', async () => {

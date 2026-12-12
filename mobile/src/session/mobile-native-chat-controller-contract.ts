@@ -33,6 +33,31 @@ import type { useMobileNativeChatSession } from './use-mobile-native-chat-sessio
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
 import type { MobileChatOutboxControls } from './use-mobile-chat-outbox'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
+import type { GitHubWorkItemDetails } from '../../../src/shared/github/work-item-types'
+import type { MobileMarkdownChipAssets } from '../components/mobile-markdown-chip-targets'
+
+/** A verified issue mention, by the id the host answered with. */
+export type MobileNativeChatIssueChipDestination = { kind: 'issue'; id: string }
+/** A verified explicit pull request mention, with the details the host answered with. */
+export type MobileNativeChatPrChipDestination = {
+  kind: 'pr'
+  number: number
+  item: GitHubWorkItemDetails
+}
+/** A verified unique commit mention: as written, and the full oid it resolved to. */
+export type MobileNativeChatCommitChipDestination = { kind: 'commit'; rev: string; oid: string }
+export type MobileNativeChatChipDestination =
+  | MobileNativeChatIssueChipDestination
+  | MobileNativeChatPrChipDestination
+  | MobileNativeChatCommitChipDestination
+
+/** Where each verified chip kind opens. A kind with no opener never resolves, so its
+ *  mentions stay plain text instead of drawing a chip that leads nowhere. */
+export type MobileNativeChatChipOpeners = {
+  issue?: (destination: MobileNativeChatIssueChipDestination) => void
+  pr?: (destination: MobileNativeChatPrChipDestination) => void
+  commit?: (destination: MobileNativeChatCommitChipDestination) => void
+}
 
 export type MobileNativeChatController = {
   /** Whether a tab's effective view is chat (per-tab override, else the default). */
@@ -135,6 +160,9 @@ export type MobileNativeChatController = {
    *  predates the setting. */
   nativeChatWorkDetail?: NativeChatWorkDetail | null
   nativeChatFilePaths: string[]
+  /** Verified prose chips for this chat's workspace, resolved and opened on the serving host;
+   *  absent until a client is connected and the route supplied an opener for some kind. */
+  nativeChatChipAssets?: MobileMarkdownChipAssets
   loadNativeChatFiles: (query: string) => void
   handleNativeChatQuestionAnswer: (text: string) => Promise<boolean>
   handleNativeChatSend: (text: string, images?: string[]) => Promise<boolean>

@@ -9,6 +9,8 @@ import {
   getManagedQuirkydFenceEnvironmentId,
   isEphemeralRuntimeSshOwner
 } from '../../../shared/managed-quirkyd-ssh-owner'
+import { migrationCarriesEnabledSchedules } from '../../../shared/quirkyd-migration/quirkyd-migration-manifest'
+import type { QuirkydMigrationSourceCutover } from '../../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
 import type {
   QuirkydMigrationBlocker,
   QuirkydMigrationPreflight
@@ -30,7 +32,8 @@ type ClaimStore = DependentStateStore &
     | 'getSshTarget'
     | 'getSshTargets'
     | 'updateSshTarget'
-  >
+  > &
+  Partial<Pick<Store, 'setQuirkydMigrationSourceSchedulesEnabled'>>
 
 export class SshTargetQuirkydClaims {
   constructor(private readonly store: ClaimStore) {}
@@ -131,6 +134,22 @@ export class SshTargetQuirkydClaims {
       throw new Error(`SSH target "${targetId}" disappeared while it was being fenced.`)
     }
     return fenced
+  }
+
+  setMigrationSchedulesEnabled(cutover: QuirkydMigrationSourceCutover, enabled: boolean): void {
+    if (!migrationCarriesEnabledSchedules(cutover.manifest)) {
+      return
+    }
+    const target = this.requireTarget(cutover.sshTargetId)
+    const holder = getManagedQuirkydFenceEnvironmentId(target)
+    if (
+      target.generation !== cutover.sshTargetGeneration ||
+      (holder !== cutover.destinationEnvironmentId && !(enabled && !holder)) ||
+      !this.store.setQuirkydMigrationSourceSchedulesEnabled
+    ) {
+      throw new Error('quirkyd_migration_source_schedule_fence_lost')
+    }
+    this.store.setQuirkydMigrationSourceSchedulesEnabled(cutover, enabled)
   }
 
   release(targetId: string, environmentId: string): SshTarget | null {

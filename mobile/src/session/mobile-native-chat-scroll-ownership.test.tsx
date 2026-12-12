@@ -13,7 +13,10 @@ import {
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
-import { foldToolMessages } from '../../../src/shared/native-chat-tool-fold'
+import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import { foldToolMessages, splitNativeChatBlocks } from '../../../src/shared/native-chat-tool-fold'
+import { nativeChatWorkRunBlockSteps } from '../../../src/shared/native-chat-work-run-block-steps'
+import { nativeChatToolLineIdentity } from '../../../src/shared/native-chat-tool-line-identity'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatPageRows } from './mobile-native-chat-page-rows'
@@ -63,6 +66,7 @@ vi.mock('react-native', async () => {
     View,
     Text: View,
     Pressable: View,
+    ActivityIndicator: View,
     ScrollView,
     Image: View,
     Platform: { OS: 'web' },
@@ -98,6 +102,7 @@ let frameShift = 0
 let roots: MobileNativeChatScrollRoots
 let owners: (string | undefined)[]
 let projected: (string | undefined)[]
+let runSteps: { get: (id: string) => readonly string[] | undefined }
 let store: MobileNativeChatDisclosureStore
 const abandoned = new Promise<void>(() => {})
 const correctPage = vi.fn((drift: number) => {
@@ -165,6 +170,16 @@ function Shift({ value }: { value: number }): null {
   }, [value])
   return null
 }
+/** The step keys a plan-less ToolRun builds for a row, as ToolRun builds them. */
+function ownRunSteps(row: NativeChatMessage, disclosureId: string): readonly string[] {
+  const seen = new Map()
+  return nativeChatWorkRunBlockSteps(splitNativeChatBlocks(row.blocks).tools, {
+    turnEnded: false,
+    observedAt: null,
+    keyOf: (block) => `run:${disclosureId}:${nativeChatToolLineIdentity(block, seen, true)}`
+  }).steps.map((step) => step.key)
+}
+
 function Chat({
   rows,
   open = true,
@@ -173,7 +188,9 @@ function Chat({
   shift = 0,
   suspend = false,
   structured = true,
-  working = false
+  working = false,
+  receipts,
+  skillUseIds
 }: {
   rows: NativeChatMessage[]
   /** Runs and their lines start open, as a reader who opened them left them. */
@@ -184,27 +201,44 @@ function Chat({
   suspend?: boolean
   structured?: boolean
   working?: boolean
+  receipts?: ReadonlyMap<string, NativeChatResolvedPrompt>
+  skillUseIds?: ReadonlySet<string>
 }) {
   const current = useMobileNativeChatDisclosures(scope)
-  const disclosures = useMemo(
-    () =>
-      open
-        ? {
-            ...current,
-            read: (key: string) =>
-              current.read(key) ?? (/^(run|line|diff):/.test(key) ? true : undefined)
-          }
-        : current,
-    [current, open]
-  )
   const drawn = useMemo(() => (structured ? rows : foldToolMessages(rows)), [rows, structured])
   const turns = useMobileNativeChatTurnDisclosure({
     messages: drawn,
     enabled: structured,
     isWorking: working,
-    scopeKey: scope
+    scopeKey: scope,
+    receipts,
+    skillUseIds
   })
   const keys = useMobileNativeChatRowKeys(drawn, rows, scope, turns.presentation)
+  const disclosures = useMemo(() => {
+    if (!open) {
+      return current
+    }
+    const runOverrides = new Map(current.runOverrides)
+    const seed = (stepKeys: readonly string[]) => {
+      for (const key of stepKeys) {
+        if (!runOverrides.has(key)) {
+          runOverrides.set(key, { open: true, at: 0 })
+        }
+      }
+    }
+    for (const plan of turns.presentation.workRuns.plans.values()) {
+      seed(plan.stepKeys)
+    }
+    for (const row of drawn) {
+      seed(ownRunSteps(row, keys.runOwners.get(row.id) ?? keys.keyOf(row)))
+    }
+    return {
+      ...current,
+      read: (key: string) => current.read(key) ?? (/^(line|diff):/.test(key) ? true : undefined),
+      runOverrides
+    }
+  }, [current, drawn, keys, open, turns.presentation])
   const ref = useRef({
     getScrollableNode: () => page,
     keepInPlace: correctPage
@@ -213,6 +247,13 @@ function Chat({
     store = current
     roots = current.roots
     owners = drawn.map((row) => keys.runOwners.get(row.id))
+    runSteps = new Map(
+      drawn.map((row, index) => [
+        row.id,
+        turns.presentation.workRuns.plans.get(index)?.stepKeys ??
+          ownRunSteps(row, keys.runOwners.get(row.id) ?? keys.keyOf(row))
+      ])
+    )
   })
   if (suspend) {
     projected = drawn.map((row) => keys.runOwners.get(row.id))
@@ -367,6 +408,76 @@ it('keeps real structured runs and nested offsets under their own viewport acros
   expect(removed).toHaveBeenCalledWith('scroll', expect.any(Function))
 })
 
+it('keeps a call-less thought run anchored under its own owner when calls join and split', () => {
+  const draw = mount()
+  draw([user, thought])
+  const owner = owners[1]
+  expect(owner).toMatch(/^display-run:/)
+  const run = container.querySelector('[data-chat-scroll-root]')
+  if (!(run instanceof HTMLElement)) {
+    throw new Error('missing call-less run viewport')
+  }
+  const anchor = run.querySelector('[data-testid="chat-member:thought:r"]')
+  if (!(anchor instanceof HTMLElement)) {
+    throw new Error('missing thought member')
+  }
+  expect(members(run)).toContain(anchor)
+  reader(run, 100)
+  act(() => vi.advanceTimersByTime(160))
+  roots.restoreAll()
+  const offset = rect(anchor).top - rect(run).top
+  draw([user, thought, a])
+  expect(owners[1]).toBe(owner)
+  const restored = container.querySelector('[data-chat-scroll-root]')
+  if (!(restored instanceof HTMLElement)) {
+    throw new Error('missing joined run viewport')
+  }
+  const restoredAnchor = restored.querySelector('[data-testid="chat-member:thought:r"]')!
+  expect(rect(restoredAnchor).top - rect(restored).top).toBe(offset)
+  expect(restored.scrollTop).toBe(100)
+  const splitMsg = msg('break', [{ type: 'text', text: 'answer' }])
+  draw([user, thought, splitMsg, a])
+  expect(owners[1]).not.toBe(owner)
+  expect(owners[3]).not.toBe(owner)
+  expect(owners[3]).not.toBe(owners[1])
+  expect(owners[1]).toMatch(/^display-run:/)
+  expect(owners[3]).toMatch(/^display-run:/)
+})
+
+it('gives planned skill and answered-approval runs without calls their own viewport owners', () => {
+  const draw = mount()
+  const skill = msg('skill-1', [{ type: 'text', text: 'Used a skill' }], 'system')
+  draw([user, skill], { skillUseIds: new Set(['skill-1']) })
+  const skillOwner = owners[1]
+  expect(skillOwner).toMatch(/^display-run:/)
+  const skillRun = container.querySelector('[data-chat-scroll-root]')
+  if (!(skillRun instanceof HTMLElement)) {
+    throw new Error('missing skill run viewport')
+  }
+  expect(skillRun.querySelector('[data-testid="chat-member:thought:skill-1"]')).not.toBeNull()
+  const approval: NativeChatResolvedPrompt = {
+    kind: 'approval',
+    title: 'Run a command',
+    detail: null,
+    options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+    resolution: {
+      state: 'resolved',
+      selectedOptionId: 'allow',
+      resolvedBy: null,
+      resolvedAt: 5_000
+    }
+  }
+  const receipt = msg('approval-1', [{ type: 'text', text: 'Approved' }], 'system')
+  draw([user, receipt], { receipts: new Map([['approval-1', approval]]) })
+  expect(owners[1]).toMatch(/^display-run:/)
+  expect(owners[1]).not.toBe(skillOwner)
+  const receiptRun = container.querySelector('[data-chat-scroll-root]')
+  if (!(receiptRun instanceof HTMLElement)) {
+    throw new Error('missing receipt run viewport')
+  }
+  expect(receiptRun.querySelector('[data-testid="chat-member:thought:approval-1"]')).not.toBeNull()
+})
+
 it.each([true, false])(
   'issues fresh displayed owners through split and merge instead of reviving retired choices (structured=%s)',
   (structured) => {
@@ -375,6 +486,7 @@ it.each([true, false])(
     const original = owners[1]
     const oldKey = `run:${original}`
     act(() => store.write(oldKey, false))
+    act(() => store.chooseRun(runSteps.get(a.id)!, false))
     store.runScroll.set(oldKey, { top: 111, followsEnd: false })
     const splitRows = [
       user,
@@ -393,6 +505,8 @@ it.each([true, false])(
     const split = [owners[1], owners[3]]
     expect(new Set([original, ...split]).size).toBe(3)
     expect(owners).toEqual(tentative)
+    act(() => store.chooseRun(runSteps.get(a.id)!, true))
+    act(() => store.chooseRun(runSteps.get(b.id)!, true))
     const reused = roots.frame(`run:${split[0]}`)!
     reader(reused, 40)
     draw([user, a, b])

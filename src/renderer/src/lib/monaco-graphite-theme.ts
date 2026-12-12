@@ -30,6 +30,8 @@ function tokenRules(palette: SyntaxPalette): GraphiteThemeData['rules'] {
     { token: 'keyword', foreground: bare(palette.keyword) },
     { token: 'keyword.control', foreground: bare(palette.keyword) },
     { token: 'storage', foreground: bare(palette.keyword) },
+    // Why: storage.type scopes are types, not keywords.
+    { token: 'storage.type', foreground: bare(palette.type) },
     { token: 'function', foreground: bare(palette.function) },
     { token: 'entity.name.function', foreground: bare(palette.function) },
     { token: 'support.function', foreground: bare(palette.function) },

@@ -80,7 +80,7 @@ export function AutomationSetupDecisionField({
                 className={cn(
                   'flex size-4 items-center justify-center rounded-[3px] border shadow-sm transition',
                   checked
-                    ? 'border-emerald-500/60 bg-emerald-500 text-white'
+                    ? 'border-primary/60 bg-primary text-primary-foreground'
                     : 'border-foreground/20 bg-background dark:border-white/20 dark:bg-muted/10'
                 )}
               >
@@ -104,8 +104,8 @@ export function AutomationSetupDecisionField({
             </label>
             <p className="pl-6 text-xs text-muted-foreground">
               {translate(
-                'auto.components.automations.AutomationSetupDecisionField.874b72195b',
-                "When this automation creates a workspace, prepare it the same way creating a worktree by hand does — run the project's setup and open its terminal tabs."
+                'automations.setupTrust.hint',
+                'Review shared setup and terminal tab commands when you save. If the commands change, future runs skip them until you review them again.'
               )}
             </p>
           </div>

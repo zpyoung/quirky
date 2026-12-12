@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { PanelRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -5,7 +6,7 @@ import type { RenderItemOf } from '../chat-turns'
 import { VisualItemCard } from '../panels/VisualItemCard'
 import { useChatTurnEnv } from './chat-turn-env'
 import { VisualChip } from './VisualChip'
-import { ChatFullSizeButton } from '../full-size/ChatFullSize'
+import { ChatFullSizeButton, useChatFullSizeLiveSlot } from '../full-size/ChatFullSize'
 
 /** A visual in the turn: drawn in place when the agent asked for `inline`, a chip into the panel for `pane`. */
 export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.JSX.Element {
@@ -18,10 +19,11 @@ export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.J
     worktreeId,
     markdown
   } = useChatTurnEnv()
+  const live = useChatFullSizeLiveSlot()
   if (item.body.placement !== 'inline') {
     return <VisualChip item={item} />
   }
-  const card = (): React.JSX.Element => (
+  const card = (
     <VisualItemCard
       item={item}
       sessionId={sessionId}
@@ -34,13 +36,13 @@ export function VisualBlock({ item }: { item: RenderItemOf<'visual'> }): React.J
   )
   return (
     <div data-chat-row="visual" className="flex min-w-0 flex-col gap-1">
-      {card()}
+      <div ref={live.inlineHostRef} data-chat-full-size-inline-host="" />
+      {live.inlineHost && createPortal(card, live.inlineHost)}
       <div className="flex items-center gap-1">
         <ChatFullSizeButton
           title={item.body.title ?? translate('components.chat.fullSize.visualTitle', 'Visual')}
-        >
-          {card}
-        </ChatFullSizeButton>
+          onDialogHostChange={live.onDialogHostChange}
+        />
         {onOpenVisual && (
           <Button
             type="button"

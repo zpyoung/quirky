@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { requireGitOwnerTarget } from '../../worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import { translate } from '@/i18n/i18n'
 import { getConnectionId } from '@/lib/connection-context'
 import { getRuntimeGitHistory } from '@/runtime/runtime-git-status-client'
 import type { GitHistoryPanelState } from './git-history-panel'
@@ -40,6 +41,7 @@ export function useSourceControlGitHistory({
 }): {
   gitHistoryState: GitHistoryPanelState
   refreshGitHistory: () => Promise<void>
+  loadMoreGitHistory: () => Promise<void>
   refreshGitHistoryRef: RefObject<() => Promise<void>>
 } {
   const [gitHistoryByWorktree, setGitHistoryByWorktree] = useState<
@@ -74,74 +76,119 @@ export function useSourceControlGitHistory({
     }
   }, [worktreeMap])
 
-  const refreshGitHistory = useCallback(async (): Promise<void> => {
-    if (
-      !activeWorktreeId ||
-      !worktreePath ||
-      isFolder ||
-      !isBranchVisible ||
-      !isGitHistoryExpanded ||
-      !isGitHistoryVisible
-    ) {
-      return
-    }
-    const worktreeId = activeWorktreeId
-    const requestId = gitHistoryRequestSeqRef.current + 1
-    gitHistoryRequestSeqRef.current = requestId
-    gitHistoryRequestByWorktreeRef.current[worktreeId] = requestId
-    setGitHistoryByWorktree((prev) => {
-      const previous = prev[worktreeId]
-      return {
-        ...prev,
-        [worktreeId]: previous?.result
-          ? { status: 'refreshing', result: previous.result }
-          : { status: 'loading' }
-      }
-    })
-    try {
-      const connectionId = getConnectionId(worktreeId) ?? undefined
-      const result = await getRuntimeGitHistory(
-        {
-          // Why: route the history read by the repo OWNER host, not the focused runtime.
-          target: requireGitOwnerTarget(activeRepoTarget),
-          worktreeId,
-          worktreePath,
-          connectionId
-        },
-        { limit: 50, baseRef: compareBaseRef }
-      )
-      if (gitHistoryRequestByWorktreeRef.current[worktreeId] !== requestId) {
+  const readGitHistory = useCallback(
+    async (page: 'first' | 'next'): Promise<void> => {
+      if (
+        !activeWorktreeId ||
+        !worktreePath ||
+        isFolder ||
+        !isBranchVisible ||
+        !isGitHistoryExpanded ||
+        !isGitHistoryVisible
+      ) {
         return
       }
-      setGitHistoryByWorktree((prev) => ({
-        ...prev,
-        [worktreeId]: { status: 'ready', result }
-      }))
-    } catch (error) {
-      if (gitHistoryRequestByWorktreeRef.current[worktreeId] !== requestId) {
+      const previous = page === 'next' ? gitHistoryState.result : undefined
+      if (
+        page === 'next' &&
+        (!previous?.branch || !previous.hasMore || gitHistoryState.status === 'refreshing')
+      ) {
         return
       }
-      const message = error instanceof Error ? error.message : 'Failed to load commits'
+      if (!compareBaseRef) {
+        setGitHistoryByWorktree((current) => ({
+          ...current,
+          [activeWorktreeId]: {
+            status: 'error',
+            error: translate(
+              'sourceControl.gitHistory.chooseComparisonBase',
+              'Choose a comparison base to list branch commits.'
+            )
+          }
+        }))
+        delete gitHistoryRequestByWorktreeRef.current[activeWorktreeId]
+        return
+      }
+      const worktreeId = activeWorktreeId
+      const requestId = gitHistoryRequestSeqRef.current + 1
+      gitHistoryRequestSeqRef.current = requestId
+      gitHistoryRequestByWorktreeRef.current[worktreeId] = requestId
       setGitHistoryByWorktree((prev) => {
         const previous = prev[worktreeId]
         return {
           ...prev,
           [worktreeId]: previous?.result
-            ? { status: 'error', result: previous.result, error: message }
-            : { status: 'error', error: message }
+            ? { status: 'refreshing', result: previous.result }
+            : { status: 'loading' }
         }
       })
-    }
-  }, [
-    activeRepoTarget,
-    activeWorktreeId,
-    compareBaseRef,
-    isBranchVisible,
-    isFolder,
-    isGitHistoryExpanded,
-    isGitHistoryVisible,
-    worktreePath
-  ])
+      try {
+        const connectionId = getConnectionId(worktreeId) ?? undefined
+        const result = await getRuntimeGitHistory(
+          {
+            // Why: route the history read by the repo OWNER host, not the focused runtime.
+            target: requireGitOwnerTarget(activeRepoTarget),
+            worktreeId,
+            worktreePath,
+            connectionId
+          },
+          {
+            limit: 50,
+            baseRef: compareBaseRef,
+            branchOnly: true,
+            ...(previous ? { skip: previous.items.length } : {})
+          }
+        )
+        if (gitHistoryRequestByWorktreeRef.current[worktreeId] !== requestId) {
+          return
+        }
+        if (!result.branch) {
+          throw new Error('Branch commits are unavailable. Open Git Graph for the full history.')
+        }
+        if (
+          previous?.branch &&
+          (previous.branch.headOid !== result.branch.headOid ||
+            previous.branch.baseRef.revision !== result.branch.baseRef.revision)
+        ) {
+          throw new Error('The branch changed. Refresh commits before loading more.')
+        }
+        setGitHistoryByWorktree((prev) => ({
+          ...prev,
+          [worktreeId]: {
+            status: 'ready',
+            result: previous ? { ...result, items: [...previous.items, ...result.items] } : result
+          }
+        }))
+      } catch (error) {
+        if (gitHistoryRequestByWorktreeRef.current[worktreeId] !== requestId) {
+          return
+        }
+        const message = error instanceof Error ? error.message : 'Failed to load commits'
+        setGitHistoryByWorktree((prev) => {
+          const previous = prev[worktreeId]
+          return {
+            ...prev,
+            [worktreeId]: previous?.result
+              ? { status: 'error', result: previous.result, error: message }
+              : { status: 'error', error: message }
+          }
+        })
+      }
+    },
+    [
+      activeRepoTarget,
+      activeWorktreeId,
+      compareBaseRef,
+      gitHistoryState,
+      isBranchVisible,
+      isFolder,
+      isGitHistoryExpanded,
+      isGitHistoryVisible,
+      worktreePath
+    ]
+  )
+  const refreshGitHistory = useCallback(() => readGitHistory('first'), [readGitHistory])
+  const loadMoreGitHistory = useCallback(() => readGitHistory('next'), [readGitHistory])
   const refreshGitHistoryRef = useRef(refreshGitHistory)
   // Why: publish in an effect, not the render body — a discarded render must not install its callback. Declared first so the effect below sees the fresh one.
   useEffect(() => {
@@ -167,5 +214,5 @@ export function useSourceControlGitHistory({
     worktreePath
   ])
 
-  return { gitHistoryState, refreshGitHistory, refreshGitHistoryRef }
+  return { gitHistoryState, refreshGitHistory, loadMoreGitHistory, refreshGitHistoryRef }
 }

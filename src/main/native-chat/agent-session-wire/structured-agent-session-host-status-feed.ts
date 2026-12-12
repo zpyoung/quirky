@@ -14,6 +14,7 @@ import {
   type StructuredAgentSessionSubagentRowsDeps
 } from './structured-agent-session-subagent-rows'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
+import { sharedChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import type { StructuredAgentSessionConversationNaming } from './structured-agent-session-host-types'
 
 /** Wire the host's own deps into a feed, and each subagent's saved row onto its child records;
@@ -52,6 +53,8 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
         }
       })
     },
+    hasMergedProducer: (sessionId, producerId) =>
+      sharedChatReviewCards().hasMergedProducer(sessionId, producerId),
     onWriteFailed: (sessionId, error) =>
       args.deps().logger.warn('writing a subagent row failed', {
         scope: 'subagent-rows',

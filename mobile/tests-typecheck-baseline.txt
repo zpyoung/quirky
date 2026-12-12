@@ -9,7 +9,6 @@ src/components/HostProtocolGate.test.ts
 src/components/MobileHomeQuickActions.test.ts
 src/components/MobileHostCard-truthful-status.test.tsx
 src/components/MobileHostCard.test.ts
-src/components/MobileMarkdown.file-links.test.ts
 src/components/NewWorktreeModal.test.tsx
 src/components/PickerModal.accessibility.test.ts
 src/components/WorktreeAgentList.test.tsx
@@ -19,7 +18,6 @@ src/components/bottom-drawer-window-handback.test.ts
 src/components/codex-reset-credit-capability.test.ts
 src/components/mobile-agent-icon-gradient.test.ts
 src/components/pr-sidebar/PRCommentsSection.test.ts
-src/dictation/mobile-dictation-setup.test.ts
 src/files/MobileFileExplorerPanel.test.ts
 src/files/MobileFileMarkdownPreview.test.ts
 src/host-edit-route-accessibility.test.ts
@@ -36,8 +34,6 @@ src/onboarding/legacy-notification-opt-in-route.test.ts
 src/onboarding/mobile-onboarding-screen.test.ts
 src/session/MobileMarkdownReader.test.tsx
 src/session/MobileNativeChatComposer.test.ts
-src/session/MobileNativeChatMessage.test.ts
-src/session/MobileNativeChatOverlay.test.ts
 src/session/MobileNativeChatPermission.test.ts
 src/session/MobileNativeChatQuestion.test.tsx
 src/session/MobileNativeChatSessionOptionPickers.test.ts
@@ -49,7 +45,6 @@ src/session/ai-vault-resume-launch.test.ts
 src/session/mobile-file-tap-open.test.ts
 src/session/mobile-native-chat-open-file.test.ts
 src/session/mobile-session-tab-activation.test.ts
-src/session/mobile-worker-takeover-send-sites.test.ts
 src/session/pending-terminal-handle-recovery-poll.test.ts
 src/session/session-reply-schema.test.ts
 src/session/use-mobile-diff-review-send-actions.test.ts
@@ -59,7 +54,6 @@ src/session/use-mobile-pr-branch-context.test.ts
 src/session/use-mobile-pr-sidebar-controller.test.ts
 src/session/use-mobile-session-terminal-create-actions.test.ts
 src/session/use-mobile-structured-agent-session.test.tsx
-src/session/use-mobile-structured-prompt-responses.test.tsx
 src/session/use-mobile-terminal-inventory-recovery.test.ts
 src/settings/native-notification-delivery-settings.test.tsx
 src/settings/notification-display-test.test.tsx

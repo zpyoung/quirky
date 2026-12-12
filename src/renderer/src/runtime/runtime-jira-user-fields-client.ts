@@ -4,6 +4,8 @@ import type {
   JiraCreateIssueResult,
   JiraUser
 } from '../../../shared/jira-types'
+import { JIRA_CREATE_TEXTAREA_RUNTIME_CAPABILITY } from '../../../shared/jira-detail-capabilities'
+import { buildJiraCreateTextAdf } from '@/components/jira-create-adf'
 import {
   JIRA_USER_FIELDS_RUNTIME_CAPABILITY,
   JIRA_USER_FIELDS_UPDATE_REQUIRED_MESSAGE
@@ -16,11 +18,14 @@ import {
 import { isRuntimeProviderSearchQueryWithinLimit } from './runtime-provider-search-bounds'
 import { getJiraRuntimeTarget, type RuntimeJiraSettings } from './runtime-jira-target'
 
-export async function jiraCreateIssue(
-  settings: RuntimeJiraSettings,
+export async function jiraCreateIssue(settings: RuntimeJiraSettings, args: JiraCreateIssueArgs) {
+  return jiraCreateIssueForTarget(getJiraRuntimeTarget(settings), args)
+}
+
+export async function jiraCreateIssueForTarget(
+  target: RuntimeClientTarget,
   args: JiraCreateIssueArgs
 ): Promise<JiraCreateIssueResult> {
-  const target = getJiraRuntimeTarget(settings)
   if (target.kind === 'environment' && (args.userFieldKeys?.length ?? 0) > 0) {
     await assertRuntimeEnvironmentCapability(
       target.environmentId,
@@ -29,9 +34,32 @@ export async function jiraCreateIssue(
       30_000
     )
   }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraCreateIssueResult>(target, 'jira.createIssue', args, { timeoutMs: 30_000 })
-    : window.api.jira.createIssue(args)
+  if (target.kind === 'local') {
+    return window.api.jira.createIssue(args)
+  }
+  let payload = args
+  if (
+    args.textareaFieldKeys?.length &&
+    !(await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      JIRA_CREATE_TEXTAREA_RUNTIME_CAPABILITY,
+      30_000
+    ))
+  ) {
+    // Old hosts only accept pre-shaped textarea values.
+    const { textareaFieldKeys, ...legacy } = args
+    const customFields = { ...legacy.customFields }
+    for (const key of textareaFieldKeys) {
+      const value = customFields[key]
+      if (typeof value === 'string') {
+        customFields[key] = buildJiraCreateTextAdf(value)
+      }
+    }
+    payload = { ...legacy, customFields }
+  }
+  return callRuntimeRpc<JiraCreateIssueResult>(target, 'jira.createIssue', payload, {
+    timeoutMs: 30_000
+  })
 }
 
 export async function jiraListAssignableUsers(

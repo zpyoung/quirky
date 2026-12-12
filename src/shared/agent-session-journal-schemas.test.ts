@@ -6,10 +6,12 @@ import {
   isAdmissibleAgentJournalRenderItem
 } from './agent-session-journal-schemas'
 import { isAdmissibleAgentJournalSubmission } from './agent-session-journal-submission-schema'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
+import {
+  readAvatarHostBriefing,
+  type AgentJournalItemBody,
+  type AgentJournalMessageItem,
+  type AgentJournalRenderItem,
+  type AgentJournalSubmission
 } from './agent-session-journal-types'
 
 const PAYLOAD = { head: 'x', byteLength: 4, digest: 'd'.repeat(64), truncated: true }
@@ -109,6 +111,39 @@ const CANONICAL_BODIES: AgentJournalItemBody[] = [
     outcome: 'cancellation',
     startedAt: 1_000,
     completedAt: 2_000
+  },
+  {
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      { type: 'text', text: 'Ran subagent Review' },
+      {
+        type: 'subagent',
+        id: 'task-3',
+        label: 'Review',
+        state: 'completed',
+        settledAt: 2_000,
+        groupId: 'turn-1',
+        run: 'run-1',
+        merged: true
+      }
+    ]
+  },
+  {
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      { type: 'text', text: 'Started background task' },
+      {
+        type: 'background-task',
+        taskId: 'bg-1',
+        kind: 'agent',
+        label: 'Build',
+        state: 'done',
+        settledAt: 2_000,
+        merged: true
+      }
+    ]
   }
 ]
 
@@ -313,6 +348,51 @@ describe('forward tolerance', () => {
         turnLifecycle: { turnId: 'turn-1', state: 'completed', outcome: 7 }
       })
     ).toBe(false)
+  })
+})
+
+describe('avatar host briefing', () => {
+  const message = (avatarHostBriefing: unknown) => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Standing instructions' }],
+    avatarHostBriefing
+  })
+
+  it('reads startup and refresh off a user message, and nothing off another role', () => {
+    for (const avatarHostBriefing of ['startup', 'refresh'] as const) {
+      expect(
+        readAvatarHostBriefing({ kind: 'message', role: 'user', blocks: [], avatarHostBriefing })
+      ).toBe(avatarHostBriefing)
+      expect(
+        readAvatarHostBriefing({
+          kind: 'message',
+          role: 'assistant',
+          blocks: [],
+          avatarHostBriefing
+        })
+      ).toBeUndefined()
+      expect(isAdmissibleAgentJournalItemBody(message(avatarHostBriefing))).toBe(true)
+    }
+    expect(readAvatarHostBriefing({ kind: 'message', role: 'user', blocks: [] })).toBeUndefined()
+  })
+
+  it('keeps a briefing kind a newer host writes admissible without reading it as host speech', () => {
+    const body = message('unknown-version')
+    expect(isAdmissibleAgentJournalItemBody(body)).toBe(true)
+    // The schema neither rewrites the marker to a briefing this build knows nor drops the row.
+    expect(AgentJournalItemBodySchema.parse(body)).toMatchObject({
+      avatarHostBriefing: 'unknown-version'
+    })
+    // SAFETY: persisted rows re-enter through this unchecked decode, which is the shape the reader holds.
+    const decoded = JSON.parse(JSON.stringify(body)) as AgentJournalMessageItem
+    expect(readAvatarHostBriefing(decoded)).toBeUndefined()
+  })
+
+  it('rejects a non-string briefing marker instead of salvaging it into a briefing', () => {
+    for (const avatarHostBriefing of [7, null]) {
+      expect(isAdmissibleAgentJournalItemBody(message(avatarHostBriefing))).toBe(false)
+    }
   })
 })
 
@@ -560,6 +640,92 @@ describe('thread goal fields', () => {
       { kind: 'status', text: 'Goal set', threadGoal: 'set' }
     ]) {
       expect(isAdmissibleAgentJournalItemBody(body)).toBe(false)
+    }
+  })
+})
+
+describe('confirmed merge evidence', () => {
+  const bodies = {
+    subagent: (merged: unknown) => ({
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        { type: 'text', text: 'Ran subagent Review' },
+        {
+          type: 'subagent',
+          id: 'task-1',
+          label: 'Review',
+          state: 'completed',
+          groupId: 'turn-1',
+          ...(merged === undefined ? {} : { merged })
+        }
+      ]
+    }),
+    group: (merged: unknown) => ({
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        {
+          type: 'subagent-group',
+          groupId: 'turn-1',
+          agents: [
+            {
+              id: 'task-1',
+              label: 'Review',
+              state: 'completed',
+              ...(merged === undefined ? {} : { merged })
+            },
+            { id: 'task-2', label: 'Audit', state: 'completed' }
+          ]
+        }
+      ]
+    }),
+    background: (merged: unknown) => ({
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        { type: 'text', text: 'Started background task' },
+        {
+          type: 'background-task',
+          taskId: 'bg-1',
+          kind: 'agent',
+          label: 'Build',
+          state: 'done',
+          ...(merged === undefined ? {} : { merged })
+        }
+      ]
+    })
+  }
+  const variants = Object.values(bodies)
+  /** The write/reopen round trip: schema parse, then the JSON a persisted row carries. */
+  const roundTrip = (body: unknown): unknown =>
+    JSON.parse(JSON.stringify(AgentJournalItemBodySchema.parse(body))) as unknown
+
+  it('keeps an explicit merged:true through a parse round trip on every variant', () => {
+    for (const body of variants) {
+      expect(isAdmissibleAgentJournalItemBody(body(true))).toBe(true)
+      expect(roundTrip(body(true))).toEqual(body(true))
+    }
+  })
+
+  it('admits legacy rows with no merged evidence, unchanged', () => {
+    for (const body of variants) {
+      expect(isAdmissibleAgentJournalItemBody(body(undefined))).toBe(true)
+      expect(roundTrip(body(undefined))).toEqual(body(undefined))
+    }
+  })
+
+  it('refuses non-boolean merged evidence instead of reading it as confirmation', () => {
+    for (const merged of ['yes', 1, null, {}]) {
+      for (const body of variants) {
+        expect(isAdmissibleAgentJournalItemBody(body(merged))).toBe(false)
+      }
+    }
+  })
+
+  it('admits an explicit false, which no reader confirms', () => {
+    for (const body of variants) {
+      expect(roundTrip(body(false))).toEqual(body(false))
     }
   })
 })

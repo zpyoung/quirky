@@ -67,6 +67,7 @@ vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
 import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-chat-reasoning-row'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import type { MobileNativeChatRunPlan } from './use-mobile-native-chat-transcript-rows'
 
 const thought: NativeChatMessage = {
   id: 'r1',
@@ -128,6 +129,46 @@ it('draws a run that opens on a thought as one header, the thought inside it', (
   expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(1)
   expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Read', 'a.ts', 'pnpm test']))
   expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
+})
+
+it('draws a run with no calls at its first thought, both thoughts inside it', () => {
+  const secondThought: NativeChatMessage = {
+    ...thought,
+    id: 'r2',
+    blocks: [{ type: 'text', text: 'Then the other approach.' }]
+  }
+  const plan: MobileNativeChatRunPlan = {
+    stepKeys: ['k-r1', 'k-r2'],
+    steps: [
+      { key: 'k-r1', kind: 'thought', running: false },
+      { key: 'k-r2', kind: 'thought', running: false }
+    ],
+    blockSteps: new Map(),
+    rowSteps: new Map([
+      [thought.id, 'k-r1'],
+      [secondThought.id, 'k-r2']
+    ])
+  }
+  act(() => {
+    renderer = create(
+      createElement(MobileNativeChatMessage, {
+        message: thought,
+        workRun: [thought, secondThought],
+        workRunPlan: plan,
+        structuredActivityUi: true,
+        activeTurnIsWorking: false
+      })
+    )
+  })
+  const tree = renderer!
+  // Folded, neither thought draws on its own row.
+  expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(0)
+  act(() =>
+    tree.root
+      .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion)
+      .props.onPress()
+  )
+  expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(2)
 })
 
 it('draws nothing for a row a run absorbed', () => {

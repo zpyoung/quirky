@@ -290,6 +290,7 @@ export function useMobileNativeChatTurnDisclosure({
     promptPending,
     liveReasoningId,
     openMarkers,
+    turnJournal,
     scopeKey,
     hiddenTaskRows: tasks.hidden,
     ...(skillUseIds ? { skillUseIds } : {}),

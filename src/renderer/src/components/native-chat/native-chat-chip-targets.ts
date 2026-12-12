@@ -5,6 +5,7 @@ import { lookupGitHubWorkItemForSource } from '@/lib/github-work-item-source-loo
 import { IssuesRpcError, issuesGet, issuesSummary } from '@/runtime/runtime-issues-client'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { getRuntimeGitCommitCompare } from '@/runtime/runtime-git-diff-client'
+import { listRuntimeFiles, searchRuntimeFilePaths } from '@/runtime/runtime-file-search-client'
 import type { IssuesPageData } from '@/store/slices/ui/ui-slice-contract-issues-page'
 import { nativeChatChipKey } from '../../../../shared/native-chat-chip-scan'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
@@ -20,6 +21,8 @@ import type { NativeChatFileLinkContext } from './native-chat-file-link'
 
 // one reply rarely names more; the cap keeps a pasted log from fanning out into host lookups
 const MAX_LOOKUPS_PER_BATCH = 24
+// a truncated search cannot prove a bare filename is unique, so it settles as unresolved text
+const BARE_FILENAME_SEARCH_LIMIT = 32
 
 type ChipScope = Pick<
   NativeChatFileLinkContext,
@@ -39,6 +42,106 @@ function repositoryOf(worktreeId: string): Repo | null {
 /** The host answered, so the target is settled; anything else (a dropped connection) is not. */
 function isHostAnswer(error: unknown): boolean {
   return error instanceof IssuesRpcError || error instanceof RuntimeRpcCallError
+}
+
+/** A workspace-relative result the host may name: no root, drive, or segment that escapes it. */
+function isSafeWorkspaceRelativePath(relativePath: string): boolean {
+  if (
+    relativePath === '' ||
+    relativePath.startsWith('/') ||
+    relativePath.startsWith('\\') ||
+    /^[A-Za-z]:/.test(relativePath)
+  ) {
+    return false
+  }
+  return relativePath
+    .split(/[\\/]/)
+    .every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
+/**
+ * The sole workspace file named `filename`, asked of the host that owns the workspace. A remote
+ * owner or an SSH connection answers a bounded path search; a purely local workspace answers a
+ * name-filtered listing, whose cap counts matches. Null when the settled answer is not exactly
+ * one permitted file, including a truncated search that cannot prove uniqueness.
+ */
+async function searchUniqueBareWorkspaceFile(
+  scope: ChipScope,
+  owner: RuntimeClientTarget,
+  filename: string
+): Promise<string | null> {
+  const connectionId = getConnectionId(scope.worktreeId) ?? undefined
+  const context = {
+    target: owner,
+    worktreeId: scope.worktreeId,
+    worktreePath: scope.worktreePath,
+    connectionId
+  }
+  let files: readonly string[]
+  let truncated: boolean
+  if (owner.kind === 'environment' || connectionId !== undefined) {
+    const result = await searchRuntimeFilePaths(context, {
+      query: filename,
+      limit: BARE_FILENAME_SEARCH_LIMIT
+    })
+    files = result.files
+    truncated = result.truncated
+  } else {
+    if (!scope.worktreePath) {
+      return null
+    }
+    files = await listRuntimeFiles(context, {
+      rootPath: scope.worktreePath,
+      nameFilter: filename,
+      maxResults: BARE_FILENAME_SEARCH_LIMIT
+    })
+    truncated = files.length >= BARE_FILENAME_SEARCH_LIMIT
+  }
+  if (truncated) {
+    return null
+  }
+  const matches = new Set(
+    files.filter(
+      (relativePath) =>
+        isSafeWorkspaceRelativePath(relativePath) && relativePath.split(/[\\/]/).at(-1) === filename
+    )
+  )
+  return matches.size === 1 ? (matches.values().next().value ?? null) : null
+}
+
+/**
+ * Maps each distinct bare filename to its sole workspace-relative match, or null when the owning
+ * host settled that there is none, more than one, or an incomplete search. Names past the batch
+ * cap, and names whose lookup went unanswered, are left out so the caller asks again later.
+ */
+export async function resolveUniqueBareWorkspaceFiles(
+  scope: ChipScope,
+  filenames: readonly string[]
+): Promise<Map<string, string | null>> {
+  const distinct = [
+    ...new Set(filenames.filter((filename) => !filename.includes('/') && !filename.includes('\\')))
+  ].filter((filename) => filename !== '')
+  const searched = distinct.slice(0, MAX_LOOKUPS_PER_BATCH)
+  const found = new Map<string, string | null>()
+  const owner = runtimeTargetForWorkspaceOwner(useAppStore.getState(), {
+    workspaceId: scope.worktreeId
+  })
+  if (!owner) {
+    for (const filename of searched) {
+      found.set(filename, null)
+    }
+    return found
+  }
+  await Promise.all(
+    searched.map(async (filename) => {
+      try {
+        found.set(filename, await searchUniqueBareWorkspaceFile(scope, owner, filename))
+      } catch {
+        // left out, so this filename is asked about again later
+      }
+    })
+  )
+  return found
 }
 
 function issuesPageData(scope: ChipScope): IssuesPageData & { target: { workspace: string } } {

@@ -83,9 +83,9 @@ let server
 let browser
 let origin
 let routeChunks = {}
-let cspHeader = null
-let bridgeVersion = null
-let faultGrant = null
+let cspHeader
+let bridgeVersion
+let faultGrant
 
 beforeAll(async () => {
   if (!bundles) {
@@ -197,7 +197,8 @@ describeRender(
       const opened = await openRoute(HUB_ROUTE, 'Source Control')
       const text = await opened.page.evaluate(() => document.body.innerText)
       // The three segment chips, which is the hub and not a header that happens to say the words.
-      for (const chip of ['Changes', 'Pull Request', 'Commits']) {
+      // The middle chip reads 'Review' (`SOURCE_CONTROL_HUB_TAB_LABELS`), not 'Pull Request'.
+      for (const chip of ['Changes', 'Review', 'Commits']) {
         expect(text).toContain(chip)
       }
       expect(text).not.toContain(UNMATCHED)

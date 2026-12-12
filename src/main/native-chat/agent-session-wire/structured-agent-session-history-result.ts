@@ -29,9 +29,13 @@ export function readStructuredAgentSessionHistoryResult(input: {
   scope?: AgentSessionHistoryScope
   /** The host's current-work projection, which the page's turn and prompt fields state. */
   work?: AgentSessionPublishedWork
+  reviewCards?: { hasMergedProducer(sessionId: string, producerId: string): boolean }
 }): AgentSessionHistoryResult {
   const result = withPublishedWorkResult(
-    readAgentSessionHistory(input.journal, input.request, { scope: input.scope }),
+    readAgentSessionHistory(input.journal, input.request, {
+      scope: input.scope,
+      reviewCards: input.reviewCards
+    }),
     input.work
   )
   const fence = input.record?.lease.runtimeFence

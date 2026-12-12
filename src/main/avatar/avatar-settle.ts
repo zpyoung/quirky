@@ -15,18 +15,17 @@ import {
 import {
   ACTION_RULE_EFFECT_VALUES,
   AVATAR_RULE_KIND_VALUES,
-  AVATAR_UNSETTLEABLE_KINDS,
   AVATAR_COVERABLE_KIND_VALUES,
   type ActionRulePattern,
   type AvatarDirective,
   type AvatarRule,
   type InboxItem,
   type AvatarCoverableKind,
-  type InboxItemState,
   type RuleScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcErrorCode } from '../../shared/rpc-contract/avatar-params'
 import type { NeedsYouResolution } from '../../shared/needs-you/needs-you-types'
+import { sourceOnlyAnswer } from '../needs-you/needs-you-actions'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { createTimeOrderedId } from '../time-ordered-id'
 import {
@@ -44,6 +43,12 @@ import {
 } from './avatar-item-actions'
 import { confirmedRuleAction, scopeNarrowsOrEquals } from './avatar-rule-confirmation'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
+import {
+  ANSWERABLE_STATES,
+  claimItem,
+  isLedgerAnswerClaim,
+  releaseClaim
+} from './avatar-settlement-claims'
 import type { AvatarStores } from './avatar-stores'
 import { resolveInboxItemRuleContext } from './avatar-target-resolution'
 
@@ -75,14 +80,6 @@ export type AvatarSettlementDeps = {
   now?: () => number
 }
 
-/** The hold's deadline or lease end can move a claimed item between these while its action runs. */
-const ANSWERABLE_STATES: readonly InboxItemState[] = [
-  'direct',
-  'held',
-  'batched',
-  'delivered-direct'
-]
-
 const SettleArgs = z.object({
   itemId: z.string(),
   ruleId: z.string(),
@@ -111,10 +108,6 @@ const DirectiveArgs = z.object({
   target: avatarTargetSchema.optional()
 })
 const LiaisonArgs = z.object({ workstreamId: z.string(), text: z.string() })
-
-function isSourceOnlyKind(kind: InboxItem['kind']): boolean {
-  return AVATAR_UNSETTLEABLE_KINDS.some((sourceOnly) => sourceOnly === kind)
-}
 
 function cannotSettle(reason: string, detail: Record<string, unknown> = {}): AvatarGateError {
   return new AvatarGateError('avatar_cannot_settle', `The avatar can't settle this: ${reason}.`, {
@@ -205,7 +198,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       throw cannotSettle('not-forwarded', { itemId: item.id })
     }
     const resolution: NeedsYouResolution = { by: 'rule', ruleId: rule.id, at: this.now() }
-    if (!this.claimItem(item.id, ['held', 'batched'], resolution)) {
+    if (!claimItem(stores, item.id, ['held', 'batched'], resolution)) {
       throw cannotSettle('item-not-open', { itemId: item.id })
     }
     let actions: string[]
@@ -217,7 +210,7 @@ export class AvatarSettlement implements AvatarInHostPort {
         'settle'
       )
     } catch (error) {
-      this.releaseClaim(item.id, resolution)
+      releaseClaim(stores, item.id, resolution)
       if (error instanceof AvatarItemActionError) {
         throw cannotSettle(error.reason, { itemId: item.id })
       }
@@ -229,6 +222,15 @@ export class AvatarSettlement implements AvatarInHostPort {
       settledBy: { ruleId: rule.id, actions },
       resolution: current.resolution ?? resolution
     }))
+    if (settled === undefined) {
+      // The item ended elsewhere while the action ran; both surfaces already show that ending.
+      const current = stores.inbox.get(item.id)
+      if (current === null) {
+        throw cannotSettle('item-not-found', { itemId: item.id })
+      }
+      getNeedsYouLedger()?.publish(item.id)
+      return { item: current }
+    }
     await this.deps.hold.release([item.id], 'settled')
     getNeedsYouLedger()?.publish(item.id)
     if (stores.inbox.get(item.id) === null) {
@@ -239,7 +241,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       target: null,
       body: { itemId: item.id, ruleId: rule.id, actions, answer: args.answer }
     })
-    return { item: settled ?? item }
+    return { item: settled }
   }
 
   /** `settleRefusal`, reading the item's repo and project from its host when a repo or project rule needs them. */
@@ -340,12 +342,9 @@ export class AvatarSettlement implements AvatarInHostPort {
         state: item.state
       })
     }
-    if (!isLocalAvatarHost(item.hostId) && isSourceOnlyKind(item.kind)) {
-      throw new AvatarSettlementError(
-        'item_answer_on_source',
-        'Answer this on the host it came from.',
-        { hostId: item.hostId }
-      )
+    const sourceOnly = sourceOnlyAnswer(item)
+    if (sourceOnly !== null) {
+      throw new AvatarSettlementError('item_answer_on_source', sourceOnly.message, sourceOnly.data)
     }
     const answer: AvatarItemAnswer = {
       ...(params.optionId === undefined ? {} : { optionId: params.optionId }),
@@ -354,9 +353,8 @@ export class AvatarSettlement implements AvatarInHostPort {
     const answerableFrom = item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES
     const claimed: NeedsYouResolution = { by: 'you', reason: 'answered', at: this.now() }
     const ownsClaim = (item.resolution ?? null) === null
-    if (
-      ownsClaim ? !this.claimItem(item.id, answerableFrom, claimed) : item.resolution?.by !== 'you'
-    ) {
+    const ledgerClaimed = isLedgerAnswerClaim(item)
+    if (ownsClaim ? !claimItem(stores, item.id, answerableFrom, claimed) : !ledgerClaimed) {
       throw new AvatarSettlementError('item_state', 'That item is already settled or resolved.', {
         state: item.state
       })
@@ -366,7 +364,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       actions = await runItemAction(run, item, answer, 'user')
     } catch (error) {
       if (ownsClaim) {
-        this.releaseClaim(item.id, claimed)
+        releaseClaim(stores, item.id, claimed)
       }
       if (error instanceof AvatarItemActionError) {
         throw new AvatarSettlementError('item_state', error.message, { reason: error.reason })
@@ -378,6 +376,18 @@ export class AvatarSettlement implements AvatarInHostPort {
       state: 'resolved',
       resolution: current.resolution ?? claimed
     }))
+    if (resolved === undefined) {
+      // The item ended elsewhere while the action ran; both surfaces already show that ending.
+      const current = stores.inbox.get(item.id)
+      if (current === null) {
+        throw new AvatarSettlementError('item_not_found', 'The inbox item no longer exists.', {
+          itemId: item.id
+        })
+      }
+      getNeedsYouLedger()?.publish(item.id)
+      this.deps.onResolved?.()
+      return { item: current }
+    }
     if (item.state === 'held') {
       await this.deps.hold.release([item.id], 'resolved-elsewhere')
     }
@@ -393,7 +403,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       body: { itemId: item.id, kind: item.kind, actions, answer }
     })
     this.deps.onResolved?.()
-    return { item: resolved ?? item }
+    return { item: resolved }
   }
 
   /**
@@ -424,7 +434,10 @@ export class AvatarSettlement implements AvatarInHostPort {
         kind: 'reopened',
         id: original.id,
         originalHoldKey: original.holdKey,
-        ...(original.source.botItemId === undefined ? {} : { botItemId: original.source.botItemId })
+        ...(original.source.botItemId === undefined
+          ? {}
+          : { botItemId: original.source.botItemId }),
+        ...(original.source.botOrigin === undefined ? {} : { botOrigin: original.source.botOrigin })
       },
       originalText: original.originalText,
       summary: `Settled under rule ${original.settledBy?.ruleId ?? 'unknown'}: ${(original.settledBy?.actions ?? []).join(', ') || 'no action'}`,
@@ -508,38 +521,6 @@ export class AvatarSettlement implements AvatarInHostPort {
     if (this.deps.stores.rules.remove(params.ruleId) === null) {
       throw new AvatarSettlementError('rule_not_found', `No live rule ${params.ruleId}.`)
     }
-  }
-
-  /**
-   * Takes an open item before its action runs, so a user answer and an avatar settlement cannot
-   * both act on it. The first claim wins; the transition runs in one transaction.
-   */
-  private claimItem(
-    itemId: string,
-    from: readonly InboxItemState[],
-    resolution: NeedsYouResolution
-  ): boolean {
-    let won = false
-    this.deps.stores.inbox.transition([itemId], from, (current) => {
-      if ((current.resolution ?? null) !== null) {
-        return current
-      }
-      won = true
-      return { ...current, resolution }
-    })
-    return won
-  }
-
-  /**
-   * Gives back a claim whose action failed, so the item can be answered or settled again. Matches
-   * the item in any open state because the hold may have delivered it directly meanwhile.
-   */
-  private releaseClaim(itemId: string, resolution: NeedsYouResolution): void {
-    this.deps.stores.inbox.transition([itemId], ANSWERABLE_STATES, (current) =>
-      current.resolution?.by === resolution.by && current.resolution.at === resolution.at
-        ? { ...current, resolution: null }
-        : current
-    )
   }
 
   private requireItem(itemId: string): InboxItem {

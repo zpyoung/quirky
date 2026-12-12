@@ -16,7 +16,11 @@ import { useMobileStructuredNativeChatSendBridge } from './use-mobile-structured
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 import { useThrottledLatestValue } from './use-throttled-latest-value'
-import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
+import type {
+  MobileNativeChatChipOpeners,
+  MobileNativeChatController
+} from './mobile-native-chat-controller-contract'
+import { createMobileNativeChatChipAssets } from './mobile-native-chat-chip-assets'
 import { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
 import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
@@ -51,11 +55,14 @@ export function useMobileNativeChatController(args: {
   connState: ConnectionState
   /** Host capability fact from the shared runtime status probe. */
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  allowOfflineSend?: boolean
   /** Forwarded to the session lane, a refusal's cause with it. */
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   /** Retires a held failure banner. Any accepted chat write clears it — a delivered
    *  answer or permission reply must not sit under a stale "not sent". */
   onSendResolved: () => void
+  /** Where verified prose chips open, per kind. A kind with no opener never resolves. */
+  nativeChatChipOpeners?: MobileNativeChatChipOpeners
 }): MobileNativeChatController {
   const {
     client,
@@ -68,8 +75,10 @@ export function useMobileNativeChatController(args: {
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport: executionHostSupport = null,
+    allowOfflineSend = true,
     onSendError,
-    onSendResolved
+    onSendResolved,
+    nativeChatChipOpeners
   } = args
   const relay = useContext(WorkspaceServerContext)
   const agentSessionHostSupport =
@@ -240,6 +249,17 @@ export function useMobileNativeChatController(args: {
 
   const nativeChatFiles = useMobileNativeChatFileSearch({ client, worktreeId })
 
+  const nativeChatChipAssets = useMemo(
+    () =>
+      client &&
+      connState === 'connected' &&
+      nativeChatChipOpeners &&
+      (nativeChatChipOpeners.issue || nativeChatChipOpeners.pr || nativeChatChipOpeners.commit)
+        ? createMobileNativeChatChipAssets({ client, worktreeId, openers: nativeChatChipOpeners })
+        : undefined,
+    [client, connState, nativeChatChipOpeners, worktreeId]
+  )
+
   // Why: the send seam reports outgoing catalog commands to session-option
   // tracking, but the options hook needs the seam's dispatcher — a ref breaks
   // the cycle without re-creating the send callbacks per snapshot.
@@ -275,9 +295,10 @@ export function useMobileNativeChatController(args: {
     onSendError
   })
 
-  const chatOffline = showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
+  const chatOffline =
+    allowOfflineSend && showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
   const chatOutbox = useMobileChatOutbox({
-    key: showNativeChat && connState !== 'auth-failed' ? promptScopeKey : null,
+    key: showNativeChat && (connState === 'connected' || chatOffline) ? promptScopeKey : null,
     offline: chatOffline,
     canDrain:
       showNativeChat &&
@@ -286,7 +307,6 @@ export function useMobileNativeChatController(args: {
       (activeChatStructured ||
         (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
     sessionId: activeChatSessionId,
-    messages: nativeChatSession.messages,
     send: activeChatStructured
       ? structuredNativeChatSend.sendWithOutcome
       : handleNativeChatSendWithOutcome,
@@ -484,6 +504,7 @@ export function useMobileNativeChatController(args: {
     nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
     nativeChatWorkDetail,
     ...nativeChatFiles,
+    ...(nativeChatChipAssets ? { nativeChatChipAssets } : {}),
     nativeChatOffline: chatOffline,
     nativeChatOutbox: chatOutbox,
     handleNativeChatSend: async (text, images) =>

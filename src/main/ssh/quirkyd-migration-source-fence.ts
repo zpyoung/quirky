@@ -183,6 +183,7 @@ export async function fenceQuirkydMigrationSource(args: {
   }
   writeQuirkydMigrationSourceCutover(args.userDataPath, cutover)
   args.claims.fenceForMigration(target.id, args.destinationEnvironmentId, generation)
+  args.claims.setMigrationSchedulesEnabled(cutover, false)
   await args.claims.flush(args.signal)
   // Why again: a terminal may have started between the proof and the fence.
   const underFence = confirmQuirkydMigrationTerminalsUnderFence(
@@ -208,7 +209,7 @@ export async function releaseUnstagedFence(
   args: FenceReleaseArgs,
   cutover: QuirkydMigrationSourceCutover
 ): Promise<void> {
-  if (cutover.phase !== 'source-fenced') {
+  if (cutover.phase !== 'source-fenced' || cutover.scheduleStageAttempted) {
     throw new Error('quirkyd_migration_fence_release_after_stage')
   }
   await releaseQuirkydMigrationFence(args, cutover)
@@ -222,6 +223,7 @@ export async function releaseQuirkydMigrationFence(
   args: FenceReleaseArgs,
   cutover: QuirkydMigrationSourceCutover
 ): Promise<void> {
+  args.claims.setMigrationSchedulesEnabled(cutover, true)
   args.claims.release(cutover.sshTargetId, cutover.destinationEnvironmentId)
   await args.claims.flush(args.signal)
   removeQuirkydMigrationSourceCutover(args.userDataPath, cutover.migrationId)

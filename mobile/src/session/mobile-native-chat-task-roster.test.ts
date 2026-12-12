@@ -10,7 +10,7 @@ import {
 
 const roster = (
   id: string,
-  agents: { id: string; state: 'working' | 'completed' | 'failed' }[]
+  agents: { id: string; state: 'working' | 'completed' | 'failed'; merged?: boolean }[]
 ): NativeChatMessage => ({
   id,
   role: 'assistant',
@@ -95,6 +95,56 @@ describe('mobileNativeChatTaskPlacement', () => {
         prompts: []
       })
     ).toBeNull()
+  })
+
+  it('shows a confirmed merge for the exact subagent only, kept on an ordinary completion', () => {
+    const placement = mobileNativeChatTaskPlacement({
+      rows: [
+        roster('spawn', [
+          { id: 'T1', state: 'completed', merged: true },
+          { id: 'T2', state: 'completed' }
+        ]),
+        roster('later', [
+          { id: 'T1', state: 'completed' },
+          { id: 'T2', state: 'completed' }
+        ])
+      ],
+      turnKeys: ['turn-1', 'turn-1']
+    })
+    expect(placement.roster.tasks.get('T1')?.state).toBe('merged')
+    expect(placement.roster.tasks.get('T2')?.state).toBe('done')
+  })
+
+  it('drops a merge when the same subagent runs again, and rejects unchecked live values', () => {
+    const placement = mobileNativeChatTaskPlacement({
+      rows: [
+        roster('done', [{ id: 'T1', state: 'completed', merged: true }]),
+        roster('again', [{ id: 'T1', state: 'working' }]),
+        roster('redone', [{ id: 'T1', state: 'completed' }])
+      ],
+      turnKeys: ['turn-1', 'turn-1', 'turn-1']
+    })
+    expect(placement.roster.tasks.get('T1')?.state).toBe('done')
+
+    const live = mobileNativeChatLiveTaskReports({
+      tasks: [],
+      settledTasks: [
+        { id: 'bg-1', kind: 'command', state: 'done', merged: 'yes' as unknown as boolean }
+      ]
+    })
+    expect(live[0]?.merged).toBeUndefined()
+
+    const confirmed = mobileNativeChatLiveTaskReports({
+      tasks: [],
+      settledTasks: [
+        { id: 'bg-1', kind: 'command', state: 'done', merged: true },
+        { id: 'bg-2', kind: 'command', state: 'done' }
+      ]
+    })
+    expect(confirmed.map((report) => [report.id, report.merged])).toEqual([
+      ['bg-1', true],
+      ['bg-2', undefined]
+    ])
   })
 })
 

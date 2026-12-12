@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { Text, View } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { MobileNativeChatLongPressContent as Content } from './MobileNativeChatLongPressContent'
@@ -284,7 +284,8 @@ function MobileNativeChatMessageImpl({
     ) : null
   // The agent did not write a system row: its words draw as a notice or a faint aside.
   const isSystem = message.role === 'system'
-  const showToolRun = tools.length > 0
+  // A call-less run (thoughts, a skill, an answered approval) draws as a run too.
+  const showToolRun = tools.length > 0 || workRun !== undefined
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -343,7 +344,8 @@ function MobileNativeChatMessageImpl({
       </>
     )
   }
-  if (receipt) {
+  // Heading a run, the receipt draws inside it as a step, not on its own row.
+  if (receipt && !workRun) {
     return (
       <>
         {stampRow}
@@ -408,30 +410,43 @@ function MobileNativeChatMessageImpl({
   }
   const isChatTurn = message.role === 'user' || message.role === 'assistant'
   const copyText = isChatTurn ? nativeChatMessagePlainText(message) : ''
-  const proseRow = (block: NativeChatBlock, index: number, text: string, revealing = false) =>
-    isSubagentGroupBlock(block) && isRenderableSubagentGroup(block) ? (
-      <MobileNativeChatSubagentGroup
-        key={`subagent-group:${block.groupId}`}
-        block={block}
-        open={subagentGroupsOpen?.has(block.groupId) === true}
-        onToggle={onToggleSubagentGroup}
-      />
-    ) : isSystem ? null : (
-      <View key={index} style={isUser ? undefined : styles.agentBubble}>
-        <Prose
+  const proseRow = (block: NativeChatBlock, index: number, text: string, revealing = false) => {
+    if (isSubagentGroupBlock(block) && isRenderableSubagentGroup(block)) {
+      return (
+        <MobileNativeChatSubagentGroup
+          key={`subagent-group:${block.groupId}`}
           block={block}
-          userMessage={isUser}
-          fontScale={fontScale}
-          onOpenFile={onOpenFile}
-          onLongPress={onLongPress}
-          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-          renderClaim={renderClaim}
-          text={text}
-          growing={block === growingBlock}
-          revealing={revealing}
+          open={subagentGroupsOpen?.has(block.groupId) === true}
+          onToggle={onToggleSubagentGroup}
         />
+      )
+    }
+    if (isSystem) {
+      return null
+    }
+    const prose = (
+      <Prose
+        block={block}
+        userMessage={isUser}
+        fontScale={fontScale}
+        onOpenFile={onOpenFile}
+        onLongPress={onLongPress}
+        renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+        renderClaim={renderClaim}
+        text={text}
+        growing={block === growingBlock}
+        revealing={revealing}
+      />
+    )
+    // The person's bubble already lifts their words; only the agent's prose gets its own bubble.
+    return isUser ? (
+      <Fragment key={index}>{prose}</Fragment>
+    ) : (
+      <View key={index} style={styles.agentBubble}>
+        {prose}
       </View>
     )
+  }
   const proseRows = (blocks: NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, isTextBlock(block) ? block.text : ''))
   const pacedProse = (
@@ -455,7 +470,7 @@ function MobileNativeChatMessageImpl({
           styles.content,
           isUser && styles.userBubble,
           attribution !== null && styles.agentMessage,
-          isSystem && !consultRow && !skillUse && !mention && !card && styles.notice
+          isSystem && !consultRow && !skillUse && !mention && !card && !workRun && styles.notice
         ]}
       >
         {attribution !== null ? (
@@ -471,7 +486,7 @@ function MobileNativeChatMessageImpl({
             fontScale={fontScale}
             onOpenFile={onOpenFile}
           />
-        ) : isSystem && skillUse ? (
+        ) : isSystem && skillUse && !workRun ? (
           <MobileNativeChatSkillUseRow use={skillUse} fontScale={fontScale} />
         ) : isSystem && mention ? (
           <MobileNativeChatMentionRow
@@ -482,7 +497,7 @@ function MobileNativeChatMessageImpl({
           />
         ) : isSystem ? (
           <>
-            {drawnProse.length > 0 || !card ? (
+            {!workRun && (drawnProse.length > 0 || !card) ? (
               <MobileNativeChatNoticeRow
                 blocks={drawnProse}
                 fontScale={fontScale}

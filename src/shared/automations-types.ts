@@ -126,6 +126,7 @@ export type Automation = {
   workspaceId: string | null
   baseBranch: string | null
   setupDecision?: SetupDecision
+  approvedSetupHash?: string
   reuseSession: boolean
   timezone: string
   rrule: string
@@ -205,6 +206,7 @@ export type AutomationCreateInput = {
   workspaceId?: string | null
   baseBranch?: string | null
   setupDecision?: SetupDecision
+  approvedSetupHash?: string
   reuseSession?: boolean
   timezone: string
   rrule: string
@@ -237,7 +239,7 @@ export type AutomationUpdateInput = Partial<
     | 'enabled'
     | 'missedRunGraceMinutes'
   >
->
+> & { approvedSetupHash?: string | null }
 
 export type AutomationDispatchRequest = {
   automation: Automation

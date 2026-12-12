@@ -6,9 +6,16 @@ import { MobileNativeChatView } from './MobileNativeChatView'
 import {
   scrollToEnd,
   scrollToOffset,
-  platform,
   pageScroller
 } from './MobileNativeChatView.render-stubs.test-fixture'
+
+// The view's markdown chain reaches the native clipboard through the full-size sheet's copy
+// button; the native module has no build outside the Expo runtime, so it is stubbed here, at
+// the same test boundary as the react-native stub each test file registers.
+vi.mock('expo-clipboard', async () => {
+  const { expoClipboardStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
+  return expoClipboardStub()
+})
 
 export type Overrides = {
   messages?: Parameters<typeof MobileNativeChatView>[0]['messages']
@@ -166,5 +173,3 @@ export async function scrollAwayFromTail(): Promise<void> {
     })
   })
 }
-
-export { scrollToEnd, scrollToOffset, platform, pageScroller }

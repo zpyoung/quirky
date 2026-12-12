@@ -1,5 +1,5 @@
 import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
-import { useCallback, useContext, useMemo } from 'react'
+import { lazy, Suspense, useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -42,7 +42,6 @@ import {
   type MobileNativeChatPendingItem
 } from './mobile-native-chat-render-data'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
-import { MobileBrainstormHeader } from './brainstorm/MobileBrainstormHeader'
 import { withMobileBrainstormRows } from './brainstorm/mobile-brainstorm-model'
 import { useMobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
@@ -87,9 +86,14 @@ import type { OlderPagePhase } from './use-mobile-older-page-loader'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { ClipboardReader } from '../platform/clipboard'
 
-/** Why the composer input is locked: the transport is disconnected, or the
- *  terminal subscription has not acknowledged its input lease yet. */
-export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting'
+// Lazy (SessionDockColumn's pattern): the header renders only while a brainstorm is live, and
+// a static import would pull its markdown full-size sheet and that sheet's native clipboard
+// copy button into every chat's load graph.
+const MobileBrainstormHeader = lazy(async () => ({
+  default: (await import('./brainstorm/MobileBrainstormHeader')).MobileBrainstormHeader
+}))
+
+export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting' | 'unavailable'
 
 type Props = ComposerTrayProps & {
   /** Raw transcript, only for telling "still loading" from "loaded and empty". */
@@ -501,7 +505,9 @@ export function MobileNativeChatView({
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
       {brainstorm.snapshot.state ? (
-        <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
+        <Suspense fallback={null}>
+          <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
+        </Suspense>
       ) : null}
       {transcriptHidden ? <View style={styles.listWrap} /> : null}
       {status === 'loading' && messages.length === 0 ? (
@@ -542,7 +548,15 @@ export function MobileNativeChatView({
       )}
       <MobileNativeChatPromptCard
         key={promptKey ?? undefined}
-        {...{ ask, askKey, onDismissAsk, onAnswerAsk, onCancelAsk, onCancelPrompt, onCollapseAsk }}
+        {...{
+          ask,
+          askKey,
+          onDismissAsk,
+          onAnswerAsk,
+          onCancelAsk,
+          onCancelPrompt,
+          onCollapseAsk
+        }}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
         collapsedPrompt={collapsedPrompt}
       />

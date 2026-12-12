@@ -212,13 +212,17 @@ export function isConversationalHandoffSend(
 
 /** The body with `handoff` ahead of its words, one blank line between; other blocks stay. */
 function withHandoffText(body: AgentJournalMessageItem, handoff: string): AgentJournalMessageItem {
-  const words = wordsOf(body)
+  let prefixed = false
+  const blocks = body.blocks.map((block) => {
+    if (prefixed || block.type !== 'text') {
+      return block
+    }
+    prefixed = true
+    return { ...block, text: block.text ? `${handoff}\n\n${block.text}` : handoff }
+  })
   return {
     ...body,
-    blocks: [
-      { type: 'text', text: words ? `${handoff}\n\n${words}` : handoff },
-      ...body.blocks.filter((block) => block.type !== 'text')
-    ]
+    blocks: prefixed ? blocks : [{ type: 'text', text: handoff }, ...body.blocks]
   }
 }
 

@@ -44,6 +44,8 @@ function build(headless: boolean) {
     setAutomationService: vi.fn(),
     notifyAutomationsChanged: vi.fn(),
     getTerminalHandleForPaneKey: vi.fn((paneKey: string) => `handle:${paneKey}`),
+    // No agent status rows: no proven background work, so ordinary retention proceeds.
+    getAgentStatusRowsForPane: vi.fn((_paneKey: string): unknown[] => []),
     getPtyLivenessVerdict: vi.fn((_ptyId: string): { status: string } | null => null),
     // Each run's pane still holds its own PTY unless a test restarts it.
     getTerminalPtyIdForHandle: vi.fn((handle: string) => `pty-${handle.split('tab-')[1]?.[0]}`),
@@ -204,6 +206,28 @@ describe('headless automation service run terminal retention', () => {
     await expect(drain()).resolves.toBe(0)
     expect(runtime.closeTerminal).not.toHaveBeenCalled()
     expect(service.markDispatchResult).not.toHaveBeenCalled()
+  })
+
+  it('keeps a run whose agent row proves live background work, then sleeps it once clear', async () => {
+    const { runtime, service, store } = build(true)
+    store.getWorktreeMeta.mockImplementation(firstRunOwnsWorkspace)
+    store.listAutomationRuns.mockReturnValue(finishedRuns(1))
+    runtime.getAgentStatusRowsForPane.mockImplementation((paneKey: string): unknown[] =>
+      paneKey === 'tab-0:1' ? [{ workingMode: 'monitoring', state: 'done' }] : []
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked service exposes the drain hook it was given.
+    const drain = (service as unknown as { releaseFinishedRunTerminals: () => Promise<number> })
+      .releaseFinishedRunTerminals
+    await expect(drain()).resolves.toBe(0)
+    expect(runtime.sleepTerminalsForWorktree).not.toHaveBeenCalled()
+    expect(runtime.closeTerminal).not.toHaveBeenCalled()
+    expect(service.markDispatchResult).not.toHaveBeenCalled()
+
+    runtime.getAgentStatusRowsForPane.mockReturnValue([])
+    await expect(drain()).resolves.toBe(1)
+    expect(runtime.sleepTerminalsForWorktree).toHaveBeenCalledWith('id:wt-0', {
+      soleLivePtyId: 'pty-0'
+    })
   })
 
   it('treats a retry that finds the run PTY already stopped by a failed sleep as slept', async () => {

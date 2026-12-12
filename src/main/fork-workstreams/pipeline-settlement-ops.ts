@@ -230,6 +230,13 @@ export async function requestSkip(
     return { workstream: ctx.deps.workstreams.get(workstreamId).workstream }
   }
 
+  const liveSessionIds = [
+    ...new Set(
+      state.sessions
+        .filter((session) => session.endedAt === null)
+        .map((session) => session.sessionId)
+    )
+  ]
   const question = buildStageDecisionQuestion({
     kind: 'stage-skip',
     stage,
@@ -238,7 +245,7 @@ export async function requestSkip(
   })
   const { decision } = await ctx.deps.decisions.fileForPipeline(workstreamId, {
     question,
-    options: optionsForStageDecision('stage-skip'),
+    options: optionsForStageDecision('stage-skip', { liveSessionIds }),
     stage: {
       kind: 'stage-skip',
       pipelineRunId: run.id,

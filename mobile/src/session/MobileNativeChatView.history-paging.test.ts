@@ -5,15 +5,17 @@ import {
   assistantTurn,
   hostType,
   list,
-  pageScroller,
-  platform,
   render,
   root,
   scrollEvent,
-  scrollToEnd,
-  scrollToOffset,
   update
 } from './MobileNativeChatView.harness.test-fixture'
+import {
+  pageScroller,
+  platform,
+  scrollToEnd,
+  scrollToOffset
+} from './MobileNativeChatView.render-stubs.test-fixture'
 
 vi.mock('react-native', async () => {
   const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')

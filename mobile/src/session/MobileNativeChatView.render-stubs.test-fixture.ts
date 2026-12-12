@@ -1,10 +1,10 @@
 import { vi } from 'vitest'
 
-const scrollToEnd = vi.hoisted(() => vi.fn())
-const scrollToOffset = vi.hoisted(() => vi.fn())
-const platform = vi.hoisted(() => ({ OS: 'ios' }))
+const scrollToEnd = vi.fn()
+const scrollToOffset = vi.fn()
+const platform = { OS: 'ios' }
 // The page list's live DOM geometry.
-const pageScroller = vi.hoisted(() => {
+const pageScroller = (() => {
   const listeners = new Map<string, Set<(event?: unknown) => void>>()
   return {
     scrollTop: 0,
@@ -25,7 +25,7 @@ const pageScroller = vi.hoisted(() => {
     // The reader's hand on the scroller, e.g. a wheel turn.
     input: (type: string) => listeners.get(type)?.forEach((listener) => listener())
   }
-})
+})()
 
 export async function reactNativeStub() {
   const React = await import('react')
@@ -53,6 +53,16 @@ export async function reactNativeStub() {
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
     Text: 'Text',
     View: 'View'
+  }
+}
+
+export function expoClipboardStub() {
+  return {
+    setStringAsync: async () => true,
+    getStringAsync: async () => '',
+    getImageAsync: async () => null,
+    hasStringAsync: async () => false,
+    hasImageAsync: async () => false
   }
 }
 

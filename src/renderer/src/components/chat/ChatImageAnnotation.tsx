@@ -11,6 +11,7 @@ import {
   type MarkPoint
 } from './chat-image-marks'
 import type { ChatAnnotationDestination, ChatMediaEntry } from './chat-media-gallery-context'
+import { translate } from '@/i18n/i18n'
 import { useChatAppearanceScopeProps } from './chat-appearance-style'
 
 export function ChatImageAnnotation({
@@ -92,9 +93,15 @@ export function ChatImageAnnotation({
         onCloseAutoFocus={restoreFocus}
         {...scope}
       >
-        <DialogTitle>Annotate {entry.name}</DialogTitle>
+        <DialogTitle>
+          {translate('auto.components.chat.ChatImageAnnotation.0ba1fcc833', 'Annotate ')}
+          {entry.name}
+        </DialogTitle>
         <p className="text-sm text-muted-foreground">
-          Click to pin or drag to mark a box. Add the marked copy and numbered notes to the draft.
+          {translate(
+            'auto.components.chat.ChatImageAnnotation.bf0df857ba',
+            'Click to pin or drag to mark a box. Add the marked copy and numbered notes to the draft.'
+          )}
         </p>
         <div className="relative mx-auto w-fit select-none overflow-hidden rounded-md border border-border">
           <img
@@ -114,7 +121,10 @@ export function ChatImageAnnotation({
           />
           <button
             type="button"
-            aria-label="Place image pin"
+            aria-label={translate(
+              'auto.components.chat.ChatImageAnnotation.c4d4afa7eb',
+              'Place image pin'
+            )}
             disabled={!ready || saving || marks.length >= 24}
             className="absolute inset-0 touch-none cursor-crosshair focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
             onClick={(event) => {
@@ -200,8 +210,15 @@ export function ChatImageAnnotation({
                 <Input
                   key={`${index}-${selected === index}`}
                   autoFocus={selected === index}
-                  aria-label={`Note ${offset + index + 1}`}
-                  placeholder="Add a note"
+                  aria-label={translate(
+                    'auto.components.chat.ChatImageAnnotation.ce28f8dd28',
+                    'Note {{value0}}',
+                    { value0: offset + index + 1 }
+                  )}
+                  placeholder={translate(
+                    'auto.components.chat.ChatImageAnnotation.257b102dcd',
+                    'Add a note'
+                  )}
                   value={mark.note}
                   maxLength={2000}
                   disabled={saving}
@@ -220,7 +237,7 @@ export function ChatImageAnnotation({
                     setMarks(marks.filter((_, at) => at !== index))
                   }}
                 >
-                  Remove
+                  {translate('auto.components.chat.ChatImageAnnotation.632f004cfd', 'Remove')}
                 </Button>
               </li>
             ))}
@@ -233,14 +250,18 @@ export function ChatImageAnnotation({
         ) : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
-            {marks.length ? 'Discard marks' : 'Cancel'}
+            {marks.length
+              ? translate('auto.components.chat.ChatImageAnnotation.f68470683d', 'Discard marks')
+              : translate('auto.components.chat.ChatImageAnnotation.a3bcfbb883', 'Cancel')}
           </Button>
           <Button
             type="button"
             disabled={saving || marks.length === 0}
             onClick={() => void addToDraft()}
           >
-            {saving ? 'Adding…' : 'Add to draft'}
+            {saving
+              ? translate('auto.components.chat.ChatImageAnnotation.2b6ef3fa8c', 'Adding…')
+              : translate('auto.components.chat.ChatImageAnnotation.9075001646', 'Add to draft')}
           </Button>
         </div>
       </DialogContent>

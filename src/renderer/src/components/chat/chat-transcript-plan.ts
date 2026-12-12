@@ -47,6 +47,8 @@ export function chatBlockIdentity(block: ChatBlock, turnKey: string): string {
       return `avatar-log-${block.entry.id}`
     case 'avatar-batch':
       return `avatar-batch-${block.batchId}`
+    case 'avatar-bot-draft':
+      return `avatar-bot-draft-${block.draft.id}`
     case 'avatar-refreshed':
       return `avatar-refreshed-${block.itemId}`
     case 'avatar-rule-suggestion':
@@ -94,7 +96,29 @@ function blockKind(block: ChatBlock): NativeChatTranscriptEntryKind {
         isChatReviewPresentation(block.item.body.presentation)
         ? 'card'
         : 'notice'
-    default:
+    case 'file-change':
+    case 'test-result':
+    case 'changes':
+    case 'plan':
+    case 'visual':
+    case 'brainstorm-step':
+    case 'agents':
+    case 'mention':
+    case 'peer-card':
+    case 'debate-round':
+    case 'open-point':
+    case 'error':
+    case 'workstream-activity':
+    case 'workstream-decision-batch':
+    case 'workstream-settled-for-you':
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-batch':
+    case 'avatar-bot-draft':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-suggestion':
+    case 'avatar-rule-confirm':
       return 'card'
   }
 }
@@ -110,7 +134,19 @@ function blockObservedAt(block: ChatBlock): number | undefined {
       return block.observedAt
     case 'activity':
       return block.calls[0]?.observedAt
-    default:
+    case 'avatar-bot-draft':
+      return block.draft.createdAt
+    case 'agents':
+    case 'workstream-activity':
+    case 'workstream-decision-batch':
+    case 'workstream-settled-for-you':
+    case 'avatar-day':
+    case 'avatar-action':
+    case 'avatar-batch':
+    case 'avatar-settled':
+    case 'avatar-refreshed':
+    case 'avatar-rule-suggestion':
+    case 'avatar-rule-confirm':
       return undefined
   }
 }

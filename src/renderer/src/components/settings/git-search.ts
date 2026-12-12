@@ -3,6 +3,32 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+export function gitDiffLegacyEncodingSearchEntry() {
+  return {
+    title: translate('sourceControl.diff.legacyEncoding.title', 'Git diff fallback encoding'),
+    description: translate(
+      'sourceControl.diff.legacyEncoding.description',
+      'Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'sourceControl.diff.legacyEncoding.legacyEncodingKeyword',
+        'legacy encoding'
+      ),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.gbk', 'GBK', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.big5', 'Big5', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.shiftJis', 'Shift JIS', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.nonUtf8Keyword', 'non UTF-8')
+    ]
+  }
+}
+
 export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.git.search.68bd65fdb8', 'Branch Prefix'),
@@ -135,6 +161,27 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword(
         'auto.components.settings.git.search.sourceControl',
         'source control'
+      )
+    ]
+  },
+  gitDiffLegacyEncodingSearchEntry(),
+  {
+    title: translate(
+      'auto.components.settings.git.search.pullRequestRefreshCadenceTitle',
+      'Pull request refresh cadence'
+    ),
+    description: translate(
+      'auto.components.settings.git.search.pullRequestRefreshCadenceDescription',
+      'Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.pullRequestRefreshPoll',
+        'poll'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.pullRequestRefreshInterval',
+        'refresh interval'
       )
     ]
   },

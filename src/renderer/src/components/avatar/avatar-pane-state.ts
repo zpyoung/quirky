@@ -1,4 +1,5 @@
 import type { AvatarLogEntry, InboxItem } from '../../../../shared/avatar/avatar-types'
+import { needsYouItemView } from '../../../../shared/needs-you/needs-you-types'
 import type { AvatarStateResult } from '../../../../shared/rpc-contract/avatar-params'
 
 /**
@@ -7,9 +8,17 @@ import type { AvatarStateResult } from '../../../../shared/rpc-contract/avatar-p
  */
 export type AvatarPaneState = 'default' | 'needs-you' | 'refreshed' | 'down' | 'fallback'
 
-/** Items waiting on you that the avatar couldn't take: listed on the down pane with answer controls. */
+/**
+ * Blocking items reaching you directly that the avatar couldn't take. Informational direct
+ * updates are excluded from the waiting-on-you count but stay in `items` for reading; a
+ * source-only blocking item (answer shape `none`) still counts — answerability is separate.
+ */
 export function avatarDirectItems(items: readonly InboxItem[]): InboxItem[] {
-  return items.filter((item) => item.state === 'direct' || item.state === 'delivered-direct')
+  return items.filter(
+    (item) =>
+      (item.state === 'direct' || item.state === 'delivered-direct') &&
+      needsYouItemView(item).counted
+  )
 }
 
 /** The pane's state from the avatar's session, items and log. Down wins, then anything waiting on you. */

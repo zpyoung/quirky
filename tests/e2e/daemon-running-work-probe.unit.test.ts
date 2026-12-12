@@ -62,8 +62,7 @@ it.each(['stopped', 'background', 'idle', 'unreadable'] as const)(
         signal() {},
         dispose() {},
         onData() {},
-        onExit() {},
-        terminateOwnedTree: () => 'unavailable'
+        onExit() {}
       }
     })
     try {

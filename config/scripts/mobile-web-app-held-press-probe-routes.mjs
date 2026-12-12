@@ -70,20 +70,27 @@ export default function HoldDictationProbeRoute() {
 
 export const REPEAT_KEY_LABEL = 'Arrow Up'
 export const TAP_KEY_LABEL = 'Escape'
+export const DPAD_LABEL = 'D-pad'
 
 /**
  * The session's command dock with a stub controller, in buffered mode. The repeat cadence is
  * `use-mobile-session-accessory-selection.ts`'s (the controller sends on press-in, repeats after 400 ms, then every
  * 45 ms, stop on press-out), restated here because that hook is bound to the whole session.
  */
-export function commandDockProbeRouteSource({ commandDockModule, keyDefinitionsModule }) {
+export function commandDockProbeRouteSource({
+  commandDockModule,
+  keyDefinitionsModule,
+  modifiersModule
+}) {
   return `import { useRef } from 'react'
+import { View } from 'react-native'
 import { MobileSessionCommandDock } from ${JSON.stringify(commandDockModule)}
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS } from ${JSON.stringify(keyDefinitionsModule)}
+import { useTerminalToolbarModifiers } from ${JSON.stringify(modifiersModule)}
 
 const noop = () => {}
 const KEYS = TERMINAL_ACCESSORY_KEY_DEFINITIONS.filter((key) => ['arrowUp', 'escape'].includes(key.id))
-const IDLE = { isStarting: false, isRecording: false, isProcessing: false }
+const IDLE = { isStarting: false, isRecording: false, isProcessing: false, failure: null }
 
 export default function CommandDockProbeRoute() {
   const sentRef = useRef([])
@@ -104,6 +111,7 @@ export default function CommandDockProbeRoute() {
     }, 400)
   }
   globalThis.__quirkyHeldPressProbe = { sent: () => [...sentRef.current] }
+  const modifiers = useTerminalToolbarModifiers('held-press-terminal', true)
   const controller = {
     insets: { top: 0, bottom: 0, left: 0, right: 0 },
     bufferedTerminalDraftState: { input: '', setInput: noop },
@@ -124,6 +132,16 @@ export default function CommandDockProbeRoute() {
     submitLiveInput: noop,
     canSend: true,
     canCompose: true,
+    liveInputRef: { current: null },
+    liveDictationText: '',
+    bufferedDictationText: '',
+    dictationEnabled: true,
+    keyboardHeight: 0,
+    activeSessionTab: null,
+    activeHandleRef: { current: 'held-press-terminal' },
+    showToast: noop,
+    handleManageShortcuts: noop,
+    cancelAccessoryRepeat: stop,
     liveInputEnabled: false,
     focusLiveInput: noop,
     showNativeChat: false,
@@ -147,7 +165,13 @@ export default function CommandDockProbeRoute() {
     activeBrowserTab: null,
     keyboardLift: 0
   }
-  return <MobileSessionCommandDock controller={controller} />
+  // Anchor the probe dock at the screen bottom, as on the real session screen: the D-pad
+  // pad opens upward from the dock, so at the page top its keys render above the viewport.
+  return (
+    <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <MobileSessionCommandDock controller={controller} keysInRail={false} modifiers={modifiers} />
+    </View>
+  )
 }
 `
 }
@@ -204,6 +228,8 @@ export default function BrowserPaneProbeRoute() {
   const interactions = useMobileBrowserInteractions({
     clearLongPressTimer: () => clearTimeout(longPressTimerRef.current),
     client: clientRef.current,
+    inputBlocked: false,
+    isInputBlocked: () => false,
     dialogRef,
     frameGeometry,
     frameMetadataRef: { current: null },
@@ -230,7 +256,7 @@ export default function BrowserPaneProbeRoute() {
     requests: () => [...requestsRef.current]
   }
   return (
-    <View nativeID=${JSON.stringify(BROWSER_VIEWPORT_ID)} style={{ flex: 1 }}>
+    <View nativeID=${JSON.stringify(BROWSER_VIEWPORT_ID)} style={{ width: LAYOUT.width, height: LAYOUT.height }}>
       <MobileBrowserPaneView
         addressFocused={false}
         addressValue={TAB.url}
@@ -239,28 +265,34 @@ export default function BrowserPaneProbeRoute() {
         busy={false}
         controlsDisabled={false}
         dialog={dialog}
+        pagePrompt={null}
+        answerPagePrompt={() => Promise.resolve()}
         error={null}
         frameGeometry={frameGeometry}
         frameLayers={[LAYER, LAYER]}
         goBack={noop}
         goForward={noop}
+        inputQueue={interactions.inputQueue}
         keyboardLift={0}
         keyboardValue=""
         layoutRef={layoutRef}
         navigateToAddress={() => Promise.resolve()}
         panResponder={interactions.panResponder}
+        onToast={(message) => toastsRef.current.push(message)}
         pointerModifiers={[]}
         reloadPage={noop}
         renderedFrameSource={null}
         selectBrowserViewMode={noop}
         sendDialogCommand={interactions.sendDialogCommand}
-        sendKeyboardText={() => Promise.resolve()}
-        sendKeypress={() => Promise.resolve()}
+        sendKeyboardText={interactions.sendKeyboardText}
+        sendKeypress={interactions.sendKeypress}
+        sendLiveInput={interactions.sendLiveInput}
         setAddressFocused={noop}
         setAddressValue={noop}
         setKeyboardValue={noop}
         setLayout={noop}
         setRootViewRef={noop}
+        streamStopped={false}
         tab={TAB}
         togglePointerModifier={noop}
         zoom={zoom}

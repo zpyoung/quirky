@@ -88,8 +88,9 @@ export type TerminalActions = {
   ) => TerminalTab
   openNewTerminalTabInActiveWorkspace: (
     target: TabCreationTarget,
-    shellOverride?: string
-  ) => Promise<void>
+    shellOverride?: string,
+    options?: { startupCwd?: string }
+  ) => Promise<string | undefined>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,

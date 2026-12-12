@@ -44,7 +44,8 @@ describe('native chat appearance normalization', () => {
       normalizeNativeChatAppearanceSettings({
         fontSize: 14,
         codeFontSize: 12,
-        width: 'comfortable'
+        width: 'comfortable',
+        workDetail: 'compact'
       })
     ).toBeUndefined()
     expect(resolveNativeChatAppearanceSettings(undefined)).toEqual({
@@ -52,16 +53,18 @@ describe('native chat appearance normalization', () => {
       codeFontSize: 12,
       width: 'comfortable',
       contrast: 100,
-      matchTerminalInterface: false
+      matchTerminalInterface: false,
+      workDetail: 'compact'
     })
   })
-  it('resets all five known controls while keeping settings from a newer version', () => {
+  it('resets all six known controls while keeping settings from a newer version', () => {
     const fromNewerVersion = {
       fontSize: 18,
       codeFontSize: 16,
       width: 'wide' as const,
       contrast: 151,
       matchTerminalInterface: true,
+      workDetail: 'detailed' as const,
       futureSetting: { nested: 'keep' }
     }
     expect(resetNativeChatAppearanceSettings(fromNewerVersion)).toEqual({
@@ -77,7 +80,8 @@ describe('native chat appearance normalization', () => {
       codeFontSize: 10,
       width: 'full',
       contrast: 100,
-      matchTerminalInterface: false
+      matchTerminalInterface: false,
+      workDetail: 'compact'
     })
     expect(
       normalizeNativeChatAppearanceSettings({ fontSize: 15.6, codeFontSize: 13.2, width: 'wide' })
@@ -134,13 +138,27 @@ describe('Work detail', () => {
   it('reads absent or unknown values as compact', () => {
     expect(resolveNativeChatWorkDetail(undefined)).toBe('compact')
     expect(resolveNativeChatWorkDetail({})).toBe('compact')
+    expect(resolveNativeChatWorkDetail({ workDetail: 'compact' })).toBe('compact')
     expect(resolveNativeChatWorkDetail({ workDetail: 'verbose' })).toBe('compact')
+    expect(resolveNativeChatWorkDetail({ workDetail: null })).toBe('compact')
     expect(resolveNativeChatWorkDetail({ workDetail: 'detailed' })).toBe('detailed')
+    expect(resolveNativeChatAppearanceSettings({ workDetail: 'verbose' })).toMatchObject({
+      workDetail: 'compact'
+    })
+    expect(resolveNativeChatAppearanceSettings({ workDetail: 'detailed' })).toMatchObject({
+      workDetail: 'detailed'
+    })
   })
 
   it('stores only the non-default choice and keeps sibling keys it does not know', () => {
     expect(normalizeNativeChatAppearanceSettings({ workDetail: 'compact' })).toBeUndefined()
     expect(normalizeNativeChatAppearanceSettings({ workDetail: 'verbose' })).toBeUndefined()
+    expect(
+      normalizeNativeChatAppearanceSettings({ workDetail: 'verbose', futureSetting: 'keep' })
+    ).toEqual({ futureSetting: 'keep' })
+    expect(
+      normalizeNativeChatAppearanceSettings({ workDetail: 'compact', futureSetting: 'keep' })
+    ).toEqual({ futureSetting: 'keep' })
     expect(
       normalizeNativeChatAppearanceSettings({
         workDetail: 'detailed',

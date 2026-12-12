@@ -204,8 +204,8 @@ async function approveWatcher(
   if (key.kind !== 'heimdall') {
     fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
   }
-  if (decisionValue({ optionId: answer.optionId ?? 'yes', text: answer.text }) !== true) {
-    fail('answer-does-not-fit', 'A watcher approval is answered by approving it.')
+  if (decisionValue(answer) !== true) {
+    fail('answer-does-not-fit', 'A watcher approval is answered by approving or rejecting it.')
   }
   const detail = await watcherDetail(run, item, key.watcherId)
   const scope = detail.ledger.entries.find(
@@ -309,7 +309,11 @@ async function answerWatcherApproval(
   item: InboxItem,
   answer: AvatarItemAnswer
 ): Promise<string[]> {
-  if (decisionValue(answer) !== false) {
+  const approved = decisionValue(answer)
+  if (approved === null) {
+    fail('answer-does-not-fit', 'A watcher approval is answered by approving or rejecting it.')
+  }
+  if (approved) {
     return approveWatcher(run, item, answer)
   }
   const reason = answer.text?.trim() ?? ''

@@ -51,7 +51,7 @@ export class DirectRpcClient implements RpcClient {
     private readonly endpoint: string,
     private readonly deviceToken: string,
     serverPublicKeyB64: string,
-    private readonly options: ConnectOptions
+    options: ConnectOptions
   ) {
     this.connectionLog = new DirectConnectionLog(endpoint, options.onLog)
     this.reconnect = new RpcClientReconnectSchedule({

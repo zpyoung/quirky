@@ -54,6 +54,10 @@ import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-ses
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import {
+  registerHostReviewMergedPublisher,
+  sharedChatReviewCards
+} from '../agent-session-timeline/chat-review-cards'
+import {
   createHostPlanObserver,
   observePlanPermissionOption
 } from './structured-agent-session-plan-observer'
@@ -183,8 +187,12 @@ export class StructuredAgentSessionHost {
       this.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readChildWork,
-      this.clientDelivery.childWorkIncomplete
+      this.clientDelivery.childWorkIncomplete,
+      sharedChatReviewCards()
     )
+    registerHostReviewMergedPublisher({
+      publish: this.backgroundTasks.publish.bind(this.backgroundTasks)
+    })
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
       this.sessions,

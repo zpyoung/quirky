@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MobileMarkdown } from './MobileMarkdown'
 
-const openURL = vi.fn(() => Promise.resolve())
+const openURL = vi.fn((_url: string) => Promise.resolve())
 
 vi.mock('react-native', () => ({
   Linking: { openURL: (url: string) => openURL(url) },
@@ -15,6 +15,13 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
+// The full-size sheet's native deps stay out of plain-prose tests: safe-area's Flow subpath
+// fails to parse here, and clipboard/icons are only reached through its copy button.
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
+}))
+vi.mock('lucide-react-native', () => ({ Check: 'Check', Copy: 'Copy' }))
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => true) }))
 
 function flattenText(node: ReactTestInstance): string {
   return node.children
@@ -90,6 +97,14 @@ describe('MobileMarkdown file links', () => {
   it('routes a file: href to the file opener', () => {
     pressByText(render('[artifact](file:///tmp/out/result.json)'), 'artifact')
     expect(onOpenFile).toHaveBeenCalledWith('/tmp/out/result.json')
+  })
+
+  it('keeps East Asian prose punctuation outside an inferred URL', () => {
+    const url = 'https://example.com/文書'
+    const tree = render(`（${url}）。次`)
+    expect(flattenText(tree.root)).toBe(`（${url}）。次`)
+    pressByText(tree, url)
+    expect(openURL).toHaveBeenCalledExactlyOnceWith('https://example.com/%E6%96%87%E6%9B%B8')
   })
 
   it('keeps web links on the system browser', () => {

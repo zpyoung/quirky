@@ -29,11 +29,12 @@ export function readProfileStatePartsPayload(
 /** Check the existing part set before comparing or mutating it, without rebuilding a whole row. */
 export function readProfileStatePartIndex(
   db: Database.Database,
-  authority: ProfileStatePartsAuthority
+  authority: ProfileStatePartsAuthority,
+  onPart?: (part: ProfileStateDocumentPart) => void
 ): ProfileStatePartIndex {
   const index: ProfileStatePartIndex = new Map()
   const hash = createHash('sha256')
-  for (const chunk of profileStateDocumentChunks(readParts(db, authority.domain, index))) {
+  for (const chunk of profileStateDocumentChunks(readParts(db, authority.domain, index, onPart))) {
     hash.update(chunk)
   }
   if (hash.digest('hex') !== authority.contentHash) {
@@ -45,7 +46,8 @@ export function readProfileStatePartIndex(
 function* readParts(
   db: Database.Database,
   domain: string,
-  index?: ProfileStatePartIndex
+  index?: ProfileStatePartIndex,
+  onPart?: (part: ProfileStateDocumentPart) => void
 ): Iterable<ProfileStateDocumentPart> {
   const depth = profileStatePartDepth(domain)
   let previousOrdinal = -Infinity
@@ -103,7 +105,9 @@ function* readParts(
     previousOrdinal = row.ordinal
     previousPath = path
     index?.set(row.part_key, { ordinal: row.ordinal, hash: row.content_hash })
-    yield { key: row.part_key, path, payload: row.payload }
+    const part = { key: row.part_key, path, payload: row.payload }
+    onPart?.(part)
+    yield part
   }
   if (previousOrdinal === -Infinity) {
     throw partsAuthorityError(domain, 'rows are missing')

@@ -6,6 +6,8 @@ import type {
 } from '../../shared/skill-delete-contract'
 import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '../../shared/skills'
 import type {
+  GuardedSkillUpdateOffer,
+  GuardedSkillUpdateResult,
   SkillFreshnessInventory,
   SkillUpdateRun,
   SkillUpdateStartOptions,
@@ -18,6 +20,10 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:discover', target),
   freshnessInventory: (): Promise<SkillFreshnessInventory> =>
     ipcRenderer.invoke('skills:freshnessInventory'),
+  applyGuardedUpdates: (
+    offers: readonly GuardedSkillUpdateOffer[]
+  ): Promise<GuardedSkillUpdateResult[]> =>
+    ipcRenderer.invoke('skills:applyGuardedUpdates', offers),
   startUpdateRun: (
     names: string[],
     options?: SkillUpdateStartOptions

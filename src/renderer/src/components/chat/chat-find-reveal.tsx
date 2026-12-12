@@ -13,7 +13,11 @@ import {
   type ChatFindStepWords
 } from './chat-find-step-text'
 import type { ChatTranscriptSource } from './chat-transcript-plan'
-import { useChatWorkRunStepReveal, type ChatWorkRunRevealTarget } from './chat-work-run-overrides'
+import {
+  useChatWorkRunStepReveal,
+  useChatWorkRunStepRevealAny,
+  type ChatWorkRunRevealTarget
+} from './chat-work-run-overrides'
 
 /** What a drawn work run offers find: its steps' text, and the chat's reveal for its steps. */
 export type ChatFindRun = {
@@ -131,4 +135,13 @@ export function useChatFindStepDisclosure(
     [revealAt, revealed, shown]
   )
   return { open: shown, onToggle }
+}
+
+/**
+ * Whether find currently shows this step, so a truncated field it draws can unwrap while its
+ * hit is active and re-truncate when find moves on. The reader's own disclosure is untouched.
+ */
+export function useChatFindStepReveal(stepKey?: string): boolean {
+  const contextKey = useContext(ChatFindStepKeyContext)
+  return useChatWorkRunStepRevealAny(stepKey ?? contextKey) !== null
 }

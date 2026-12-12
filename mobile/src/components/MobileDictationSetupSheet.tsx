@@ -18,7 +18,7 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import { translate } from '../i18n/mobile-i18n'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -41,6 +41,7 @@ function formatSize(bytes: number | null | undefined): string {
 // computer, from the phone. Polls while a download is in flight.
 export function MobileDictationSetupSheet({ visible, client, onClose, onReady }: Props) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -174,7 +175,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                     </Text>
                   </View>
                   {action === 'needs-api-key' ? (
-                    <Text style={styles.modelStateText}>{cloudModelNeedsKey(translate)}</Text>
+                    <Text style={styles.modelStateText}>{cloudModelNeedsKey(t)}</Text>
                   ) : action === 'in-use' ? (
                     <View style={styles.selectedTag}>
                       <Check size={14} color={colors.statusGreen} strokeWidth={2.4} />

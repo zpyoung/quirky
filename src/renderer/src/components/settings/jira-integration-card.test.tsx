@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
 import { JiraIntegrationCard } from './jira-integration-card'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 type StoreState = {
   jiraStatus: {
@@ -24,7 +25,9 @@ type StoreState = {
 }
 
 const mocks = vi.hoisted(() => ({
-  store: { current: null as StoreState | null }
+  store: { current: null as StoreState | null },
+  status: vi.fn(),
+  testConnection: vi.fn()
 }))
 
 vi.mock('@/store', () => ({
@@ -34,6 +37,12 @@ vi.mock('@/store', () => ({
     }
     return selector(mocks.store.current)
   }
+}))
+
+vi.mock('@/runtime/runtime-jira-client', () => ({
+  jiraStatusForTarget: mocks.status,
+  jiraTestConnectionForTarget: mocks.testConnection,
+  jiraDisconnect: vi.fn()
 }))
 
 vi.mock('@/components/jira-connect-dialog', () => ({
@@ -74,12 +83,12 @@ function installStore(settings: StoreState['settings']): StoreState {
   return state
 }
 
-async function renderCard(): Promise<HTMLDivElement> {
+async function renderCard(target?: RuntimeClientTarget): Promise<HTMLDivElement> {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
-    root?.render(<JiraIntegrationCard />)
+    root?.render(<JiraIntegrationCard target={target} />)
   })
   return container
 }
@@ -156,5 +165,28 @@ describe('JiraIntegrationCard account scope', () => {
       repoId: null,
       sectionId: 'default-runtime'
     })
+  })
+
+  it('reads and tests the chosen Settings host without borrowing the default host’s sites', async () => {
+    const state = installStore({ activeRuntimeEnvironmentId: null })
+    const target = { kind: 'environment', environmentId: 'runtime-1' } as const
+    mocks.status.mockResolvedValueOnce({
+      connected: true,
+      viewer: null,
+      sites: [{ id: 'remote', displayName: 'Remote Jira', siteUrl: 'https://jira.example.test' }]
+    })
+    mocks.testConnection.mockResolvedValueOnce({ ok: true })
+    const rendered = await renderCard(target)
+    expect(rendered.textContent).toContain('Remote Jira')
+    expect(rendered.textContent).not.toContain('Acme Jira')
+    expect(rendered.textContent).toContain('Host menu at the top of Settings')
+    await act(async () => {
+      Array.from(rendered.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Test')
+        ?.click()
+    })
+    expect(mocks.testConnection).toHaveBeenCalledWith(target, 'remote')
+    expect(state.testJiraConnection).not.toHaveBeenCalled()
+    expect(rendered.textContent).toContain('Verified')
   })
 })

@@ -217,7 +217,7 @@ export async function probeHostedReview(
   const review = await provider.getReviewForBranch({
     ...context,
     branch: args.action.branch,
-    githubCurrentHeadOid: args.action.headSha
+    currentHeadOid: args.action.headSha
   })
   if (!hostedReviewIsLive(review)) {
     return 'not-landed'

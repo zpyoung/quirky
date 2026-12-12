@@ -2,7 +2,7 @@
  * E2E tests for the Tasks page.
  *
  * Verifies that opening the tasks view renders correctly and that the
- * source controls and close affordance are present.
+ * source controls and rail chrome are present.
  */
 
 import { test, expect } from './helpers/quirky-app'
@@ -44,6 +44,10 @@ async function openTasksPage(page: Parameters<typeof getStoreState>[0]): Promise
   })
 }
 
+async function closeTasksViaRail(page: Parameters<typeof getStoreState>[0]): Promise<void> {
+  await page.locator('[data-rail-window-bar]').getByRole('button', { name: 'Go back' }).click()
+}
+
 async function getRenderedTaskSources(
   page: Parameters<typeof getStoreState>[0]
 ): Promise<RenderedTaskSource[]> {
@@ -71,7 +75,8 @@ async function openMockedPaginatedGitHubTasks(
     if (!store) {
       throw new Error('window.__store is not available')
     }
-    const repos = store.getState().repos.map((repo, index) =>
+    const state = store.getState()
+    const repos = state.repos.map((repo, index) =>
       index === 0
         ? {
             ...repo,
@@ -99,6 +104,27 @@ async function openMockedPaginatedGitHubTasks(
 
     store.setState({
       repos,
+      settings: state.settings
+        ? {
+            ...state.settings,
+            defaultTaskSource: 'github',
+            defaultTaskViewPreset: 'issues',
+            visibleTaskProviders: ['github']
+          }
+        : state.settings,
+      taskResumeState: {
+        ...state.taskResumeState,
+        githubItemsPreset: 'issues',
+        githubItemsQuery: 'is:issue is:open',
+        githubMode: 'items'
+      },
+      preflightStatus: {
+        git: { installed: true },
+        gh: { installed: true, authenticated: true },
+        glab: { installed: false, authenticated: false }
+      },
+      preflightStatusChecked: true,
+      preflightStatusLoading: false,
       getCachedWorkItems: () => makePage(1),
       prefetchWorkItems: () => {},
       fetchWorkItemsAcrossRepos: async () => ({
@@ -229,9 +255,9 @@ test.describe('Tasks page', () => {
       .poll(async () => getStoreState<string>(quirkyPage, 'activeView'), { timeout: 5_000 })
       .toBe('tasks')
 
-    await expect(quirkyPage.getByRole('button', { name: 'Close tasks' })).toBeVisible({
-      timeout: 10_000
-    })
+    await expect(
+      quirkyPage.locator('[data-contextual-tour-target="tasks-source-filters"]')
+    ).toBeVisible({ timeout: 10_000 })
 
     // Why: source buttons are provider-availability aware in CI; assert the
     // stable Tasks chrome instead of a GitHub-only tab set.
@@ -262,10 +288,23 @@ test.describe('Tasks page', () => {
       )
       .toBe(true)
     if (renderedSources.some((source) => source.source === 'github' && source.active)) {
-      await expect(quirkyPage.getByRole('button', { name: 'Issues', exact: true })).toBeVisible()
-      await expect(quirkyPage.getByRole('button', { name: 'PRs', exact: true })).toBeVisible()
-      await expect(quirkyPage.getByRole('button', { name: 'Projects', exact: true })).toBeVisible()
-      await expect(quirkyPage.getByPlaceholder(/Search GitHub (issues|PRs)/i)).toBeVisible()
+      // Why: the left rail has its own Issues tool, so resolve the GitHub kind
+      // tabs inside the tasks toolbar instead of page-wide.
+      const githubModeToolbar = quirkyPage.locator('[data-rail-page-toolbar]')
+      await expect(
+        githubModeToolbar.getByRole('button', { name: 'Issues', exact: true })
+      ).toBeVisible()
+      await expect(
+        githubModeToolbar.getByRole('button', { name: 'PRs', exact: true })
+      ).toBeVisible()
+      await expect(
+        githubModeToolbar.getByRole('button', { name: 'Projects', exact: true })
+      ).toBeVisible()
+      await expect(
+        quirkyPage
+          .locator('[data-contextual-tour-target="tasks-search-presets"]')
+          .getByPlaceholder(/Search GitHub (issues|PRs)/i)
+      ).toBeVisible()
     }
   })
 
@@ -277,9 +316,11 @@ test.describe('Tasks page', () => {
       .poll(async () => getStoreState<string>(quirkyPage, 'activeView'), { timeout: 5_000 })
       .toBe('tasks')
     // Sanity: the tasks UI actually painted before we close it.
-    await expect(quirkyPage.getByRole('button', { name: 'Close tasks' })).toBeVisible()
+    await expect(
+      quirkyPage.locator('[data-contextual-tour-target="tasks-source-filters"]')
+    ).toBeVisible()
 
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await closeTasksViaRail(quirkyPage)
 
     await expect
       .poll(async () => getStoreState<string>(quirkyPage, 'activeView'), { timeout: 5_000 })
@@ -289,9 +330,11 @@ test.describe('Tasks page', () => {
     // terminal/editor surface had silently stopped mounting. `.xterm` is the
     // stable class xterm.js emits on every live terminal pane; if the
     // previous view was terminal (by far the common case in E2E setup), that
-    // element must be visible. Tasks-close also hides the "Close tasks"
-    // button regardless of previous view, so we assert that too.
-    await expect(quirkyPage.getByRole('button', { name: 'Close tasks' })).toHaveCount(0)
+    // element must be visible. The rail has no Close tasks button, so the
+    // tasks chrome disappearing is the view-independent check.
+    await expect(
+      quirkyPage.locator('[data-contextual-tour-target="tasks-source-filters"]')
+    ).toHaveCount(0)
     if (previousView === 'terminal') {
       await expect(quirkyPage.locator('.xterm').first()).toBeVisible({ timeout: 5_000 })
     }
@@ -310,7 +353,7 @@ test.describe('Tasks page', () => {
     })
     await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(300)
 
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await closeTasksViaRail(quirkyPage)
     await expect(list).toHaveCount(0)
     const clampedRowsStyle = await quirkyPage.addStyleTag({
       content:
@@ -324,7 +367,7 @@ test.describe('Tasks page', () => {
     )
     const restoredList = quirkyPage.locator('[data-task-list-scroll="github"]')
     await expect.poll(() => restoredList.evaluate((element) => element.scrollTop)).toBe(0)
-    await clampedRowsStyle.evaluate((element) => element.remove())
+    await clampedRowsStyle.evaluate((element: HTMLStyleElement) => element.remove())
     await expect(quirkyPage.getByText('Issue page 28 item 1', { exact: true })).toBeVisible()
     await expect
       .poll(() => restoredList.evaluate((element) => element.scrollTop))
@@ -344,7 +387,7 @@ test.describe('Tasks page', () => {
       .poll(() => restoredList.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(300)
 
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await closeTasksViaRail(quirkyPage)
     const pendingRestoreStyle = await quirkyPage.addStyleTag({
       content:
         '[data-task-list-scroll="github"] > .divide-y { max-height: 0 !important; overflow: hidden !important; }'
@@ -355,7 +398,7 @@ test.describe('Tasks page', () => {
       'page'
     )
     await quirkyPage.getByRole('button', { name: 'Page 1', exact: true }).click()
-    await pendingRestoreStyle.evaluate((element) => element.remove())
+    await pendingRestoreStyle.evaluate((element: HTMLStyleElement) => element.remove())
     await expect(quirkyPage.getByRole('button', { name: 'Page 1', exact: true })).toHaveAttribute(
       'aria-current',
       'page'
@@ -377,7 +420,7 @@ test.describe('Tasks page', () => {
     await expect
       .poll(() => restoredList.evaluate((element) => element.scrollTop))
       .toBeGreaterThan(300)
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await closeTasksViaRail(quirkyPage)
 
     const permanentlyClampedRowsStyle = await quirkyPage.addStyleTag({
       content:
@@ -392,14 +435,14 @@ test.describe('Tasks page', () => {
     // overwrite the remembered offset with the committed 0. A list that never paints
     // must defer the restore, never destroy the position.
     await quirkyPage.waitForTimeout(5_500)
-    await quirkyPage.getByRole('button', { name: 'Close tasks' }).click()
+    await closeTasksViaRail(quirkyPage)
     await expect
       .poll(async () => {
         const position = await getStoreState<{ scrollTop: number }>(quirkyPage, 'taskListPosition')
         return position.scrollTop
       })
       .toBeGreaterThan(300)
-    await permanentlyClampedRowsStyle.evaluate((element) => element.remove())
+    await permanentlyClampedRowsStyle.evaluate((element: HTMLStyleElement) => element.remove())
   })
 
   test('GitHub search waits for idle, keeps rows visible, and Enter does not double-fetch', async ({

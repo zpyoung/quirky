@@ -5,6 +5,9 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
+import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
+import { packagedMermaidPageEnginePlugin } from '../../mobile/scripts/build-mermaid-page-engine.mjs'
+import { packagedTerminalWebglGlyphsPlugin } from './packaged-terminal-webgl-glyphs.mjs'
 import {
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
   hashedAsset,
@@ -24,6 +27,7 @@ import {
 } from './mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { mobileWebAppBundleMaxChunks } from './mobile-web-app-chunk-budget.mjs'
+import { compactMobileCatalogPlugin } from './mobile-web-language-catalog.mjs'
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -302,7 +306,35 @@ const ROUTE_FOUNDATION_MODULES = [
   '../src/shared/runtime-rpc-error-code.ts',
   '../src/shared/file-link-location.ts',
   'src/mobile-web-shell/bridge/bridge-safe-area-insets.ts',
-  'src/transport/stable-logical-rpc-client.ts'
+  'src/transport/stable-logical-rpc-client.ts',
+  // Near-universal leaves: all but a few routes already load them, so grouping their subset
+  // chunks into the foundation costs no route a download it does not already take.
+  'src/navigation/use-back-claim.web.ts',
+  'src/navigation/route-handoff.web.ts',
+  'src/navigation/route-href.ts',
+  'src/theme/themed-styles.ts',
+  'src/theme/use-mobile-color-scheme.ts',
+  'src/layout/side-safe-area.tsx',
+  'src/layout/side-rail.tsx',
+  'src/mobile-web-shell/page-route-policy.ts',
+  'src/mobile-web-shell/cancelled-navigation-target.ts',
+  'src/mobile-web-shell/bridge/bridge-screencast-grant.ts',
+  'src/transport/mobile-web-bundle-reply-schemas.ts',
+  'src/transport/host-client-hooks.ts',
+  'src/transport/host-status-gates.ts',
+  'src/transport/host-descriptor-store.ts',
+  'src/transport/host-descriptor-recorder.ts',
+  'src/transport/host-app-version.ts',
+  'src/transport/host-app-version-store.web.ts',
+  'src/transport/protocol-compat.ts',
+  'src/transport/protocol-version.ts',
+  'src/transport/mobile-method-unavailable.ts',
+  'src/transport/execution-host-scoped-rpc-client.ts',
+  'src/components/host-protocol-gates-context.ts',
+  'src/platform/text-input-font-size.web.ts',
+  'src/tasks/task-runtime-reply-schema.ts',
+  '../src/shared/mobile-web-bundle/bundle-rpc-contract.ts',
+  '../src/shared/mobile-desktop-relay-contract.ts'
 ]
 
 // Share the same small foundation from every lazy root, without another route or an entry import.
@@ -329,7 +361,16 @@ function routeFoundationPlugin(routes) {
   }
 }
 
-/** Split out so a test can read the options MOBILE_WEB_APP_SHIMS claims, without a build. */
+/**
+ * @typedef {import('esbuild').BuildOptions & {absWorkingDir: string, metafile: true, plugins: import('esbuild').Plugin[], write: false}} MobileWebAppBuildOptions
+ */
+
+/**
+ * Split out so a test can read the options MOBILE_WEB_APP_SHIMS claims, without a build.
+ *
+ * @param {({key: string, module: string} | DeclaredPageRoute)[]} routes - collected routes (`{key, module}`), or the declared page routes, whose entries render no manifest in the closure builds
+ * @returns {MobileWebAppBuildOptions}
+ */
 export function mobileWebAppBuildOptions(routes) {
   return {
     // Fixed so no absolute path of this checkout can reach the output.
@@ -350,7 +391,7 @@ export function mobileWebAppBuildOptions(routes) {
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
-    target: ['es2022'],
+    target: [MOBILE_WEB_TARGET],
     charset: 'utf8',
     legalComments: 'none',
     // No sourcemap: it is an emitted file and would carry this checkout's absolute paths into the
@@ -371,10 +412,13 @@ export function mobileWebAppBuildOptions(routes) {
       zod: MOBILE_ZOD_PACKAGE
     },
     plugins: [
+      packagedMermaidPageEnginePlugin(),
+      packagedTerminalWebglGlyphsPlugin(),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
       lucideBarrelPlugin,
       hairlineDevicePixelPlugin,
-      compactMathMlPlugin
+      compactMathMlPlugin,
+      compactMobileCatalogPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
@@ -561,6 +605,9 @@ export async function mobileWebAppRouteClosure(routeModule) {
  * Note for anyone comparing this with a parity pin: `c1-page-closure.ts`, and the closures C2.6,
  * C5.2 and C3.2 generate, derive theirs by the C1.6 method inside the mobile suite. The two are
  * not the same computation, and a divergence between them is a finding rather than noise.
+ *
+ * @param {string[]} entryModules
+ * @param {{absWorkingDir?: string}} [options]
  */
 export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } = {}) {
   const base = mobileWebAppBuildOptions(MOBILE_WEB_PAGE_ROUTES)
@@ -591,6 +638,21 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
   }
 }
 
+function reportLargestScriptInputs(metafile) {
+  const contributions = new Map()
+  for (const [path, output] of Object.entries(metafile.outputs)) {
+    if (!isScriptOutput(path)) {
+      continue
+    }
+    for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
+      contributions.set(input, (contributions.get(input) ?? 0) + bytesInOutput)
+    }
+  }
+  const largest = [...contributions].sort(([, left], [, right]) => right - left).slice(0, 30)
+  console.log(`[mobile-web-script-inputs] ${JSON.stringify(largest)}`)
+}
+
+/** @param {{appDir?: string, externalBootstrap?: boolean}} [options] */
 export async function bundleMobileWebApp({
   appDir = defaultAppDir,
   externalBootstrap = false
@@ -612,6 +674,12 @@ export async function bundleMobileWebApp({
       ...options,
       plugins: [routeFoundationPlugin(routes), ...options.plugins]
     })
+  }
+  if (
+    process.env.QUIRKY_MOBILE_WEB_BUNDLE_PROFILE === '1' &&
+    isDirectInvocation(import.meta.url, process.argv[1])
+  ) {
+    reportLargestScriptInputs(result.metafile)
   }
   const entryOutputPath = Object.keys(result.metafile.outputs).find(
     (path) => basename(path) === `${ENTRY_CHUNK_NAME}.js`
@@ -657,11 +725,19 @@ export async function bundleMobileWebApp({
 }
 
 /**
+ * @typedef {{pathname: string, grants: string[], optionalGrants?: string[], canOwnHostArea?: boolean}} DeclaredPageRoute
+ */
+
+/**
  * The declared page routes, checked against the tree that was actually bundled.
  *
  * A declaration naming a screen this bundle has no module for would reach a phone as a route the
  * shell opens the page for and the page then paints as Unmatched. Failing the build is the only
  * place that mismatch is visible to whoever wrote the declaration.
+ *
+ * @param {string[]} routeKeys
+ * @param {DeclaredPageRoute[]} [declared]
+ * @returns {DeclaredPageRoute[]}
  */
 export function resolveMobileWebPageRoutes(routeKeys, declared = MOBILE_WEB_PAGE_ROUTES) {
   const bundled = new Set(routeKeys.map(routePathnameFromKey).filter((path) => path !== null))
@@ -690,6 +766,8 @@ export function resolveMobileWebPageRoutes(routeKeys, declared = MOBILE_WEB_PAGE
 /**
  * `pageRoutes` rides with `appDir`: the declarations name screens in the real route tree, so a
  * caller bundling some other tree has none to check against and says so by passing its own.
+ *
+ * @param {{appDir?: string, outDir?: string, pageRoutes?: DeclaredPageRoute[]}} [options]
  */
 export async function buildMobileWebAppBundle({
   appDir,
@@ -782,7 +860,7 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
   } catch (error) {
     // The route guards fail here by design, and every throw on this path already names its
     // source, so a stack only buries which route and which export.
-    console.error(error.message)
+    console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   }
 }

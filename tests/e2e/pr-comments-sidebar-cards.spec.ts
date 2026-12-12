@@ -178,7 +178,7 @@ test.describe('PR comments sidebar cards view', () => {
     await expect(quirkyPage.getByRole('button', { name: 'Add rocket reaction' })).toHaveCount(0)
   })
 
-  test('keeps reaction focus while a remote mutation fails', async ({ quirkyPage }) => {
+  test('keeps reaction focus while a remote mutation fails', async ({ quirkyPage }, testInfo) => {
     const { worktreeId } = await seedPRCommentsSidebarFixture(quirkyPage)
     await openChecks(quirkyPage, worktreeId)
     await expect(quirkyPage.getByText('Needs review · 1')).toBeVisible({ timeout: 10_000 })
@@ -231,7 +231,55 @@ test.describe('PR comments sidebar cards view', () => {
     await expect(selectedRocket).toHaveCount(0)
     await expect(selectedRocket).toHaveCount(1)
     await expect(addReaction).toHaveAttribute('aria-disabled', 'false')
-    await expect(addReaction).toBeFocused()
+    try {
+      await expect(addReaction).toBeFocused()
+    } catch (error) {
+      const activeElement = await quirkyPage.evaluate(() => {
+        const element = document.activeElement
+        if (!(element instanceof HTMLElement)) {
+          return String(element)
+        }
+        const label = element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''
+        return `${element.tagName.toLowerCase()}${label ? `[${label}]` : ''} connected=${element.isConnected}`
+      })
+      await testInfo.attach('add-reaction-active-element-after-rollback', {
+        body: activeElement,
+        contentType: 'text/plain'
+      })
+      throw new Error(
+        `Add reaction trigger was not focused after reaction rollback; active element: ${activeElement}`,
+        { cause: error }
+      )
+    }
+
+    // Moving focus during a pending removal must not be stolen back on rollback.
+    await quirkyPage.evaluate(() => {
+      window.__store?.setState({
+        setPRCommentReaction: async () => {
+          const delay = Promise.withResolvers()
+          window.setTimeout(delay.resolve, 1500)
+          await delay.promise
+          return false
+        }
+      })
+    })
+    const conversationCard = quirkyPage.getByTestId('pr-comment-group').filter({
+      hasText: 'LGTM on the overall approach.'
+    })
+    const otherAddReaction = conversationCard.getByRole('button', { name: 'Add reaction' })
+    await selectedRocket.focus()
+    await selectedRocket.press('Enter')
+    await otherAddReaction.focus()
+    await expect(otherAddReaction).toBeFocused()
+    await expect(selectedRocket).toHaveCount(1)
+    await expect(addReaction).toHaveAttribute('aria-disabled', 'false')
+    await quirkyPage.evaluate(async () => {
+      const frame = Promise.withResolvers()
+      requestAnimationFrame(() => requestAnimationFrame(frame.resolve))
+      await frame.promise
+    })
+    await expect(otherAddReaction).toBeFocused()
+    await expect(addReaction).not.toBeFocused()
   })
 
   test('queues an open thread for the agent from the visible row action and menu fallback', async ({

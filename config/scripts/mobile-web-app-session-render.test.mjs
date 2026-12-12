@@ -91,9 +91,9 @@ let browser
 let origin
 let routeChunks = {}
 let servedPaths = []
-let cspHeader = null
-let bridgeVersion = null
-let faultGrant = null
+let cspHeader
+let bridgeVersion
+let faultGrant
 
 beforeAll(async () => {
   if (!bundles) {
@@ -176,6 +176,9 @@ async function openPage(route, replies = {}, { domStorageOff = false } = {}) {
 /**
  * Wait for the entry to mount and then for the route's own content, polled rather than read once:
  * every screen is deferred behind `import()`, so `mounted` lands while the chunk is still arriving.
+ * The needle is painted text or the `aria-label` of a stable semantic control: the session
+ * fixture's shell reports connected but answers no RPC, so no tab ever loads and no tab title
+ * paints — the header and command-dock controls are what the session screen paints there.
  */
 async function waitForRoute({ page, errors }, route, awaitText) {
   const named = (what) =>
@@ -192,10 +195,18 @@ async function waitForRoute({ page, errors }, route, awaitText) {
     throw named('never mounted')
   }
   try {
-    await page.waitForFunction((needle) => document.body.innerText.includes(needle), awaitText, {
-      timeout: 60_000,
-      polling: 250
-    })
+    await page.waitForFunction(
+      (needle) =>
+        document.body.innerText.includes(needle) ||
+        [...document.querySelectorAll('[aria-label]')].some(
+          (element) => element.getAttribute('aria-label') === needle
+        ),
+      awaitText,
+      {
+        timeout: 60_000,
+        polling: 250
+      }
+    )
   } catch {
     throw named(`mounted but never painted ${JSON.stringify(awaitText)}`)
   }
@@ -213,7 +224,13 @@ async function openRoute(route, awaitText, replies = {}, options = {}) {
   return opened
 }
 
-/** The session header renders it, so the chrome is on screen before this reads the tree. */
+/**
+ * The session header renders it (the side rail takes it in the rail placement), so the chrome is
+ * on screen before this reads the tree — and it is the paint anchor for every case above: only
+ * the session screen renders it, and unlike the old `Terminal` meta fallback (replaced by the
+ * Workspace title and status summary in the header redesign) it paints whether or not a tab
+ * ever loaded.
+ */
 const BACK_LABEL = 'Back to worktrees'
 
 /** The header's live title, the tab snapshot and the terminal inventory. */
@@ -223,11 +240,13 @@ describeRender(
   'the session route in a real browser',
   () => {
     it('mounts the session screen rather than the unmatched route, with nothing on the console', async () => {
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal')
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL)
       const text = await opened.page.evaluate(() => document.body.innerText)
-      // The command dock's own keys, which is the session screen and not a header that happens to
-      // say the word: no other page route renders an accessory bar.
-      for (const key of ['Esc', 'Tab', 'Ctrl+C', 'Ctrl+R']) {
+      // The command dock's own keys in the default toolbar layout, which is the session screen
+      // and not a header that happens to say the word: no other page route renders an accessory
+      // bar. Ctrl+C/Ctrl+R sit in the shortcuts sheet, which stays closed and disabled while the
+      // fixture's client cannot send, so they paint nothing here.
+      for (const key of ['Esc', 'Tab']) {
         expect(text).toContain(key)
       }
       expect(text).not.toContain(UNMATCHED)
@@ -239,7 +258,7 @@ describeRender(
 
     it('puts the Back control in the accessibility tree by name', async () => {
       // Verify the role and label in the rendered accessibility tree.
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal')
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL)
       const control = await opened.page.evaluate((label) => {
         const found = document.querySelector(`[aria-label="${label}"]`)
         return found === null ? null : { role: found.getAttribute('role'), tag: found.tagName }
@@ -258,7 +277,7 @@ describeRender(
         history.pushState(null, '', to)
         dispatchEvent(new PopStateEvent('popstate'))
       }, SESSION_ROUTE)
-      await waitForRoute(opened, SESSION_ROUTE, 'Terminal')
+      await waitForRoute(opened, SESSION_ROUTE, BACK_LABEL)
       const chunk = routeChunks[SESSION_CHUNK_KEY]
       expect(chunk, Object.keys(routeChunks).join(' ')).toBeTruthy()
       // Named by the builder rather than guessed from the bytes: this is what says the route came
@@ -271,7 +290,7 @@ describeRender(
     }, 120_000)
 
     it('paints under the shipped policy without violating it or leaving the origin', async () => {
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal')
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL)
       // Chromium reports a refused subresource as a console error naming the directive, so
       // anything this closure loaded that the policy blocked lands here.
       expect(opened.errors.filter((entry) => entry.includes('Content Security Policy'))).toEqual([])
@@ -295,7 +314,7 @@ describeRender(
       // Read off the server's own log, not the page's: a favicon fetch is made by the browser
       // process rather than the page, and Playwright's `page.on('request')` never reports one.
       // The whole file's log, because no case here may produce this request.
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal')
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL)
       // Settled rather than read at the paint: a browser asks for the icon after `load`, later
       // than the text the route waited on, and reading there passes on a request still to come.
       await opened.page.waitForLoadState('networkidle')
@@ -312,7 +331,7 @@ describeRender(
       // a `typeof localStorage === 'undefined'` guard, which `null` walks straight through. That
       // put "Cannot read properties of null (reading 'getItem')" at error level on every page load
       // on the device. The page has no push registration; the shell owns it.
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal', {}, { domStorageOff: true })
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL, {}, { domStorageOff: true })
       // Exact and not a filter, like the case above it: a module reaching browser storage the page
       // does not have is a defect wherever it comes from.
       expect(opened.errors).toEqual([])
@@ -326,7 +345,7 @@ describeRender(
       // does not admit, so the bridge refused it and logged one `storage-write-dropped` per mount
       // on the device. Answered here because the other cases' double answers no RPC at all, which
       // is exactly why this went unseen: the write needs a reply, not a control.
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal', {
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL, {
         'status.get': {
           protocolVersion: 9,
           minCompatibleMobileVersion: 1,
@@ -346,9 +365,9 @@ describeRender(
       // and the terminal inventory, each carrying the workspace the route named.
       //
       // Waited for and not read at the paint: all three are issued from effects that run after the
-      // commit putting 'Terminal' on screen, which is why this case reds on CI's loaded job and
+      // commit putting the session chrome on screen, which is why this case reds on CI's loaded job and
       // never here. Under a 20x CPU throttle the snapshot at the paint holds none of them.
-      const opened = await openRoute(SESSION_ROUTE, 'Terminal')
+      const opened = await openRoute(SESSION_ROUTE, BACK_LABEL)
       const requests = await waitForRecordedRequests(opened.page, SESSION_MOUNT_READS)
       expect(JSON.stringify(requests)).toContain(WORKTREE)
       await opened.page.close()

@@ -1,13 +1,86 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { NativeChatBlock, NativeChatMessage } from '../../../src/shared/native-chat-types'
 import type { NativeChatSettledTurns } from '../../../src/shared/native-chat-turn-status'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
+import { ToolRun } from './MobileNativeChatToolRun'
+import { MobileNativeChatMessage } from './MobileNativeChatMessage'
+import {
+  useMobileNativeChatTranscriptRows,
+  type MobileNativeChatRunPlan,
+  type MobileNativeChatWorkRuns
+} from './use-mobile-native-chat-transcript-rows'
+import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
+import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
+import type { NativeChatWorkRunStep } from '../../../src/shared/native-chat-work-run-steps'
+vi.mock('react-native', async () => {
+  const React = await import('react')
+  const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
+    React.createElement('Text', props, children)
+  return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+    Animated: {
+      Text,
+      Value: class {
+        setValue(): void {}
+      },
+      loop: (animation: unknown) => animation,
+      sequence: () => ({ start: () => {} }),
+      timing: () => ({ start: () => {} })
+    },
+    Image: 'Image',
+    Platform: { OS: 'ios' },
+    Pressable: 'Pressable',
+    ScrollView: ({ children, ...props }: { children?: ReactNode }) =>
+      React.createElement('ScrollView', props, children),
+    Text,
+    View: ({ children, ...props }: { children?: ReactNode }) =>
+      React.createElement('View', props, children),
+    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+    useWindowDimensions: () => ({ width: 400, height: 800 })
+  }
+})
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
+vi.mock('lucide-react-native', () => ({
+  Bot: 'Bot',
+  Brain: 'Brain',
+  Check: 'Check',
+  ChevronRight: 'ChevronRight',
+  Circle: 'Circle',
+  CircleCheck: 'CircleCheck',
+  CircleDot: 'CircleDot',
+  Eye: 'Eye',
+  FileMinus2: 'FileMinus2',
+  FilePen: 'FilePen',
+  FilePlus2: 'FilePlus2',
+  Folder: 'Folder',
+  Globe: 'Globe',
+  ListChecks: 'ListChecks',
+  MessageSquareMore: 'MessageSquareMore',
+  Pencil: 'Pencil',
+  Plug: 'Plug',
+  Search: 'Search',
+  ShieldCheck: 'ShieldCheck',
+  ShieldOff: 'ShieldOff',
+  ShieldQuestion: 'ShieldQuestion',
+  ShieldX: 'ShieldX',
+  Sparkles: 'Sparkles',
+  SquareTerminal: 'SquareTerminal',
+  Wrench: 'Wrench'
+}))
+vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
+vi.mock('../components/MobileSourceCopyButton', () => ({ MobileSourceCopyButton: 'CopyButton' }))
+vi.mock('../platform/external-link', () => ({ openExternalLink: vi.fn() }))
+// Android: a long press opens the row's actions sheet instead of selecting text.
+vi.mock('../components/inline-text-selection', () => ({ INLINE_TEXT_SELECTION: false }))
+vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
+  MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
+}))
 
 function PromptHarness({
   messages,
@@ -130,7 +203,7 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     expect(settled[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['a1'])
   })
 
-  it('heads a run with the row whose words precede its calls, and lets a lone thought stand', () => {
+  it('heads a run with the row whose words precede its calls, and a lone thought heads its own', () => {
     const lead: NativeChatMessage = {
       id: 'a1',
       role: 'assistant',
@@ -143,7 +216,7 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     }
     const messages = [userMessage('u1'), thought('r1'), lead, toolRow('a2'), answer('a3')]
     const { resolved } = rows(messages, false)
-    expect(resolved[1]?.workRun).toBeUndefined()
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['r1'])
     expect(resolved[2]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
       'a1',
       'a2'
@@ -377,7 +450,7 @@ describe('work run steps on the phone, as desktop plans them', () => {
         resolvedAt: 5_000
       }
     }
-    const messages = [
+    const messages: NativeChatMessage[] = [
       userMessage('u1'),
       toolRow('c1'),
       { ...systemRow('approval-1'), agentId: 'task-3', producerKind: 'agent' as const },
@@ -386,7 +459,7 @@ describe('work run steps on the phone, as desktop plans them', () => {
     const resolved = resolve({ messages, receipts: new Map([['approval-1', allowed]]) })
     expect(
       resolved.map((row) => row.workRun?.map((member: NativeChatMessage) => member.id) ?? null)
-    ).toEqual([null, ['c1'], null, ['c2']])
+    ).toEqual([null, ['c1'], ['approval-1'], ['c2']])
     expect(resolved[2]?.joinsWorkRun === true).toBe(false)
   })
 
@@ -422,12 +495,9 @@ describe('work run steps on the phone, as desktop plans them', () => {
       'approval-1',
       'c2'
     ])
-    expect(resolved[1]?.workRunPlan?.steps.map((step) => step.kind)).toEqual([
-      'tool',
-      'skill',
-      'approval',
-      'tool'
-    ])
+    expect(resolved[1]?.workRunPlan?.steps.map((step: NativeChatWorkRunStep) => step.kind)).toEqual(
+      ['tool', 'skill', 'approval', 'tool']
+    )
     expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([
       false,
       false,
@@ -436,6 +506,66 @@ describe('work run steps on the phone, as desktop plans them', () => {
       true,
       false
     ])
+  })
+
+  it('draws a thought-only run at its first thought, the rest inside it', () => {
+    const messages = [userMessage('u1'), thought('r1'), thought('r2'), answer('a1')]
+    const resolved = resolve({ messages })
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
+      'r1',
+      'r2'
+    ])
+    expect(resolved[1]?.workRunPlan?.steps.map((step: NativeChatWorkRunStep) => step.kind)).toEqual(
+      ['thought', 'thought']
+    )
+    expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([false, false, true, false])
+  })
+
+  it("keeps a subagent's thought out of the root thought's call-less run", () => {
+    const messages: NativeChatMessage[] = [
+      userMessage('u1'),
+      thought('r1'),
+      { ...thought('r2'), agentId: 'task-3', producerKind: 'agent' },
+      answer('a1')
+    ]
+    const resolved = resolve({ messages })
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['r1'])
+    expect(resolved[2]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['r2'])
+    expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([false, false, false, false])
+  })
+
+  it('draws a skill and an answered approval with no calls as one run at the skill', () => {
+    const approval: NativeChatResolvedPrompt = {
+      kind: 'approval',
+      title: 'Run a command',
+      detail: null,
+      options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'allow',
+        resolvedBy: null,
+        resolvedAt: 5_000
+      }
+    }
+    const messages = [
+      userMessage('u1'),
+      systemRow('skill-1'),
+      systemRow('approval-1'),
+      answer('a1')
+    ]
+    const resolved = resolve({
+      messages,
+      receipts: new Map([['approval-1', approval]]),
+      skillUseIds: new Set(['skill-1'])
+    })
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
+      'skill-1',
+      'approval-1'
+    ])
+    expect(resolved[1]?.workRunPlan?.steps.map((step: NativeChatWorkRunStep) => step.kind)).toEqual(
+      ['skill', 'approval']
+    )
+    expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([false, false, true, false])
   })
 
   it("keeps a test command in its run and draws no second row for the call's result (SC-5)", () => {
@@ -464,5 +594,250 @@ describe('work run steps on the phone, as desktop plans them', () => {
       true,
       false
     ])
+  })
+})
+
+const turnJournalFixture: NativeChatTurnJournal = {
+  items: [
+    {
+      itemId: 'u1',
+      revision: 1,
+      sequence: 1,
+      observedAt: 1_000,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'u1' }] }
+    },
+    {
+      itemId: 'turn-1',
+      revision: 1,
+      sequence: 2,
+      observedAt: 10_500,
+      body: {
+        kind: 'turn',
+        turnId: 'turn-1',
+        state: 'completed',
+        userItemId: 'u1',
+        startedAt: 1_000,
+        completedAt: 10_500
+      }
+    }
+  ],
+  submissions: []
+}
+
+// A component, not a host string: React Native's ElementType has no string members.
+function PlanResult(_props: { plan: { workRuns: MobileNativeChatWorkRuns } }): null {
+  return null
+}
+
+function DirectHarness({ withJournal }: { withJournal: boolean }): React.JSX.Element {
+  const plan = useMobileNativeChatTranscriptRows({
+    enabled: true,
+    rows: [userMessage('u1'), { ...toolRow('a1'), timestamp: 10_000 }],
+    turnKeys: ['u1', 'u1'],
+    receipts: undefined,
+    completedByTurn: {
+      u1: { startedAt: 1_000, thinking: false, workedSeconds: 9, verdict: 'success' }
+    },
+    runningTurnKey: undefined,
+    isWorking: false,
+    promptPending: false,
+    liveReasoningId: undefined,
+    openMarkers: new Set(),
+    turnJournal: withJournal ? turnJournalFixture : null
+  })
+  return createElement(PlanResult, { plan })
+}
+
+describe("how a turn's last run is bounded", () => {
+  let renderer: ReactTestRenderer | null = null
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  function boundaryAt(withJournal: boolean): number | undefined {
+    act(() => {
+      renderer = create(createElement(DirectHarness, { withJournal }))
+    })
+    const plan = renderer!.root.findByType(PlanResult).props.plan
+    return plan.workRuns.plans.get(1)?.boundaryAt
+  }
+
+  it('reads the exact journal completion, past the whole-seconds count', () => {
+    expect(boundaryAt(true)).toBe(10_500)
+  })
+
+  it('invents no boundary when the journal states none', () => {
+    expect(boundaryAt(false)).toBeUndefined()
+  })
+})
+
+describe('a plan-less run on the phone', () => {
+  let renderer: ReactTestRenderer | null = null
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  it('shows a failed call output when only its result reports the error', () => {
+    const blocks: NativeChatBlock[] = [
+      { type: 'tool-call', name: 'Bash', input: { command: 'ls' } },
+      { type: 'tool-result', output: 'a.ts' },
+      { type: 'tool-call', name: 'Bash', input: { command: 'pnpm build' } },
+      { type: 'tool-result', output: 'build broke', isError: true }
+    ]
+    act(() => {
+      renderer = create(createElement(ToolRun, { blocks, activeTurnIsWorking: false }))
+    })
+    const texts = renderer!.root
+      .findAll((node) => String(node.type) === 'Text')
+      .map((node) => String(node.children.join('')))
+    expect(texts).toContain('build broke')
+    expect(texts).not.toContain('a.ts')
+    expect(texts.some((text) => text.includes('1 failed'))).toBe(true)
+  })
+})
+
+describe('drawing a call-less run on its head row', () => {
+  let renderer: ReactTestRenderer | null = null
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  const pressHeader = (): void => {
+    act(() =>
+      renderer!.root
+        .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion)
+        .props.onPress()
+    )
+  }
+
+  it('draws a thought-headed run with no calls, its thoughts inside it once', () => {
+    const head = thought('r1')
+    const member = thought('r2')
+    const plan: MobileNativeChatRunPlan = {
+      stepKeys: ['k-r1', 'k-r2'],
+      steps: [
+        { key: 'k-r1', kind: 'thought', running: false },
+        { key: 'k-r2', kind: 'thought', running: false }
+      ],
+      blockSteps: new Map(),
+      rowSteps: new Map([
+        [head.id, 'k-r1'],
+        [member.id, 'k-r2']
+      ])
+    }
+    act(() => {
+      renderer = create(
+        createElement(MobileNativeChatMessage, {
+          message: head,
+          workRun: [head, member],
+          workRunPlan: plan,
+          runAsideRows: { skillUses: new Map(), receipts: null },
+          structuredActivityUi: true,
+          activeTurnIsWorking: false
+        })
+      )
+    })
+    const brains = () => renderer!.root.findAll((node) => String(node.type) === 'Brain')
+    expect(brains()).toHaveLength(0)
+    pressHeader()
+    expect(brains()).toHaveLength(2)
+  })
+
+  it('draws an approval-headed run with the receipt inside it once', () => {
+    const receipt: NativeChatResolvedPrompt = {
+      kind: 'approval',
+      title: 'Run a command',
+      detail: null,
+      options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'allow',
+        resolvedBy: null,
+        resolvedAt: 5_000
+      }
+    }
+    const head: NativeChatMessage = {
+      id: 'approval-1',
+      role: 'system',
+      blocks: [{ type: 'text', text: 'Run a command' }],
+      timestamp: null,
+      source: 'transcript'
+    }
+    const plan: MobileNativeChatRunPlan = {
+      stepKeys: ['k-a1'],
+      steps: [{ key: 'k-a1', kind: 'approval', decision: 'allowed', resolvedAt: 5_000 }],
+      blockSteps: new Map(),
+      rowSteps: new Map([[head.id, 'k-a1']])
+    }
+    act(() => {
+      renderer = create(
+        createElement(MobileNativeChatMessage, {
+          message: head,
+          receipt,
+          workRun: [head],
+          workRunPlan: plan,
+          runAsideRows: { skillUses: new Map(), receipts: new Map([[head.id, receipt]]) },
+          structuredActivityUi: true,
+          activeTurnIsWorking: false
+        })
+      )
+    })
+    // Host nodes only: the View mock renders a host View carrying the same testID.
+    const receipts = () =>
+      renderer!.root.findAll(
+        (node) =>
+          String(node.type) === 'View' && node.props.testID === 'native-chat-approval-receipt'
+      )
+    expect(receipts()).toHaveLength(0)
+    pressHeader()
+    expect(receipts()).toHaveLength(1)
+  })
+
+  it('draws a skill-headed run with the skill row inside it once', () => {
+    const skill: AgentJournalSkillUseItem = {
+      kind: 'skill-use',
+      name: 'triage',
+      path: 'skills/triage/SKILL.md',
+      origin: 'agent'
+    }
+    const head: NativeChatMessage = {
+      id: 'skill-1',
+      role: 'system',
+      blocks: [{ type: 'text', text: 'Used skill triage' }],
+      timestamp: null,
+      source: 'transcript'
+    }
+    const plan: MobileNativeChatRunPlan = {
+      stepKeys: ['k-s1'],
+      steps: [{ key: 'k-s1', kind: 'skill' }],
+      blockSteps: new Map(),
+      rowSteps: new Map([[head.id, 'k-s1']])
+    }
+    act(() => {
+      renderer = create(
+        createElement(MobileNativeChatMessage, {
+          message: head,
+          skillUse: skill,
+          workRun: [head],
+          workRunPlan: plan,
+          runAsideRows: { skillUses: new Map([[head.id, skill]]), receipts: null },
+          structuredActivityUi: true,
+          activeTurnIsWorking: false
+        })
+      )
+    })
+    const skills = () =>
+      renderer!.root.findAll(
+        (node) => node.props.accessibilityLabel === "Used skill triage, agent's choice"
+      )
+    expect(skills()).toHaveLength(0)
+    pressHeader()
+    expect(skills()).toHaveLength(1)
   })
 })

@@ -8,6 +8,7 @@ class NodeRuntimeWorker implements PoolWorker {
   readonly name = 'node-runtime'
   readonly cacheFs = true
   private child: ChildProcessHandle | undefined
+  private childClosed = false
 
   constructor(private readonly options: PoolOptions) {}
 
@@ -31,6 +32,12 @@ class NodeRuntimeWorker implements PoolWorker {
       serialization: 'json'
     })
     this.child = child
+    this.childClosed = false
+    child.once('close', () => {
+      if (this.child === child) {
+        this.childClosed = true
+      }
+    })
     child.stdout.on('error', (error) => this.options.project.vitest.logger.error(error))
     child.stderr.on('error', (error) => this.options.project.vitest.logger.error(error))
     for (const [source, destination] of [
@@ -38,7 +45,7 @@ class NodeRuntimeWorker implements PoolWorker {
       [child.stderr, this.options.project.vitest.logger.errorStream]
     ] as const) {
       destination.setMaxListeners(destination.getMaxListeners() + 1)
-      source.pipe(destination)
+      source.pipe(destination, { end: false })
     }
     await new Promise<void>((resolve, reject) => {
       const spawned = (): void => {
@@ -79,12 +86,12 @@ class NodeRuntimeWorker implements PoolWorker {
       return
     }
     try {
-      if (child.pid && child.exitCode === null && child.signalCode === null) {
+      if (child.pid && !this.childClosed) {
         await new Promise<void>((resolve, reject) => {
           const cleanup = (): void => {
             clearTimeout(force)
             clearTimeout(deadline)
-            child.off('exit', finished)
+            child.off('close', finished)
           }
           const finished = (): void => {
             cleanup()
@@ -98,13 +105,16 @@ class NodeRuntimeWorker implements PoolWorker {
               reject(error)
             }
           }
-          const force = setTimeout(() => terminate('SIGKILL'), 500)
+          const running = child.exitCode === null && child.signalCode === null
+          const force = running ? setTimeout(() => terminate('SIGKILL'), 500) : undefined
           const deadline = setTimeout(() => {
             cleanup()
-            reject(new Error(`Node Vitest worker ${child.pid} did not exit after SIGKILL`))
+            reject(new Error(`Node Vitest worker ${child.pid} did not close its output streams`))
           }, 2_000)
-          child.once('exit', finished)
-          terminate('SIGTERM')
+          child.once('close', finished)
+          if (running) {
+            terminate('SIGTERM')
+          }
         })
       }
     } finally {

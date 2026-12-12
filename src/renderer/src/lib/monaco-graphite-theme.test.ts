@@ -65,6 +65,18 @@ describe('defineGraphiteMonacoThemes', () => {
     expect(keyword(MONACO_THEME_LIGHT)).toBe('7f4fc9')
   })
 
+  it('colours storage.type scopes as types, distinct from keywords', () => {
+    const themes = defineAll()
+    const foreground = (id: string, token: string): string | undefined =>
+      themes.get(id)!.rules.find((rule) => rule.token === token)?.foreground
+
+    expect(foreground(MONACO_THEME_DARK, 'storage.type')).toBe('5fd0d6')
+    expect(foreground(MONACO_THEME_LIGHT, 'storage.type')).toBe('0f6f78')
+    expect(foreground(MONACO_THEME_LIGHT, 'storage.type')).not.toBe(
+      foreground(MONACO_THEME_LIGHT, 'keyword')
+    )
+  })
+
   it('can run more than once without throwing', () => {
     expect(() => {
       defineAll()

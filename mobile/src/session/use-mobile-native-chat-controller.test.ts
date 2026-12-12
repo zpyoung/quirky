@@ -201,6 +201,32 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
   // Only the stale-input heal reaches the transport directly (the message send
   // itself is mocked above).
   const clientStub = { sendRequest: vi.fn() }
+  const sendReply = {
+    id: 'send',
+    ok: true,
+    result: { send: { accepted: true } },
+    _meta: { runtimeId: 'r' }
+  }
+  const settingsReply = {
+    id: 'settings',
+    ok: true,
+    result: { settings: {} },
+    _meta: { runtimeId: 'r' }
+  }
+  const settingsReadCall = [
+    'settings.get',
+    undefined,
+    { timeoutMs: 2000, budgetSpansConnect: true }
+  ]
+  function stubTransport(send: unknown) {
+    clientStub.sendRequest.mockImplementation(async (method: string) =>
+      method === 'settings.get' ? settingsReply : send
+    )
+  }
+  const nonSettingsCalls = () =>
+    clientStub.sendRequest.mock.calls.filter(([method]) => method !== 'settings.get')
+  const settingsCalls = () =>
+    clientStub.sendRequest.mock.calls.filter(([method]) => method === 'settings.get')
 
   function Harness({
     connState = 'connected',
@@ -233,12 +259,7 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    clientStub.sendRequest.mockResolvedValue({
-      id: 'send',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'r' }
-    })
+    stubTransport(sendReply)
     resetMobileNativeChatStaleInputForTests()
     captureSendOrigin.mockReturnValue(ORIGIN)
     structuredSendWithOutcome.mockResolvedValue('accepted')
@@ -260,12 +281,7 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
     // The chat overlay wires the question card straight to this send, bypassing
     // the image hook that used to own the only heal.
     markMobileNativeChatInputStale('term-1')
-    clientStub.sendRequest.mockResolvedValue({
-      id: 'send',
-      ok: true,
-      result: { send: { accepted: true } },
-      _meta: { runtimeId: 'r' }
-    })
+    stubTransport(sendReply)
     sendWithOutcome.mockResolvedValue('accepted')
     let accepted = false
     await act(async () => {
@@ -281,7 +297,7 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
 
   it('does not send when the healing clear is rejected, keeping the marker', async () => {
     markMobileNativeChatInputStale('term-1')
-    clientStub.sendRequest.mockResolvedValue({
+    stubTransport({
       id: 'send',
       ok: true,
       result: { send: { accepted: false } },
@@ -356,7 +372,8 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
     expect(accepted).toBe(true)
     expect(structuredSendWithOutcome).toHaveBeenCalledWith('look')
     expect(sendWithOutcome).not.toHaveBeenCalled()
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+    expect(settingsCalls()).toEqual([settingsReadCall])
+    expect(nonSettingsCalls()).toEqual([])
   })
 
   it("leaves a command the chat's own agent runs to its session, though Codex's host claims it", async () => {
@@ -426,7 +443,8 @@ describe('useMobileNativeChatController handleNativeChatSend', () => {
       expect(await controller!.handleNativeChatQuestionAnswer('choice-a')).toBe(true)
     })
     expect(structuredRespondQuestion).toHaveBeenCalledWith('choice-a')
-    expect(clientStub.sendRequest).not.toHaveBeenCalled()
+    expect(settingsCalls()).toEqual([settingsReadCall])
+    expect(nonSettingsCalls()).toEqual([])
 
     await act(async () => {
       expect(

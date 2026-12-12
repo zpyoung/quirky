@@ -39,6 +39,8 @@ const CutoverRecordSchema = z.object({
   sshTargetId: z.string().min(1).max(1_024),
   sshTargetGeneration: z.number().int().positive(),
   manifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  // Durable before the first stage request; a later missing capability cannot prove absence.
+  scheduleStageAttempted: z.literal(true).optional(),
   // Terminals proven exited before the fence; any other live lease later means work started.
   provenPtyIds: z.array(z.string().min(1).max(256)).max(10_000),
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): leases converted while their relay may still

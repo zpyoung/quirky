@@ -143,10 +143,12 @@ export function startAvatarHold(
     decisionHoldKeysForAsk,
     ...(isServeMode ? {} : { remote: remoteRelease(runtime, userDataPath) })
   })
-  const feed = new AvatarHoldFeed(hold)
+  const ledger = new NeedsYouLedger({ hold, persistence, hostId: AVATAR_LOCAL_HOST_ID })
+  const feed = new AvatarHoldFeed(hold, {
+    onLedgerChange: (listener) => ledger.onChange(listener)
+  })
   bindAvatarInbox(runtime, { hold, feed })
   setAvatarHold(hold)
-  const ledger = new NeedsYouLedger({ hold, persistence, hostId: AVATAR_LOCAL_HOST_ID })
   const needsYouFeed = new NeedsYouFeed(ledger)
   bindNeedsYouFeed(runtime, needsYouFeed)
   setNeedsYouLedger(ledger)

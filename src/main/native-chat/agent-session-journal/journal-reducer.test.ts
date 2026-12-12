@@ -9,6 +9,7 @@ import {
 import type {
   AgentJournalItemIdentity,
   AgentJournalMessageItem,
+  AgentJournalToolCallItem,
   AgentJournalToolCallState
 } from '../../../shared/agent-session-journal-types'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
@@ -101,8 +102,8 @@ describe('observed tool timing', () => {
   const call = (
     state: AgentJournalToolCallState,
     timing?: { startedAt: number; completedAt?: number }
-  ) => ({
-    kind: 'tool-call' as const,
+  ): AgentJournalToolCallItem => ({
+    kind: 'tool-call',
     name: 'Bash',
     input: null,
     callId: 'toolu_1',
@@ -139,6 +140,77 @@ describe('observed tool timing', () => {
       { kind: 'item', itemId: 't', revision: 1, body: call('completed'), ...base(1) }
     ])
     expect(renderJournalState(state).items[0]?.body).not.toHaveProperty('timing')
+  })
+})
+
+describe('confirmed merge evidence', () => {
+  function subagentBody(merged?: boolean): AgentJournalMessageItem {
+    return {
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        { type: 'text', text: 'Ran subagent Review' },
+        {
+          type: 'subagent',
+          id: 'task-1',
+          label: 'Review',
+          state: 'completed',
+          groupId: 'turn-1',
+          run: 'run-1',
+          ...(merged === undefined ? {} : { merged })
+        }
+      ]
+    }
+  }
+
+  function backgroundBody(merged?: boolean): AgentJournalMessageItem {
+    return {
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        { type: 'text', text: 'Started background task' },
+        {
+          type: 'background-task',
+          taskId: 'bg-1',
+          kind: 'agent',
+          label: 'Build',
+          state: 'done',
+          ...(merged === undefined ? {} : { merged })
+        }
+      ]
+    }
+  }
+
+  it('keeps merged:true on a reopened subagent row', () => {
+    const state = fold([
+      { kind: 'item', itemId: 's', revision: 1, body: subagentBody(true), ...base(1) }
+    ])
+    expect(renderJournalState(state).items[0]?.body).toEqual(subagentBody(true))
+  })
+
+  it('keeps merged:true on a reopened background-task row', () => {
+    const state = fold([
+      { kind: 'item', itemId: 'b', revision: 1, body: backgroundBody(true), ...base(1) }
+    ])
+    expect(renderJournalState(state).items[0]?.body).toEqual(backgroundBody(true))
+  })
+
+  it('renders legacy rows without merged evidence and without the key', () => {
+    const state = fold([
+      { kind: 'item', itemId: 's', revision: 1, body: subagentBody(), ...base(1) },
+      { kind: 'item', itemId: 'b', revision: 1, body: backgroundBody(), ...base(2) }
+    ])
+    const bodies = renderJournalState(state).items.map((item) => item.body)
+    expect(bodies).toEqual([subagentBody(), backgroundBody()])
+    expect(JSON.stringify(bodies)).not.toContain('merged')
+  })
+
+  it('renders the latest revision exactly, merged evidence included or dropped by its writer', () => {
+    const state = fold([
+      { kind: 'item', itemId: 's', revision: 1, body: subagentBody(true), ...base(1) },
+      { kind: 'item', itemId: 's', revision: 2, body: subagentBody(), ...base(2) }
+    ])
+    expect(renderJournalState(state).items[0]?.body).toEqual(subagentBody())
   })
 })
 
@@ -295,6 +367,37 @@ describe('submission and dispatch state machine', () => {
     // The echo advances the revision; the submitted bubble keeps its original slot.
     expect(items[0]?.sequence).toBe(1)
     expect(items[0]?.revision).toBe(1)
+  })
+
+  it('preserves the host receipt through a provider echo without tagging identical owner speech', () => {
+    const body = userText('Standing instructions:\nFixture input')
+    const briefing = { ...body, avatarHostBriefing: 'startup' as const }
+    const state = fold([
+      {
+        ...submission,
+        body: briefing,
+        payloadFingerprint: agentSessionSendBodyFingerprint('session-1', briefing)
+      },
+      { kind: 'item', itemId: 'codex:thread-1:turn-1:0', revision: 1, body, ...base(2) },
+      {
+        ...submission,
+        clientMessageId: 'cm_2',
+        body,
+        payloadFingerprint: sendFingerprint(body),
+        ...base(3)
+      },
+      { kind: 'item', itemId: 'codex:thread-1:turn-2:0', revision: 1, body, ...base(4) }
+    ])
+    expect(
+      renderJournalState(state).items.map(({ itemId, revision, body: message }) => [
+        itemId,
+        revision,
+        message
+      ])
+    ).toEqual([
+      [agentJournalSubmissionKey('cm_1'), 1, briefing],
+      [agentJournalSubmissionKey('cm_2'), 1, body]
+    ])
   })
 
   it('durably accepts a pending submission from the provider echo row itself', () => {

@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentLaunchIntent } from '../../shared/agent-launch-intent'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
+import { commitStructuredAgentSessionLaunchPrompt } from '../runtime/rpc/methods/agent-launch-structured-prompt'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
 import {
@@ -41,6 +43,8 @@ export async function launchHostChat(
     sessionId: string
     sessionOptions?: Readonly<Record<string, unknown>>
     role: string
+    avatarHostBriefing?: 'startup'
+    beforePrompt?: (messageId: string) => Promise<void>
   }
 ): Promise<{ tabId: string | null; messageId: string | null }> {
   const { agent, role } = args
@@ -64,6 +68,7 @@ export async function launchHostChat(
     surface: 'chat'
   }
   const context: RpcContext = { runtime }
+  const { beforePrompt, avatarHostBriefing } = args
   const surfaces = agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
     early: null,
     presentation: 'background'
@@ -73,6 +78,23 @@ export async function launchHostChat(
     intent,
     surfaces: {
       ...surfaces,
+      ...(beforePrompt || avatarHostBriefing
+        ? {
+            deliverStructuredPrompt: async ({ sessionId, fence, prompt }) => {
+              const clientMessageId = createStructuredAgentSessionOperationId(randomUUID)
+              await beforePrompt?.(clientMessageId)
+              return commitStructuredAgentSessionLaunchPrompt({
+                host: getStructuredAgentSessionHost(),
+                caller: structuredCallerFor(context),
+                sessionId,
+                fence,
+                text: prompt.text,
+                clientMessageId,
+                avatarHostBriefing
+              })
+            }
+          }
+        : {}),
       createTerminalAgent: () => {
         throw new Error(`The ${role} needs a native chat, but ${agent} can't start one here.`)
       }

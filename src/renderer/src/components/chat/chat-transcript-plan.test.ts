@@ -111,6 +111,38 @@ describe('planChatTranscript', () => {
     expect(new Set(rows.map((drawnRow) => drawnRow.key)).size).toBe(2)
   })
 
+  it('draws each pending bot draft as its own card, keyed by draft (QRK-709)', () => {
+    sequence = 0
+    const draft = (id: string, createdAt: number) => ({
+      type: 'avatar-bot-draft' as const,
+      draft: {
+        id,
+        name: 'Nightly report',
+        instructions: 'Post the nightly numbers.',
+        channels: [],
+        schedule: null,
+        template: null,
+        createdAt,
+        state: 'pending' as const
+      }
+    })
+    const turns = projectChatTurns([user('u1'), reply('a1', 'Done.')], {
+      sessionAgent: 'claude'
+    }).map((turn) => ({
+      ...turn,
+      blocks: [...turn.blocks, draft('bd-1', 3000), draft('bd-2', 4000)]
+    }))
+    const plan = planChatTranscript(turns, { sessionId: 's1', epoch: 1 })
+    expect(drawn(plan, 'turn-u1')).toEqual(['stamp', 'user', 'prose:a1', 'card', 'card'])
+    const keys = (plan.rowsByTurn.get('turn-u1') ?? []).flatMap((planned) => {
+      const source = planned.kind === 'stamp' ? undefined : plan.sources.get(planned.key)
+      return source?.kind === 'block' && source.block.type === 'avatar-bot-draft'
+        ? [planned.key]
+        : []
+    })
+    expect(new Set(keys).size).toBe(2)
+  })
+
   it('keeps a bubble key when the reply grows a second block', () => {
     sequence = 0
     const scope = { sessionId: 's1', epoch: 1 }

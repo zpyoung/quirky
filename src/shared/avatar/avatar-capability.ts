@@ -4,6 +4,13 @@ export const AVATAR_RUNTIME_CAPABILITY = 'avatar.v1' as const
 /** Published by every host with an avatar hold; gates every `avatarInbox.*` method. */
 export const AVATAR_INBOX_CAPABILITY = 'avatar-inbox.v1' as const
 
+/**
+ * Published by hosts whose `avatarInbox.subscribe` may carry Needs-you-only (direct) items, and
+ * sent by paired desktop clients that can receive them. Without it the stream carries avatar
+ * kinds only, because an older mirror coerces any other kind to an ask.
+ */
+export const AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY = 'avatar-inbox.direct-items.v1' as const
+
 /** Published by every host that serves the avatar's agent read, message and question methods. */
 export const AVATAR_AGENT_CAPABILITY = 'avatar-agent.v1' as const
 

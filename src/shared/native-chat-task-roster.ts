@@ -120,6 +120,7 @@ export function nativeChatBackgroundTaskReport(
     taskKind: task.kind,
     label: task.description ?? task.name ?? '',
     state: nativeChatBackgroundTaskState(task.state),
+    ...(task.merged === true ? { merged: true } : {}),
     ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt })
   }
 }
@@ -142,6 +143,7 @@ export function nativeChatTaskSightings(
           label: block.label,
           state: nativeChatBackgroundTaskState(normalizeBackgroundTaskState(block.state)),
           turnKey,
+          ...(block.merged === true ? { merged: true } : {}),
           ...(block.parentToolUseId === undefined ? {} : { spawnCallId: block.parentToolUseId }),
           ...(block.startedAt === undefined ? {} : { startedAt: block.startedAt }),
           ...(block.settledAt === undefined ? {} : { settledAt: block.settledAt })
@@ -154,6 +156,7 @@ export function nativeChatTaskSightings(
       kind: 'agent',
       label: entry.label,
       state: nativeChatSubagentTaskState(normalizeSubagentState(entry.state)),
+      ...(entry.merged === true ? { merged: true } : {}),
       turnKey,
       ...(run === undefined ? {} : { spawnCallId: run }),
       ...(entry.startedAt === undefined ? {} : { startedAt: entry.startedAt }),
@@ -172,6 +175,21 @@ function isSettled(state: NativeChatTaskState): boolean {
 }
 
 function merge(held: NativeChatTaskReport | undefined, next: NativeChatTaskReport) {
+  // A confirmed merge latches onto a later ordinary report of the same run, but a
+  // working report after a finished one is a new run: it never inherits the old
+  // run's merge. Only this task's own checked `merged: true` may set it.
+  const finishedHeld =
+    held !== undefined &&
+    (held.state === 'done' ||
+      held.state === 'merged' ||
+      held.state === 'failed' ||
+      held.state === 'stopped' ||
+      held.state === 'unverifiable')
+  const merged =
+    next.merged === true ||
+    (held?.merged === true &&
+      next.merged !== false &&
+      !(finishedHeld && (next.state === 'working' || next.state === 'needs-you')))
   return {
     id: next.id,
     kind: next.kind,
@@ -180,7 +198,7 @@ function merge(held: NativeChatTaskReport | undefined, next: NativeChatTaskRepor
       : { taskKind: next.taskKind ?? held?.taskKind }),
     label: next.label.trim() ? next.label : (held?.label ?? next.label),
     state: next.state,
-    ...((next.merged ?? held?.merged) ? { merged: true } : {}),
+    ...(merged ? { merged: true } : {}),
     ...((next.startedAt ?? held?.startedAt) === undefined
       ? {}
       : { startedAt: next.startedAt ?? held?.startedAt }),
@@ -352,6 +370,8 @@ export const NATIVE_CHAT_TASK_COPY = {
   finished: '{{finished}} of {{total}} done',
   running: '{{count}} running',
   needsYou: '{{count}} needs you',
+  needsYouOne: '1 needs you',
+  needsYouOther: '{{count}} need you',
   failed: '{{count}} failed',
   stripRunningOne: '1 task running',
   stripRunning: '{{count}} tasks running',
@@ -367,6 +387,15 @@ export const NATIVE_CHAT_TASK_COPY = {
   } satisfies Record<NativeChatTaskState, string>
 } as const
 
+/** `needs you` for one task, `need you` for many, nothing for none — the shared English rules
+ *  the phone's card and strip read; desktop gets the same split from its translations. */
+function needsYouWords(count: number): string | null {
+  if (count === 1) {
+    return NATIVE_CHAT_TASK_COPY.needsYouOne
+  }
+  return count > 1 ? fill(NATIVE_CHAT_TASK_COPY.needsYouOther, { count }) : null
+}
+
 function fill(template: string, values: Record<string, number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
     values[name] === undefined ? match : String(values[name])
@@ -379,11 +408,10 @@ export function nativeChatTaskCardHeadlineEnglish(summary: NativeChatTaskCardSum
     summary.merged > 0 && summary.merged === summary.finished
       ? fill(NATIVE_CHAT_TASK_COPY.merged, summary)
       : fill(NATIVE_CHAT_TASK_COPY.finished, summary)
+  const needsYou = needsYouWords(summary.needsYou)
   return [
     progress,
-    ...(summary.needsYou > 0
-      ? [fill(NATIVE_CHAT_TASK_COPY.needsYou, { count: summary.needsYou })]
-      : []),
+    ...(needsYou === null ? [] : [needsYou]),
     ...(summary.failed > 0 ? [fill(NATIVE_CHAT_TASK_COPY.failed, { count: summary.failed })] : [])
   ].join(' · ')
 }
@@ -397,7 +425,6 @@ export function nativeChatTaskStripEnglish(strip: NativeChatTaskStrip): {
       strip.running === 1
         ? NATIVE_CHAT_TASK_COPY.stripRunningOne
         : fill(NATIVE_CHAT_TASK_COPY.stripRunning, { count: strip.running }),
-    needsYou:
-      strip.needsYou > 0 ? fill(NATIVE_CHAT_TASK_COPY.needsYou, { count: strip.needsYou }) : null
+    needsYou: needsYouWords(strip.needsYou)
   }
 }

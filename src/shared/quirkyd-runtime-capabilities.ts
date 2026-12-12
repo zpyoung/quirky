@@ -11,6 +11,13 @@ export const QUIRKYD_TERMINAL_CENSUS_RUNTIME_CAPABILITY = 'quirkyd.terminal-cens
 // reads a catalog only on a host advertising this, and treats its absence as a refusal.
 export const QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY = 'quirkyd.migration-catalog.v1' as const
 
+export const QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY =
+  'quirkyd.migration-enabled-schedules.v1' as const
+
+// Older importers can treat a manifest's setup choice as authorization on their own host.
+export const QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY =
+  'quirkyd.migration-setup-review.v1' as const
+
 // Why: older hosts have no quirkyd.migration.abortCatalogByReference. A source fenced on a manifest
 // no request can carry (before #30836 refused one) can be released only through it.
 export const QUIRKYD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY =
@@ -35,6 +42,8 @@ export const QUIRKYD_RUNTIME_CAPABILITIES = [
   QUIRKYD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   QUIRKYD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,
   QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY,
   QUIRKYD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY
 ] as const

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { PRComment } from '../../../../shared/github/comment-types'
 import { mapGraphQLReactionGroups } from '../../comment-reactions'
 import { hasVisibleReviewBody } from './review-body-visibility'
+import { makePRCommentAnchor } from './pr-thread-anchor'
 
 const commentSchema = z.object({
   id: z.string(),
@@ -35,6 +36,19 @@ const threadConnection = z.object({
         originalLine: z.number().nullable(),
         originalStartLine: z.number().nullable(),
         diffSide: z.string().nullish(),
+        anchor: z
+          .object({
+            nodes: z.array(
+              z
+                .object({
+                  databaseId: z.number().nullable(),
+                  originalCommit: z.object({ oid: z.string() }).nullish(),
+                  diffHunk: z.string().nullish()
+                })
+                .nullable()
+            )
+          })
+          .nullish(),
         comments: z.object({
           nodes: z.array(commentSchema.extend({ path: z.string() }).nullable())
         })
@@ -115,26 +129,45 @@ export function parsePRConversationResponse(stdout: string): {
             .map(mapGraphQLComment)
         : undefined,
     reviewComments: threads.success
-      ? threads.data.nodes.flatMap((thread) =>
-          thread
-            ? thread.comments.nodes.filter(hasDatabaseId).map((c) => ({
-                ...mapGraphQLComment(c),
-                path: c.path,
-                threadId: thread.id,
-                isResolved: thread.isResolved,
-                isOutdated: thread.line == null,
-                side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
-                line: thread.line ?? thread.originalLine ?? undefined,
-                startLine: thread.startLine ?? thread.originalStartLine ?? undefined
-              }))
-            : []
-        )
+      ? threads.data.nodes.flatMap((thread): PRComment[] => {
+          if (!thread) {
+            return []
+          }
+          const side = thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT'
+          const source = thread.anchor?.nodes[0]
+          const commit = source?.originalCommit?.oid
+          const anchor =
+            commit &&
+            source?.diffHunk &&
+            thread.originalLine !== null &&
+            (thread.diffSide === 'LEFT' || thread.diffSide === 'RIGHT')
+              ? makePRCommentAnchor({
+                  commit,
+                  hunk: source.diffHunk,
+                  side,
+                  line: thread.originalLine,
+                  startLine: thread.originalStartLine
+                })
+              : undefined
+          return thread.comments.nodes.filter(hasDatabaseId).map((c) => ({
+            ...mapGraphQLComment(c),
+            path: c.path,
+            threadId: thread.id,
+            isResolved: thread.isResolved,
+            isOutdated: thread.line == null,
+            side,
+            line: thread.line ?? thread.originalLine ?? undefined,
+            startLine: thread.startLine ?? thread.originalStartLine ?? undefined,
+            ...(anchor && c.databaseId === source?.databaseId ? { anchor } : {})
+          }))
+        })
       : []
   }
 }
 
 const restCommentSchema = z.object({
   id: z.number(),
+  node_id: z.string().nullish(),
   user: z
     .object({ login: z.string(), avatar_url: z.string(), type: z.string().optional() })
     .nullable(),
@@ -154,6 +187,7 @@ export function parseRestPRComments(stdout: string, reviews: boolean): PRComment
       author: c.user?.login ?? 'ghost',
       authorAvatarUrl: c.user?.avatar_url ?? '',
       body: c.body ?? '',
+      ...(c.node_id ? { reactionSubjectId: c.node_id } : {}),
       createdAt: (reviews ? c.submitted_at : c.created_at) ?? '',
       url: c.html_url,
       isBot: c.user?.type === 'Bot'

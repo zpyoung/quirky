@@ -11,6 +11,7 @@ import { useNow } from '../hooks/use-now'
 import { colors, peerColors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { scaledType } from './mobile-native-chat-message-styles'
@@ -361,6 +362,6 @@ const styles = themedStyleSheet(() => ({
     borderColor: colors.composerBorder,
     backgroundColor: colors.bgBase,
     color: colors.textPrimary,
-    fontSize: typography.bodySize
+    fontSize: TEXT_INPUT_FONT_SIZE
   }
 }))

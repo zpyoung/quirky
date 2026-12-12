@@ -45,7 +45,7 @@ function useSettledSidebarWorktreeSortOrder(args: {
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,
       repoMap,
-      now: Date.now(),
+      now: state.settledSortAtMs,
       sources: state
     })
     return {

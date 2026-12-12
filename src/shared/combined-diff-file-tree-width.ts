@@ -8,26 +8,18 @@ export function computeCombinedDiffFileTreeWidthBounds(containerWidth: number): 
   maxWidth: number
   minWidth: number
 } {
-  // Why: a hidden pane measures 0; treat that as "unknown" so it can't shrink the stored width.
-  if (!Number.isFinite(containerWidth) || containerWidth <= 0) {
-    return {
-      maxWidth: COMBINED_DIFF_FILE_TREE_MAX_WIDTH,
-      minWidth: COMBINED_DIFF_FILE_TREE_MIN_WIDTH
+  let minWidth = COMBINED_DIFF_FILE_TREE_MIN_WIDTH
+  let maxWidth = COMBINED_DIFF_FILE_TREE_MAX_WIDTH
+  // A hidden pane reports zero, so leave its saved width unconstrained by the container.
+  if (Number.isFinite(containerWidth) && containerWidth > 0) {
+    maxWidth = Math.min(maxWidth, containerWidth - COMBINED_DIFF_FILE_TREE_MIN_DIFF_WIDTH)
+    if (maxWidth < minWidth) {
+      // An even split keeps both panes visible when their minimum widths cannot fit.
+      minWidth = Math.floor(containerWidth / 2)
+      maxWidth = minWidth
     }
   }
-
-  const fittedMax = Math.min(
-    COMBINED_DIFF_FILE_TREE_MAX_WIDTH,
-    containerWidth - COMBINED_DIFF_FILE_TREE_MIN_DIFF_WIDTH
-  )
-  if (fittedMax >= COMBINED_DIFF_FILE_TREE_MIN_WIDTH) {
-    return { maxWidth: fittedMax, minWidth: COMBINED_DIFF_FILE_TREE_MIN_WIDTH }
-  }
-
-  // Why: below both minimums combined nothing fits, so split the container evenly rather than
-  // hold the tree at its minimum and push the diff pane out of the container.
-  const shared = Math.max(0, Math.floor(containerWidth / 2))
-  return { maxWidth: shared, minWidth: shared }
+  return { maxWidth, minWidth }
 }
 
 export function clampCombinedDiffFileTreeWidth(
@@ -35,17 +27,9 @@ export function clampCombinedDiffFileTreeWidth(
   containerWidth?: number,
   fallback = COMBINED_DIFF_FILE_TREE_DEFAULT_WIDTH
 ): number {
-  if (typeof width !== 'number' || !Number.isFinite(width)) {
-    return fallback
+  if (typeof width === 'number' && Number.isFinite(width)) {
+    const { minWidth, maxWidth } = computeCombinedDiffFileTreeWidthBounds(containerWidth ?? 0)
+    return Math.max(minWidth, Math.min(width, maxWidth))
   }
-
-  const { maxWidth, minWidth } =
-    containerWidth !== undefined
-      ? computeCombinedDiffFileTreeWidthBounds(containerWidth)
-      : {
-          maxWidth: COMBINED_DIFF_FILE_TREE_MAX_WIDTH,
-          minWidth: COMBINED_DIFF_FILE_TREE_MIN_WIDTH
-        }
-
-  return Math.min(maxWidth, Math.max(minWidth, width))
+  return fallback
 }

@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { agentSessionBackgroundTasksEqual } from './agent-session-background-task-wire'
+import type { NativeChatBlock } from './native-chat-types'
 import {
   buildNativeChatTaskRoster,
+  nativeChatBackgroundTaskReport,
   nativeChatTaskCardHeadlineEnglish,
   nativeChatTaskCardSummary,
   nativeChatTaskSightings,
   nativeChatTaskStrip,
+  nativeChatTaskStripEnglish,
   type NativeChatTaskSighting
 } from './native-chat-task-roster'
 
@@ -106,6 +110,62 @@ describe('buildNativeChatTaskRoster', () => {
     expect(states(roster)).toEqual({ T1: 'done', T2: 'done', T3: 'merged' })
   })
 
+  it('reads a confirmed merge from a sighting, and never from completion or a label', () => {
+    const roster = buildNativeChatTaskRoster({
+      sightings: [
+        { ...agent('T1', 'turn-1', 'done'), label: 'merged branch' },
+        { ...agent('T2', 'turn-1', 'done'), merged: true }
+      ]
+    })
+    expect(states(roster)).toEqual({ T1: 'done', T2: 'merged' })
+  })
+
+  it('keeps a confirmed merge on a later ordinary completion, and drops it on a new run', () => {
+    const kept = buildNativeChatTaskRoster({
+      sightings: [{ ...agent('T1', 'turn-1', 'done'), merged: true }, agent('T1', 'turn-1', 'done')]
+    })
+    expect(states(kept)).toEqual({ T1: 'merged' })
+
+    const liveKept = buildNativeChatTaskRoster({
+      sightings: [{ ...agent('T1', 'turn-1', 'done'), merged: true }],
+      live: [{ id: 'T1', kind: 'agent', label: 'T1', state: 'done' }]
+    })
+    expect(states(liveKept)).toEqual({ T1: 'merged' })
+
+    const retried = buildNativeChatTaskRoster({
+      sightings: [
+        { ...agent('T1', 'turn-1', 'done'), merged: true },
+        agent('T1', 'turn-1', 'working'),
+        agent('T1', 'turn-1', 'done')
+      ]
+    })
+    expect(states(retried)).toEqual({ T1: 'done' })
+    expect(retried.tasks.get('T1')?.merged).toBeUndefined()
+  })
+
+  it('keeps a merge confirmed while working through ordinary completion', () => {
+    const roster = buildNativeChatTaskRoster({
+      sightings: [
+        { ...agent('T1', 'turn-1', 'working'), merged: true },
+        agent('T1', 'turn-1', 'working'),
+        agent('T1', 'turn-1', 'done')
+      ]
+    })
+    expect(states(roster)).toEqual({ T1: 'merged' })
+  })
+
+  it('does not transfer a merge to a sibling or from an unchecked field', () => {
+    const unchecked = { ...agent('T2', 'turn-1', 'done'), merged: 'yes' }
+    const roster = buildNativeChatTaskRoster({
+      sightings: [
+        { ...agent('T1', 'turn-1', 'done'), merged: true },
+        unchecked as unknown as NativeChatTaskSighting,
+        agent('T3', 'turn-1', 'done')
+      ]
+    })
+    expect(states(roster)).toEqual({ T1: 'merged', T2: 'done', T3: 'done' })
+  })
+
   it('counts live tasks no loaded row names in the strip without a card', () => {
     const roster = buildNativeChatTaskRoster({
       sightings: [],
@@ -113,6 +173,50 @@ describe('buildNativeChatTaskRoster', () => {
     })
     expect(roster.cards.size).toBe(0)
     expect(nativeChatTaskStrip(roster)?.runningTasks.map((task) => task.id)).toEqual(['bg-1'])
+  })
+})
+
+describe('needs-you copy', () => {
+  const summary = (needsYou: number) => ({
+    total: 3,
+    finished: 1,
+    merged: 0,
+    running: 2,
+    needsYou,
+    failed: 0
+  })
+  const strip = (needsYou: number) => ({ running: 2, needsYou, runningTasks: [] })
+
+  it('says needs you for one, need you for many, and nothing for none, in card and strip', () => {
+    expect(nativeChatTaskCardHeadlineEnglish(summary(0))).toBe('1 of 3 done')
+    expect(nativeChatTaskCardHeadlineEnglish(summary(1))).toBe('1 of 3 done · 1 needs you')
+    expect(nativeChatTaskCardHeadlineEnglish(summary(2))).toBe('1 of 3 done · 2 need you')
+    expect(nativeChatTaskStripEnglish(strip(0)).needsYou).toBeNull()
+    expect(nativeChatTaskStripEnglish(strip(1)).needsYou).toBe('1 needs you')
+    expect(nativeChatTaskStripEnglish(strip(2)).needsYou).toBe('2 need you')
+  })
+})
+
+describe('background-task wire merge equality', () => {
+  it('treats a confirmed merge as a change worth publishing, and its absence as no claim', () => {
+    const task = { id: 'bg-1', kind: 'command' as const, state: 'done' as const }
+    expect(agentSessionBackgroundTasksEqual([task], [{ ...task, merged: true }])).toBe(false)
+    expect(
+      agentSessionBackgroundTasksEqual([{ ...task, merged: true }], [{ ...task, merged: true }])
+    ).toBe(true)
+    expect(agentSessionBackgroundTasksEqual([task], [{ ...task }])).toBe(true)
+  })
+})
+
+describe('nativeChatBackgroundTaskReport', () => {
+  it('carries only the exact host-confirmed merge flag of that task', () => {
+    const base = { id: 'bg-1', kind: 'command' as const, state: 'done' as const }
+    expect(nativeChatBackgroundTaskReport({ ...base, merged: true }).merged).toBe(true)
+    expect(nativeChatBackgroundTaskReport(base).merged).toBeUndefined()
+    expect(
+      nativeChatBackgroundTaskReport({ ...base, merged: 'yes' as unknown as boolean }).merged
+    ).toBeUndefined()
+    expect(nativeChatBackgroundTaskReport({ ...base, id: 'bg-2' }).merged).toBeUndefined()
   })
 })
 
@@ -150,6 +254,29 @@ describe('nativeChatTaskSightings', () => {
       { id: 'T1', kind: 'agent', label: 'contracts', state: 'done', turnKey: 'turn-1' }
     ])
     expect(buildNativeChatTaskRoster({ sightings }).spawnCallIds).toEqual(new Set(['call-7']))
+  })
+
+  it('reads a checked merged stamp from a row and rejects an unchecked one', () => {
+    const unchecked = {
+      type: 'subagent-group',
+      groupId: 'group-2',
+      agents: [{ id: 'T2', label: 'unchecked', state: 'completed', merged: 'yes' }]
+    }
+    const sightings = nativeChatTaskSightings(
+      [
+        {
+          type: 'subagent-group',
+          groupId: 'group-1',
+          agents: [{ id: 'T1', label: 'checked', state: 'completed', merged: true }]
+        },
+        unchecked as unknown as NativeChatBlock
+      ],
+      'turn-1'
+    )
+    expect(sightings.map((sighting) => [sighting.id, sighting.merged])).toEqual([
+      ['T1', true],
+      ['T2', undefined]
+    ])
   })
 
   it("names a subagent's run as the call that started it, so that call draws only on the card", () => {

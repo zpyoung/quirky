@@ -12,9 +12,10 @@ import {
 import { useAppStore } from '@/store'
 import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
 import { useShortcutKeyDetails, useShortcutLabel } from '@/hooks/useShortcutLabel'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
-import { SettingsRow, SettingsSegmentedControl } from '../SettingsFormControls'
+import { SettingsRow, SettingsSegmentedControl, SettingsSwitchRow } from '../SettingsFormControls'
 import { SettingsGroup } from '../SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
@@ -156,6 +157,22 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
           />
         }
       />
+      {!isWebClientLocation() ? (
+        <SettingsSwitchRow
+          id={VOICE_SETTING_ANCHORS.spokenReplies}
+          label={t('components.settings.voice.spokenReplies', 'Spoken chat replies')}
+          description={t(
+            'components.settings.voice.spokenRepliesDescription',
+            'Read the reply to a dictated message aloud while its native chat is in front. Uses a voice on this device.'
+          )}
+          checked={voiceSettings.spokenNativeChatReplies === true}
+          onChange={() =>
+            onUpdateVoiceSettings({
+              spokenNativeChatReplies: voiceSettings.spokenNativeChatReplies !== true
+            })
+          }
+        />
+      ) : null}
     </SettingsGroup>
   )
 }

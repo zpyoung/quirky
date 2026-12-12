@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, statSync, watch, writeFileSync, type Dirent, type FSWatcher } from 'node:fs'
 import { link, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { parseDocument } from 'yaml'
 import {
   BUG_FIX_STARTER_YAML,
   FEATURE_STARTER_YAML,
@@ -15,15 +16,121 @@ import {
 } from '../../shared/fork-workstreams/pipeline-yaml'
 import type {
   PipelineDefinition,
+  PipelineGateOverridesByStage,
   PipelineLibraryEntry,
-  PipelineStarterKind
+  PipelineStarterKind,
+  RepoGateOverrideCheck
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
+import { isPlainRecord } from '../../shared/fork-workstreams/pipeline-validation'
+import { authorizeRepoGateOverride, verifyRepoGateOverride } from './pipeline-gate-repo-overrides'
 import { workstreamError } from './workstream-escalation-port'
 import { fileErrorCode } from './workstream-folder'
 
 export function pipelinesRootForWorkspaceDir(workspaceDir: string): string {
   return join(dirname(workspaceDir), 'pipelines')
+}
+// Why: this file lives with the owner-managed pipeline library, never in a repo, so repo content alone cannot authorize a gate command.
+export function pipelineGateOverridesPathForWorkspaceDir(workspaceDir: string): string {
+  return join(dirname(workspaceDir), 'pipeline-gate-overrides.yaml')
+}
+function parseRepoGateOverrides(content: string, repoId: string): PipelineGateOverridesByStage {
+  let root: unknown
+  try {
+    const document = parseDocument(content, {
+      keepSourceTokens: false,
+      merge: true,
+      logLevel: 'silent',
+      prettyErrors: false,
+      uniqueKeys: true
+    })
+    if (document.errors.length > 0) {
+      return {}
+    }
+    root = document.toJS()
+  } catch {
+    return {}
+  }
+  const rootRecord = isPlainRecord(root) ? root : null
+  if (!rootRecord || (rootRecord.version !== undefined && rootRecord.version !== 1)) {
+    return {}
+  }
+  const repos = isPlainRecord(rootRecord.repos) ? rootRecord.repos : null
+  const repo = repos && isPlainRecord(repos[repoId]) ? repos[repoId] : null
+  const stages = repo && isPlainRecord(repo.stages) ? repo.stages : null
+  if (!stages) {
+    return {}
+  }
+  const overrides: PipelineGateOverridesByStage = {}
+  for (const [stageId, rawStage] of Object.entries(stages)) {
+    if (!isPlainRecord(rawStage) || !stageId.trim()) {
+      continue
+    }
+    const stage = rawStage
+    const rawCheck = stage.check
+    const check: RepoGateOverrideCheck | undefined =
+      rawCheck === 'shell' || rawCheck === 'tests-pass' || rawCheck === 'draft-pr-open'
+        ? rawCheck
+        : undefined
+    if (rawCheck !== undefined && check === undefined) {
+      continue
+    }
+    const rawCommand = stage.command
+    const command = typeof rawCommand === 'string' && rawCommand.trim() ? rawCommand : undefined
+    if (rawCommand !== undefined && command === undefined) {
+      continue
+    }
+    const rawTimeout = stage.timeoutSeconds
+    const timeoutSeconds =
+      typeof rawTimeout === 'number' &&
+      Number.isInteger(rawTimeout) &&
+      rawTimeout >= 1 &&
+      !(rawTimeout > 86400)
+        ? rawTimeout
+        : undefined
+    if (rawTimeout !== undefined && timeoutSeconds === undefined) {
+      continue
+    }
+    if (check === undefined && command === undefined) {
+      continue
+    }
+    if ((check === 'shell' || check === 'tests-pass') && command === undefined) {
+      continue
+    }
+    overrides[stageId] = authorizeRepoGateOverride({
+      repoId,
+      ...(check !== undefined ? { check } : {}),
+      ...(command !== undefined ? { command } : {}),
+      ...(timeoutSeconds !== undefined ? { timeoutSeconds } : {})
+    })
+  }
+  return overrides
+}
+export function withRepoGateOverrides(
+  definition: PipelineDefinition,
+  repoId: string,
+  overridesByStage: PipelineGateOverridesByStage
+): PipelineDefinition {
+  const stages = definition.stages.map((stage) => {
+    const override = overridesByStage[stage.id]
+    if (!override || override.repoId !== repoId || !verifyRepoGateOverride(override)) {
+      return stage
+    }
+    if (stage.gate.kind !== 'evidence') {
+      return stage
+    }
+    if (stage.gate.check === 'test-fails-now' || stage.gate.check === 'fails-at-base-passes-now') {
+      return stage
+    }
+    const existing = (stage.gate.repoGateOverrides ?? []).filter(
+      (candidate) => candidate.repoId !== repoId
+    )
+    return {
+      ...stage,
+      gate: { ...stage.gate, repoGateOverrides: [...existing, override] }
+    }
+  })
+  return { ...definition, stages }
 }
 
 function invalidArgument(message: string): PublicRpcError {
@@ -113,6 +220,26 @@ export class PipelineStore {
         throw workstreamError('pipeline_not_found', `Pipeline "${id}" does not exist.`, { id })
       }
       return found
+    })
+  }
+
+  gateOverridesForRepo = async (repoId: string) => {
+    const empty: PipelineGateOverridesByStage = {}
+    if (!repoId.trim()) {
+      return empty
+    }
+    return this.serialize(async () => {
+      const path = pipelineGateOverridesPathForWorkspaceDir(this.getWorkspaceDir())
+      let content: string
+      try {
+        content = await readFile(path, 'utf8')
+      } catch (error) {
+        if (fileErrorCode(error) !== 'ENOENT') {
+          console.warn('[pipelines] Could not read pipeline gate overrides:', error)
+        }
+        return empty
+      }
+      return parseRepoGateOverrides(content, repoId)
     })
   }
 

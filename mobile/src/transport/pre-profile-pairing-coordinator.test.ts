@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  EXCHANGE_PAIRING_TICKET_METHOD,
+  PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY
+} from '../../../src/shared/pairing-ticket-exchange-capability'
+import {
   PairingCodeRejectedError,
   pairingFailureMessage,
   startPreProfilePairing
@@ -16,7 +20,7 @@ vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLO
 const now = Date.UTC(2026, 6, 13)
 const directOffer: PairingOffer = {
   v: 2,
-  endpoint: 'ws://192.168.1.10:6768',
+  endpoint: 'ws://127.0.0.1:6768',
   deviceToken: 'device-token',
   publicKeyB64: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 }
@@ -56,7 +60,6 @@ function dependencies(client: RpcClient, events: string[]) {
     recordDescriptorFromStatus: vi.fn(() => {
       events.push('record-descriptor')
     }),
-    exchangeTicket: vi.fn(async (args: { ticket: string }) => args.ticket),
     now: () => now
   }
 }
@@ -97,18 +100,43 @@ describe('pre-profile pairing coordinator', () => {
     expect(events).toEqual(['connect', 'save-host', 'record-descriptor'])
   })
 
-  it('saves the token the desktop accepted in exchange for the scanned code', async () => {
-    const events: string[] = []
-    const deps = dependencies(fakeClient([success({ version: '1.0.0' })]), events)
-    deps.exchangeTicket.mockResolvedValue('f'.repeat(48))
+  it.each(['accepted', 'reply lost', 'refused'] as const)(
+    'saves the correct credential when exchange is %s',
+    async (outcome) => {
+      const client = fakeClient([])
+      const send = vi.mocked(client.sendRequest).mockResolvedValueOnce(
+        success({
+          deviceScope: 'mobile',
+          capabilities: [PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY]
+        })
+      )
+      if (outcome === 'reply lost') {
+        send.mockRejectedValueOnce(new Error('exchange response lost'))
+      } else {
+        send.mockResolvedValueOnce(
+          outcome === 'accepted'
+            ? success({ deviceId: 'fixture-paired-phone' })
+            : failure('forbidden')
+        )
+      }
+      const deps = dependencies(client, [])
 
-    await startPreProfilePairing({ offer: directOffer, timeoutMs: 5_000, dependencies: deps })
-      .result
+      await startPreProfilePairing({
+        offer: { ...directOffer, scope: 'mobile' },
+        timeoutMs: 5_000,
+        dependencies: deps
+      }).result
+      expect(send.mock.calls.map(([method]) => method)).toEqual([
+        'status.get',
+        EXCHANGE_PAIRING_TICKET_METHOD
+      ])
 
-    expect(deps.savePairedHost).toHaveBeenCalledWith(
-      expect.objectContaining({ deviceToken: 'f'.repeat(48), endpoint: directOffer.endpoint })
-    )
-  })
+      const saved = deps.savePairedHost.mock.calls[0]?.[0]
+      const expectedToken = outcome === 'accepted' ? '0'.repeat(48) : directOffer.deviceToken
+      expect(saved?.deviceToken === expectedToken).toBe(true)
+      expect(saved?.endpoint).toBe(directOffer.endpoint)
+    }
+  )
 
   it('reports an expired or replaced code when the desktop refuses it, and saves nothing', async () => {
     const refusedReply = dependencies(fakeClient([failure('unauthorized')]), [])

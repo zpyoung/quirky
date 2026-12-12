@@ -5,6 +5,11 @@
 packages:
   - src/packages/*
 
+# A script run must never auto-install (and run postinstall) first: the documented
+# lint:files/typecheck:files checks run against the already-installed tree, and an
+# explicit `pnpm install` still installs and runs lifecycle scripts.
+verifyDepsBeforeRun: false
+
 minimumReleaseAge: 4320
 # Latest requested releases are still within the three-day delay; exempt only these versions.
 minimumReleaseAgeExclude:

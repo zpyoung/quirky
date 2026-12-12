@@ -132,7 +132,20 @@ export function needsYouUpdateGlyph(kind: InboxItemKind): NeedsYouGlyph {
         className: 'text-primary',
         label: translate('components.needsYou.glyph.ready', 'Ready to merge')
       }
-    default:
+    case 'workstream-decision':
+    case 'workstream-escalation':
+    case 'heimdall-approval':
+    case 'heimdall-escalation':
+    case 'loop-needs-you':
+    case 'loop-paused':
+    case 'loop-cap':
+    case 'ask':
+    case 'finished':
+    case 'reopened':
+    case 'permission':
+    case 'chat-prompt':
+    case 'approval':
+    case 'agent-finished':
       return {
         Icon: CircleCheck,
         className: 'text-agent-done',

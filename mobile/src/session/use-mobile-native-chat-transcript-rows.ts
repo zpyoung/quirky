@@ -5,34 +5,26 @@
 
 import { useMemo } from 'react'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
-import { deriveNativeChatRowContent } from '../../../src/shared/native-chat-row-content'
 import {
   nativeChatRowRendersProse,
   nativeChatRowSpeaksOrActs
 } from '../../../src/shared/native-chat-trailing-run'
 import {
-  NATIVE_CHAT_OWNER_PRODUCER,
-  nativeChatLegacyTranscriptKey,
-  nativeChatProducerKey,
-  nativeChatTranscriptKey,
   planNativeChatTranscript,
   type NativeChatTranscriptEntry
 } from '../../../src/shared/native-chat-transcript-plan'
-import { agentJournalItemSubagentId } from '../../../src/shared/agent-session-journal-producer'
-import { nativeChatBlockSource } from '../../../src/shared/native-chat-work-run-sources'
-import { nativeChatWorkRunBlockSteps } from '../../../src/shared/native-chat-work-run-block-steps'
-import {
-  nativeChatApprovalDecision,
-  type NativeChatWorkRunStep
-} from '../../../src/shared/native-chat-work-run-steps'
+import type { NativeChatWorkRunStep } from '../../../src/shared/native-chat-work-run-steps'
 import type { NativeChatTimeStamp } from '../../../src/shared/native-chat-transcript-stamps'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
-import {
-  isToolCallBlock,
-  type NativeChatBlock,
-  type NativeChatMessage
-} from '../../../src/shared/native-chat-types'
-import { nativeChatWorkRunMember } from '../../../src/shared/native-chat-work-run'
+import type { NativeChatBlock, NativeChatMessage } from '../../../src/shared/native-chat-types'
+import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
+import { selectStructuredAgentTurnTimings } from '../../../src/shared/structured-agent-session-turn-timing'
+import { mobileNativeChatTranscriptRowEntries } from './mobile-native-chat-transcript-row-entries'
+import type {
+  MobileNativeChatRunPlan,
+  MobileNativeChatTranscriptPlan,
+  MobileNativeChatWorkRuns
+} from './mobile-native-chat-transcript-row-entries'
 
 import {
   mobileNativeChatTurnPlans,
@@ -48,189 +40,15 @@ export type TranscriptRows = {
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null | undefined
 }
 
-/** What one work run draws: its steps, and where each came from among its rows. */
-export type MobileNativeChatRunPlan = {
-  stepKeys: readonly string[]
-  steps: readonly NativeChatWorkRunStep[]
-  /** Each call block's step key, and its paired result's, so a folded run draws only its shown
-   *  steps. */
-  blockSteps: ReadonlyMap<NativeChatBlock, string>
-  /** The step key of each member row drawn beside the calls (a thought, a skill use, an
-   *  approval's receipt), by row id. */
-  rowSteps: ReadonlyMap<string, string>
-  /** The recorded time of what closed the run, when known. */
-  boundaryAt?: number
-}
+export type {
+  MobileNativeChatRunPlan,
+  MobileNativeChatTranscriptPlan,
+  MobileNativeChatWorkRuns
+} from './mobile-native-chat-transcript-row-entries'
 
-export type MobileNativeChatWorkRuns = {
-  /** Each run's drawing row, its first row with calls, with every member in order. */
-  heads: ReadonlyMap<number, readonly NativeChatMessage[]>
-  /** The other members, which the drawing row draws, and test results their call's step shows. */
-  joined: ReadonlySet<number>
-  /** Each run's steps, by its drawing row. */
-  plans: ReadonlyMap<number, MobileNativeChatRunPlan>
-}
-
-/** What the shared plan decides for the phone's rows. */
-export type MobileNativeChatTranscriptPlan = {
-  workRuns: MobileNativeChatWorkRuns
-  /** The time stamp drawn above a row, by row index. */
-  stamps: ReadonlyMap<number, NativeChatTimeStamp>
-}
-
-type PlanContext = {
-  turnKey: string
-  /** The chat's identity for step keys: host, workspace and session. */
-  scopeKey: string
-  hasReceipt: boolean
-  receipt: NativeChatResolvedPrompt | undefined
-  isSkillUse: boolean
-  /** A row holding only tasks that a card drawn on another row lists. */
-  hiddenTaskRow: boolean
-  /** A test result whose call's step shows the same output. */
-  foldedTestResult: boolean
-  turnEnded: boolean
-  liveReasoningId: string | undefined
-  steps: Map<string, NativeChatWorkRunStep>
-  blockSteps: Map<NativeChatBlock, string>
-}
-
-/** A row as the planner reads it: its prose blocks as bubbles, then its calls as steps, each call
- *  keyed by the journal item it came from. A row whose calls keep their own row (an ask, a
- *  roster) is one card after its prose. A skill use and an answered approval are steps. */
-function rowEntries(message: NativeChatMessage, context: PlanContext): NativeChatTranscriptEntry[] {
-  const { turnKey } = context
-  const observedAt = message.timestamp === null ? {} : { observedAt: message.timestamp }
-  const producerKey =
-    message.role === 'user'
-      ? NATIVE_CHAT_OWNER_PRODUCER
-      : nativeChatProducerKey(agentJournalItemSubagentId(message))
-  const at = (part: string | number | undefined, kind: NativeChatTranscriptEntry['kind']) => ({
-    key: nativeChatLegacyTranscriptKey(message.id, part),
-    turnKey,
-    producerKey,
-    kind,
-    ...observedAt
-  })
-  if (context.receipt?.kind === 'approval' && context.receipt.resolution.state !== 'pending') {
-    const entry = { ...at(undefined, 'approval'), answered: true }
-    const { resolvedAt } = context.receipt.resolution
-    context.steps.set(entry.key, {
-      key: entry.key,
-      kind: 'approval',
-      decision: nativeChatApprovalDecision(context.receipt),
-      ...observedAt,
-      ...(resolvedAt === null ? {} : { resolvedAt })
-    })
-    return [entry]
-  }
-  if (context.receipt) {
-    // an open prompt waits above the composer; an answered question is its own bubble
-    return [
-      {
-        ...at(undefined, context.receipt.kind),
-        answered: context.receipt.resolution.state !== 'pending'
-      }
-    ]
-  }
-  if (context.hasReceipt || context.hiddenTaskRow) {
-    return [at(undefined, context.hiddenTaskRow ? 'invisible' : 'card')]
-  }
-  if (context.foldedTestResult) {
-    return [at(undefined, 'invisible')]
-  }
-  if (message.role === 'user') {
-    return [at(undefined, 'prose')]
-  }
-  if (message.role === 'system') {
-    if (context.isSkillUse) {
-      const entry = at(undefined, 'skill')
-      context.steps.set(entry.key, { key: entry.key, kind: 'skill', ...observedAt })
-      return [entry]
-    }
-    return [at(undefined, 'card')]
-  }
-  const content = deriveNativeChatRowContent(message.blocks)
-  if (message.role === 'reasoning') {
-    // the live line owns the open thought, so it neither joins nor ends a run here
-    const draws = message.id !== context.liveReasoningId && content.markdown.trim().length > 0
-    const entry = at(undefined, draws ? 'thought' : 'invisible')
-    if (draws) {
-      context.steps.set(entry.key, {
-        key: entry.key,
-        kind: 'thought',
-        running: message.state === 'running' && !context.turnEnded,
-        ...observedAt,
-        ...(message.completedAt === undefined ? {} : { completedAt: message.completedAt })
-      })
-    }
-    return [entry]
-  }
-  const prose: NativeChatTranscriptEntry[] = message.blocks.flatMap((block, index) =>
-    block.type === 'text' && block.text.trim() !== '' ? [at(`text:${index}`, 'prose')] : []
-  )
-  if (prose.length === 0 && content.hasImages) {
-    prose.push(at('images', 'prose'))
-  }
-  if (content.tools.length === 0 && content.subagentGroups.length === 0) {
-    return prose.length > 0 ? prose : [at(undefined, 'invisible')]
-  }
-  const member = nativeChatWorkRunMember(message, false, false)
-  if (member === null) {
-    return [...prose, at('card', 'card')]
-  }
-  const { steps, blockSteps } = nativeChatWorkRunBlockSteps(message.blocks, {
-    turnEnded: context.turnEnded,
-    observedAt: message.timestamp,
-    keyOf: (block, index) => {
-      const source = nativeChatBlockSource(block)
-      return source
-        ? nativeChatTranscriptKey({
-            sessionId: context.scopeKey,
-            epoch: null,
-            turnKey,
-            producerKey,
-            itemId: source.itemId,
-            part: source.part
-          })
-        : nativeChatLegacyTranscriptKey(
-            message.id,
-            isToolCallBlock(block) ? (block.callId ?? `tool:${index}`) : `tool:${index}`
-          )
-    }
-  })
-  for (const [block, key] of blockSteps) {
-    context.blockSteps.set(block, key)
-  }
-  const calls: NativeChatTranscriptEntry[] = steps.map((step) => ({
-    key: step.key,
-    turnKey,
-    producerKey,
-    kind: 'tool',
-    ...(step.observedAt === undefined ? {} : { observedAt: step.observedAt })
-  }))
-  for (const step of steps) {
-    context.steps.set(step.key, step)
-  }
-  return [...prose, ...calls]
-}
-
-/** A turn's verified end on the host's clock, from the host's own record of it. */
-function turnEndedAt(status: NativeChatTurnStatus | undefined): number | undefined {
-  if (
-    !status ||
-    status.verdict === undefined ||
-    status.verdict === 'unconfirmed' ||
-    status.startedAt === null ||
-    status.workedSeconds === null
-  ) {
-    return undefined
-  }
-  return status.startedAt + status.workedSeconds * 1000
-}
-
-/** The shared plan over the phone's rows, mapped back to row indexes: a run draws at its first
- *  row with calls, and a run with no call leaves each of its rows to draw on its own. */
+/** The shared plan over the phone's rows, mapped back to row indexes: a run draws at its
+ *  first member row, so a thought or skill row that opens it heads it and keeps its owner
+ *  when later calls join the run. */
 function mobileNativeChatTranscriptPlan({
   rows,
   turnKeys,
@@ -240,6 +58,7 @@ function mobileNativeChatTranscriptPlan({
   scopeKey,
   skillUseIds,
   hiddenTaskRows,
+  turnJournal,
   foldedTestResults
 }: TranscriptRows & {
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
@@ -247,6 +66,7 @@ function mobileNativeChatTranscriptPlan({
   scopeKey: string
   skillUseIds: ReadonlySet<string>
   hiddenTaskRows: ReadonlySet<string>
+  turnJournal: NativeChatTurnJournal | null | undefined
   foldedTestResults: ReadonlySet<string>
 }): MobileNativeChatTranscriptPlan {
   const rowOf = new Map<string, number>()
@@ -255,18 +75,26 @@ function mobileNativeChatTranscriptPlan({
   const ended = new Map<string, number>()
   const steps = new Map<string, NativeChatWorkRunStep>()
   const blockSteps = new Map<NativeChatBlock, string>()
+  // A turn's last run is bounded by its exact host-recorded completion, never by a
+  // whole-seconds count re-multiplied: that shortfall can reverse the boundary.
+  if (turnJournal) {
+    for (const [turnKey, timing] of selectStructuredAgentTurnTimings(
+      turnJournal.items,
+      turnJournal.submissions
+    )) {
+      if (timing?.completedAt !== undefined) {
+        ended.set(turnKey, timing.completedAt)
+      }
+    }
+  }
   for (const [index, message] of rows.entries()) {
     const turnKey = turnKeys[index] ?? ''
     const status = completedByTurn[turnKey]
     if (!turnStarts.has(turnKey) || turnStarts.get(turnKey) === null) {
       turnStarts.set(turnKey, status?.startedAt ?? message.timestamp)
     }
-    const endedAt = turnEndedAt(status)
-    if (endedAt !== undefined) {
-      ended.set(turnKey, endedAt)
-    }
     const receipt = receipts?.get(message.id)
-    for (const entry of rowEntries(message, {
+    for (const entry of mobileNativeChatTranscriptRowEntries(message, {
       turnKey,
       scopeKey,
       hasReceipt: receipt !== undefined,
@@ -306,7 +134,7 @@ function mobileNativeChatTranscriptPlan({
     if (row.kind !== 'run') {
       continue
     }
-    const headKey = row.stepKeys.find((key) => kinds.get(key) === 'tool')
+    const headKey = row.stepKeys[0]
     const head = headKey === undefined ? undefined : rowOf.get(headKey)
     if (head === undefined) {
       continue
@@ -386,6 +214,7 @@ export function useMobileNativeChatTranscriptRows({
   promptPending,
   liveReasoningId,
   openMarkers,
+  turnJournal = null,
   scopeKey = '',
   skillUseIds = NO_SKILL_USES,
   hiddenTaskRows = NO_HIDDEN_ROWS,
@@ -399,6 +228,8 @@ export function useMobileNativeChatTranscriptRows({
   foldedTestResults?: ReadonlySet<string>
   /** The chat's identity, which scopes its step keys. */
   scopeKey?: string
+  /** The journal placing each row in its turn; its turn records bound each turn's last run. */
+  turnJournal?: NativeChatTurnJournal | null
   /** Rows that record a skill running, by row id: steps of the run around them. */
   skillUseIds?: ReadonlySet<string>
   /** Rows of Open markers still open, which wait on the reader as an open ask does. */
@@ -445,6 +276,7 @@ export function useMobileNativeChatTranscriptRows({
             scopeKey,
             skillUseIds,
             hiddenTaskRows,
+            turnJournal,
             foldedTestResults
           })
         : NO_PLAN,
@@ -458,6 +290,7 @@ export function useMobileNativeChatTranscriptRows({
       rows,
       scopeKey,
       skillUseIds,
+      turnJournal,
       turnKeys
     ]
   )

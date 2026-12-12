@@ -172,16 +172,33 @@ describe('parseArgs', () => {
     expect(parsed.positionalFlagConflicts).toEqual([])
   })
 
-  it('preserves repeated string flags', () => {
-    const parsed = parseArgs(['linear', 'label', 'add', '--label', 'Bug', '--label=Regression'])
+  it.each([
+    { path: ['linear', 'label', 'add'], flag: 'label' },
+    { path: ['linear', 'label', 'remove'], flag: 'label' },
+    { path: ['linear', 'label', 'set'], flag: 'label' },
+    { path: ['linear', 'create'], flag: 'label' },
+    { path: ['linear', 'save-issue', 'ENG-123'], flag: 'label' },
+    { path: ['issue', 'list'], flag: 'label' },
+    { path: ['issue', 'create'], flag: 'label' },
+    { path: ['issue', 'update', 'QRK-1'], flag: 'label' },
+    { path: ['jira', 'label', 'set', 'ENG-123'], flag: 'label' },
+    { path: ['skills', 'install'], flag: 'skill' },
+    { path: ['skills', 'update'], flag: 'skill' }
+  ])('preserves repeated $flag values for $path', ({ path, flag }) => {
+    const parsed = parseArgs([...path, `--${flag}`, 'old', `--${flag}=new`], [], COMMAND_SPECS)
 
-    expect(parsed.flags.get('label')).toBe(`Bug${REPEATED_FLAG_SEPARATOR}Regression`)
+    expect(parsed.flags.get(flag)).toBe(`old${REPEATED_FLAG_SEPARATOR}new`)
   })
 
-  it('does not apply repeated flag encoding to ordinary string flags', () => {
-    const parsed = parseArgs(['linear', 'list', '--workspace', 'old', '--workspace', 'new'])
+  it.each([
+    { path: ['account', 'add'], flag: 'label' },
+    { path: ['tab', 'profile', 'create'], flag: 'label' },
+    { path: ['linear', 'list-issues'], flag: 'label' },
+    { path: ['linear', 'list'], flag: 'workspace' }
+  ])('keeps only the last $flag value for $path', ({ path, flag }) => {
+    const parsed = parseArgs([...path, `--${flag}`, 'old', `--${flag}=new`], [], COMMAND_SPECS)
 
-    expect(parsed.flags.get('workspace')).toBe('new')
+    expect(parsed.flags.get(flag)).toBe('new')
   })
 })
 

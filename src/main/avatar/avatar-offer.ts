@@ -1,4 +1,5 @@
 import type { InboxItemInput } from '../../shared/avatar/avatar-types'
+import { botWorkerAsks } from '../bots/bot-worker-ask-binding'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { getAvatarHold } from './avatar-hold'
 
@@ -25,7 +26,7 @@ export function offerToAvatar(input: InboxItemInput): 'held' | 'direct' {
 /** True when this host's hold, or the inbox mirroring a paired host here, holds the item. */
 export function isHeldByAvatar(holdKey: string): boolean {
   try {
-    return getAvatarHold()?.isHeld(holdKey) ?? false
+    return botWorkerAsks()?.holds(holdKey) === true || (getAvatarHold()?.isHeld(holdKey) ?? false)
   } catch (error) {
     warn('read a hold', error)
     return false

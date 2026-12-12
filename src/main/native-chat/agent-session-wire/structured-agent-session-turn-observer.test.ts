@@ -391,6 +391,49 @@ describe('turn observer', () => {
     expect(journal.bodiesOfKind('test-result')).toEqual([])
   })
 
+  it('replays journal review evidence on first sight so a merge survives a reopen', async () => {
+    const record = vi.fn(async () => {})
+    const observer = new StructuredAgentSessionTurnObserver({
+      workspace: async () => ({ directory: folder('quirky-turn-observer-'), kind: 'folder' }),
+      fence: () => 1,
+      logger: { warn: vi.fn(), error: vi.fn() },
+      reviewCards: { record }
+    })
+    const journal = new FakeJournal()
+    journal.tool('shell-1', 't1', {
+      name: 'Bash',
+      input: { command: 'gh pr create --fill' },
+      state: 'completed',
+      output: {
+        head: 'https://github.com/owner/repo/pull/42\n',
+        byteLength: 39,
+        digest: 'd',
+        truncated: false
+      }
+    })
+    const row = journal.rows.get('shell-1')
+    expect(row).toBeDefined()
+    if (row) {
+      row.agentId = 'child-1'
+    }
+
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(record).toHaveBeenCalledTimes(1)
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        opened: [expect.objectContaining({ provider: 'github', number: 42 })],
+        pushes: []
+      }),
+      expect.objectContaining({ sessionId: SESSION, producerId: 'child-1' })
+    )
+
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    expect(record).toHaveBeenCalledTimes(1)
+  })
+
   it('does not derive from history it saw only as the first commit', async () => {
     const { observer } = observerFor(null)
     const journal = new FakeJournal()

@@ -60,12 +60,18 @@ on:
         type: choice
         default: '["1/2","2/2"]'
         options: ['["1/2","2/2"]', '["1/1"]']
+      profile_mobile_web:
+        description: Record the largest script inputs while building the selected mobile web suite.
+        type: boolean
+        default: false
 
 jobs:
   build:
     name: build e2e app
-    if: inputs.test_files == '' || github.event_name != 'pull_request' || inputs.needs_build
-    runs-on: ubuntu-latest
+    if: >-
+      inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
+      (inputs.test_files == '' || github.event_name != 'pull_request' || inputs.needs_build)
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       QUIRKY_BACKGROUND_LAUNCH: '1'
@@ -161,6 +167,8 @@ jobs:
       # The quirkyd builds downstream refuse to run without the page; older refs predate the action.
       - uses: ./.github/actions/build-mobile-web-bundle
         if: hashFiles('.github/actions/build-mobile-web-bundle/action.yml') != ''
+        env:
+          QUIRKY_MOBILE_WEB_BUNDLE_PROFILE: ${{ inputs.profile_mobile_web && '1' || '' }}
 
       # Foreground: a background JavaScript action reads the event payload while later steps rewrite it.
       - name: Upload E2E build output
@@ -186,11 +194,14 @@ jobs:
         with:
           native-runtime: electron
 
+      - name: Check managed Node matches the Electron runtime
+        run: pnpm run --if-present check:electron-node-runtime-pin
+
   e2e:
     name: e2e ${{ matrix.shard_name }}
     needs: [build]
     if: inputs.test_files == ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -313,11 +324,28 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # Only the inert PNG proof folders, so a passing shard keeps its captures
+      # without uploading traces or any other test-results contents.
+      - name: Upload changed-state screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: changed-state-screenshots-${{ matrix.shard_name }}${{ inputs.artifact_suffix }}-attempt-${{ github.run_attempt }}
+          path: |
+            test-results/**/native-chat-screenshots/*.png
+            test-results/**/browser-suggestion-screenshots/*.png
+            test-results/**/automation-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
   changed-e2e:
     name: changed e2e specs
     needs: [build]
-    if: inputs.test_files != '' && (github.event_name != 'pull_request' || inputs.run_changed_e2e)
-    runs-on: ubuntu-latest
+    if: >-
+      inputs.test_files != '' &&
+      inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
+      (github.event_name != 'pull_request' || inputs.run_changed_e2e)
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
 
     steps:
@@ -432,10 +460,79 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+      # Only the inert PNG proof folders, so a passing run keeps its captures
+      # without uploading traces or any other test-results contents.
+      - name: Upload changed-state screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: changed-state-screenshots${{ inputs.artifact_suffix }}
+          path: |
+            test-results/**/native-chat-screenshots/*.png
+            test-results/**/browser-suggestion-screenshots/*.png
+            test-results/**/automation-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+  chromium-snapshot-diff:
+    name: external Chromium snapshot diff (offline fixture)
+    if: inputs.test_files == '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Require the pinned source
+        env:
+          EXPECTED_SOURCE: ${{ inputs.ref || github.sha }}
+        run: |
+          [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+
+      - name: Check external Chromium redaction
+        run: |
+          pnpm run build:packages
+          files=(
+            src/main/quirkyd/external-chromium-browser-process.ts
+            src/main/quirkyd/external-chromium-password-mask.ts
+            src/main/quirkyd/external-chromium-password-mask.test.ts
+            src/main/quirkyd/external-chromium-snapshot-fallback.ts
+            src/main/quirkyd/external-chromium-snapshot-line-mask.ts
+            tests/e2e/external-chromium-snapshot-diff.spec.ts
+            tests/playwright.chromium-snapshot-diff.config.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/quirkyd/external-chromium-password-mask.test.ts \
+            src/main/quirkyd/external-chromium-browser-process.test.ts
+
+      - name: Compare only the synthetic Chromium document
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          # Keep loopback for the managed helper's CDP connection, with no renderer egress.
+          sudo unshare --net -- bash -eu -c '
+            ip link set lo up
+            exec runuser -u "$SUDO_USER" -- env "PATH=$1" "QUIRKY_BROWSER_EXECUTABLE=$2" \
+              QUIRKY_BACKGROUND_LAUNCH=1 node_modules/.bin/playwright test \
+              --config tests/playwright.chromium-snapshot-diff.config.ts
+          ' bash "$PATH" "$chrome"
+
   ssh-browser-network-route:
     name: ssh browser network route
     if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -452,14 +549,63 @@ jobs:
           QUIRKY_RUN_DOCKER_SSH_BROWSER_E2E: '1'
         run: node_modules/.bin/vitest run --config config/vitest.config.ts tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts
 
-  quirkyd-serve-mode-switch:
-    name: quirky serve Electron/quirkyd mode switch (D7)
-    needs: [build]
+  quirkyd-glibc-slot:
+    name: quirkyd glibc 2.28 prebuild
     if: >-
       inputs.test_files == '' ||
       contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts')
-    runs-on: ubuntu-latest
+      contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
+      contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts') ||
+      contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
+    runs-on: ubuntu-24.04
+    # Same toolchain as the server template qualification.
+    container: quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328
+    timeout-minutes: 25
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+      CC: gcc
+      CXX: g++
+      PYTHON: /opt/python/cp312-cp312/bin/python3
+    steps:
+      - name: Install glibc 2.28 prerequisites
+        run: |
+          for tool in git ps unzip which xz; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              dnf --disablerepo='epel*' install -y git procps-ng unzip which xz
+              break
+            fi
+          done
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - name: Trust the checked-out workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Build and smoke the linux-x64-glibc slot
+        run: |
+          pnpm build:quirkyd-prebuilds --slot=linux-x64-glibc
+          pnpm build:quirkyd-prebuilds --require-slots linux-x64-glibc
+          pnpm build:quirkyd-prebuilds --slot=linux-x64-glibc --smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: e2e-quirkyd-glibc-slot${{ inputs.artifact_suffix }}
+          path: out/quirkyd-prebuilds/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # The Markdown spec also runs in the general job, for its Electron case.
+  quirkyd-serve-mode-switch:
+    name: quirky serve Electron/quirkyd mode switch (D7)
+    needs: [build, quirkyd-glibc-slot]
+    if: >-
+      inputs.test_files == '' ||
+      contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
+      contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
+      contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts')
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       QUIRKY_BACKGROUND_LAUNCH: '1'
@@ -469,7 +615,9 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           persist-credentials: false
       - name: Install headless tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential ripgrep xvfb openbox x11-utils
+        env: &quirkyd_e2e_tool_packages
+          QUIRKY_E2E_APT_PACKAGES: build-essential python3 ripgrep xvfb openbox x11-utils
+        run: *install_e2e_tools
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
@@ -477,6 +625,10 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-quirkyd-glibc-slot${{ inputs.artifact_suffix }}
+          path: out/quirkyd-prebuilds/
       # The packaged quirkyd slot the T6-11 launcher runs: its own node-pty under the pinned Node.
       # The template is what `quirky serve`'s default selection materializes that slot from.
       - name: Build this runner's quirkyd slot and template
@@ -484,7 +636,7 @@ jobs:
           LAYOUT_OWNER: ${{ inputs.layout_owner }}
         run: |
           slot="$(node config/scripts/build-quirkyd-prebuilds.mjs --print-slot)"
-          pnpm build:quirkyd-prebuilds
+          test "$slot" = linux-x64-glibc
           pnpm build:quirkyd-prebuilds --require-slots "$slot"
           # The headless oracle's quirkyd host must hold the same layout owner as the Electron host,
           # and so must the template `quirky serve` materializes its server from.
@@ -558,9 +710,9 @@ jobs:
   # quirkyd template for the fixture's target (Debian, linux-x64-glibc), which only this job builds.
   quirkyd-ssh-docker:
     name: ssh on managed quirkyd (Docker ${{ matrix.shard }})
-    needs: [build]
+    needs: [build, quirkyd-glibc-slot]
     if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -577,7 +729,8 @@ jobs:
       - name: Fetch the 1.4.224 relay sources
         run: git fetch --no-tags --depth=1 https://github.com/stablyai/orca.git +refs/tags/v1.4.224:refs/tags/v1.4.224
       - name: Install headless tools
-        run: sudo apt-get update && sudo apt-get install -y build-essential ripgrep xvfb openbox x11-utils
+        env: *quirkyd_e2e_tool_packages
+        run: *install_e2e_tools
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
@@ -585,13 +738,16 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+      - uses: actions/download-artifact@v8
+        with:
+          name: e2e-quirkyd-glibc-slot${{ inputs.artifact_suffix }}
+          path: out/quirkyd-prebuilds/
       # Built to a path the app does not look at by default, so the relay-era phase has no template.
       # The switch-on leg deploys a switch-on server, so both sides of the host run one layout owner.
       - name: Build the linux-x64-glibc quirkyd template
         env:
           LAYOUT_OWNER: ${{ inputs.layout_owner }}
         run: |
-          pnpm build:quirkyd-prebuilds
           pnpm build:quirkyd-prebuilds --require-slots linux-x64-glibc
           if [ -n "$LAYOUT_OWNER" ]; then
             QUIRKY_LAYOUT_OWNER="$LAYOUT_OWNER" node config/scripts/build-quirkyd-template.mjs --targets linux-x64-glibc --dark-test-template

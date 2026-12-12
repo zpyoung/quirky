@@ -70,6 +70,8 @@ The `sidebar` family expands into `--sidebar`, `--sidebar-foreground`, `--sideba
 
 The warning family also provides `--status-warning` for compact marks and `--status-warning-border` for outlines. Pair warning surfaces with their foreground token and explicit status text; lost contact never implies that remote work exited.
 
+Use `status-success-foreground` on `status-success-background` for healthy states; `status-success` is for compact marks, not text. Ongoing checks use `status-info` and completed states that must stay distinct from open or healthy, such as merged reviews, use `status-completed`. Both have matching `-background` and `-border` tokens. Use labels or glyphs as well as color.
+
 ### Git decoration colors
 
 For diff status, file-tree decorations, and the changes view, use the git decoration tokens (mirroring VS Code's palette so users transferring from VS Code aren't surprised):

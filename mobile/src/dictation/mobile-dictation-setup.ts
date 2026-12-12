@@ -1,7 +1,3 @@
-import {
-  DICTATION_SESSION_LOST_MESSAGE,
-  hostDictationErrorMessage
-} from '../../../src/shared/speech/dictation/host-dictation-error-messages'
 import { translate, type Translate } from '../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../transport/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/types'
@@ -12,16 +8,14 @@ import {
   dictationModelDelete,
   dictationModelDownload,
   dictationSetupRead
-} from './mobile-dictation-operations'
+} from './mobile-dictation-model-operations'
 import { phoneSpeechLocale } from '../platform/speech/on-device-speech-locale'
 import type { MobileSpeechModelReply, MobileSpeechSetupReply } from './dictation-reply-schema'
+import { isSpeechlessServerError, speechlessServerMessage } from './mobile-dictation-errors'
 
 // Expose the reader’s salvaged shape; guarded members need not satisfy the host’s full setup type.
 export type MobileSpeechSetup = MobileSpeechSetupReply
 export type MobileSpeechModel = MobileSpeechModelReply
-
-// Map setup errors to the setup sheet instead of leaving the mic entry point at a toast.
-const SETUP_REQUIRED_CODES = new Set(['voice_dictation_disabled', 'voice_model_not_selected'])
 
 // Older runtimes predate models.list; show upgrade guidance. Keep the raw refusal because guidance needs both code and message.
 function isLegacyDesktopSpeechSetupReply(reply: RpcResponse): boolean {
@@ -36,120 +30,12 @@ function isLegacyDesktopSpeechSetupReply(reply: RpcResponse): boolean {
   )
 }
 
-// Headless servers lacked speech from 1.4.229 until #31174; name the required fix.
-function speechlessServerMessage(t: Translate): string {
-  return t(
-    'dictation.setup.serverUpdateRequired',
-    'Update Quirky on this server to use voice dictation.'
-  )
-}
-
-export function isSpeechlessServerError(message: string): boolean {
-  return message.startsWith('speech_unavailable')
-}
-
-/** A dictation refusal only a newer Quirky on the computer, or the server it reaches, fixes. */
-export function isDictationHostUpdateRefusal(message: string): boolean {
-  return isSpeechlessServerError(message) || message === 'dictation_already_active'
-}
-
 /** A setup read only a newer Quirky on the computer, or on the server it reaches, can answer. Its
  *  message is the old sentence, for a screen that doesn't show the shared update notice. */
 export class DictationHostUpdateError extends Error {}
 
-/**
- * Why dictation failed, in words. `hostUpdate` is the shared update line for the computer or server
- * this screen is on ("Needs a newer Quirky on …"); refusals an update fixes say it, or their old
- * sentence where the caller can't name it.
- */
-export function dictationFailureMessage(
-  message: string,
-  t: Translate,
-  hostUpdate?: string
-): string {
-  if (isSpeechlessServerError(message)) {
-    return hostUpdate ?? speechlessServerMessage(t)
-  }
-  if (message === 'dictation_already_active' && hostUpdate) {
-    // Only an older computer refuses a second device; another device is dictating there now.
-    return t(
-      'dictation.setup.inUseNeedsUpdate',
-      'Dictation is already in use on another device. {{update}} to dictate from both.',
-      { update: hostUpdate }
-    )
-  }
-  const fallback = hostDictationErrorMessage(message)
-  if (fallback === undefined) {
-    return message
-  }
-  switch (message) {
-    case 'dictation_already_active':
-      return t('dictation.setup.alreadyActive', fallback)
-    case 'dictation_session_limit':
-      return t('dictation.setup.sessionLimit', fallback)
-    case 'dictation_model_busy':
-      return t('dictation.setup.modelBusy', fallback)
-    case 'dictation_requires_mobile_client':
-      return t('dictation.setup.repairRequired', fallback)
-    case 'dictation_owner_mismatch':
-    case 'dictation_stream_not_started':
-    case 'dictation_stream_closing':
-      return dictationSessionLostMessage(t)
-    default:
-      return fallback
-  }
-}
-
-export function dictationSessionLostMessage(t: Translate): string {
-  return t('dictation.setup.sessionLost', DICTATION_SESSION_LOST_MESSAGE)
-}
-
-export function dictationSessionErrorMessage(
-  kind:
-    | 'permission-denied'
-    | 'unavailable'
-    | 'recording-failed'
-    | 'no-speech'
-    | 'interrupted'
-    | 'input-closed'
-): string {
-  switch (kind) {
-    case 'permission-denied':
-      return translate(
-        'hooks.useMobileDictation.microphonePermissionDenied',
-        'Microphone permission denied'
-      )
-    case 'unavailable':
-      return translate(
-        'hooks.useMobileDictation.microphoneInitFailed',
-        'Failed to initialize microphone'
-      )
-    case 'recording-failed':
-      return translate(
-        'hooks.dictationDesktopStart.recordingFailed',
-        'Failed to start microphone recording'
-      )
-    case 'no-speech':
-      return translate('hooks.useMobileDictation.noSpeech', 'No speech detected.')
-    case 'interrupted':
-      return translate(
-        'hooks.useMobileDictation.microphoneInterrupted',
-        'Voice dictation stopped because the microphone was interrupted. Try again.'
-      )
-    case 'input-closed':
-      return translate(
-        'hooks.useMobileDictation.inputClosed',
-        'Voice dictation stopped because this session is no longer accepting input. Try again.'
-      )
-  }
-}
-
 function isSpeechlessServerReply(reply: RpcResponse): boolean {
   return !reply.ok && isSpeechlessServerError(reply.error?.message ?? '')
-}
-
-export function isDictationSetupRequiredError(message: string): boolean {
-  return SETUP_REQUIRED_CODES.has(message) || message.startsWith('voice_model_not_ready:')
 }
 
 /** `worktreeId` asks for that repo's dictionary terms too. */

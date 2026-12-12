@@ -84,7 +84,11 @@ export function showEditorBufferView(
   file: OpenFile,
   record: EditorBufferRecord | undefined
 ): OpenFile {
-  return record ? { ...file, ...record } : file
+  if (!record) {
+    return file
+  }
+  const { pdfForm: _pdfForm, ...mirror } = record
+  return { ...file, ...mirror }
 }
 
 /** The state after a reconcile, with `openFiles` as the caller wrote it. */

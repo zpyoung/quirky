@@ -164,6 +164,25 @@ describe('readStatusSessions', () => {
     await expect(readStatusSessions(client)).resolves.toEqual([])
   })
 
+  it('skips a naming-only snapshot and returns the full snapshot after it', async () => {
+    const client = streamClient(async (onFrame, signal) => {
+      onFrame({ type: 'snapshot', sessions: [], namingActiveSessionIds: ['s1'] })
+      onFrame({
+        type: 'snapshot',
+        sessions: [{ sessionId: 's1', workspaceId: 'w1', agent: 'claude' }]
+      })
+      await untilAborted(signal)
+    })
+    await expect(readStatusSessions(client)).resolves.toMatchObject([{ sessionId: 's1' }])
+  })
+
+  it('reports unavailable, not an empty list, when only a naming snapshot arrives', async () => {
+    const client = streamClient(async (onFrame) => {
+      onFrame({ type: 'snapshot', sessions: [], namingActiveSessionIds: [] })
+    })
+    await expect(readStatusSessions(client)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
   it('rejects a malformed snapshot as invalid_runtime_response and closes the stream', async () => {
     let aborted = false
     const client = streamClient(async (onFrame, signal) => {

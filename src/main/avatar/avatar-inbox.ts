@@ -1,12 +1,12 @@
 import {
   AVATAR_BATCH_WINDOW_MS,
-  isAvatarItemKind,
   type AvatarLogEntry,
   type AvatarSessionState,
   type InboxBatch,
   type InboxItem,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
+import { countNeedsYou, needsYouItemView } from '../../shared/needs-you/needs-you-types'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { unrefTimer } from './avatar-runtime-ports'
 import type { AvatarStores } from './avatar-stores'
@@ -17,20 +17,19 @@ const WOKEN_PRUNE_AT = 500
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
 
 /**
- * `avatar.state`: the session, every open item that needs judgment, and how many of them are
- * with you rather than the avatar. Held items are still the avatar's; informational ones never
- * need you, and kinds only Needs you records are not the avatar's to see.
+ * `avatar.state`: the session, every open item on either surface with its shared stable id, and
+ * how many of them count as with you under the Needs you semantics (blocking, not held, never
+ * updates). Informational and Needs-you-only kinds stay visible here; they simply do not wake
+ * the avatar, and held items are shown without counting.
  */
 export function readAvatarState(
   session: AvatarSessionState,
   inbox: Pick<AvatarStores['inbox'], 'listByState'>
 ): { session: AvatarSessionState; needsYou: number; items: InboxItem[] } {
-  const items = inbox
-    .listByState(OPEN_STATES)
-    .filter((item) => !item.informational && isAvatarItemKind(item.kind))
+  const items = inbox.listByState(OPEN_STATES)
   return {
     session,
-    needsYou: items.filter((item) => item.state !== 'held').length,
+    needsYou: countNeedsYou(items.map((item) => needsYouItemView(item))),
     items
   }
 }
@@ -72,17 +71,18 @@ export class AvatarInbox {
 
   constructor(private readonly deps: AvatarInboxDeps) {}
 
-  /** A held item from the local hold or a remote mirror. Anything not held is ignored. */
+  /**
+   * A held item from the local hold or a remote mirror. Anything not held is ignored, so
+   * informational, `direct` and `delivered-direct` items stay visible without waking again.
+   * An item already pending whose window was cancelled (a disable) reopens a window here.
+   */
   add(item: InboxItem): void {
-    if (
-      item.state !== 'held' ||
-      item.informational ||
-      this.woken.has(item.id) ||
-      this.pendingItemIds.includes(item.id)
-    ) {
+    if (item.state !== 'held' || item.informational || this.woken.has(item.id)) {
       return
     }
-    this.pendingItemIds.push(item.id)
+    if (!this.pendingItemIds.includes(item.id)) {
+      this.pendingItemIds.push(item.id)
+    }
     if (item.blocked) {
       this.flushNow()
       return

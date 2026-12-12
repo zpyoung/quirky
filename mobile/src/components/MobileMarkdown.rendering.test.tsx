@@ -16,6 +16,13 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
+// The full-size sheet's native deps stay out of plain-prose tests: safe-area's Flow subpath
+// fails to parse here, and clipboard/icons are only reached through its copy button.
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
+}))
+vi.mock('lucide-react-native', () => ({ Check: 'Check', Copy: 'Copy' }))
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => true) }))
 
 let renderer: ReactTestRenderer | null = null
 
@@ -260,6 +267,23 @@ it('draws resolved issue, pull request and commit mentions as chips and leaves t
     .findAll((node) => isText(node) && typeof node.props.onPress === 'function')
     .map(flatten)
   expect(pressable).toEqual(['QRK-38', 'PR #770', '411a6511d1'])
+  press(tree, 'QRK-38')
+  expect(open).toHaveBeenCalledWith({ kind: 'issue', key: 'QRK-38' })
   press(tree, 'PR #770')
   expect(open).toHaveBeenCalledWith({ kind: 'pr', number: 770 })
+  press(tree, '411a6511d1')
+  expect(open).toHaveBeenCalledWith({ kind: 'commit', rev: '411a6511d1' })
+  expect(open.mock.calls).toEqual([
+    [{ kind: 'issue', key: 'QRK-38' }],
+    [{ kind: 'pr', number: 770 }],
+    [{ kind: 'commit', rev: '411a6511d1' }]
+  ])
+})
+
+it('leaves issue, pull request and commit mentions as plain text when no chip assets are supplied', () => {
+  const tree = render('Fixed QRK-38 in PR #770 at 411a6511d1.')
+  expect(texts(tree)).toEqual(['Fixed QRK-38 in PR #770 at 411a6511d1.'])
+  expect(
+    tree.root.findAll((node) => isText(node) && typeof node.props.onPress === 'function')
+  ).toEqual([])
 })

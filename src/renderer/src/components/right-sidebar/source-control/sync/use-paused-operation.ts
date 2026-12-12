@@ -7,7 +7,10 @@ import {
   requestEditorSaveQuiesce
 } from '@/components/editor/editor-autosave'
 import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
-import { GIT_PAUSED_OPERATION_ERRORS as errors } from '../../../../../../shared/git-paused-operation'
+import {
+  GIT_PAUSED_OPERATION_ERRORS as errors,
+  type GitPausedOperationOutcome
+} from '../../../../../../shared/git-paused-operation'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import {
   confirmAndAbortPausedOperation,
@@ -30,6 +33,23 @@ function subscribeToUpdates(listener: () => void): () => void {
 function notifyUpdateListeners(): void {
   for (const listener of updateListeners) {
     listener()
+  }
+}
+
+function notifyAutostashConflict(outcome: GitPausedOperationOutcome | void): void {
+  if (outcome?.kind === 'autostash-conflict') {
+    toast.warning(
+      translate(
+        'scmPaused.autostashRestoredConflicts',
+        'The rebase ended, but restoring the autostash created conflicts.'
+      ),
+      {
+        description: translate(
+          'scmPaused.autostashRestoredConflictsDescription',
+          'Review the unmerged files before starting another Git operation. Git kept the stash.'
+        )
+      }
+    )
   }
 }
 
@@ -85,9 +105,13 @@ export function usePausedOperation({
         if (request.action === 'abort') {
           if (operation !== 'unknown') {
             refresh = true
-            await confirmAndAbortPausedOperation(target, worktreeId, operation, (legacy) =>
-              confirm(pausedAbortConfirmation(operation, legacy))
+            const outcome = await confirmAndAbortPausedOperation(
+              target,
+              worktreeId,
+              operation,
+              (legacy) => confirm(pausedAbortConfirmation(operation, legacy))
             )
+            notifyAutostashConflict(outcome)
           }
           return
         }
@@ -101,7 +125,34 @@ export function usePausedOperation({
             return
           }
           refresh = true
-          await updatePausedOperation(target, worktreeId, { ...request, operation: live })
+          const outcome = await updatePausedOperation(target, worktreeId, {
+            ...request,
+            operation: live,
+            reportOutcome: true
+          })
+          notifyAutostashConflict(outcome)
+          if (
+            outcome?.kind === 'empty-replay' &&
+            (await confirm({
+              title: translate('scmPaused.skipEmptyRebaseTitle', 'Skip empty rebase step?'),
+              description: translate(
+                'scmPaused.skipEmptyRebaseDescription',
+                'Git found no changes to replay from {{replayOid}}. Skip this commit and continue the rebase, or cancel to leave it paused.',
+                { replayOid: outcome.replayOid.slice(0, 12) }
+              ),
+              confirmLabel: 'Skip step',
+              confirmVariant: 'destructive'
+            }))
+          ) {
+            notifyAutostashConflict(
+              await updatePausedOperation(target, worktreeId, {
+                action: 'skip-empty-rebase',
+                operation: outcome.operation,
+                replayOid: outcome.replayOid,
+                reportOutcome: true
+              })
+            )
+          }
         } else {
           if (
             request.action === 'accept-deletion' &&

@@ -29,6 +29,11 @@ export type AgentSessionBackgroundTask = {
   startedAt?: number
   /** Cumulative provider-reported token usage, where the provider supplies it. */
   totalTokens?: number
+  /** The host confirmed this task's work merged (its own task-to-review join says the review
+   *  for this task landed). Optional for mixed versions: absent means unconfirmed, never merged.
+   *  A host sets it only on that confirmation — never from completion, a label, or a branch or
+   *  workspace-level review state alone. Older clients ignore it; older hosts send none. */
+  merged?: boolean
   /** Whether this row's own stop can act on it. Absent means yes: every host
    *  that predates this field published only backgrounded, stoppable rows, and
    *  a client that read absence as "not stoppable" would hide a working control
@@ -74,6 +79,7 @@ function backgroundTaskFieldsEqual(
     left.state === right.state &&
     left.startedAt === right.startedAt &&
     left.totalTokens === right.totalTokens &&
+    left.merged === right.merged &&
     left.stoppable === right.stoppable
   )
 }

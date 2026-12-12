@@ -371,6 +371,7 @@ export function useStructuredAgentSession(args: {
     isWorking,
     queueSendsNext: transportState.queueSendsNext,
     workingStartedAt: transportState.turnTiming.workingStartedAt,
+    hostClockOffsetMs: transportState.hostClockOffsetMs,
     settledTurns: transportState.turnTiming.settledTurns,
     turnActivity: transportState.turnActivity,
     backgroundTasks: transportState.backgroundTasks,

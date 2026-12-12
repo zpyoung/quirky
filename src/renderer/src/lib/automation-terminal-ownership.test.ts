@@ -261,6 +261,53 @@ describe('automation terminal ownership', () => {
     expect(closeTab).not.toHaveBeenCalled()
   })
 
+  it('leaves the pane live while background watchers hold the finished turn open', async () => {
+    const { closeTab, shutdownCompletedAgentPaneForHibernation, store, update } = createStore()
+    const ownership = own(store)
+    update({
+      agentStatusByPaneKey: {
+        [PANE_KEY]: {
+          ...RESUMABLE_DONE_ENTRY,
+          state: 'working',
+          workingMode: 'monitoring',
+          mainAgent: { state: 'done', stateStartedAt: 300 }
+        }
+      }
+    })
+
+    expect(await ownership.finalize({ preservePane: true })).toBeNull()
+    expect(shutdownCompletedAgentPaneForHibernation).not.toHaveBeenCalled()
+    expect(closeTab).not.toHaveBeenCalled()
+  })
+
+  it('leaves the pane live while a live child view still lists running work', async () => {
+    const { closeTab, shutdownCompletedAgentPaneForHibernation, store, update } = createStore()
+    const ownership = own(store)
+    update({
+      agentStatusByPaneKey: {
+        [PANE_KEY]: {
+          ...RESUMABLE_DONE_ENTRY,
+          children: [
+            {
+              id: 'child-1',
+              kind: 'command',
+              state: 'monitoring',
+              membership: 'live',
+              firstObservedAt: 300,
+              observedAt: 300,
+              stoppable: false,
+              invocation: { invocationId: 'inv-1', generation: 0 }
+            }
+          ]
+        }
+      }
+    })
+
+    expect(await ownership.finalize({ preservePane: false })).toBeNull()
+    expect(shutdownCompletedAgentPaneForHibernation).not.toHaveBeenCalled()
+    expect(closeTab).not.toHaveBeenCalled()
+  })
+
   it('release consumes ownership without closing the terminal', async () => {
     const { closeTab, store } = createStore()
     const ownership = own(store)

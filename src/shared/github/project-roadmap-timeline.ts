@@ -145,19 +145,18 @@ export function parseRoadmapDate(value: string): number | null {
   if (!match) {
     return null
   }
-  const [, year, month, day] = match
-  const ms = Date.UTC(Number(year), Number(month) - 1, Number(day))
-  if (Number.isNaN(ms)) {
-    return null
-  }
+  const year = Number(match[1])
+  const month = Number(match[2]) - 1
+  const day = Number(match[3])
+  const ms = Date.UTC(year, month, day)
   // Why: Date.UTC normalizes overflow (2026-02-30 → Mar 2) instead of failing;
   // round-trip the components so an invalid calendar date is rejected, not
   // silently moved to a different day.
   const roundTrip = new Date(ms)
   if (
-    roundTrip.getUTCFullYear() !== Number(year) ||
-    roundTrip.getUTCMonth() !== Number(month) - 1 ||
-    roundTrip.getUTCDate() !== Number(day)
+    roundTrip.getUTCFullYear() !== year ||
+    roundTrip.getUTCMonth() !== month ||
+    roundTrip.getUTCDate() !== day
   ) {
     return null
   }
@@ -185,12 +184,9 @@ export function getRoadmapSpan(
     const days = value.duration > 0 ? value.duration : 1
     return { startMs, endMs: startMs + days * ROADMAP_DAY_MS, point: false }
   }
-  if (source.kind === 'date-point') {
-    const ms = readDateValue(row, source.field)
-    return ms === null ? null : { startMs: ms, endMs: ms + ROADMAP_DAY_MS, point: true }
-  }
-  const startValue = readDateValue(row, source.startField)
-  const targetValue = readDateValue(row, source.targetField)
+  const range = source.kind === 'date-range'
+  const startValue = readDateValue(row, range ? source.startField : source.field)
+  const targetValue = range ? readDateValue(row, source.targetField) : null
   if (startValue === null || targetValue === null) {
     const known = startValue ?? targetValue
     return known === null ? null : { startMs: known, endMs: known + ROADMAP_DAY_MS, point: true }
@@ -244,13 +240,11 @@ export function buildRoadmapTicks(
     lastIdxExclusive = Math.min(lastIdxExclusive, firstIdx + MAX_TICKS)
   }
   const ticks: RoadmapTick[] = []
+  let startMs = unitStart(firstIdx, zoom)
   for (let index = firstIdx; index < lastIdxExclusive; index++) {
-    const startMs = unitStart(index, zoom)
-    ticks.push({
-      key: new Date(startMs).toISOString().slice(0, 10),
-      startMs,
-      endMs: unitStart(index + 1, zoom)
-    })
+    const endMs = unitStart(index + 1, zoom)
+    ticks.push({ key: new Date(startMs).toISOString().slice(0, 10), startMs, endMs })
+    startMs = endMs
   }
   return ticks
 }

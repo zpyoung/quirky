@@ -294,11 +294,17 @@ export async function linkServerHeldRepositories(args: {
   const manifest = createQuirkydMigrationManifest(view, target, {
     migrationId: cutover.migrationId,
     destinationEnvironmentId: cutover.destinationEnvironmentId,
-    now: () => new Date(cutover.manifest.createdAt)
+    now: () => new Date(cutover.manifest.createdAt),
+    suspendedSchedules: new Map(
+      cutover.manifest.payload.dormantState?.automations
+        ?.filter((row) => row.enabled)
+        .map((row) => [row.id, row.scheduleLaunchPolicy])
+    )
   })
   const relinked: QuirkydMigrationSourceCutover = {
     ...cutover,
     phase: 'source-fenced',
+    scheduleStageAttempted: undefined,
     updatedAt: (args.now ?? (() => new Date()))().toISOString(),
     manifestSha256: manifest.manifestSha256,
     manifest,

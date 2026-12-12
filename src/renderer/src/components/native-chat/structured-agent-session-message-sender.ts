@@ -108,7 +108,12 @@ export function sendStructuredAgentSessionMessage(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget }
 ): StructuredAgentSessionSent | null {
   const entry = takeStructuredAgentSessionSendSlot(input)
-  return entry ? dispatch(entry, input.target) : null
+  if (!entry) {
+    return null
+  }
+  const sent = dispatch(entry, input.target)
+  input.onAdmitted?.(sent)
+  return sent
 }
 
 export type StructuredAgentSessionReservedSend = {
@@ -150,6 +155,7 @@ export function reserveStructuredAgentSessionSend(
   const outcome = new Promise<StructuredAgentSessionSendOutcome>((resolve) => {
     settleReservation = resolve
   })
+  input.onAdmitted?.({ clientMessageId: entry.clientMessageId, outcome })
   const held = (): StructuredAgentSessionPendingSend | undefined =>
     sent ? undefined : findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
   const deadline = setTimeout(() => {

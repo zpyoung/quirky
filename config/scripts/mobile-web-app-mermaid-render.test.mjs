@@ -22,7 +22,10 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as esbuild from 'esbuild'
 import { chromium, webkit } from 'playwright-core'
+import { lucideBarrelPlugin } from './build-mobile-web-app-bundle.mjs'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
+import { packagedMermaidPageEnginePlugin } from '../../mobile/scripts/build-mermaid-page-engine.mjs'
+import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
 import {
   createBundleServer,
   installCspViolationRecorder,
@@ -94,8 +97,11 @@ createRoot(document.getElementById('root')).render(createElement(Harness))
 const bundles = mobileWebAppDependenciesPresent()
 const describeMermaid = bundles ? describe : describe.skip
 
+/** @type {string | null} */
 let scratch = null
+/** @type {import('node:http').Server | null} */
 let server = null
+/** @type {string | null} */
 let origin = null
 
 beforeAll(async () => {
@@ -128,15 +134,43 @@ beforeAll(async () => {
     outdir: outDir,
     entryNames: 'mermaid-check',
     chunkNames: 'chunk-[hash]',
-    target: ['es2022'],
+    target: [MOBILE_WEB_TARGET],
     jsx: 'automatic',
     logLevel: 'silent',
     nodePaths: [join(mobileDir, 'node_modules')],
     alias: { 'react-native': 'react-native-web' },
+    // The builder's own two plugins: the pre-bundled real mermaid engine, and the lucide barrel
+    // shim, because `lucide-react-native`'s barrel re-exports a `LucideProvider` its context
+    // module does not export — the page's icons do not link without the shim the bundle applies.
+    plugins: [packagedMermaidPageEnginePlugin(), lucideBarrelPlugin],
     // The web sibling is what the page runs; the native file reaches a WebView that a browser
-    // renders as a line of text.
-    resolveExtensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.js'],
-    define: { __DEV__: 'false', 'process.env.NODE_ENV': '"production"' }
+    // renders as a line of text. `.web.jsx`/`.jsx`/`.json` are the builder's own list: without
+    // the web entries `react-native-svg`, which the icons pull in, resolves its Fabric
+    // components and fails on `codegenNativeComponent`.
+    resolveExtensions: [
+      '.web.tsx',
+      '.web.ts',
+      '.web.jsx',
+      '.web.js',
+      '.tsx',
+      '.ts',
+      '.jsx',
+      '.js',
+      '.json'
+    ],
+    // Four of the builder's shims, for the same reason the rich-markdown check carries them: RN
+    // ships untranspiled JSX in `.js`, reads `process.env` at module scope, and assumes a Metro
+    // `global` — the viewer's safe-area and icon modules reach all three.
+    loader: { '.js': 'jsx' },
+    banner: {
+      js: "globalThis.process ??= { env: { NODE_ENV: 'production', EXPO_OS: 'web' }, platform: 'web', version: '', nextTick: (fn) => setTimeout(fn, 0) };"
+    },
+    define: {
+      global: 'globalThis',
+      __DEV__: 'false',
+      'process.env.NODE_ENV': '"production"',
+      'process.env.EXPO_OS': '"web"'
+    }
   })
   await writeFile(
     join(outDir, 'index.html'),
@@ -181,12 +215,17 @@ function installJitRecorder() {
     return realEval.call(globalThis, source)
   }
   const RealFunction = globalThis.Function
+  /**
+   * @this {unknown}
+   * @param {...string} args
+   * @returns {Function}
+   */
   function PatchedFunction(...args) {
     record('Function', args.map((one) => String(one).slice(0, 40)).join('|'))
     return RealFunction.apply(this, args)
   }
   PatchedFunction.prototype = RealFunction.prototype
-  globalThis.Function = PatchedFunction
+  globalThis.Function = Object.assign(PatchedFunction, RealFunction)
 }
 
 /**
@@ -194,6 +233,8 @@ function installJitRecorder() {
  *
  * `__quirkyJit` being non-empty is the precondition: an attribution filter over a list nothing ever
  * wrote to answers "none from the page" for a recorder that was never installed.
+ *
+ * @param {import('playwright-core').Page} page
  */
 async function pageJitCalls(page) {
   const all = await page.evaluate(() => globalThis.__quirkyJit)
@@ -201,16 +242,24 @@ async function pageJitCalls(page) {
   return all.filter((one) => /mermaid-check\.js|\/chunk-/.test(one.stack))
 }
 
-/** What the component has on the page: its frame, the SVG under it, and every SVG anywhere. */
+/**
+ * What the component has on the page: its frame, the diagram SVG under it, and every diagram SVG
+ * anywhere.
+ *
+ * A diagram is the SVG mermaid stamped with this component's render id. The frame also holds the
+ * expand control's icon, an SVG of the component's own, and counting every SVG would read that
+ * icon as a second diagram.
+ */
 function readDiagram() {
   const frame = document.querySelector('[data-testid="mermaid-diagram"]')
-  const svg = frame?.querySelector('svg') ?? null
+  const isDiagram = (one) => (one.id ?? '').startsWith('quirky-mermaid-')
+  const svg = frame ? ([...frame.querySelectorAll('svg')].find(isDiagram) ?? null) : null
   return {
     framed: frame !== null,
-    inFrame: frame ? frame.querySelectorAll('svg').length : -1,
-    // Every SVG in the document, not only the framed one: mermaid renders into a temporary
+    inFrame: frame ? [...frame.querySelectorAll('svg')].filter(isDiagram).length : -1,
+    // Every diagram in the document, not only the framed one: mermaid renders into a temporary
     // element of its own, and an orphan left in the body is invisible to a count under the host.
-    inDocument: document.querySelectorAll('svg').length,
+    inDocument: [...document.querySelectorAll('svg')].filter(isDiagram).length,
     sourceBox: document.querySelector('[data-testid="mermaid-diagram-source"]') !== null,
     id: svg?.id ?? null,
     html: svg?.outerHTML ?? null,
@@ -218,7 +267,13 @@ function readDiagram() {
   }
 }
 
+/**
+ * @param {import('playwright-core').Browser | null} browser
+ */
 async function openPage(browser) {
+  if (browser === null) {
+    throw new Error('browser was not launched')
+  }
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   const consoleErrors = []
   page.on('console', (message) => {
@@ -240,6 +295,10 @@ async function openPage(browser) {
  *
  * `contains` is for a source change, where "an SVG is present" is already true of the diagram being
  * replaced: naming a label only the new diagram carries is what makes the wait about the new one.
+ *
+ * @param {import('playwright-core').Page} page
+ * @param {string} source
+ * @param {string | null} [contains=null]
  */
 async function show(page, source, contains = null) {
   await page.evaluate(
@@ -259,6 +318,7 @@ async function show(page, source, contains = null) {
   }, contains)
 }
 
+/** @param {import('playwright-core').Page} page */
 async function unmount(page) {
   await page.evaluate(() => globalThis.__quirkyMermaidSet({ mounted: false, source: '' }))
   await page.waitForFunction(
@@ -279,6 +339,7 @@ describeMermaid(
   () => {
     for (const engine of ENGINES) {
       describe(engine.name, () => {
+        /** @type {import('playwright-core').Browser | null} */
         let browser = null
 
         beforeAll(async () => {
@@ -310,7 +371,7 @@ describeMermaid(
             // importing the package rather than the artifact fetched 27 here and emitted 103 in
             // the app bundle, which is what spends the shell's asset budget.
             expect(fetched.filter((url) => url.includes('/chunk-'))).toHaveLength(1)
-            expect(fetched.filter((url) => !url.startsWith(origin))).toEqual([])
+            expect(fetched.filter((url) => !url.startsWith(origin ?? ''))).toEqual([])
           } finally {
             await page.close()
           }
@@ -371,6 +432,9 @@ describeMermaid(
             await show(page, HOSTILE)
             const inert = await page.evaluate(() => {
               const frame = document.querySelector('[data-testid="mermaid-diagram"]')
+              if (frame === null) {
+                throw new Error('mermaid diagram frame is missing')
+              }
               return {
                 rendered: frame?.querySelector('svg') !== null,
                 scripts: frame.querySelectorAll('script').length,

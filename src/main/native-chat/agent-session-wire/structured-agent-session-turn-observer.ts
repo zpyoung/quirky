@@ -9,12 +9,11 @@
 // WHY ASYNC: a snapshot walks the work tree. Nothing here sits on a write's path: a commit is
 // scanned synchronously for what is new, and the git work and the follow-up write run after it.
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalCursor,
-  type AgentJournalItemBody,
-  type AgentJournalItemIdentity,
-  type AgentJournalTurnScope
+import type {
+  AgentJournalCursor,
+  AgentJournalItemBody,
+  AgentJournalItemIdentity,
+  AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type { TurnChangesFile } from '../../../shared/agent-session-journal-v1-items'
@@ -27,8 +26,12 @@ import {
   type WorkspaceTreeSnapshot
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
+import {
+  hostProducerReviewDeps,
+  TurnObserverProducerReview,
+  type TurnObserverProducerReviewDeps
+} from './turn-observer-producer-review'
 import { TurnToolResults } from './turn-tool-results'
-import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
@@ -71,7 +74,7 @@ export type TurnObserverWorkspace = {
 export type { TurnObserverListener, TurnObserverUnattributedReason } from './turn-observer-listener'
 export { registerHostTurnObserverListener } from './turn-observer-listener'
 
-export type StructuredAgentSessionTurnObserverDeps = {
+export type StructuredAgentSessionTurnObserverDeps = TurnObserverProducerReviewDeps & {
   /** Where the session's agent runs; null when this host has no directory for it. */
   workspace: (sessionId: string) => Promise<TurnObserverWorkspace | null>
   /** The fence a host-written row is stamped with. */
@@ -82,7 +85,6 @@ export type StructuredAgentSessionTurnObserverDeps = {
   snapshot?: typeof snapshotWorkspaceTree
   changes?: typeof listTreeChanges
   turnListener?: TurnObserverListener
-  reviewCards?: Pick<ChatReviewCards, 'record'>
 }
 
 type TurnBefore =
@@ -105,11 +107,13 @@ type SessionState = {
 const MAX_OBSERVED_SESSIONS = 64
 
 export class StructuredAgentSessionTurnObserver {
+  private readonly producerReview: TurnObserverProducerReview
   private readonly states = new Map<string, SessionState>()
   private readonly pending = new Set<Promise<void>>()
   private readonly notifier: TurnObserverNotifier
 
   constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {
+    this.producerReview = new TurnObserverProducerReview(this.deps)
     this.notifier = createTurnObserverNotifier(
       () => this.deps.turnListener,
       () => this.deps.logger
@@ -171,6 +175,7 @@ export class StructuredAgentSessionTurnObserver {
         unstartedTurns,
         tools: new TurnToolResults({
           sessionId,
+          onReviewMerged: (sessionId) => this.deps.onReviewMerged?.(sessionId),
           reviewCards: this.deps.reviewCards,
           read: (itemId) => journalRef.deref()?.itemBody(itemId) ?? null,
           current: () =>
@@ -181,6 +186,7 @@ export class StructuredAgentSessionTurnObserver {
         })
       }
       this.remember(sessionId, next)
+      this.producerReview.replayReviewEvidence(sessionId, journal, next.tools)
       return
     }
     this.settleWatched(sessionId, state, journal)
@@ -188,8 +194,13 @@ export class StructuredAgentSessionTurnObserver {
       const floor = state.sequence
       state.sequence = cursor.sequence
       journal.visitItemsWithLinkage((itemId, sequence, body, attribution) => {
-        if (sequence > floor && isRootAgentJournalItem(attribution)) {
-          this.observeNewItem(sessionId, state, itemId, body, attribution.turnScope)
+        const fresh = Math.sign(sequence - floor) === 1
+        if (fresh) {
+          if (isRootAgentJournalItem(attribution)) {
+            this.observeNewItem(sessionId, state, itemId, body, attribution.turnScope)
+          } else if (body.kind === 'tool-call') {
+            this.producerReview.observeReviewCall(sessionId, state.tools, itemId, body, attribution)
+          }
         }
       })
     }
@@ -277,7 +288,7 @@ export class StructuredAgentSessionTurnObserver {
       return
     }
     if (body.kind === 'tool-call') {
-      state.tools.observe(itemId, body, turnScope ?? AGENT_JOURNAL_THREAD_SCOPE)
+      this.producerReview.observeToolCall(sessionId, state.tools, itemId, body, turnScope)
     }
   }
 
@@ -512,7 +523,7 @@ export function createHostTurnObserver(
     },
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
-    reviewCards: new ChatReviewCards(),
+    ...hostProducerReviewDeps(deps),
     get logger() {
       return deps().logger
     },

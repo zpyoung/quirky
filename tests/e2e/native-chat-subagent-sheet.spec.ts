@@ -6,8 +6,7 @@ import {
   chatComposer,
   chatSendButton,
   chatTab,
-  chatView,
-  sendChatPrompt
+  chatView
 } from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 
@@ -36,9 +35,11 @@ test('opens a subagent reply in the chat pane and restores focus on Escape', asy
   await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
   await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
   const chat = chatView(page)
-  await chatComposer(chat).click()
+  const container = chat.locator('[data-composer-mode]')
+  const toolbar = container.locator('[data-composer-toolbar]')
+  await chatComposer(container).click()
   await page.keyboard.type('Delegate the release notes')
-  await chatSendButton(chat).click()
+  await chatSendButton(toolbar).click()
   const trigger = chat
     .locator('li[data-agent-state]')
     .getByRole('button', { name: /Map release notes/ })
@@ -70,7 +71,11 @@ test('keeps five subagents on a card and the strip, and a subagent permission in
   const sessionId = await createChatOnHost(page, worktreeId)
   await (await chatTab(page, worktreeId, sessionId)).click()
   const chat = chatView(page)
-  await sendChatPrompt(page, chat, 'Start the five builds')
+  const container = chat.locator('[data-composer-mode]')
+  const toolbar = container.locator('[data-composer-toolbar]')
+  await chatComposer(container).click()
+  await page.keyboard.type('Start the five builds')
+  await chatSendButton(toolbar).click()
 
   // SC-12: T1 finished, T3 waits on the owner and the other three work on.
   const card = chat.locator('[data-task-card]')
@@ -100,7 +105,7 @@ test('keeps five subagents on a card and the strip, and a subagent permission in
 
   // The answered permission becomes a step of the run that asked: T3's own, named for it, in the
   // card's turn below the card. The Agent calls draw only as the card's rows.
-  const turn = chat.locator('section[data-turn-key]', { has: card })
+  const turn = chat.locator('section[data-turn-key]', { has: page.locator('[data-task-card]') })
   const t3Run = turn.locator('[data-work-run][data-run-producer="Build T3"]')
   await expect(t3Run).toHaveCount(1)
   await expect(t3Run.getByRole('button', { name: /^Build T3 · / })).toBeVisible()

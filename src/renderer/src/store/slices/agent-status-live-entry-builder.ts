@@ -162,19 +162,54 @@ export function buildAgentStatusLiveEntry(
     agentType: identity.agentType,
     state: payload.state
   })
-  const providerSession =
-    metadata?.providerSession ??
-    (canReuseExistingProviderSession ? existing.providerSession : undefined)
   const existingProviderSession = canReuseExistingProviderSession
     ? existing.providerSession
     : undefined
-  const providerSessionChanged =
-    Boolean(metadata?.providerSession && existingProviderSession) &&
+  // Why: a plugin hook's nested same-agent CLI (e.g. `claude -p` from a Stop hook) inherits the
+  // pane env and reports its own session. Only proven identity may hold the prior session back:
+  // the host pane owner still naming it, or the incoming launch token matching the token the
+  // registry recorded for that prior session. An unproven different session is a genuine
+  // replacement — a fresh provider instance, or a new session after a confirmed quit record.
+  const sleepingRecord = state.sleepingAgentSessionsByPaneKey[paneKey]
+  const priorProviderSession =
+    existingProviderSession ??
+    (sleepingRecord?.agent === identity.agentType ? sleepingRecord.providerSession : undefined)
+  const hostOwnerSession =
+    metadata?.paneOwner?.agent === identity.agentType ? metadata.paneOwner.session : undefined
+  const registryEntryForLaunch = state.agentLaunchConfigByPaneKey[paneKey]
+  const registryLaunchToken = registryEntryForLaunch?.identity.launchToken
+  const incomingLaunchToken = metadata?.launchToken
+  const provenSameLaunchAsPrior = Boolean(
+    incomingLaunchToken !== undefined &&
+    registryLaunchToken === incomingLaunchToken &&
+    priorProviderSession &&
+    registryEntryForLaunch?.identity.providerSession &&
+    agentProviderSessionsEqual(
+      identity.agentType,
+      registryEntryForLaunch.identity.providerSession,
+      priorProviderSession
+    )
+  )
+  const protectsPriorProviderSession = Boolean(
+    metadata?.providerSession &&
+    priorProviderSession &&
+    metadata.providerSession.id !== priorProviderSession.id &&
+    (existing === undefined || existing.agentType === identity.agentType) &&
     !agentProviderSessionsEqual(
       identity.agentType,
-      metadata?.providerSession,
-      existingProviderSession
-    )
+      metadata.providerSession,
+      priorProviderSession
+    ) &&
+    hostOwnerSession !== metadata.providerSession.id &&
+    (hostOwnerSession === priorProviderSession.id || provenSameLaunchAsPrior)
+  )
+  const providerSession = protectsPriorProviderSession
+    ? priorProviderSession
+    : (metadata?.providerSession ??
+      (canReuseExistingProviderSession ? existing.providerSession : undefined))
+  const providerSessionChanged =
+    Boolean(providerSession && existingProviderSession) &&
+    !agentProviderSessionsEqual(identity.agentType, providerSession, existingProviderSession)
   const statusTabId = routing?.tabId ?? existing?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined
   const statusTerminalHandle = routing?.terminalHandle ?? existing?.terminalHandle
   const registryEntry = state.agentLaunchConfigByPaneKey[paneKey]

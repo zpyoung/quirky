@@ -1,11 +1,14 @@
-import { act } from 'react-test-renderer'
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import {
   installChatViewHooks,
   composer,
+  hostType,
   render,
   update
 } from './MobileNativeChatView.harness.test-fixture'
+import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 
 vi.mock('react-native', async () => {
   const { reactNativeStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
@@ -35,6 +38,28 @@ vi.mock('./MobileNativeChatComposer', async () => {
   return composerStub()
 })
 
+// The harness Overrides type predates 'unavailable', so render that reason directly.
+function chatViewWithLock(reason: MobileNativeChatInputLockReason | null) {
+  return createElement(MobileNativeChatView, {
+    messages: [],
+    folded: [],
+    status: 'ready',
+    streaming: null,
+    onSend: vi.fn().mockResolvedValue(true),
+    sendSurfaceId: 'tab-a',
+    getSendCompletionGeneration: () => 0,
+    getComposerEditGeneration: () => 0,
+    pending: [],
+    composerText: '',
+    onComposerTextChange: vi.fn(),
+    inputLockReason: reason
+  })
+}
+
+function localComposer(renderer: ReactTestRenderer) {
+  return renderer.root.find((node) => hostType(node) === 'Composer')
+}
+
 describe('MobileNativeChatView: composer lock and prompt cards', () => {
   installChatViewHooks()
 
@@ -59,6 +84,44 @@ describe('MobileNativeChatView: composer lock and prompt cards', () => {
 
       expect(composer().props.disabled).toBe(true)
       expect(composer().props.placeholder).toBe('Waiting for terminal…')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Why: an unverified Avatar must not flash an enabled composer, nor claim a reconnect will deliver.
+  it('locks an unavailable composer immediately and frees it as soon as the reason clears', async () => {
+    vi.useFakeTimers()
+    let renderer: ReactTestRenderer | null = null
+    try {
+      await act(async () => {
+        renderer = create(chatViewWithLock('unavailable'))
+      })
+      expect(localComposer(renderer!).props.disabled).toBe(true)
+      expect(localComposer(renderer!).props.placeholder).toBe('Sending unavailable')
+
+      await act(async () => {
+        renderer!.update(chatViewWithLock(null))
+      })
+      expect(localComposer(renderer!).props.disabled).toBe(false)
+      expect(localComposer(renderer!).props.placeholder).toBe('Message, @files, /commands')
+    } finally {
+      act(() => renderer?.unmount())
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a disconnected normal chat on the reconnecting placeholder after the settle', async () => {
+    vi.useFakeTimers()
+    try {
+      await render({ inputLockReason: 'disconnected' })
+      expect(composer().props.disabled).toBe(false)
+
+      await act(async () => {
+        vi.advanceTimersByTime(600)
+      })
+      expect(composer().props.disabled).toBe(true)
+      expect(composer().props.placeholder).toBe('Reconnecting…')
     } finally {
       vi.useRealTimers()
     }

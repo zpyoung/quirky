@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { app, ipcMain as defaultIpcMain } from 'electron'
 import { constants } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { copyFile } from '../asar-transparent-fs'
@@ -29,13 +29,17 @@ import { sweepAbandonedRuntimeUploadTempPath } from './runtime-upload-temp-sweep
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import { registerBrowserViewerFileUpload } from './browser-viewer-file-upload-ipc'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 /**
  * IPC handlers for file/folder creation and renaming.
  * Deletion is handled separately via `fs:deletePath` (shell.trashItem).
  */
-export function registerFilesystemMutationHandlers(store: Store): void {
-  registerBrowserViewerFileUpload()
+export function registerFilesystemMutationHandlers(
+  store: Store,
+  ipcMain: IpcHandleRegistrar = defaultIpcMain
+): void {
+  registerBrowserViewerFileUpload(ipcMain)
   ipcMain.handle(
     'fs:createFile',
     async (

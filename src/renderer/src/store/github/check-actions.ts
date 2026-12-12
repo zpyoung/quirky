@@ -23,6 +23,7 @@ import {
   nextProviderRequestId,
   ownsInflightRequest
 } from './request-coordination'
+import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -41,8 +42,12 @@ export const createCheckActions = (
     prRepo,
     options
   ): Promise<PRCheckDetail[]> => {
-    const repo = get().repos?.find((candidate) =>
-      options?.repoId ? candidate.id === options.repoId : candidate.path === repoPath
+    const repo = findRepoForGitHubRead(
+      get(),
+      options?.repoId,
+      repoPath,
+      options?.repoOwnerExecutionHostId,
+      options?.sourceContext
     )
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
@@ -133,7 +138,8 @@ export const createCheckActions = (
         getGitHubSourceTarget(get(), repo, options?.sourceContext),
         repoId ?? repoPath,
         repoPath,
-        options?.sourceContext
+        options?.sourceContext,
+        repo
       )
       const checks =
         requestContext.target.kind === 'environment'
@@ -151,6 +157,7 @@ export const createCheckActions = (
             )
           : await window.api.gh.prChecks({
               repoPath,
+              ...requestContext.owner,
               repoId,
               prNumber,
               headSha,
@@ -206,8 +213,12 @@ export const createCheckActions = (
 
   fetchPRCheckDetails: async (repoPath, args, options): Promise<PRCheckRunDetails | null> => {
     try {
-      const repo = get().repos?.find((candidate) =>
-        options?.repoId ? candidate.id === options.repoId : candidate.path === repoPath
+      const repo = findRepoForGitHubRead(
+        get(),
+        options?.repoId,
+        repoPath,
+        options?.repoOwnerExecutionHostId,
+        options?.sourceContext
       )
       const repoId = options?.repoId ?? repo?.id
       const requestContext = getGitHubWorkItemRequestContext(
@@ -215,7 +226,8 @@ export const createCheckActions = (
         getGitHubSourceTarget(get(), repo, options?.sourceContext),
         repoId ?? repoPath,
         repoPath,
-        options?.sourceContext
+        options?.sourceContext,
+        repo
       )
       const requestTarget = requestContext.target
       const rawDetails =
@@ -238,6 +250,7 @@ export const createCheckActions = (
           : await withGitHubCheckDetailsTimeout(() =>
               window.api.gh.prCheckDetails({
                 repoPath,
+                ...requestContext.owner,
                 repoId,
                 checkRunId: args.checkRunId,
                 workflowRunId: args.workflowRunId,

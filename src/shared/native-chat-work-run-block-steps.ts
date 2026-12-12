@@ -1,16 +1,10 @@
 import { nativeChatBlockSource } from './native-chat-work-run-sources'
 import { pairNativeChatToolResults } from './native-chat-tool-pairing'
-import {
-  isToolCallBlock,
-  type NativeChatBlock,
-  type NativeChatToolResultBlock
-} from './native-chat-types'
+import { isToolCallBlock, type NativeChatBlock } from './native-chat-types'
 import {
   nativeChatWorkRunToolOutcome,
   type NativeChatWorkRunStep
 } from './native-chat-work-run-steps'
-
-const NO_PAIRS: ReadonlyMap<NativeChatBlock, NativeChatToolResultBlock> = new Map()
 
 /** The call steps a row's blocks hold, each under the key `keyOf` gives it, with a call's paired
  *  result deciding whether it reported an error. */
@@ -19,19 +13,15 @@ export function nativeChatWorkRunBlockSteps(
   {
     turnEnded,
     observedAt,
-    keyOf,
-    pairResults = true
+    keyOf
   }: {
     turnEnded: boolean
     /** The row's own observation, for a block whose source row is unknown. */
     observedAt: number | null
     keyOf: (block: NativeChatBlock, index: number) => string
-    /** False skips pairing results to calls, for a caller that must stay cheap on a long run;
-     *  a failed result then counts only through its call's own state. */
-    pairResults?: boolean
   }
 ): { steps: NativeChatWorkRunStep[]; blockSteps: Map<NativeChatBlock, string> } {
-  const resultByCall = pairResults ? pairNativeChatToolResults(blocks).resultByCall : NO_PAIRS
+  const resultByCall = pairNativeChatToolResults(blocks).resultByCall
   const steps: NativeChatWorkRunStep[] = []
   const blockSteps = new Map<NativeChatBlock, string>()
   for (const [index, block] of blocks.entries()) {

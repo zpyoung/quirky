@@ -18,6 +18,7 @@ import {
   waitForSessionReady
 } from './helpers/store'
 import { BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH } from '../../src/renderer/src/components/browser-pane/assemble-chrome/browser-address-bar-expansion'
+import { captureRendererScreenshot } from './helpers/native-chat-view'
 
 // Why: the toolbar must land in a band — squeezed enough that the inline field
 // collapses, roomy enough that the overlay itself has somewhere to go. Target
@@ -101,7 +102,9 @@ async function addressBarInputWidth(page: Page): Promise<number> {
  * blank-url did-finish-load handler. Settling them separately just lets whichever
  * settled first drift back while the next one runs, so re-assert all of them
  * together until they hold at the same time. The interval must clear the 200ms
- * blur-close timer in BrowserAddressBar for the collapse to register.
+ * blur-close timer in BrowserAddressBar for the collapse to register, and focus
+ * is parked on the Reload button: the blank guest can re-grab the address bar
+ * while it attaches, so a bare blur() does not prove the resting state.
  */
 async function settleToSqueezedRestingState(
   page: Page,
@@ -119,7 +122,7 @@ async function settleToSqueezedRestingState(
         ])
         // Chrome flanking the pane is everything the toolbar didn't get.
         await setWindowWidth(electronApp, innerWidth - toolbar + TARGET_TOOLBAR_WIDTH)
-        await addressBarInput(page).evaluate((node) => node.blur())
+        await browserToolbar(page).getByRole('button', { name: 'Reload', exact: true }).focus()
         const measuredToolbar = await toolbarWidth(page)
         return {
           toolbar:
@@ -143,7 +146,7 @@ test.describe('Browser address bar in a narrow toolbar', () => {
   test('focusing the squeezed address bar expands a typable field that navigates', async ({
     quirkyPage,
     electronApp
-  }) => {
+  }, testInfo) => {
     const destination = await startDestinationServer()
     try {
       const worktreeId = (await getActiveWorktreeId(quirkyPage))!
@@ -164,6 +167,27 @@ test.describe('Browser address bar in a narrow toolbar', () => {
         .toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH / 2)
 
       await addressBarInput(quirkyPage).fill(destination.url)
+
+      // The open combobox must control the listbox that is actually rendered, and neither
+      // relationship may survive once the suggestions close. Scope by name: the sidebar
+      // Worktrees list is also a listbox, so a bare role locator is ambiguous.
+      const suggestions = quirkyPage.getByRole('listbox', { name: 'Suggestions', exact: true })
+      await expect(suggestions).toBeVisible()
+      await expect(addressBarInput(quirkyPage)).toHaveAttribute('aria-expanded', 'true')
+      const controls = await addressBarInput(quirkyPage).getAttribute('aria-controls')
+      expect(controls).toMatch(/^browser-history-listbox-[A-Za-z0-9_-]+$/)
+      await expect(suggestions).toHaveAttribute('id', controls ?? '')
+      await captureRendererScreenshot(
+        quirkyPage,
+        testInfo,
+        'browser-suggestion-screenshots',
+        'address-bar-suggestions'
+      )
+      await addressBarInput(quirkyPage).press('Escape')
+      await expect(addressBarInput(quirkyPage)).toHaveAttribute('aria-expanded', 'false')
+      await expect.poll(() => addressBarInput(quirkyPage).getAttribute('aria-controls')).toBeNull()
+      await expect(suggestions).toHaveCount(0)
+
       await addressBarInput(quirkyPage).press('Enter')
 
       await expect

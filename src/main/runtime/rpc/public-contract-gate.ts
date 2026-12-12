@@ -9,6 +9,7 @@ import type {
   DestructiveSpec
 } from '../../../shared/public-rpc/public-method-spec'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
+import type { PublicSettingKey } from '../../../shared/rpc-contract/client-settings-params'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
 import { isGatedSession } from '../../avatar/avatar-session-identity'
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
@@ -236,12 +237,13 @@ function isRefusal(result: unknown): boolean {
 function bindPublicCall(
   method: RpcMethod | RpcStreamingMethod,
   publicCaller: AttributedCaller,
-  onSettled: ((result: unknown) => void) | null,
-  approvedAgentSendWorktree?: string
+  onSettled: ((result: unknown, changedSettings?: readonly PublicSettingKey[]) => void) | null,
+  approvedAgentSendWorktree?: string,
+  captureSettingsChange = false
 ): RpcMethod | RpcStreamingMethod {
-  const settle = (result: unknown): void => {
+  const settle = (result: unknown, changedSettings?: readonly PublicSettingKey[]): void => {
     try {
-      onSettled?.(result)
+      onSettled?.(result, changedSettings)
     } catch (error) {
       console.error('[public-contract] recording the call failed', error)
     }
@@ -258,12 +260,23 @@ function bindPublicCall(
   return {
     ...method,
     handler: async (params, ctx) => {
+      let recorded = false
+      const recordChangedSettings: RpcContext['recordChangedSettings'] = captureSettingsChange
+        ? (keys) => {
+            // Apply order matters when an earlier settings request still awaits hook reconciliation.
+            recorded = true
+            settle(undefined, keys)
+          }
+        : undefined
       const result = await method.handler(params, {
         ...ctx,
         publicCaller,
-        approvedAgentSendWorktree
+        approvedAgentSendWorktree,
+        recordChangedSettings
       })
-      settle(result)
+      if (!recorded) {
+        settle(result)
+      }
       return result
     }
   }
@@ -391,7 +404,7 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   }
 
   const onSettled = recordsActivity
-    ? (result: unknown): void => {
+    ? (result: unknown, changedSettings?: readonly PublicSettingKey[]): void => {
         const refused = isRefusal(result)
         const tabId = refused ? undefined : touchedTabIdOf(request.method, params, result)
         runtime.activityTrail.record({
@@ -400,6 +413,7 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
           summary: refused ? `${summary} (refused)` : summary,
           ...(worktreeId ? { workspaceId: worktreeId } : {}),
           ...(tabId ? { tabId } : {}),
+          ...(!refused && changedSettings ? { changedSettings } : {}),
           ...(refused ? { outcome: 'refused' as const } : {}),
           at: Date.now()
         })
@@ -409,5 +423,11 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
     return method
   }
   // SAFETY: bindPublicCall keeps the unary or streaming shape of the method it is given.
-  return bindPublicCall(method, publicCaller, onSettled, approvedAgentSendWorktree) as M
+  return bindPublicCall(
+    method,
+    publicCaller,
+    onSettled,
+    approvedAgentSendWorktree,
+    recordsActivity && request.method === 'settings.update' && callerScope.kind === 'owner'
+  ) as M
 }

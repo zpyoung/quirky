@@ -30,6 +30,13 @@ vi.mock('react-native', async () => {
     View: 'View'
   }
 })
+// The overlay's prose chain reaches the native clipboard through the full-size sheet's copy
+// button; the native module has no build outside the Expo runtime, so it is stubbed here, at
+// the same boundary as the react-native stub above. Controller, overlay and send stay real.
+vi.mock('expo-clipboard', async () => {
+  const { expoClipboardStub } = await import('../MobileNativeChatView.render-stubs.test-fixture')
+  return expoClipboardStub()
+})
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
 }))
@@ -171,6 +178,9 @@ export function response(
     _meta: { runtimeId: 'r' }
   }
 }
+export function settingsResponse(): RpcResponse {
+  return { id: 'settings', ok: true, result: { settings: {} }, _meta: { runtimeId: 'r' } }
+}
 export const baseTab = {
   type: 'terminal',
   launchAgent: 'claude',
@@ -280,6 +290,20 @@ export function reset(rpcClient: RpcClient) {
   vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) =>
     setTimeout(() => callback(0), 0)
   )
+}
+/** Answers the Work-detail `settings.get` read with a real settings reply; everything else goes to `handler`. */
+export function stubTransport(
+  handler: (method: string, params: unknown) => RpcResponse | Promise<RpcResponse>
+): void {
+  vi.mocked(client.sendRequest).mockImplementation(async (method, params) =>
+    method === 'settings.get' ? settingsResponse() : handler(method, params)
+  )
+}
+export function settingsCalls() {
+  return vi.mocked(client.sendRequest).mock.calls.filter(([method]) => method === 'settings.get')
+}
+export function nonSettingsCalls() {
+  return vi.mocked(client.sendRequest).mock.calls.filter(([method]) => method !== 'settings.get')
 }
 export function getTree(): ReactTestRenderer {
   if (!tree) {

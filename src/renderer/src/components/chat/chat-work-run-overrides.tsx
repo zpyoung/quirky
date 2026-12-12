@@ -143,6 +143,12 @@ export function useChatWorkRunStepReveal(stepKey: string | null): number | null 
     : null
 }
 
+/** When find shows this step at all, its detail or only its row, the reveal's order stamp. */
+export function useChatWorkRunStepRevealAny(stepKey: string | null): number | null {
+  const reveal = useContext(ChatWorkRunOverridesContext)?.reveal
+  return reveal && stepKey !== null && reveal.stepKey === stepKey ? reveal.at : null
+}
+
 /** The chat's setter for find's reveal, absent outside a chat's store. */
 export function useChatWorkRunRevealSetter(): ChatWorkRunOverridesStore['setReveal'] | undefined {
   return useContext(ChatWorkRunOverridesContext)?.setReveal

@@ -63,19 +63,7 @@ export function repairProfileStateSections(options: {
 }): ProfileStateSectionRepairResult {
   const { location } = options
   options.maintenance.assertProfile(location.profileId, location.dataFile, location.databaseFile)
-  let plan: ProfileStateSectionRepairPlan | undefined
-  let reason = 'no damaged sections were found'
-  try {
-    plan = planProfileStateSectionRepair(location)
-  } catch (error) {
-    reason = error instanceof Error ? error.message : String(error)
-  }
-  if (plan === undefined) {
-    throw new ProfileStateRecoveryCommandError(
-      'runtime_error',
-      `Quirky can't repair this profile one section at a time (${reason}). Nothing was changed. Run \`quirky profile state exports\` and restore a whole backup with \`quirky profile state rollback --backup <id>\`.`
-    )
-  }
+  const plan = requireProfileStateSectionRepairPlan(location)
   if (options.approved !== undefined && !sameSections(options.approved, plan.sections)) {
     throw new ProfileStateRecoveryCommandError(
       'runtime_error',
@@ -133,6 +121,25 @@ function sameSections(
   const key = (sections: readonly ProfileStateRecoveryRepairSection[]): string =>
     JSON.stringify(sections.map(({ domain, backupId }) => `${domain}\0${backupId}`).sort())
   return key(approved) === key(planned)
+}
+
+export function requireProfileStateSectionRepairPlan(
+  location: ProfileStateLocation
+): ProfileStateSectionRepairPlan {
+  let plan: ProfileStateSectionRepairPlan | undefined
+  let reason = 'no damaged sections were found'
+  try {
+    plan = planProfileStateSectionRepair(location)
+  } catch (error) {
+    reason = error instanceof Error ? error.message : String(error)
+  }
+  if (!plan) {
+    throw new ProfileStateRecoveryCommandError(
+      'runtime_error',
+      `Quirky can't repair this profile one section at a time (${reason}). Nothing was changed. Run \`quirky profile state exports\` and restore a whole backup with \`quirky profile state rollback --backup <id>\`.`
+    )
+  }
+  return plan
 }
 
 /**

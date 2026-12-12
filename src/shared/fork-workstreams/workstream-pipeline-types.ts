@@ -39,6 +39,20 @@ export type EvidenceGateCheck =
   | 'draft-pr-open'
   | 'shell'
 
+/** Checks a per-repo override may switch to; locked-test checks stay owned by the stage handoff. */
+export type RepoGateOverrideCheck = 'shell' | 'tests-pass' | 'draft-pr-open'
+export type PipelineGateRepoOverrideAuthorization = {
+  source: 'owner-local-config' | 'approved-shared-config'
+  payloadSha256: string
+}
+export type PipelineGateRepoOverride = {
+  repoId: string
+  check?: RepoGateOverrideCheck
+  command?: string
+  timeoutSeconds?: number
+  authorization: PipelineGateRepoOverrideAuthorization
+}
+export type PipelineGateOverridesByStage = Record<string, PipelineGateRepoOverride>
 export type StageGate =
   | {
       kind: 'evidence'
@@ -47,6 +61,7 @@ export type StageGate =
       timeoutSeconds: number
       attempts: number
       failedTestPattern?: string
+      repoGateOverrides?: PipelineGateRepoOverride[]
     }
   | { kind: 'approval' }
   | { kind: 'reviewer' }
@@ -215,6 +230,7 @@ export type MemberGateCheckResult = {
 }
 
 export type PeerGateCheckSpec = {
+  stageId?: string
   check: EvidenceGateCheck
   command?: string
   testFilePath?: string

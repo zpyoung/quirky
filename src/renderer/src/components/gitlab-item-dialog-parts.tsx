@@ -22,11 +22,11 @@ export type JobTraceState = {
 
 // Why: GitLab MR / issue states map onto a coarser palette than GitHub.
 export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
-  opened: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  closed: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  merged: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
-  locked: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  draft: 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+  opened: 'bg-status-success-background text-status-success-foreground',
+  closed: 'bg-destructive/15 text-destructive',
+  merged: 'bg-status-completed-background text-status-completed',
+  locked: 'bg-destructive/15 text-destructive',
+  draft: 'bg-status-warning-background text-status-warning-foreground'
 }
 
 // Why: pipeline job statuses map to one of four visual buckets — keep
@@ -35,18 +35,18 @@ export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
 export function jobStatusTone(status: string): string {
   switch (status) {
     case 'success':
-      return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+      return 'bg-status-success-background text-status-success-foreground'
     case 'failed':
-      return 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+      return 'bg-destructive/15 text-destructive'
     case 'running':
     case 'pending':
     case 'created':
     case 'preparing':
     case 'waiting_for_resource':
     case 'scheduled':
-      return 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+      return 'bg-status-info-background text-status-info'
     case 'manual':
-      return 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+      return 'bg-status-warning-background text-status-warning-foreground'
     case 'canceled':
     case 'skipped':
     default:
@@ -148,7 +148,7 @@ export function CommentCard({
           ) : null}
           <span className="font-medium text-foreground">{comment.author}</span>
           {comment.isResolved ? (
-            <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+            <span className="rounded-full bg-status-success-background px-1.5 py-0.5 text-[10px] font-medium text-status-success-foreground">
               {translate('auto.components.GitLabItemDialog.f23ea85341', 'resolved')}
             </span>
           ) : null}

@@ -1,5 +1,14 @@
-import { memo, useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle
+} from 'react-native'
 import { Maximize2, X } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../src/shared/native-chat-visual-directive'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
@@ -11,6 +20,13 @@ import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-v
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
+import {
+  FullSizeSheet,
+  restoreAccessibilityFocus,
+  useEscapeDismiss,
+  useLiveFullscreenHost
+} from '../components/MobileMarkdownFullSize'
+import { useBackClaim } from '../navigation/use-back-claim'
 
 const DEFAULT_TITLE = 'Visualization'
 
@@ -50,6 +66,9 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   // A frame that navigated away or kept crashing; cleared by the reader's retry.
   const [frameFailed, setFrameFailed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const trigger: { current: View | null } = useRef(null)
+  const closeButton: { current: View | null } = useRef(null)
+  const insets = useWindowSafeAreaInsets()
   const title = directive.title ?? DEFAULT_TITLE
   const onFrameFailed = useCallback(() => {
     setFrameFailed(true)
@@ -59,7 +78,46 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
     setFrameFailed(false)
     retry()
   }, [retry])
-  const closeFullscreen = useCallback(() => setFullscreen(false), [])
+  const closeFullscreen = useCallback(() => {
+    setFullscreen(false)
+    restoreAccessibilityFocus(trigger.current)
+  }, [])
+  // No modal presents this frame, so back and Escape are claimed here while it is full screen.
+  useBackClaim(
+    fullscreen
+      ? () => {
+          closeFullscreen()
+          return true
+        }
+      : null
+  )
+  useEscapeDismiss(fullscreen, closeFullscreen)
+  // Web presents this mounted frame itself in a viewport-bounded dialog; on native there
+  // is no frame to preserve, so expansion opens the modal sheet with the source instead.
+  const liveWeb = Platform.OS === 'web'
+  useLiveFullscreenHost(fullscreen && liveWeb, trigger, title, closeFullscreen)
+  useEffect(() => {
+    if (fullscreen) {
+      restoreAccessibilityFocus(closeButton.current)
+    }
+  }, [fullscreen])
+  const fullscreenStyle: ViewStyle | undefined =
+    fullscreen && liveWeb
+      ? {
+          // Web only (native opens the modal sheet below): `absolute` is the valid RN
+          // value; the host hook pins the DOM node to `fixed` inset 0, the viewport.
+          position: 'absolute',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          zIndex: 1000,
+          paddingTop: insets.top,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left
+        }
+      : undefined
 
   if (state.kind === 'loading') {
     return <MobileNativeChatVisualPlaceholder />
@@ -77,67 +135,28 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
       </Pressable>
     )
   }
+  // Native has no frame to preserve: the existing sheet draws the noninteractive source,
+  // and the inline frame stays exactly as it was.
+  const nativeSheet =
+    fullscreen && !liveWeb ? (
+      <Modal key="visual-sheet" visible animationType="slide" onRequestClose={closeFullscreen}>
+        <FullSizeSheet title={title} copyText={undefined} onClose={closeFullscreen}>
+          <Text selectable style={styles.sourceText}>
+            {state.html}
+          </Text>
+        </FullSizeSheet>
+      </Modal>
+    ) : null
   return (
-    <View style={styles.frame}>
-      <MobileNativeChatVisualFrame
-        html={state.html}
-        title={title}
-        mode="inline"
-        onFailed={onFrameFailed}
-      />
-      <Pressable
-        onPress={() => setFullscreen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${title} full screen`}
-        hitSlop={8}
-        style={styles.openButton}
-      >
-        <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
-      </Pressable>
-      {fullscreen ? (
-        <MobileNativeChatVisualFullscreen
-          html={state.html}
-          title={title}
-          onClose={closeFullscreen}
-          onFailed={onFrameFailed}
-        />
-      ) : null}
-    </View>
-  )
-})
-
-function MobileNativeChatVisualFullscreen({
-  html,
-  title,
-  onClose,
-  onFailed
-}: {
-  html: string
-  title: string
-  onClose: () => void
-  onFailed: () => void
-}) {
-  useMobileColorScheme()
-  const insets = useWindowSafeAreaInsets()
-  return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
-      <View
-        style={[
-          styles.sheet,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
-      >
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle} numberOfLines={1}>
+    <View style={[styles.frame, fullscreen && styles.fullscreenFrame, fullscreenStyle]}>
+      {fullscreen && liveWeb ? (
+        <View key="fullscreen-header" style={styles.sheetHeader}>
+          <Text style={styles.sheetTitle} numberOfLines={1} accessibilityRole="header">
             {title}
           </Text>
           <Pressable
-            onPress={onClose}
+            ref={closeButton}
+            onPress={closeFullscreen}
             accessibilityRole="button"
             accessibilityLabel="Close"
             hitSlop={8}
@@ -146,16 +165,34 @@ function MobileNativeChatVisualFullscreen({
             <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
           </Pressable>
         </View>
-        <MobileNativeChatVisualFrame
-          html={html}
-          title={title}
-          mode="fullscreen"
-          onFailed={onFailed}
-        />
-      </View>
-    </Modal>
+      ) : null}
+      {nativeSheet}
+      {/* The one frame, restyled in place: `mode` only resizes its container and its
+          document memo excludes mode, so expanding reloads nothing and loses no scroll. */}
+      <MobileNativeChatVisualFrame
+        key="visual-frame"
+        html={state.html}
+        title={title}
+        mode={fullscreen && liveWeb ? 'fullscreen' : 'inline'}
+        onFailed={onFrameFailed}
+      />
+      <Pressable
+        key="expand-trigger"
+        onPress={() => setFullscreen(true)}
+        accessibilityRole="button"
+        ref={trigger}
+        accessibilityLabel={`Open ${title} full screen`}
+        accessibilityState={{ expanded: fullscreen }}
+        aria-hidden={fullscreen || undefined}
+        pointerEvents={fullscreen ? 'none' : 'auto'}
+        hitSlop={8}
+        style={[styles.openButton, fullscreen && styles.expandHidden]}
+      >
+        <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
+      </Pressable>
+    </View>
   )
-}
+})
 
 const styles = themedStyleSheet(() => ({
   frame: {
@@ -185,7 +222,13 @@ const styles = themedStyleSheet(() => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
   },
-  sheet: { flex: 1, backgroundColor: colors.bgBase },
+  fullscreenFrame: {
+    backgroundColor: colors.bgBase,
+    borderWidth: 0,
+    borderRadius: 0,
+    marginBottom: 0
+  },
+  expandHidden: { opacity: 0 },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -199,6 +242,11 @@ const styles = themedStyleSheet(() => ({
     color: colors.textPrimary,
     fontSize: typography.bodySize,
     fontWeight: '600'
+  },
+  sourceText: {
+    color: colors.textPrimary,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.metaSize
   },
   closeButton: { padding: spacing.xs }
 }))

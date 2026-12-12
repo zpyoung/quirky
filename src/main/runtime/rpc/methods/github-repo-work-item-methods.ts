@@ -94,6 +94,8 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     permission: 'workspace',
     params: WorkItemDetails,
     handler: async (params, { runtime }) =>
-      runtime.getRepoWorkItemDetails(params.repo, params.number, params.type)
+      params.userRefresh
+        ? runtime.getRepoWorkItemDetails(params.repo, params.number, params.type, true)
+        : runtime.getRepoWorkItemDetails(params.repo, params.number, params.type)
   })
 ]

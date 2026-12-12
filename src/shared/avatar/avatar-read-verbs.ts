@@ -294,6 +294,15 @@ export const AVATAR_READ_VERBS = [
     tier: 'core',
     args: z.object({ verb: NonEmpty, args: z.unknown(), host: NonEmpty.optional() }).strict()
   }),
+  inHostVerb({
+    name: 'needsYou.list',
+    keywords: ['needs you', 'open items', 'waiting on you', 'approvals', 'unanswered questions'],
+    summary:
+      "List this host's open Needs-you items (asks, decisions, approvals, updates), informational ones included",
+    effect: 'read',
+    checkable: true,
+    args: NoArgs
+  }),
   rpcVerb({
     name: 'avatar.rules',
     method: 'avatar.rules',

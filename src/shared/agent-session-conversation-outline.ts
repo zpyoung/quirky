@@ -6,10 +6,11 @@
 // so an outline entry's id, order, preview and image count are what the client's
 // own row would show for that message — not a second reading that could disagree.
 
-import type {
-  AgentJournalCursor,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
+import {
+  readAvatarHostBriefing,
+  type AgentJournalCursor,
+  type AgentJournalRenderItem,
+  type AgentJournalSubmission
 } from './agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from './native-chat-types'
 import { deriveNativeChatRowContent, nativeChatRowRendersContent } from './native-chat-row-content'
@@ -157,7 +158,11 @@ export function projectAgentSessionConversationOutline(
 ): AgentSessionConversationOutlineEntry[] {
   const sequences = new Map<string, number>()
   for (const item of items) {
-    if (item.body.kind === 'message' && item.body.role === 'user') {
+    if (
+      item.body.kind === 'message' &&
+      item.body.role === 'user' &&
+      !readAvatarHostBriefing(item.body)
+    ) {
       sequences.set(item.itemId, item.sequence)
     }
   }

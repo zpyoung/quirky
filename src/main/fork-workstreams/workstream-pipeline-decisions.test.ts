@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  applyStageDecisionOutcome,
+  optionsForStageDecision
+} from '../../shared/fork-workstreams/pipeline-decision-outcomes'
 import { DEFAULT_STAGE_LIMITS } from '../../shared/fork-workstreams/workstream-pipeline-schema'
 import type {
   PipelineRun,
   PipelineStage,
-  StageDecisionMeta
+  StageDecisionMeta,
+  StageRunState,
+  StageSessionBinding
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import { buildStageDecisionQuestion } from './pipeline-stage-helpers'
+import { createHarness, makeStage, ORCH_CALLER, USER_CALLER } from './pipeline-test-harness'
 import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import type { WorkstreamStageHooks } from './workstream-decisions'
 import {
@@ -354,6 +362,280 @@ describe('pipeline stage decisions', () => {
     expect(optionalRoundCap.floor).toBeNull()
     expect(optionalRoundCap.state).toBe('awaiting-liaison')
     expect(optionalRoundCap.askId).toBeNull()
+  })
+
+  function sessionBinding(sessionId: string, endedAt: string | null = null): StageSessionBinding {
+    return {
+      sessionId,
+      role: 'work',
+      memberKey: null,
+      hostId: 'local',
+      surface: 'chat',
+      agent: 'claude',
+      model: null,
+      family: null,
+      castReason: 'default',
+      round: 1,
+      relaunchOf: null,
+      taintedAsAuthor: false,
+      startedAt: '2026-12-03T10:00:00.000Z',
+      endedAt
+    }
+  }
+
+  function stageState(
+    overrides: { [K in keyof StageRunState]?: StageRunState[K] } = {}
+  ): StageRunState {
+    return {
+      stageId: 'implement',
+      status: 'open',
+      round: 1,
+      attempts: 0,
+      relaunches: 0,
+      consecutiveCheckErrors: 0,
+      extraRounds: 0,
+      extraAttempts: 0,
+      extraRelaunches: 0,
+      castOverrides: {},
+      allowPromptOnly: false,
+      startingCommitByMember: {},
+      sessions: [],
+      rounds: [],
+      verdicts: [],
+      gateResults: [],
+      gateRun: null,
+      checkWrittenPaths: {},
+      declaredTest: null,
+      lockedTest: null,
+      reproTestModifiedByFix: false,
+      outputs: {},
+      handoffNote: null,
+      passedBy: null,
+      skippedBy: null,
+      skipReason: null,
+      openedAt: '2026-12-03T10:00:00.000Z',
+      finishedAt: null,
+      ...overrides
+    }
+  }
+
+  it('warns on a stage-skip decision naming only the live sessions it will stop', async () => {
+    const stage = { ...stageFixture('implement', true), name: 'Implement' }
+    const state = stageState({
+      sessions: [
+        sessionBinding('sess_live_1'),
+        sessionBinding('sess_done', '2026-12-03T10:30:00.000Z'),
+        sessionBinding('sess_live_2'),
+        sessionBinding('sess_live_1')
+      ]
+    })
+    const question = buildStageDecisionQuestion({ kind: 'stage-skip', stage, state })
+    expect(question).toBe(
+      'Skip Implement? Reason: requested by orchestrator. Warning: skipping will stop 2 live workers (sess_live_1, sess_live_2).'
+    )
+    expect(
+      optionsForStageDecision('stage-skip', { liveSessionIds: ['sess_live_1', 'sess_live_2'] })
+    ).toEqual([
+      { id: 'skip', label: 'Skip stage and stop 2 live workers' },
+      { id: 'keep', label: 'Keep stage' }
+    ])
+
+    env.store.pipelineRun = runWithId('prun_1', [stage])
+    const { decision } = await env.decisions.fileForPipeline('ws1', {
+      question,
+      options: optionsForStageDecision('stage-skip', {
+        liveSessionIds: ['sess_live_1', 'sess_live_2']
+      }),
+      stage: stageMeta({ kind: 'stage-skip', pipelineRunId: 'prun_1', stageId: 'implement' })
+    })
+    expect(decision.question).toBe(question)
+    expect(decision.floor).toBe('required-stage')
+  })
+
+  it('leaves the stage-skip question and options unchanged when no worker is live', () => {
+    const stage = { ...stageFixture('implement', true), name: 'Implement' }
+    const state = stageState({
+      sessions: [sessionBinding('sess_done', '2026-12-03T10:30:00.000Z')]
+    })
+    expect(buildStageDecisionQuestion({ kind: 'stage-skip', stage, state })).toBe(
+      'Skip Implement? Reason: requested by orchestrator'
+    )
+    expect(buildStageDecisionQuestion({ kind: 'stage-skip', stage, state: stageState() })).toBe(
+      'Skip Implement? Reason: requested by orchestrator'
+    )
+    expect(optionsForStageDecision('stage-skip')).toEqual([
+      { id: 'skip', label: 'Skip stage' },
+      { id: 'keep', label: 'Keep stage' }
+    ])
+    expect(optionsForStageDecision('stage-skip', { liveSessionIds: [] })).toEqual([
+      { id: 'skip', label: 'Skip stage' },
+      { id: 'keep', label: 'Keep stage' }
+    ])
+  })
+
+  it('records the sessions actually live at skip settlement and preserves Keep', () => {
+    const stage = { ...stageFixture('implement', true), name: 'Implement' }
+    const oldSession = sessionBinding('sess_old')
+    const state = stageState({ sessions: [oldSession] })
+    const run = runWithId('prun_1', [stage])
+    run.stages = { implement: state }
+    const draft = workstream({ pipelineRun: run })
+    const decision = seededDecision(99, {
+      question: buildStageDecisionQuestion({ kind: 'stage-skip', stage, state }),
+      options: optionsForStageDecision('stage-skip', { liveSessionIds: ['sess_old'] }),
+      stage: stageMeta({ kind: 'stage-skip', pipelineRunId: 'prun_1', stageId: 'implement' })
+    })
+    oldSession.endedAt = '2026-12-03T10:30:00.000Z'
+    const newSession = sessionBinding('sess_new')
+    state.sessions.push(newSession)
+    const skipped = applyStageDecisionOutcome(
+      draft,
+      decision,
+      { optionId: 'skip', text: null },
+      'user',
+      '2026-12-03T11:00:00.000Z'
+    )
+    expect(skipped.stopSessionIds).toEqual(['sess_new'])
+    expect(state.status).toBe('skipped')
+    expect(oldSession.endedAt).toBe('2026-12-03T10:30:00.000Z')
+    expect(newSession.endedAt).toBe('2026-12-03T11:00:00.000Z')
+    const summary = draft.activity.at(-1)?.summary ?? ''
+    expect(summary).toContain('sess_new')
+    expect(summary).not.toContain('sess_old')
+
+    const keepState = stageState({
+      status: 'waiting-on-you',
+      sessions: [sessionBinding('sess_live')]
+    })
+    const keepRun = runWithId('prun_1', [stage])
+    keepRun.stages = { implement: keepState }
+    const keepDraft = workstream({ pipelineRun: keepRun })
+    const kept = applyStageDecisionOutcome(
+      keepDraft,
+      decision,
+      { optionId: 'keep', text: null },
+      'user',
+      '2026-12-03T11:00:00.000Z'
+    )
+    expect(kept.stopSessionIds).toEqual([])
+    expect(kept.openNextStageAfterStageId).toBeNull()
+    expect(keepState.status).toBe('open')
+    expect(keepState.sessions[0]?.endedAt).toBeNull()
+    expect(kept.notifyOrchestratorText).toContain('declined')
+  })
+
+  async function skipProbeHarness(sessions: StageSessionBinding[]) {
+    const h = createHarness()
+    h.library.skip_probe = {
+      id: 'skip_probe',
+      filePath: '/tmp/skip-probe.yaml',
+      rawYaml: '',
+      valid: true,
+      definition: {
+        id: 'skip_probe',
+        name: 'Skip probe',
+        description: '',
+        defaultFor: [],
+        stages: [
+          makeStage({ id: 'implement', name: 'Implement', required: true }),
+          makeStage({ id: 'review', name: 'Review' })
+        ]
+      },
+      issues: [],
+      updatedAt: '2026-12-07T10:00:00.000Z'
+    }
+    await h.pipelines.apply('ws_1', { pipelineId: 'skip_probe' }, USER_CALLER)
+    await h.mutateWorkstream((draft) => {
+      draft.pipelineRun!.stages.implement!.sessions.push(...sessions)
+    })
+    return h
+  }
+
+  it('requestSkip files a warning card naming live workers, and Keep stops nothing', async () => {
+    const h = await skipProbeHarness([
+      sessionBinding('sess_live'),
+      sessionBinding('sess_done', '2026-12-03T10:30:00.000Z'),
+      sessionBinding('sess_live')
+    ])
+    try {
+      const res = await h.pipelines.requestSkip('ws_1', { reason: 'docs only' }, ORCH_CALLER)
+      const decision = res.decision
+      if (!decision) {
+        throw new Error('expected a stage-skip decision')
+      }
+      expect(decision.question).toContain('Warning: skipping will stop 1 live worker (sess_live)')
+      expect(decision.options).toEqual([
+        { id: 'skip', label: 'Skip stage and stop 1 live worker' },
+        { id: 'keep', label: 'Keep stage' }
+      ])
+
+      await h.decisions.answer(
+        { id: 'ws_1', decisionId: decision.id, optionId: 'keep' },
+        { agentSessionId: null }
+      )
+
+      expect(h.stoppedSessions).not.toContain('sess_live')
+      const state = h.getWorkstream().pipelineRun?.stages.implement
+      expect(state?.sessions.find((s) => s.sessionId === 'sess_live')?.endedAt).toBeNull()
+      expect(state?.status).toBe('open')
+    } finally {
+      h.cleanup()
+    }
+  })
+
+  it('approving the warned skip stops only the sessions live at settlement', async () => {
+    const h = await skipProbeHarness([
+      sessionBinding('sess_live'),
+      sessionBinding('sess_done', '2026-12-03T10:30:00.000Z')
+    ])
+    try {
+      const res = await h.pipelines.requestSkip('ws_1', { reason: 'docs only' }, ORCH_CALLER)
+      const decision = res.decision
+      if (!decision) {
+        throw new Error('expected a stage-skip decision')
+      }
+      expect(decision.question).toContain('(sess_live)')
+      expect(decision.question).not.toContain('sess_done')
+
+      await h.decisions.answer(
+        { id: 'ws_1', decisionId: decision.id, optionId: 'skip' },
+        { agentSessionId: null }
+      )
+
+      expect(h.stoppedSessions).toEqual(['sess_live'])
+      const workstreamNow = h.getWorkstream()
+      expect(workstreamNow.pipelineRun?.stages.implement?.status).toBe('skipped')
+      expect(
+        workstreamNow.pipelineRun?.stages.implement?.sessions.find(
+          (s) => s.sessionId === 'sess_live'
+        )?.endedAt
+      ).not.toBeNull()
+      expect(
+        workstreamNow.activity.some(
+          (entry) => entry.kind === 'stage-skipped' && entry.summary.includes('sess_live')
+        )
+      ).toBe(true)
+    } finally {
+      h.cleanup()
+    }
+  })
+
+  it('requestSkip with no live worker files the plain question and options', async () => {
+    const h = await skipProbeHarness([sessionBinding('sess_done', '2026-12-03T10:30:00.000Z')])
+    try {
+      const res = await h.pipelines.requestSkip('ws_1', { reason: 'docs only' }, ORCH_CALLER)
+      const decision = res.decision
+      if (!decision) {
+        throw new Error('expected a stage-skip decision')
+      }
+      expect(decision.question).toBe('Skip Implement? Reason: docs only')
+      expect(decision.options).toEqual([
+        { id: 'skip', label: 'Skip stage' },
+        { id: 'keep', label: 'Keep stage' }
+      ])
+    } finally {
+      h.cleanup()
+    }
   })
 
   it('treats reopening a stage decision with the identical option or text as a no-op', async () => {

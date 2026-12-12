@@ -24,7 +24,7 @@ export {
 } from './structured-agent-session-identifiers'
 import { z } from 'zod'
 import { isAgentSessionSurfaceTabId } from '../agent-session-surface-tab-id'
-import { isAgentSessionOptions } from '../agent-session-record'
+import { isAgentSessionOptions } from '../agent-session-persisted-options'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { MAX_QUEUE_BATCH_MESSAGES } from '../agent-session-queue-batch'
 import { normalizeExecutionHostId } from '../execution-host'

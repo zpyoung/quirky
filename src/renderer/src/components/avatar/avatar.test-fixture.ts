@@ -4,6 +4,7 @@ import type {
   AvatarSessionState,
   InboxItem
 } from '../../../../shared/avatar/avatar-types'
+import { countNeedsYou, needsYouItemView } from '../../../../shared/needs-you/needs-you-types'
 import type { AvatarStateResult } from '../../../../shared/rpc-contract/avatar-params'
 
 export function avatarSession(overrides: Partial<AvatarSessionState> = {}): AvatarSessionState {
@@ -54,7 +55,7 @@ export function avatarState(
   const items = overrides.items ?? []
   return {
     session: avatarSession(overrides.session),
-    needsYou: items.filter((item) => item.state === 'batched').length,
+    needsYou: countNeedsYou(items.map(needsYouItemView)),
     items
   }
 }

@@ -5,6 +5,7 @@ import type { GitHubSlice } from './slice-types'
 import type { PRInfo } from '../../../../shared/github/pull-request-types'
 import type { GitHubPRFallbackSource } from './cache-model'
 import { getHostedReviewCacheKey } from '../slices/hosted-review-cache-identity'
+import { findRepoForGitHubRead } from './repository-routing'
 import { getGitHubRepoLookupIndex } from '../slices/github-repo-lookup-index'
 import { prCacheKey } from './cache-identity'
 import { isFresh } from './cache-policy'
@@ -15,6 +16,7 @@ import { inflightPRRequests, prRequestGenerations } from './request-coordination
 import { getGitHubSourceTarget, settingsForGitHubRepoOwner } from './work-item-routing'
 import {
   findWorktreeById,
+  findUniqueWorktreeById,
   shouldApplyDivergedLinkedPRClear,
   shouldClearDivergedLinkedMergedPR
 } from './worktree-refresh'
@@ -25,10 +27,18 @@ export const createPullRequestActions = (
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<GitHubSlice, 'fetchPRForBranch'> => ({
   fetchPRForBranch: async (repoPath, branch, options): Promise<PRInfo | null> => {
-    const repoLookup = getGitHubRepoLookupIndex(get().repos)
-    const repo = options?.repoId
-      ? repoLookup.findById(options.repoId)
-      : repoLookup.findByPath(repoPath)
+    const worktree = options?.worktreeId
+      ? findUniqueWorktreeById(get(), options.worktreeId)
+      : undefined
+    const repo = findRepoForGitHubRead(
+      get(),
+      options?.repoId,
+      repoPath,
+      options?.repoOwnerExecutionHostId ?? worktree?.hostId
+    )
+    if (!repo && getGitHubRepoLookupIndex(get().repos).findByPath(repoPath)) {
+      return null
+    }
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = settingsForGitHubRepoOwner(get().settings, repo)
     const cacheKey = prCacheKey(

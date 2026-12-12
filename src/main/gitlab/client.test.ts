@@ -260,9 +260,18 @@ describe('gitlab client — viewer & paste-URL lookup', () => {
       expect(result[0].state).toBe('pending')
     })
 
-    it('falls back to empty list when glab errors', async () => {
-      glabExecFileAsyncMock.mockRejectedValueOnce(new Error('auth failed'))
-      await expect(listTodos('/repo')).resolves.toEqual([])
+    it.each(['not authenticated', 'network unavailable'])(
+      'rejects when glab fails: %s',
+      async (message) => {
+        glabExecFileAsyncMock.mockRejectedValueOnce(new Error(message))
+        await expect(listTodos('/repo')).rejects.toThrow('Could not load GitLab todos.')
+      }
+    )
+
+    it('rejects for an SSH repo whose GitLab host could not be resolved', async () => {
+      getProjectRefMock.mockResolvedValueOnce(null)
+      await expect(listTodos('/repo', 'ssh-1')).rejects.toThrow('Could not load GitLab todos.')
+      expect(glabExecFileAsyncMock).not.toHaveBeenCalled()
     })
 
     it('handles missing target / project / author fields gracefully', async () => {

@@ -1,5 +1,5 @@
 import { escapeMarkdownLinkDestination } from './adf-media-destination'
-import { applyAdfTextMarks, joinAdfInlineMarkdown } from './adf-text-marks'
+import { applyAdfTextMarks, joinAdfInlineMarkdown, renderUnmarkedAdfText } from './adf-text-marks'
 
 type JiraAdfRecord = Record<string, unknown>
 
@@ -115,12 +115,29 @@ function renderInline(node: unknown, options?: AdfToMarkdownOptions): string {
     return node
   }
   if (Array.isArray(node)) {
-    return joinAdfInlineMarkdown(
-      node.map((child) => ({
-        markdown: renderInline(child, options),
-        marks: asRecord(child).marks
-      }))
-    )
+    const fragments: { markdown: string; marks: unknown }[] = []
+    let plainRuns: string[] | undefined
+    for (const child of node) {
+      const record = asRecord(child)
+      if (
+        record.type === 'text' &&
+        typeof record.text === 'string' &&
+        asArray(record.marks).length === 0
+      ) {
+        plainRuns ??= []
+        plainRuns.push(record.text)
+        continue
+      }
+      if (plainRuns) {
+        fragments.push({ markdown: renderUnmarkedAdfText(plainRuns.join('')), marks: undefined })
+        plainRuns = undefined
+      }
+      fragments.push({ markdown: renderInline(child, options), marks: record.marks })
+    }
+    if (plainRuns) {
+      fragments.push({ markdown: renderUnmarkedAdfText(plainRuns.join('')), marks: undefined })
+    }
+    return joinAdfInlineMarkdown(fragments)
   }
   if (typeof node !== 'object') {
     return ''

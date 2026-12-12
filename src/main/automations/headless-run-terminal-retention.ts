@@ -34,6 +34,12 @@ export type HeadlessRunTerminalRetentionDeps = {
   /** Fresh proof that only the shell runs in the run's PTY, at its prompt; false when unproven. */
   shellAloneAtPrompt: (run: AutomationRun) => Promise<boolean>
   /**
+   * Whether the run's agent still has live background work (watchers, subagents) in its terminal.
+   * Optional for mixed-version wiring: absent means this host cannot tell, so retention proceeds
+   * as before instead of keeping every terminal forever.
+   */
+  runHasLiveBackgroundWork?: (run: AutomationRun) => boolean
+  /**
    * Closes the run's own pane, leaving any pane a user split into that tab. False, closing
    * nothing, when the pane is gone or now holds another PTY (a restart put a new one there).
    */
@@ -125,6 +131,10 @@ export function createHeadlessRunTerminalRetention(deps: HeadlessRunTerminalRete
           continue
         }
         if (!(await mayClose(run, policy.graceMs))) {
+          continue
+        }
+        // Why: sleeping or closing kills the PTY's background watchers; a later sweep retries.
+        if (deps.runHasLiveBackgroundWork?.(run)) {
           continue
         }
         // Why: as on the desktop, a run's own workspace sleeps or stays; closing it loses the session.

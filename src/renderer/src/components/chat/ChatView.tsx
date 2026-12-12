@@ -263,6 +263,7 @@ export function ChatView({
     () => ({
       sessionId,
       target,
+      hostClockOffsetMs: controller.hostClockOffsetMs,
       roster: subagentRoster,
       rewind: rewind.surface,
       answerableAskIds,
@@ -293,6 +294,7 @@ export function ChatView({
       agent,
       consult,
       agentsCards.watch,
+      controller.hostClockOffsetMs,
       answerableAskIds,
       cancel,
       harnessCapabilities,

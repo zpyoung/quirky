@@ -59,14 +59,20 @@ const initializeResponse = {
 // A prompt containing "slow" runs until it is interrupted.
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
+/** @typedef {{ toolUseId: string, taskId: string, description: string }} BuildTask */
+/** @typedef {{ requestId: string, callId: string, asker: BuildTask, pending: BuildTask[] }} BuildsApproval */
+/** @type {ReturnType<typeof setTimeout> | null} */
 let turnTimer = null
 const transcriptDir = join(
   process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
   'projects',
   'quirky-e2e-stub'
 )
+/** @type {string | null} */
 let questionRequestId = null
+/** @type {string | null} */
 let approvalRequestId = null
+/** @type {BuildsApproval | null} */
 let buildsApproval = null
 let promptSuggestions = false
 
@@ -108,6 +114,12 @@ function writeThinking(thinking) {
   })
 }
 
+/**
+ * @param {string} id
+ * @param {string} name
+ * @param {object} input
+ * @param {string | null} [parent]
+ */
 function writeToolUse(id, name, input, parent = null) {
   write({
     type: 'assistant',
@@ -123,6 +135,12 @@ function writeToolUse(id, name, input, parent = null) {
   })
 }
 
+/**
+ * @param {string} toolUseId
+ * @param {string} content
+ * @param {boolean} [isError]
+ * @param {string | null} [parent]
+ */
 function writeToolResult(toolUseId, content, isError = false, parent = null) {
   write({
     type: 'user',
@@ -140,6 +158,49 @@ function writeBash(command, output, isError = false) {
   const id = `toolu_${randomUUID()}`
   writeToolUse(id, 'Bash', { command })
   writeToolResult(id, output, isError)
+}
+
+// SC-4 and SC-8: each result waits for its gate file, so the test sets the stamped interval.
+/** @type {ReturnType<typeof fs.watch> | null} */
+let timedGateWatcher = null
+
+function waitForTimedRelease(fileName, proceed) {
+  const gateDir = dirname(launchLog)
+  const gatePath = join(gateDir, fileName)
+  if (fs.existsSync(gatePath)) {
+    proceed()
+    return
+  }
+  timedGateWatcher = fs.watch(gateDir, (_event, changed) => {
+    if (String(changed ?? '') === fileName && fs.existsSync(gatePath)) {
+      timedGateWatcher?.close()
+      timedGateWatcher = null
+      proceed()
+    }
+  })
+  if (fs.existsSync(gatePath)) {
+    timedGateWatcher?.close()
+    timedGateWatcher = null
+    proceed()
+  }
+}
+
+function writeGatedBash(command, output, gateFile, done) {
+  const id = `toolu_${randomUUID()}`
+  writeToolUse(id, 'Bash', { command })
+  waitForTimedRelease(gateFile, () => {
+    writeToolResult(id, output)
+    done()
+  })
+}
+
+function writeTimedCallsTurn() {
+  writeAssistant('Timing two calls against the host clock.')
+  writeGatedBash('timed-short-call', 'short output', 'timed-short-result', () => {
+    writeGatedBash('timed-long-call', 'long output', 'timed-long-result', () => {
+      finishTurn('The timed calls finished.')
+    })
+  })
 }
 
 // SC-1, SC-4 and SC-15: prose, one run of a thought and four commands, then two replies in a row.
@@ -225,10 +286,11 @@ function startBuildsTurn() {
   const callId = `toolu_${randomUUID()}`
   const input = { command: GATED_COMMAND, description: 'Run the shared skills tests' }
   writeToolUse(callId, 'Bash', input, asker.toolUseId)
-  buildsApproval = { requestId: randomUUID(), callId, asker, pending: tasks.slice(1) }
+  const requestId = randomUUID()
+  buildsApproval = { requestId, callId, asker, pending: tasks.slice(1) }
   write({
     type: 'control_request',
-    request_id: buildsApproval.requestId,
+    request_id: requestId,
     request: {
       subtype: 'can_use_tool',
       tool_name: 'Bash',
@@ -242,6 +304,7 @@ function startBuildsTurn() {
   })
 }
 
+/** @param {BuildTask} task */
 function finishBuildTask(task) {
   write({
     type: 'system',
@@ -256,7 +319,11 @@ function finishBuildTask(task) {
   writeToolResult(task.toolUseId, `${task.description} finished`)
 }
 
+/** @param {boolean} allowed */
 function finishBuildsTurn(allowed) {
+  if (!buildsApproval) {
+    return
+  }
   const { callId, asker, pending } = buildsApproval
   buildsApproval = null
   writeToolResult(callId, allowed ? '3 passed' : 'Denied', !allowed, asker.toolUseId)
@@ -282,6 +349,9 @@ function writeResult(text, recordedEvent) {
 }
 
 function waitForGate(name, proceed) {
+  if (!pausedTurnDir) {
+    throw new Error('waitForGate requires a paused turn directory')
+  }
   const path = join(pausedTurnDir, name)
   const check = () => {
     if (fs.existsSync(path)) {
@@ -397,6 +467,10 @@ function startTurn(frame) {
             permission_suggestions: []
           }
         })
+        return
+      }
+      if (prompt.includes('Replay a timed work run')) {
+        writeTimedCallsTurn()
         return
       }
       if (prompt.includes('Replay the skills map')) {
@@ -555,6 +629,8 @@ function writeSubagentTurn() {
 }
 
 function interruptTurn() {
+  timedGateWatcher?.close()
+  timedGateWatcher = null
   if (!turnTimer) {
     return
   }

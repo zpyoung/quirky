@@ -38,7 +38,9 @@ vi.mock('@/store/selectors', () => ({
 vi.mock('../components/sidebar/worktree-delete-state-host-match', () => ({
   getDeleteStateForWorktreeHost: vi.fn()
 }))
-vi.mock('../components/terminal/terminal-tab-create', () => ({ createNewTerminalTab: vi.fn() }))
+vi.mock('@/lib/resolve-owner', () => ({
+  runtimeEnvironmentIdForWorkspaceOwner: () => ({ kind: 'resolved', environmentId: null })
+}))
 vi.mock('@/lib/agent-detection-target-inventory', () => ({
   readDetectedAgentsForWorktree: () => mocks.detected
 }))
@@ -57,6 +59,7 @@ import { TAB_COMMAND_FACTORIES } from './app-command-tab-handlers'
 function context(): TabCommandContext {
   return {
     options: {},
+    floatingWorkspaceFocused: false,
     decline: () => false,
     claim: (_id, run) => {
       run()

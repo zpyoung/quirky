@@ -3,6 +3,8 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
+import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-lead-status-fold'
+import type { AgentStatusEntry } from '../../../shared/agent-status-types'
 import { collectSleepingAgentSessionRecordsForWorktree } from '@/store/slices/agent-status'
 import { singlePaneLayoutSnapshot } from '@/store/slices/terminal-helpers'
 import { readLastTerminalInputAt } from './terminal-input-activity-coalescing'
@@ -75,6 +77,34 @@ function isOwnedTabIdentityCurrent(
   return layoutPtyId === undefined || layoutPtyId === args.ptyId
 }
 
+// Why: retiring the pane kills its PTY and the background watchers inside it, so a row held open
+// by live child work (or still listing some) keeps the pane live for normal retention instead.
+function paneHasLiveBackgroundWork(entry: AgentStatusEntry | undefined): boolean {
+  if (!entry) {
+    return false
+  }
+  if (isAgentStatusHeldOpenByChildWork(entry) || entry.workingMode === 'monitoring') {
+    return true
+  }
+  if (
+    entry.children?.some(
+      (child) =>
+        child.membership === 'live' &&
+        child.state !== 'done' &&
+        child.state !== 'idle' &&
+        child.state !== 'unverifiable'
+    )
+  ) {
+    return true
+  }
+  return (
+    entry.subagents?.some(
+      (subagent) =>
+        subagent.state === 'working' || subagent.state === 'waiting' || subagent.state === 'blocked'
+    ) ?? false
+  )
+}
+
 function canHibernateOwnedPane(
   state: AppState,
   args: Pick<CreateAutomationTerminalOwnershipArgs, 'worktreeId' | 'tabId' | 'paneKey' | 'ptyId'>
@@ -141,6 +171,9 @@ export function createAutomationTerminalOwnership(
       const state = args.store.getState()
       const leafId = parsePaneKey(args.paneKey)?.leafId
       if (!leafId || !isOwnedTabIdentityCurrent(state, args)) {
+        return null
+      }
+      if (paneHasLiveBackgroundWork(state.agentStatusByPaneKey[args.paneKey])) {
         return null
       }
       if (preservePane && canHibernateOwnedPane(state, args)) {

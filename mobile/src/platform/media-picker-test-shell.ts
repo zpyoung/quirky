@@ -58,6 +58,8 @@ export function createMediaTestShell(options: {
   readonly staged: Readonly<Partial<Record<string, readonly StagedTestMedia[]>>>
   /** Refuses the pick instead of answering it, for the arms where the shell says no. */
   readonly refusePick?: BridgeNativeVerbRefusedError
+  /** The old strict pick request did not accept the inline-names opt-in. */
+  readonly legacyPick?: boolean
   /** Answers at most this many bytes per read, whatever was asked. A shell is only promised to
    *  report `eof` honestly, so a page must read a short chunk as a short chunk. */
   readonly chunkBytes?: number
@@ -88,7 +90,12 @@ export function createMediaTestShell(options: {
       if (verb === 'native.media.pick') {
         // Parsed with the verb's own schema, as the device handler does: a page that sent a
         // param shape the shell would have refused must not be served here either.
-        const { source, multiple } = mediaPickParamsSchema.parse(params)
+        const { source, multiple, includeNames } = mediaPickParamsSchema.parse(params)
+        if (options.legacyPick && includeNames) {
+          return Promise.reject(
+            new BridgeNativeVerbRefusedError('native_verb_params', 'Invalid parameters')
+          )
+        }
         calls.push(`pick ${source} ${multiple ? 'multiple' : 'single'}`)
         if (options.refusePick) {
           return Promise.reject(options.refusePick)
@@ -102,7 +109,8 @@ export function createMediaTestShell(options: {
             mime: item.mime ?? 'image/png',
             byteLength: item.bytes.byteLength,
             ...(item.width === undefined ? {} : { width: item.width }),
-            ...(item.height === undefined ? {} : { height: item.height })
+            ...(item.height === undefined ? {} : { height: item.height }),
+            ...(includeNames ? { name: item.name ?? null } : {})
           }
         })
         return Promise.resolve({ items })

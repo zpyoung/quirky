@@ -266,6 +266,9 @@
           "ddba78647e": "Custom cron",
           "f0202f3a89": "Daily"
         },
+        "AutomationSetupDecisionField": {
+          "874b72195b": "When this automation creates a workspace, prepare it the same way creating a worktree by hand does — run the project's setup and open its terminal tabs."
+        },
         "AutomationsPage": {
           "2695883141": "delete",
           "0329f9bef1": "Close · Esc",
@@ -3313,73 +3316,82 @@
         "threadCount_one": "{{count}} comment",
         "threadCount_other": "{{count}} comments"
       },
-      "composer": {
-        "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
-        "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
-      },
-      "turn": {
-        "attachedImages": "Attached images",
-        "failed": "Turn failed",
-        "failedAfter": "Turn failed after {{duration}}",
-        "stopped": "Stopped",
-        "stoppedAfter": "Stopped after {{duration}}",
-        "askCancelledOn": "Cancelled on {{device}}",
-        "askAnsweredOn": "Answered on {{device}}",
-        "askEmptyAnswer": "Empty answer",
-        "askUnavailable": "Selected answer unavailable"
-      },
-      "run": {
-        "ranCommands_one": "ran 1 command",
-        "ranCommands_other": "ran {{count}} commands",
-        "readFiles_one": "read 1 file",
-        "readFiles_other": "read {{count}} files",
-        "editedFiles_one": "edited 1 file",
-        "editedFiles_other": "edited {{count}} files",
-        "madeEdits_one": "made 1 edit",
-        "madeEdits_other": "made {{count}} edits",
-        "searched_one": "searched 1 pattern",
-        "searched_other": "searched {{count}} patterns",
-        "fetched_one": "fetched 1 page",
-        "fetched_other": "fetched {{count}} pages",
-        "usedTools_one": "used 1 other tool",
-        "usedTools_other": "used {{count}} other tools",
-        "usedSkills_one": "used 1 skill",
-        "usedSkills_other": "used {{count}} skills",
-        "allowed_one": "allowed 1 request",
-        "allowed_other": "allowed {{count}} requests",
-        "denied_one": "denied 1 request",
-        "denied_other": "denied {{count}} requests",
-        "decided_one": "answered 1 request",
-        "decided_other": "answered {{count}} requests",
-        "cancelled_one": "cancelled 1 request",
-        "cancelled_other": "cancelled {{count}} requests",
-        "showMoreSteps_one": "Show 1 more step",
-        "showMoreSteps_other": "Show {{count}} more steps"
-      },
       "cards": {
-        "tasksMerged": "{{finished}} of {{total}} merged",
-        "tasksFinished": "{{finished}} of {{total}} done",
-        "tasksFailed": "{{count}} failed",
         "taskState": {
-          "working": "working",
-          "needs-you": "needs you",
-          "idle": "idle",
           "done": "done",
-          "merged": "merged",
           "failed": "failed",
+          "idle": "idle",
+          "merged": "merged",
+          "needs-you": "needs you",
           "stopped": "stopped",
-          "unverifiable": "lost contact"
+          "unverifiable": "lost contact",
+          "working": "working"
         },
+        "tasksFailed": "{{count}} failed",
+        "tasksFinished": "{{finished}} of {{total}} done",
+        "tasksMerged": "{{finished}} of {{total}} merged",
         "tasksNeedYou": "{{count}} needs you",
         "tasksNeedYou_one": "1 needs you",
         "tasksNeedYou_other": "{{count}} need you"
       },
+      "composer": {
+        "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
+        "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
+      },
+      "reply": {
+        "sentQuote": "Replied to: {{quote}}"
+      },
+      "run": {
+        "allowed_one": "allowed 1 request",
+        "allowed_other": "allowed {{count}} requests",
+        "cancelled_one": "cancelled 1 request",
+        "cancelled_other": "cancelled {{count}} requests",
+        "decided_one": "answered 1 request",
+        "decided_other": "answered {{count}} requests",
+        "denied_one": "denied 1 request",
+        "denied_other": "denied {{count}} requests",
+        "editedFiles_one": "edited 1 file",
+        "editedFiles_other": "edited {{count}} files",
+        "fetched_one": "fetched 1 page",
+        "fetched_other": "fetched {{count}} pages",
+        "madeEdits_one": "made 1 edit",
+        "madeEdits_other": "made {{count}} edits",
+        "ranCommands_one": "ran 1 command",
+        "ranCommands_other": "ran {{count}} commands",
+        "readFiles_one": "read 1 file",
+        "readFiles_other": "read {{count}} files",
+        "searched_one": "searched 1 pattern",
+        "searched_other": "searched {{count}} patterns",
+        "showMoreSteps_one": "Show 1 more step",
+        "showMoreSteps_other": "Show {{count}} more steps",
+        "usedSkills_one": "used 1 skill",
+        "usedSkills_other": "used {{count}} skills",
+        "usedTools_one": "used 1 other tool",
+        "usedTools_other": "used {{count}} other tools"
+      },
+      "stamp": {
+        "dateTime": "{{date}} · {{time}}"
+      },
       "tasks": {
-        "running": "{{count}} tasks running",
-        "runningOne": "1 task running",
         "needsYou": "{{count}} needs you",
         "needsYou_one": "1 needs you",
-        "needsYou_other": "{{count}} need you"
+        "needsYou_other": "{{count}} need you",
+        "running": "{{count}} tasks running",
+        "runningOne": "1 task running"
+      },
+      "turn": {
+        "askAnsweredOn": "Answered on {{device}}",
+        "askCancelledOn": "Cancelled on {{device}}",
+        "askDismissed": "Dismissed",
+        "askEmptyAnswer": "Empty answer",
+        "askUnavailable": "Selected answer unavailable",
+        "askWaiting": "Waiting",
+        "attachedImages": "Attached images",
+        "callDone": "Done",
+        "failed": "Turn failed",
+        "failedAfter": "Turn failed after {{duration}}",
+        "stopped": "Stopped",
+        "stoppedAfter": "Stopped after {{duration}}"
       }
     },
     "native-chat": {

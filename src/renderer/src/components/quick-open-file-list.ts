@@ -39,6 +39,7 @@ import {
   getFileExplorerOperationRoute
 } from '@/components/right-sidebar/file-explorer-operation-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 
 export type RuntimeFileListState = {
   files: string[]
@@ -82,6 +83,7 @@ export function useRuntimeFileListForWorktree({
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useKnownWorktreeById(worktreeId)
+  const isFolder = !!worktreeId && parseWorkspaceKey(worktreeId)?.type === 'folder'
   const worktreePath = worktree?.path ?? null
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
@@ -106,7 +108,9 @@ export function useRuntimeFileListForWorktree({
       detectedWorktreesByRepo: state.detectedWorktreesByRepo,
       folderWorkspaces: state.folderWorkspaces,
       projectGroups: state.projectGroups,
-      restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey
+      restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
+      activeWorktreeId: isFolder ? state.activeWorktreeId : undefined,
+      activeWorkspaceExecutionHostId: isFolder ? state.activeWorkspaceExecutionHostId : undefined
     }))
   )
   const operationOwner = useMemo(

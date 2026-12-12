@@ -106,6 +106,7 @@ export function chatTaskRoster({
       kind: 'agent',
       label: entry.label,
       state: nativeChatSubagentTaskState(normalizeSubagentState(entry.state)),
+      ...(entry.merged === true ? { merged: true } : {}),
       ...(entry.startedAt === undefined ? {} : { startedAt: entry.startedAt }),
       ...(entry.settledAt === undefined ? {} : { settledAt: entry.settledAt })
     })),

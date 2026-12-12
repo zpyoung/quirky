@@ -23,7 +23,6 @@ import type {
   RoundSide,
   StageCast,
   StageDecisionMeta,
-  StageGate,
   StageLimits,
   StageRoundRecord,
   StageRounds,
@@ -34,6 +33,13 @@ import type {
   StageView,
   TierCandidate
 } from './workstream-pipeline-types'
+import { buildStageGateSchema, EVIDENCE_GATE_CHECK_VALUES } from './workstream-pipeline-gate-schema'
+
+export {
+  EVIDENCE_GATE_CHECK_VALUES,
+  REPO_GATE_OVERRIDE_CHECK_VALUES,
+  REPO_GATE_OVERRIDE_SOURCE_VALUES
+} from './workstream-pipeline-gate-schema'
 
 export const PIPELINE_ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
@@ -58,13 +64,6 @@ export const MODEL_FAMILY_VALUES = [
 ] as const
 
 export const CAST_RULE_VALUES = ['different-family', 'cheap-tier', 'strong-tier', 'any'] as const
-export const EVIDENCE_GATE_CHECK_VALUES = [
-  'test-fails-now',
-  'fails-at-base-passes-now',
-  'tests-pass',
-  'draft-pr-open',
-  'shell'
-] as const
 export const PIPELINE_RUN_STATUS_VALUES = ['running', 'completed', 'stopped'] as const
 export const STAGE_STATUS_VALUES = [
   'waiting',
@@ -223,21 +222,7 @@ function buildDefinitionSchemas(strict: boolean) {
     primary: castSelector,
     fallbacks: z.array(castSelector).default([])
   })
-  const stageGate: z.ZodType<StageGate, unknown> = z.discriminatedUnion('kind', [
-    obj(strict, {
-      kind: z.literal('evidence'),
-      check: strict
-        ? z.enum(EVIDENCE_GATE_CHECK_VALUES)
-        : openEnum(EVIDENCE_GATE_CHECK_VALUES, 'shell'),
-      command: z.string().optional(),
-      timeoutSeconds: z.number().int().min(1).default(600),
-      attempts: z.number().int().min(1).default(3),
-      failedTestPattern: z.string().optional()
-    }),
-    obj(strict, { kind: z.literal('approval') }),
-    obj(strict, { kind: z.literal('reviewer') }),
-    obj(strict, { kind: z.literal('orchestrator') })
-  ])
+  const stageGate = buildStageGateSchema(strict)
   const roundSide: z.ZodType<RoundSide, unknown> = obj(strict, {
     cast: stageCast.nullable(),
     skill: z.string().nullable(),
@@ -401,6 +386,7 @@ export const memberGateCheckResultSchema: z.ZodType<MemberGateCheckResult, unkno
 )
 
 export const peerGateCheckSpecSchema: z.ZodType<PeerGateCheckSpec, unknown> = z.looseObject({
+  stageId: z.string().optional(),
   check: openEnum(EVIDENCE_GATE_CHECK_VALUES, 'shell'),
   command: z.string().optional(),
   testFilePath: z.string().optional(),
@@ -413,6 +399,7 @@ export const peerGateCheckSpecSchema: z.ZodType<PeerGateCheckSpec, unknown> = z.
 })
 
 export const peerGateCheckSpecInputSchema: z.ZodType<PeerGateCheckSpec, unknown> = z.strictObject({
+  stageId: z.string().optional(),
   check: z.enum(EVIDENCE_GATE_CHECK_VALUES),
   command: z.string().optional(),
   testFilePath: z.string().optional(),

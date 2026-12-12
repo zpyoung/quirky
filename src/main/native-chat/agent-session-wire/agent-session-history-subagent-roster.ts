@@ -26,10 +26,15 @@ function rosterEntries(item: AgentJournalRenderItem): readonly NativeChatSubagen
 }
 
 /** `journal` in journal order; `page` a run of it. Undefined when the page names every
- *  subagent it holds. */
+ *  subagent it holds. `reviewCards` stamps the entry whose producer child's verified
+ *  review merged in `sessionId` — by that child's own id in that session, never a
+ *  sibling's or a same-id child's in another conversation. Without a proven session
+ *  there is no stamp. */
 export function offPageSubagentRoster(
   journal: readonly AgentJournalRenderItem[],
-  page: readonly AgentJournalRenderItem[]
+  page: readonly AgentJournalRenderItem[],
+  reviewCards?: { hasMergedProducer(sessionId: string, producerId: string): boolean },
+  sessionId?: string
 ): AgentSessionSubagentRosterEntry[] | undefined {
   const unnamed = new Set<string>()
   for (const item of page) {
@@ -53,12 +58,18 @@ export function offPageSubagentRoster(
       if (!unnamed.delete(entry.id) || named.length >= MAX_ENTRIES) {
         continue
       }
+      const stamped =
+        sessionId !== undefined && reviewCards?.hasMergedProducer(sessionId, entry.id) === true
+          ? entry.merged === true
+            ? entry
+            : { ...entry, merged: true }
+          : entry
       const candidate: AgentSessionSubagentRosterEntry = {
         itemId: item.itemId,
         sequence: item.sequence,
         ...(item.sequenceIndex === undefined ? {} : { sequenceIndex: item.sequenceIndex }),
         revision: item.revision,
-        entry
+        entry: stamped
       }
       const size = Buffer.byteLength(JSON.stringify(candidate), 'utf8')
       if (bytes + size <= MAX_BYTES) {

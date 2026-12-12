@@ -19,7 +19,6 @@ import {
   type AvatarToolCall,
   type AvatarTurnContext
 } from './avatar-gate-contract'
-import { avatarCheckFacts } from './avatar-check-facts'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import {
   parseLocalInHostArgs,
@@ -30,7 +29,13 @@ import {
   runQuestionAnswer
 } from './avatar-gate-agent-verbs'
 import { assertBotStillAuthorized, invokeBotInHost } from './avatar-gate-bot-verbs'
+import {
+  OUTSIDER_REFUSED_PR_VERBS,
+  invokePRMerge,
+  invokeSessionMessage
+} from './avatar-gate-pr-verbs'
 import { checkCall } from './avatar-gate-check'
+import { recordGateCheck, runNeedsYouList } from './avatar-gate-reads'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import {
@@ -133,7 +138,11 @@ export class AvatarGate implements AvatarGateServices {
   ): Promise<AvatarGateResult> {
     const verb = findBotVerb(call.verb)
     if (verb === undefined) {
-      throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not a bot verb.`, {
+      const hint =
+        call.verb === 'hostedReview.merge'
+          ? ' Merge with bot_pr_merge, naming the head commit you checked.'
+          : ''
+      throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not a bot verb.${hint}`, {
         verb: call.verb,
         bot: role.botId
       })
@@ -154,11 +163,24 @@ export class AvatarGate implements AvatarGateServices {
     if (role.origin === 'outsider' && verb.binding === 'rpc' && verb.effect === 'read') {
       throw this.refuse(frame, 'avatar_verb_refused', 'Outsider chats cannot read workspace data.')
     }
+    if (role.origin === 'outsider' && OUTSIDER_REFUSED_PR_VERBS.has(verb.name)) {
+      throw this.refuse(
+        frame,
+        'avatar_verb_refused',
+        'Outsider chats cannot read or message sessions.'
+      )
+    }
     if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
       throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
     }
     if (verb.binding === 'rpc') {
       return this.invokeRpc(frame, verb, call.args)
+    }
+    if (verb.name === 'bot_session_message') {
+      return invokeSessionMessage(this, bots, frame, role, call.args)
+    }
+    if (verb.name === 'bot_pr_merge') {
+      return invokePRMerge(this, bots, frame, role, call.args)
     }
     return invokeBotInHost(this, bots, frame, role, call.args)
   }
@@ -221,6 +243,9 @@ export class AvatarGate implements AvatarGateServices {
     }
     if (verb.name === 'avatar.check') {
       return { result: await checkCall(this, frame, args) }
+    }
+    if (verb.name === 'needsYou.list') {
+      return runNeedsYouList(this.deps, frame)
     }
     const plan = await planInHostVerb(this, frame, args)
     await this.floor(frame, plan.reasons, plan.card)
@@ -299,18 +324,8 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.checkable !== true) {
       return { result }
     }
-    const facts = avatarCheckFacts(verb.name, result)
-    if (facts === null) {
-      return { result }
-    }
-    const check = this.deps.stores.checks.record({
-      sessionId: frame.sessionId,
-      turnId: frame.turn?.turnId ?? '',
-      verb: verb.name,
-      target: call.target,
-      facts
-    })
-    return { result, checkId: check.id }
+    const checkId = recordGateCheck(this.deps, frame, verb.name, call.target, result)
+    return checkId === undefined ? { result } : { result, checkId }
   }
 
   async resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget> {
@@ -431,6 +446,13 @@ export class AvatarGate implements AvatarGateServices {
         ...(frame.bot === undefined ? {} : { bot: frame.bot.botId })
       }
     })
+    if (
+      frame.bot !== undefined &&
+      frame.hostId !== AVATAR_LOCAL_HOST_ID &&
+      verb.name === 'agent.launch'
+    ) {
+      this.deps.bots?.recordWorker?.(frame.sessionId, frame.hostId, call.params, result)
+    }
     const touched =
       (call.startsWork ? startedTarget(verb.name, result, frame.hostId) : null) ?? frame.target
     if (touched === null || touched.kind === 'repo') {

@@ -85,12 +85,12 @@ const FILE_EXTENSIONS = [
 
 const EXTENSION_SET = new Set<string>(FILE_EXTENSIONS)
 
-// Accept the host's native separator because transcript paths originate on the
-// connected runtime, which may be Windows even when the phone is not. Leading
-// alternatives cover Windows drives, UNC, and POSIX absolute roots; the optional
-// tail captures only bounded agent-style :line(:col) citations.
+// POSIX only (Quirky is macOS-only): '/' is the sole separator, so backslash
+// paths can never match as a whole; the boundary guard in
+// detectFilePathSegments also rejects suffixes of drive/UNC/backslash tokens.
+// The optional tail captures only bounded agent-style :line(:col) citations.
 const CANDIDATE_PATTERN =
-  /(?:(?:[A-Za-z]:[\\/]|\\\\|[\\/]|\.{1,2}[\\/])(?:[\w.@~+-]+[\\/])*|(?:[\w.@~+-]+[\\/])+)[\w.@+-]+\.[A-Za-z0-9]+(?::[1-9]\d*(?::[1-9]\d*)?(?![\w@%]))?/g
+  /(?:(?:\/|\.{1,2}\/)(?:[\w.@~+-]+\/)*|(?:[\w.@~+-]+\/)+)[\w.@+-]+\.[A-Za-z0-9]+(?::[1-9]\d*(?::[1-9]\d*)?(?![\w@%]))?/g
 
 // A path candidate in chat prose is short; a much longer run can't hold one worth
 // linkifying but can push CANDIDATE_PATTERN into super-linear backtracking, so we
@@ -101,18 +101,22 @@ const MAX_DETECTION_LENGTH = 2000
 // as git@github.com; a segment-leading '@' is a scoped package dir (@scope/…) and
 // stays eligible.
 function hasMidTokenAt(candidate: string): boolean {
-  return /[^\\/]@/.test(candidate)
+  return /[^/]@/.test(candidate)
 }
 
 /**
- * Split an agent-style `path:line(:col)` citation into its parts. Windows drive
- * colons are safe: only a trailing all-digit suffix is treated as a line ref.
+ * Split an agent-style `path:line(:col)` citation into its parts. Non-POSIX
+ * shapes (drive, UNC, or backslash paths) are returned untouched: only a
+ * trailing all-digit suffix on a POSIX path is treated as a line ref.
  */
 export function splitFilePathLineSuffix(pathText: string): {
   path: string
   line: number | null
   column: number | null
 } {
+  if (pathText.includes('\\') || pathText.startsWith('//') || /^[A-Za-z]:/.test(pathText)) {
+    return { path: pathText, line: null, column: null }
+  }
   const parsed = parseFileLinkLocation(pathText)
   if (!parsed || (parsed.line === null && parsed.column === null)) {
     return { path: pathText, line: null, column: null }
@@ -127,16 +131,20 @@ export function splitFilePathLineSuffix(pathText: string): {
 function isOpenablePath(pathText: string): boolean {
   // A :line(:col) tail is part of the citation, not the file name.
   const { path: candidate } = splitFilePathLineSuffix(pathText)
+  // POSIX shapes only: reject drive, UNC, and backslash paths outright so no
+  // suffix of one is ever treated as openable.
+  if (candidate.includes('\\') || candidate.startsWith('//') || /^[A-Za-z]:/.test(candidate)) {
+    return false
+  }
   // Reject anything URL-ish or scheme-bearing — those are handled as web links.
   if (candidate.includes('://') || hasMidTokenAt(candidate)) {
     return false
   }
   // Must contain a separator (a bare "file.ts" is too ambiguous in prose).
-  if (!/[\\/]/.test(candidate)) {
+  if (!candidate.includes('/')) {
     return false
   }
-  const lastSeparator = Math.max(candidate.lastIndexOf('/'), candidate.lastIndexOf('\\'))
-  const lastSegment = candidate.slice(lastSeparator + 1)
+  const lastSegment = candidate.slice(candidate.lastIndexOf('/') + 1)
   const dot = lastSegment.lastIndexOf('.')
   // A leading-dot dotfile in the final segment (e.g. ".env") has no extension to
   // anchor on; require a real name.ext shape.
@@ -158,7 +166,7 @@ function isOpenablePath(pathText: string): boolean {
 // Strip the leading ./ marker so callers receive a clean worktree-relative path,
 // while keeping ../ (which is meaningful) intact.
 export function normalizeFilePath(path: string): string {
-  return path.replace(/^\.[\\/]/, '')
+  return path.replace(/^\.\//, '')
 }
 
 /**
@@ -184,7 +192,7 @@ export function detectFilePathSegments(text: string): FilePathSegment[] {
     // a preceding slash (the leading slash of an absolute path is part of the
     // match itself, so prev '/' means a '://' or '//' remainder, not a path).
     const prev = match.index > 0 ? text[match.index - 1]! : ''
-    if (prev === ':' || prev === '/' || prev === '\\' || /[\w.@]/.test(prev)) {
+    if (prev === ':' || prev === '/' || prev === '\\' || prev === '%' || /[\w.@]/.test(prev)) {
       continue
     }
     if (!isOpenablePath(candidate)) {
@@ -226,7 +234,7 @@ export function isFilePathCodeSpan(code: string): boolean {
   // Separator-less code span: accept a clean name.ext (with an optional
   // :line(:col) citation tail) and a known extension.
   const { path } = splitFilePathLineSuffix(trimmed)
-  if (/[\\/]/.test(path)) {
+  if (path.includes('/')) {
     return false
   }
   const dot = path.lastIndexOf('.')

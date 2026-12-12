@@ -47,7 +47,13 @@ import { styles } from './agent-history-styles'
 import { useNow } from '../hooks/use-now'
 import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 import { makePaneKey } from '../../../src/shared/stable-pane-id'
-import { MobileHistoryActionSheets, HistoryHandoffRecovery } from './MobileHistoryActionSheets'
+import {
+  MobileHistoryActionSheets,
+  HistoryHandoffRecovery,
+  useHistoryCopyWriterContext
+} from './MobileHistoryActionSheets'
+import { useHistoryCopyWriter } from './use-history-copy-writer'
+import type { ClipboardWriter } from '../platform/clipboard'
 import type { MobileNewTabAgentOption } from '../session/mobile-new-tab-agent-options'
 import { callAgentSession } from '../session/mobile-structured-agent-session-rpc'
 import { MobileHistoryViewControls } from './MobileHistoryViewControls'
@@ -65,6 +71,7 @@ export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
   worktreeId: string
   name?: string
+  onCopyContext?: ClipboardWriter['writeText']
 }
 
 const SCOPE_TABS: { scope: AiVaultScope; label: string }[] = [
@@ -76,9 +83,13 @@ const SCOPE_TABS: { scope: AiVaultScope; label: string }[] = [
 export function MobileAgentSessionHistoryPanel({
   hostId,
   worktreeId,
-  name = ''
+  name = '',
+  onCopyContext
 }: MobileAgentSessionHistoryPanelProps) {
   useMobileColorScheme()
+  const contextCopyContext = useHistoryCopyWriterContext()
+  const platformCopyContext = useHistoryCopyWriter()
+  const copyContext = onCopyContext ?? contextCopyContext ?? platformCopyContext ?? undefined
   // Not `useRouter`: inside the shell's page this screen is one document standing in for one
   // screen, and the session it resumes into is a native route the shell has to push.
   const router = useWorkspaceRouteHandoff()
@@ -532,6 +543,7 @@ export function MobileAgentSessionHistoryPanel({
               {handoffRecovery ? (
                 <HistoryHandoffRecovery
                   {...handoffRecovery}
+                  onCopyContext={copyContext}
                   open={() => router.push(handoffRecovery.href)}
                 />
               ) : null}

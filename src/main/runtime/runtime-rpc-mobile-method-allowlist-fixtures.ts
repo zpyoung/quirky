@@ -1,6 +1,8 @@
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
+import { ActivityTrailStore } from './activity-trail/activity-trail-store'
 import type { QuirkyRuntimeService } from './quirky-runtime'
+import { PublicEventBus } from './public-events/public-event-bus'
 
 // Loose on purpose: the allowlist suite asserts call arguments, never RPC signatures.
 export type MobileRpcMock = Mock<(...args: unknown[]) => unknown>
@@ -119,7 +121,13 @@ export function createMobileRpcSurfaceRuntime() {
   const linearAddIssueComment: MobileRpcMock = vi
     .fn()
     .mockResolvedValue({ ok: true, id: 'comment-1' })
+  const issuesGet: MobileRpcMock = vi
+    .fn()
+    .mockResolvedValue({ issue: { id: 'QRK-695' }, activity: [] })
+  const issuesSummary: MobileRpcMock = vi.fn().mockResolvedValue({ openCount: 1 })
+  const issuesService = { get: issuesGet, summary: issuesSummary }
   const runtime = {
+    activityTrail: new ActivityTrailStore({ bus: new PublicEventBus(), getWindow: () => null }),
     configureNotificationDismissalStore: () => {},
     getRuntimeId: () => 'test-runtime',
     getStartedAt: () => 1,
@@ -178,6 +186,7 @@ export function createMobileRpcSurfaceRuntime() {
     linearTeamLabels,
     linearTeamMembers,
     linearAddIssueComment,
+    requireIssuesService: () => issuesService,
     getClientSettings: vi.fn(() => ({ defaultTuiAgent: 'codex', agentCmdOverrides: {} })),
     updateClientSettings: vi.fn(() => ({ defaultTaskSource: 'linear' }))
   }

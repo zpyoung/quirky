@@ -6,6 +6,8 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../shared/linear/links'
 import { defaultScopeHost } from '@/lib/default-creation-host'
+import { linearConnectForTarget } from '@/runtime/runtime-linear-client'
+import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
@@ -35,6 +37,7 @@ type LinearApiKeyDialogProps = {
   description?: string
   connectLabel?: string
   onConnected?: () => void
+  target?: RuntimeClientTarget
   overlayClassName?: string
   contentClassName?: string
 }
@@ -47,6 +50,7 @@ export function LinearApiKeyDialog({
   description,
   connectLabel,
   onConnected,
+  target,
   overlayClassName,
   contentClassName
 }: LinearApiKeyDialogProps): React.JSX.Element {
@@ -57,8 +61,7 @@ export function LinearApiKeyDialog({
   const apiKeyErrorId = useId()
   const [dialogState, setDialogState] = useState(createLinearApiKeyDialogState)
 
-  // Why: connectLinear stores the key on the default scope host, so the copy names that host.
-  const runtimeTarget = useMemo(() => defaultScopeHost(settings), [settings])
+  const runtimeTarget = useMemo(() => target ?? defaultScopeHost(settings), [target, settings])
   const personalKeyUrl = buildLinearPersonalApiKeySettingsUrl(workspace?.organizationUrlKey)
   const workspaceApiUrl = buildLinearWorkspaceApiSettingsUrl(workspace?.organizationUrlKey)
   const submitLabel = connectLabel ?? (workspace ? 'Update access' : 'Connect')
@@ -87,7 +90,7 @@ export function LinearApiKeyDialog({
     }
     setDialogState((current) => ({ ...current, connectState: 'connecting', connectError: null }))
     try {
-      const result = await connectLinear(apiKey)
+      const result = await (target ? linearConnectForTarget(target, apiKey) : connectLinear(apiKey))
       if (!mountedRef.current) {
         return
       }

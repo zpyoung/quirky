@@ -45,6 +45,22 @@ async function pick(text: string, agent = 'claude', carried = CLAUDE_PICK) {
   return send.id
 }
 
+// A handoff is journalled pending before the adapter is called, so wait for that submission's own call.
+async function dispatchOf(submissionId: string) {
+  await eventually(() =>
+    expect(rig.dispatch.mock.calls.some(([input]) => input.clientMessageId === submissionId)).toBe(
+      true
+    )
+  )
+  const input = rig.dispatch.mock.calls.find(
+    ([candidate]) => candidate.clientMessageId === submissionId
+  )?.[0]
+  if (!input) {
+    throw new Error(`missing dispatch for submission ${submissionId}`)
+  }
+  return input
+}
+
 it('keeps a target and choices through a text edit, moving the card and reopening', async () => {
   await rig.workingSend()
   const early = await pick('original')
@@ -157,18 +173,25 @@ it('returns a pick when the host account lookup refuses and retries it on the ch
 it('sends adjacent compatible groups in order and returns all originals of a refused group', async () => {
   const working = await rig.workingSend()
   const codexOpts = { model: 'gpt-6', effort: 'high' }
+  const opusOpts = { model: 'opus', effort: 'high' }
   const first = await pick('first group a', 'codex', codexOpts)
-  await pick('first group b', 'codex', codexOpts)
+  const firstB = await pick('first group b', 'codex', codexOpts)
   const refusedA = await pick('refused group a')
   const refusedB = await pick('refused group b')
-  const differentModel = await pick('same agent, other model', 'claude', {
-    model: 'opus',
-    effort: 'high'
-  })
+  const differentModel = await pick('same agent, other model', 'claude', opusOpts)
   const backToCodex = await pick('not adjacent to the first group', 'codex', codexOpts)
   await rig.stop()
   await rig.settleAccepted(working, 'stopped')
-  const entries = queueBatchSelection(SESSION, await cards())
+  const queued = await cards()
+  expect(queued).toMatchObject([
+    { messageId: first, agent: 'codex', options: codexOpts },
+    { messageId: firstB, agent: 'codex', options: codexOpts },
+    { messageId: refusedA, agent: 'claude', options: CLAUDE_PICK },
+    { messageId: refusedB, agent: 'claude', options: CLAUDE_PICK },
+    { messageId: differentModel, agent: 'claude', options: opusOpts },
+    { messageId: backToCodex, agent: 'codex', options: codexOpts }
+  ])
+  const entries = queueBatchSelection(SESSION, queued)
   if (!entries) {
     throw new Error('missing batch selection')
   }
@@ -188,7 +211,8 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
       handedOverAt: expect.any(Number)
     })
   )
-  expect(rig.dispatch.mock.lastCall?.[0]).toMatchObject({
+  const firstSubmission = await rig.handoffId(first)
+  expect(await dispatchOf(firstSubmission)).toMatchObject({
     executionOptions: codexOpts,
     body: {
       blocks: [
@@ -197,7 +221,7 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
       ]
     }
   })
-  await rig.settleAccepted(await rig.handoffId(first), 'first group')
+  await rig.settleAccepted(firstSubmission, 'first group')
   await eventually(async () =>
     expect(await rig.handoff(refusedA)).toMatchObject({
       dispatchState: 'pending',
@@ -205,8 +229,28 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
     })
   )
   expect(rig.store.getRecord(SESSION)?.provider).toBe('claude')
-  expect(rig.dispatch.mock.lastCall?.[0].executionOptions).toEqual(CLAUDE_PICK)
-  await rig.settleRejected(await rig.handoffId(refusedA), 'The provider refused this group')
+  const refusedSubmission = await rig.handoffId(refusedA)
+  const refusedDispatch = await dispatchOf(refusedSubmission)
+  expect(refusedDispatch.executionOptions).toEqual(CLAUDE_PICK)
+  // The switch to Claude owes this send a handoff in front of its words, handed over at dispatch
+  // time; the journalled group itself keeps its two blocks, so only the head carries the prefix.
+  const [refusedHead, refusedSecond] = refusedDispatch.body.blocks
+  expect(refusedSecond).toEqual({
+    type: 'text',
+    text: '\n\n---\n\nQueued #2\n\nrefused group b'
+  })
+  expect(refusedHead?.type).toBe('text')
+  if (refusedHead?.type === 'text') {
+    expect(refusedHead.text.endsWith('\n\nQueued #1\n\nrefused group a')).toBe(true)
+    expect(refusedHead.text).toContain('User: Queued #1\n\nfirst group a')
+    expect(refusedHead.text).toContain('— switched Codex → Claude —')
+  }
+  expect(rig.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([
+    working,
+    firstSubmission,
+    refusedSubmission
+  ])
+  await rig.settleRejected(refusedSubmission, 'The provider refused this group')
   await eventually(async () =>
     expect(await cards()).toMatchObject([
       { messageId: refusedA, state: 'returned', body: { blocks: [{ text: 'refused group a' }] } },

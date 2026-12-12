@@ -1,5 +1,5 @@
 import type { Code, List, RootContent, Table } from 'mdast'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, createElement, useState, type ReactNode } from 'react'
 import { colors, spacing } from '../theme/mobile-theme'
 import { MobileMarkdownMath } from './MobileMarkdownMath'
 import {
@@ -23,7 +23,11 @@ import { MARKDOWN_TONES, scaledMarkdownText, styles } from './mobile-markdown-st
 import { MarkdownText } from './mobile-markdown-text'
 import { codeFenceClosed, plainText } from './mobile-markdown-tree'
 import { MermaidDiagram } from './pr-sidebar/MermaidDiagram'
-import { MobileMarkdownFullSize } from './MobileMarkdownFullSize'
+import { GitHubAttachmentImage } from './GitHubAttachmentImage'
+import {
+  resolveGitHubAttachmentImageSource,
+  type GitHubAttachmentImageUrls
+} from '../../../src/shared/github/attachment-images'
 
 /** Prose base size — passed to MermaidDiagram fallback mono text. */
 const MERMAID_BASE = 13
@@ -39,11 +43,24 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   rowLongPress?: () => void
   directives: readonly NativeChatVisualDirective[]
   renderImage?: (href: string, alt: string) => ReactNode
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
-  /** Chat prose: code and tables offer a full-size view. */
-  expandable?: boolean
+  /** Full-size presentation for a code block, diagram or table, injected by the owning
+   *  route (chat prose). Absent elsewhere, so shared Markdown carries no copy/clipboard
+   *  surface into routes that never expand. */
+  renderExpandable?: MarkdownExpandableRender
 }
+
+/** Presentation of one expandable block; the injector owns the full-size component. */
+export type MarkdownExpandableRender = (args: {
+  title: string
+  copyText?: string
+  expandLabel?: string
+  keepMounted?: boolean
+  renderFull: () => ReactNode
+  children: ReactNode
+}) => ReactNode
 
 /** How a paragraph draws in the container holding it. */
 export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
@@ -52,15 +69,26 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
   // Mermaid fences render as diagrams (WebView), not as raw code — same as PR sidebar.
   // Growing or unclosed fences are still streaming: mounting the WebView per tick would
   // reload its document up to 20x/sec, so they stay raw code until done.
+  let diagram: ReactNode = null
   if (isMobileMermaidLanguage(node.lang ?? undefined) && !ctx.growing && codeFenceClosed(node)) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
-    return (
-      <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
+    diagram = (
+      // In chat the wrapper below owns the one expand action; the diagram's own viewer
+      // would be a second expand API over the same diagram.
+      <MermaidDiagram
+        key={`${node.value}:${occurrence}`}
+        source={node.value}
+        base={MERMAID_BASE}
+        expandable={!ctx.renderExpandable}
+      />
     )
+    if (!ctx.renderExpandable) {
+      return diagram
+    }
   }
   const codeText = [styles.codeText, scaledMarkdownText(styles.codeText, ctx.textScale)]
-  const block = (
+  const block = diagram ?? (
     <View key={key} style={styles.codeBlock}>
       {node.lang ? <NativeText style={styles.codeLanguage}>{node.lang}</NativeText> : null}
       <MarkdownText selectable style={codeText}>
@@ -68,22 +96,21 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
       </MarkdownText>
     </View>
   )
-  if (!ctx.expandable || ctx.growing || !codeFenceClosed(node)) {
+  if (!ctx.renderExpandable || ctx.growing || !codeFenceClosed(node)) {
     return block
   }
-  return (
-    <MobileMarkdownFullSize
-      key={key}
-      title={node.lang || 'Code'}
-      copyText={node.value}
-      renderFull={() => (
-        <MarkdownText selectable style={codeText}>
-          {node.value}
-        </MarkdownText>
-      )}
-    >
-      {block}
-    </MobileMarkdownFullSize>
+  return createElement(
+    Fragment,
+    { key },
+    ctx.renderExpandable({
+      title: diagram ? 'Mermaid diagram' : node.lang || 'Code',
+      copyText: node.value,
+      expandLabel: diagram ? 'Open mermaid diagram full size' : undefined,
+      keepMounted: diagram !== null,
+      renderFull: () =>
+        createElement(MarkdownText, { selectable: true, style: codeText }, node.value),
+      children: block
+    })
   )
 }
 
@@ -161,12 +188,13 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
       {table}
     </ScrollView>
   )
-  return ctx.expandable && !ctx.growing ? (
-    <MobileMarkdownFullSize key={key} title="Table" renderFull={() => table}>
-      {scroller}
-    </MobileMarkdownFullSize>
-  ) : (
-    scroller
+  if (!ctx.renderExpandable || ctx.growing) {
+    return scroller
+  }
+  return createElement(
+    Fragment,
+    { key },
+    ctx.renderExpandable({ title: 'Table', renderFull: () => table, children: scroller })
   )
 }
 
@@ -198,6 +226,37 @@ function renderBlock(
             {ctx.renderVisual(directive, visual)}
           </Fragment>
         ) : null
+      }
+      if (ctx.attachmentImageUrls) {
+        let chunks: ReactNode[] | undefined
+        let start = 0
+        const flushText = (end: number): void => {
+          if (end > start) {
+            chunks?.push(
+              <MarkdownText key={start} selectable={text.selectable} style={text.style}>
+                {renderInline(node.children.slice(start, end), ctx)}
+              </MarkdownText>
+            )
+          }
+        }
+        for (const [index, child] of node.children.entries()) {
+          if (child.type !== 'image') {
+            continue
+          }
+          const uri = resolveGitHubAttachmentImageSource(child.url, ctx.attachmentImageUrls)
+          if (uri !== child.url) {
+            chunks ??= []
+            flushText(index)
+            chunks.push(
+              <GitHubAttachmentImage key={index} href={child.url} uri={uri} alt={child.alt ?? ''} />
+            )
+            start = index + 1
+          }
+        }
+        if (chunks) {
+          flushText(node.children.length)
+          return <View key={key}>{chunks}</View>
+        }
       }
       if (node.children.length === 1 && only?.type === 'image' && ctx.renderImage) {
         return <Fragment key={key}>{ctx.renderImage(only.url, only.alt ?? '')}</Fragment>

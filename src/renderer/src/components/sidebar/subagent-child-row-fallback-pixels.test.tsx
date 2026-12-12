@@ -231,6 +231,9 @@ describe('chat strip rows from a legacy background-task roster', () => {
       'npm run dev11m 40s',
       'tail -f server.logStop'
     ])
+    // Legacy rows stay reveal-focusable: selecting one on its card focuses this row.
+    expect(markup).toContain('data-background-task-id="agent-working" tabindex="-1"')
+    expect(markup).toContain('data-background-task-id="command-1" tabindex="-1"')
     expect(markup).toMatchSnapshot()
     expect(stripMarkup(false)).toMatchSnapshot()
   })

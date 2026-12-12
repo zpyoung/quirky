@@ -6,7 +6,6 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../src/shared/agent-session-journal-types'
-import * as toolFold from '../../../src/shared/native-chat-tool-fold'
 import { projectStructuredItemsToNativeChat } from '../../../src/shared/structured-agent-session-projection'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
@@ -220,20 +219,40 @@ describe('mobile tool result availability', () => {
     expect(button(tree.root, 'command 0').props.disabled).toBe(true)
   })
 
-  it('pairs nothing while its run is collapsed', () => {
+  it('draws nothing while its run is collapsed, then every line once opened', () => {
     const blocks: NativeChatMessage['blocks'] = Array.from({ length: 2049 }, (_, index) => ({
       type: 'tool-call',
       callId: `call-${index}`,
       name: 'Bash',
       input: { command: `input ${index}` }
     }))
-    const pairing = vi.spyOn(toolFold, 'pairToolBlocks')
     const tree = render(message(blocks), false)
     expect(toolLines(tree.root)).toHaveLength(0)
-    expect(pairing).not.toHaveBeenCalled()
+    expect(textIn(tree.root)).toContain('Ran 2049 commands')
     press(button(tree.root, 'Ran 2049 commands'))
-    expect(pairing).toHaveBeenCalled()
     expect(toolLines(tree.root)).toHaveLength(2049)
+  })
+
+  it('keeps a failed call and its output visible while its run is collapsed', () => {
+    const row = message([
+      { type: 'tool-call', callId: 'ok', name: 'Bash', input: { command: 'ls' } },
+      { type: 'tool-result', callId: 'ok', output: 'a.ts' },
+      { type: 'tool-call', callId: 'bad', name: 'Bash', input: { command: 'pnpm build' } },
+      { type: 'tool-result', callId: 'bad', output: 'build broke', isError: true }
+    ])
+    act(() => {
+      renderer = create(
+        createElement(MobileNativeChatMessage, {
+          message: row,
+          structuredActivityUi: true,
+          activeTurnIsWorking: false
+        })
+      )
+    })
+    const texts = textIn(renderer!.root)
+    expect(texts).toContain('build broke')
+    expect(texts).not.toContain('a.ts')
+    expect(texts.some((text) => text.includes('1 failed'))).toBe(true)
   })
 
   it.each([true, false])(

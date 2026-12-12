@@ -13,7 +13,7 @@ export function createActiveWorkspaceTerminalActions(
   get: TerminalStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (target, shellOverride) => {
+    openNewTerminalTabInActiveWorkspace: async (target, shellOverride, options) => {
       const state = get()
       const { worktreeId, groupId } = resolveTabCreationTarget(state, target)
       if (!worktreeId) {
@@ -22,9 +22,12 @@ export function createActiveWorkspaceTerminalActions(
       if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
         // Floating terminals are local even while a paired workspace is selected.
         const id = createBrowserUuid()
-        get().createTab(worktreeId, groupId, shellOverride, { id })
+        get().createTab(worktreeId, groupId, shellOverride, {
+          id,
+          ...(options?.startupCwd ? { startupCwd: options.startupCwd } : {})
+        })
         focusTerminalTabSurface(id, undefined, { allowUnscopedFallback: false })
-        return
+        return id
       }
       const workspaceScope = parseWorkspaceKey(worktreeId)
       const worktreeRoute =
@@ -40,21 +43,34 @@ export function createActiveWorkspaceTerminalActions(
       if (runtimeEnvironmentId) {
         const { createWebRuntimeSessionTerminal } =
           await import('@/runtime/web-runtime-terminal-creation')
-        await createWebRuntimeSessionTerminal({
-          worktreeId,
-          environmentId: runtimeEnvironmentId,
-          targetGroupId: groupId,
-          ...(shellOverride ? { shell: shellOverride } : {}),
-          activate: true
-        })
-        return
+        let tabId: string | undefined
+        await createWebRuntimeSessionTerminal(
+          {
+            worktreeId,
+            environmentId: runtimeEnvironmentId,
+            targetGroupId: groupId,
+            ...(shellOverride ? { shell: shellOverride } : {}),
+            ...(options?.startupCwd ? { cwd: options.startupCwd } : {}),
+            activate: true
+          },
+          {
+            onCreatedTab: (id) => {
+              tabId = id
+            }
+          }
+        )
+        return tabId
       }
       if (isWebClientLocation()) {
         return
       }
-      const terminal = shellOverride
-        ? get().createTab(worktreeId, groupId, shellOverride, { id: createBrowserUuid() })
-        : get().createTab(worktreeId, groupId)
+      const terminal =
+        shellOverride || options?.startupCwd
+          ? get().createTab(worktreeId, groupId, shellOverride, {
+              id: createBrowserUuid(),
+              ...(options?.startupCwd ? { startupCwd: options.startupCwd } : {})
+            })
+          : get().createTab(worktreeId, groupId)
       get().setActiveTab(terminal.id)
       get().setActiveTabType('terminal', worktreeId)
       const latest = get()
@@ -77,6 +93,7 @@ export function createActiveWorkspaceTerminalActions(
       // Why: Cmd+J shares the titlebar-button creation path, so append the new terminal after mixed editor/browser tabs, not first.
       get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminal.id), terminal.id])
       focusTerminalTabSurface(terminal.id)
+      return terminal.id
     }
   }
 }

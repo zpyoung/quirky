@@ -2,7 +2,10 @@ import { readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { parseExecutionHostId } from '../../shared/execution-host'
-import { WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
+import {
+  WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY,
+  WORKSTREAM_PIPELINES_PEER_GATE_V2_CAPABILITY
+} from '../../shared/fork-workstreams/pipeline-capability'
 import { memberGateCheckResultSchema } from '../../shared/fork-workstreams/workstream-pipeline-schema'
 import type {
   MemberGateCheckResult,
@@ -182,11 +185,14 @@ async function buildPeerGateSpec(args: {
   lockedTests: PipelineLockedTests
   workstreamId: string
   pipelineRunId: string | null
+  stageId: string
+  includeStageId?: boolean
   stageRun: StageRunState
   gate: Extract<PipelineStage['gate'], { kind: 'evidence' }>
   member: Member
 }): Promise<{ ok: true; spec: PeerGateCheckSpec } | { ok: false; result: MemberGateCheckResult }> {
   const { userDataDir, lockedTests, workstreamId, pipelineRunId, stageRun, gate, member } = args
+  const stageIdField = args.includeStageId ? { stageId: args.stageId } : {}
   const checkWrittenPaths = stageRun.checkWrittenPaths[member.workspaceKey] ?? []
 
   if (gate.check === 'test-fails-now') {
@@ -205,6 +211,7 @@ async function buildPeerGateSpec(args: {
     return {
       ok: true,
       spec: {
+        ...stageIdField,
         check: 'test-fails-now',
         command: stageRun.declaredTest.command,
         testFilePath: stageRun.declaredTest.testFilePath,
@@ -222,6 +229,7 @@ async function buildPeerGateSpec(args: {
       return {
         ok: true,
         spec: {
+          ...stageIdField,
           check: 'fails-at-base-passes-now',
           timeoutSeconds: gate.timeoutSeconds,
           checkWrittenPaths
@@ -267,6 +275,7 @@ async function buildPeerGateSpec(args: {
       return {
         ok: true,
         spec: {
+          ...stageIdField,
           check: 'fails-at-base-passes-now',
           command: stageRun.lockedTest.command,
           testFilePath: stageRun.lockedTest.testFilePath,
@@ -287,6 +296,7 @@ async function buildPeerGateSpec(args: {
       return {
         ok: true,
         spec: {
+          ...stageIdField,
           check: 'fails-at-base-passes-now',
           command: stageRun.declaredTest.command,
           testFilePath: stageRun.declaredTest.testFilePath,
@@ -314,6 +324,7 @@ async function buildPeerGateSpec(args: {
   return {
     ok: true,
     spec: {
+      ...stageIdField,
       check: gate.check,
       ...(gate.command !== undefined ? { command: gate.command } : {}),
       timeoutSeconds: gate.timeoutSeconds,
@@ -356,24 +367,17 @@ export async function runRemoteMemberGate(args: {
     }
   }
 
-  const specResult = await buildPeerGateSpec({
-    userDataDir,
-    lockedTests,
-    workstreamId,
-    pipelineRunId,
-    stageRun,
-    gate,
-    member
-  })
-  if (!specResult.ok) {
-    return specResult.result
-  }
-
   const environmentId = parsedHost.environmentId
   let supported: boolean
+  let supportedV2 = false
   try {
     if (peer.hasCapability) {
       supported = await peer.hasCapability(environmentId, WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY)
+      if (supported) {
+        supportedV2 = await peer
+          .hasCapability(environmentId, WORKSTREAM_PIPELINES_PEER_GATE_V2_CAPABILITY)
+          .catch(() => false)
+      }
     } else {
       const statusRaw = await peer.callPeer(
         environmentId,
@@ -386,6 +390,8 @@ export async function runRemoteMemberGate(args: {
           ? statusRaw.capabilities
           : null
       supported = Array.isArray(caps) && caps.includes(WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY)
+      supportedV2 =
+        Array.isArray(caps) && caps.includes(WORKSTREAM_PIPELINES_PEER_GATE_V2_CAPABILITY)
     }
   } catch (error) {
     return {
@@ -407,6 +413,21 @@ export async function runRemoteMemberGate(args: {
       summary: 'Remote host lacks workstream-pipelines-peer-gate.v1 capability.',
       outputTail: null
     }
+  }
+
+  const specResult = await buildPeerGateSpec({
+    userDataDir,
+    lockedTests,
+    workstreamId,
+    pipelineRunId,
+    stageId,
+    includeStageId: supportedV2,
+    stageRun,
+    gate,
+    member
+  })
+  if (!specResult.ok) {
+    return specResult.result
   }
 
   const timeoutMs = 2 * gate.timeoutSeconds * 1000 + 60_000

@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, expect, it, vi, type Mock } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import { resetWorkerTerminalTakeoverReportsForTest } from '../terminal/worker-terminal-takeover-report'
 import { useMobileSessionTerminalSendActions } from './use-mobile-session-terminal-send-actions'
@@ -33,10 +33,21 @@ vi.mock('expo-file-system', () => ({ File: class {}, Paths: { cache: '/tmp' } })
 const REPORT = 'orchestration.workerTerminalUserInput'
 const ref = <T>(current: T) => ({ current })
 const renderers: ReactTestRenderer[] = []
-function clientFixture() {
+type ClientFixture = Omit<RpcClient, 'sendRequest'> & {
+  sendRequest: Mock<RpcClient['sendRequest']>
+}
+
+function clientFixture(): ClientFixture {
   return {
     getLastConnectedAt: () => null,
-    sendRequest: vi.fn(async (method: string) => ({
+    getState: () => 'connected',
+    getReconnectAttempt: () => 0,
+    subscribe: vi.fn(() => () => {}),
+    updateTerminalSubscriptionViewport: vi.fn(),
+    onStateChange: () => () => {},
+    notifyForeground: vi.fn(),
+    close: vi.fn(),
+    sendRequest: vi.fn<RpcClient['sendRequest']>(async (method) => ({
       id: 'rpc',
       ok: true as const,
       result:
@@ -115,7 +126,7 @@ function mountSendSites(client: ReturnType<typeof clientFixture>, handle = 'term
     } as never)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: untyped vi.fn() stubs stand in for callbacks whose returns the send path never reads.
     diff = useMobileDiffReviewSendActions({
-      client: client as unknown as RpcClient,
+      client,
       connState: 'connected',
       worktreeId: 'workspace',
       screenState: { kind: 'loading' },
@@ -154,7 +165,7 @@ function mountSendSites(client: ReturnType<typeof clientFixture>, handle = 'term
     },
     'native chat': () =>
       sendMobileNativeChatMessageWithOutcome({
-        client: client as unknown as RpcClient,
+        client,
         terminal: handle,
         text: 'hello'
       }),
@@ -171,7 +182,7 @@ function mountSendSites(client: ReturnType<typeof clientFixture>, handle = 'term
       }),
     'image heal': () =>
       clearMobileNativeChatInput({
-        client: client as unknown as RpcClient,
+        client,
         terminal: handle,
         clearInput: '\x15'
       }),

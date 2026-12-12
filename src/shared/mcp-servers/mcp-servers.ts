@@ -18,6 +18,29 @@ export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const MCP_SERVER_AGENTS = ['claude', 'codex'] as const
 export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
 
+export const MCP_AGENT_CONFIG_DELIVERY = ['cursor', 'droid', 'grok', 'antigravity'] as const
+export type McpAgentConfigDeliveryAgent = (typeof MCP_AGENT_CONFIG_DELIVERY)[number]
+
+export type McpAgentConfigDelivery = {
+  agent: McpAgentConfigDeliveryAgent
+  path: string
+  enabled: boolean
+  needsReview?: boolean
+}
+
+/** Only a Quirky terminal launch supplies this workspace scope to file-configured bridges. */
+export const MCP_AGENT_CONFIG_WORKSPACE_ENV = 'QUIRKY_MCP_AGENT_CONFIG_WORKSPACE'
+
+export const MCP_TERMINAL_DELIVERY_AGENTS = [
+  ...MCP_SERVER_AGENTS,
+  'copilot',
+  'amp',
+  'opencode',
+  'opencode2',
+  'pi',
+  ...MCP_AGENT_CONFIG_DELIVERY
+] as const
+
 export function isMcpServerAgent(agent: string): agent is McpServerAgent {
   return MCP_SERVER_AGENTS.some((known) => known === agent)
 }
@@ -157,6 +180,8 @@ export type McpServer = {
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces
+  /** Absent for commands and hosts without OAuth; tokens stay on the host. */
+  oauthSignedIn?: boolean
 }
 
 export type McpServerMaskedSecret = { key: string; configured: boolean }
@@ -180,6 +205,21 @@ export type McpHostList = {
   agentsOff: string[]
   /** Engines that receive this host list in Chat. Absent on terminal-only hosts. */
   chatAgents?: readonly string[]
+  terminalAgents?: readonly string[]
+  reportsStaleTerminals?: boolean
+  agentConfigDelivery?: McpAgentConfigDelivery[]
+}
+
+export type StaleMcpTerminal = {
+  handle: string
+  ptyId: string
+  incarnationId: string
+  worktreeId: string
+  tabId: string
+  leafId: string
+  title: string
+  agent: 'claude' | 'codex'
+  idle: boolean
 }
 
 /**
@@ -191,6 +231,8 @@ export type McpServerConnection =
   | { on: false }
   | { on: true; url: string; headers: Record<string, string> }
   | { on: true; command: string; args: string[]; env: Record<string, string> }
+
+export type McpOAuthAttemptStatus = 'waiting' | 'finishing' | 'signed-in' | 'failed' | 'cancelled'
 
 /** A server set up in an agent's own config, merged across agents by URL or command. */
 export type DiscoveredMcpServer = {
@@ -206,6 +248,8 @@ export type DiscoveredMcpServer = {
   secretNames: string[]
   /** True when the host list already has a server with this URL or command. */
   inHostList: boolean
+  /** Newer hosts can move an active agent config entry instead of copying it. */
+  canMove?: boolean
 }
 
 export const MCP_SERVER_TYPED_FAILURE_CODES = [

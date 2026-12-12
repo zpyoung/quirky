@@ -59,6 +59,10 @@ async function dryRun(
     const plan = await planQuestionAnswer(svc, probe, rawArgs)
     return outcomeOf(plan.reasons, plan.ruleId ?? null)
   }
+  if (verb.name === 'needsYou.list') {
+    parseLocalInHostArgs(svc, probe, rawArgs)
+    return outcomeOf([], null)
+  }
   if (verb.effect === 'read') {
     return outcomeOf([], null)
   }

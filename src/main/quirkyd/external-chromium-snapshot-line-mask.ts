@@ -172,14 +172,19 @@ export function applySnapshotPasswordMaskToLines(
     if (activePasswordIndent !== null && indent <= activePasswordIndent) {
       activePasswordIndent = null
     }
-    if (activePasswordIndent !== null) {
-      const childMatch = STATIC_TEXT_BULLET_LINE.exec(body)
-      return childMatch && childMatch[2] !== PASSWORD_VALUE_MASK
-        ? `${diffPrefix}${childMatch[1]}${PASSWORD_VALUE_MASK}${childMatch[3]}`
-        : line
-    }
     if (!ANY_BULLET.test(body)) {
       return line
+    }
+    if (activePasswordIndent !== null || failClosedAll) {
+      const childMatch = STATIC_TEXT_BULLET_LINE.exec(body)
+      if (childMatch) {
+        return childMatch[2] === PASSWORD_VALUE_MASK
+          ? line
+          : `${diffPrefix}${childMatch[1]}${PASSWORD_VALUE_MASK}${childMatch[3]}`
+      }
+      if (!failClosedAll) {
+        return line
+      }
     }
     const match = CONTROL_BULLET_LINE.exec(body)
     if (!match) {

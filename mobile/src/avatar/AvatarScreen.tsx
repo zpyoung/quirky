@@ -27,9 +27,7 @@ function isUnreachable(connState: ConnectionState): boolean {
 }
 
 /**
- * The Avatar tab: the avatar's thread on its host, the same Needs you list as the Needs you tab
- * with the avatar's own floor holds above it, and a banner while the avatar isn't running or its
- * host can't be reached (things then arrive directly).
+ * The Avatar tab: the avatar's thread on its host, plus Needs you and the avatar's own floor holds.
  */
 export function AvatarScreen({
   hostId,
@@ -63,7 +61,7 @@ export function AvatarScreen({
   )
   const { state, thread } = avatar
   const unreachable = isUnreachable(connState)
-  const down = state?.session.status === 'down'
+  const down = connState === 'connected' && state?.session.status === 'down'
   const items = state?.items ?? NO_ITEMS
   const floorHolds = useAvatarFloorHolds({
     client,
@@ -74,14 +72,12 @@ export function AvatarScreen({
   const needsYouList = useNeedsYou(pairedHostIds)
   const { view } = needsYouList
   const needsYou = view.count + holdQueue.holds.length
-  const cardShowing =
-    holdQueue.holds.length > 0 ||
-    view.waiting.length > 0 ||
-    view.held.length > 0 ||
-    view.updates.length > 0
+  // Informational updates stay visible above the chat but are not judgment asks,
+  // so they never take the screen over the transcript.
+  const cardShowing = holdQueue.holds.length > 0 || view.waiting.length > 0 || view.held.length > 0
   const bannerKey = unreachable ? 'unreachable' : down ? `down:${state.session.downReason}` : null
   const bannerMessage = unreachable
-    ? "The avatar isn't running (your Mac may be asleep). Things that need you arrive directly."
+    ? "Can't verify the avatar's status. Connect to your Mac to send messages."
     : down && state.session.downReason === 'disabled'
       ? 'The avatar is switched off. Things that need you arrive directly.'
       : down
@@ -95,12 +91,13 @@ export function AvatarScreen({
       ? styles.hidden
       : styles.decisionArea
 
-  const chatNotice =
-    avatar.availability === 'absent'
+  const chatNotice = unreachable
+    ? 'Avatar status not verified.'
+    : avatar.availability === 'absent'
       ? 'This desktop has no avatar.'
       : !isStructuredAgentId(agent)
         ? 'This phone cannot show the avatar chat.'
-        : down || unreachable
+        : down
           ? "The avatar isn't running."
           : 'The avatar is starting.'
 
@@ -127,7 +124,7 @@ export function AvatarScreen({
       {bannerMessage !== null && bannerKey !== dismissedBanner ? (
         <HostRouteNoticeBanner
           message={bannerMessage}
-          tone="failure"
+          tone={unreachable ? 'warning' : 'failure'}
           onDismiss={() => setDismissedBanner(bannerKey)}
         />
       ) : null}
