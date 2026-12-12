@@ -108,6 +108,20 @@ describe('mobile terminal driver identity boundary', () => {
         })
       ).resolves.toMatchObject({ ok: true, result: { send: { accepted: false } } })
 
+      // a caller that only borrows the CLI's client id is no script: a phone-kind pair and a
+      // desktop window both stay behind the phone's floor
+      for (const borrowed of [
+        await dispatcher.dispatch(request('phone-pair', 'quirky-cli', 'borrowed by a phone'), {
+          caller: { kind: 'paired-device', deviceId: 'paired-phone' },
+          clientKind: 'mobile'
+        }),
+        await dispatcher.dispatch(request('window', 'quirky-cli', 'borrowed by a window'), {
+          caller: { kind: 'desktop' }
+        })
+      ]) {
+        expect(JSON.stringify(borrowed)).not.toContain('"accepted":true')
+      }
+
       expect(bytes.mock.calls.map(([, data]) => data)).toEqual(['local script', 'paired script'])
       expect(runtime.getDriver('pty-floor')).toEqual({ kind: 'mobile', clientId: 'phone' })
     } finally {

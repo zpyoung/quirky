@@ -6,6 +6,7 @@ const getTerminalHandleMock = vi.hoisted(() => vi.fn())
 vi.mock('../format', () => ({ printResult: vi.fn() }))
 vi.mock('../selectors', () => ({ getTerminalHandle: getTerminalHandleMock }))
 
+import { printResult } from '../format'
 import { ORCHESTRATION_HANDLERS } from './orchestration'
 
 describe('lightweight Run CLI handlers', () => {
@@ -169,5 +170,50 @@ describe('orchestration reset CLI handler', () => {
   ])('rejects multiple reset scopes before calling the runtime', async (flags) => {
     await expect(invoke(flags)).rejects.toMatchObject({ code: 'invalid_argument' })
     expect(callMock).not.toHaveBeenCalled()
+  })
+
+  it('asks for the removed work only under --removed and says when the host leaves it out', async () => {
+    const run = {
+      id: 'run_1',
+      objective: 'Work',
+      consumer_generation: 1,
+      legacy: 0,
+      created_at: '2026-12-11T00:00:00Z'
+    }
+    callMock.mockResolvedValue({ result: { run } })
+    const show = (flags: Map<string, string | boolean>) =>
+      ORCHESTRATION_HANDLERS['orchestration run-show']({
+        flags,
+        client: { call: callMock },
+        cwd: '/tmp/repo',
+        json: false
+      } as never)
+
+    await show(new Map([['id', 'run_1']]))
+    await show(
+      new Map<string, string | boolean>([
+        ['id', 'run_1'],
+        ['removed', true]
+      ])
+    )
+
+    expect(callMock.mock.calls).toEqual([
+      ['orchestration.runShow', { id: 'run_1' }],
+      ['orchestration.runShow', { id: 'run_1', removed: true }]
+    ])
+    const [plain, removed] = vi.mocked(printResult).mock.calls.slice(-2)
+    const plainText = plain?.[2]?.({ run })
+    expect(plainText).not.toContain('Removed by reset')
+    expect(removed?.[2]?.({ run })).toContain('does not report work removed by reset')
+    expect(
+      removed?.[2]?.({
+        run,
+        removed: {
+          tasks: 1,
+          dispatches: 1,
+          recent: [{ id: 'task_1', kind: 'task', removedAt: '2026-12-11T01:00:00Z' }]
+        }
+      })
+    ).toContain('Removed by reset --tasks: 1 tasks, 1 Dispatches\n2026-12-11T01:00:00Z task task_1')
   })
 })
