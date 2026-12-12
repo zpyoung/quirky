@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { GateRecord } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type { Member } from '../../shared/fork-workstreams/workstream-types'
 import type { ResolvedLocalWorkspace } from './pipeline-gate-git'
@@ -338,7 +339,7 @@ describe('peer paths', () => {
   })
 
   it('names a peer path only for a git worktree member on a paired runtime', () => {
-    const member = (hostId: string, workspaceKey: string): Member => ({
+    const member = (hostId: string, workspaceKey: WorkspaceKey): Member => ({
       hostId,
       workspaceKey,
       ownership: 'owned',
