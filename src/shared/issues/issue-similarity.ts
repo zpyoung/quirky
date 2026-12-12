@@ -1,67 +1,54 @@
 import type { IssueLocation } from './issue-types'
 
-const STOPWORDS: ReadonlySet<string> = new Set([
-  'a',
-  'an',
-  'the',
-  'of',
-  'on',
-  'in',
-  'at',
-  'to',
-  'for',
-  'and',
-  'or',
-  'with',
-  'is',
-  'are',
-  'be',
-  'by',
-  'from'
-])
+export type IssueSimilarityInput = { title: string; location: IssueLocation | null }
+
+const stopWords = new Set('a an the of on in at to for and or with is are be by from'.split(' '))
 const JACCARD_THRESHOLD = 0.6
 const CONTAINMENT_THRESHOLD = 0.8
 const CONTAINMENT_MIN_TOKENS = 3
 const PLURAL_STRIP_MIN_LENGTH = 4
 
-export type IssueSimilarityInput = { title: string; location: IssueLocation | null }
-
 export function normalizeIssueTitleTokens(title: string): Set<string> {
   const tokens = new Set<string>()
-  for (const raw of title.toLowerCase().split(/[^a-z0-9]+/)) {
-    if (raw.length === 0 || STOPWORDS.has(raw)) {
-      continue
+  for (const word of title.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+    if (!stopWords.has(word)) {
+      tokens.add(
+        word.length >= PLURAL_STRIP_MIN_LENGTH && word.endsWith('s') ? word.slice(0, -1) : word
+      )
     }
-    tokens.add(raw.length >= PLURAL_STRIP_MIN_LENGTH && raw.endsWith('s') ? raw.slice(0, -1) : raw)
   }
   return tokens
 }
 
-/** Whether two issues are likely the same problem: similar titles, or the same file and line. */
+/** Treat an exact file and line match or sufficient title overlap as a likely duplicate. */
 export function issuesLookDuplicate(a: IssueSimilarityInput, b: IssueSimilarityInput): boolean {
+  const first = a.location
+  const second = b.location
   if (
-    a.location?.line !== undefined &&
-    b.location?.line !== undefined &&
-    a.location.path === b.location.path &&
-    a.location.line === b.location.line
+    first?.line !== undefined &&
+    second?.line !== undefined &&
+    first.path === second.path &&
+    first.line === second.line
   ) {
     return true
   }
+
   const left = normalizeIssueTitleTokens(a.title)
   const right = normalizeIssueTitleTokens(b.title)
-  const smaller = Math.min(left.size, right.size)
-  if (smaller === 0) {
+  const smaller = left.size <= right.size ? left : right
+  const larger = smaller === left ? right : left
+  if (smaller.size === 0) {
     return false
   }
   let shared = 0
-  for (const token of left) {
-    if (right.has(token)) {
+  for (const token of smaller) {
+    if (larger.has(token)) {
       shared++
     }
   }
-  const union = left.size + right.size - shared
-  if (shared / union >= JACCARD_THRESHOLD) {
-    return true
-  }
-  return smaller >= CONTAINMENT_MIN_TOKENS && shared / smaller >= CONTAINMENT_THRESHOLD
+  const union = larger.size + smaller.size - shared
+  return (
+    shared / union >= JACCARD_THRESHOLD ||
+    (smaller.size >= CONTAINMENT_MIN_TOKENS && shared / smaller.size >= CONTAINMENT_THRESHOLD)
+  )
 }

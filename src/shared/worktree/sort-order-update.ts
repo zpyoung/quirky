@@ -3,30 +3,30 @@ export type WorktreeSortOrderUpdate = {
   sortOrder: number
 }
 
-type WorktreeSortOrderMeta = {
-  sortOrder?: number
-}
+type WorktreeSortOrderMeta = { sortOrder?: number }
 
 export function planWorktreeSortOrderUpdates(
   orderedIds: readonly string[],
   getMeta: (worktreeId: string) => WorktreeSortOrderMeta | undefined,
   now: number
 ): WorktreeSortOrderUpdate[] {
-  const uniqueIds = [...new Set(orderedIds)]
-  const existing = uniqueIds.flatMap((worktreeId) => {
-    const meta = getMeta(worktreeId)
-    return meta ? [{ worktreeId, sortOrder: meta.sortOrder }] : []
-  })
-  const alreadyOrdered = existing.every(
-    (entry, index) =>
-      Number.isFinite(entry.sortOrder) &&
-      (index === 0 || existing[index - 1].sortOrder! > entry.sortOrder!)
-  )
-  if (alreadyOrdered) {
-    return []
+  const existingIds: string[] = []
+  let previousRank = Infinity
+  let needsUpdate = false
+  for (const id of new Set(orderedIds)) {
+    const meta = getMeta(id)
+    if (!meta) {
+      continue
+    }
+    const rank = meta.sortOrder
+    if (rank === undefined || !Number.isFinite(rank) || rank >= previousRank) {
+      needsUpdate = true
+    } else {
+      previousRank = rank
+    }
+    existingIds.push(id)
   }
-  return existing.map((entry, index) => ({
-    worktreeId: entry.worktreeId,
-    sortOrder: now - index * 1000
-  }))
+  return needsUpdate
+    ? existingIds.map((id, index) => ({ worktreeId: id, sortOrder: now - 1000 * index }))
+    : []
 }
