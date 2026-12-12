@@ -373,6 +373,59 @@ describe('host rewind across harness segments', () => {
     }
   )
 
+  it('retires a chat checkpoints only when its permanent delete commits', async () => {
+    await openChat('codex', false)
+    const sessionId = HOST_TEST_SESSION
+    const siblingId = 'sibling-chat'
+    const cwd = join(directory, 'workspace')
+    await mkdir(cwd)
+    const git = promisify(execFile)
+    await git('git', ['init', '-b', 'main'], { cwd })
+    await git(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'initial'
+      ],
+      { cwd }
+    )
+    const database = openTestJournalHostDatabase(directory)
+    const storage = rewindCheckpointStorage(database)
+    const checkpoints = new RewindCheckpointService(storage, createStructuredAgentSessionLogger())
+    await checkpoints.captureTurnBaseline({ sessionId, itemId: codexKey('turn-1'), cwd })
+    await checkpoints.captureTurnBaseline({ sessionId: siblingId, itemId: 'sibling-turn', cwd })
+    const refsOf = async (id: string) =>
+      (await git('git', ['for-each-ref', checkpointScopeRefPrefix(id)], { cwd })).stdout
+    const rowsOf = (id: string) => storage.read({ kind: 'list-session', sessionId: id })
+    expect(await refsOf(sessionId)).not.toBe('')
+    expect(await rowsOf(sessionId)).not.toEqual([])
+
+    await host.close(sessionId, 'user-close')
+    expect(await refsOf(sessionId)).not.toBe('')
+    expect(await rowsOf(sessionId)).not.toEqual([])
+
+    vi.spyOn(store, 'purgeConversation').mockRejectedValueOnce(new Error('journal commit failed'))
+    await expect(host.purgeConversation(sessionId, async () => {})).rejects.toThrow(
+      'journal commit failed'
+    )
+    expect(store.getRecord(sessionId)).not.toBeNull()
+    expect(await refsOf(sessionId)).not.toBe('')
+    expect(await rowsOf(sessionId)).not.toEqual([])
+
+    await host.purgeConversation(sessionId, async () => {})
+    expect(store.getRecord(sessionId)).toBeNull()
+    expect(await refsOf(sessionId)).toBe('')
+    expect(await rowsOf(sessionId)).toEqual([])
+    expect(await refsOf(siblingId)).not.toBe('')
+    expect(await rowsOf(siblingId)).not.toEqual([])
+  })
+
   it.each(['undo', 'expire', 'purge'] as const)('keeps checkpoints until %s', async (mode) => {
     await openChat('codex', false)
     const sessionId = HOST_TEST_SESSION

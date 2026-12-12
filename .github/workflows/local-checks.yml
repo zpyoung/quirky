@@ -37,6 +37,7 @@ on:
             native-chat-tabs-open-close,
             native-chat-audit-fixtures,
             native-chat-markdown-assets,
+            native-chat-checkpoint-retirement,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -748,6 +749,44 @@ jobs:
             src/renderer/src/components/chat/markdown/fences.test.ts \
             src/renderer/src/components/chat/turn/chat-workspace-filename-lookup.test.ts \
             src/renderer/src/components/chat/turn/use-chat-markdown-wiring.test.tsx
+
+  native-chat-checkpoint-retirement:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-checkpoint-retirement'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check the checkpoint retirement files
+        shell: bash
+        run: |
+          files=(
+            src/main/native-chat/agent-session-wire/structured-agent-session-conversation-lifetime.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify checkpoint retirement on scratch repositories
+        shell: bash
+        run: |
+          git log -1 --format='checkpoint retirement source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-close-verdict.test.ts \
+            src/main/native-chat/checkpoints/rewind-checkpoint-service.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

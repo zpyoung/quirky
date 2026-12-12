@@ -410,10 +410,11 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         }
         // Keep the record as the exact provider locator until external cleanup succeeds.
         await clean()
-        await host.deleteRewindCheckpoints(sessionId)
         await store.purgeConversation(sessionId)
         host.closeStatus(sessionId, { listed: false })
         host.forgetSubscribers(sessionId)
+        // after the commit: a purge that fails to commit keeps the chat, and its checkpoints with it
+        await host.deleteRewindCheckpoints(sessionId)
       })
     }
   }
