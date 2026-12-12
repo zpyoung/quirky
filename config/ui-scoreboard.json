@@ -10,6 +10,27 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "desktop-issue-triage",
+      "sourceSha": "2e1c41ce2ba855213716b7f99f39217d81a772f5",
+      "runId": 48918572450,
+      "specs": [
+        "tests/e2e/app-rail-six-slots.spec.ts",
+        "tests/e2e/automation-runs-dashboard.spec.ts",
+        "tests/e2e/bot-pr-shepherd-settings.spec.ts",
+        "tests/e2e/browser-address-bar-narrow-toolbar.spec.ts",
+        "tests/e2e/editor-lean-highlighting.spec.ts",
+        "tests/e2e/jira-panel-layout.spec.ts",
+        "tests/e2e/native-chat-reply.spec.ts",
+        "tests/e2e/native-chat-send-focus.spec.ts",
+        "tests/e2e/native-chat-subagent-sheet.spec.ts",
+        "tests/e2e/native-chat-transcript.spec.ts",
+        "tests/e2e/pr-comments-sidebar-cards.spec.ts",
+        "tests/e2e/tasks-page.spec.ts",
+        "tests/e2e/setup-script-prompt-unreadable-quirky-yaml.spec.ts"
+      ],
+      "artifacts": ["app-rail-screenshots", "changed-state-screenshots"]
     }
   ]
 }
