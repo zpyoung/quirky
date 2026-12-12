@@ -13,7 +13,8 @@ const mobileWebVitestArgs = ['run', '--config', 'config/vitest.config.ts']
 const mobileWebCheckArgs = [
   ...mobileWebVitestArgs,
   'config/scripts/mobile-web-app-',
-  'config/scripts/build-mobile-web-app-bundle.test.mjs'
+  'config/scripts/build-mobile-web-app-bundle.test.mjs',
+  'config/scripts/packaged-terminal-webgl-glyphs.test.mjs'
 ]
 
 // The one case a manual branch dispatch may run on its own. Keyed by the short name the

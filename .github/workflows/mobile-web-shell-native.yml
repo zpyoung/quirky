@@ -117,7 +117,8 @@ jobs:
   android:
     name: Android WebView adoption
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # Headroom for the script's single delayed Maven Central 429 retry.
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: mobile
@@ -165,6 +166,7 @@ jobs:
           name: android-webview-adoption-diagnostics
           path: |
             mobile/android/webview-adoption-gradle.log
+            mobile/android/webview-adoption-gradle-attempt1.log
             mobile/android/**/build/outputs/androidTest-results/**
             mobile/android/**/build/reports/androidTests/**
             mobile/android/**/build/test-results/testDebugUnitTest/**
