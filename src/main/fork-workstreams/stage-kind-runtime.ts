@@ -1,4 +1,4 @@
-import { createUlid, type PipelineRuntimeContext } from './pipeline-context'
+import { createUlid, emitSignal, type PipelineRuntimeContext } from './pipeline-context'
 import type { ReviewStageDeps } from './review-stage-ops'
 import { createScopedWorker, type ScopedWorker } from './scoped-worker'
 import type { TaskGraphEngine } from './task-graph-engine'
@@ -10,10 +10,13 @@ export type StageKindSeams = {
   scopedWorker?: ScopedWorker
   taskGraphEngine?: Partial<TaskGraphEngine>
   review?: ReviewStageDeps
+  /** Wait before a failed background pass is retried; tests shorten it. */
+  retryDelayMs?: number
 }
 
 const NO_SEAMS: StageKindSeams = {}
 const NO_SESSION_IDS: readonly string[] = []
+const PASS_RETRY_DELAY_MS = 2_000
 
 const seamsByContext = new WeakMap<PipelineRuntimeContext, StageKindSeams>()
 const workersByContext = new WeakMap<PipelineRuntimeContext, ScopedWorker>()
@@ -68,6 +71,42 @@ export function runInBackground(
       tracked.delete(promise)
     })
   tracked.add(promise)
+}
+
+/**
+ * Runs a stage pass in the background and retries it once after a short delay, because a pass that
+ * throws leaves nothing else to wake the stage. A second failure wakes the orchestrator.
+ */
+export function runPassInBackground(
+  ctx: PipelineRuntimeContext,
+  label: string,
+  wsId: string,
+  stageId: string,
+  work: () => Promise<void>
+): void {
+  runInBackground(ctx, label, async () => {
+    try {
+      await work()
+      return
+    } catch (error) {
+      console.warn(`[pipelines] ${label} failed, retrying`, error)
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, stageKindSeams(ctx).retryDelayMs ?? PASS_RETRY_DELAY_MS)
+    })
+    try {
+      await work()
+    } catch (error) {
+      emitSignal(
+        ctx,
+        wsId,
+        'stage-gate-failed',
+        `${stageId}:pass-failed:${ctx.now()}`,
+        `${label} failed twice: ${error instanceof Error ? error.message : String(error)}`,
+        false
+      )
+    }
+  })
 }
 
 /** Resolves once every background stage job started so far, and any they start, has finished. */
@@ -138,7 +177,7 @@ export function scheduleTaskGraphPass(
   stageId: string,
   returnedSessionIds: readonly string[] = NO_SESSION_IDS
 ): void {
-  runInBackground(ctx, `task-graph pass for ${stageId}`, () =>
+  runPassInBackground(ctx, `task-graph pass for ${stageId}`, wsId, stageId, () =>
     runTaskGraphPass(ctx, wsId, stageId, returnedSessionIds)
   )
 }

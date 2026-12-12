@@ -65,7 +65,8 @@ import {
   type TaskActionParams,
   type VetoRulingParams
 } from './stage-kind-ops'
-import { scheduleTaskGraphPass, settleStageKindWork } from './stage-kind-runtime'
+import { scheduleScopedWorkerReturn } from './review-stage-fix-schedule'
+import { settleStageKindWork } from './stage-kind-runtime'
 import type { UserAnswer } from './workstream-decision-records'
 import type { WorkstreamStageHooks } from './workstream-decisions'
 
@@ -245,9 +246,9 @@ export class WorkstreamPipelines {
     return vetoRuling(this.ctx, id, params, caller)
   }
 
-  /** A task-graph worker session ended or finished a turn; schedules the pass that audits it. */
+  /** A task-graph or review-fix worker session ended or finished a turn; schedules the pass that audits it. */
   onScopedWorkerReturned(workstreamId: string, stageId: string, sessionId: string): void {
-    scheduleTaskGraphPass(this.ctx, workstreamId, stageId, [sessionId])
+    scheduleScopedWorkerReturn(this.ctx, workstreamId, stageId, sessionId)
   }
 
   /** Resolves once the passes and evaluations the stage kinds started in the background are done. */
