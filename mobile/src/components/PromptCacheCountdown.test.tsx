@@ -20,7 +20,9 @@ describe('PromptCacheCountdown', () => {
     act(() => {
       renderer = create(<PromptCacheCountdown expiresAt={expiresAt} style={undefined} />)
     })
-    const drawn = renderer?.root.findAll((node) => node.type === 'Text')[0]
+    const drawn = renderer?.root.findAll(
+      (node) => typeof node.props.accessibilityLabel === 'string'
+    )[0]
     return drawn ? drawn.children.join('') : null
   }
 
