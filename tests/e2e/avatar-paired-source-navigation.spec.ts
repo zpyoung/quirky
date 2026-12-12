@@ -19,6 +19,7 @@ import { SUPPORTED, test } from './helpers/structured-claude-stub'
 test.use({ claudeStubMode: 'avatar' })
 
 const HOST = 'Avatar test owner'
+const BYSTANDER = 'Avatar bystander host'
 const WORKSTREAM_ID = 'ws_AvatarNavigation'
 const WORKSTREAM_NAME = 'Paired release planning'
 const WATCHER_ID = 'avatar-paired-watcher'
@@ -342,7 +343,7 @@ test('opens a passed decision and watcher on their real paired owner', async ({
   }
 })
 
-test('refuses wrong-owner, missing and unpaired sources without opening anything locally', async ({
+test('refuses another owner, missing and unpaired sources without opening anything locally', async ({
   quirkyPage: page,
   electronApp,
   seededRepoPath,
@@ -367,8 +368,8 @@ test('refuses wrong-owner, missing and unpaired sources without opening anything
         )
     })
     const ownerEnvironment = await pairOwner(page, owner.offer, HOST)
-    // The bystander shares the owner's label but holds none of its items.
-    const bystanderEnvironment = await pairOwner(page, bystander.offer, HOST)
+    // The bystander is a second paired owner that holds none of the items.
+    const bystanderEnvironment = await pairOwner(page, bystander.offer, BYSTANDER)
     expect(bystanderEnvironment.id).not.toBe(ownerEnvironment.id)
     await showAvatarPane(page, buildFakeAgentCommandOverride(claudeStub.command))
     const avatar = page.getByTestId('avatar-pane')
@@ -379,14 +380,14 @@ test('refuses wrong-owner, missing and unpaired sources without opening anything
     const retiredHost = ownerHostId('env_retired_pairing')
     const cases = [
       {
-        title: 'Same label, wrong owner (decision)',
-        host: HOST,
+        title: 'Another paired owner (decision)',
+        host: BYSTANDER,
         item: passedItem({
           hostId: bystanderHost,
           id: 'itm_wrong_owner_decision',
           kind: 'workstream-decision',
           source: { kind: 'workstream-decision', id: DECISION_ID, workstreamId: WORKSTREAM_ID },
-          title: 'Same label, wrong owner (decision)',
+          title: 'Another paired owner (decision)',
           floor: null,
           holdKey: `wsdec:${WORKSTREAM_ID}:${DECISION_ID}`
         })
@@ -431,14 +432,14 @@ test('refuses wrong-owner, missing and unpaired sources without opening anything
         })
       },
       {
-        title: 'Same label, wrong owner (watcher)',
-        host: HOST,
+        title: 'Another paired owner (watcher)',
+        host: BYSTANDER,
         item: passedItem({
           hostId: bystanderHost,
           id: 'itm_wrong_owner_watcher',
           kind: 'heimdall-approval',
           source: { kind: 'watcher', id: WATCHER_ID },
-          title: 'Same label, wrong owner (watcher)',
+          title: 'Another paired owner (watcher)',
           floor: 'approval',
           holdKey: `heimdall:${WATCHER_ID}:review`
         })
