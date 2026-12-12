@@ -38,6 +38,7 @@ on:
             native-chat-audit-fixtures,
             native-chat-markdown-assets,
             native-chat-checkpoint-retirement,
+            native-chat-abort-paths,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -797,6 +798,56 @@ jobs:
             src/main/native-chat/checkpoints/rewind-checkpoint-service.test.ts \
             src/main/runtime/agent-session-record-store.test.ts \
             src/main/runtime/structured-agent-session-runtime.test.ts
+
+  native-chat-abort-paths:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-abort-paths'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check the abort and write-notice files
+        shell: bash
+        run: |
+          files=(
+            src/main/native-chat/agent-session-wire/structured-agent-session-acquire-aborts.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-chat-stop.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-mutation-context.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-operation-child.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-ready-operation.ts
+            src/shared/agent-session-refusal-notice.ts
+            src/shared/agent-session-write-failure.ts
+            src/shared/agent-session-write-notice-copy.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify the live abort and refusal-notice behavior
+        shell: bash
+        run: |
+          git log -1 --format='abort paths source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/native-chat/agent-session-wire/structured-agent-session-ready-operation-order.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-mutation-context.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-start-admission.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-operation-start-refusal.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-ended-prompt-cancel.test.ts \
+            src/main/native-chat/agent-session-wire/structured-agent-session-host-teardown.test.ts \
+            src/main/acp/acp-structured-host-start-aborts.test.ts \
+            src/shared/agent-session-refusal-notice.test.ts \
+            src/shared/agent-session-refusal-notice-stop.test.ts \
+            src/shared/agent-session-write-failure.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
