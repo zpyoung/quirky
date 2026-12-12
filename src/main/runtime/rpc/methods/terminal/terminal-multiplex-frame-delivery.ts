@@ -160,12 +160,11 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
       !state.canSendAckGatedOutput(stream, chunk.bytes.byteLength)
     ) {
       markYieldedQueriesDiscardedInFrames(stream, appendAckPendingOutput(stream, chunk))
+      const pacing = stream.adaptiveAckWindow
       if (
+        pacing &&
         state.runtime.isTerminalAlternateScreen(stream.ptyId) &&
-        stream.adaptiveAckWindow?.releaseProbeNearOverflow(
-          performance.now(),
-          stream.ackPendingOutputBytes
-        )
+        pacing.releaseProbeNearOverflow(performance.now(), stream.ackPendingOutputBytes)
       ) {
         state.flushAckPendingOutput(stream)
       }
