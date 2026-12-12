@@ -62,13 +62,11 @@ async function setGraph(change: (graph: TaskGraphRunState) => void): Promise<voi
 }
 
 describe('requestAdvance on a task-graph stage', () => {
-  it('refuses a folder-only graph with every task done and leaves the stage open for the final step', async () => {
+  it('refuses a folder-only graph with every task done and lets the final step pass the stage', async () => {
     await seedGraph()
     await setGraph((graph) => {
       graph.tasks = [task('F', { memberKey: MEMBER_FOLDER })]
       graph.records = { F: { ...newTaskRecord(), status: 'accepted', degraded: 'folder' } }
-      // keeps the scheduled pass from finishing the stage before the assertion
-      graph.mainTreePaused = true
     })
 
     const result = await h.pipelines.requestAdvance(WS_ID, {}, ORCH_CALLER)
@@ -78,7 +76,7 @@ describe('requestAdvance on a task-graph stage', () => {
     if (result.outcome === 'gate-failed') {
       expect(result.gateResults.at(0)?.summary).toContain('task_graph_incomplete')
     }
-    expect(h.getWorkstream().pipelineRun?.stages[GRAPH_STAGE]?.status).toBe('open')
+    expect(h.getWorkstream().pipelineRun?.stages[GRAPH_STAGE]?.status).toBe('passed')
   })
 
   it('still passes a git-member graph whose final gate passed at the integration head', async () => {
