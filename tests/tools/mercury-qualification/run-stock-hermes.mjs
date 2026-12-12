@@ -915,3 +915,6 @@ writeFileSync(
   )
 )
 console.log(`removed disposable roots: ${removed.every((r) => r.removed)}`)
+
+// open keep-alive sockets from finished gateways would otherwise hold the event loop past completion
+process.exit(process.exitCode ?? 0)

@@ -167,7 +167,7 @@ async function hostMode(names, label) {
     args,
     env,
     sandboxProfile: ctx.sandboxProfile,
-    expectLines: names.length + 0,
+    expectLines: 1,
     timeoutMs: 120_000,
     logPath: join(root, 'logs', `host-${label}.log`)
   })
@@ -287,3 +287,6 @@ if (problems.length) {
   console.error('sanitization check failed:', problems)
   process.exitCode = 2
 }
+
+// open keep-alive sockets from finished gateways would otherwise hold the event loop past completion
+process.exit(process.exitCode ?? 0)

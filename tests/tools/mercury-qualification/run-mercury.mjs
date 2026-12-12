@@ -1138,6 +1138,10 @@ writeFileSync(
   JSON.stringify({ disposable_root_removed: !existsSync(root) }, null, 2)
 )
 
+// open keep-alive sockets from finished gateways would otherwise hold the event loop past completion
+process.exitCode ??= 0
+setImmediate(() => process.exit(process.exitCode))
+
 function round(v) {
   return v === null || v === undefined ? null : Math.round(v * 10) / 10
 }
