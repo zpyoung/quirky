@@ -141,10 +141,17 @@ describeRender('a generated prompt in the phone message bubble', () => {
     const facts = (id) =>
       page.evaluate((target) => {
         const root = document.getElementById(target)
+        const nodes = [...(root?.querySelectorAll('div, span') ?? [])]
+        const pointer = (node) => getComputedStyle(node).cursor === 'pointer'
+        const ownText = (node) =>
+          [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim())
         return {
           text: root?.innerText ?? '',
-          links: root?.querySelectorAll('a[href], [role="link"]').length ?? 0,
-          headings: root?.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]').length ?? 0
+          // A link is a pointer-cursor span; a heading is a bold block that carries its own text.
+          links: nodes.filter((node) => pointer(node) && !pointer(node.parentElement)).length,
+          headings: nodes.filter(
+            (node) => ownText(node) && Number(getComputedStyle(node).fontWeight) >= 600
+          ).length
         }
       }, id)
 
