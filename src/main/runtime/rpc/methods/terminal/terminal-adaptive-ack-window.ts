@@ -1,4 +1,8 @@
-import { TERMINAL_MULTIPLEX_ACK_BATCH_BYTES } from '../../../../../shared/terminal-multiplex-flow-control'
+import {
+  TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
+  TERMINAL_MULTIPLEX_PENDING_MAX_BYTES,
+  TERMINAL_STREAM_CHUNK_BYTES
+} from '../../../../../shared/terminal-multiplex-flow-control'
 
 const PROBE_WINDOW_BYTES = 64 * 1024
 const PROBE_TIMEOUT_MS = 4_000
@@ -7,6 +11,9 @@ const MAX_PACED_RATE_BYTES_PER_MS = (4 * 1024 * 1024) / 1_000
 const RATE_SAMPLE_MS = 100
 const MIN_RATE_SAMPLES = 3
 const MAX_SAMPLE_AGE_MS = 60_000
+// Leaves room for one more chunk, so holding the probe can never be what overflows the pending queue.
+const PROBE_RELEASE_PENDING_BYTES =
+  TERMINAL_MULTIPLEX_PENDING_MAX_BYTES - TERMINAL_STREAM_CHUNK_BYTES
 
 /** Credit limits only. Output and acknowledgement sequences stay on the existing wire. */
 export class AdaptiveTerminalAckWindow {
@@ -55,6 +62,20 @@ export class AdaptiveTerminalAckWindow {
     // One window's BDP plus room for the next ACK batch, never less than a full receive batch.
     const estimate = Math.ceil(this.rateBytesPerMs * this.rttMs * 2)
     return Math.min(legacyWindow, Math.max(TERMINAL_MULTIPLEX_ACK_BATCH_BYTES, estimate))
+  }
+
+  /** Ends the probe early when holding it would overflow the pending queue; true when it ended. */
+  releaseProbeNearOverflow(now: number, pendingBytes: number): boolean {
+    if (
+      this.rttMs !== null ||
+      pendingBytes < PROBE_RELEASE_PENDING_BYTES ||
+      this.probeStartedAt === null ||
+      now - this.probeStartedAt > PROBE_TIMEOUT_MS
+    ) {
+      return false
+    }
+    this.probeStartedAt = now - PROBE_TIMEOUT_MS - 1
+    return true
   }
 
   recordSend(now: number, queuedBeforeSend: number): void {

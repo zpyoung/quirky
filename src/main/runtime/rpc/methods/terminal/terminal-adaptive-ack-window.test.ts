@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { AdaptiveTerminalAckWindow } from './terminal-adaptive-ack-window'
-import { TERMINAL_MULTIPLEX_ACK_BATCH_BYTES } from '../../../../../shared/terminal-multiplex-flow-control'
+import {
+  TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
+  TERMINAL_MULTIPLEX_PENDING_MAX_BYTES,
+  TERMINAL_STREAM_CHUNK_BYTES
+} from '../../../../../shared/terminal-multiplex-flow-control'
 
 const legacyWindow = 2 * 1024 * 1024
 
@@ -39,5 +43,26 @@ describe('adaptive terminal ACK window', () => {
     const window = new AdaptiveTerminalAckWindow()
     expect(window.windowBytes(0, legacyWindow)).toBe(64 * 1024)
     expect(window.windowBytes(4_001, legacyWindow)).toBe(legacyWindow)
+  })
+
+  it('ends the probe only when the pending queue leaves room for one more chunk', () => {
+    const nearCap = TERMINAL_MULTIPLEX_PENDING_MAX_BYTES - TERMINAL_STREAM_CHUNK_BYTES
+    const window = new AdaptiveTerminalAckWindow()
+    expect(window.windowBytes(0, legacyWindow)).toBe(64 * 1024)
+    expect(window.releaseProbeNearOverflow(1, nearCap - 1)).toBe(false)
+    expect(window.windowBytes(2, legacyWindow)).toBe(64 * 1024)
+    expect(window.releaseProbeNearOverflow(3, nearCap)).toBe(true)
+    expect(window.windowBytes(4, legacyWindow)).toBe(legacyWindow)
+    expect(window.releaseProbeNearOverflow(5, nearCap)).toBe(false)
+  })
+
+  it('does not touch a measured link or a probe that already timed out', () => {
+    const nearCap = TERMINAL_MULTIPLEX_PENDING_MAX_BYTES - TERMINAL_STREAM_CHUNK_BYTES
+    const measured = sampleLink(200, 96 * 1024)
+    expect(measured.releaseProbeNearOverflow(600, nearCap)).toBe(false)
+    expect(measured.windowBytes(600, legacyWindow)).toBe(393_216)
+    const timedOut = new AdaptiveTerminalAckWindow()
+    expect(timedOut.windowBytes(0, legacyWindow)).toBe(64 * 1024)
+    expect(timedOut.releaseProbeNearOverflow(4_001, nearCap)).toBe(false)
   })
 })

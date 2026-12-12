@@ -235,14 +235,15 @@ describe('adaptive ACK pacing replay on a slow link', () => {
     expect(Math.abs(paced.completedAtMs - optedOut.completedAtMs)).toBeLessThanOrEqual(100)
   })
 
-  it('settles an initial burst beyond the probe window and pending queue through the existing overflow recovery', async () => {
+  it('keeps a 512 KiB startup burst within the pending cap by ending the probe early', async () => {
     const { paced, optedOut } = await replayAll(
       { linkBytesPerMs: 100, pieceBytes: 64 * 1024, pieceTimesMs: Array(8).fill(0) },
       'large-initial-burst'
     )
+    expect(paced.snapshotFrames).toBe(0)
     expect(optedOut.snapshotFrames).toBe(0)
-    expect(paced.snapshotFrames).toBeGreaterThan(0)
     expect(paced.peakInFlight).toBeLessThanOrEqual(optedOut.peakInFlight)
+    expect(paced.completedAtMs).toBe(optedOut.completedAtMs)
   })
 
   it('never exceeds the legacy window and settles every byte under a sustained flood', async () => {
