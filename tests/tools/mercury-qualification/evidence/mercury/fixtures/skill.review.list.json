@@ -1,0 +1,28 @@
+{
+  "method": "skill.review.list",
+  "params": {},
+  "result_shape": {
+    "reviews": [
+      {
+        "id": "string",
+        "revision": "string",
+        "skills": [
+          "string"
+        ],
+        "status": "string"
+      }
+    ]
+  },
+  "result": {
+    "reviews": [
+      {
+        "id": "ms-000001a26ad4707f-00000665-0000000000000001",
+        "revision": "ms-000001a26ad4707f-00000665-0000000000000001:1",
+        "skills": [
+          "mq-review"
+        ],
+        "status": "pending"
+      }
+    ]
+  }
+}

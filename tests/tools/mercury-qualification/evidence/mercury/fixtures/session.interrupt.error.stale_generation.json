@@ -1,0 +1,15 @@
+{
+  "method": "session.interrupt",
+  "params": {
+    "stale": true
+  },
+  "error": {
+    "code": 4001,
+    "data": {
+      "execution_generation": 4,
+      "reason": "stale_generation",
+      "revision": 10
+    },
+    "message": "This control refers to an older turn"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "trace_available": true,
+  "trace_lines": 246055,
+  "paths_outside_disposable_roots": [
+    "/../../System/Volumes/Preboot/Cryptexes/OS",
+    "/.git",
+    "//Library/Preferences/Logging/com.apple.diagnosticd.filter.plist",
+    "/AppleInternal/XBS/.isChrooted",
+    "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+    "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+    "/System/Library/dyld",
+    "/System/Volumes/Data<DISPOSABLE_ROOT>/profiles/avatar/mercury.db-shm",
+    "/System/Volumes/Data<DISPOSABLE_ROOT>/profiles/avatar/mercury.db-wal",
+    "/System/Volumes/Data<DISPOSABLE_ROOT>/profiles/botroot/mercury.db-shm",
+    "/System/Volumes/Data<DISPOSABLE_ROOT>/profiles/botroot/mercury.db-wal",
+    "/System/Volumes/Data<DISPOSABLE_ROOT>/profiles/mcp/mercury.db-shm",
+    "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+    "/System/Volumes/Preboot/Cryptexes/OS/System/Library/Frameworks/Security.framework/Versions/A/Security",
+    "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e",
+    "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e.01/..namedfork/rsrc",
+    "/System/Volumes/Preboot/Cryptexes/OS/usr/lib/libSystem.B.dylib",
+    "/System/Volumes/Preboot/Cryptexes/OS/usr/lib/libiconv.2.dylib",
+    "/Users/runner/.CFUserTextEncoding",
+    "/bin/bash",
+    "/dev/autofs_nowait",
+    "/dev/disk2",
+    "/dev/disk2s2",
+    "/dev/disk2s5",
+    "/dev/dtracehelper",
+    "/dev/null",
+    "/dev/urandom",
+    "/etc/localtime",
+    "/private",
+    "/private/.git",
+    "/private/tmp",
+    "/private/tmp/.git",
+    "/profiles/avatar/sessions/session-create-4f6dcad6d2741dfa3621377d1ffe30ba3bd65cfd4a778b7c13b0a5c89ce34ea0/process-claims/.tmpyusD9v",
+    "/profiles/avatar/sessions/session-create-4f6dcad6d2741dfa3621377d1ffe30ba3bd65cfd4a778b7c13b0a5c89ce34ea0/process-results/.tmpnv7K85",
+    "/usr/lib/dyld",
+    "/usr/lib/libSystem.B.dylib",
+    "/usr/lib/libiconv.2.dylib",
+    "/var/db/timezone/tz/2026f.1.0/zoneinfo/UTC"
+  ],
+  "python_paths_touched": [],
+  "personal_home_paths_touched": [
+    "/Users/runner/.CFUserTextEncoding"
+  ],
+  "programs_executed": {},
+  "sandbox_denials": [
+    "deny(1) file-read-data /Users/runner/.CFUserTextEncoding"
+  ]
+}

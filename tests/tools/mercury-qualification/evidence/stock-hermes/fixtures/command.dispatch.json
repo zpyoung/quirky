@@ -1,0 +1,16 @@
+{
+  "method": "command.dispatch",
+  "params": {
+    "session_id": "26af4b8b",
+    "name": "skills",
+    "arg": "approve b660d112"
+  },
+  "result_shape": {
+    "output": "string",
+    "type": "string"
+  },
+  "result": {
+    "type": "exec",
+    "output": "Approved 1 skills write(s)."
+  }
+}

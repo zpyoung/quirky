@@ -1,0 +1,13 @@
+{
+  "method": "approval.respond",
+  "params": {
+    "unattached": true
+  },
+  "error": {
+    "code": 4001,
+    "data": {
+      "reason": "not_attached"
+    },
+    "message": "Resume the session on this socket before controlling it"
+  }
+}

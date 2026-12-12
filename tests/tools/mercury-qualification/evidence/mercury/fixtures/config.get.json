@@ -1,0 +1,14 @@
+{
+  "method": "config.get",
+  "params": {
+    "key": "approval_mode"
+  },
+  "result_shape": {
+    "key": "string",
+    "value": "string"
+  },
+  "result": {
+    "key": "approval_mode",
+    "value": "smart"
+  }
+}

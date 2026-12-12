@@ -1,0 +1,16 @@
+{
+  "method": "session.create",
+  "params": {
+    "request_id": "probe-missing_cwd-<uuid-4>",
+    "source": "gui",
+    "title": "probe missing_cwd",
+    "cwd": "<DISPOSABLE_ROOT>/does-not-exist"
+  },
+  "error": {
+    "code": -32602,
+    "data": {
+      "reason": "invalid_params"
+    },
+    "message": "cwd cannot be opened: No such file or directory (os error 2)"
+  }
+}

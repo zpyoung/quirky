@@ -1,0 +1,175 @@
+{
+  "method": "session.create",
+  "params": {
+    "request_id": "probe-unknown_field-<uuid-1>",
+    "source": "gui",
+    "title": "probe unknown_field",
+    "cwd": "<DISPOSABLE_ROOT>/workspace",
+    "mq_unknown": true
+  },
+  "result_shape": {
+    "audience": {
+      "kind": "string"
+    },
+    "authority_epoch": "number",
+    "delegations": [
+      "array"
+    ],
+    "execution_generation": "number",
+    "info": {
+      "approval_mode": "string",
+      "credential_warning": "null",
+      "cwd": "string",
+      "desktop_protocol": "string",
+      "execution_generation": "number",
+      "generation_options": {
+        "fast": "boolean",
+        "max_completion_tokens": "boolean",
+        "max_output_tokens": "null",
+        "reasoning_effort": "null",
+        "reasoning_object": "boolean",
+        "temperature": "null"
+      },
+      "last_sequence": "number",
+      "mcp_servers": [
+        "array"
+      ],
+      "model": "string",
+      "pending": [
+        "array"
+      ],
+      "profile_id": "string",
+      "profile_name": "string",
+      "project_id": "null",
+      "provider": "string",
+      "provider_kind": "string",
+      "replay_epoch": "string",
+      "revision": "number",
+      "running": "boolean",
+      "skills": {},
+      "source": "string",
+      "started_at": "number",
+      "stored_session_id": "string",
+      "terminal_backend": "string",
+      "title": "string",
+      "tools": {
+        "rust": [
+          "string"
+        ]
+      },
+      "turn_started_at": "null",
+      "version": "string",
+      "yolo": "boolean"
+    },
+    "last_sequence": "number",
+    "latest_receipt": "null",
+    "message_count": "number",
+    "messages": [
+      "array"
+    ],
+    "messages_omitted": "boolean",
+    "native_history": {
+      "turns": [
+        "array"
+      ],
+      "version": "number"
+    },
+    "open_requests": [
+      "array"
+    ],
+    "pending": [
+      "array"
+    ],
+    "pending_approval": "null",
+    "project_id": "null",
+    "prompts": [
+      "array"
+    ],
+    "replay_epoch": "string",
+    "revision": "number",
+    "roster_audience": "null",
+    "running": "boolean",
+    "session_id": "string",
+    "stored_session_id": "string",
+    "subscription_id": "string",
+    "turn_started_at": "null"
+  },
+  "result": {
+    "audience": {
+      "kind": "general"
+    },
+    "authority_epoch": 1,
+    "delegations": [],
+    "execution_generation": 0,
+    "info": {
+      "approval_mode": "smart",
+      "credential_warning": null,
+      "cwd": "<DISPOSABLE_ROOT>/workspace",
+      "desktop_protocol": "hermes-gateway-v1",
+      "execution_generation": 0,
+      "generation_options": {
+        "fast": false,
+        "max_completion_tokens": false,
+        "max_output_tokens": null,
+        "reasoning_effort": null,
+        "reasoning_object": false,
+        "temperature": null
+      },
+      "last_sequence": 0,
+      "mcp_servers": [],
+      "model": "mq-fixture",
+      "pending": [],
+      "profile_id": "<DISPOSABLE_ROOT>/profiles/avatar",
+      "profile_name": "avatar",
+      "project_id": null,
+      "provider": "openai-compatible",
+      "provider_kind": "auto",
+      "replay_epoch": "<hex-3>",
+      "revision": 0,
+      "running": false,
+      "skills": {},
+      "source": "gui",
+      "started_at": "<number>",
+      "stored_session_id": "session-create-<hex-4>",
+      "terminal_backend": "rust",
+      "title": "probe unknown_field",
+      "tools": {
+        "rust": [
+          "get_current_time",
+          "list_directory",
+          "read_file",
+          "search_files",
+          "write_file",
+          "skills_list",
+          "skill_view",
+          "skill_manage"
+        ]
+      },
+      "turn_started_at": null,
+      "version": "0.3.0-rust",
+      "yolo": false
+    },
+    "last_sequence": 0,
+    "latest_receipt": null,
+    "message_count": 0,
+    "messages": [],
+    "messages_omitted": false,
+    "native_history": {
+      "turns": [],
+      "version": 1
+    },
+    "open_requests": [],
+    "pending": [],
+    "pending_approval": null,
+    "project_id": null,
+    "prompts": [],
+    "replay_epoch": "<hex-3>",
+    "revision": 0,
+    "roster_audience": null,
+    "running": false,
+    "session_id": "session-create-<hex-4>",
+    "stored_session_id": "session-create-<hex-4>",
+    "subscription_id": "<hex-5>:session-create-<hex-4>",
+    "turn_started_at": null
+  }
+}

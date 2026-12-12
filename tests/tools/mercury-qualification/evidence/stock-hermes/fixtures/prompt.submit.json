@@ -1,0 +1,15 @@
+{
+  "method": "prompt.submit",
+  "params": {
+    "session_id": "b5893ac3",
+    "text": "[[mq:slow]] hang"
+  },
+  "result_shape": {
+    "status": "string",
+    "user_row_id": "number"
+  },
+  "result": {
+    "status": "streaming",
+    "user_row_id": 1
+  }
+}

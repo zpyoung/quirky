@@ -1,0 +1,17 @@
+{
+  "method": "session.create",
+  "params": {
+    "request_id": "probe-yolo-<uuid-2>",
+    "source": "gui",
+    "title": "probe yolo",
+    "cwd": "<DISPOSABLE_ROOT>/workspace",
+    "yolo": true
+  },
+  "error": {
+    "code": 4001,
+    "data": {
+      "reason": "unsupported_control"
+    },
+    "message": "session.create option yolo is not supported"
+  }
+}

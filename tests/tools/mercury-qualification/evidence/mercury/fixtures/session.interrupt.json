@@ -1,0 +1,29 @@
+{
+  "method": "session.interrupt",
+  "params": {
+    "session_id": "session-create-<hex-6>",
+    "execution_generation": 4
+  },
+  "result_shape": {
+    "authority_epoch": "number",
+    "execution_generation": "number",
+    "execution_state": "string",
+    "instance_id": "string",
+    "ref": {
+      "profile_id": "string",
+      "session_id": "string"
+    },
+    "revision": "number"
+  },
+  "result": {
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "execution_state": "running",
+    "instance_id": "<hex-1>",
+    "ref": {
+      "profile_id": "<DISPOSABLE_ROOT>/profiles/avatar",
+      "session_id": "session-create-<hex-6>"
+    },
+    "revision": 9
+  }
+}
