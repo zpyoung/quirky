@@ -17,3 +17,40 @@ describe('fs_usage paths', () => {
     expect(s.programs_executed).toEqual({})
   })
 })
+
+// Report bodies captured from the Sandbox log in run 49036036776; the syslog prefix is illustrative.
+const prefix = '2026-12-12 22:58:14.123456+0000  localhost kernel[0]: (Sandbox) Sandbox:'
+const GATEWAY_LAUNCH = `${prefix} sandbox-exec(4321) allow process-exec* /private/tmp/mq-Ab12Cd/bin/hermes-gateway`
+const CF_DENIAL = `${prefix} hermes-gateway(4321) deny(1) file-read-data /Users/runner/.CFUserTextEncoding`
+
+describe('sandbox exec reports', () => {
+  it('lists the sandboxed gateway launch as an executed program', () => {
+    const s = summarizeTrace('', [GATEWAY_LAUNCH, CF_DENIAL].join('\n'))
+    expect(s.programs_executed).toEqual({ '<DISPOSABLE_ROOT>/bin/hermes-gateway': 1 })
+    expect(s.exec_reports_sample).toEqual([
+      'sandbox-exec(<PID>) allow process-exec* <DISPOSABLE_ROOT>/bin/hermes-gateway'
+    ])
+    expect(s.sandbox_denials).toEqual(['deny(1) file-read-data /Users/runner/.CFUserTextEncoding'])
+  })
+
+  it('ignores reports from runner processes outside the gateway tree', () => {
+    const other = `${prefix} mdworker_shared(999) deny(1) process-exec* /usr/bin/mdimport`
+    const s = summarizeTrace('', [GATEWAY_LAUNCH, other].join('\n'))
+    expect(s.sandbox_denials).toEqual([])
+    expect(s.sandbox_reports_outside_gateway_tree).toBe(1)
+  })
+
+  it('keeps a denied Python exec even from a child pid it has not seen', () => {
+    const python = `${prefix} bash(5555) deny(1) process-exec* /usr/bin/python3`
+    const s = summarizeTrace('', [GATEWAY_LAUNCH, python].join('\n'))
+    expect(s.sandbox_denials).toEqual(['deny(1) process-exec* /usr/bin/python3'])
+    expect(s.python_programs_executed).toEqual([])
+  })
+
+  it('counts a child exec from a gateway pid', () => {
+    const child = `${prefix} hermes-gateway(4321) allow process-exec* /bin/bash`
+    const s = summarizeTrace('', [GATEWAY_LAUNCH, child].join('\n'))
+    expect(s.programs_executed['/bin/bash']).toBe(1)
+    expect(s.exec_reporting_processes).toEqual(['hermes-gateway', 'sandbox-exec'])
+  })
+})

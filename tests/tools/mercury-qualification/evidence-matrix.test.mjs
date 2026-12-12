@@ -111,6 +111,16 @@ describe('runtime row', () => {
     expect(r.evidence).toContain('programs executed: none parsed')
   })
 
+  it("is partial when the approved command's shell was never reported", () => {
+    const r = describeRuntime(m13, {
+      ...cleanTrace,
+      exec_events: 6,
+      programs_executed: { '<DISPOSABLE_ROOT>/bin/hermes-gateway': 6 }
+    })
+    expect(r.status).toBe('partial')
+    expect(r.evidence).toContain("gap: the approved terminal command's /bin/bash was not reported")
+  })
+
   it('fails when a Python program ran', () => {
     const r = describeRuntime(m13, {
       ...cleanTrace,

@@ -48,6 +48,8 @@ export function describeBuild(provenance) {
   }
 }
 
+// M03 approves a terminal command, so its shell must appear among the reported programs
+const APPROVED_COMMAND_SHELL = '/bin/bash'
 // CoreFoundation reads the passwd home's text-encoding hint regardless of HOME; it carries no Hermes state
 const benignDenial = (d) => d.includes('.CFUserTextEncoding')
 
@@ -64,6 +66,8 @@ export function describeRuntime(m13, trace) {
   }
   if (execEvents === 0) {
     gaps.push('no sandbox process-exec reports, so the run cannot show which programs started')
+  } else if (!programs[APPROVED_COMMAND_SHELL]) {
+    gaps.push(`the approved terminal command's ${APPROVED_COMMAND_SHELL} was not reported`)
   }
   const clean = pythonTouched === 0 && pythonRan.length === 0 && denials.length === 0
   const status = m13?.status !== PASS ? st(m13) : !clean ? 'fail' : gaps.length ? 'partial' : PASS
