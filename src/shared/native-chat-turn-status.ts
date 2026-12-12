@@ -32,11 +32,6 @@ export const NATIVE_CHAT_TURN_STATUS_COPY = {
   footerStopped: 'Stopped after {{value0}}',
   footerFailed: 'Failed after {{value0}}',
   footerInterrupted: 'Interrupted after {{value0}}',
-  stubNotes: '{{count}} notes',
-  stubNote: '1 note',
-  stubThought: 'thought {{value0}}',
-  stubToolRuns: '{{count}} tool runs',
-  stubToolRun: '1 tool run',
   copyAnswer: 'Copy',
   copiedAnswer: 'Copied',
   stop: 'Stop'

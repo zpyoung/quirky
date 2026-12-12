@@ -3,11 +3,13 @@ import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-turn-disc
 
 const FIRST_ESTIMATE = 80
 
+type RowState = (index: number, row: NativeChatMessage) => MobileNativeChatTurnRow
+
 /** The drawn rows, as the measuring choice reads them. */
 type DrawnRows = {
   keys: readonly string[]
   rows: readonly NativeChatMessage[]
-  rowState: (index: number, row: NativeChatMessage) => MobileNativeChatTurnRow
+  rowState: RowState
   start: number
   /** The first row in the document: rows above it were never measured. */
   first: number
@@ -15,6 +17,21 @@ type DrawnRows = {
 }
 
 type Entry = { px: number; row: NativeChatMessage; state: MobileNativeChatTurnRow; layout: string }
+
+/** `rowState` with the unread line marked on the row it sits above, so a height measured without
+ *  the line never stands in for the row with it, or the reverse. */
+export function mobileNativeChatRowStateWithUnread(
+  rowState: RowState,
+  unreadItemId: string | null
+): RowState {
+  if (unreadItemId === null) {
+    return rowState
+  }
+  return (index, row) => {
+    const state = rowState(index, row)
+    return row.id === unreadItemId ? { ...state, unreadAbove: true } : state
+  }
+}
 
 function sameState(a: MobileNativeChatTurnRow, b: MobileNativeChatTurnRow): boolean {
   const before = Object.entries(a)

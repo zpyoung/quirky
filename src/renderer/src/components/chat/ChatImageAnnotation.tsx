@@ -12,6 +12,7 @@ import {
 } from './chat-image-marks'
 import type { ChatAnnotationDestination, ChatMediaEntry } from './chat-media-gallery-context'
 import { translate } from '@/i18n/i18n'
+import { useChatAppearanceScopeProps } from './chat-appearance-style'
 
 export function ChatImageAnnotation({
   entry,
@@ -35,6 +36,9 @@ export function ChatImageAnnotation({
   const [offset] = useState(destination.getOffset)
   const [selected, setSelected] = useState<number | null>(null)
   const start = useRef<MarkPoint | null>(null)
+  const scope = useChatAppearanceScopeProps(
+    'max-h-[90vh] w-[min(94vw,64rem)] max-w-none overflow-y-auto scrollbar-sleek sm:max-w-none'
+  )
   const addMark = (point: MarkPoint, end: MarkPoint) => {
     if (marks.length < 24 && ready && !inFlight.current) {
       setMarks([...marks, { start: point, end, note: '' }])
@@ -87,7 +91,7 @@ export function ChatImageAnnotation({
         showCloseButton={false}
         aria-describedby={undefined}
         onCloseAutoFocus={restoreFocus}
-        className="max-h-[90vh] w-[min(94vw,64rem)] max-w-none overflow-y-auto scrollbar-sleek sm:max-w-none"
+        {...scope}
       >
         <DialogTitle>
           {translate('auto.components.chat.ChatImageAnnotation.0ba1fcc833', 'Annotate ')}

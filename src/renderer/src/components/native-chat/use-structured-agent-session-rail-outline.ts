@@ -15,8 +15,10 @@ import { agentSessionContextFloorSequence } from '../../../../shared/agent-sessi
 import type { StructuredAgentSessionState } from '../../../../shared/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { readStructuredAgentSessionConversationOutline } from '@/runtime/structured-agent-session-client'
-import type { NativeChatRailOutlineEntry } from './native-chat-message-rail-items'
-import { selectStructuredRailOutline } from './structured-agent-session-rail-outline'
+import {
+  selectStructuredRailOutline,
+  type NativeChatRailOutlineEntry
+} from './structured-agent-session-rail-outline'
 
 /** Retries after a failed read, backing off from the base delay. */
 export const RAIL_OUTLINE_READ_RETRIES = 3

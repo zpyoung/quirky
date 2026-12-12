@@ -8,7 +8,15 @@
 // loaded messages only until a fresh one arrives.
 
 import type { AgentSessionConversationOutline } from '../../../../shared/agent-session-conversation-outline'
-import type { NativeChatRailOutlineEntry } from './native-chat-message-rail-items'
+
+/** A user message older than the loaded window, oldest first. */
+export type NativeChatRailOutlineEntry = {
+  id: string
+  text: string
+  hasImages: boolean
+  reply?: string
+  turnKey?: string
+}
 
 export type StructuredRailOutlineWindow = {
   epoch: string | null

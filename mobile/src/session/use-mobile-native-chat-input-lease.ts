@@ -77,12 +77,11 @@ export function useMobileNativeChatInputLease(args: {
 
 const INPUT_LOCK_SETTLE_MS = 600
 
-/** A dead PTY emits subscribed→end; settle both edges so its false lease cannot
- *  flash the composer enabled. */
+/** Settle PTY lease edges; an unavailable chat locks immediately. */
 export function useSettledMobileNativeChatInputLock(
   reason: MobileNativeChatInputLockReason | null | undefined
 ): MobileNativeChatInputLockReason | null {
-  const rawLockReason = reason ?? null
+  const rawLockReason = reason === 'unavailable' ? null : (reason ?? null)
   const rawLockHeld = rawLockReason !== null
   const [lockHeld, setLockHeld] = useState(false)
   useEffect(() => {
@@ -92,6 +91,9 @@ export function useSettledMobileNativeChatInputLock(
     const timer = setTimeout(() => setLockHeld(rawLockHeld), INPUT_LOCK_SETTLE_MS)
     return () => clearTimeout(timer)
   }, [lockHeld, rawLockHeld])
+  if (reason === 'unavailable') {
+    return reason
+  }
   return lockHeld ? (rawLockReason ?? 'waiting') : null
 }
 
@@ -105,6 +107,9 @@ export function mobileNativeChatComposerPlaceholder(
 ): string {
   if (lockReason === 'disconnected') {
     return 'Reconnecting…'
+  }
+  if (lockReason === 'unavailable') {
+    return 'Sending unavailable'
   }
   if (lockReason === 'waiting') {
     return 'Waiting for terminal…'

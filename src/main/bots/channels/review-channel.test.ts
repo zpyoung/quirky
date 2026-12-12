@@ -2,8 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { snapshotFromPR } from '../../../shared/bots/bot-pr-events'
 import type { BotReviewIdentity } from '../../../shared/bots/bot-review'
 import type { BotDefinition } from '../../../shared/bots/bot-types'
+import type { PRInfo } from '../../../shared/github/pull-request-types'
 import type { Repo } from '../../../shared/repo-types'
 import { toolFreeProfile } from '../../avatar/avatar-engine-launch'
 import type {
@@ -13,6 +15,7 @@ import type {
 import { BotDatabase } from '../bot-database'
 import { BotRuntime, type BotChatLauncher } from '../bot-runtime'
 import { BotStore } from '../bot-store'
+import { BotPRChannel } from '../pr/bot-pr-channel'
 import { BotReviewChannel } from './review-channel'
 import {
   botReviewRepository,
@@ -53,6 +56,26 @@ const page: AuthoredReviewPage = {
   ...identity,
   project: 'team/project',
   reviews: [review],
+  next: null
+}
+const githubIdentity: BotReviewIdentity = {
+  provider: 'github',
+  host: 'github.com',
+  projectId: '42',
+  accountId: '7'
+}
+const githubReview: AuthoredReview = {
+  number: 812,
+  state: 'open',
+  head,
+  checks: 'red',
+  conflict: false,
+  changesRequested: false
+}
+const githubPage: AuthoredReviewPage = {
+  ...githubIdentity,
+  project: 'acme/app',
+  reviews: [githubReview],
   next: null
 }
 const bot: BotDefinition = {
@@ -157,6 +180,45 @@ function channel(): BotReviewChannel {
 async function nextTick(service: BotReviewChannel): Promise<void> {
   now += 120_000
   await service.tick()
+}
+
+const basePR: PRInfo = {
+  number: 812,
+  title: 'Fix login',
+  state: 'open',
+  url: 'https://github.com/acme/app/pull/812',
+  checksStatus: 'pending',
+  updatedAt: '',
+  mergeable: 'MERGEABLE',
+  headSha: head,
+  authorLogin: 'me'
+}
+
+function prInfo(overrides: PRInfo = basePR): PRInfo {
+  return { ...basePR, ...overrides }
+}
+
+function prChannel(): BotPRChannel {
+  return new BotPRChannel({ runtime, viewerLogin: async () => 'me', now: () => now })
+}
+
+async function ingestPR(service: BotPRChannel, info: PRInfo) {
+  const snapshot = snapshotFromPR(info, true)
+  if (snapshot === null) {
+    throw new Error('bad PR fixture')
+  }
+  await service.ingest(snapshot, info)
+}
+
+function promptCount(text: string): number {
+  const prompts: string[] = []
+  for (const [call] of launch.mock.calls) {
+    prompts.push(call.prompt)
+  }
+  for (const [, sent] of send.mock.calls) {
+    prompts.push(sent)
+  }
+  return prompts.filter((prompt) => prompt.includes(text)).length
 }
 
 it('delivers changes once to only the configured bot; old hosts cannot reopen review sessions as owner chats', async () => {
@@ -406,4 +468,49 @@ it('limits wakes across restarts while still recording new review events', async
   expect(store.listActivity(latest.id)).toContainEqual(
     expect.objectContaining({ kind: 'review-event', text: expect.stringContaining('MR !31') })
   )
+})
+
+it('wakes a dual-enrolled bot once when both channels see the same GitHub PR transition', async () => {
+  store.saveBot({ ...bot, channels: ['home', 'pull-requests'] })
+  store.saveBot({ ...bot, id: 'pr-only', channels: ['pull-requests'] })
+  identify.mockResolvedValue(githubIdentity)
+  read.mockResolvedValue(githubPage)
+  const service = channel()
+  await service.updateSource(bot.id, selection(), {})
+  const prs = prChannel()
+  await service.tick()
+  expect(promptCount('PR #812: opened; checks failed')).toBe(1)
+  await ingestPR(prs, prInfo({ ...basePR, checksStatus: 'failure' }))
+  expect(promptCount('Checks: 1 failing')).toBe(1)
+  expect(store.listChats(bot.id)).toHaveLength(1)
+  expect(store.listChats('pr-only')).toHaveLength(1)
+  await ingestPR(prs, prInfo({ ...basePR, checksStatus: 'success' }))
+  expect(promptCount('checks turned green')).toBe(2)
+  read.mockResolvedValue({ ...githubPage, reviews: [{ ...githubReview, checks: 'green' }] })
+  await nextTick(service)
+  expect(promptCount('checks passed')).toBe(0)
+  expect(promptCount('checks turned green')).toBe(2)
+})
+
+it('deduplicates across restart and replay when the Pull requests channel wakes first', async () => {
+  store.saveBot({ ...bot, channels: ['home', 'pull-requests'] })
+  identify.mockResolvedValue(githubIdentity)
+  read.mockResolvedValue(githubPage)
+  const service = channel()
+  await service.updateSource(bot.id, selection(), {})
+  const prs = prChannel()
+  await ingestPR(prs, prInfo({ ...basePR, checksStatus: 'failure' }))
+  expect(promptCount('Checks: 1 failing')).toBe(1)
+  await service.tick()
+  expect(promptCount('checks failed')).toBe(0)
+  const restartedReview = channel()
+  const restartedPRs = prChannel()
+  await restartedReview.tick()
+  await ingestPR(restartedPRs, prInfo({ ...basePR, checksStatus: 'failure' }))
+  expect(promptCount('Checks: 1 failing')).toBe(1)
+  await ingestPR(restartedPRs, prInfo({ ...basePR, checksStatus: 'success' }))
+  expect(promptCount('checks turned green')).toBe(1)
+  read.mockResolvedValue({ ...githubPage, reviews: [{ ...githubReview, checks: 'green' }] })
+  await nextTick(restartedReview)
+  expect(promptCount('checks passed')).toBe(0)
 })

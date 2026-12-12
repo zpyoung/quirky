@@ -10,6 +10,10 @@ import { createTerminalPathExistenceBatch } from '@/components/terminal-pane/ter
 import type { TerminalPathExistsCache } from '@/components/terminal-pane/terminal-path-exists-cache'
 import { useAppStore } from '@/store'
 import { routeNativeChatHref } from '../../../../../shared/native-chat-href-routing'
+import {
+  createNativeChatChipAssets,
+  resolveUniqueBareWorkspaceFiles
+} from '../../native-chat/native-chat-chip-targets'
 import { resolveNativeChatFileLink } from '../../native-chat/native-chat-file-link'
 import { showFileLinkUnresolvedToast } from '../../native-chat/native-chat-file-link-toasts'
 import {
@@ -23,6 +27,17 @@ import type { ChatMarkdownAssets } from '../markdown'
 const PATH_WITH_POSITION = /^(.*?)(?::(\d+))?(?::(\d+))?$/
 
 type Wiring = { assets: ChatMarkdownAssets | undefined; onOpenLink: (href: string) => void }
+
+/** A name with no separator can only name a file by itself; deeper paths already carry their place. */
+function isBareFilename(pathText: string): boolean {
+  return (
+    pathText !== '' &&
+    pathText !== '.' &&
+    pathText !== '..' &&
+    !pathText.includes('/') &&
+    !pathText.includes('\\')
+  )
+}
 
 /**
  * How the chat's markdown opens links and finds files: through the same file and web link
@@ -44,6 +59,9 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
     }
     const pathExists = createTerminalPathExistenceBatch()
     const existsCache: TerminalPathExistsCache = new Map()
+    // Verified canonical paths for bare names, so a click opens the file resolution proved, not
+    // wherever the chat's working directory happens to point.
+    const canonicalByFilename = new Map<string, string>()
     const openFile = (href: string): void => {
       const target = resolveNativeChatFileLink(href, context)
       if (!target) {
@@ -58,7 +76,7 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
     const assets: ChatMarkdownAssets = {
       async resolveFiles(candidates) {
         const found: Record<string, { line?: number } | null> = {}
-        await Promise.all(
+        const outcomes = await Promise.all(
           candidates.map(async (candidate) => {
             const match = PATH_WITH_POSITION.exec(candidate)
             const pathText = match?.[1] ?? candidate
@@ -75,21 +93,100 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
               },
               host
             )
+            let exact: boolean | null
             try {
-              const exists =
+              exact =
                 target !== null &&
                 mayCheckFileLinkTargetUnprompted(target, host) &&
                 (await fileLinkTargetExists(target, existsCache, pathExists))
-              found[candidate] = exists ? (line === null ? {} : { line }) : null
             } catch {
-              found[candidate] = null
+              exact = null
             }
+            return { candidate, pathText, line, column, target, exact }
           })
         )
+        const bareMisses = new Set<string>()
+        for (const outcome of outcomes) {
+          // an unanswered check is left out, so the chip is asked about again
+          if (outcome.exact === null) {
+            continue
+          }
+          if (outcome.exact) {
+            found[outcome.candidate] = outcome.line === null ? {} : { line: outcome.line }
+            if (outcome.target && isBareFilename(outcome.pathText)) {
+              canonicalByFilename.set(outcome.pathText, outcome.target.absolutePath)
+            }
+          } else if (isBareFilename(outcome.pathText)) {
+            bareMisses.add(outcome.pathText)
+          } else {
+            found[outcome.candidate] = null
+          }
+        }
+        if (bareMisses.size > 0) {
+          const unique = await resolveUniqueBareWorkspaceFiles(context, [...bareMisses])
+          const workspaceHost: FileLinkHost = { ...host, cwd: context.worktreePath }
+          await Promise.all(
+            outcomes
+              .filter((outcome) => outcome.exact === false && isBareFilename(outcome.pathText))
+              .map(async (outcome) => {
+                // past the batch cap or unanswered: left out, so the chip is asked about again
+                if (!unique.has(outcome.pathText)) {
+                  return
+                }
+                const relativePath = unique.get(outcome.pathText) ?? null
+                if (relativePath === null) {
+                  found[outcome.candidate] = null
+                  return
+                }
+                const canonical = resolveFileLinkTarget(
+                  {
+                    pathText: relativePath,
+                    line: outcome.line,
+                    column: outcome.column,
+                    startIndex: 0,
+                    endIndex: relativePath.length,
+                    displayText: outcome.candidate
+                  },
+                  workspaceHost
+                )
+                let exists: boolean
+                try {
+                  exists =
+                    canonical !== null &&
+                    mayCheckFileLinkTargetUnprompted(canonical, workspaceHost) &&
+                    (await fileLinkTargetExists(canonical, existsCache, pathExists))
+                } catch {
+                  return
+                }
+                if (exists && canonical) {
+                  canonicalByFilename.set(outcome.pathText, canonical.absolutePath)
+                  found[outcome.candidate] = outcome.line === null ? {} : { line: outcome.line }
+                } else {
+                  found[outcome.candidate] = null
+                }
+              })
+          )
+        }
         return found
       },
       resolveImages: async (srcs) => Object.fromEntries(srcs.map((src) => [src, null])),
-      openFile: (path, line) => openFile(line === undefined ? path : `${path}:${line}`)
+      openFile: (path, line, column) => {
+        const canonical = canonicalByFilename.get(path)
+        // a bare name opens only the file its resolution verified, never a working-directory guess
+        if (!canonical && isBareFilename(path)) {
+          showFileLinkUnresolvedToast(path)
+          return
+        }
+        const effectivePath = canonical ?? path
+        openFile(
+          line === undefined
+            ? effectivePath
+            : column === undefined
+              ? `${effectivePath}:${line}`
+              : `${effectivePath}:${line}:${column}`
+        )
+      },
+      ...createNativeChatChipAssets(context)
     }
     const onOpenLink = (href: string): void => {
       const route = routeNativeChatHref(href)

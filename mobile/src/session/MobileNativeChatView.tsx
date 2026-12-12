@@ -5,6 +5,11 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './mobile-native-chat-disclosure-store'
+import { MobileNativeChatRunEnvContext } from './mobile-native-chat-run-env'
+import {
+  DEFAULT_NATIVE_CHAT_WORK_DETAIL,
+  type NativeChatWorkDetail
+} from '../../../src/shared/native-chat-appearance-settings'
 import {
   ActivityIndicator,
   type NativeScrollEvent,
@@ -22,6 +27,10 @@ import type {
 } from '../../../src/shared/native-chat-turn-status'
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import type {
+  NativeChatTaskPrompt,
+  NativeChatTaskReport
+} from '../../../src/shared/native-chat-task-roster'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-native-chat-view-styles'
@@ -40,6 +49,7 @@ import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './use-mobile-native-chat-pinch-gesture'
 import { useMobileNativeChatTailFollow } from './use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
+import { mobileNativeChatRowStateWithUnread } from './mobile-native-chat-page-heights'
 import {
   mobileNativeChatComposerPlaceholder,
   useSettledMobileNativeChatInputLock
@@ -60,7 +70,12 @@ import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeCh
 import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatRowList } from './MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
+import {
+  useMobileNativeChatReadPosition,
+  type MobileNativeChatReadPositionSource
+} from './use-mobile-native-chat-read-position'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
+import { selectMobileFoldedTestResults } from './mobile-native-chat-test-result-rows'
 import { selectMobileMentions } from './mobile-native-chat-mentions'
 import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
@@ -72,9 +87,7 @@ import type { OlderPagePhase } from './use-mobile-older-page-loader'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { ClipboardReader } from '../platform/clipboard'
 
-/** Why the composer input is locked: the transport is disconnected, or the
- *  terminal subscription has not acknowledged its input lease yet. */
-export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting'
+export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting' | 'unavailable'
 
 type Props = ComposerTrayProps & {
   /** Raw transcript, only for telling "still loading" from "loaded and empty". */
@@ -100,6 +113,10 @@ type Props = ComposerTrayProps & {
   /** Structured lane: the journal that places each row in its turn. */
   turnJournal?: NativeChatTurnJournal | null
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  /** Structured lane: the background tasks the host holds now, for the task cards. */
+  taskLive?: readonly NativeChatTaskReport[]
+  /** Structured lane: open prompts a subagent asked, by that subagent. */
+  taskPrompts?: readonly NativeChatTaskPrompt[]
   actionablePromptIds?: readonly string[]
   /** Interrupt a provider turn (Stop takes the composer's Send slot). */
   onStop?: () => void
@@ -189,6 +206,12 @@ type Props = ComposerTrayProps & {
   keyboardInset?: number
   /** Hides the thread, kept mounted, while the composer stays: the avatar's card stands alone. */
   transcriptHidden?: boolean
+  /** How settled work runs open by default, from the serving host; absent reads as Compact. */
+  workDetail?: NativeChatWorkDetail
+  /** Phone clock minus host clock, for a live run's elapsed time; absent omits it. */
+  hostClockOffsetMs?: number
+  /** The chat whose host keeps the owner's last seen reply; absent on an older host. */
+  readPositionSource?: MobileNativeChatReadPositionSource | null
 }
 
 export function MobileNativeChatView({
@@ -206,6 +229,8 @@ export function MobileNativeChatView({
   settledTurns,
   turnJournal = null,
   receipts = null,
+  taskLive,
+  taskPrompts,
   actionablePromptIds,
   onStop,
   streaming,
@@ -260,7 +285,10 @@ export function MobileNativeChatView({
   peerSession = null,
   onOpenFile,
   keyboardInset = 0,
-  transcriptHidden = false
+  transcriptHidden = false,
+  workDetail,
+  hostClockOffsetMs,
+  readPositionSource = null
 }: Props): React.JSX.Element {
   useMobileColorScheme()
   const insets = useSafeAreaInsets()
@@ -332,6 +360,12 @@ export function MobileNativeChatView({
   // Per-turn status rows: one live indicator while the turn runs, then a settled
   // "Worked for N" row. The structured lane owns them; the bridge lane gets the live line only.
   const promptPending = ask != null || permission != null || question != null
+  const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
+  const skillUseIds = useMemo(() => new Set(skillUses.keys()), [skillUses])
+  const foldedTestResults = useMemo(
+    () => selectMobileFoldedTestResults(turnJournal?.items),
+    [turnJournal?.items]
+  )
   const turns = useMobileNativeChatTurnDisclosure({
     messages: data,
     enabled: structuredActivityUi,
@@ -346,6 +380,10 @@ export function MobileNativeChatView({
     lineYields: promptPending,
     promptPending,
     receipts,
+    skillUseIds,
+    foldedTestResults,
+    taskLive,
+    taskPrompts,
     scopeKey: sendSurfaceId
   })
 
@@ -357,8 +395,24 @@ export function MobileNativeChatView({
     turns.presentation
   )
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
+  const read = useMobileNativeChatReadPosition({
+    source: readPositionSource,
+    messages,
+    rows: turns.listMessages,
+    rowKeyOf: rowKeys.keyOf,
+    hasMore: hasMore === true,
+    hidden: transcriptHidden,
+    listRef: tail.placeHold.listRef
+  })
+  const readScroll = read.onScroll
+  const onListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onScroll(event)
+      readScroll(event.nativeEvent)
+    },
+    [onScroll, readScroll]
+  )
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
-  const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
   const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
   const consultRows = useMemo(
     () => selectMobileConsultRows(turnJournal?.items),
@@ -381,8 +435,13 @@ export function MobileNativeChatView({
     brainstorm,
     skillUses,
     mentions,
-    consultRows
+    consultRows,
+    unreadItemId: read.unreadItemId
   })
+  const rowState = useMemo(
+    () => mobileNativeChatRowStateWithUnread(turns.resolveRow, read.unreadItemId),
+    [turns.resolveRow, read.unreadItemId]
+  )
 
   const liveStatus =
     turns.liveLine || turns.liveFooter ? (
@@ -406,7 +465,14 @@ export function MobileNativeChatView({
 
   const header = mobileNativeChatListHeader(hasMore, olderPages, loadEarlier)
   // How rows draw: a change re-lays every row, which the place-hold and the window both follow.
-  const layoutKey = `${fontScale}`
+  const layoutKey = `${fontScale}:${workDetail ?? 'compact'}`
+  const runEnv = useMemo(
+    () => ({
+      workDetail: workDetail ?? DEFAULT_NATIVE_CHAT_WORK_DETAIL,
+      ...(hostClockOffsetMs === undefined ? {} : { hostClockOffsetMs })
+    }),
+    [hostClockOffsetMs, workDetail]
+  )
   const pageHeader = (measuring: boolean) =>
     mobileNativeChatListHeader(hasMore, olderPages, loadEarlier, measuring)
   const footer = mobileNativeChatListFooter(liveStatus, turns.waitingRows, renderItem)
@@ -443,24 +509,28 @@ export function MobileNativeChatView({
       ) : (
         <GestureHandlerRootView style={[styles.listWrap, transcriptHidden && styles.hidden]}>
           <MobileNativeChatDisclosureContext.Provider value={disclosures}>
-            <MobileNativeChatScrollHold
-              {...{ rowKeys, layoutKey, ...tail.placeHold }}
-              roots={disclosures.roots}
-              runPlacements={rowKeys.runPlacements}
-            >
-              <GestureDetector gesture={pinchGesture}>
-                <MobileNativeChatRowList
-                  {...{ tail, rowKeys, renderItem, footer, emptyStateView, onScroll, layoutKey }}
-                  rows={turns.listMessages}
-                  roots={disclosures.roots}
-                  rowState={turns.resolveRow}
-                  contentContainerStyle={styles.listContent}
-                  header={pageHeader}
-                  nativeHeader={header}
-                  hasHeader={hasMore === true}
-                />
-              </GestureDetector>
-            </MobileNativeChatScrollHold>
+            <MobileNativeChatRunEnvContext.Provider value={runEnv}>
+              <MobileNativeChatScrollHold
+                {...{ rowKeys, layoutKey, ...tail.placeHold }}
+                roots={disclosures.roots}
+                runPlacements={rowKeys.runPlacements}
+              >
+                <GestureDetector gesture={pinchGesture}>
+                  <MobileNativeChatRowList
+                    {...{ tail, rowKeys, renderItem, footer, emptyStateView, layoutKey }}
+                    onScroll={onListScroll}
+                    onViewableItemsChanged={read.onViewableItemsChanged}
+                    rows={turns.listMessages}
+                    roots={disclosures.roots}
+                    rowState={rowState}
+                    contentContainerStyle={styles.listContent}
+                    header={pageHeader}
+                    nativeHeader={header}
+                    hasHeader={hasMore === true}
+                  />
+                </GestureDetector>
+              </MobileNativeChatScrollHold>
+            </MobileNativeChatRunEnvContext.Provider>
           </MobileNativeChatDisclosureContext.Provider>
           <MobileNativeChatFloatingControls
             showJumpToTail={tail.showJumpToTail}
@@ -470,7 +540,15 @@ export function MobileNativeChatView({
       )}
       <MobileNativeChatPromptCard
         key={promptKey ?? undefined}
-        {...{ ask, askKey, onDismissAsk, onAnswerAsk, onCancelAsk, onCancelPrompt, onCollapseAsk }}
+        {...{
+          ask,
+          askKey,
+          onDismissAsk,
+          onAnswerAsk,
+          onCancelAsk,
+          onCancelPrompt,
+          onCollapseAsk
+        }}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
         collapsedPrompt={collapsedPrompt}
       />

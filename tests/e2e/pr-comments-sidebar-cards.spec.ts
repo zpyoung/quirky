@@ -232,6 +232,35 @@ test.describe('PR comments sidebar cards view', () => {
     await expect(selectedRocket).toHaveCount(1)
     await expect(addReaction).toHaveAttribute('aria-disabled', 'false')
     await expect(addReaction).toBeFocused()
+
+    // Moving focus during a pending removal must not be stolen back on rollback.
+    await quirkyPage.evaluate(() => {
+      window.__store?.setState({
+        setPRCommentReaction: async () => {
+          const delay = Promise.withResolvers()
+          window.setTimeout(delay.resolve, 1500)
+          await delay.promise
+          return false
+        }
+      })
+    })
+    const conversationCard = quirkyPage.getByTestId('pr-comment-group').filter({
+      hasText: 'LGTM on the overall approach.'
+    })
+    const otherAddReaction = conversationCard.getByRole('button', { name: 'Add reaction' })
+    await selectedRocket.focus()
+    await selectedRocket.press('Enter')
+    await otherAddReaction.focus()
+    await expect(otherAddReaction).toBeFocused()
+    await expect(selectedRocket).toHaveCount(1)
+    await expect(addReaction).toHaveAttribute('aria-disabled', 'false')
+    await quirkyPage.evaluate(async () => {
+      const frame = Promise.withResolvers()
+      requestAnimationFrame(() => requestAnimationFrame(frame.resolve))
+      await frame.promise
+    })
+    await expect(otherAddReaction).toBeFocused()
+    await expect(addReaction).not.toBeFocused()
   })
 
   test('queues an open thread for the agent from the visible row action and menu fallback', async ({

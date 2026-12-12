@@ -19,6 +19,7 @@ import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
 import { deleteBrowserCookiesByName } from '../browser/browser-cookie-delete-by-name'
 import { captureExternalChromiumSnapshot } from './external-chromium-snapshot-fallback'
+import { ExternalChromiumSnapshotDiff } from './external-chromium-snapshot-diff'
 import { updatePointerFromPassthroughExec } from './external-chromium-mouse-input'
 import { createCdpPointerState } from '../browser/cdp-pointer-input'
 import { runExternalChromiumPageInput } from './external-chromium-page-input'
@@ -33,6 +34,7 @@ export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
   private readonly pointer = createCdpPointerState()
+  private readonly snapshotDiff = new ExternalChromiumSnapshotDiff()
   private childFrameScopedPage: string | null = null
   private snapshotNeedsFullTree = false
   private queue: Promise<void> = Promise.resolve()
@@ -74,6 +76,7 @@ export class ExternalChromiumBrowserProcess {
     await this.enqueue(async () => {
       await this.session.stop()
       this.tabs.clear()
+      this.snapshotDiff.clear()
     })
   }
 
@@ -294,13 +297,19 @@ export class ExternalChromiumBrowserProcess {
       )
     }
     if (method === 'browserExec') {
+      if (!verifyExpectedUrl && this.childFrameScopedPage !== page.agentPageId) {
+        const comparison = await this.snapshotDiff.exec(this.session, page, command)
+        if (comparison !== null) {
+          return comparison
+        }
+      }
       let raw: unknown
       let failed = true
       try {
         raw = await session.run(command, { cliArgv: true })
         failed = false
         updatePointerFromPassthroughExec(this.pointer, command, raw)
-        return await maskExternalChromiumExecSnapshotResult(this.session, raw)
+        return await maskExternalChromiumExecSnapshotResult(raw)
       } finally {
         const effect = resolvePassthroughFrameScopeEffect(command, raw, failed)
         if (effect !== 'unchanged') {

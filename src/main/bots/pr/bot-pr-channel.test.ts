@@ -157,6 +157,14 @@ describe('the Pull requests channel', () => {
     ])
   })
 
+  it('wakes again when checks flap red to green to red at the same head', async () => {
+    const w = world([bot('bot_a', ['pull-requests'])])
+    await w.ingest(pr({ state: 'open', checksStatus: 'failure' }))
+    await w.ingest(pr({ state: 'open', checksStatus: 'success' }))
+    await w.ingest(pr({ state: 'open', checksStatus: 'failure' }))
+    expect(w.delivered).toHaveLength(3)
+  })
+
   it('never wakes a bot without the channel, and reads the channel set at each event (SC-5, SC-6)', async () => {
     const w = world([bot('bot_off', ['home', 'avatar', 'timers'])])
     await w.ingest(pr())

@@ -60,13 +60,14 @@ describe('profile-state cutover fixture', () => {
     )
   })
 
-  it('loads the cross-domain fixture through the legacy Store contract', () => {
+  it('loads the cross-domain fixture through the legacy Store contract', async () => {
     const fixture = buildProfileStateCutoverFixture(testState.dir)
     writeDataFile(fixture)
 
     const store = createStore()
     store.flushOrThrow()
-    store.freezeWrites()
+    // fully close before reloading so both stores never flush active-view concurrently
+    await store.freezeWritesAsync()
 
     expect(store.getRepos().map((repo) => repo.id)).toEqual(['repo-local', 'repo-remote'])
     expect(store.getProjects().map((project) => project.id)).toEqual([
@@ -103,7 +104,7 @@ describe('profile-state cutover fixture', () => {
     )
 
     const reloaded = createStore()
-    reloaded.freezeWrites()
+    await reloaded.freezeWritesAsync()
     expect(reloaded.getWorkspaceSession().activeTabId).toBe('tab-local')
     expect(reloaded.getWorkspaceSession('ssh:build-host').activeTabId).toBe('tab-remote')
     expect(reloaded.listAutomationRuns('automation-fixture')[0]?.outputSnapshot?.content).toBe(

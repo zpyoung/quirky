@@ -10,9 +10,7 @@ import {
   ChatMutationResultSchema,
   ChatPendingRequestSchema,
   ChatRequestsPieceSchema,
-  ChatStatusSnapshotSchema,
-  type ChatPendingRequest,
-  type ChatStatusSession
+  type ChatPendingRequest
 } from '../../shared/public-rpc/public-methods/chat'
 import type { MutationEnvelope } from '../../shared/rpc-contract/structured-agent-session-params'
 import {
@@ -341,7 +339,6 @@ export async function mutateSession(
   return { response, value: parsed.data.value }
 }
 
-const STATUS_SNAPSHOT_TIMEOUT_MS = 10_000
 const MAX_REQUEST_PAGES = 50
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024
 
@@ -349,77 +346,7 @@ function invalidRuntimeResponse(message: string, reason: string): RuntimeClientE
   return new RuntimeClientError('invalid_runtime_response', message, { reason })
 }
 
-/**
- * The sessions in the host's status snapshot; the stream is closed after its first frame. A
- * malformed snapshot or no snapshot within the timeout rejects instead of leaving the stream open.
- */
-export async function readStatusSessions(client: ChatClient): Promise<ChatStatusSession[]> {
-  const stop = new AbortController()
-  const seen: { sessions?: ChatStatusSession[] } = {}
-  let fail: (error: RuntimeClientError) => void = () => {}
-  const failed = new Promise<never>((_resolve, reject) => {
-    fail = (error) => {
-      stop.abort()
-      reject(error)
-    }
-  })
-  const timer = setTimeout(() => {
-    fail(
-      new RuntimeClientError('timeout', 'The host did not send a chat status snapshot in time.', {
-        reason: 'status_snapshot_timeout',
-        next: [{ command: 'quirky status', why: 'check that the Quirky runtime is up' }]
-      })
-    )
-  }, STATUS_SNAPSHOT_TIMEOUT_MS)
-  try {
-    await Promise.race([
-      client.stream(
-        'agentSession.subscribeStatus',
-        {},
-        (frame) => {
-          if (seen.sessions !== undefined) {
-            return
-          }
-          const parsed = ChatStatusSnapshotSchema.safeParse(frame)
-          if (parsed.success) {
-            seen.sessions = parsed.data.sessions
-            clearTimeout(timer)
-            stop.abort()
-            return
-          }
-          // other frame types are not snapshots and are skipped
-          if (isSnapshotFrame(frame)) {
-            fail(
-              invalidRuntimeResponse(
-                'The host sent a malformed chat status snapshot.',
-                'invalid_status_snapshot'
-              )
-            )
-          }
-        },
-        { signal: stop.signal, ...publicCallOptions() }
-      ),
-      failed
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-  if (seen.sessions === undefined) {
-    throw new RuntimeClientError(
-      'unavailable',
-      'The host closed the chat status stream before sending a snapshot.',
-      {
-        reason: 'no_status_snapshot',
-        next: [{ command: 'quirky status', why: 'check that the Quirky runtime is up' }]
-      }
-    )
-  }
-  return seen.sessions
-}
-
-function isSnapshotFrame(frame: unknown): boolean {
-  return typeof frame === 'object' && frame !== null && 'type' in frame && frame.type === 'snapshot'
-}
+export { readStatusSessions } from './chat-status-sessions'
 
 /**
  * The approvals and questions a session is waiting on, reassembled from the host's pieces. Pieces

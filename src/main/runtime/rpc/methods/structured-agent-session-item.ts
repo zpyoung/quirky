@@ -7,7 +7,10 @@
 
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import { ItemParams } from '../../../../shared/rpc-contract/structured-agent-session-params'
-import { shortenedAgentJournalItem } from '../../../native-chat/agent-session-wire/agent-session-item-wire-form'
+import {
+  shortenedAgentJournalItem,
+  transcriptAgentJournalItem
+} from '../../../native-chat/agent-session-wire/agent-session-item-wire-form'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../shared/remote-runtime-memory-limits'
 import { defineMethod } from '../core'
 import { projectSwitchItem } from './structured-agent-session-switch-item-capability'
@@ -43,7 +46,10 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
               ctx,
               projectSwitchItem(
                 ctx,
-                projectV1Item(ctx, shortenedAgentJournalItem(item, ITEM_REPLY_MAX_BYTES))
+                projectV1Item(
+                  ctx,
+                  shortenedAgentJournalItem(transcriptAgentJournalItem(item), ITEM_REPLY_MAX_BYTES)
+                )
               )
             )
           )

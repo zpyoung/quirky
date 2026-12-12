@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
-import type { InboxItem, InboxItemKind } from '../../shared/avatar/avatar-types'
+import {
+  AVATAR_UNSETTLEABLE_KINDS,
+  type InboxItem,
+  type InboxItemKind
+} from '../../shared/avatar/avatar-types'
 import {
   CHAT_PROMPT_APPROVAL_SOURCE_KIND,
   CHAT_PROMPT_QUESTION_SOURCE_KIND,
@@ -12,7 +16,38 @@ import {
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from '../avatar/avatar-item-actions'
+import { isLocalAvatarHost } from '../avatar/avatar-rpc-port'
 import { cancelChatSession } from './needs-you-chat-cancel'
+
+/**
+ * Why an answer to this item may not run from here, or null when it may: a remote item of your
+ * unsettleable kinds is answered on its host, a terminal permission prompt in its pane, and a
+ * chat prompt in its chat (Needs you's chat path answers those itself, never through settlement).
+ */
+export function sourceOnlyAnswer(item: { kind: InboxItemKind; hostId: string }): {
+  message: string
+  data: { hostId?: string; reason?: string }
+} | null {
+  if (
+    !isLocalAvatarHost(item.hostId) &&
+    AVATAR_UNSETTLEABLE_KINDS.some((kind) => kind === item.kind)
+  ) {
+    return {
+      message: 'Answer this on the host it came from.',
+      data: { hostId: item.hostId }
+    }
+  }
+  if (item.kind === 'permission') {
+    return {
+      message: 'Answer this in its terminal.',
+      data: { reason: 'answered-in-terminal' }
+    }
+  }
+  if (item.kind === 'chat-prompt') {
+    return { message: 'Answer this in its chat.', data: { reason: 'answered-in-chat' } }
+  }
+  return null
+}
 
 type CancelAction = 'ask' | 'loop' | 'terminal' | 'chat'
 

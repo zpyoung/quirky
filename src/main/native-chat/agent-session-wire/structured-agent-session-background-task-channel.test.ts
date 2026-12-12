@@ -29,7 +29,9 @@ type Stops = { supportsTaskStop: boolean; supportsStopAll: boolean } | undefined
 function channelOver(
   children: () => AgentChildWorkView[] = () => [child],
   stops: () => Stops = () => ({ supportsTaskStop: true, supportsStopAll: true }),
-  incomplete: () => boolean = () => false
+  incomplete: () => boolean = () => false,
+  reviewCards?: { hasMergedProducer(sessionId: string, producerId: string): boolean },
+  provider = 'claude'
 ) {
   const sessions = new StructuredAgentSessionConversations({
     deliver: () => {},
@@ -50,12 +52,13 @@ function channelOver(
       throw new Error('not opened here')
     },
     children,
-    incomplete
+    incomplete,
+    reviewCards
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the map reads only the journal's commit observer and the session's provider.
   const session = {
     journal: { observeCommits: () => {}, stopMarks: { observeSettleEdges: () => {} } },
-    params: { provider: 'claude' }
+    params: { provider }
   } as unknown as StructuredAgentSessionHostSession
   return { sessions, republished, channel, session }
 }
@@ -127,5 +130,72 @@ describe('the background-task channel', () => {
     sessions.set('session-1', session)
     channel.publish('session-1')
     expect(republished).toHaveBeenCalledWith('session-1', expect.any(Number))
+  })
+
+  it('stamps merged only for the proven agent view in this session', () => {
+    const merged = {
+      hasMergedProducer: (sessionId: string, producerId: string) =>
+        sessionId === 'session-1' && producerId === 'task-1'
+    }
+    const { sessions, channel, session } = channelOver(undefined, undefined, undefined, merged)
+    sessions.set('session-1', session)
+
+    expect(channel.read('session-1')?.tasks).toMatchObject([{ id: 'task-1', merged: true }])
+
+    const other = channelOver(undefined, undefined, undefined, merged)
+    other.sessions.set('session-2', other.session)
+    expect(other.channel.read('session-2')?.tasks?.[0]?.merged).toBeUndefined()
+  })
+
+  it('does not stamp when two invocations share one provider id', () => {
+    const reused: AgentChildWorkView = {
+      ...child,
+      id: 'child-2',
+      invocation: { invocationId: 'spawn-2', generation: 1 }
+    }
+    const { sessions, channel, session } = channelOver(
+      () => [child, reused],
+      undefined,
+      undefined,
+      { hasMergedProducer: () => true }
+    )
+    sessions.set('session-1', session)
+
+    expect(channel.read('session-1')?.tasks?.every((task) => task.merged === undefined)).toBe(true)
+  })
+
+  it('does not stamp a command row or a codex-agent id under another provider', () => {
+    const command = channelOver(() => [{ ...child, kind: 'command' }], undefined, undefined, {
+      hasMergedProducer: () => true
+    })
+    command.sessions.set('session-1', command.session)
+    expect(command.channel.read('session-1')?.tasks?.[0]?.merged).toBeUndefined()
+
+    const literal = channelOver(
+      () => [{ ...child, providerId: 'codex-agent:task-9' }],
+      undefined,
+      undefined,
+      { hasMergedProducer: (_sessionId: string, producerId: string) => producerId === 'task-9' }
+    )
+    literal.sessions.set('session-1', literal.session)
+    expect(literal.channel.read('session-1')?.tasks?.[0]?.merged).toBeUndefined()
+  })
+
+  it('stamps a codex child row by its bare thread id in a codex session', () => {
+    const { sessions, channel, session } = channelOver(
+      () => [{ ...child, providerId: 'thread-9' }],
+      undefined,
+      undefined,
+      {
+        hasMergedProducer: (sessionId: string, producerId: string) =>
+          sessionId === 'session-1' && producerId === 'thread-9'
+      },
+      'codex'
+    )
+    sessions.set('session-1', session)
+
+    expect(channel.read('session-1')?.tasks).toMatchObject([
+      { id: 'codex-agent:thread-9', merged: true }
+    ])
   })
 })

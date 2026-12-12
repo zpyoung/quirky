@@ -211,7 +211,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
       - name: Collect E2E project diagnostics
         shell: bash
-        run: node config/scripts/run-e2e-typecheck.mjs 2>&1 | tee "$RUNNER_TEMP/e2e-typecheck.txt"
+        run: node config/scripts/run-e2e-typecheck.mjs --output-file "$RUNNER_TEMP/e2e-typecheck.txt"
       - name: Verify E2E file counts against the ratchet
         if: always()
         shell: bash

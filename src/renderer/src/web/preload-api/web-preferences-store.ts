@@ -23,7 +23,10 @@ import { readStoredWebRuntimeEnvironment } from '../web-runtime-environment'
 import {
   mergeSettings,
   mergeWebUIState,
-  runtimeChatPermissionSetting
+  runtimeChatPermissionSetting,
+  runtimeWorkDetail,
+  runtimeWorkDetailUpdate,
+  withRuntimeWorkDetail
 } from './web-preference-normalization'
 import { callRuntimeResult } from './web-runtime-calls'
 import { followHostVoiceSettings } from './web-speech-api'
@@ -167,6 +170,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       )
     }
     Object.assign(runtimeSettings, runtimeChatPermissionSetting(result.settings))
+    adoptRuntimeWorkDetail(requestedEnvironment.id, result.settings, local, runtimeSettings)
     const next = mergeSettings(local, runtimeSettings)
     writeStoredSettings(next)
     return settingsForActiveVisibilityOwner(next)
@@ -174,6 +178,29 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     // Why: unpaired/offline web clients keep a local settings fallback.
     return settingsForActiveVisibilityOwner(local)
   }
+}
+
+/** Takes the paired host's Work detail as this page's, and remembers that the host stores it so
+ *  later changes route there; an older host leaves the local choice alone. */
+function adoptRuntimeWorkDetail(
+  environmentId: string,
+  hostSettings: Partial<GlobalSettings>,
+  local: GlobalSettings,
+  runtimeSettings: Partial<GlobalSettings>
+): void {
+  if (requireActiveEnvironmentOrNull()?.id !== environmentId) {
+    return
+  }
+  const workDetail = runtimeWorkDetail(hostSettings)
+  if (workDetail === null) {
+    webRuntimeState.nativeChatWorkDetailRuntime = null
+    return
+  }
+  webRuntimeState.nativeChatWorkDetailRuntime = { environmentId, value: workDetail }
+  runtimeSettings.nativeChatAppearance = withRuntimeWorkDetail(
+    runtimeSettings.nativeChatAppearance ?? local.nativeChatAppearance,
+    workDetail
+  )
 }
 
 export function settingsForActiveVisibilityOwner(settings: GlobalSettings): GlobalSettings {
@@ -229,6 +256,13 @@ export async function syncRuntimeBackedSettings(
     )
   }
   Object.assign(runtimeUpdates, runtimeChatPermissionSetting(updates, false))
+  const confirmedWorkDetail = webRuntimeState.nativeChatWorkDetailRuntime
+  const hostWorkDetail =
+    confirmedWorkDetail?.environmentId === requestedEnvironment.id
+      ? confirmedWorkDetail.value
+      : null
+  const workDetailUpdate = runtimeWorkDetailUpdate(updates, hostWorkDetail)
+  Object.assign(runtimeUpdates, workDetailUpdate)
   if (Object.keys(runtimeUpdates).length === 0) {
     return localNext
   }
@@ -253,12 +287,22 @@ export async function syncRuntimeBackedSettings(
     delete runtimeSettings.worktreeVisibilityDefaults
     // Host voice is read only through followHostVoiceSettings, which also checks this page can capture.
     delete runtimeSettings.voice
+    Reflect.deleteProperty(runtimeSettings, 'nativeChatWorkDetail')
+    adoptRuntimeWorkDetail(requestedEnvironment.id, result.settings, localNext, runtimeSettings)
     const next = mergeSettings(localNext, runtimeSettings)
     writeStoredSettings(next)
     return next
   } catch (error) {
     if (visibilityDefaults) {
       throw error
+    }
+    if (hostWorkDetail !== null && workDetailUpdate.nativeChatWorkDetail !== undefined) {
+      // the host owns Work detail, so a change it did not take shows the value it still holds
+      const kept = mergeSettings(localNext, {
+        nativeChatAppearance: withRuntimeWorkDetail(localNext.nativeChatAppearance, hostWorkDetail)
+      })
+      writeStoredSettings(kept)
+      return kept
     }
     // Why: unpaired/offline web clients still need local settings persistence.
     return localNext

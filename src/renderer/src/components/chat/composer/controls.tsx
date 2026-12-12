@@ -39,6 +39,7 @@ export function StopButton({ onStop }: { onStop: () => void }): React.JSX.Elemen
       size="icon-xs"
       aria-label={translate('components.chat.composer.stop', 'Stop')}
       title={translate('components.chat.composer.stopEsc', 'Stop (Esc)')}
+      {...keepFocusPressProps}
       onClick={onStop}
     >
       <Square />
@@ -65,6 +66,7 @@ export function SendButton({
       title={title}
       disabled={disabled}
       aria-busy={pending || undefined}
+      {...keepFocusPressProps}
       onClick={onSend}
     >
       {pending ? <Loader2 className="animate-spin" /> : <ArrowUp />}

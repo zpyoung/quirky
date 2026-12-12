@@ -122,6 +122,8 @@ export function structuredHostStub(
       items: [],
       submissions: []
     })),
+    readPosition: vi.fn(async () => ({ position: null })),
+    markRead: vi.fn(async () => ({ position: null })),
     subscribe: vi.fn(() => () => undefined),
     subscribeStatus: vi.fn((subscriber: { emit: (event: unknown) => void }) => {
       subscriber.emit({ type: 'snapshot', sessions: [] })
@@ -328,7 +330,10 @@ export function readyCodexProviderAdapter(input: {
           observedAt: now
         }
       }),
-      dispatch: async () => ({ state: 'accepted' }),
+      dispatch: async ({ clientMessageId }) => ({
+        state: 'accepted',
+        providerIdentity: { provider: 'quirky', clientMessageId }
+      }),
       cancelTurn: async () => ({ cancelled: true }),
       answerPrompt: async () => undefined,
       setOption: async () => undefined

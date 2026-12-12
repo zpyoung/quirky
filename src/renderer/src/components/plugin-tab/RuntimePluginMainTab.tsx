@@ -35,7 +35,11 @@ function createPluginPanelConnection(environmentId: string) {
   let retired = false
   const panelAction: PluginPanelClient['panelAction'] = async (call) => {
     if (retired) {
-      return { ok: false, code: 'unavailable', error: 'The panel host changed.' }
+      return {
+        ok: false,
+        code: 'unavailable',
+        error: translate('plugins.runtimePanel.panelHostChanged', 'The panel host changed.')
+      }
     }
     return (
       await callRuntimeRpc<{ outcome: PluginPanelActionOutcome }>(

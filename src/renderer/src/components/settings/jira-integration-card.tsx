@@ -20,7 +20,7 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import {
   jiraDisconnect,
   jiraStatusForTarget,
-  jiraTestConnection
+  jiraTestConnectionForTarget
 } from '@/runtime/runtime-jira-client'
 import { toast } from 'sonner'
 import {
@@ -57,10 +57,8 @@ export function JiraIntegrationCard({
   const connected = jiraStatus?.connected === true
   const sites = jiraStatus?.sites ?? []
   const siteCount = sites.length || (connected ? 1 : 0)
-  const accountScope = useProviderAccountScope(
-    target ?? defaultScopeHost(settings),
-    Boolean(target)
-  )
+  const defaultTarget = defaultScopeHost(settings)
+  const accountScope = useProviderAccountScope(target ?? defaultTarget, Boolean(target))
   const credentialCopy = (
     target ? target.kind === 'environment' : hasRemoteProviderRuntime(settings)
   )
@@ -80,7 +78,7 @@ export function JiraIntegrationCard({
       if (mountedRef.current) {
         scoped.refresh()
       }
-      if (isDefaultIntegrationHost(target)) {
+      if (isDefaultIntegrationHost(target, defaultTarget)) {
         void checkJiraConnection()
       }
     }
@@ -119,7 +117,9 @@ export function JiraIntegrationCard({
     })
     let result: { ok: boolean; error?: string }
     try {
-      result = await (target ? jiraTestConnection(target, siteId) : testJiraConnection(siteId))
+      result = await (target
+        ? jiraTestConnectionForTarget(target, siteId)
+        : testJiraConnection(siteId))
     } catch {
       result = { ok: false }
     }

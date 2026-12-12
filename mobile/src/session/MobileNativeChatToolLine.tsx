@@ -6,12 +6,13 @@ import { agentJournalToolCallLifecycle } from '../../../src/shared/agent-journal
 import { diffFromText, diffFromToolCall } from '../../../src/shared/native-chat-diff'
 import type { NativeChatDiffLine } from '../../../src/shared/native-chat-diff'
 import {
-  formatToolDuration,
   mcpToolIdentity,
+  nativeChatToolDurationMs,
   toolWebSearchResults,
   type NativeChatWebSearchResult
 } from '../../../src/shared/native-chat-tool-identity'
 import { nativeChatToolIconName } from '../../../src/shared/native-chat-tool-icon'
+import { formatNativeChatStepDuration } from '../../../src/shared/native-chat-work-run-duration'
 import {
   NATIVE_CHAT_TOOL_ROW_VERB_COPY,
   nativeChatToolLineLabel
@@ -160,6 +161,7 @@ export function MobileNativeChatToolLine({
   block,
   result,
   disclosureKey,
+  initialOpen = false,
   fontScale,
   onOpenFile
 }: {
@@ -170,11 +172,13 @@ export function MobileNativeChatToolLine({
   result?: NativeChatToolResultBlock
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
+  /** Opens on its output until the reader closes it: a failed call's. */
+  initialOpen?: boolean
   fontScale: number
   onOpenFile?: (path: string) => void
 }): React.JSX.Element {
   useMobileColorScheme()
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen)
   const call = isToolCallBlock(block) ? block : undefined
   const label = call ? nativeChatToolLineLabel(call, result) : null
   const body = call ? result : block.type === 'tool-result' ? block : undefined
@@ -202,7 +206,7 @@ export function MobileNativeChatToolLine({
   const type = toolType(fontScale)
   const iconSize = 15 * fontScale
   const exitCode = call && Number.isSafeInteger(call.exitCode) ? call.exitCode : undefined
-  const duration = call ? formatToolDuration(call.durationMs) : null
+  const duration = call ? formatNativeChatStepDuration(nativeChatToolDurationMs(call)) : null
 
   return (
     <View testID={memberId}>

@@ -72,11 +72,14 @@ test('Jira titles and sort headings adapt to panel width inside a wide window', 
 
   const title = quirkyPage.getByRole('heading', { name: ISSUE_TITLE })
   await expect(title).toBeVisible()
-  for (const width of [500, 780, 1050, 1320]) {
+  // Why 800 not 780: at 780 the stable scroll gutter eats the md-tier title's margin over 200px.
+  for (const width of [500, 800, 1050, 1320]) {
     await title.evaluate((element, width) => {
-      const host =
-        element.closest('[role="button"]')?.parentElement?.parentElement?.parentElement
-          ?.parentElement?.parentElement
+      // Why: the Jira queries resolve against the @container carrying --jira-cols-*; resize that ancestor, not a counted parent.
+      let host: HTMLElement | null = element.closest('[role="button"]')
+      while (host && !host.style.getPropertyValue('--jira-cols-md')) {
+        host = host.parentElement
+      }
       if (!(host instanceof HTMLElement)) {
         throw new Error('Jira list host unavailable')
       }

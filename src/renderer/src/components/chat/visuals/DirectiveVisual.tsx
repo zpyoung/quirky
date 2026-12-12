@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import { openFileInBrowserTab } from '@/lib/file-preview'
 import type { DirectiveVisualOwner } from './directive-visual-extension'
 import { peekCachedDirectiveVisual } from './directive-visual-read-client'
+import { ChatFullSizeButton, useChatFullSizeLiveSlot } from '../full-size/ChatFullSize'
 import { DIRECTIVE_VISUAL_RESERVED_HEIGHT, DirectiveVisualFrame } from './DirectiveVisualFrame'
 import { useDirectiveVisualDocument } from './use-directive-visual-document'
 
@@ -68,6 +70,7 @@ export function DirectiveVisual({
   title: string | null
 }): React.JSX.Element {
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const live = useChatFullSizeLiveSlot()
   const identity = { target: owner.target, sessionId: owner.sessionId, file }
   const near = useNearViewport(boxRef, peekCachedDirectiveVisual(identity) !== null)
   const [retired, setRetired] = useState(false)
@@ -84,9 +87,10 @@ export function DirectiveVisual({
     <div ref={boxRef} className="group/visual my-3">
       {state.status === 'ready' && near ? (
         <>
-          {worktreeId !== null && (
-            // above the frame, not over it: the page owns every pixel of its box
-            <div className="flex items-center justify-end gap-1 pb-1 transition-opacity can-hover:opacity-0 group-hover/visual:opacity-100 focus-within:opacity-100">
+          {/* above the frame, not over it: the page owns every pixel of its box */}
+          <div className="flex items-center justify-end gap-1 pb-1 transition-opacity can-hover:opacity-0 group-hover/visual:opacity-100 focus-within:opacity-100">
+            <ChatFullSizeButton title={label} onDialogHostChange={live.onDialogHostChange} />
+            {worktreeId !== null && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -102,14 +106,19 @@ export function DirectiveVisual({
                   {openLabel}
                 </TooltipContent>
               </Tooltip>
-            </div>
-          )}
-          <DirectiveVisualFrame
-            document={state.document}
-            title={label}
-            themeScope={boxRef}
-            onRetired={() => setRetired(true)}
-          />
+            )}
+          </div>
+          <div ref={live.inlineHostRef} data-chat-full-size-inline-host="" />
+          {live.liveHost &&
+            createPortal(
+              <DirectiveVisualFrame
+                document={state.document}
+                title={label}
+                themeScope={boxRef}
+                onRetired={() => setRetired(true)}
+              />,
+              live.liveHost
+            )}
         </>
       ) : (
         <div

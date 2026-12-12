@@ -66,6 +66,10 @@ export type StructuredAgentSessionSubagentRowsDeps = {
     journal: AgentSessionJournal
   ) => Pick<StructuredAgentSessionCurrentWork, 'turnScope'>
   readChildWork: (sessionId: string) => AgentChildWorkRowView[] | undefined
+  /** The host's confirmed-merge watch set, scoped by roster session + producer (provider) id:
+   *  stamps only that child's row in that session. Invocation staleness is this module's
+   *  `mergeSuppressed` run check, on top of the scoped predicate. */
+  hasMergedProducer?: (sessionId: string, producerId: string) => boolean
   onWriteFailed: (sessionId: string, error: unknown) => void
 }
 
@@ -74,6 +78,8 @@ export class StructuredAgentSessionSubagentRows {
   private readonly queued = new Map<string, Map<string, Row>>()
   /** The batch each session's writer has in flight: written, but not yet readable by key. */
   private readonly writing = new Map<string, Map<string, Row>>()
+  /** Runs whose first sight already carried a stale registry merge from an earlier run. */
+  private readonly mergeSuppressed: Record<string, true> = {}
   /** The running subagents each child has written once: the rows it executes. */
   private readonly claimed = new WeakMap<StructuredAgentSessionChildWorkProducer, Set<string>>()
 
@@ -109,7 +115,23 @@ export class StructuredAgentSessionSubagentRows {
           : (live ??= this.deps.currentWork(sessionId, journal).turnScope()))
       const parentId =
         child.parentChildWorkId === undefined ? undefined : providerIds.get(child.parentChildWorkId)
-      const block = subagentRowBlock(child, id, parentId, saved, turnScope, running.has(child.id))
+      const run = child.invocation.invocationId
+      const confirmed = this.deps.hasMergedProducer?.(sessionId, id) === true
+      const suppressionKey = `${sessionId}:${id}:${run}`
+
+      if (saved !== null && saved.run !== run && confirmed) {
+        this.mergeSuppressed[suppressionKey] = true
+      }
+      const mergedConfirmed = confirmed && this.mergeSuppressed[suppressionKey] !== true
+      const block = subagentRowBlock(
+        child,
+        id,
+        parentId,
+        saved,
+        turnScope,
+        running.has(child.id),
+        mergedConfirmed
+      )
       // A running subagent another child now reports is that child's, even when its row reads the same.
       const moved = running.has(child.id) && claimed !== undefined && !claimed.has(id)
       if (!saved || moved || rowText(saved) !== rowText(block)) {
@@ -208,7 +230,8 @@ function subagentRowBlock(
   parentId: string | undefined,
   saved: NativeChatSubagentBlock | null,
   scope: AgentJournalTurnScope,
-  running: boolean
+  running: boolean,
+  mergedConfirmed: boolean
 ): NativeChatSubagentBlock {
   const run = child.invocation.invocationId
   const state = running ? (child.state === 'idle' ? 'idle' : 'working') : subagentEnding(child)
@@ -232,6 +255,7 @@ function subagentRowBlock(
     groupId: saved?.groupId ?? (scope.kind === 'turn' ? scope.turnItemId : THREAD_GROUP),
     ...(parent !== undefined ? { parentId: parent } : {}),
     run,
+    ...(mergedConfirmed || (saved?.run === run && saved.merged === true) ? { merged: true } : {}),
     ...(!running && child.outcomeBasis !== undefined ? { outcomeBasis: child.outcomeBasis } : {}),
     ...(child.residency === 'background' ? { background: true as const } : {})
   }

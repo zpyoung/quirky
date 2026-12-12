@@ -65,7 +65,7 @@ export async function captureExternalChromiumSnapshot(args: {
   const maskedSnapshot = await maskExternalChromiumSnapshotPasswords(
     session,
     captured.data.snapshot,
-    captured.agentTab
+    { expectedTab: captured.agentTab }
   )
 
   let probe: unknown = null

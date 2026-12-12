@@ -9,150 +9,47 @@ import {
   type InboxItem,
   type InboxItemKind
 } from '../../shared/avatar/avatar-types'
-import { AvatarDatabase } from './avatar-database'
 import { AvatarGateError } from './avatar-gate'
 import { AvatarHold } from './avatar-hold'
 import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
-import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
+import { REMOTE_HOST } from './avatar-gate.test-fixture'
 import type { AvatarItemActionRunner } from './avatar-item-actions'
 import { AvatarPass } from './avatar-pass'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AvatarSettlement, AvatarSettlementError } from './avatar-settle'
-import { createAvatarStores, type AvatarStores } from './avatar-stores'
+import {
+  OWNER_FENCE,
+  SETTLED_KINDS,
+  createSettlementHarness,
+  type RecordingRunner,
+  type SettlementHarness
+} from './avatar-settle.test-fixture'
+import type { AvatarStores } from './avatar-stores'
 
-type Call = { hostId: string; method: string; params: unknown }
-
-const OWNER_FENCE = {
-  executionHostId: 'local',
-  schedulerOwner: 'local_host_service',
-  workspaceKey: 'local::w',
-  revision: 2
-}
-
-/** Answers the reads settlement makes and records every call, reads included. */
-function recordingRunner(): {
-  calls: Call[]
-  run: AvatarItemActionRunner
-  actions: () => string[]
-} {
-  const calls: Call[] = []
-  const run: AvatarItemActionRunner = async (hostId, method, params) => {
-    calls.push({ hostId, method, params })
-    switch (method) {
-      case 'ask.snapshot':
-        return {
-          asks: [
-            {
-              askId: 'ask_1',
-              spec: {
-                questions: [
-                  {
-                    id: 'q',
-                    type: 'select',
-                    // an ask's options are keyed by value, as ask.snapshot sends them
-                    options: [
-                      { value: 'keep', label: 'Keep' },
-                      { value: 'drop', label: 'Drop' }
-                    ]
-                  }
-                ]
-              }
-            }
-          ]
-        }
-      case 'ask.answer':
-        return { committed: true }
-      case 'heimdall:detail':
-        return {
-          watcher: { ownerFence: OWNER_FENCE },
-          ledger: {
-            entries: [
-              {
-                kind: 'escalation',
-                escalationId: 'esc_1',
-                approvalScope: { actionKind: 'merge', contentIdentity: 'sha', evidenceKey: 'ev' }
-              }
-            ]
-          }
-        }
-      case 'loops:get':
-        return { pauseReason: 'cap-iterations', config: { caps: { maxIterations: 10 } } }
-      case 'project.list':
-        return { projects: [{ id: 'proj-payments', sourceRepoIds: ['repo-billing'] }] }
-      case 'worktree.show': {
-        const worktree = z.object({ worktree: z.string() }).parse(params).worktree
-        return { worktree: { id: worktree, repoId: worktree.split('::')[0] } }
-      }
-      default:
-        return { ok: true }
-    }
-  }
-  const actions = (): string[] =>
-    calls
-      .filter(
-        (call) =>
-          ![
-            'ask.snapshot',
-            'heimdall:detail',
-            'loops:get',
-            'project.list',
-            'worktree.show'
-          ].includes(call.method)
-      )
-      .map((call) => call.method)
-  return { calls, run, actions }
-}
-
+let harness: SettlementHarness
 let stores: AvatarStores
-let runner: ReturnType<typeof recordingRunner>
-let releases: { itemIds: string[]; outcome: string }[]
+let runner: RecordingRunner
+let releases: SettlementHarness['releases']
 let settlement: AvatarSettlement
 
 beforeEach(() => {
-  stores = createAvatarStores(new AvatarDatabase(':memory:'))
-  runner = recordingRunner()
-  releases = []
-  settlement = new AvatarSettlement({
-    stores,
-    rpc: { call: runner.run, isPairedHost: () => true, pairedHostIds: () => [REMOTE_HOST] },
-    hold: {
-      release: vi.fn(async (itemIds: string[], outcome: string) => {
-        releases.push({ itemIds, outcome })
-        return { items: [] }
-      })
-    }
-  })
+  harness = createSettlementHarness()
+  stores = harness.stores
+  runner = harness.runner
+  releases = harness.releases
+  settlement = harness.settlement
 })
 
-const SETTLED_KINDS: InboxItemKind[] = [
-  'ask',
-  'heimdall-escalation',
-  'loop-cap',
-  'loop-paused',
-  'failed'
-]
-
 function confirmedRule(coversKinds: InboxItemKind[] = SETTLED_KINDS): string {
-  return stores.rules.add(
-    {
-      text: 'answer routine questions',
-      kind: 'judgment',
-      action: null,
-      scope: { kind: 'global', id: null },
-      coversKinds
-    },
-    'user'
-  ).id
+  return harness.confirmedRule(coversKinds)
 }
 
 async function settleError(itemId: string, ruleId: string, answer: object): Promise<unknown> {
-  return settlement
-    .run('avatar_settle', { itemId, ruleId, answer }, { sessionId: 's', turn: null })
-    .catch((caught: unknown) => caught)
+  return harness.settleError(itemId, ruleId, answer)
 }
 
 function save(overrides: Partial<InboxItem> & Pick<InboxItem, 'kind' | 'holdKey'>): InboxItem {
-  return stores.inbox.save(inboxItem(overrides))
+  return harness.save(overrides)
 }
 
 const SETTLE_CASES: {

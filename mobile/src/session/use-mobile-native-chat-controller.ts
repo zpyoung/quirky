@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
+import { useMobileChatWorkDetail } from './use-mobile-chat-work-detail'
 import type { ConnectionState } from '../transport/types'
 import type { MobileNativeChatTab } from './mobile-native-chat-eligibility'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -15,7 +16,11 @@ import { useMobileStructuredNativeChatSendBridge } from './use-mobile-structured
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
 import { useNativeChatAcceptedAction } from './use-native-chat-action-outcomes'
 import { useThrottledLatestValue } from './use-throttled-latest-value'
-import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
+import type {
+  MobileNativeChatChipOpeners,
+  MobileNativeChatController
+} from './mobile-native-chat-controller-contract'
+import { createMobileNativeChatChipAssets } from './mobile-native-chat-chip-assets'
 import { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
 import { useMobileNativeChatActiveResolution } from './use-mobile-native-chat-active-resolution'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
@@ -26,6 +31,9 @@ import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-sn
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
+
+const NO_TASK_PROMPTS: readonly NativeChatTaskPrompt[] = []
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
@@ -47,11 +55,14 @@ export function useMobileNativeChatController(args: {
   connState: ConnectionState
   /** Host capability fact from the shared runtime status probe. */
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  allowOfflineSend?: boolean
   /** Forwarded to the session lane, a refusal's cause with it. */
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   /** Retires a held failure banner. Any accepted chat write clears it — a delivered
    *  answer or permission reply must not sit under a stale "not sent". */
   onSendResolved: () => void
+  /** Where verified prose chips open, per kind. A kind with no opener never resolves. */
+  nativeChatChipOpeners?: MobileNativeChatChipOpeners
 }): MobileNativeChatController {
   const {
     client,
@@ -64,8 +75,10 @@ export function useMobileNativeChatController(args: {
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport: executionHostSupport = null,
+    allowOfflineSend = true,
     onSendError,
-    onSendResolved
+    onSendResolved,
+    nativeChatChipOpeners
   } = args
   const relay = useContext(WorkspaceServerContext)
   const agentSessionHostSupport =
@@ -208,6 +221,12 @@ export function useMobileNativeChatController(args: {
 
   // Every chat write gates on both: the lease proves the input floor is ours, and
   // `connState` collapses a render before the lease does on disconnect.
+  const nativeChatWorkDetail = useMobileChatWorkDetail({
+    client,
+    connected: connState === 'connected',
+    sessionKey: activeChatSessionId ?? null
+  })
+
   const inputSendable = activeChatStructured
     ? client != null && activeChatSessionId != null && connState === 'connected'
     : nativeChatInputLeaseReady && connState === 'connected'
@@ -229,6 +248,17 @@ export function useMobileNativeChatController(args: {
   })
 
   const nativeChatFiles = useMobileNativeChatFileSearch({ client, worktreeId })
+
+  const nativeChatChipAssets = useMemo(
+    () =>
+      client &&
+      connState === 'connected' &&
+      nativeChatChipOpeners &&
+      (nativeChatChipOpeners.issue || nativeChatChipOpeners.pr || nativeChatChipOpeners.commit)
+        ? createMobileNativeChatChipAssets({ client, worktreeId, openers: nativeChatChipOpeners })
+        : undefined,
+    [client, connState, nativeChatChipOpeners, worktreeId]
+  )
 
   // Why: the send seam reports outgoing catalog commands to session-option
   // tracking, but the options hook needs the seam's dispatcher — a ref breaks
@@ -265,9 +295,10 @@ export function useMobileNativeChatController(args: {
     onSendError
   })
 
-  const chatOffline = showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
+  const chatOffline =
+    allowOfflineSend && showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
   const chatOutbox = useMobileChatOutbox({
-    key: showNativeChat && connState !== 'auth-failed' ? promptScopeKey : null,
+    key: showNativeChat && (connState === 'connected' || chatOffline) ? promptScopeKey : null,
     offline: chatOffline,
     canDrain:
       showNativeChat &&
@@ -389,6 +420,9 @@ export function useMobileNativeChatController(args: {
     ...(activeChatStructured && structuredNativeChat.rewindUndoSource
       ? { nativeChatRewindUndoSource: structuredNativeChat.rewindUndoSource }
       : {}),
+    ...(activeChatStructured && structuredNativeChat.readPositionSource
+      ? { nativeChatReadPositionSource: structuredNativeChat.readPositionSource }
+      : {}),
     ...(activeChatStructured && structuredNativeChat.rewind
       ? {
           nativeChatRewind: {
@@ -429,6 +463,9 @@ export function useMobileNativeChatController(args: {
     nativeChatSettledTurns: activeChatStructured ? structuredNativeChat.settledTurns : null,
     nativeChatTurnJournal: activeChatStructured ? structuredNativeChat.turnJournal : null,
     nativeChatReceipts: activeChatStructured ? structuredNativeChat.receipts : null,
+    nativeChatTaskPrompts: activeChatStructured
+      ? structuredNativeChat.taskPrompts
+      : NO_TASK_PROMPTS,
     nativeChatActionablePromptIds: structuredNativeChat.actionablePromptIds,
     // Only the structured lane names a refusal's cause; the bridge lane's starved ones drop none.
     nativeChatCommandRefusalCauses: structuredNativeChat.commandRefusalCauses,
@@ -458,13 +495,16 @@ export function useMobileNativeChatController(args: {
     dismissNativeChatAsk: askDismissal.dismissAsk,
     collapseNativeChatAsk: askDismissal.collapseAsk,
     nativeChatCollapsedPrompt: askDismissal.collapsedAsk ?? promptCards.nativeChatCollapsedPrompt,
+    ...(activeChatStructured ? { openNativeChatPrompt: structuredNativeChat.focusPrompt } : {}),
     handleNativeChatAnswerAsk: answerAsk,
     handleNativeChatCancelAsk: cancelAsk,
     handleNativeChatStop: activeChatStructured ? structuredNativeChat.cancel : handleNativeChatStop,
     // The inactive lane's session is starved of identity, so its cards stay empty.
     nativeChatQueued: structuredNativeChat.queued,
     nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
+    nativeChatWorkDetail,
     ...nativeChatFiles,
+    ...(nativeChatChipAssets ? { nativeChatChipAssets } : {}),
     nativeChatOffline: chatOffline,
     nativeChatOutbox: chatOutbox,
     handleNativeChatSend: async (text, images) =>

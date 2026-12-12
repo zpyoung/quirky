@@ -2,11 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { readAgentSessionHistory } from '../../src/main/native-chat/agent-session-wire/agent-session-history-page.ts'
 import { projectStructuredAgentSessionMessages } from '../../src/renderer/src/components/native-chat/structured-agent-session-message-projection.ts'
-import { nativeChatTurnMembership } from '../../src/shared/native-chat-turn-membership.ts'
-import { nativeChatRowsInDrawOrder } from '../../src/shared/native-chat-turn-grouping.ts'
-import { selectNativeChatTurnStatuses } from '../../src/shared/native-chat-turn-status.ts'
-import { selectStructuredAgentSettledTurns } from '../../src/shared/structured-agent-session-turn-timing.ts'
-import { buildNativeChatTranscriptSlots } from '../../src/renderer/src/components/native-chat/native-chat-transcript-slots.ts'
 
 async function snapshotWithLaterHistory() {
   const captured = JSON.parse(
@@ -74,29 +69,13 @@ async function snapshotWithLaterHistory() {
   }
 }
 
-function slotsFor(page) {
-  const messages = projectStructuredAgentSessionMessages(page.items, [], page.submissions)
-  const membership = nativeChatTurnMembership(messages, page)
-  const turnStatuses = selectNativeChatTurnStatuses(
-    {},
-    {
-      activeTurnKey: membership.liveTurnKey ?? '',
-      isWorking: false,
-      thinking: false,
-      settledByTurn: selectStructuredAgentSettledTurns(page.items, page.submissions)
-    }
+/** The skip warning among the rows a page projects to. */
+function skipWarning(page) {
+  return projectStructuredAgentSessionMessages(page.items, [], page.submissions).find((message) =>
+    message.blocks.some(
+      (block) => block.type === 'text' && block.text === 'Nothing to compact (session too small)'
+    )
   )
-  return buildNativeChatTranscriptSlots({
-    messages: nativeChatRowsInDrawOrder(messages, membership.drawOrder),
-    turnKeys: nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder),
-    liveTurnKey: membership.liveTurnKey,
-    receipts: new Map(),
-    turnStatuses,
-    turnDiffs: new Map(),
-    expandedTurnKeys: new Set(),
-    isWorking: false,
-    lifecycleWorking: false
-  })
 }
 
 it('keeps the captured skip visible when the actual 200-item history tail omits only its opener', async () => {
@@ -112,14 +91,7 @@ it('keeps the captured skip visible when the actual 200-item history tail omits 
   expect(page.items[0].itemId).toBe('quirky:command-turn%3Acompact-1')
   expect(page.items[1].body.text).toBe('Nothing to compact (session too small)')
   expect(page.submissions).toEqual([])
-  const slot = slotsFor(page).find(
-    (slot) =>
-      slot.kind === 'message' &&
-      slot.message.blocks.some(
-        (block) => block.type === 'text' && block.text === 'Nothing to compact (session too small)'
-      )
-  )
-  expect(slot).toMatchObject({ drawsMessage: true, folded: false })
+  expect(skipWarning(page)?.role).toBe('system')
 })
 
 it('restores the captured skip after the real older-page read loads its opener', async () => {
@@ -135,38 +107,7 @@ it('restores the captured skip after the real older-page read loads its opener',
     snapshot
   ).page
   expect(older.items.map((item) => item.itemId)).toEqual(['quirky:compact-1'])
-  const slots = slotsFor({
-    ...tail,
-    items: [...older.items, ...tail.items],
-    submissions: older.submissions
-  })
-  const slot = slots.find(
-    (slot) =>
-      slot.kind === 'message' &&
-      slot.message.blocks.some(
-        (block) => block.type === 'text' && block.text === 'Nothing to compact (session too small)'
-      )
-  )
-  expect(slot).toMatchObject({ drawsMessage: true, folded: false })
-})
-
-it('continues folding an ordinary warning at the same real history boundary', async () => {
-  const snapshot = await snapshotWithLaterHistory()
-  snapshot.items = snapshot.items.map((item) =>
-    item.body.kind === 'status' ? { ...item, itemId: 'quirky:ordinary-warning' } : item
-  )
-  const result = readAgentSessionHistory(
-    { snapshot: () => snapshot },
-    { sessionId: 'session-1', direction: 'tail', limit: 200 },
-    snapshot
-  )
-  expect(result.ok).toBe(true)
-  const slot = slotsFor(result.page).find(
-    (slot) =>
-      slot.kind === 'message' &&
-      slot.message.blocks.some(
-        (block) => block.type === 'text' && block.text === 'Nothing to compact (session too small)'
-      )
-  )
-  expect(slot).toMatchObject({ drawsMessage: false, folded: true })
+  expect(
+    skipWarning({ items: [...older.items, ...tail.items], submissions: older.submissions })?.role
+  ).toBe('system')
 })

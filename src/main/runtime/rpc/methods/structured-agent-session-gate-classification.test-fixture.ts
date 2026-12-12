@@ -230,6 +230,14 @@ export const WORK_METHODS = [
   { method: 'agentSession.history', params: { sessionId: SESSION, direction: 'tail' } },
   { method: 'agentSession.conversationOutline', params: { sessionId: SESSION } },
   { method: 'agentSession.item', params: { sessionId: SESSION, itemId: 'item-1' } },
+  { method: 'agentSession.readPosition', params: { sessionId: SESSION } },
+  {
+    method: 'agentSession.markRead',
+    params: {
+      sessionId: SESSION,
+      position: { epoch: 'epoch', itemId: 'item-1', position: { sequence: 1, index: 0 } }
+    }
+  },
   {
     method: 'agentSession.turnDiff',
     params: { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' }

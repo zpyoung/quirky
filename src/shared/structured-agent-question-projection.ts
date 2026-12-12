@@ -52,7 +52,9 @@ function pendingGroupBody(bodies: readonly AgentJournalQuestionItem[]): AgentJou
   return body
 }
 
-function questionKey(questions: readonly { question: string }[]): string | null {
+/** One question prompt's identity by its question texts, which its AskUserQuestion call shares:
+ *  a reader drawing the prompt drops one matching call per prompt. Null without a usable text. */
+export function structuredQuestionKey(questions: readonly { question: string }[]): string | null {
   const texts = questions.map(({ question }) => question.trim())
   return texts.length > 0 && texts.every(Boolean) ? JSON.stringify(texts.sort()) : null
 }
@@ -67,7 +69,7 @@ function projectItem(item: AgentJournalRenderItem): Projection {
   let key: string | null = null
   if (body.kind === 'question') {
     const questions = body.questions?.length ? body.questions : [{ question: body.question }]
-    key = questionKey(questions)
+    key = structuredQuestionKey(questions)
     if (body.resolution.state === 'pending') {
       // A system row preserves question identity through tool folding; the receipt renders its body.
       message = {
@@ -83,7 +85,7 @@ function projectItem(item: AgentJournalRenderItem): Projection {
     body.state !== 'failed'
   ) {
     const prompt = parseAskFromToolInput(body.name, body.input)
-    key = prompt ? questionKey(prompt.questions) : null
+    key = prompt ? structuredQuestionKey(prompt.questions) : null
   }
   const projection = { message, questionKey: key }
   projections.set(item, projection)

@@ -43,7 +43,7 @@ function emptyTransition(overrides: Partial<StageOutcomeTransition> = {}): Stage
 
 export function optionsForStageDecision(
   kind: StageDecisionKind,
-  extra?: { flatOptions?: DecisionOption[] }
+  extra?: { flatOptions?: DecisionOption[]; liveSessionIds?: readonly string[] }
 ): DecisionOption[] {
   switch (kind) {
     case 'stage-approval':
@@ -80,11 +80,17 @@ export function optionsForStageDecision(
         { id: 'skip', label: 'Skip stage' },
         { id: 'stop', label: 'Stop pipeline' }
       ]
-    case 'stage-skip':
+    case 'stage-skip': {
+      const liveSessionIds = extra?.liveSessionIds ? [...new Set(extra.liveSessionIds)] : []
+      const skipLabel =
+        liveSessionIds.length > 0
+          ? `Skip stage and stop ${liveSessionIds.length} live ${liveSessionIds.length === 1 ? 'worker' : 'workers'}`
+          : 'Skip stage'
       return [
-        { id: 'skip', label: 'Skip stage' },
+        { id: 'skip', label: skipLabel },
         { id: 'keep', label: 'Keep stage' }
       ]
+    }
     case 'cast-fallback':
       return (
         extra?.flatOptions ?? [
@@ -214,10 +220,14 @@ export function applyStageDecisionOutcome(
     stageState.skipReason = answer.text?.trim() || stageState.skipReason || decision.question
     stageState.finishedAt = at
     const stageLiveSessions = endLiveSessionsInStage(stageState, at)
+    const stoppedSessions =
+      stageLiveSessions.length > 0
+        ? `; stopped live sessions: ${[...new Set(stageLiveSessions)].join(', ')}`
+        : ''
     draft.activity.push({
       at,
       kind: 'stage-skipped',
-      summary: `${stage.name} skipped by ${settledBy}`,
+      summary: `${stage.name} skipped by ${settledBy}${stoppedSessions}`,
       subject: stage.id
     })
     return emptyTransition({

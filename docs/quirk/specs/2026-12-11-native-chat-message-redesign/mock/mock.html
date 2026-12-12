@@ -1,0 +1,1253 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Quirky chat redesign mock v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --background: #16171b;
+    --rail: #0c0d0f;
+    --foreground: #eceef2;
+    --primary: #5fd0d6;
+    --secondary: #22242b;
+    --muted-foreground: #8a909b;
+    --border: #24262c;
+    --code-background: #101114;
+    --agent-working: #6fb3ff;
+    --agent-question: #e5b454;
+    --agent-done: #4cc38a;
+    --agent-failed: #ef6b73;
+    --tool-read: #8ab4d8;
+    --tool-write: #e3b341;
+    --tool-exec: #79bfc4;
+    --tool-search: #9a9ae6;
+    --chart-4: #b4532f;
+    --diff-added: #a6f0b0;
+    --diff-removed: #ffb3ad;
+
+    --chat-canvas: color-mix(in srgb, var(--foreground) 2%, var(--background));
+    --chat-fg: color-mix(in srgb, var(--foreground) 82%, var(--chat-canvas));
+    --chat-fg-strong: color-mix(in srgb, var(--foreground) 94%, var(--chat-canvas));
+    --chat-fg-faint: color-mix(in srgb, var(--foreground) 52%, var(--chat-canvas));
+    --bubble: color-mix(in srgb, var(--foreground) 7%, var(--chat-canvas));
+    --bubble-inset: color-mix(in srgb, var(--code-background) 80%, var(--bubble));
+    --user-teal: color-mix(in srgb, var(--primary) 24%, var(--chat-canvas));
+    --user-rust: color-mix(in srgb, var(--chart-4) 62%, var(--chat-canvas));
+    --user: var(--user-teal);
+    --user-fg: var(--chat-fg-strong);
+    --unread: var(--primary);
+    --radius: 0.625rem;
+    --content: 46rem;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14px;
+    color-scheme: dark;
+  }
+  :root[data-user="rust"] { --user: var(--user-rust); --unread: #e08a68; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--chat-canvas); color: var(--chat-fg); line-height: 1.55; }
+  code, pre, .mono { font-family: 'Geist Mono', ui-monospace, monospace; }
+
+  .toolbar {
+    position: sticky; top: 0; z-index: 5; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    padding: 8px 16px; background: color-mix(in srgb, var(--rail) 88%, transparent);
+    border-bottom: 1px solid var(--border); backdrop-filter: blur(8px); font-size: 12px; color: var(--muted-foreground);
+  }
+  .toolbar strong { color: var(--chat-fg-strong); font-weight: 500; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .seg button {
+    all: unset; cursor: pointer; padding: 3px 11px; font-size: 12px; color: var(--muted-foreground);
+  }
+  .seg button[aria-pressed="true"] { background: var(--secondary); color: var(--chat-fg-strong); }
+  .seg button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+  .header {
+    display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--border);
+    background: var(--background); font-size: 12px; color: var(--muted-foreground);
+  }
+  .header .title { color: var(--chat-fg-strong); font-size: 14px; font-weight: 500; }
+  .header .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--agent-done); }
+  .header .spacer { flex: 1; }
+
+  .transcript { max-width: var(--content); margin: 0 auto; padding: 24px 20px 12px; display: flex; flex-direction: column; }
+
+  .stamp { align-self: center; font-size: 12px; color: var(--chat-fg-faint); margin: 18px 0 14px; }
+  .notice {
+    align-self: center; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--chat-fg-faint);
+    margin: 14px 0;
+  }
+  .notice svg { width: 13px; height: 13px; }
+
+  .msg { max-width: 82%; padding: 10px 14px; border-radius: calc(var(--radius) * 1.8); margin-top: 6px; }
+  .msg p { margin: 0 0 8px; } .msg p:last-child { margin-bottom: 0; }
+  .msg ul, .msg ol { margin: 4px 0 8px; padding-left: 20px; } .msg li { margin: 2px 0; }
+  .msg li:last-child { margin-bottom: 0; }
+  .msg b { color: var(--chat-fg-strong); font-weight: 600; }
+  .a { align-self: flex-start; background: var(--bubble); }
+  .u { align-self: flex-end; background: var(--user); color: var(--user-fg); margin-top: 18px; }
+  .u.pill { border-radius: 999px; padding: 8px 16px; }
+  .a + .a { margin-top: 6px; }
+  .gap { height: 14px; }
+
+  .msg code.inline {
+    font-size: 12px; padding: 1px 5px; border-radius: 5px;
+    background: color-mix(in srgb, var(--foreground) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--chat-fg-strong);
+  }
+  .msg a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+
+  .chip {
+    display: inline-flex; align-items: baseline; gap: 4px; padding: 0 5px; border-radius: 5px;
+    color: var(--chat-fg-strong); white-space: nowrap;
+  }
+  .chip svg { width: 12px; height: 12px; align-self: center; flex: none; }
+  .chip.issue { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+  .chip.issue svg { color: var(--primary); }
+  .chip.pr { background: color-mix(in srgb, var(--agent-done) 16%, transparent); }
+  .chip.pr svg { color: var(--agent-done); }
+  .chip.file { background: color-mix(in srgb, var(--foreground) 7%, transparent); font-family: 'Geist Mono', monospace; font-size: 12px; }
+  .chip.file svg { color: var(--tool-read); }
+  .chip.commit { background: color-mix(in srgb, var(--foreground) 7%, transparent); font-family: 'Geist Mono', monospace; font-size: 12px; }
+  .chip.commit svg { color: var(--muted-foreground); }
+  .chip.skill { background: color-mix(in srgb, var(--tool-search) 16%, transparent); }
+  .chip.skill svg { color: var(--tool-search); }
+
+  .act {
+    align-self: flex-start; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--chat-fg-faint);
+    margin: 12px 0 0 2px; line-height: 1.3;
+  }
+  .act + .act { margin-top: 6px; }
+  .act .hook { width: 16px; height: 14px; color: color-mix(in srgb, var(--foreground) 24%, transparent); flex: none; margin-top: 4px; }
+  .act .ic { width: 14px; height: 14px; flex: none; }
+  .act .title { color: var(--chat-fg); }
+  .act .meta { color: var(--chat-fg-faint); }
+  .act .ic.done { color: var(--agent-done); }
+  .act .ic.work { color: var(--agent-working); }
+  .act .ic.ask { color: var(--agent-question); }
+  .act .ic.write { color: var(--tool-write); }
+  .act .ic.read { color: var(--tool-read); }
+  .act .ic.exec { color: var(--tool-exec); }
+  .act .ic.skill { color: var(--tool-search); }
+  .act.attn .title { color: var(--chat-fg-strong); }
+  .act.attn .meta { color: var(--agent-question); }
+  .act + .msg.a { margin-top: 6px; }
+  .act button, .card button {
+    all: unset; cursor: pointer; font-size: 12px; padding: 2px 10px; border-radius: 999px;
+    background: var(--secondary); color: var(--chat-fg-strong); border: 1px solid var(--border);
+  }
+  .act button.primary { background: var(--primary); color: #0c0d0f; border-color: transparent; }
+  .act button:focus-visible, .card button:focus-visible, summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .spin { animation: spin 1.1s linear infinite; transform-origin: 50% 50%; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+  .card {
+    align-self: flex-start; width: min(26rem, 82%); margin-top: 8px; border-radius: calc(var(--radius) * 1.4);
+    background: color-mix(in srgb, var(--foreground) 4%, var(--chat-canvas)); font-size: 14px;
+  }
+  .card summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: var(--chat-fg-faint);
+  }
+  .card summary::-webkit-details-marker { display: none; }
+  .card summary .lead { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .card summary .all { color: var(--chat-fg); display: inline-flex; align-items: center; gap: 2px; }
+  .card summary svg { width: 15px; height: 15px; }
+  .card[open] summary .chev { transform: rotate(90deg); }
+  .card .rows { padding: 0 14px 10px 37px; display: flex; flex-direction: column; gap: 5px; }
+  .card .row { display: flex; align-items: center; gap: 8px; color: var(--chat-fg); }
+  .card .row svg { width: 13px; height: 13px; flex: none; }
+  .card .row .meta { margin-left: auto; font-size: 12px; color: var(--chat-fg-faint); }
+
+  .q { padding: 12px 14px; }
+  .q .qtext { margin-bottom: 8px; color: var(--chat-fg); }
+  .q ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .q li { display: flex; gap: 8px; padding: 6px 8px; border-radius: 8px; }
+  .q li .n { color: var(--chat-fg-faint); width: 14px; flex: none; }
+  .q li .d { display: block; font-size: 12px; color: var(--chat-fg-faint); }
+  .q li.picked { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  .q li.picked .n { color: var(--primary); }
+  .q .rec { font-size: 10px; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; margin-left: 4px; vertical-align: 1px; }
+
+  .codeblock { margin: 8px 0; border-radius: var(--radius); background: var(--bubble-inset); overflow: hidden; }
+  .codeblock .bar { display: flex; align-items: center; padding: 6px 10px 0 12px; font-size: 11px; color: var(--chat-fg-faint); }
+  .codeblock .bar span { flex: 1; }
+  .codeblock .bar svg { width: 14px; height: 14px; margin-left: 10px; color: var(--chat-fg-faint); }
+  .codeblock pre { margin: 0; padding: 8px 12px 12px; font-size: 12px; line-height: 1.7; color: var(--chat-fg); overflow-x: auto; }
+  .k { color: var(--tool-read); } .s { color: var(--diff-added); } .c { color: var(--chat-fg-faint); }
+
+  .visual {
+    display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px; border-radius: var(--radius);
+    background: var(--bubble-inset);
+  }
+  .visual .thumb {
+    width: 72px; height: 46px; border-radius: 6px; flex: none;
+    background:
+      linear-gradient(var(--secondary), var(--secondary)) 8px 8px / 30px 4px no-repeat,
+      linear-gradient(var(--secondary), var(--secondary)) 8px 16px / 52px 4px no-repeat,
+      linear-gradient(color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--primary) 40%, transparent)) 8px 28px / 24px 10px no-repeat,
+      color-mix(in srgb, var(--foreground) 5%, var(--code-background));
+  }
+  .visual .t { color: var(--chat-fg-strong); }
+  .visual .s2 { font-size: 12px; color: var(--chat-fg-faint); }
+
+  .quote {
+    align-self: flex-end; max-width: 66%; margin-top: 18px; padding: 8px 12px; border-radius: calc(var(--radius) * 1.2);
+    background: color-mix(in srgb, var(--foreground) 4%, var(--chat-canvas)); font-size: 12px; line-height: 1.45;
+    color: var(--chat-fg-faint); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .quote + .u { margin-top: 6px; }
+
+  .diff { align-self: flex-start; display: flex; gap: 10px; align-items: center; margin: 8px 0 0 24px; font-size: 12px; color: var(--chat-fg-faint); }
+  .diff .add { color: var(--diff-added); } .diff .rm { color: var(--diff-removed); }
+  .diff .bar { display: inline-flex; gap: 2px; } .diff .bar i { width: 7px; height: 7px; border-radius: 2px; background: var(--diff-added); opacity: .8; }
+  .diff .bar i.r { background: var(--diff-removed); } .diff .bar i.n { background: var(--secondary); }
+
+  .run { align-self: flex-start; width: min(36rem, 92%); margin: 12px 0 0 2px; font-size: 14px; }
+  .run + .msg.a, .run + .card { margin-top: 8px; }
+  .run summary { list-style: none; cursor: pointer; }
+  .run summary::-webkit-details-marker { display: none; }
+  .run > summary { display: flex; align-items: center; gap: 6px; color: var(--chat-fg-faint); line-height: 1.3; border-radius: 6px; }
+  .run > summary:hover .title { color: var(--chat-fg-strong); }
+  .run > summary .hook { width: 16px; height: 14px; color: color-mix(in srgb, var(--foreground) 24%, transparent); flex: none; margin-top: 4px; }
+  .run > summary .ic { width: 14px; height: 14px; flex: none; }
+  .run > summary .title { color: var(--chat-fg); white-space: nowrap; }
+  .run > summary > span:not(.title):not(.dots):not(.pin) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .run > summary .dots { display: inline-flex; gap: 3px; margin-left: 2px; }
+  .run > summary .dots i { width: 6px; height: 6px; border-radius: 50%; }
+  .run .chev { width: 13px; height: 13px; color: var(--chat-fg-faint); transition: transform .12s; flex: none; }
+  .run[open] > summary .chev, .step[open] > summary .chev { transform: rotate(90deg); }
+  .steps {
+    margin: 6px 0 2px 9px; padding: 2px 0 2px 15px; display: flex; flex-direction: column; gap: 2px;
+    border-left: 1.5px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+  .step > summary { display: flex; align-items: center; gap: 8px; padding: 3px 6px; margin-left: -6px; border-radius: 6px; line-height: 1.35; }
+  .step > summary:hover { background: color-mix(in srgb, var(--secondary) 20%, transparent); }
+  .step > summary .ic { width: 14px; height: 14px; flex: none; }
+  .step > summary .name { color: var(--chat-fg); white-space: nowrap; }
+  .step > summary .arg { color: var(--chat-fg-faint); font-family: 'Geist Mono', monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .step > summary .meta { color: var(--chat-fg-faint); font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .step > summary .meta.bad { color: var(--agent-failed); }
+  .step > summary .chev { opacity: 0; }
+  .step > summary:hover .chev, .step[open] > summary .chev { opacity: 1; }
+  .step.think > summary .name { color: var(--chat-fg-faint); }
+  .step.think .thought { margin: 2px 0 6px 22px; color: var(--chat-fg-faint); font-size: 14px; line-height: 1.55; }
+  .step.think .thought p { margin: 0 0 6px; }
+  .io { margin: 4px 0 6px 22px; border-radius: var(--radius); background: var(--bubble-inset); font-family: 'Geist Mono', monospace; font-size: 12px; line-height: 1.6; overflow: hidden; }
+  .io .cmd { padding: 8px 12px; color: var(--chat-fg-strong); white-space: pre-wrap; word-break: break-word; }
+  .io .cmd::before { content: '$ '; color: var(--tool-exec); }
+  .io .out { padding: 8px 12px; color: var(--chat-fg-faint); white-space: pre; overflow-x: auto; max-height: 11rem; overflow-y: auto; border-top: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent); }
+  .io .out .ok { color: var(--agent-done); } .io .out .bad { color: var(--agent-failed); }
+  .io .path { padding: 7px 12px; color: var(--chat-fg-faint); border-bottom: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent); }
+  .io .ln { display: block; padding: 0 12px; white-space: pre; }
+  .io .ln.add { background: color-mix(in srgb, var(--agent-done) 12%, transparent); color: var(--diff-added); }
+  .io .ln.ctx { color: var(--chat-fg-faint); }
+  .io .hunk { padding: 6px 0; overflow-x: auto; }
+
+  .unread { display: flex; align-items: center; gap: 10px; margin: 22px 0 6px; color: var(--unread); font-size: 12px; }
+  .unread svg { flex: 1; height: 6px; }
+
+  .composer-wrap { padding: 4px 20px 16px; }
+  .composer {
+    max-width: var(--content); margin: 0 auto; border-radius: calc(var(--radius) * 2);
+    background: color-mix(in srgb, var(--foreground) 5%, var(--chat-canvas));
+    border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent); padding: 12px 12px 8px 16px;
+  }
+  .composer .ph { color: var(--chat-fg-faint); min-height: 24px; }
+  .composer .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted-foreground); }
+  .composer .row .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--secondary); color: var(--chat-fg); }
+  .composer .row .pill svg { width: 12px; height: 12px; }
+  .composer .row .grow { flex: 1; }
+  .composer .send { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: #0c0d0f; }
+  .composer .send svg { width: 15px; height: 15px; }
+
+  .pin {
+    display: none; font-size: 10px; font-weight: 600; width: 16px; height: 16px; line-height: 16px; text-align: center;
+    border-radius: 50%; background: #e5b454; color: #0c0d0f; flex: none; margin-left: 6px; vertical-align: 2px;
+  }
+  
+  .legend { display: none; max-width: var(--content); margin: 8px auto 24px; padding: 0 20px; font-size: 12px; color: var(--muted-foreground); }
+  
+  .legend h2 { font-size: 14px; font-weight: 500; color: var(--chat-fg-strong); margin: 0 0 8px; }
+  .legend table { width: 100%; border-collapse: collapse; }
+  .legend td { padding: 5px 8px 5px 0; border-top: 1px solid var(--border); vertical-align: top; }
+  .legend td:first-child { width: 22px; }
+  .legend td:nth-child(2) { color: var(--chat-fg); width: 32%; }
+
+  .nav { display:flex; gap:4px; flex-wrap:wrap; }
+  .nav a { color: var(--muted-foreground); text-decoration:none; padding:3px 10px; border-radius:999px; font-size:12px; }
+  .nav a[aria-current="page"] { background: var(--secondary); color: var(--chat-fg-strong); }
+  .nav a:focus-visible { outline:2px solid var(--primary); outline-offset:1px; }
+  [data-screen] { display:none; } [data-screen].on { display:block; }
+  [data-state] { display:none; } [data-state].on { display:block; }
+  .states { display:flex; gap:6px; align-items:center; }
+  .iconbtn { all:unset; cursor:pointer; display:inline-grid; place-items:center; width:22px; height:22px; border-radius:6px; color: var(--chat-fg-faint); }
+  .iconbtn:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--chat-fg-strong); }
+  .iconbtn:focus-visible { outline:2px solid var(--primary); }
+  .iconbtn svg { width:14px; height:14px; margin:0 !important; }
+  .msg.wide { max-width:100%; align-self:stretch; }
+  .strip { max-width: var(--content); margin: 0 auto; padding: 0 20px; }
+  .strip .inner { display:flex; align-items:center; gap:8px; padding:7px 12px; border-radius: calc(var(--radius)*1.4) calc(var(--radius)*1.4) 0 0;
+    background: color-mix(in srgb, var(--foreground) 4%, var(--chat-canvas)); font-size:12px; color: var(--chat-fg-faint); border:1px solid color-mix(in srgb, var(--foreground) 7%, transparent); border-bottom:0; }
+  .strip .inner svg { width:13px; height:13px; }
+  .strip .inner b { color: var(--chat-fg); font-weight:500; }
+  .strip .inner .grow { flex:1; }
+  .band { max-width: var(--content); margin: 0 auto 8px; padding: 0 20px; }
+  .band .inner { border-radius: calc(var(--radius)*1.6); padding: 12px 14px; background: color-mix(in srgb, var(--agent-question) 9%, var(--chat-canvas));
+    border:1px solid color-mix(in srgb, var(--agent-question) 28%, transparent); }
+  .band .head { display:flex; align-items:center; gap:8px; color: var(--chat-fg-strong); }
+  .band .head svg { width:15px; height:15px; color: var(--agent-question); }
+  .band .sub { font-size:12px; color: var(--muted-foreground); margin: 2px 0 8px 23px; }
+  .band .cmdline { margin-left:23px; font-family:'Geist Mono',monospace; font-size:12px; background: var(--code-background); border-radius:8px; padding:8px 10px; color: var(--chat-fg); }
+  .band .btns { display:flex; gap:8px; margin: 10px 0 0 23px; }
+  .btn { all:unset; cursor:pointer; font-size:12px; padding:4px 12px; border-radius:999px; background: var(--secondary); color: var(--chat-fg-strong); border:1px solid var(--border); }
+  .btn.primary { background: var(--primary); color:#0c0d0f; border-color:transparent; }
+  .btn:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+  .tail { margin: 2px 0 4px 22px; color: var(--chat-fg-faint); font-size:14px; line-height:1.5; max-height: 3em; overflow:hidden;
+    -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
+  .findbar { position: sticky; top: 41px; z-index:4; display:flex; justify-content:flex-end; padding: 6px 20px 0; }
+  .findbar .inner { display:flex; align-items:center; gap:8px; background: var(--secondary); border:1px solid var(--border); border-radius:10px; padding:5px 8px 5px 10px; font-size:12px; color: var(--muted-foreground); box-shadow: 0 6px 20px rgb(0 0 0 / .35); }
+  .findbar .q { color: var(--chat-fg-strong); min-width: 9rem; }
+  mark { background: color-mix(in srgb, var(--agent-question) 45%, transparent); color: var(--chat-fg-strong); border-radius:3px; padding:0 1px; }
+  mark.cur { background: var(--agent-question); color:#0c0d0f; }
+  .modal-back { position:fixed; inset:0; background: rgb(0 0 0 / .6); display:none; align-items:flex-start; justify-content:center; z-index:20; padding: 48px 24px; overflow:auto; }
+  .modal-back.on { display:flex; }
+  .modal { width:min(60rem,100%); background: var(--background); border:1px solid var(--border); border-radius: calc(var(--radius)*1.6); box-shadow: 0 20px 60px rgb(0 0 0 / .5); }
+  .modal .mh { display:flex; align-items:center; gap:8px; padding:10px 12px 10px 16px; border-bottom:1px solid var(--border); color: var(--chat-fg-strong); }
+  .modal .mh .grow { flex:1; } .modal .mh .s { font-size:12px; color: var(--muted-foreground); }
+  .modal pre { margin:0; padding:16px; font-size:13px; line-height:1.7; color: var(--chat-fg); background: var(--code-background); border-radius: 0 0 calc(var(--radius)*1.6) calc(var(--radius)*1.6); }
+  .modal .vis { padding:16px; }
+  .modal .vis .frame { height: 22rem; border-radius:10px; background: color-mix(in srgb, var(--foreground) 4%, var(--code-background)); display:grid; place-items:center; color: var(--muted-foreground); }
+  .settings { max-width: 40rem; margin: 24px auto; padding: 0 20px; }
+  .settings h2 { font-size:14px; font-weight:500; color: var(--chat-fg-strong); margin: 0 0 4px; }
+  .settings .lead { font-size:12px; color: var(--muted-foreground); margin:0 0 16px; }
+  .setrow { display:flex; align-items:center; gap:16px; padding: 12px 0; border-top:1px solid var(--border); }
+  .setrow .l { flex:1; } .setrow .l b { display:block; font-weight:500; color: var(--chat-fg-strong); } .setrow .l span { font-size:12px; color: var(--muted-foreground); }
+  .setrow.new { background: color-mix(in srgb, var(--primary) 6%, transparent); margin: 0 -12px; padding: 12px; border-radius: 10px; border-top-color: transparent; }
+  .tag { font-size:10px; color: var(--primary); border:1px solid color-mix(in srgb, var(--primary) 40%, transparent); border-radius:999px; padding:0 6px; margin-left:6px; vertical-align:1px; }
+  .phonewrap { display:flex; gap:28px; justify-content:center; flex-wrap:wrap; padding: 24px 16px; }
+  .phone { width: 390px; max-width:100%; border-radius: 36px; border: 1px solid var(--border); background: var(--chat-canvas); overflow:hidden; box-shadow: 0 10px 40px rgb(0 0 0 / .4); }
+  .phone .pbar { display:flex; align-items:center; gap:8px; padding: 14px 18px 10px; border-bottom: 1px solid var(--border); font-size:12px; color: var(--muted-foreground); }
+  .phone .pbar b { color: var(--chat-fg-strong); font-weight:500; font-size:14px; flex:1; }
+  .phone .transcript { padding: 12px 12px 8px; max-width:none; }
+  .phone .msg { max-width: 88%; }
+  .phone .card { width: 92%; }
+  .phone .run { width: 100%; }
+  .phone .pcomp { margin: 6px 10px 14px; border-radius: 22px; padding: 10px 14px; background: color-mix(in srgb, var(--foreground) 5%, var(--chat-canvas)); border:1px solid color-mix(in srgb, var(--foreground) 9%, transparent); color: var(--chat-fg-faint); display:flex; align-items:center; }
+  .phone .pcomp .grow { flex:1; }
+  .caption { text-align:center; font-size:12px; color: var(--muted-foreground); margin-top: 8px; }
+  .run.failonly .steps > :not(.has-bad):not(.more) { display:none; }
+  .run .more { display:none; } .run.failonly .more { display:block; }
+  .run .more button { all:unset; cursor:pointer; font-size:12px; color: var(--chat-fg-faint); padding: 2px 0; }
+  .run .more button:hover { color: var(--chat-fg-strong); }
+  .notin { font-size:12px; color: var(--muted-foreground); }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="hook" viewBox="0 0 16 14"><path d="M15 1.5H9C5 1.5 2 4.5 2 8.5V14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="bubble" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+    <symbol id="loader" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.5v.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h9M16.4 3.6a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="term" viewBox="0 0 24 24"><path d="m4 17 6-5-6-5M12 19h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="issue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></symbol>
+    <symbol id="pr" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-3m0 0 2.5-2.5M12 6l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z M14 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h5.5M15.5 12H21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4 16V5a1 1 0 0 1 1-1h11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="brain" viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 0-4 11.6c.7.6 1 1.4 1 2.2V17h6v-.7c0-.8.4-1.6 1-2.2a6.5 6.5 0 0 0-4-11.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4.2-4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 4v4M9 13v1.5M15 13v1.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="m9 9 6 6M15 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+<div class="toolbar">
+  <nav class="nav" aria-label="Screens">
+    <a href="#/transcript">Desktop transcript</a><a href="#/appearance">Chat appearance</a><a href="#/phone">Phone</a>
+  </nav>
+  <span class="states" id="states"></span>
+</div>
+
+<section data-screen="transcript">
+  <div data-state="compact" class="tx"><div class="header"><span class="dot" aria-hidden="true"></span><span class="title">QRK-53: Native chat unified skills</span><span>qrk-53-native-chat-unified-skills</span><span class="spacer"></span><span>Claude · Opus</span></div><main class="transcript">
+
+  <div class="stamp">Dec 1 · 3:31 PM</div>
+
+  <div class="msg u">Work on <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span>: Native chat unified skills. I want native chat to have unified skills across harnesses.</div>
+
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="title">Worked for 1m 12s</span><span>· thought, ran 4 commands, used 2 skills</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--tool-search)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 6s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>Quirky's own skills already work across harnesses, so "unified skills" most likely means the user's personal skills, like those in Claude, Codex, Pi, and shared agent folders, should be usable no matter which harness the chat runs on.</p><p>That would mean a Claude skill still being there after switching to Codex mid-session, though the request is ambiguous.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find native chat skill plumbing</span><span class="arg">git grep -ln -e "quirky-native-chat" …</span><span class="meta">0.4s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">git grep -ln -e "quirky-native-chat" -e "quirky-chat-visuals" -e "quirky-brainstorm" | head -60</div><div class="out">docs/native-chat-setup-provisioning-review.md
+docs/quirk/specs/2026-11-30-native-brainstorm/tech.md
+resources/native-chat-visuals/.claude-plugin/plugin.json
+resources/native-chat-visuals/skills/quirky-brainstorm/SKILL.md
+…</div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find skill-related source files</span><span class="arg">git grep -il "skill" -- 'src/**/*.ts' …</span><span class="meta">0.6s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">git grep -il "skill" -- 'src/**/*.ts' 'src/**/*.tsx' | grep -v test | grep -i -e chat -e composer -e skill | head -60</div><div class="out">src/cli/bundled-skill-guides.ts
+src/cli/handlers/skills.ts
+src/main/acp/acp-launch-specs.ts
+src/main/acp/acp-structured-launch-resolution.ts
+…</div></div>
+      </details>
+      <div class="step"><summary><svg class="ic" style="color:var(--tool-search)"><use href="#spark"/></svg><span class="name">Used skill</span><span class="chip skill" style="font-size:12px">quirk:brainstorming</span></summary></div>
+      <div class="step"><summary><svg class="ic" style="color:var(--tool-search)"><use href="#spark"/></svg><span class="name">Used skill</span><span class="chip skill" style="font-size:12px">quirky-brainstorm</span></summary></div>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name">Check whether a native brainstorm is active</span><span class="arg">quirky brainstorm status …</span><span class="meta bad">exit 1</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">quirky brainstorm status --text "Reading how native chat ships skills to each engine" --stage context</div><div class="out">{
+  "ok": false,
+  "error": {
+    "code": <span class="bad">"incompatible_runtime"</span>,
+    "message": "This Quirky host doesn't support quirky brainstorm yet"
+  }
+}</div></div>
+      </details>
+      <details class="step think">
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>Native brainstorm cards aren't available on this host, so I'll run the brainstorm here in chat and ask through <code class="inline">quirky ask</code>. I'm mapping how each engine gets its skills while web research runs alongside.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Get year and check ask CLI availability</span><span class="arg">date +%Y; quirky ask --help</span><span class="meta">0.3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">date +%Y; quirky ask --help 2>&amp;1 | head -30</div><div class="out">2026
+quirky ask
+
+Usage: quirky ask --spec &lt;json|@file&gt; [--timeout-ms &lt;n&gt;] [--chunk-ms &lt;n&gt;] [--json]</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="msg a">Brainstorm cards aren't available on this host, so I'm running the <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span> brainstorm here in chat. I'll hold the first question until the codebase map comes back, so the framing matches what Quirky actually does.</div>
+
+  <details class="card" open>
+    <summary>
+      <span class="lead"><svg style="color:var(--agent-done)"><use href="#checkc"/></svg>4 research agents · all done</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Map skill delivery per engine<span class="meta">1m 48s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Map composer skill pickers<span class="meta">2m 10s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Research skill portability patterns<span class="meta">3m 02s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Research skill sharing pitfalls<span class="meta">2m 41s</span></div>
+    </div>
+  </details>
+
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="title">Thought for 2s</span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps"><div class="step think"><div class="thought" style="margin-left:0"><p>Pi gets no bundled skills either, so my claim that Quirky's two skills reach every engine is wrong, since pi and Antigravity don't get them. I need to fix the question text, and then I'll send it.</p></div></div></div>
+  </details>
+  <div class="msg a">The map confirms your skills stay inside each engine. It also turned up a gap: pi and Antigravity chats don't get Quirky's own visuals and brainstorm skills either.</div>
+  <div class="msg a q">
+    <div class="qtext">What should "unified skills across harnesses" mean in native chat? Today a harness switch leaves your skills behind.</div>
+    <ol>
+      <li class="picked"><span class="n"><svg width="13" height="13"><use href="#check"/></svg></span><span><b>Library and picker</b><span class="rec">Recommended</span><span class="d">A skill installed for any engine works in every engine, and the <code class="inline">/</code> menu lists the same skills everywhere.</span></span></li>
+      <li><span class="n">2</span><span><b>One library only</b><span class="d">Every engine loads every skill, but each keeps its own menu and syntax.</span></span></li>
+      <li><span class="n">3</span><span><b>One picker only</b><span class="d">Menus match, but each engine still sees only its own skills.</span></span></li>
+    </ol>
+  </div>
+
+  <div class="notice"><svg><use href="#restart"/></svg>Quirky restarted · 4:01 PM</div>
+
+  <div class="msg a">All four research agents finished before the restart, and you'd answered the scope question. Only the first drill-in was cut off, so I'm asking it again.</div>
+
+  <div class="msg a">
+    <p>All the research is back. Three approaches:</p>
+    <ol>
+      <li><b>Curated bundle per launch:</b> the host builds one skill inventory and hands each engine only the skills it lacks.</li>
+      <li><b>Pointer and index everywhere:</b> skip native loading and add a skill index to every chat's instructions.</li>
+      <li><b>Raw folders passed through:</b> least code, but it can't drop duplicates or honor off switches.</li>
+    </ol>
+  </div>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic done"><use href="#check"/></svg><span class="title">You picked Curated bundle per launch</span></div>
+
+  <div class="msg a">
+    <p>Here's the mock. Five screens, picked from the tabs along the top.</p>
+    <div class="visual" data-pin="visual"><div class="thumb" aria-hidden="true"></div><div><div class="t">Unified skills mock v1</div><div class="s2">Composer menu · Transcript · Skills page · Phone · Older host</div></div><button type="button" class="iconbtn" data-viewer="visual" aria-label="Open full size" style="margin-left:auto"><svg><use href="#expand"/></svg></button></div>
+  </div>
+
+  <div class="quote">Here's the mock. Five screens, picked from the tabs along the top. Unified skills mock v1</div>
+  <div class="msg u pill">looks right</div>
+
+  <div class="msg a">
+    <p><b>Design 1 of 3: data flow.</b> When a chat's engine starts, the host hands it the skills it doesn't already load. On send, a picked skill is translated into the engine's own form:</p>
+    <div class="codeblock">
+      <div class="bar"><span>Plain text</span><button type="button" class="iconbtn" data-viewer="code" aria-label="Open full size"><svg><use href="#expand"/></svg></button><button type="button" class="iconbtn" aria-label="Copy"><svg><use href="#copy"/></svg></button></div>
+<pre><span class="k">Claude</span>   <span class="s">/name</span>
+<span class="k">Codex</span>    <span class="s">skill item</span>
+<span class="k">pi</span>       <span class="s">/skill:name</span>
+<span class="k">ACP</span>      <span class="s">/name</span>
+<span class="c"># pick-to-use engines get a pointer to the SKILL.md</span></pre>
+    </div>
+    <p>Does this part look right?</p>
+  </div>
+
+  <div class="msg u pill">approve</div>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic write"><use href="#pen"/></svg><span class="title">Wrote logic.md</span><span class="meta">· 16 scenarios</span></div>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic exec"><use href="#term"/></svg><span class="title">Committed spec</span><span class="meta">· 051ad982a2</span></div>
+  <div class="msg a">The logic spec is committed as <span class="chip commit"><svg><use href="#commit"/></svg>cc753374af</span> on the QRK-53 branch: <span class="chip file"><svg><use href="#file"/></svg>logic.md</span>. Nothing is pushed yet. Next is the tech spec, then the build.</div>
+
+  <div class="stamp">Dec 2 · 12:20 AM</div>
+
+  <div class="msg a">T1 reports done, with all four checks passing. Now the audit: HEAD unchanged, every changed file inside its declared scope, then I re-run its checks myself.</div>
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="title">Audited T1</span><span>· thought, ran 4 commands, 1 failed</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--agent-failed)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step think">
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 4s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>I'm going to run the acceptance checks myself rather than rely on the orchestrator's earlier runs. Typecheck is slow, so I'll start all four sequentially in the background. In the meantime I'll do the HEAD check and the scope audit.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">HEAD-check and list changed files</span><span class="arg">git rev-parse HEAD &amp;&amp; git diff --name-only …</span><span class="meta">0.2s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">cd $WT &amp;&amp; git rev-parse HEAD &amp;&amp; (git diff --name-only --no-renames 2cf8816728; git ls-files --others --exclude-standard) | sort -u</div><div class="out">2cf8816728d384f003b2937c5a9186abd49d58fc
+src/main/native-chat/shared-skills/codex-enabled-plugins.test.ts
+src/main/native-chat/shared-skills/codex-enabled-plugins.ts
+…</div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name">Run T1 acceptance checks</span><span class="arg">for c in $CMDS; do $c; done</span><span class="meta bad">rc 127</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="out" style="border-top:0">WORKTREE_TREE_T1=4932bede251e3eeab243f69a7b52d571b7eb581c
+== pnpm typecheck:node
+<span class="bad">(eval):1: command not found: pnpm typecheck:node</span>
+rc=127</div></div>
+      </details>
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 1s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>The zsh word splitting issue is the thing to handle here, and the fix is to use eval so the expansion gets parsed as shell syntax.</p></div>
+      </details>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Re-run T1 acceptance checks</span><span class="arg">for c in "pnpm typecheck:node" …</span><span class="meta">4m 51s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">for c in "pnpm typecheck:node" "pnpm typecheck:web" "pnpm typecheck:cli" "pnpm quality:changed"; do eval "$c"; done</div><div class="out">== pnpm typecheck:node
+<span class="ok">✓ No type errors in 17,193 files [19.90s]</span>
+rc=0
+== pnpm typecheck:web
+…</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="msg a">All four checks pass. The exit code 1 came from the loop's last test in my script, not from a check. Committing and merging T1.</div>
+
+  <details class="card" open>
+    <summary>
+      <span class="lead"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>Build · 1 of 5 merged</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>T1 contracts and shared-skill core<span class="meta">merged</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T2 engine launch wiring<span class="meta">working</span></div>
+      <div class="row"><svg style="color:var(--agent-question)"><use href="#alert"/></svg>T3 host catalog, send, skill-use<span class="meta" style="color:var(--agent-question)">needs you</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T4 desktop UI<span class="meta">working</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T5 phone UI<span class="meta">working</span></div>
+    </div>
+  </details>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic work"><use href="#bubble"/></svg><span class="title">Checkpoint 1 review</span><span class="meta">· Working</span></div>
+  <div class="msg a">
+    <p>Progress:</p>
+    <ul>
+      <li><b>T1 (contracts and core):</b> merged.</li>
+      <li><b>T2–T5:</b> being implemented in parallel.</li>
+      <li><b>T1 review:</b> three codex reviewers are going through the T1 diff (about 3,400 lines). A refute pass follows.</li>
+    </ul>
+  </div>
+
+  <div class="act attn"><svg class="hook"><use href="#hook"/></svg><svg class="ic ask"><use href="#alert"/></svg><span class="title">T3 wants to run a Bash command</span><span class="meta">· Needs you</span><button type="button" class="primary">Allow</button><button type="button">Deny</button></div>
+
+  <div class="notice"><svg><use href="#swap"/></svg>Switched Claude → OMP → Claude · 11:52 AM</div>
+  <div class="msg u pill">status?</div>
+
+  <div class="unread"><svg viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>New<svg viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></div>
+
+  <div class="msg a">
+    <p>Five of six pieces of <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span> are merged. T3, the host side, was cut off by the last restart, and I've resumed it from where it stopped.</p>
+    <ul>
+      <li><b>Merged:</b> T1, F1, T2, T4 and T5, at <span class="chip commit"><svg><use href="#commit"/></svg>411a6511d1</span>.</li>
+      <li><b>In progress:</b> T3, about a third done (9 files, ~175 lines).</li>
+    </ul>
+    <p>Sending a picked skill won't work end to end until T3 lands, and no tests have run yet.</p>
+  </div>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic done"><use href="#check"/></svg><span class="title">Final review · 3 rounds</span><span class="meta">· last round clean</span></div>
+  <div class="msg a">The desktop and host tests all pass now, across all five shards. Mobile verify still fails. Looking at why.</div>
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic write"><use href="#pen"/></svg><span class="title">Fixed the mobile overlay test</span><span>· thought, ran 2 commands, edited 1 file</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--tool-write)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find failing mobile test files</span><span class="arg">grep -n -E "FAIL |Test Files" /tmp/qrk53-mobile2.log</span><span class="meta">0.1s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="out" style="border-top:0">Test Files  14 passed (14)
+     Tests  463 passed (463)
+Test Files  <span class="bad">1 failed</span> | 1015 passed | 2 skipped</div></div>
+      </details>
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>The overlay test already mocks MobileNativeChatVisual, so I'll mock the skill sheet the same way, a one-line test-only change I'm making myself.</p></div>
+      </details>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--tool-write)"><use href="#pen"/></svg><span class="name">Edited</span><span class="arg">mobile/src/session/MobileNativeChatOverlay.test.ts</span><span class="meta"><span style="color:var(--diff-added)">+3</span></span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="hunk"><span class="ln ctx">  vi.mock('./MobileNativeChatVisual', () =&gt; ({ useMobileNativeChatVisualRenderer: () =&gt; null }))</span><span class="ln add">+ vi.mock('./MobileNativeChatSkillFileSheet', () =&gt; ({</span><span class="ln add">+   MobileNativeChatSkillFileSheet: 'SkillFileSheet'</span><span class="ln add">+ }))</span></div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Format and run the test-typecheck ratchet</span><span class="arg">pnpm exec oxfmt … &amp;&amp; pnpm check:tests-typecheck</span><span class="meta">38s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">cd mobile &amp;&amp; pnpm exec oxfmt src/session/MobileNativeChatOverlay.test.ts &amp;&amp; pnpm check:tests-typecheck</div><div class="out">Finished in 3ms on 1 files using 10 threads.
+<span class="ok">mobile tests typecheck ratchet OK</span> — 1029 test file(s) in the program</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic exec"><use href="#term"/></svg><span class="title">Pushed 77a109116b</span><span class="meta">· CI run 3 green</span></div>
+  <div class="diff"><span>188 files</span><span class="add">+13k</span><span class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="n"></i></span></div>
+
+  <div class="msg a">
+    <p><span class="chip pr"><svg><use href="#pr"/></svg>PR #770</span> for QRK-53 is green, ready for review, and unmerged.</p>
+    <ul>
+      <li><b>In it:</b> one skill library and one <code class="inline">/</code> menu across every native-chat engine, on desktop and phone.</li>
+      <li><b>Still failing:</b> the cross-version wire check, already tracked as <span class="chip issue"><svg><use href="#issue"/></svg>QRK-38</span>.</li>
+      <li><b>Filed:</b> <span class="chip issue"><svg><use href="#issue"/></svg>QRK-65</span> and <span class="chip issue"><svg><use href="#issue"/></svg>QRK-66</span>, both low.</li>
+    </ul>
+    <p>I haven't merged. Should I?</p>
+  </div>
+  <div class="gap"></div>
+</main><div class="composer-wrap"><div class="composer" data-pin="composer"><div class="ph">Reply to Claude…</div><div class="row"><span class="pill"><svg><use href="#cpu"/></svg>Claude · Opus</span><span class="pill">Auto</span><span class="grow"></span><span class="send" aria-hidden="true"><svg><use href="#up"/></svg></span></div></div></div></div>
+  <div data-state="detailed" class="tx"><div class="header"><span class="dot" aria-hidden="true"></span><span class="title">QRK-53: Native chat unified skills</span><span>qrk-53-native-chat-unified-skills</span><span class="spacer"></span><span>Claude · Opus</span></div><main class="transcript">
+
+  <div class="stamp">Dec 1 · 3:31 PM</div>
+
+  <div class="msg u">Work on <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span>: Native chat unified skills. I want native chat to have unified skills across harnesses.</div>
+
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="title">Worked for 1m 12s</span><span>· thought, ran 4 commands, used 2 skills</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--tool-search)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 6s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>Quirky's own skills already work across harnesses, so "unified skills" most likely means the user's personal skills, like those in Claude, Codex, Pi, and shared agent folders, should be usable no matter which harness the chat runs on.</p><p>That would mean a Claude skill still being there after switching to Codex mid-session, though the request is ambiguous.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find native chat skill plumbing</span><span class="arg">git grep -ln -e "quirky-native-chat" …</span><span class="meta">0.4s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">git grep -ln -e "quirky-native-chat" -e "quirky-chat-visuals" -e "quirky-brainstorm" | head -60</div><div class="out">docs/native-chat-setup-provisioning-review.md
+docs/quirk/specs/2026-11-30-native-brainstorm/tech.md
+resources/native-chat-visuals/.claude-plugin/plugin.json
+resources/native-chat-visuals/skills/quirky-brainstorm/SKILL.md
+…</div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find skill-related source files</span><span class="arg">git grep -il "skill" -- 'src/**/*.ts' …</span><span class="meta">0.6s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">git grep -il "skill" -- 'src/**/*.ts' 'src/**/*.tsx' | grep -v test | grep -i -e chat -e composer -e skill | head -60</div><div class="out">src/cli/bundled-skill-guides.ts
+src/cli/handlers/skills.ts
+src/main/acp/acp-launch-specs.ts
+src/main/acp/acp-structured-launch-resolution.ts
+…</div></div>
+      </details>
+      <div class="step"><summary><svg class="ic" style="color:var(--tool-search)"><use href="#spark"/></svg><span class="name">Used skill</span><span class="chip skill" style="font-size:12px">quirk:brainstorming</span></summary></div>
+      <div class="step"><summary><svg class="ic" style="color:var(--tool-search)"><use href="#spark"/></svg><span class="name">Used skill</span><span class="chip skill" style="font-size:12px">quirky-brainstorm</span></summary></div>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name">Check whether a native brainstorm is active</span><span class="arg">quirky brainstorm status …</span><span class="meta bad">exit 1</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">quirky brainstorm status --text "Reading how native chat ships skills to each engine" --stage context</div><div class="out">{
+  "ok": false,
+  "error": {
+    "code": <span class="bad">"incompatible_runtime"</span>,
+    "message": "This Quirky host doesn't support quirky brainstorm yet"
+  }
+}</div></div>
+      </details>
+      <details class="step think">
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>Native brainstorm cards aren't available on this host, so I'll run the brainstorm here in chat and ask through <code class="inline">quirky ask</code>. I'm mapping how each engine gets its skills while web research runs alongside.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Get year and check ask CLI availability</span><span class="arg">date +%Y; quirky ask --help</span><span class="meta">0.3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">date +%Y; quirky ask --help 2>&amp;1 | head -30</div><div class="out">2026
+quirky ask
+
+Usage: quirky ask --spec &lt;json|@file&gt; [--timeout-ms &lt;n&gt;] [--chunk-ms &lt;n&gt;] [--json]</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="msg a">Brainstorm cards aren't available on this host, so I'm running the <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span> brainstorm here in chat. I'll hold the first question until the codebase map comes back, so the framing matches what Quirky actually does.</div>
+
+  <details class="card" open>
+    <summary>
+      <span class="lead"><svg style="color:var(--agent-done)"><use href="#checkc"/></svg>4 research agents · all done</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Map skill delivery per engine<span class="meta">1m 48s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Map composer skill pickers<span class="meta">2m 10s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Research skill portability patterns<span class="meta">3m 02s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Research skill sharing pitfalls<span class="meta">2m 41s</span></div>
+    </div>
+  </details>
+
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="title">Thought for 2s</span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps"><div class="step think"><div class="thought" style="margin-left:0"><p>Pi gets no bundled skills either, so my claim that Quirky's two skills reach every engine is wrong, since pi and Antigravity don't get them. I need to fix the question text, and then I'll send it.</p></div></div></div>
+  </details>
+  <div class="msg a">The map confirms your skills stay inside each engine. It also turned up a gap: pi and Antigravity chats don't get Quirky's own visuals and brainstorm skills either.</div>
+  <div class="msg a q">
+    <div class="qtext">What should "unified skills across harnesses" mean in native chat? Today a harness switch leaves your skills behind.</div>
+    <ol>
+      <li class="picked"><span class="n"><svg width="13" height="13"><use href="#check"/></svg></span><span><b>Library and picker</b><span class="rec">Recommended</span><span class="d">A skill installed for any engine works in every engine, and the <code class="inline">/</code> menu lists the same skills everywhere.</span></span></li>
+      <li><span class="n">2</span><span><b>One library only</b><span class="d">Every engine loads every skill, but each keeps its own menu and syntax.</span></span></li>
+      <li><span class="n">3</span><span><b>One picker only</b><span class="d">Menus match, but each engine still sees only its own skills.</span></span></li>
+    </ol>
+  </div>
+
+  <div class="notice"><svg><use href="#restart"/></svg>Quirky restarted · 4:01 PM</div>
+
+  <div class="msg a">All four research agents finished before the restart, and you'd answered the scope question. Only the first drill-in was cut off, so I'm asking it again.</div>
+
+  <div class="msg a">
+    <p>All the research is back. Three approaches:</p>
+    <ol>
+      <li><b>Curated bundle per launch:</b> the host builds one skill inventory and hands each engine only the skills it lacks.</li>
+      <li><b>Pointer and index everywhere:</b> skip native loading and add a skill index to every chat's instructions.</li>
+      <li><b>Raw folders passed through:</b> least code, but it can't drop duplicates or honor off switches.</li>
+    </ol>
+  </div>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic done"><use href="#check"/></svg><span class="title">You picked Curated bundle per launch</span></div>
+
+  <div class="msg a">
+    <p>Here's the mock. Five screens, picked from the tabs along the top.</p>
+    <div class="visual" data-pin="visual"><div class="thumb" aria-hidden="true"></div><div><div class="t">Unified skills mock v1</div><div class="s2">Composer menu · Transcript · Skills page · Phone · Older host</div></div><button type="button" class="iconbtn" data-viewer="visual" aria-label="Open full size" style="margin-left:auto"><svg><use href="#expand"/></svg></button></div>
+  </div>
+
+  <div class="quote">Here's the mock. Five screens, picked from the tabs along the top. Unified skills mock v1</div>
+  <div class="msg u pill">looks right</div>
+
+  <div class="msg a">
+    <p><b>Design 1 of 3: data flow.</b> When a chat's engine starts, the host hands it the skills it doesn't already load. On send, a picked skill is translated into the engine's own form:</p>
+    <div class="codeblock">
+      <div class="bar"><span>Plain text</span><button type="button" class="iconbtn" data-viewer="code" aria-label="Open full size"><svg><use href="#expand"/></svg></button><button type="button" class="iconbtn" aria-label="Copy"><svg><use href="#copy"/></svg></button></div>
+<pre><span class="k">Claude</span>   <span class="s">/name</span>
+<span class="k">Codex</span>    <span class="s">skill item</span>
+<span class="k">pi</span>       <span class="s">/skill:name</span>
+<span class="k">ACP</span>      <span class="s">/name</span>
+<span class="c"># pick-to-use engines get a pointer to the SKILL.md</span></pre>
+    </div>
+    <p>Does this part look right?</p>
+  </div>
+
+  <div class="msg u pill">approve</div>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic write"><use href="#pen"/></svg><span class="title">Wrote logic.md</span><span class="meta">· 16 scenarios</span></div>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic exec"><use href="#term"/></svg><span class="title">Committed spec</span><span class="meta">· 051ad982a2</span></div>
+  <div class="msg a">The logic spec is committed as <span class="chip commit"><svg><use href="#commit"/></svg>cc753374af</span> on the QRK-53 branch: <span class="chip file"><svg><use href="#file"/></svg>logic.md</span>. Nothing is pushed yet. Next is the tech spec, then the build.</div>
+
+  <div class="stamp">Dec 2 · 12:20 AM</div>
+
+  <div class="msg a">T1 reports done, with all four checks passing. Now the audit: HEAD unchanged, every changed file inside its declared scope, then I re-run its checks myself.</div>
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="title">Audited T1</span><span>· thought, ran 4 commands, 1 failed</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--agent-failed)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step think">
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 4s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>I'm going to run the acceptance checks myself rather than rely on the orchestrator's earlier runs. Typecheck is slow, so I'll start all four sequentially in the background. In the meantime I'll do the HEAD check and the scope audit.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">HEAD-check and list changed files</span><span class="arg">git rev-parse HEAD &amp;&amp; git diff --name-only …</span><span class="meta">0.2s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">cd $WT &amp;&amp; git rev-parse HEAD &amp;&amp; (git diff --name-only --no-renames 2cf8816728; git ls-files --others --exclude-standard) | sort -u</div><div class="out">2cf8816728d384f003b2937c5a9186abd49d58fc
+src/main/native-chat/shared-skills/codex-enabled-plugins.test.ts
+src/main/native-chat/shared-skills/codex-enabled-plugins.ts
+…</div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name">Run T1 acceptance checks</span><span class="arg">for c in $CMDS; do $c; done</span><span class="meta bad">rc 127</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="out" style="border-top:0">WORKTREE_TREE_T1=4932bede251e3eeab243f69a7b52d571b7eb581c
+== pnpm typecheck:node
+<span class="bad">(eval):1: command not found: pnpm typecheck:node</span>
+rc=127</div></div>
+      </details>
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 1s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>The zsh word splitting issue is the thing to handle here, and the fix is to use eval so the expansion gets parsed as shell syntax.</p></div>
+      </details>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Re-run T1 acceptance checks</span><span class="arg">for c in "pnpm typecheck:node" …</span><span class="meta">4m 51s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">for c in "pnpm typecheck:node" "pnpm typecheck:web" "pnpm typecheck:cli" "pnpm quality:changed"; do eval "$c"; done</div><div class="out">== pnpm typecheck:node
+<span class="ok">✓ No type errors in 17,193 files [19.90s]</span>
+rc=0
+== pnpm typecheck:web
+…</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="msg a">All four checks pass. The exit code 1 came from the loop's last test in my script, not from a check. Committing and merging T1.</div>
+
+  <details class="card" open>
+    <summary>
+      <span class="lead"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>Build · 1 of 5 merged</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>T1 contracts and shared-skill core<span class="meta">merged</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T2 engine launch wiring<span class="meta">working</span></div>
+      <div class="row"><svg style="color:var(--agent-question)"><use href="#alert"/></svg>T3 host catalog, send, skill-use<span class="meta" style="color:var(--agent-question)">needs you</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T4 desktop UI<span class="meta">working</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T5 phone UI<span class="meta">working</span></div>
+    </div>
+  </details>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic work"><use href="#bubble"/></svg><span class="title">Checkpoint 1 review</span><span class="meta">· Working</span></div>
+  <div class="msg a">
+    <p>Progress:</p>
+    <ul>
+      <li><b>T1 (contracts and core):</b> merged.</li>
+      <li><b>T2–T5:</b> being implemented in parallel.</li>
+      <li><b>T1 review:</b> three codex reviewers are going through the T1 diff (about 3,400 lines). A refute pass follows.</li>
+    </ul>
+  </div>
+
+  <div class="act attn"><svg class="hook"><use href="#hook"/></svg><svg class="ic ask"><use href="#alert"/></svg><span class="title">T3 wants to run a Bash command</span><span class="meta">· Needs you</span><button type="button" class="primary">Allow</button><button type="button">Deny</button></div>
+
+  <div class="notice"><svg><use href="#swap"/></svg>Switched Claude → OMP → Claude · 11:52 AM</div>
+  <div class="msg u pill">status?</div>
+
+  <div class="unread"><svg viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>New<svg viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></div>
+
+  <div class="msg a">
+    <p>Five of six pieces of <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span> are merged. T3, the host side, was cut off by the last restart, and I've resumed it from where it stopped.</p>
+    <ul>
+      <li><b>Merged:</b> T1, F1, T2, T4 and T5, at <span class="chip commit"><svg><use href="#commit"/></svg>411a6511d1</span>.</li>
+      <li><b>In progress:</b> T3, about a third done (9 files, ~175 lines).</li>
+    </ul>
+    <p>Sending a picked skill won't work end to end until T3 lands, and no tests have run yet.</p>
+  </div>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic done"><use href="#check"/></svg><span class="title">Final review · 3 rounds</span><span class="meta">· last round clean</span></div>
+  <div class="msg a">The desktop and host tests all pass now, across all five shards. Mobile verify still fails. Looking at why.</div>
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic write"><use href="#pen"/></svg><span class="title">Fixed the mobile overlay test</span><span>· thought, ran 2 commands, edited 1 file</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--tool-write)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find failing mobile test files</span><span class="arg">grep -n -E "FAIL |Test Files" /tmp/qrk53-mobile2.log</span><span class="meta">0.1s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="out" style="border-top:0">Test Files  14 passed (14)
+     Tests  463 passed (463)
+Test Files  <span class="bad">1 failed</span> | 1015 passed | 2 skipped</div></div>
+      </details>
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>The overlay test already mocks MobileNativeChatVisual, so I'll mock the skill sheet the same way, a one-line test-only change I'm making myself.</p></div>
+      </details>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--tool-write)"><use href="#pen"/></svg><span class="name">Edited</span><span class="arg">mobile/src/session/MobileNativeChatOverlay.test.ts</span><span class="meta"><span style="color:var(--diff-added)">+3</span></span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="hunk"><span class="ln ctx">  vi.mock('./MobileNativeChatVisual', () =&gt; ({ useMobileNativeChatVisualRenderer: () =&gt; null }))</span><span class="ln add">+ vi.mock('./MobileNativeChatSkillFileSheet', () =&gt; ({</span><span class="ln add">+   MobileNativeChatSkillFileSheet: 'SkillFileSheet'</span><span class="ln add">+ }))</span></div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Format and run the test-typecheck ratchet</span><span class="arg">pnpm exec oxfmt … &amp;&amp; pnpm check:tests-typecheck</span><span class="meta">38s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">cd mobile &amp;&amp; pnpm exec oxfmt src/session/MobileNativeChatOverlay.test.ts &amp;&amp; pnpm check:tests-typecheck</div><div class="out">Finished in 3ms on 1 files using 10 threads.
+<span class="ok">mobile tests typecheck ratchet OK</span> — 1029 test file(s) in the program</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic exec"><use href="#term"/></svg><span class="title">Pushed 77a109116b</span><span class="meta">· CI run 3 green</span></div>
+  <div class="diff"><span>188 files</span><span class="add">+13k</span><span class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="n"></i></span></div>
+
+  <div class="msg a">
+    <p><span class="chip pr"><svg><use href="#pr"/></svg>PR #770</span> for QRK-53 is green, ready for review, and unmerged.</p>
+    <ul>
+      <li><b>In it:</b> one skill library and one <code class="inline">/</code> menu across every native-chat engine, on desktop and phone.</li>
+      <li><b>Still failing:</b> the cross-version wire check, already tracked as <span class="chip issue"><svg><use href="#issue"/></svg>QRK-38</span>.</li>
+      <li><b>Filed:</b> <span class="chip issue"><svg><use href="#issue"/></svg>QRK-65</span> and <span class="chip issue"><svg><use href="#issue"/></svg>QRK-66</span>, both low.</li>
+    </ul>
+    <p>I haven't merged. Should I?</p>
+  </div>
+  <div class="gap"></div>
+</main><div class="composer-wrap"><div class="composer" data-pin="composer"><div class="ph">Reply to Claude…</div><div class="row"><span class="pill"><svg><use href="#cpu"/></svg>Claude · Opus</span><span class="pill">Auto</span><span class="grow"></span><span class="send" aria-hidden="true"><svg><use href="#up"/></svg></span></div></div></div></div>
+  <div data-state="live" class="tx"><div class="header"><span class="dot" aria-hidden="true"></span><span class="title">QRK-53: Native chat unified skills</span><span>qrk-53-native-chat-unified-skills</span><span class="spacer"></span><span>Claude · Opus</span></div><main class="transcript">
+  <div class="stamp">Dec 2 · 12:25 AM</div>
+  <details class="card" open data-pin="task-card">
+    <summary>
+      <span class="lead"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>Build · 1 of 5 merged</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>T1 contracts and shared-skill core<span class="meta">merged</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T2 engine launch wiring<span class="meta">6m</span></div>
+      <div class="row"><svg style="color:var(--agent-question)"><use href="#alert"/></svg>T3 host catalog, send, skill-use<span class="meta" style="color:var(--agent-question)">needs you</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T4 desktop UI<span class="meta">6m</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T5 phone UI<span class="meta">6m</span></div>
+    </div>
+  </details>
+  <div class="msg a">The three promote reviewers raised 10 candidate findings in total. Next, an independent refute pass in a fresh context tries to kill each one.</div>
+  <details class="run live" open data-pin="live-run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic spin" style="color:var(--agent-working)"><use href="#loader"/></svg><span class="title">Working · 1m 04s</span><span>· ran 3 commands</span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <div class="step think"><summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thinking…</span></summary>
+        <div class="tail">C-lens finding 4 claims the bundle sweep can delete a live chat's folder. The sweep checks age, and bundles younger than 10 minutes are never swept, so I'll check whether a resumed chat refreshes its bundle's mtime before ruling on it.</div>
+      </div>
+    </div>
+  </details>
+</main><div class="strip" data-pin="task-strip"><div class="inner"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg><b>4 tasks running</b><span>· T2, T3, T4, T5</span><span class="grow"></span><svg style="color:var(--agent-question)"><use href="#alert"/></svg>1 needs you</div></div><div class="band" data-pin="attention-band"><div class="inner"><div class="head"><svg><use href="#alert"/></svg>T3 wants to run a command</div><div class="sub">host catalog, send, skill-use · subagent</div><div class="cmdline">pnpm vitest run src/main/native-chat/shared-skills</div><div class="btns"><button type="button" class="btn primary">Allow</button><button type="button" class="btn">Deny</button></div></div></div><div class="composer-wrap"><div class="composer" data-pin="composer"><div class="ph">Reply to Claude…</div><div class="row"><span class="pill"><svg><use href="#cpu"/></svg>Claude · Opus</span><span class="pill">Auto</span><span class="grow"></span><span class="send" aria-hidden="true"><svg><use href="#up"/></svg></span></div></div></div></div>
+  <div data-state="find" class="tx"><div class="header"><span class="dot" aria-hidden="true"></span><span class="title">QRK-53: Native chat unified skills</span><span>qrk-53-native-chat-unified-skills</span><span class="spacer"></span><span>Claude · Opus</span></div><div class="findbar"><div class="inner" data-pin="find-bar"><span class="q">SkillFileSheet</span><span>1 of 3</span><button type="button" class="iconbtn" aria-label="Previous"><svg style="transform:rotate(-90deg)"><use href="#chev"/></svg></button><button type="button" class="iconbtn" aria-label="Next"><svg style="transform:rotate(90deg)"><use href="#chev"/></svg></button></div></div><main class="transcript">
+
+  <div class="stamp">Dec 1 · 3:31 PM</div>
+
+  <div class="msg u">Work on <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span>: Native chat unified skills. I want native chat to have unified skills across harnesses.</div>
+
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="title">Worked for 1m 12s</span><span>· thought, ran 4 commands, used 2 skills</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--tool-search)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 6s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>Quirky's own skills already work across harnesses, so "unified skills" most likely means the user's personal skills, like those in Claude, Codex, Pi, and shared agent folders, should be usable no matter which harness the chat runs on.</p><p>That would mean a Claude skill still being there after switching to Codex mid-session, though the request is ambiguous.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find native chat skill plumbing</span><span class="arg">git grep -ln -e "quirky-native-chat" …</span><span class="meta">0.4s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">git grep -ln -e "quirky-native-chat" -e "quirky-chat-visuals" -e "quirky-brainstorm" | head -60</div><div class="out">docs/native-chat-setup-provisioning-review.md
+docs/quirk/specs/2026-11-30-native-brainstorm/tech.md
+resources/native-chat-visuals/.claude-plugin/plugin.json
+resources/native-chat-visuals/skills/quirky-brainstorm/SKILL.md
+…</div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find skill-related source files</span><span class="arg">git grep -il "skill" -- 'src/**/*.ts' …</span><span class="meta">0.6s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">git grep -il "skill" -- 'src/**/*.ts' 'src/**/*.tsx' | grep -v test | grep -i -e chat -e composer -e skill | head -60</div><div class="out">src/cli/bundled-skill-guides.ts
+src/cli/handlers/skills.ts
+src/main/acp/acp-launch-specs.ts
+src/main/acp/acp-structured-launch-resolution.ts
+…</div></div>
+      </details>
+      <div class="step"><summary><svg class="ic" style="color:var(--tool-search)"><use href="#spark"/></svg><span class="name">Used skill</span><span class="chip skill" style="font-size:12px">quirk:brainstorming</span></summary></div>
+      <div class="step"><summary><svg class="ic" style="color:var(--tool-search)"><use href="#spark"/></svg><span class="name">Used skill</span><span class="chip skill" style="font-size:12px">quirky-brainstorm</span></summary></div>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name">Check whether a native brainstorm is active</span><span class="arg">quirky brainstorm status …</span><span class="meta bad">exit 1</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">quirky brainstorm status --text "Reading how native chat ships skills to each engine" --stage context</div><div class="out">{
+  "ok": false,
+  "error": {
+    "code": <span class="bad">"incompatible_runtime"</span>,
+    "message": "This Quirky host doesn't support quirky brainstorm yet"
+  }
+}</div></div>
+      </details>
+      <details class="step think">
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>Native brainstorm cards aren't available on this host, so I'll run the brainstorm here in chat and ask through <code class="inline">quirky ask</code>. I'm mapping how each engine gets its skills while web research runs alongside.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Get year and check ask CLI availability</span><span class="arg">date +%Y; quirky ask --help</span><span class="meta">0.3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">date +%Y; quirky ask --help 2>&amp;1 | head -30</div><div class="out">2026
+quirky ask
+
+Usage: quirky ask --spec &lt;json|@file&gt; [--timeout-ms &lt;n&gt;] [--chunk-ms &lt;n&gt;] [--json]</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="msg a">Brainstorm cards aren't available on this host, so I'm running the <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span> brainstorm here in chat. I'll hold the first question until the codebase map comes back, so the framing matches what Quirky actually does.</div>
+
+  <details class="card" open>
+    <summary>
+      <span class="lead"><svg style="color:var(--agent-done)"><use href="#checkc"/></svg>4 research agents · all done</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Map skill delivery per engine<span class="meta">1m 48s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Map composer skill pickers<span class="meta">2m 10s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Research skill portability patterns<span class="meta">3m 02s</span></div>
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>Research skill sharing pitfalls<span class="meta">2m 41s</span></div>
+    </div>
+  </details>
+
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="title">Thought for 2s</span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps"><div class="step think"><div class="thought" style="margin-left:0"><p>Pi gets no bundled skills either, so my claim that Quirky's two skills reach every engine is wrong, since pi and Antigravity don't get them. I need to fix the question text, and then I'll send it.</p></div></div></div>
+  </details>
+  <div class="msg a">The map confirms your skills stay inside each engine. It also turned up a gap: pi and Antigravity chats don't get Quirky's own visuals and brainstorm skills either.</div>
+  <div class="msg a q">
+    <div class="qtext">What should "unified skills across harnesses" mean in native chat? Today a harness switch leaves your skills behind.</div>
+    <ol>
+      <li class="picked"><span class="n"><svg width="13" height="13"><use href="#check"/></svg></span><span><b>Library and picker</b><span class="rec">Recommended</span><span class="d">A skill installed for any engine works in every engine, and the <code class="inline">/</code> menu lists the same skills everywhere.</span></span></li>
+      <li><span class="n">2</span><span><b>One library only</b><span class="d">Every engine loads every skill, but each keeps its own menu and syntax.</span></span></li>
+      <li><span class="n">3</span><span><b>One picker only</b><span class="d">Menus match, but each engine still sees only its own skills.</span></span></li>
+    </ol>
+  </div>
+
+  <div class="notice"><svg><use href="#restart"/></svg>Quirky restarted · 4:01 PM</div>
+
+  <div class="msg a">All four research agents finished before the restart, and you'd answered the scope question. Only the first drill-in was cut off, so I'm asking it again.</div>
+
+  <div class="msg a">
+    <p>All the research is back. Three approaches:</p>
+    <ol>
+      <li><b>Curated bundle per launch:</b> the host builds one skill inventory and hands each engine only the skills it lacks.</li>
+      <li><b>Pointer and index everywhere:</b> skip native loading and add a skill index to every chat's instructions.</li>
+      <li><b>Raw folders passed through:</b> least code, but it can't drop duplicates or honor off switches.</li>
+    </ol>
+  </div>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic done"><use href="#check"/></svg><span class="title">You picked Curated bundle per launch</span></div>
+
+  <div class="msg a">
+    <p>Here's the mock. Five screens, picked from the tabs along the top.</p>
+    <div class="visual" data-pin="visual"><div class="thumb" aria-hidden="true"></div><div><div class="t">Unified skills mock v1</div><div class="s2">Composer menu · Transcript · Skills page · Phone · Older host</div></div><button type="button" class="iconbtn" data-viewer="visual" aria-label="Open full size" style="margin-left:auto"><svg><use href="#expand"/></svg></button></div>
+  </div>
+
+  <div class="quote">Here's the mock. Five screens, picked from the tabs along the top. Unified skills mock v1</div>
+  <div class="msg u pill">looks right</div>
+
+  <div class="msg a">
+    <p><b>Design 1 of 3: data flow.</b> When a chat's engine starts, the host hands it the skills it doesn't already load. On send, a picked skill is translated into the engine's own form:</p>
+    <div class="codeblock">
+      <div class="bar"><span>Plain text</span><button type="button" class="iconbtn" data-viewer="code" aria-label="Open full size"><svg><use href="#expand"/></svg></button><button type="button" class="iconbtn" aria-label="Copy"><svg><use href="#copy"/></svg></button></div>
+<pre><span class="k">Claude</span>   <span class="s">/name</span>
+<span class="k">Codex</span>    <span class="s">skill item</span>
+<span class="k">pi</span>       <span class="s">/skill:name</span>
+<span class="k">ACP</span>      <span class="s">/name</span>
+<span class="c"># pick-to-use engines get a pointer to the SKILL.md</span></pre>
+    </div>
+    <p>Does this part look right?</p>
+  </div>
+
+  <div class="msg u pill">approve</div>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic write"><use href="#pen"/></svg><span class="title">Wrote logic.md</span><span class="meta">· 16 scenarios</span></div>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic exec"><use href="#term"/></svg><span class="title">Committed spec</span><span class="meta">· 051ad982a2</span></div>
+  <div class="msg a">The logic spec is committed as <span class="chip commit"><svg><use href="#commit"/></svg>cc753374af</span> on the QRK-53 branch: <span class="chip file"><svg><use href="#file"/></svg>logic.md</span>. Nothing is pushed yet. Next is the tech spec, then the build.</div>
+
+  <div class="stamp">Dec 2 · 12:20 AM</div>
+
+  <div class="msg a">T1 reports done, with all four checks passing. Now the audit: HEAD unchanged, every changed file inside its declared scope, then I re-run its checks myself.</div>
+  <details class="run">
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="title">Audited T1</span><span>· thought, ran 4 commands, 1 failed</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--agent-failed)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step think">
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 4s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>I'm going to run the acceptance checks myself rather than rely on the orchestrator's earlier runs. Typecheck is slow, so I'll start all four sequentially in the background. In the meantime I'll do the HEAD check and the scope audit.</p></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">HEAD-check and list changed files</span><span class="arg">git rev-parse HEAD &amp;&amp; git diff --name-only …</span><span class="meta">0.2s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">cd $WT &amp;&amp; git rev-parse HEAD &amp;&amp; (git diff --name-only --no-renames 2cf8816728; git ls-files --others --exclude-standard) | sort -u</div><div class="out">2cf8816728d384f003b2937c5a9186abd49d58fc
+src/main/native-chat/shared-skills/codex-enabled-plugins.test.ts
+src/main/native-chat/shared-skills/codex-enabled-plugins.ts
+…</div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name">Run T1 acceptance checks</span><span class="arg">for c in $CMDS; do $c; done</span><span class="meta bad">rc 127</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="out" style="border-top:0">WORKTREE_TREE_T1=4932bede251e3eeab243f69a7b52d571b7eb581c
+== pnpm typecheck:node
+<span class="bad">(eval):1: command not found: pnpm typecheck:node</span>
+rc=127</div></div>
+      </details>
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 1s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>The zsh word splitting issue is the thing to handle here, and the fix is to use eval so the expansion gets parsed as shell syntax.</p></div>
+      </details>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Re-run T1 acceptance checks</span><span class="arg">for c in "pnpm typecheck:node" …</span><span class="meta">4m 51s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">for c in "pnpm typecheck:node" "pnpm typecheck:web" "pnpm typecheck:cli" "pnpm quality:changed"; do eval "$c"; done</div><div class="out">== pnpm typecheck:node
+<span class="ok">✓ No type errors in 17,193 files [19.90s]</span>
+rc=0
+== pnpm typecheck:web
+…</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="msg a">All four checks pass. The exit code 1 came from the loop's last test in my script, not from a check. Committing and merging T1.</div>
+
+  <details class="card" open>
+    <summary>
+      <span class="lead"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>Build · 1 of 5 merged</span>
+      <span class="all">See all <svg class="chev"><use href="#chev"/></svg></span>
+    </summary>
+    <div class="rows">
+      <div class="row"><svg style="color:var(--agent-done)"><use href="#check"/></svg>T1 contracts and shared-skill core<span class="meta">merged</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T2 engine launch wiring<span class="meta">working</span></div>
+      <div class="row"><svg style="color:var(--agent-question)"><use href="#alert"/></svg>T3 host catalog, send, skill-use<span class="meta" style="color:var(--agent-question)">needs you</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T4 desktop UI<span class="meta">working</span></div>
+      <div class="row"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg>T5 phone UI<span class="meta">working</span></div>
+    </div>
+  </details>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic work"><use href="#bubble"/></svg><span class="title">Checkpoint 1 review</span><span class="meta">· Working</span></div>
+  <div class="msg a">
+    <p>Progress:</p>
+    <ul>
+      <li><b>T1 (contracts and core):</b> merged.</li>
+      <li><b>T2–T5:</b> being implemented in parallel.</li>
+      <li><b>T1 review:</b> three codex reviewers are going through the T1 diff (about 3,400 lines). A refute pass follows.</li>
+    </ul>
+  </div>
+
+  <div class="act attn"><svg class="hook"><use href="#hook"/></svg><svg class="ic ask"><use href="#alert"/></svg><span class="title">T3 wants to run a Bash command</span><span class="meta">· Needs you</span><button type="button" class="primary">Allow</button><button type="button">Deny</button></div>
+
+  <div class="notice"><svg><use href="#swap"/></svg>Switched Claude → OMP → Claude · 11:52 AM</div>
+  <div class="msg u pill">status?</div>
+
+  <div class="unread"><svg viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>New<svg viewBox="0 0 200 6" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></div>
+
+  <div class="msg a">
+    <p>Five of six pieces of <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span> are merged. T3, the host side, was cut off by the last restart, and I've resumed it from where it stopped.</p>
+    <ul>
+      <li><b>Merged:</b> T1, F1, T2, T4 and T5, at <span class="chip commit"><svg><use href="#commit"/></svg>411a6511d1</span>.</li>
+      <li><b>In progress:</b> T3, about a third done (9 files, ~175 lines).</li>
+    </ul>
+    <p>Sending a picked skill won't work end to end until T3 lands, and no tests have run yet.</p>
+  </div>
+
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic done"><use href="#check"/></svg><span class="title">Final review · 3 rounds</span><span class="meta">· last round clean</span></div>
+  <div class="msg a">The desktop and host tests all pass now, across all five shards. Mobile verify still fails. Looking at why.</div>
+  <details class="run" open data-keep>
+    <summary><svg class="hook"><use href="#hook"/></svg><svg class="ic write"><use href="#pen"/></svg><span class="title">Fixed the mobile overlay test</span><span>· thought, ran 2 commands, edited 1 file</span><span class="dots" aria-hidden="true"><i style="background:var(--tool-exec)"></i><i style="background:var(--tool-write)"></i></span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="steps">
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Find failing mobile test files</span><span class="arg">grep -n -E "FAIL |Test Files" /tmp/qrk53-mobile2.log</span><span class="meta">0.1s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="out" style="border-top:0">Test Files  14 passed (14)
+     Tests  463 passed (463)
+Test Files  <span class="bad">1 failed</span> | 1015 passed | 2 skipped</div></div>
+      </details>
+      <details class="step think" open>
+        <summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thought for 3s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="thought"><p>The overlay test already mocks MobileNativeChatVisual, so I'll mock the skill sheet the same way, a one-line test-only change I'm making myself.</p></div>
+      </details>
+      <details class="step" open>
+        <summary><svg class="ic" style="color:var(--tool-write)"><use href="#pen"/></svg><span class="name">Edited</span><span class="arg">mobile/src/session/MobileNativeChatOverlay.test.ts</span><span class="meta"><span style="color:var(--diff-added)">+3</span></span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="hunk"><span class="ln ctx">  vi.mock('./MobileNativeChatVisual', () =&gt; ({ useMobileNativeChatVisualRenderer: () =&gt; null }))</span><span class="ln add">+ vi.mock('./MobileNativeChat<mark class="cur">SkillFileSheet</mark>', () =&gt; ({</span><span class="ln add">+   MobileNativeChat<mark>SkillFileSheet</mark>: '<mark>SkillFileSheet</mark>'</span><span class="ln add">+ }))</span></div></div>
+      </details>
+      <details class="step">
+        <summary><svg class="ic" style="color:var(--tool-exec)"><use href="#term"/></svg><span class="name">Format and run the test-typecheck ratchet</span><span class="arg">pnpm exec oxfmt … &amp;&amp; pnpm check:tests-typecheck</span><span class="meta">38s</span><svg class="chev"><use href="#chev"/></svg></summary>
+        <div class="io"><div class="cmd">cd mobile &amp;&amp; pnpm exec oxfmt src/session/MobileNativeChatOverlay.test.ts &amp;&amp; pnpm check:tests-typecheck</div><div class="out">Finished in 3ms on 1 files using 10 threads.
+<span class="ok">mobile tests typecheck ratchet OK</span> — 1029 test file(s) in the program</div></div>
+      </details>
+    </div>
+  </details>
+  <div class="act"><svg class="hook"><use href="#hook"/></svg><svg class="ic exec"><use href="#term"/></svg><span class="title">Pushed 77a109116b</span><span class="meta">· CI run 3 green</span></div>
+  <div class="diff"><span>188 files</span><span class="add">+13k</span><span class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="n"></i></span></div>
+
+  <div class="msg a">
+    <p><span class="chip pr"><svg><use href="#pr"/></svg>PR #770</span> for QRK-53 is green, ready for review, and unmerged.</p>
+    <ul>
+      <li><b>In it:</b> one skill library and one <code class="inline">/</code> menu across every native-chat engine, on desktop and phone.</li>
+      <li><b>Still failing:</b> the cross-version wire check, already tracked as <span class="chip issue"><svg><use href="#issue"/></svg>QRK-38</span>.</li>
+      <li><b>Filed:</b> <span class="chip issue"><svg><use href="#issue"/></svg>QRK-65</span> and <span class="chip issue"><svg><use href="#issue"/></svg>QRK-66</span>, both low.</li>
+    </ul>
+    <p>I haven't merged. Should I?</p>
+  </div>
+  <div class="gap"></div>
+</main><div class="composer-wrap"><div class="composer" data-pin="composer"><div class="ph">Reply to Claude…</div><div class="row"><span class="pill"><svg><use href="#cpu"/></svg>Claude · Opus</span><span class="pill">Auto</span><span class="grow"></span><span class="send" aria-hidden="true"><svg><use href="#up"/></svg></span></div></div></div></div>
+</section>
+
+<section data-screen="appearance">
+  <div data-state="default" class="on">
+    <div class="settings" data-pin="appearance">
+      <h2>Chat</h2><p class="lead">Settings › Appearance › Chat</p>
+      <div class="setrow new" data-pin="density"><div class="l"><b>Work detail<span class="tag">New</span></b><span>Compact folds thinking and tool calls into one line per run. Failed steps always show.</span></div>
+        <span class="seg" role="group" aria-label="Work detail"><button type="button" aria-pressed="true" data-density="compact">Compact</button><button type="button" aria-pressed="false" data-density="detailed">Detailed</button></span></div>
+      <div class="setrow"><div class="l"><b>Text size</b><span>Message and activity text in chats.</span></div><span class="pill" style="background:var(--secondary);padding:3px 10px;border-radius:8px;font-size:12px">14 px</span></div>
+      <div class="setrow"><div class="l"><b>Width</b><span>How wide the transcript column gets.</span></div><span class="seg"><button type="button" aria-pressed="true">Comfortable</button><button type="button" aria-pressed="false">Wide</button><button type="button" aria-pressed="false">Full</button></span></div>
+      <div class="setrow"><div class="l"><b>Contrast</b><span>Text contrast on the chat canvas.</span></div><span class="pill" style="background:var(--secondary);padding:3px 10px;border-radius:8px;font-size:12px">100%</span></div>
+      <p class="notin" style="margin-top:14px">Other appearance settings are not in this mock.</p>
+    </div>
+  </div>
+</section>
+
+<section data-screen="phone">
+  <div data-state="default" class="on">
+    <div class="phonewrap">
+      <div><div class="phone" data-pin="phone-transcript"><div class="pbar"><b>QRK-53: unified skills</b>Claude</div><main class="transcript">
+  <div class="stamp">Dec 1 · 3:31 PM</div>
+  <div class="msg u">Work on <span class="chip issue"><svg><use href="#issue"/></svg>QRK-53</span>: Native chat unified skills.</div>
+  <div class="run"><summary style="list-style:none;display:flex;align-items:center;gap:6px;color:var(--chat-fg-faint)"><svg class="hook" style="width:16px;height:14px;color:color-mix(in srgb,var(--foreground) 24%,transparent);margin-top:4px"><use href="#hook"/></svg><svg class="ic" style="width:14px;height:14px"><use href="#brain"/></svg><span style="color:var(--chat-fg)">Worked for 1m 12s</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">· ran 4 commands, 1 failed</span></summary></div>
+  <div class="run" style="margin-top:4px"><div class="steps" style="margin-top:0"><div class="step"><summary><svg class="ic" style="color:var(--agent-failed)"><use href="#x"/></svg><span class="name" style="white-space:normal">Check whether a native brainstorm is active</span><span class="meta bad">exit 1</span></summary></div></div></div>
+  <div class="msg a">Brainstorm cards aren't available on this host, so I'm running the brainstorm here in chat.</div>
+  <div class="card"><summary style="list-style:none"><span class="lead"><svg style="color:var(--agent-done)"><use href="#checkc"/></svg>4 research agents · all done</span><span class="all">See all <svg class="chev"><use href="#chev"/></svg></span></summary></div>
+  <div class="msg a q"><div class="qtext">What should "unified skills" mean?</div><ol><li class="picked"><span class="n"><svg width="13" height="13"><use href="#check"/></svg></span><span><b>Library and picker</b></span></li><li><span class="n">2</span><span><b>One library only</b></span></li><li><span class="n">3</span><span><b>One picker only</b></span></li></ol></div>
+  <div class="notice"><svg><use href="#restart"/></svg>Quirky restarted · 4:01 PM</div>
+  <div class="quote">Here's the mock. Five screens, picked from the tabs along the top.</div>
+  <div class="msg u pill">looks right</div>
+  <div class="unread"><svg viewBox="0 0 200 6" preserveAspectRatio="none"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>New<svg viewBox="0 0 200 6" preserveAspectRatio="none"><path d="M0 3 Q2.5 0 5 3 T10 3 T15 3 T20 3 T25 3 T30 3 T35 3 T40 3 T45 3 T50 3 T55 3 T60 3 T65 3 T70 3 T75 3 T80 3 T85 3 T90 3 T95 3 T100 3 T105 3 T110 3 T115 3 T120 3 T125 3 T130 3 T135 3 T140 3 T145 3 T150 3 T155 3 T160 3 T165 3 T170 3 T175 3 T180 3 T185 3 T190 3 T195 3 T200 3" fill="none" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"/></svg></div>
+  <div class="msg a"><span class="chip pr"><svg><use href="#pr"/></svg>PR #770</span> is green, ready for review, and unmerged.</div>
+</main><div class="pcomp"><span class="grow">Reply to Claude…</span><span class="send" style="width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--primary);color:#0c0d0f"><svg style="width:14px;height:14px"><use href="#up"/></svg></span></div></div><div class="caption">Finished session</div></div>
+      <div><div class="phone" data-pin="phone-live"><div class="pbar"><b>QRK-53: unified skills</b>Claude</div><main class="transcript">
+  <div class="msg a">The three promote reviewers raised 10 candidate findings. A refute pass is next.</div>
+  <div class="run"><summary style="list-style:none;display:flex;align-items:center;gap:6px;color:var(--chat-fg-faint)"><svg style="width:16px;height:14px;color:color-mix(in srgb,var(--foreground) 24%,transparent);margin-top:4px"><use href="#hook"/></svg><svg class="spin" style="width:14px;height:14px;color:var(--agent-working)"><use href="#loader"/></svg><span style="color:var(--chat-fg)">Working · 1m 04s</span></summary>
+    <div class="steps"><div class="step think"><summary><svg class="ic" style="color:var(--chat-fg-faint)"><use href="#brain"/></svg><span class="name">Thinking…</span></summary><div class="tail">The sweep checks age, and bundles younger than 10 minutes are never swept, so I'll check whether a resumed chat refreshes its bundle's mtime.</div></div></div></div>
+</main><div class="strip" style="padding:0 10px"><div class="inner"><svg class="spin" style="color:var(--agent-working)"><use href="#loader"/></svg><b>4 tasks running</b><span class="grow"></span><svg style="color:var(--agent-question)"><use href="#alert"/></svg>1 needs you</div></div><div class="band" style="padding:0 10px;margin-bottom:6px"><div class="inner"><div class="head"><svg><use href="#alert"/></svg>T3 wants to run a command</div><div class="cmdline" style="margin:8px 0 0">pnpm vitest run src/main/native-chat/shared-skills</div><div class="btns" style="margin-left:0"><button type="button" class="btn primary">Allow</button><button type="button" class="btn">Deny</button></div></div></div><div class="pcomp"><span class="grow">Reply to Claude…</span></div></div><div class="caption">Live, with a permission waiting</div></div>
+    </div>
+  </div>
+</section>
+
+<div class="modal-back" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+  <div class="modal">
+    <div class="mh"><span id="viewer-title">Plain text</span><span class="s" id="viewer-sub">from Design 1 of 3</span><span class="grow"></span><button type="button" class="iconbtn" aria-label="Copy"><svg><use href="#copy"/></svg></button><button type="button" class="iconbtn" id="viewer-close" aria-label="Close"><svg><use href="#x"/></svg></button></div>
+    <div id="viewer-code"><pre><span class="k">Claude</span>   <span class="s">/name</span>
+<span class="k">Codex</span>    <span class="s">skill item</span>
+<span class="k">pi</span>       <span class="s">/skill:name</span>
+<span class="k">ACP</span>      <span class="s">/name</span>
+<span class="c"># pick-to-use engines get a pointer to the SKILL.md</span></pre></div>
+    <div id="viewer-visual" class="vis" hidden><div class="frame">Unified skills mock v1, full size</div></div>
+  </div>
+</div>
+
+<script>
+const STATES = { transcript: [['compact','Finished · Compact'],['detailed','Finished · Detailed'],['live','Live'],['find','Find in chat']], appearance: [], phone: [] }
+let density = 'compact'
+function applyDensity(root, mode) {
+  root.querySelectorAll('details.run').forEach((r) => {
+    if (r.hasAttribute('data-keep')) { r.open = true; return }
+    const failed = r.querySelector('.meta.bad')
+    r.open = mode === 'detailed' || !!failed
+    r.querySelectorAll('.steps > *').forEach((st) => st.classList.toggle('has-bad', !!st.querySelector('.meta.bad')))
+    const steps = r.querySelector('.steps')
+    if (steps && failed && mode === 'compact' && !r.classList.contains('live')) {
+      r.classList.add('failonly')
+      const hidden = steps.querySelectorAll(':scope > :not(.has-bad)').length
+      const more = document.createElement('div'); more.className = 'more'
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Show ' + hidden + ' more steps'
+      b.onclick = () => { r.classList.remove('failonly') }
+      more.append(b); steps.append(more)
+    }
+    r.querySelectorAll('details.step').forEach((s) => {
+      const bad = s.querySelector('.meta.bad')
+      s.open = !!bad || (mode === 'detailed' && s.classList.contains('think') === false && false)
+    })
+  })
+}
+document.querySelectorAll('[data-state="compact"]').forEach((el) => applyDensity(el, 'compact'))
+document.querySelectorAll('[data-state="detailed"]').forEach((el) => applyDensity(el, 'detailed'))
+document.querySelectorAll('[data-state="find"]').forEach((el) => { applyDensity(el, 'compact'); el.querySelectorAll('details.step').forEach((s) => { if (s.querySelector('mark')) s.open = true }) })
+function route() {
+  const [, screen = 'transcript', state] = location.hash.split('/')
+  const scr = STATES[screen] ? screen : 'transcript'
+  document.querySelectorAll('[data-screen]').forEach((s) => s.classList.toggle('on', s.dataset.screen === scr))
+  document.querySelectorAll('.nav a').forEach((a) => a.toggleAttribute('aria-current', a.getAttribute('href') === '#/' + scr) || a.setAttribute('aria-current', a.getAttribute('href') === '#/' + scr ? 'page' : ''))
+  document.querySelectorAll('.nav a').forEach((a) => { if (a.getAttribute('href') !== '#/' + scr) a.removeAttribute('aria-current') })
+  const st = document.getElementById('states'); st.innerHTML = ''
+  const list = STATES[scr]
+  if (list.length) {
+    const cur = list.some(([k]) => k === state) ? state : (scr === 'transcript' ? density : list[0][0])
+    const seg = document.createElement('span'); seg.className = 'seg'; seg.setAttribute('role','group'); seg.setAttribute('aria-label','State')
+    list.forEach(([k, label]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.setAttribute('aria-pressed', String(k === cur)); b.onclick = () => { location.hash = '#/' + scr + '/' + k }; seg.append(b) })
+    st.append(seg)
+    document.querySelectorAll('[data-screen="' + scr + '"] > [data-state]').forEach((d) => d.classList.toggle('on', d.dataset.state === cur))
+  }
+  window.scrollTo(0, 0)
+}
+window.addEventListener('hashchange', route); route()
+document.querySelectorAll('[data-density]').forEach((b) => b.addEventListener('click', () => {
+  density = b.dataset.density
+  document.querySelectorAll('[data-density]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+}))
+const viewer = document.getElementById('viewer')
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-viewer]'); if (!t) return
+  const kind = t.dataset.viewer
+  document.getElementById('viewer-code').hidden = kind !== 'code'
+  document.getElementById('viewer-visual').hidden = kind !== 'visual'
+  document.getElementById('viewer-title').textContent = kind === 'code' ? 'Plain text' : 'Unified skills mock v1'
+  document.getElementById('viewer-sub').textContent = kind === 'code' ? 'from Design 1 of 3' : 'inline visual'
+  viewer.classList.add('on'); document.getElementById('viewer-close').focus()
+})
+document.getElementById('viewer-close').onclick = () => viewer.classList.remove('on')
+viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.classList.remove('on') })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') viewer.classList.remove('on') })
+</script>
+</body></html>

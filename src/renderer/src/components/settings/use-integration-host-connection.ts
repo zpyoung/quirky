@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { defaultScopeHost } from '@/lib/default-creation-host'
 import { getRuntimeTargetHostId } from '@/runtime/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
@@ -47,9 +46,9 @@ export function useIntegrationHostConnection<Status>(
   }
 }
 
-export function isDefaultIntegrationHost(target: RuntimeClientTarget): boolean {
-  return (
-    getRuntimeTargetHostId(target) ===
-    getRuntimeTargetHostId(defaultScopeHost(useAppStore.getState().settings))
-  )
+export function isDefaultIntegrationHost(
+  target: RuntimeClientTarget,
+  defaultTarget: RuntimeClientTarget
+): boolean {
+  return getRuntimeTargetHostId(target) === getRuntimeTargetHostId(defaultTarget)
 }

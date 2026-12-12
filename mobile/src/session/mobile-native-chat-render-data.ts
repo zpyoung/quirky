@@ -12,7 +12,9 @@ import {
   isUndrawnProviderFrameMessage
 } from '../../../src/shared/native-chat-tool-fold'
 import { projectNativeChatTaskListFrames } from '../../../src/shared/native-chat-task-list-frames'
+import { recordNativeChatBlockSources } from '../../../src/shared/native-chat-work-run-sources'
 import { foldSubagentItems } from '../../../src/shared/native-chat-subagent-items'
+import { mergeRevisedNativeChatToolCalls } from '../../../src/shared/native-chat-tool-call-revisions'
 import { prepareNativeChatMessages } from '../../../src/shared/native-chat-message-preparation'
 import {
   isImageRefBlock,
@@ -20,6 +22,7 @@ import {
   type NativeChatMessage
 } from '../../../src/shared/native-chat-types'
 import { isImageSourceUserTurn } from './mobile-native-chat-image-transcript-markers'
+import { mobileNativeChatWithoutTaskSpawnCalls } from './mobile-native-chat-task-roster'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 
 /** The centered empty-state copy for a chat with no messages, mirroring the
@@ -63,9 +66,17 @@ export type MobileNativeChatPendingItem = {
   sentAt?: number
 }
 
+/**
+ * The conversation's rows as the phone draws them. `subagentPrompts` names the prompt rows a
+ * subagent raised (by row id) that still draw here: an answered one is a step in that subagent's
+ * own scope, as on desktop; the subagent's other rows stay out. `statedTurns` is the turn each
+ * journal row states it belongs to (`agentJournalStatedTurns`), which scopes call joins.
+ */
 export function foldMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
-  agent: AgentType
+  agent: AgentType,
+  subagentPrompts?: Pick<ReadonlyMap<string, unknown>, 'has'> | null,
+  statedTurns?: ReadonlyMap<string, string> | null
 ): NativeChatMessage[] {
   // The conversation only: a subagent's rows are that subagent's, and mobile shows
   // each spawn as its roster row (one line per child) rather than the child's own rows.
@@ -73,22 +84,30 @@ export function foldMobileNativeChatMessages(
   // user's message. An unrecognised event with no words of its own is stored, not drawn, so
   // it goes before folding and never splits a tool run. A Codex plan update draws as its task
   // list, projected after folding as desktop does, so it never takes another call's result; one
-  // whose payload cannot be read draws nothing, as on desktop.
-  return projectNativeChatTaskListFrames(
-    stripNoiseMessages(
-      foldToolMessages(
-        foldSubagentItems(
-          prepareNativeChatMessages(
-            messages.filter(
-              (message) =>
-                isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
-            ),
-            agent
-          )
-        )
-      )
+  // whose payload cannot be read draws nothing, as on desktop. A call revised by a later journal
+  // item of its turn draws once, keyed by its first item, as desktop draws it.
+  const unfolded = foldSubagentItems(
+    prepareNativeChatMessages(
+      mergeRevisedNativeChatToolCalls(
+        mobileNativeChatWithoutTaskSpawnCalls(
+          messages.filter(
+            (message) =>
+              (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
+              !isUndrawnProviderFrameMessage(message)
+          ),
+          messages,
+          statedTurns
+        ),
+        statedTurns
+      ),
+      agent
     )
-  ).filter((message) => !isWordlessProviderFrameMessage(message))
+  )
+  // each call keeps its own item's identity and timing once folding merges it into another row
+  recordNativeChatBlockSources(unfolded)
+  return projectNativeChatTaskListFrames(stripNoiseMessages(foldToolMessages(unfolded))).filter(
+    (message) => !isWordlessProviderFrameMessage(message)
+  )
 }
 
 /** Assemble the folded transcript, streaming text, and optimistic user echoes. */

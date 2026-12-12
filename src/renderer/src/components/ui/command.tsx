@@ -172,6 +172,7 @@ function CommandInput({
 function CommandList({
   className,
   animateHeight = false,
+  id,
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
@@ -179,6 +180,7 @@ function CommandList({
   animateHeight?: boolean
 }) {
   const internalRef = React.useRef<HTMLDivElement>(null)
+  const generatedIdRef: { current: string | null } = React.useRef(null)
 
   // Why: Radix Dialog applies react-remove-scroll which calls preventDefault()
   // on wheel events for portaled elements (e.g. Popover) outside the Dialog's
@@ -205,13 +207,28 @@ function CommandList({
   const mergedRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       internalRef.current = node
+      if (node) {
+        // Why: cmdk overwrites the list id after spreading props, so a caller id only
+        // reaches the DOM (and the aria-controls pointing at it) when applied to the node.
+        if (id && generatedIdRef.current === null && node.id !== id) {
+          generatedIdRef.current = node.id
+        }
+        const appliedId = id ?? generatedIdRef.current
+        if (appliedId) {
+          node.id = appliedId
+          node
+            .closest('[cmdk-root]')
+            ?.querySelector('[cmdk-input]')
+            ?.setAttribute('aria-controls', appliedId)
+        }
+      }
       if (typeof ref === 'function') {
         ref(node)
       } else if (ref) {
         ref.current = node
       }
     },
-    [ref]
+    [ref, id]
   )
 
   return (

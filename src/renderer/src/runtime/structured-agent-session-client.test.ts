@@ -30,7 +30,9 @@ vi.mock('./local-runtime-capabilities', () => ({
 
 import {
   callStructuredAgentSession,
+  markStructuredAgentSessionRead,
   readStructuredAgentSessionConversationOutline,
+  readStructuredAgentSessionReadPosition,
   subscribeStructuredAgentSession,
   supportsStructuredAgentSessionPromptCancel
 } from './structured-agent-session-client'
@@ -222,5 +224,34 @@ describe('conversation outline read', () => {
     await expect(
       readStructuredAgentSessionConversationOutline(target, 'session-1')
     ).rejects.toThrow('structured_agent_session_not_attached')
+  })
+})
+
+describe('read position capability', () => {
+  const target = { kind: 'environment', environmentId: 'env-1' } as const
+  const position = { epoch: 'e1', itemId: 'r2', position: { sequence: 2, index: 0 } }
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('never asks or writes to a host that predates read positions', async () => {
+    mocks.supportsCapability.mockResolvedValue(false)
+    await expect(readStructuredAgentSessionReadPosition(target, 's1')).resolves.toBeNull()
+    await expect(markStructuredAgentSessionRead(target, 's1', position)).resolves.toBeNull()
+    expect(mocks.call).not.toHaveBeenCalled()
+  })
+
+  it('reads the host place and reads a malformed one as none', async () => {
+    mocks.supportsCapability.mockResolvedValue(true)
+    mocks.call.mockResolvedValueOnce({ position, firstUnreadReplyItemId: 'r3' })
+    await expect(readStructuredAgentSessionReadPosition(target, 's1')).resolves.toEqual({
+      position,
+      firstUnreadReplyItemId: 'r3'
+    })
+    mocks.call.mockResolvedValueOnce({ position: { epoch: 'e1' } })
+    await expect(readStructuredAgentSessionReadPosition(target, 's1')).resolves.toEqual({
+      position: null
+    })
   })
 })

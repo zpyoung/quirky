@@ -73,4 +73,16 @@ describe('dockSummary', () => {
       subagentCount: 2
     })
   })
+
+  it('leaves a running subagent the tasks strip lists to the strip alone', () => {
+    const agents = roster(
+      { id: 'a', label: 'A', state: 'working' },
+      { id: 'b', label: 'B', state: 'failed', settledAt: 150 }
+    )
+    expect(dockSummary(roster(agents.get('a')!.entry), [], NONE, NONE, new Set(['a']))).toBeNull()
+    expect(dockSummary(agents, [worker], NONE, NONE, new Set(['a']))?.rows).toMatchObject([
+      { kind: 'worker' },
+      { kind: 'subagent', entry: { id: 'b' } }
+    ])
+  })
 })

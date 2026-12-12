@@ -4,6 +4,7 @@ import type {
   AgentJournalMessageItem
 } from '../../shared/agent-session-journal-types'
 import type { NativeChatBlock } from '../../shared/native-chat-types'
+import type { NativeChatToolTiming } from '../../shared/native-chat-tool-identity'
 import { journalPayload } from '../native-chat/agent-session-journal/journal-payload-bounds'
 
 export type ClaudeMessageEnvelope = {
@@ -176,6 +177,8 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
+  /** Host-observed interval; absent when the host never saw the call start. */
+  timing?: NativeChatToolTiming
 }): AgentJournalItemBody {
   return {
     kind: 'tool-call',
@@ -183,6 +186,7 @@ export function claudeToolBody(input: {
     input: input.tool.input,
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
+    ...(input.timing ? { timing: input.timing } : {}),
     ...(input.result ? { output: journalPayload(input.result.output) } : {})
   }
 }

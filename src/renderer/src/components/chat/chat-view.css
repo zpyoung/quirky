@@ -13,3 +13,8 @@
 .chat-view-list {
   overflow-anchor: none;
 }
+
+/* Wide content (code, tables, diffs, visuals) takes the column; its overflow stays inside it. */
+[data-chat-bubble]:has(pre, table, iframe, [data-chat-wide]) {
+  width: 100%;
+}

@@ -42,6 +42,17 @@ export const toolStyles = themedStyleSheet(() => ({
     flexShrink: 1,
     color: colors.textMuted
   },
+  headerFailed: {
+    color: colors.statusRed
+  },
+  headerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3
+  },
+  showMore: {
+    paddingVertical: 2
+  },
   members: {
     marginLeft: 7,
     marginTop: 2,

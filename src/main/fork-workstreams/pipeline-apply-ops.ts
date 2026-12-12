@@ -1,6 +1,7 @@
 import { copyFile, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
+  PipelineDefinition,
   PipelineLibraryEntry,
   PipelineRun,
   StageView,
@@ -24,8 +25,32 @@ import {
   resolveStageInputsContext,
   type PipelineCaller
 } from './pipeline-stage-helpers'
+import { withRepoGateOverrides } from './pipeline-store'
 import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import { workstreamError } from './workstream-escalation-port'
+
+async function withLocalRepoGateOverrides(
+  ctx: PipelineRuntimeContext,
+  definition: PipelineDefinition,
+  workstream: Workstream
+): Promise<PipelineDefinition> {
+  const lookup = ctx.deps.pipelines.gateOverridesForRepo
+  if (!lookup) {
+    return definition
+  }
+  const repoIds = new Set<string>()
+  for (const member of workstream.members) {
+    const resolved = await ctx.deps.resolveLocalWorkspace(member.workspaceKey)
+    if (resolved?.kind === 'git') {
+      repoIds.add(resolved.repoId)
+    }
+  }
+  let enriched = definition
+  for (const repoId of repoIds) {
+    enriched = withRepoGateOverrides(enriched, repoId, await lookup(repoId))
+  }
+  return enriched
+}
 
 async function requireValidPipeline(
   ctx: PipelineRuntimeContext,
@@ -67,11 +92,12 @@ export async function applyPipeline(
     )
   }
 
+  const enrichedDefinition = await withLocalRepoGateOverrides(ctx, definition, current)
   const at = new Date(ctx.now()).toISOString()
   const runId = `prun_${createUlid(ctx.now())}`
   const run = createPipelineRunRecord({
     runId,
-    definition,
+    definition: enrichedDefinition,
     startStageId,
     oldRun: null,
     at,
@@ -126,11 +152,12 @@ export async function switchPipeline(
     throw workstreamError('workstream_archived', 'This workstream is archived.')
   }
 
+  const enrichedDefinition = await withLocalRepoGateOverrides(ctx, definition, current)
   const at = new Date(ctx.now()).toISOString()
   const runId = `prun_${createUlid(ctx.now())}`
   const carriedLocked = findCarriedOverLockedTests(
     current.pipelineRun ?? null,
-    definition,
+    enrichedDefinition,
     params.startStageId
   )
   if (ctx.deps.userDataDir && current.pipelineRun && carriedLocked.length > 0) {
@@ -168,7 +195,7 @@ export async function switchPipeline(
 
     const nextRun = createPipelineRunRecord({
       runId,
-      definition,
+      definition: enrichedDefinition,
       startStageId: params.startStageId,
       oldRun,
       at,

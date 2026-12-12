@@ -26,6 +26,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useConsultRoster, type PeerPickerSource } from '../composer/use-peer-suggestions'
 import type { ConsultController } from './use-consult'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 type DebateSheetProps = {
   open: boolean
@@ -41,9 +42,10 @@ export function DebateSheet({
   source,
   consult
 }: DebateSheetProps): React.JSX.Element {
+  const scope = useChatAppearanceScopeProps('w-96 sm:max-w-md')
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-96 sm:max-w-md">
+      <SheetContent side="right" {...scope}>
         <SheetHeader>
           <SheetTitle>
             {translate('components.chat.composer.debateTitle', 'Start a debate')}
@@ -75,6 +77,7 @@ function DebateForm({
   )
   const peers = useConsultRoster(source, true).filter((peer) => peer.saved)
   const [peerName, setPeerName] = useState('')
+  const selectScope = useChatAppearanceScopeProps()
   const [rounds, setRounds] = useState(String(defaultRounds))
   const [topic, setTopic] = useState('')
   const [starting, setStarting] = useState(false)
@@ -135,7 +138,7 @@ function DebateForm({
                 placeholder={translate('components.chat.composer.debatePickPeer', 'Pick a peer')}
               />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent {...selectScope}>
               {peers.map((peer) => (
                 <SelectItem
                   key={peer.key}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -74,6 +74,7 @@ export default function BrowserAddressBar({
   loadFailed = false
 }: BrowserAddressBarProps): React.ReactElement {
   const [open, setOpen] = useState(false)
+  const listboxId = `browser-history-listbox-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
   // Why: while previewing a highlighted suggestion the input shows the full URL,
@@ -404,7 +405,7 @@ export default function BrowserAddressBar({
               }}
               role="combobox"
               aria-expanded={open}
-              aria-controls="browser-history-listbox"
+              aria-controls={open && suggestions.length > 0 ? listboxId : undefined}
               aria-autocomplete="list"
             />
             {trailing && !open ? (
@@ -432,6 +433,7 @@ export default function BrowserAddressBar({
             }}
           >
             <BrowserAddressBarSuggestionList
+              listboxId={listboxId}
               suggestions={suggestions}
               selectedValue={selectedValue}
               onSelectedValueChange={setSelectedValueOverride}

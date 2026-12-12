@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
-import { AVATAR_INBOX_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import {
+  AVATAR_INBOX_CAPABILITY,
+  AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY
+} from '../../shared/avatar/avatar-capability'
 import {
   AVATAR_BATCH_WINDOW_MS,
   type InboxItem,
@@ -8,17 +11,20 @@ import {
   type InboxItemKind,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
+import type { AvatarInboxSubscribeEvent } from '../../shared/rpc-contract/avatar-params'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
 import type {
   FleetEnvironmentSubscriptionCallbacks,
   FleetEnvironmentTransport
 } from '../fork-heimdall/fleet-environment-transport'
 import { AvatarHold, type AvatarPresenceLease } from './avatar-hold'
-import { AvatarInbox } from './avatar-inbox'
+import { AvatarHoldFeed } from './avatar-hold-feed'
+import { AvatarInbox, readAvatarState } from './avatar-inbox'
 import type { AvatarInboxStore } from './avatar-inbox-store'
 import { AvatarPass } from './avatar-pass'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { emptyAvatarSessionState } from './avatar-runtime-ports'
 import {
   AvatarUserActions,
   bindAvatarUserActions,
@@ -116,7 +122,7 @@ function remoteItem(
 }
 
 /** A paired host that advertises the inbox; tests push its subscription events by hand. */
-function fakeRemoteHost() {
+function fakeRemoteHost(capabilities: readonly string[] = [AVATAR_INBOX_CAPABILITY]) {
   const subscriptions: {
     params: unknown
     callbacks: FleetEnvironmentSubscriptionCallbacks
@@ -133,7 +139,7 @@ function fakeRemoteHost() {
     list: () => [{ id: REMOTE_ENV, pairingRevision: 1 }],
     availability: () => 'available',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mirror reads only `capabilities` of a status.
-    status: async () => ok({ capabilities: [AVATAR_INBOX_CAPABILITY] }) as never,
+    status: async () => ok({ capabilities }) as never,
     read: async (_identity, method, params) => {
       if (method === 'avatarInbox.presence') {
         presence.push(params)
@@ -169,7 +175,7 @@ function fakeRemoteHost() {
  * The avatar host as startup wires it: a running avatar, this host's hold with a live lease, one
  * mirrored paired host, the inbox between them, and the pass.
  */
-async function avatarHost() {
+async function avatarHost(options: { remoteCapabilities?: readonly string[] } = {}) {
   const rig = await running()
   const inboxTimers = timers()
   const remoteTimers = timers()
@@ -195,7 +201,7 @@ async function avatarHost() {
   })
   hold.setPresence({ avatarHostId: 'desktop', expiresAt: NOW + 120_000 })
   hold.onItem((item) => inbox.add(item))
-  const remote = fakeRemoteHost()
+  const remote = fakeRemoteHost(options.remoteCapabilities)
   const mirror = new AvatarRemoteInbox({
     environments: remote.environments,
     stores: rig.stores,
@@ -341,6 +347,291 @@ describe('AvatarInbox', () => {
     host.host.working('avatar-1')
     await vi.waitFor(() => expect(host.runtime.currentTurn()?.turnId).toBe('turn-wake'))
     expect(host.runtime.currentTurn()?.origin).toBe('inbox')
+  })
+
+  it('shows every open kind in avatar.state with the shared needs-you count, and drops resolved ones', async () => {
+    const host = await avatarHost()
+    const save = (id: string, state: InboxItemState, overrides: Partial<InboxItem> = {}) =>
+      host.stores.inbox.save(remoteItem(id, state, overrides))
+    save('itm_perm', 'direct', { kind: 'permission' })
+    save('itm_chat', 'direct', { kind: 'chat-prompt' })
+    save('itm_decision', 'delivered-direct', { kind: 'workstream-decision' })
+    save('itm_ask', 'batched', { kind: 'ask' })
+    save('itm_cap', 'held', { kind: 'loop-cap' })
+    save('itm_finished', 'direct', { kind: 'finished', informational: true })
+    save('itm_done', 'resolved', { kind: 'permission' })
+    save('itm_settled', 'settled', { kind: 'loop-cap' })
+
+    const state = readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox)
+    expect(state.items.map((item) => item.id)).toEqual([
+      'itm_perm',
+      'itm_chat',
+      'itm_decision',
+      'itm_ask',
+      'itm_cap',
+      'itm_finished'
+    ])
+    // permission, chat-prompt, the delivered-direct decision and the batched ask count;
+    // the held loop-cap and the informational finished update do not.
+    expect(state.needsYou).toBe(4)
+
+    host.stores.inbox.transition(['itm_decision'], ['delivered-direct'], (item) => ({
+      ...item,
+      state: 'resolved'
+    }))
+    const after = readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox)
+    expect(after.items.map((item) => item.id)).not.toContain('itm_decision')
+    expect(after.needsYou).toBe(3)
+  })
+
+  it('mirrors a paired permission prompt as itself without waking, and drops a kind it does not know', async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+    await mirrorConnected(host)
+
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_perm', 'direct', { kind: 'permission' }),
+      cursor: 'c1'
+    })
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_future', 'held', {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a newer host's kind this build does not know.
+        kind: 'future-kind' as InboxItemKind
+      }),
+      cursor: 'c2'
+    })
+
+    const local = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_perm')
+    expect(local).toMatchObject({ kind: 'permission', state: 'direct' })
+    expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_future')).toBeNull()
+    const state = readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox)
+    expect(state.items.map((item) => item.id)).toContain(local!.id)
+    expect(state.needsYou).toBe(1)
+
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    expect(host.host.sent).toHaveLength(0)
+  })
+
+  it('tracks a mirrored decision through its words, its resolution, and a stale replay', async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+    await mirrorConnected(host)
+    const decision = (state: InboxItemState, overrides: Partial<InboxItem> = {}) =>
+      remoteItem('ritm_dec', state, { kind: 'workstream-decision', ...overrides })
+
+    host.remote.emit({ kind: 'item', item: decision('held', { title: 'first' }), cursor: 'c1' })
+    host.remote.emit({
+      kind: 'item',
+      item: decision('held', { title: 'updated', originalText: 'updated words' }),
+      cursor: 'c2'
+    })
+
+    const updated = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_dec')!
+    expect(updated).toMatchObject({
+      title: 'updated',
+      originalText: 'updated words',
+      state: 'held'
+    })
+    expect(
+      host.stores.inbox.listByState(['held']).filter((item) => item.remoteItemId === 'ritm_dec')
+    ).toHaveLength(1)
+
+    host.remote.emit({
+      kind: 'item',
+      item: decision('resolved', { resolution: { by: 'you', at: NOW } }),
+      cursor: 'c3'
+    })
+    const resolved = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_dec')!
+    expect(resolved).toMatchObject({ state: 'resolved', resolution: { by: 'you', at: NOW } })
+    expect(
+      readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox).items.map((item) => item.id)
+    ).not.toContain(resolved.id)
+
+    host.remote.emit({ kind: 'item', item: decision('held'), cursor: 'c4' })
+    expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_dec')?.state).toBe('resolved')
+  })
+
+  it('keeps a decision delivered-direct at its deadline visible without waking for it', async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+    await mirrorConnected(host)
+
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_deadline', 'held', { kind: 'workstream-decision' }),
+      cursor: 'c1'
+    })
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_deadline', 'delivered-direct', { kind: 'workstream-decision' }),
+      cursor: 'c2'
+    })
+
+    const local = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_deadline')!
+    expect(local).toMatchObject({ state: 'delivered-direct', batchId: null })
+    const state = readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox)
+    expect(state.items.map((item) => item.id)).toContain(local.id)
+    expect(state.needsYou).toBe(1)
+
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    expect(host.host.sent).toHaveLength(0)
+  })
+
+  it('resolves mirrored copies a gap snapshot no longer carries, and wakes only for the rest', async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+    await mirrorConnected(host)
+
+    host.remote.emit({ kind: 'item', item: remoteItem('ritm_gone', 'held'), cursor: 'c1' })
+    host.remote.emit({ kind: 'gap' })
+    host.remote.emit({ kind: 'item', item: remoteItem('ritm_kept', 'held'), cursor: 'c2' })
+    host.remote.emit({ kind: 'ready', cursor: 'c2' })
+
+    const gone = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_gone')!
+    const kept = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_kept')!
+    expect(gone.state).toBe('resolved')
+    expect(kept.state).toBe('held')
+    const state = readAvatarState(emptyAvatarSessionState(NOW), host.stores.inbox)
+    expect(state.items.map((item) => item.id)).not.toContain(gone.id)
+    expect(state.items.map((item) => item.id)).toContain(kept.id)
+
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
+    expect(wakePayload(host.host.sent[0]!.text).items.map((item) => item.id)).toEqual([kept.id])
+  })
+
+  it('wakes for a held mirror stranded while the avatar was down, once', async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+    await mirrorConnected(host)
+    const stranded = host.stores.inbox.save(
+      remoteItem('ritm_stranded', 'held', { hostId: REMOTE_HOST, remoteItemId: 'ritm_stranded' })
+    )
+
+    host.mirror.setPresent(true)
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
+    expect(wakePayload(host.host.sent[0]!.text).items.map((item) => item.id)).toEqual([stranded.id])
+
+    host.mirror.setPresent(false)
+    host.mirror.setPresent(true)
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    expect(host.host.sent).toHaveLength(1)
+  })
+
+  it('drops a direct Needs-you kind from a host without direct-items support', async () => {
+    const host = await avatarHost()
+    await mirrorConnected(host)
+
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_perm', 'direct', {
+        kind: 'permission',
+        holdKey: 'perm:tab_1:leaf_1:100'
+      }),
+      cursor: 'c1'
+    })
+
+    expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_perm')).toBeNull()
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    expect(host.host.sent).toHaveLength(0)
+  })
+
+  it('mirrors a direct Needs-you kind from a negotiated host, without waking or resurrecting it', async () => {
+    const host = await avatarHost({
+      remoteCapabilities: [AVATAR_INBOX_CAPABILITY, AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY]
+    })
+    await mirrorConnected(host)
+
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_perm', 'direct', {
+        kind: 'permission',
+        holdKey: 'perm:tab_1:leaf_1:100'
+      }),
+      cursor: 'c1'
+    })
+
+    const mirrored = host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_perm')
+    expect(mirrored).toMatchObject({
+      kind: 'permission',
+      state: 'direct',
+      hostId: REMOTE_HOST,
+      remoteItemId: 'ritm_perm'
+    })
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+    expect(host.host.sent).toHaveLength(0)
+
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_perm', 'resolved', {
+        kind: 'permission',
+        holdKey: 'perm:tab_1:leaf_1:100',
+        resolution: { by: 'you', surface: 'desktop', at: NOW }
+      }),
+      cursor: 'c2'
+    })
+    host.remote.emit({
+      kind: 'item',
+      item: remoteItem('ritm_perm', 'direct', {
+        kind: 'permission',
+        holdKey: 'perm:tab_1:leaf_1:100'
+      }),
+      cursor: 'c3'
+    })
+
+    expect(host.stores.inbox.findRemote(REMOTE_HOST, 'ritm_perm')).toMatchObject({
+      id: mirrored!.id,
+      state: 'resolved'
+    })
+    expect(
+      host.stores.inbox
+        .listByState(['direct', 'held', 'batched', 'delivered-direct', 'resolved'])
+        .filter((item) => item.hostId === REMOTE_HOST)
+    ).toHaveLength(1)
+    expect(host.host.sent).toHaveLength(0)
+  })
+
+  it('reopens the batch window for a pending item after the inbox was disposed', async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+
+    host.hold.offer(offer('loop-cap', 'loop:reopen:cap', 'docs loop hit its cap'))
+    const [item] = host.stores.inbox.listByState(['held'])
+    host.inbox.dispose()
+    host.inbox.add(item!)
+    host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
+
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
+    expect(wakePayload(host.host.sent[0]!.text).items.map((entry) => entry.id)).toEqual([item!.id])
+  })
+
+  it('resends a gap snapshot to live subscribers when the hold purges an item', async () => {
+    const host = await avatarHost()
+    const feed = new AvatarHoldFeed(host.hold)
+    const events: AvatarInboxSubscribeEvent[] = []
+    const stop = feed.subscribe(undefined, (event) => events.push(event))
+
+    host.hold.offer(offer('ask', 'ask:purge-1', 'first question'))
+    host.hold.offer(offer('ask', 'ask:purge-2', 'second question'))
+    host.hold.purgeItems((item) => item.holdKey === 'ask:purge-1')
+
+    expect(events.map((event) => event.kind)).toEqual([
+      'ready',
+      'item',
+      'item',
+      'gap',
+      'item',
+      'ready'
+    ])
+    const afterGap = events.slice(events.findIndex((event) => event.kind === 'gap'))
+    expect(
+      afterGap.flatMap((event) => (event.kind === 'item' ? [event.item.holdKey] : []))
+    ).toEqual(['ask:purge-2'])
+    stop()
+    feed.dispose()
   })
 
   it('leaves out an item delivered directly while the wake waited for the turn to end (SC-17)', async () => {

@@ -61,6 +61,9 @@ type Tick = {
   draft?: string
   send?: (text: string) => Promise<boolean>
   hostCommands?: { usage: (() => void) | null; mcp: (() => void) | null }
+  /** The structured lane's child work, which mounts the task strip. */
+  backgroundTasks?: boolean
+  openPrompt?: (promptId: string) => void
 }
 
 function overlayElement(tick: Tick): ReturnType<typeof createElement> {
@@ -96,7 +99,17 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
       pause: null,
       resume: vi.fn(),
       sessionKey: 'session-a'
-    }
+    },
+    ...(tick.backgroundTasks
+      ? {
+          nativeChatBackgroundTasks: {
+            sessionKey: 'session-a',
+            view: { tasks: [], settledTasks: [] }
+          },
+          nativeChatTaskPrompts: []
+        }
+      : {}),
+    ...(tick.openPrompt ? { openNativeChatPrompt: tick.openPrompt } : {})
   } as unknown as MobileNativeChatController
   return createElement(MobileNativeChatOverlay, {
     controller,
@@ -109,6 +122,7 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
     },
     ...(tick.fork ? { fork: tick.fork } : {}),
     ...(tick.hostCommands ? { hostCommands: tick.hostCommands } : {}),
+    onOpenFile: vi.fn(),
     onMicPress: vi.fn(),
     micActive: false,
     dictationMode: 'toggle',
@@ -147,15 +161,19 @@ describe('MobileNativeChatOverlay streaming gate', () => {
   it('offers a next message above the composer only while the draft is empty', async () => {
     const suggestion = { turnItemId: 'turn-a', text: 'Add a focused test' }
     await render({ suggestion })
-    expect(renderer!.root.findAll((node) => node.type === 'PromptSuggestion')).toHaveLength(1)
+    expect(renderer!.root.findAll((node) => String(node.type) === 'PromptSuggestion')).toHaveLength(
+      1
+    )
 
     await update({ suggestion, draft: 'Already writing' })
-    expect(renderer!.root.findAll((node) => node.type === 'PromptSuggestion')).toHaveLength(0)
+    expect(renderer!.root.findAll((node) => String(node.type) === 'PromptSuggestion')).toHaveLength(
+      0
+    )
   })
 
   /** The bubble text handed to the chat list, or `'hidden'` when chat is off. */
   function streaming(): string | null | 'hidden' {
-    const views = renderer!.root.findAll((node) => node.type === 'ChatView')
+    const views = renderer!.root.findAll((node) => String(node.type) === 'ChatView')
     return views.length === 0 ? 'hidden' : (views[0].props.streaming as string | null)
   }
 
@@ -263,7 +281,7 @@ describe("MobileNativeChatOverlay while a person's Stop ends the turn", () => {
     await act(async () => {
       renderer = create(overlayElement(tick))
     })
-    const view = renderer!.root.find((node) => node.type === 'ChatView')
+    const view = renderer!.root.find((node) => String(node.type) === 'ChatView')
     // The tray's second child is the queued box; the first is the child-work strip.
     return view.props.composerTray?.content?.props?.children?.[1]?.props?.steerHeld
   }
@@ -289,7 +307,7 @@ describe('MobileNativeChatOverlay attach button', () => {
     await act(async () => {
       renderer = create(overlayElement({ acceptsImages: accepts }))
     })
-    const view = renderer!.root.find((node) => node.type === 'ChatView')
+    const view = renderer!.root.find((node) => String(node.type) === 'ChatView')
     expect(typeof view.props.onAttachImage === 'function').toBe(accepts)
   })
 })
@@ -304,6 +322,8 @@ it('shows the offline outbox without any fork or undo controls', async () => {
           send,
           outbox: {
             offline: true,
+            idle: true,
+            runWhenIdle: (action) => action(),
             cards: [],
             sessionId: 'chat-a',
             send: vi.fn(async () => 'queued' as const),
@@ -318,11 +338,11 @@ it('shows the offline outbox without any fork or undo controls', async () => {
     expect(
       root.findAll(
         (node) =>
-          node.type === 'Text' &&
+          String(node.type) === 'Text' &&
           node.props.children === 'Offline · Messages will wait for your desktop'
       )
     ).toHaveLength(1)
-    const view = root.find((node) => node.type === 'ChatView')
+    const view = root.find((node) => String(node.type) === 'ChatView')
     await expect(view.props.onSend('Keep this for later')).resolves.toBe(true)
     expect(send).toHaveBeenCalledWith('Keep this for later')
   } finally {
@@ -351,7 +371,7 @@ it('leaves /btw to a host that does not support finished-response forks', async 
         })
       )
     })
-    const view = rendered?.root.find((node) => node.type === 'ChatView')
+    const view = rendered?.root.find((node) => String(node.type) === 'ChatView')
     await expect(view?.props.onSend('/btw A side question')).resolves.toBe(true)
     expect(send).toHaveBeenCalledWith('/btw A side question')
     expect(run).not.toHaveBeenCalled()
@@ -382,7 +402,7 @@ it('routes /btw away from the live source and leaves the draft when the side sen
         })
       )
     })
-    const view = rendered?.root.find((node) => node.type === 'ChatView')
+    const view = rendered?.root.find((node) => String(node.type) === 'ChatView')
     await expect(view?.props.onSend('/btw A side question')).resolves.toBe(false)
     expect(run).toHaveBeenCalledWith({ sideQuestion: 'A side question' })
     expect(send).not.toHaveBeenCalled()
@@ -404,7 +424,7 @@ it.each([true, false])(
           overlayElement({ send, hostCommands: { usage: null, mcp: available ? openMcp : null } })
         )
       })
-      const view = rendered?.root.find((node) => node.type === 'ChatView')
+      const view = rendered?.root.find((node) => String(node.type) === 'ChatView')
       await act(async () => expect(await view?.props.onSend('/mcp')).toBe(available))
       expect(openMcp).toHaveBeenCalledTimes(available ? 1 : 0)
       expect(send).not.toHaveBeenCalled()
@@ -435,7 +455,7 @@ it.each([true, false])('can undo a rewind when fork support is %s', async (suppo
     : undefined
   let rendered: ReactTestRenderer | undefined
   const undoLabel = (node: ReactTestInstance) =>
-    node.type === 'Text' && node.props.children === 'Undo chat rewind'
+    String(node.type) === 'Text' && node.props.children === 'Undo chat rewind'
   try {
     await act(async () => {
       rendered = create(
@@ -447,7 +467,7 @@ it.each([true, false])('can undo a rewind when fork support is %s', async (suppo
     })
     const root = rendered!.root
     const sideLabels = root.findAll(
-      (node) => node.type === 'Text' && node.props.children === 'Side chat'
+      (node) => String(node.type) === 'Text' && node.props.children === 'Side chat'
     )
     expect(sideLabels).toHaveLength(supportsFork ? 1 : 0)
     const undo = root.find(undoLabel).parent
@@ -461,4 +481,16 @@ it.each([true, false])('can undo a rewind when fork support is %s', async (suppo
   } finally {
     act(() => rendered?.unmount())
   }
+})
+
+it("opens the prompt a selected task waits on by that prompt's id", async () => {
+  const openPrompt = vi.fn()
+  let renderer: ReactTestRenderer | null = null
+  await act(async () => {
+    renderer = create(overlayElement({ backgroundTasks: true, openPrompt }))
+  })
+  const strip = renderer!.root.find((node) => String(node.type) === 'BackgroundTasks')
+  act(() => strip.props.onOpenPrompt('prompt-2'))
+  expect(openPrompt).toHaveBeenCalledWith('prompt-2')
+  act(() => renderer?.unmount())
 })

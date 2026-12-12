@@ -1,3 +1,6 @@
+// Settings coverage only: the Pull requests channel toggle and SOUL.md apply/discard. This does
+// not exercise a Shepherd bot following the SC-20 to SC-35 template policy; that needs the
+// isolated-profile dogfood with a real model (QRK-657).
 import { writeFile } from 'node:fs/promises'
 import { test, expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'

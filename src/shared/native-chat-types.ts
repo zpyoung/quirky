@@ -157,6 +157,9 @@ export type NativeChatSubagentEntry = {
   startedAt?: number
   /** Epoch ms the entry latched terminal. */
   settledAt?: number
+  /** The host confirmed this child's work merged, from its own task-to-review join. Only
+   *  `true` confirms; absent or false means unconfirmed, never merged. */
+  merged?: boolean
 }
 
 /** One spawn group's roster, revised in place as its children report activity.
@@ -219,6 +222,9 @@ export type NativeChatBackgroundTaskBlock = {
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number
+  /** The host confirmed this task's work merged, from its own task-to-review join. Only
+   *  `true` confirms; absent or false means unconfirmed, never merged. */
+  merged?: boolean
 }
 
 export type NativeChatBlock =

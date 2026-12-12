@@ -154,6 +154,7 @@ export function registerWorkstreamPipelines(args: {
   const gateRunner = new PipelineGateRunner({
     userDataDir,
     lockedTests,
+    gateOverridesForRepo: (repoId) => pipelineStore.gateOverridesForRepo(repoId),
     resolveLocalWorkspace,
     readAgentRows: () => readAgentRows(runtime),
     listStructuredSessionStatuses,

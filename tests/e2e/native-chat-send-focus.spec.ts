@@ -1,15 +1,11 @@
 // Clicking Send or Stop leaves focus in the composer, as Enter does, after the button disables.
 
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
-
-function focusIsIn(composer: Locator): Promise<boolean> {
-  return composer.evaluate((element) => element.contains(element.ownerDocument.activeElement))
-}
 
 async function openChat(page: Page, claudeCommand: string) {
   await waitForSessionReady(page)
@@ -32,12 +28,14 @@ async function openChat(page: Page, claudeCommand: string) {
   await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
   await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
   const chat = chatView(page)
-  const composer = chatComposer(chat)
+  const container = chat.locator('[data-composer-mode]')
+  const composer = chatComposer(container)
   await composer.click()
   return {
     composer,
     send: chatSendButton(chat),
-    stop: chatStopButton(chat),
+    // the turn footer has a Stop of its own; this spec is about the composer's
+    stop: chatStopButton(chat.locator('[data-composer-mode]')),
     reply: chat.getByText('Stub reply.')
   }
 }
@@ -51,7 +49,8 @@ test.describe('a click on the native chat composer button keeps focus in the com
     await send.click()
     await expect(reply).toBeVisible({ timeout: 30_000 })
     await expect(stop).toHaveCount(0)
-    await expect.poll(() => focusIsIn(composer)).toBe(true)
+    await expect(send).toBeDisabled()
+    await expect(composer).toBeFocused()
   })
 
   test('when Stop disables while the stop is in flight', async ({
@@ -64,6 +63,6 @@ test.describe('a click on the native chat composer button keeps focus in the com
     await send.click()
     await stop.click()
     await expect(stop).toHaveCount(0, { timeout: 30_000 })
-    await expect.poll(() => focusIsIn(composer)).toBe(true)
+    await expect(composer).toBeFocused()
   })
 })

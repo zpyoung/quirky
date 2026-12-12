@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import type { AgentSessionReadPosition } from '../../../shared/agent-session-read-position'
+import { AgentSessionReadPositionTable } from '../agent-session-journal/agent-session-read-position-table'
+import { createStructuredAgentSessionReadPositions } from './structured-agent-session-read-positions'
 import type {
   AgentSessionSwitchHarnessParams,
   AgentSessionSwitchHarnessResult
@@ -50,6 +53,10 @@ import * as conversation from './structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
+import {
+  registerHostReviewMergedPublisher,
+  sharedChatReviewCards
+} from '../agent-session-timeline/chat-review-cards'
 import {
   createHostPlanObserver,
   observePlanPermissionOption
@@ -180,8 +187,12 @@ export class StructuredAgentSessionHost {
       this.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readChildWork,
-      this.clientDelivery.childWorkIncomplete
+      this.clientDelivery.childWorkIncomplete,
+      sharedChatReviewCards()
     )
+    registerHostReviewMergedPublisher({
+      publish: this.backgroundTasks.publish.bind(this.backgroundTasks)
+    })
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
       this.sessions,
@@ -505,6 +516,18 @@ export class StructuredAgentSessionHost {
    *  revised or tombstoned in place, so an item's ABSENCE from a bounded page proves nothing. */
   journalSnapshot = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal.snapshot()
+
+  private readonly readPositions = createStructuredAgentSessionReadPositions({
+    store: new AgentSessionReadPositionTable(() => this.deps.journalDatabase),
+    journal: async (sessionId) => (await this.lifetime.conversation(sessionId)).journal
+  })
+
+  /** The owner's last seen reply in a chat, opening a stored chat at rest to check its epoch. */
+  readPosition = (sessionId: string) => this.readPositions.read(sessionId)
+
+  /** Advances the owner's last seen reply; returns the place the host now keeps. */
+  markRead = (sessionId: string, candidate: AgentSessionReadPosition) =>
+    this.readPositions.markRead(sessionId, candidate)
 
   readTurnProgress = this.clientDelivery.readTurnProgress
   readCurrentApproval = this.clientDelivery.readCurrentApproval

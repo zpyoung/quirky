@@ -26,6 +26,7 @@ vi.mock('react-native', async () => {
   const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
     React.createElement('Text', props, children)
   return {
+    ActivityIndicator: 'ActivityIndicator',
     Animated: {
       Text,
       Value: class {
@@ -79,6 +80,8 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './mobile-native-chat-disclosure-store'
+import { MobileNativeChatRunEnvContext } from './mobile-native-chat-run-env'
+import { nativeChatWorkRunBlockSteps } from '../../../src/shared/native-chat-work-run-block-steps'
 
 describe('ToolRun', () => {
   let renderer: ReactTestRenderer | null = null
@@ -454,7 +457,7 @@ describe('ToolRun', () => {
 
     it('keeps an opened run and line open after the row is recycled and drawn again', () => {
       show({ mounted: true })
-      press('ls')
+      openRun(renderer!)
       press('ls')
       expect(textIn(renderer!.root)).toContain('a.ts')
       show({ mounted: false })
@@ -474,7 +477,7 @@ describe('ToolRun', () => {
 
     it('comes back where the reader left its box after the row is recycled', () => {
       show({ mounted: true })
-      press('ls')
+      openRun(renderer!)
       act(() => {
         box().props.onScroll(scrolled(120))
       })
@@ -586,5 +589,92 @@ describe('ToolRun', () => {
       box().props.onContentSizeChange()
     })
     expect(scrolls.toEnd).not.toHaveBeenCalled()
+  })
+
+  describe('a failed step in a settled run', () => {
+    const blocks: NativeChatBlock[] = [
+      { type: 'tool-call', name: 'Bash', input: { command: 'ls' } },
+      { type: 'tool-result', output: 'a.ts' },
+      { type: 'tool-call', name: 'Bash', input: { command: 'pnpm build' }, exitCode: 1 },
+      { type: 'tool-result', output: 'build broke' }
+    ]
+    // The planner's steps, so a folded run keeps the failed call's paired result.
+    const planned = nativeChatWorkRunBlockSteps(blocks, {
+      turnEnded: true,
+      observedAt: null,
+      keyOf: (_block, index) => `step:${index}`
+    })
+    const plan = {
+      stepKeys: planned.steps.map((step) => step.key),
+      steps: planned.steps,
+      blockSteps: planned.blockSteps,
+      rowSteps: new Map<string, string>()
+    }
+    const run = (workDetail: 'compact' | 'detailed') =>
+      createElement(
+        MobileNativeChatRunEnvContext.Provider,
+        { value: { workDetail } },
+        createElement(ToolRun, { blocks, plan, activeTurnIsWorking: false })
+      )
+
+    it('opens only the failed output when Detailed opens the run', () => {
+      act(() => {
+        renderer = create(run('detailed'))
+      })
+      const texts = textIn(renderer!.root)
+      expect(texts).toContain('build broke')
+      expect(texts).not.toContain('a.ts')
+    })
+
+    it('keeps the failed output open when "Show 1 more step" opens a Compact run', () => {
+      act(() => {
+        renderer = create(run('compact'))
+      })
+      expect(textIn(renderer!.root)).toContain('build broke')
+      act(() => {
+        renderer!.root
+          .findAll((node) => String(node.type) === 'Pressable')
+          .find((node) => textIn(node).includes('Show 1 more step'))!
+          .props.onPress()
+      })
+      expect(textIn(renderer!.root)).toContain('build broke')
+      expect(textIn(renderer!.root)).not.toContain('a.ts')
+    })
+  })
+
+  describe('a plan-less settled run', () => {
+    // No plan and no exit code on the call: only its result reports the failure.
+    const blocks: NativeChatBlock[] = [
+      { type: 'tool-call', name: 'Bash', input: { command: 'ls' } },
+      { type: 'tool-result', output: 'a.ts' },
+      { type: 'tool-call', name: 'Bash', input: { command: 'pnpm build' } },
+      { type: 'tool-result', output: 'build broke', isError: true }
+    ]
+
+    it('folds to the failed call and its output when only the result reports the error', () => {
+      act(() => {
+        renderer = create(createElement(ToolRun, { blocks, activeTurnIsWorking: false }))
+      })
+      const texts = textIn(renderer!.root)
+      expect(texts).toContain('build broke')
+      expect(texts).not.toContain('a.ts')
+      expect(texts.some((text) => text.includes('1 failed'))).toBe(true)
+    })
+  })
+
+  it("leads a subagent's run head with the subagent's name, keeping the counts (SC-13)", () => {
+    act(() => {
+      renderer = create(
+        createElement(ToolRun, {
+          blocks: [
+            { type: 'tool-call', name: 'Read', input: { file_path: 'src/index.ts' } },
+            { type: 'tool-result', output: 'contents' }
+          ],
+          producer: 'Build T3'
+        })
+      )
+    })
+    const head = renderer!.root.findAll((node) => String(node.type) === 'Pressable')[0]!
+    expect(head.props.accessibilityLabel).toMatch(/^Build T3 · .*read 1 file/i)
   })
 })

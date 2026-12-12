@@ -6,6 +6,7 @@ import { ChartSourcesContext } from '../runtime'
 import type { FenceProps } from '../types'
 import { BlockFrame, CodeBlock, CopyButton, fenceTitle } from './CodeBlock'
 import { RenderError } from './RenderError'
+import { TableFrame } from './TableFrame'
 import { parseChartSpec, parseTable, resolveChart } from './chart-data-parsing'
 import type { ChartPoint } from './chart-data-parsing'
 import { positionKeyed } from '../../position-keyed'
@@ -18,32 +19,28 @@ function DataTable({ rows }: { rows: string[][] }) {
   const width = Math.max(...rows.map((row) => row.length))
   const pad = (row: string[]) => Array.from({ length: width }, (_, index) => row[index] ?? '')
   return (
-    <div className="qmd-table-wrapper" data-streamdown="table-wrapper" data-qmd-data="table">
-      <div className="qmd-table-scroll">
-        <table data-streamdown="table">
-          <thead data-streamdown="table-header">
-            <tr data-streamdown="table-row">
-              {positionKeyed(pad(header)).map(({ key, item: cell }) => (
-                <th key={key} data-streamdown="table-header-cell">
-                  {cell}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody data-streamdown="table-body">
-            {positionKeyed(body).map(({ key: rowKey, item: row }) => (
-              <tr key={rowKey} data-streamdown="table-row">
-                {positionKeyed(pad(row)).map(({ key, item: cell }) => (
-                  <td key={key} data-streamdown="table-cell">
-                    {cell}
-                  </td>
-                ))}
-              </tr>
+    <TableFrame data="table">
+      <thead data-streamdown="table-header">
+        <tr data-streamdown="table-row">
+          {positionKeyed(pad(header)).map(({ key, item: cell }) => (
+            <th key={key} data-streamdown="table-header-cell">
+              {cell}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody data-streamdown="table-body">
+        {positionKeyed(body).map(({ key: rowKey, item: row }) => (
+          <tr key={rowKey} data-streamdown="table-row">
+            {positionKeyed(pad(row)).map(({ key, item: cell }) => (
+              <td key={key} data-streamdown="table-cell">
+                {cell}
+              </td>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </tr>
+        ))}
+      </tbody>
+    </TableFrame>
   )
 }
 
@@ -177,6 +174,7 @@ export function JsonFence({ code, isIncomplete, language, meta }: FenceProps) {
       label={fenceTitle(meta) ?? 'json'}
       language="json"
       actions={<CopyButton code={code} />}
+      expand={() => <JsonFence code={code} isIncomplete={false} language={language} meta={meta} />}
       state={{ 'data-qmd-data': 'json' }}
     >
       <div className="qmd-json">
@@ -349,6 +347,7 @@ export function ChartFence({ code, isIncomplete, language, meta }: FenceProps) {
           <CopyButton code={code} />
         </>
       }
+      expand={() => <ChartFence code={code} isIncomplete={false} language={language} meta={meta} />}
       state={{ 'data-qmd-data': 'chart' }}
     >
       {showSource ? (

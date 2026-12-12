@@ -43,6 +43,7 @@ export async function launchHostChat(
     sessionId: string
     sessionOptions?: Readonly<Record<string, unknown>>
     role: string
+    avatarHostBriefing?: 'startup'
     beforePrompt?: (messageId: string) => Promise<void>
   }
 ): Promise<{ tabId: string | null; messageId: string | null }> {
@@ -67,7 +68,7 @@ export async function launchHostChat(
     surface: 'chat'
   }
   const context: RpcContext = { runtime }
-  const beforePrompt = args.beforePrompt
+  const { beforePrompt, avatarHostBriefing } = args
   const surfaces = agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
     early: null,
     presentation: 'background'
@@ -77,18 +78,19 @@ export async function launchHostChat(
     intent,
     surfaces: {
       ...surfaces,
-      ...(beforePrompt
+      ...(beforePrompt || avatarHostBriefing
         ? {
             deliverStructuredPrompt: async ({ sessionId, fence, prompt }) => {
               const clientMessageId = createStructuredAgentSessionOperationId(randomUUID)
-              await beforePrompt(clientMessageId)
+              await beforePrompt?.(clientMessageId)
               return commitStructuredAgentSessionLaunchPrompt({
                 host: getStructuredAgentSessionHost(),
                 caller: structuredCallerFor(context),
                 sessionId,
                 fence,
                 text: prompt.text,
-                clientMessageId
+                clientMessageId,
+                avatarHostBriefing
               })
             }
           }

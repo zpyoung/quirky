@@ -42,22 +42,26 @@ export async function commitStructuredAgentSessionLaunchPrompt(args: {
   fence: number
   text: string
   clientMessageId?: string
+  avatarHostBriefing?: 'startup'
 }): Promise<string | null> {
   if (!args.host || args.text.trim().length === 0) {
     return null
   }
   const clientMessageId =
     args.clientMessageId ?? createStructuredAgentSessionOperationId(randomUUID)
+  const body = structuredAgentSessionSendBody(args.text, [])
   try {
     const result = await args.host.send(args.caller, {
       ...structuredAgentSessionMessageSendMutation({
         sessionId: args.sessionId,
         clientOperationId: clientMessageId,
         expectedRuntimeFence: args.fence,
-        body: structuredAgentSessionSendBody(args.text, [])
+        body: args.avatarHostBriefing
+          ? { ...body, avatarHostBriefing: args.avatarHostBriefing }
+          : body
       }),
-      // A person's first prompt, sent for them: kept as a card if a restart or a close comes first.
-      personsMessage: true
+      // Only a person's first prompt is kept as their card if a restart or a close comes first.
+      ...(args.avatarHostBriefing ? {} : { personsMessage: true as const })
     })
     return result.ok ? result.value.clientMessageId : null
   } catch (error) {

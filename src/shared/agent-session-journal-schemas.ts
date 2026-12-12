@@ -74,6 +74,12 @@ const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
+  timing: z
+    .object({
+      startedAt: z.number().finite().nonnegative(),
+      completedAt: z.number().finite().nonnegative().optional()
+    })
+    .optional(),
   webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional()
 }
 
@@ -83,14 +89,17 @@ const ProviderCallId = z
   .refine((value) => value.trim().length > 0, 'callId must contain a non-whitespace character')
 
 /** Child-agent lifecycle stays an open string for the same reason tool states
- *  do: a state a newer build writes must not turn the row malformed. */
+ *  do: a state a newer build writes must not turn the row malformed. `merged`
+ *  is a plain boolean like `background` below: only an explicit `true` is
+ *  evidence, and every reader checks `=== true`. */
 const SubagentEntry = z.object({
   id: z.string(),
   label: z.string(),
   state: z.string().min(1),
   tokens: z.number().optional(),
   startedAt: z.number().optional(),
-  settledAt: z.number().optional()
+  settledAt: z.number().optional(),
+  merged: z.boolean().optional()
 })
 
 /** Renderers select blocks by `type` equality and skip what they cannot draw,
@@ -155,7 +164,8 @@ const Block = openDiscriminatedUnion(
       outputFile: z.string().optional(),
       tokens: z.number().optional(),
       startedAt: z.number().optional(),
-      settledAt: z.number().optional()
+      settledAt: z.number().optional(),
+      merged: z.boolean().optional()
     })
   ])
 )
@@ -223,6 +233,7 @@ const MessageBody = z.object({
   sentAs: z.string().min(1).optional(),
   command: z.object({ name: z.string().min(1) }).optional(),
   skills: z.array(z.object({ name: z.string().min(1), path: z.string().min(1) })).optional(),
+  avatarHostBriefing: z.string().optional().catch(undefined),
   // Open like `sentAs`: a state a newer host writes reads as completed, never malformed.
   state: z.string().min(1).optional(),
   completedAt: z.number().finite().optional()

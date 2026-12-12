@@ -41,6 +41,7 @@ import { HEIMDALL_ENROLLMENT_REFUSAL_ERROR_CODE } from '../../../shared/fork-hei
 import { LoopErrorCodeSchema } from '../../../shared/fork-loops/loop-types'
 import { WORKTREE_TAG_ERROR_CODES } from '../../../shared/worktree-tags/worktree-tag-types'
 import { EmulatorError } from '../../emulator/emulator-errors'
+import { OrchestrationError } from '../orchestration/orchestration-error'
 
 /**
  * Builds a success frame that always carries a `result` key. Void handlers
@@ -222,6 +223,10 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     // Keeps the code callers already match; the split's id rides in `data` for scripts.
     return errorResponse(id, meta, 'runtime_error', message, error.data)
   }
+  const orchestrationRefusal = orchestrationErrorResponse(id, meta, error)
+  if (orchestrationRefusal) {
+    return orchestrationRefusal
+  }
   if (
     error instanceof Error &&
     'code' in error &&
@@ -318,6 +323,28 @@ function agentSessionRefusalErrorResponse(
   )
 }
 
+/**
+ * Typed orchestration refusals win over string-code matching: their data (e.g.
+ * `effectsApplied: false`) is the refusal, and a computer-use match would replace it with
+ * generic recovery steps. Codes outside both passthrough sets keep falling through.
+ */
+function orchestrationErrorResponse(
+  id: string,
+  meta: RpcEnvelopeMeta,
+  error: unknown
+): RpcFailure | undefined {
+  if (!(error instanceof OrchestrationError)) {
+    return undefined
+  }
+  if (
+    !STRUCTURED_RUNTIME_PASSTHROUGH_CODES.has(error.code) &&
+    !COMPUTER_PASSTHROUGH_CODES.has(error.code)
+  ) {
+    return undefined
+  }
+  return errorResponse(id, meta, error.code, error.message, error.data)
+}
+
 export const computerErrorData = computerUseErrorRecoveryData
 
 // Why: same as browser — emulator errors (EmulatorError) carry .code (emulator_no_active etc.)
@@ -325,6 +352,10 @@ export const computerErrorData = computerUseErrorRecoveryData
 export function mapEmulatorError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
   if (error instanceof EmulatorError) {
     return errorResponse(id, meta, error.code, error.message, error.data)
+  }
+  const orchestrationRefusal = orchestrationErrorResponse(id, meta, error)
+  if (orchestrationRefusal) {
+    return orchestrationRefusal
   }
   if (
     error instanceof Error &&

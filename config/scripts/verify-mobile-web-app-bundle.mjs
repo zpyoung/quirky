@@ -39,10 +39,11 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * The workspace lifecycle port measures 9,678,456 budgeted bytes. Round up to the next 32 KiB
- * boundary (20,872 bytes of headroom); the first-route, chunk-count and asset-count limits stay put.
+ * The native chat message redesign measures 9,724,792 budgeted bytes. Round up two 32 KiB
+ * boundaries (40,072 bytes of headroom), because the next one would leave under 8 KB; the
+ * first-route, chunk-count and asset-count limits stay put.
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 256 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 320 * 1024
 
 // Only these licensed terminal fonts have their own allowance; other fonts and code count.
 export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024

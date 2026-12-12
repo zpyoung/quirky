@@ -24,7 +24,7 @@ import { translate } from '@/i18n/i18n'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import type { JiraConnectArgs } from '../../../shared/jira-types'
-import { jiraConnect } from '@/runtime/runtime-jira-client'
+import { jiraConnectForTarget } from '@/runtime/runtime-jira-client'
 
 type JiraConnectDialogProps = {
   open: boolean
@@ -164,7 +164,9 @@ export function JiraConnectDialog({
         apiToken: trimmedToken,
         authType: instanceType
       }
-      const result = await (target ? jiraConnect(target, credentials) : connectJira(credentials))
+      const result = await (target
+        ? jiraConnectForTarget(target, credentials)
+        : connectJira(credentials))
       if (!mountedRef.current) {
         return
       }

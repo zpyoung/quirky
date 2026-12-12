@@ -219,7 +219,13 @@ export class AvatarHostTurnQueue {
     this.deps.setPendingWakes({ ...this.deps.pendingWakes(), [operationId]: wakeId })
     let result: AvatarHostTurnResult
     try {
-      result = await sendAvatarHostTurn(host, sessionId, text, operationId)
+      result = await sendAvatarHostTurn(
+        host,
+        sessionId,
+        text,
+        operationId,
+        wakeId === AVATAR_SEED_WAKE_ID ? 'refresh' : undefined
+      )
     } catch (error) {
       result = { ok: false, reason: errorText(error) }
     }

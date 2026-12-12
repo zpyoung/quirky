@@ -2,7 +2,20 @@
 // disclosures live when the row itself may be unmounted: a run or line the reader opened
 // stays open after the list recycles its row and on reload.
 
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import {
+  nativeChatWorkRunOverride,
+  withNativeChatWorkRunOverride,
+  type NativeChatWorkRunOverrides
+} from '../../../src/shared/native-chat-work-run-disclosure'
 import {
   MobileNativeChatScrollRoots,
   type MobileNativeChatRootPosition
@@ -18,6 +31,10 @@ export type MobileNativeChatDisclosureStore = {
    *  scrolling a run must not re-render the transcript. */
   runScroll: Map<string, MobileNativeChatRunScroll>
   roots: MobileNativeChatScrollRoots
+  /** The reader's open or closed choices for work runs, kept per step so they follow a run's
+   *  members across pages and joins. */
+  runOverrides: NativeChatWorkRunOverrides
+  chooseRun: (stepKeys: readonly string[], open: boolean) => void
 }
 
 export const MobileNativeChatDisclosureContext =
@@ -29,6 +46,7 @@ export const MAX_DISCLOSURES = 512
 type ScopedDisclosures = {
   scopeKey: string
   open: ReadonlyMap<string, boolean>
+  runOverrides: NativeChatWorkRunOverrides
   runScroll: Map<string, MobileNativeChatRunScroll>
   roots: MobileNativeChatScrollRoots
 }
@@ -38,6 +56,7 @@ function emptyDisclosures(scopeKey: string): ScopedDisclosures {
   return {
     scopeKey,
     open: new Map(),
+    runOverrides: new Map(),
     runScroll,
     roots: new MobileNativeChatScrollRoots(runScroll, MAX_DISCLOSURES)
   }
@@ -49,7 +68,8 @@ export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeCh
   if (state.scopeKey !== scopeKey) {
     setState(emptyDisclosures(scopeKey))
   }
-  const { open, runScroll, roots } = state
+  const { open, runScroll, roots, runOverrides } = state
+  const order = useRef(0)
   useLayoutEffect(() => () => roots.dispose(), [roots])
   const write = useCallback(
     (key: string, next: boolean) => {
@@ -75,10 +95,42 @@ export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeCh
     },
     [roots]
   )
+  const chooseRun = useCallback((stepKeys: readonly string[], next: boolean) => {
+    order.current += 1
+    const at = order.current
+    setState((current) => ({
+      ...current,
+      runOverrides: withNativeChatWorkRunOverride(current.runOverrides, stepKeys, next, at)
+    }))
+  }, [])
   return useMemo(
-    () => ({ read: (key: string) => open.get(key), write, runScroll, roots }),
-    [open, write, runScroll, roots]
+    () => ({
+      read: (key: string) => open.get(key),
+      write,
+      runScroll,
+      roots,
+      runOverrides,
+      chooseRun
+    }),
+    [open, write, runScroll, roots, runOverrides, chooseRun]
   )
+}
+
+/** A work run's manual choice, held in the transcript's store when there is one. */
+export function useMobileNativeChatRunOverride(
+  stepKeys: readonly string[]
+): [boolean | undefined, (open: boolean) => void] {
+  const store = useContext(MobileNativeChatDisclosureContext)
+  const [local, setLocal] = useState<boolean | undefined>(undefined)
+  const chooseRun = store?.chooseRun
+  const set = useCallback(
+    (next: boolean) => {
+      setLocal(next)
+      chooseRun?.(stepKeys, next)
+    },
+    [chooseRun, stepKeys]
+  )
+  return [store ? nativeChatWorkRunOverride(store.runOverrides, stepKeys) : local, set]
 }
 
 /** A disclosure remembered under `key` while the transcript provides a store; local otherwise. */

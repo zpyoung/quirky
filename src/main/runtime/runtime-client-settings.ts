@@ -20,6 +20,10 @@ import { applyNativeChatSessionOptionSettingsMutation } from '../../shared/nativ
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../shared/host-setting-overrides'
 import { getDefaultWorkspaceCleanupRules } from '../../shared/workspace-cleanup-policy'
+import {
+  normalizeNativeChatAppearanceSettings,
+  resolveNativeChatWorkDetail
+} from '../../shared/native-chat-appearance-settings'
 import type { TerminalQuickCommand } from '../../shared/terminal-quick-command-types'
 import { applyAgentStatusHooksEnabled } from '../agent-hooks/managed-agent-hook-controls'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-status-hooks-setting'
@@ -114,6 +118,8 @@ export class RuntimeClientSettingsController {
         : {}),
       nativeChatAutoName: settings.nativeChatAutoName !== false,
       nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps !== false,
+      // Why projected: the phone and paired desktops open this host's chats with its Work detail.
+      nativeChatWorkDetail: resolveNativeChatWorkDetail(settings.nativeChatAppearance),
       // Why projected: the Skills page of a paired client edits this host's share switches.
       ...(settings.nativeChatUnsharedSkills
         ? { nativeChatUnsharedSkills: settings.nativeChatUnsharedSkills }
@@ -145,12 +151,20 @@ export class RuntimeClientSettingsController {
     }
     const beforeSettings = this.store.getSettings()
     const before = beforeSettings.agentStatusHooksEnabled !== false
-    const { newChatEngine, ...otherUpdates } = updates
+    const { newChatEngine, nativeChatWorkDetail, ...otherUpdates } = updates
     // Legacy clients can select an agent or a shell, but cannot select None.
     this.store.updateSettings(
       {
         ...otherUpdates,
         ...(newChatEngine !== undefined ? { newChatEngine: newChatEngine ?? undefined } : {}),
+        ...(nativeChatWorkDetail !== undefined
+          ? {
+              nativeChatAppearance: normalizeNativeChatAppearanceSettings({
+                ...beforeSettings.nativeChatAppearance,
+                workDetail: nativeChatWorkDetail
+              })
+            }
+          : {}),
         ...(updates.nativeChatPermissionMode !== undefined
           ? { agentNativeChatPermissionModes: {} }
           : {}),

@@ -41,6 +41,7 @@ import {
 } from './mobile-session-dictation-destination'
 import { notificationPaneTab } from './notification-pane-tab'
 import { useMobileNativeChatController } from './use-mobile-native-chat-controller'
+import { useMobileNativeChatChipOpeners } from './use-mobile-native-chat-chip-openers'
 import { useMobileNativeChatInputLease } from './use-mobile-native-chat-input-lease'
 import { useMobileNativeChatReadability } from './use-mobile-native-chat-readability'
 import { useMobileNativeChatSendError } from './use-mobile-native-chat-send-error'
@@ -105,6 +106,13 @@ export function useMobileSessionNativeChatDictation(
   const hostAccountSwitch = scope.hostCapabilities.includes(
     AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
   )
+  const openReviewRoute = useCallback((href: string) => router.push(href), [router])
+  const nativeChatChipOpeners = useMobileNativeChatChipOpeners({
+    hostId,
+    worktreeId,
+    client,
+    openReview: openReviewRoute
+  })
   const nativeChatController = useMobileNativeChatController({
     client,
     hostId,
@@ -120,7 +128,8 @@ export function useMobileSessionNativeChatDictation(
       ? { ...agentSessionHostSupport, hostAccountSwitch }
       : null,
     onSendError: nativeChatSendError.show,
-    onSendResolved: nativeChatSendError.clear
+    onSendResolved: nativeChatSendError.clear,
+    nativeChatChipOpeners: nativeChatChipOpeners.openers
   })
   const { toggleTabChatView, showNativeChat, showNativeChatRef } = nativeChatController
   nativeChatSendError.bannerMountedRef.current = showNativeChat
@@ -498,6 +507,9 @@ export function useMobileSessionNativeChatDictation(
     markNativeChatInputLeaseReady,
     clearNativeChatInputLease,
     nativeChatController,
+    nativeChatChipDetail: nativeChatChipOpeners.detail,
+    closeNativeChatChipDetail: nativeChatChipOpeners.closeDetail,
+    nativeChatChipScopeKey: nativeChatChipOpeners.scopeKey,
     getSendCompletionGeneration,
     toggleTabChatView,
     showNativeChat,

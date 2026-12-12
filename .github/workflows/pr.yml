@@ -45,6 +45,7 @@ jobs:
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
       mobile-web-shell-native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile-web-shell-native }}
+      mobile_web_app: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_web_app }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -389,6 +390,77 @@ jobs:
     if: needs.code_paths.outputs.mobile-web-shell-native == 'true'
     uses: ./.github/workflows/mobile-web-shell-native.yml
 
+  # The route-render suite bundles the page and mounts it in a real browser, so it needs the
+  # mobile install the sharded `test` job deliberately omits — which is also why it cannot ride
+  # along there: without mobile/node_modules its cases skip themselves green. Gated on the
+  # classifier's mobile_web_app output, which fires on the same prefixes this suite reads.
+  mobile_web_app:
+    name: mobile web app bundle
+    needs: [code_paths]
+    if: needs.code_paths.outputs.mobile_web_app == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Why no native-runtime: the builder is esbuild and the render checks are a browser.
+      # Nothing in this job loads node-pty.
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      # Several render checks run on WebKit as well as Chrome, because the shell's iOS
+      # WebView is WebKit and Chrome cannot stand in for it. Downloaded rather than resolved
+      # from the runner: Ubuntu ships no WebKit build to point at.
+      - name: Install WebKit for the render checks
+        id: webkit
+        background: true
+        run: pnpm exec playwright-core install --with-deps webkit
+
+      # The entry lives in mobile/ so one React resolves; without this every RN import is
+      # nothing and the bundling cases skip themselves.
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Prepare mobile route snapshot
+        id: mobile-routes
+        background: true
+        run: node config/scripts/run-mobile-web-app-checks.mjs --prepare-route-snapshot "$RUNNER_TEMP/mobile-routes.json"
+
+      # Why the runner's Google Chrome and not a downloaded chromium: Ubuntu 24.04 only ships
+      # an AppArmor userns profile for the Chrome .deb. Why fail instead of skip: a silently
+      # skipped render check is the failure this job exists to prevent.
+      - name: Resolve Chrome for the render checks
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -z "$chrome" ]; then
+            echo "::error::No Google Chrome on the runner; the render checks would silently skip."
+            exit 1
+          fi
+          "$chrome" --version
+          echo "QUIRKY_MOBILE_WEB_RENDER_BROWSER=$chrome" >> "$GITHUB_ENV"
+
+      - name: Build and verify the app bundle
+        run: pnpm run build:mobile-web
+
+      # Browser checks must observe both a finished WebKit install and the prepared snapshot.
+      - wait: [webkit, mobile-routes]
+
+      # The bundling tests skip themselves where mobile dependencies are absent, which is how
+      # they stay green in the sharded `test` job. This job installs them, so here a missing
+      # install has to fail rather than skip everything the job exists to run.
+      - name: Builder, override census and render checks
+        env:
+          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+          QUIRKY_MOBILE_WEB_PREPARED_ROUTE_SNAPSHOT: ${{ runner.temp }}/mobile-routes.json
+        run: node config/scripts/run-mobile-web-app-checks.mjs
+
   verify:
     name: PR checks passed
     # Publish an explicit result after every required dependency settles.
@@ -398,6 +470,7 @@ jobs:
       - code_paths
       - preflight
       - test
+      - mobile_web_app
       - cross-version-wire
       - mobile-web-shell-native
     # Evaluating job results only needs the lightweight container runner.
@@ -421,6 +494,8 @@ jobs:
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
           MOBILE_WEB_SHELL_NATIVE: ${{ needs.mobile-web-shell-native.result }}
           MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile-web-shell-native }}
+          MOBILE_WEB_APP: ${{ needs.mobile_web_app.result }}
+          MOBILE_WEB_APP_SHOULD_RUN: ${{ needs.code_paths.outputs.mobile_web_app }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -456,4 +531,5 @@ jobs:
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
           check_job mobile-web-shell-native "$MOBILE_WEB_SHELL_NATIVE" "$MOBILE_WEB_SHELL_NATIVE_SHOULD_RUN"
+          check_job mobile_web_app "$MOBILE_WEB_APP" "$MOBILE_WEB_APP_SHOULD_RUN"
           exit "$failed"

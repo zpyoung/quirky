@@ -70,7 +70,22 @@ export function writePersistedStateJson(path: string, json: string): void {
 export async function closeTestStores(): Promise<void> {
   const opened = [...stores]
   stores.clear()
-  await Promise.all(opened.map((store) => store.freezeWritesAsync()))
+  // Sequential: stores sharing one profile flush to the same generation-specific temp path.
+  let failed = false
+  let firstError: unknown
+  for (const store of opened) {
+    try {
+      await store.freezeWritesAsync()
+    } catch (error) {
+      if (!failed) {
+        failed = true
+        firstError = error
+      }
+    }
+  }
+  if (failed) {
+    throw firstError
+  }
 }
 
 export function readPersistedStateJson(path = dataFile(), profileId = 'persistence-test'): string {

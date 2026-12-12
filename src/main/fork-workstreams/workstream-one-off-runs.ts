@@ -1,7 +1,15 @@
 import type { OneOffOutcome, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { WorkstreamLifecycle } from './workstream-lifecycle'
-import { findActiveOneOff, oneOffError, type OneOffCreateInput } from './workstream-one-off-create'
+import {
+  draftPrHandoffOf,
+  findActiveOneOff,
+  oneOffError,
+  type DraftPrHandoff,
+  type OneOffCreateInput
+} from './workstream-one-off-create'
 import type { WorkstreamRecordBook } from './workstream-record-book'
+
+export { draftPrHandoffOf, type DraftPrHandoff }
 
 type WorkspaceTarget = { hostId: string; workspaceKey: string }
 
@@ -34,11 +42,62 @@ export class WorkstreamOneOffRuns {
     })
   }
 
-  /** Schedules the archive of a finished one-off run; ordinary workstreams are left alone. */
+  /**
+   * Schedules the archive of a finished one-off run; ordinary workstreams are left alone. A run
+   * whose pipeline ended on an open draft PR is retained instead (see `scheduleHandoff`).
+   */
   archiveWhenFinished(id: string): void {
-    if (this.book.all().some((record) => record.id === id && record.oneOff)) {
-      this.scheduleArchive(id, 'finished')
+    const record = this.book.all().find((entry) => entry.id === id && entry.oneOff)
+    if (!record) {
+      return
     }
+    if (draftPrHandoffOf(record)) {
+      this.scheduleHandoff(id)
+      return
+    }
+    this.scheduleArchive(id, 'finished')
+  }
+
+  /**
+   * The draft PR this run is retained to own under its orchestrator, or null when it is not a
+   * retained handoff. Retention ends only by an explicit stop (`archive(id, 'stopped')`); nothing
+   * here marks the PR ready or merges it.
+   */
+  draftPrHandoff(id: string): DraftPrHandoff | null {
+    const record = this.book.all().find((entry) => entry.id === id)
+    return record ? draftPrHandoffOf(record) : null
+  }
+
+  /** Records, once, that the orchestrator keeps owning a still-draft PR after its pipeline ended. */
+  private scheduleHandoff(id: string): void {
+    this.book
+      .serialize(id, async () => {
+        const handoff = draftPrHandoffOf(this.book.require(id))
+        if (!handoff) {
+          return
+        }
+        const subject = handoff.prUrl ?? handoff.stageId
+        await this.book.commit(id, (draft) => {
+          if (!draft.oneOff || !draftPrHandoffOf(draft)) {
+            return
+          }
+          if (
+            draft.activity.some((entry) => entry.kind === 'pr-opened' && entry.subject === subject)
+          ) {
+            return
+          }
+          draft.oneOff.prUrl = handoff.prUrl ?? draft.oneOff.prUrl
+          this.book.pushActivity(
+            draft,
+            'pr-opened',
+            `Pipeline finished with ${handoff.prUrl ?? 'a draft PR'} still a draft and no checks run on it — this run stays open under its orchestrator until the PR's checks are green or the run is stopped. Quirky does not mark it ready or merge it.`,
+            subject
+          )
+        })
+      })
+      .catch((error: unknown) => {
+        console.warn('[workstreams] could not hand off draft PR for one-off run', id, error)
+      })
   }
 
   /** The active one-off run on a workspace, or null. */

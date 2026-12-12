@@ -1,3 +1,4 @@
+import type { NativeChatWorkDetail } from '../../../../shared/native-chat-appearance-settings'
 import type {
   RuntimeHostStatusSnapshot,
   RuntimeHostStatusResponse
@@ -25,6 +26,8 @@ export const webRuntimeState: {
   zcodePlanSiteRuntimeValue: ZcodePlanSite | null
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
+  /** Work detail as the paired host last confirmed it; null until a host that stores it answers. */
+  nativeChatWorkDetailRuntime: { environmentId: string; value: NativeChatWorkDetail } | null
   activeClient: WebRuntimeClient | null
   activeClientEnvironmentId: string | null
   cachedWorktrees: { loadedAt: number; worktrees: Worktree[] } | null
@@ -35,6 +38,7 @@ export const webRuntimeState: {
   zcodePlanSiteRuntimeValue: null,
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
+  nativeChatWorkDetailRuntime: null,
   activeClient: null,
   activeClientEnvironmentId: null,
   cachedWorktrees: null,

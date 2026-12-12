@@ -1,9 +1,15 @@
 import { z } from 'zod'
-import { AVATAR_INBOX_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import {
+  AVATAR_INBOX_CAPABILITY,
+  AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY
+} from '../../shared/avatar/avatar-capability'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_PRESENCE_RENEW_MS,
   AVATAR_PRESENCE_TTL_MS,
+  INBOX_ITEM_KIND_VALUES,
+  INBOX_ITEM_STATE_VALUES,
+  isAvatarItemKind,
   type InboxItem,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
@@ -33,15 +39,20 @@ const ADOPTED_FROM: Partial<Record<InboxItemState, readonly InboxItemState[]>> =
   'delivered-direct': ['direct', 'held']
 }
 
+const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
+
 type MirrorState = {
   identity: FleetEnvironmentIdentity
   hostId: string
   supported: boolean | null
+  /** The source host streams Needs-you-only kinds; probed with `supported`, re-probed until true. */
+  directItems: boolean
   cursor: string | null
   subscription: { close(): void } | null
   starting: boolean
   generation: number
   cancelRetry: (() => void) | null
+  snapshotIds: Set<string> | null
 }
 
 export type AvatarRemoteInboxDeps = {
@@ -110,6 +121,16 @@ export class AvatarRemoteInbox {
         void this.renew(mirror)
       }
     }
+    // Held mirrors stranded while the avatar was down wake now that it is back; already-woken
+    // items are deduplicated by the inbox, so present toggles never grant a second wake.
+    const hostIds = [...this.mirrors.values()]
+      .filter((mirror) => mirror.supported === true)
+      .map((mirror) => mirror.hostId)
+    for (const item of this.deps.stores.inbox.listByState(['held'])) {
+      if (hostIds.includes(item.hostId) && isAvatarItemKind(item.kind)) {
+        this.deps.onHeld(item)
+      }
+    }
   }
 
   private tick(): void {
@@ -154,19 +175,21 @@ export class AvatarRemoteInbox {
         identity,
         hostId: toRuntimeExecutionHostId(identity.id),
         supported: null,
+        directItems: false,
         cursor: null,
         subscription: null,
         starting: false,
         generation: 0,
-        cancelRetry: null
+        cancelRetry: null,
+        snapshotIds: null
       }
       this.mirrors.set(identity.id, mirror)
     }
     if (this.deps.environments.availability(identity) !== 'available') {
       return
     }
-    if (mirror.supported !== true) {
-      mirror.supported = await this.advertises(identity)
+    if (mirror.supported !== true || !mirror.directItems) {
+      mirror.supported = await this.advertises(identity, mirror)
       if (!mirror.supported) {
         return
       }
@@ -175,14 +198,17 @@ export class AvatarRemoteInbox {
     void this.ensureSubscription(mirror)
   }
 
-  private async advertises(identity: FleetEnvironmentIdentity): Promise<boolean> {
+  private async advertises(
+    identity: FleetEnvironmentIdentity,
+    mirror: MirrorState
+  ): Promise<boolean> {
     try {
       const response = await this.deps.environments.status(identity)
-      return (
-        response.ok === true &&
-        response.result.capabilities?.includes(AVATAR_INBOX_CAPABILITY) === true
-      )
+      const capabilities = response.ok === true ? response.result.capabilities : undefined
+      mirror.directItems = capabilities?.includes(AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY) === true
+      return capabilities?.includes(AVATAR_INBOX_CAPABILITY) === true
     } catch {
+      mirror.directItems = false
       return false
     }
   }
@@ -217,6 +243,9 @@ export class AvatarRemoteInbox {
       this.running &&
       this.mirrors.get(mirror.identity.id) === mirror &&
       mirror.generation === generation
+    if (mirror.cursor === null) {
+      mirror.snapshotIds = new Set<string>()
+    }
     try {
       const subscription = await this.deps.environments.subscribe(
         mirror.identity,
@@ -232,6 +261,8 @@ export class AvatarRemoteInbox {
           onClose: () => {
             if (current()) {
               mirror.subscription = null
+              // An interrupted snapshot must not reconcile on the resume that follows it.
+              mirror.snapshotIds = null
               this.scheduleRetry(mirror)
             }
           }
@@ -268,15 +299,43 @@ export class AvatarRemoteInbox {
     switch (event.data.kind) {
       case 'ready':
         mirror.cursor = event.data.cursor
+        if (mirror.snapshotIds !== null) {
+          const seen = mirror.snapshotIds
+          mirror.snapshotIds = null
+          this.reconcileSnapshot(mirror, seen)
+        }
         return
-      case 'item':
-        this.apply(mirror, event.data.item)
+      case 'item': {
+        mirror.snapshotIds?.add(event.data.item.id)
         mirror.cursor = event.data.cursor
+        if (this.isUnknownKind(response.result)) {
+          return
+        }
+        // Needs-you-only kinds mirror only from a host that negotiated direct-items support.
+        if (!isAvatarItemKind(event.data.item.kind) && !mirror.directItems) {
+          return
+        }
+        this.apply(mirror, event.data.item)
         return
+      }
       case 'gap':
-        // its full snapshot follows on this stream and is reconciled by remoteItemId
+        // its full snapshot follows on this stream and is reconciled by remoteItemId on ready
         mirror.cursor = null
+        mirror.snapshotIds = new Set<string>()
     }
+  }
+
+  /** A kind this build does not know must not become an `ask` through schema coercion. */
+  private isUnknownKind(result: unknown): boolean {
+    if (typeof result !== 'object' || result === null || !('item' in result)) {
+      return false
+    }
+    const item = result.item
+    if (typeof item !== 'object' || item === null || !('kind' in item)) {
+      return false
+    }
+    const kind = item.kind
+    return typeof kind === 'string' && !INBOX_ITEM_KIND_VALUES.some((known) => known === kind)
   }
 
   /** Records the host's item under one local copy, adopting the host's terminal states. */
@@ -297,25 +356,76 @@ export class AvatarRemoteInbox {
       this.announce(saved)
       return
     }
-    const from = ADOPTED_FROM[remote.state]
-    if (from !== undefined && from.includes(existing.state)) {
-      const [changed] = inbox.transition([existing.id], from, (current) => ({
-        ...current,
-        state: remote.state,
-        ...(remote.state === 'delivered-direct' ? { batchId: null } : {})
-      }))
-      if (changed) {
-        this.announce(changed)
+    // A settled or resolved local copy keeps its own verdict; every other copy tracks the source:
+    // its content, its resolution, and a terminal or delivered-direct state the source adopted.
+    if (existing.state === 'settled' || existing.state === 'resolved') {
+      return
+    }
+    const adopted = ADOPTED_FROM[remote.state]?.includes(existing.state) === true
+    const state = adopted ? remote.state : existing.state
+    const merged: InboxItem = {
+      ...existing,
+      kind: remote.kind,
+      source: remote.source,
+      originalText: remote.originalText,
+      floor: remote.floor,
+      blocked: remote.blocked,
+      informational: remote.informational,
+      holdKey: remote.holdKey,
+      directNotice: remote.directNotice,
+      origin: remote.origin,
+      title: remote.title,
+      answerOptions: remote.answerOptions,
+      command: remote.command,
+      context: remote.context,
+      summary: remote.summary,
+      deadlineAt: remote.deadlineAt,
+      state,
+      batchId: state === 'delivered-direct' ? null : existing.batchId,
+      settledBy: state === 'settled' ? remote.settledBy : existing.settledBy,
+      resolution: remote.resolution ?? existing.resolution,
+      updatedAt: this.now()
+    }
+    if (JSON.stringify({ ...merged, updatedAt: existing.updatedAt }) === JSON.stringify(existing)) {
+      if (merged.state === 'held' && isAvatarItemKind(merged.kind)) {
+        this.deps.onHeld(merged)
       }
       return
     }
-    if (existing.state === 'held') {
-      this.deps.onHeld(existing)
+    this.announce(inbox.save(merged))
+  }
+
+  /** Resolves this host's open mirrors a snapshot no longer carries (purged on the source host). */
+  private reconcileSnapshot(mirror: MirrorState, seen: ReadonlySet<string>): void {
+    const { inbox } = this.deps.stores
+    const stale = inbox
+      .listByState(INBOX_ITEM_STATE_VALUES)
+      .filter(
+        (item) =>
+          item.hostId === mirror.hostId &&
+          item.remoteItemId !== null &&
+          !seen.has(item.remoteItemId) &&
+          OPEN_STATES.includes(item.state)
+      )
+    if (stale.length === 0) {
+      return
     }
+    const at = this.now()
+    inbox.transition(
+      stale.map((item) => item.id),
+      OPEN_STATES,
+      (current) => ({
+        ...current,
+        state: 'resolved',
+        resolution: current.resolution ?? { by: 'source', reason: 'source-gone', at }
+      })
+    )
+    this.deps.onChanged()
   }
 
   private announce(item: InboxItem): void {
-    if (item.state === 'held') {
+    // Direct kinds are visibility only; they never wake the avatar as an ask.
+    if (item.state === 'held' && isAvatarItemKind(item.kind)) {
       this.deps.onHeld(item)
     } else {
       this.deps.onChanged()
@@ -337,6 +447,7 @@ export class AvatarRemoteInbox {
   private closeSubscription(mirror: MirrorState): void {
     mirror.generation += 1
     mirror.starting = false
+    mirror.snapshotIds = null
     const subscription = mirror.subscription
     mirror.subscription = null
     subscription?.close()

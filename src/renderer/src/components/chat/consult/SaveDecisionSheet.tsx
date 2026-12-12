@@ -14,6 +14,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import type { DebateDecisionDraft } from './use-consult'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 type Field = keyof DebateDecisionDraft
 
@@ -48,6 +49,7 @@ export function SaveDecisionSheet({
   onSave: (draft: DebateDecisionDraft) => Promise<boolean>
 }): React.JSX.Element {
   const [draft, setDraft] = useState(initial)
+  const scope = useChatAppearanceScopeProps('w-[min(560px,calc(100vw-1rem))] sm:max-w-[560px]')
   const [saving, setSaving] = useState(false)
   const set = (field: Field, value: string): void => setDraft({ ...draft, [field]: value })
   const submit = async (): Promise<void> => {
@@ -68,7 +70,7 @@ export function SaveDecisionSheet({
         onOpenChange(next)
       }}
     >
-      <SheetContent className="w-[min(560px,calc(100vw-1rem))] sm:max-w-[560px]">
+      <SheetContent {...scope}>
         <div className="border-b border-border">
           <SheetHeader className="mr-12">
             <SheetTitle>

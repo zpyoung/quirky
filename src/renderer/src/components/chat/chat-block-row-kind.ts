@@ -2,17 +2,12 @@ import type { NativeChatTurnRowKind } from '../../../../shared/native-chat-turn-
 import type { ChatBlock } from './chat-turns'
 
 /** How the turn layout places a block: an open ask or Open marker waits on the owner. */
-export function chatBlockRowKind(block: ChatBlock): {
-  kind: NativeChatTurnRowKind
-  durationMs?: number
-} {
+export function chatBlockRowKind(block: ChatBlock): { kind: NativeChatTurnRowKind } {
   switch (block.type) {
     case 'prose':
       return { kind: 'prose' }
     case 'reasoning':
-      return block.durationMs === undefined
-        ? { kind: 'reasoning' }
-        : { kind: 'reasoning', durationMs: block.durationMs }
+      return { kind: 'reasoning' }
     case 'activity':
       return { kind: 'work' }
     case 'ask':

@@ -187,7 +187,7 @@ export async function saveMobileWorktreeNotes(
   const hasDelivery = Boolean(changes.removeDelivered?.length)
   const hasChanges = changes.upsert.length > 0 || changes.remove.length > 0 || hasDelivery
   if (!hasChanges && !reviewState) {
-    return
+    return undefined
   }
   const send = async (params: Parameters<typeof sessionWorktreeNotesWrite.request>[1]) => {
     const response = await sessionWorktreeNotesWrite.request(client, params)
@@ -213,7 +213,7 @@ export async function saveMobileWorktreeNotes(
     throw new Error('The host could not safely clear delivered notes.')
   }
   if (!hasChanges || worktreeNotesDeltaAck.safeParse(result).success) {
-    return
+    return undefined
   }
   const reply = legacyWorktreeNotesReply.safeParse(result)
   if (!reply.success || reply.data.worktree.id !== worktreeId) {
@@ -224,6 +224,7 @@ export async function saveMobileWorktreeNotes(
     worktree,
     diffComments: applyDiffCommentChanges(reply.data.worktree.diffComments, changes)
   })
+  return undefined
 }
 
 /** The save leg. Its reply is the canonical document, and a refusal is shown on the tab. */

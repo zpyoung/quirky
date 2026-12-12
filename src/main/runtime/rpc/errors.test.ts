@@ -300,6 +300,43 @@ describe('nested worker depth cap', () => {
   })
 })
 
+describe('orchestration refusals with computer-use codes', () => {
+  it.each(['invalid_argument', 'permission_denied'])(
+    'preserves %s refusal data instead of computer-use recovery steps',
+    (code) => {
+      const failure = mapRuntimeError(
+        'rpc_orchestration_refusal',
+        { runtimeId: 'runtime-1' },
+        new OrchestrationError(code, 'Refused before any effects were applied.', {
+          effectsApplied: false
+        })
+      )
+
+      expect(failure.error).toEqual({
+        code,
+        message: 'Refused before any effects were applied.',
+        data: { effectsApplied: false }
+      })
+    }
+  )
+
+  it('preserves invalid_argument refusal data in the emulator envelope too', () => {
+    const failure = mapEmulatorError(
+      'rpc_orchestration_refusal',
+      { runtimeId: 'runtime-1' },
+      new OrchestrationError('invalid_argument', 'Refused before any effects were applied.', {
+        effectsApplied: false
+      })
+    )
+
+    expect(failure.error).toEqual({
+      code: 'invalid_argument',
+      message: 'Refused before any effects were applied.',
+      data: { effectsApplied: false }
+    })
+  })
+})
+
 describe('structured worker dispatch preamble errors', () => {
   it('preserves the undelivered verdict across runtime RPC', () => {
     const failure = mapRuntimeError(

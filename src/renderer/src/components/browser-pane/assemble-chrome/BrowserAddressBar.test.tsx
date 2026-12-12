@@ -71,24 +71,29 @@ vi.mock('@/components/ui/popover', () => ({
   PopoverContent: ({ children }: { children: ReactNode }) => <div>{children}</div>
 }))
 
-vi.mock('@/components/ui/command', () => ({
-  Command: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandGroup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  CommandItem: ({
-    children,
-    onSelect,
-    value
-  }: {
-    children: ReactNode
-    onSelect?: () => void
-    value?: string
-  }) => (
-    <button data-command-value={value} onClick={onSelect} type="button">
-      {children}
-    </button>
-  ),
-  CommandList: ({ children }: { children: ReactNode }) => <div>{children}</div>
-}))
+vi.mock('@/components/ui/command', async () => {
+  // Why dynamic: vitest hoists mock factories above static imports, so react cannot be referenced directly.
+  const { createElement } = await import('react')
+  return {
+    Command: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    CommandGroup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    CommandItem: ({
+      children,
+      onSelect,
+      value
+    }: {
+      children: ReactNode
+      onSelect?: () => void
+      value?: string
+    }) => (
+      <button data-command-value={value} onClick={onSelect} type="button">
+        {children}
+      </button>
+    ),
+    CommandList: ({ children, id, role }: { children: ReactNode; id?: string; role?: string }) =>
+      createElement('div', { id, role }, children)
+  }
+})
 
 function historyEntry(overrides: Partial<BrowserHistoryEntry>): BrowserHistoryEntry {
   return {
@@ -186,6 +191,8 @@ describe('BrowserAddressBar autocomplete preview', () => {
       'input[data-quirky-browser-address-bar]'
     )
     expect(input).not.toBeNull()
+    expect(input?.getAttribute('aria-expanded')).toBe('false')
+    expect(input?.getAttribute('aria-controls')).toBeNull()
 
     await act(async () => {
       input?.focus()
@@ -197,6 +204,12 @@ describe('BrowserAddressBar autocomplete preview', () => {
     expect(container.querySelector('[data-current-address-value="true"]')?.textContent).toBe(
       'http://localhost:3000/review-one'
     )
+    const controls = input?.getAttribute('aria-controls')
+    expect(input?.getAttribute('aria-expanded')).toBe('true')
+    expect(controls).toMatch(/^browser-history-listbox-[A-Za-z0-9_-]+$/)
+    const listbox = controls ? container.querySelector(`[id="${controls}"]`) : null
+    expect(listbox?.getAttribute('role')).toBe('listbox')
+    expect(listbox?.textContent).toContain('Review one')
 
     await act(async () => {
       input?.blur()
@@ -208,6 +221,8 @@ describe('BrowserAddressBar autocomplete preview', () => {
     )
     expect(onNavigate).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()
+    expect(input?.getAttribute('aria-expanded')).toBe('false')
+    expect(input?.getAttribute('aria-controls')).toBeNull()
   })
 
   it('completes a visited host inline while typing, drops it on Backspace, and submits it on Enter', async () => {

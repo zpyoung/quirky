@@ -109,6 +109,39 @@ const CANONICAL_BODIES: AgentJournalItemBody[] = [
     outcome: 'cancellation',
     startedAt: 1_000,
     completedAt: 2_000
+  },
+  {
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      { type: 'text', text: 'Ran subagent Review' },
+      {
+        type: 'subagent',
+        id: 'task-3',
+        label: 'Review',
+        state: 'completed',
+        settledAt: 2_000,
+        groupId: 'turn-1',
+        run: 'run-1',
+        merged: true
+      }
+    ]
+  },
+  {
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      { type: 'text', text: 'Started background task' },
+      {
+        type: 'background-task',
+        taskId: 'bg-1',
+        kind: 'agent',
+        label: 'Build',
+        state: 'done',
+        settledAt: 2_000,
+        merged: true
+      }
+    ]
   }
 ]
 
@@ -425,6 +458,22 @@ describe('optional tool annotations', () => {
       expect(padded.data.callId).toBe(' call-1 ')
     }
   })
+  it('admits a host-observed interval on both tool arms and rows from before it', () => {
+    expect(
+      isAdmissibleAgentJournalItemBody({
+        ...body,
+        timing: { startedAt: 1_000, completedAt: 1_400 }
+      })
+    ).toBe(true)
+    expect(isAdmissibleAgentJournalItemBody({ ...body, timing: { startedAt: 1_000 } })).toBe(true)
+    expect(
+      isAdmissibleAgentJournalItemBody({
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'tool-call', name: 'shell', input: null, timing: { startedAt: 1 } }]
+      })
+    ).toBe(true)
+  })
   it('admits explicit MCP identity without constraining the raw name', () => {
     expect(
       isAdmissibleAgentJournalItemBody({
@@ -441,6 +490,8 @@ describe('optional tool annotations', () => {
     { exitCode: '127' },
     { exitCode: 1.5 },
     { durationMs: -1 },
+    { timing: { completedAt: 5 } },
+    { timing: { startedAt: -1 } },
     { webSearchResults: [null] }
   ])('rejects malformed annotation %s', (metadata) =>
     expect(isAdmissibleAgentJournalItemBody({ ...body, ...metadata })).toBe(false)
@@ -542,6 +593,92 @@ describe('thread goal fields', () => {
       { kind: 'status', text: 'Goal set', threadGoal: 'set' }
     ]) {
       expect(isAdmissibleAgentJournalItemBody(body)).toBe(false)
+    }
+  })
+})
+
+describe('confirmed merge evidence', () => {
+  const bodies = {
+    subagent: (merged: unknown) => ({
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        { type: 'text', text: 'Ran subagent Review' },
+        {
+          type: 'subagent',
+          id: 'task-1',
+          label: 'Review',
+          state: 'completed',
+          groupId: 'turn-1',
+          ...(merged === undefined ? {} : { merged })
+        }
+      ]
+    }),
+    group: (merged: unknown) => ({
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        {
+          type: 'subagent-group',
+          groupId: 'turn-1',
+          agents: [
+            {
+              id: 'task-1',
+              label: 'Review',
+              state: 'completed',
+              ...(merged === undefined ? {} : { merged })
+            },
+            { id: 'task-2', label: 'Audit', state: 'completed' }
+          ]
+        }
+      ]
+    }),
+    background: (merged: unknown) => ({
+      kind: 'message',
+      role: 'system',
+      blocks: [
+        { type: 'text', text: 'Started background task' },
+        {
+          type: 'background-task',
+          taskId: 'bg-1',
+          kind: 'agent',
+          label: 'Build',
+          state: 'done',
+          ...(merged === undefined ? {} : { merged })
+        }
+      ]
+    })
+  }
+  const variants = Object.values(bodies)
+  /** The write/reopen round trip: schema parse, then the JSON a persisted row carries. */
+  const roundTrip = (body: unknown): unknown =>
+    JSON.parse(JSON.stringify(AgentJournalItemBodySchema.parse(body))) as unknown
+
+  it('keeps an explicit merged:true through a parse round trip on every variant', () => {
+    for (const body of variants) {
+      expect(isAdmissibleAgentJournalItemBody(body(true))).toBe(true)
+      expect(roundTrip(body(true))).toEqual(body(true))
+    }
+  })
+
+  it('admits legacy rows with no merged evidence, unchanged', () => {
+    for (const body of variants) {
+      expect(isAdmissibleAgentJournalItemBody(body(undefined))).toBe(true)
+      expect(roundTrip(body(undefined))).toEqual(body(undefined))
+    }
+  })
+
+  it('refuses non-boolean merged evidence instead of reading it as confirmation', () => {
+    for (const merged of ['yes', 1, null, {}]) {
+      for (const body of variants) {
+        expect(isAdmissibleAgentJournalItemBody(body(merged))).toBe(false)
+      }
+    }
+  })
+
+  it('admits an explicit false, which no reader confirms', () => {
+    for (const body of variants) {
+      expect(roundTrip(body(false))).toEqual(body(false))
     }
   })
 })

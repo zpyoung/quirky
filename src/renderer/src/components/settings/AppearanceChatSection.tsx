@@ -19,16 +19,21 @@ import {
 } from './chat-appearance-search'
 import { writeNativeChatAppearance } from '../native-chat/native-chat-appearance-write'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import { ChatWorkDetailSetting } from './ChatWorkDetailSetting'
+import { LOCAL_SETTINGS_HOST_SCOPE, type SettingsHostScope } from './settings-host-scope'
 
 export type AppearanceChatSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  /** The server whose chats Work detail applies to; display settings stay on this app. */
+  hostScope?: SettingsHostScope
   forceVisiblePrimary?: boolean
 }
 
 export function AppearanceChatSection({
   settings,
   updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE,
   forceVisiblePrimary = false
 }: AppearanceChatSectionProps): React.JSX.Element {
   const appearance = resolveNativeChatAppearanceSettings(settings.nativeChatAppearance)
@@ -104,6 +109,19 @@ export function AppearanceChatSection({
               ariaLabel={entries.width.title}
             />
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={entries.workDetail.targetSectionId}
+        {...entries.workDetail}
+        forceVisible={forceVisiblePrimary}
+      >
+        <ChatWorkDetailSetting
+          hostScope={hostScope}
+          label={entries.workDetail.title}
+          description={entries.workDetail.description}
+          localValue={appearance.workDetail}
+          onLocalChange={(workDetail) => update({ workDetail })}
         />
       </SearchableSetting>
       <SearchableSetting

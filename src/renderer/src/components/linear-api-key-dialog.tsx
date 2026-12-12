@@ -6,7 +6,7 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../shared/linear/links'
 import { defaultScopeHost } from '@/lib/default-creation-host'
-import { linearConnect } from '@/runtime/runtime-linear-client'
+import { linearConnectForTarget } from '@/runtime/runtime-linear-client'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -90,7 +90,7 @@ export function LinearApiKeyDialog({
     }
     setDialogState((current) => ({ ...current, connectState: 'connecting', connectError: null }))
     try {
-      const result = await (target ? linearConnect(target, apiKey) : connectLinear(apiKey))
+      const result = await (target ? linearConnectForTarget(target, apiKey) : connectLinear(apiKey))
       if (!mountedRef.current) {
         return
       }

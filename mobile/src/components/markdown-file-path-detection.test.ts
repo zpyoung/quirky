@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  detectChatFilePathSegments,
   detectFilePathSegments,
   isFilePathCodeSpan,
   normalizeFilePath,
@@ -45,23 +46,33 @@ describe('detectFilePathSegments', () => {
     ])
   })
 
-  it('detects Windows relative, drive, and UNC paths', () => {
-    const segments = detectFilePathSegments(
-      String.raw`Edit src\app\Main.tsx, C:\repo\config.json, and \\server\share\docs\readme.md`
-    )
+  it('does not detect Windows relative, drive, or UNC paths', () => {
+    const text = String.raw`Edit src\app\Main.tsx, C:\repo\config.json, and \\server\share\docs\readme.md`
+    expect(detectFilePathSegments(text)).toEqual([{ type: 'text', value: text }])
+  })
 
+  it('does not partially match inside drive, UNC, or backslash paths', () => {
+    for (const text of [
+      String.raw`C:\repo\config.json`,
+      String.raw`C:\root.ts`,
+      'C:/repo/config.json',
+      'C:/root.ts',
+      String.raw`\\server\share\docs\readme.md`,
+      '//server/share/docs/readme.md',
+      String.raw`src\app\Main.tsx`,
+      String.raw`src\app/Main.tsx`,
+      String.raw`C:\repo/config.json`,
+      String.raw`Edit C:\repo\a.ts:12 then stop`,
+      String.raw`see \\server\share\a.ts:3`
+    ]) {
+      expect(detectFilePathSegments(text)).toEqual([{ type: 'text', value: text }])
+    }
+  })
+
+  it('still detects a POSIX path after a Windows-shaped token in the same run', () => {
+    const segments = detectFilePathSegments(String.raw`Edit C:\repo\old.ts then src/new.ts`)
     expect(segments.filter((segment) => segment.type === 'file')).toEqual([
-      { type: 'file', value: String.raw`src\app\Main.tsx`, path: String.raw`src\app\Main.tsx` },
-      {
-        type: 'file',
-        value: String.raw`C:\repo\config.json`,
-        path: String.raw`C:\repo\config.json`
-      },
-      {
-        type: 'file',
-        value: String.raw`\\server\share\docs\readme.md`,
-        path: String.raw`\\server\share\docs\readme.md`
-      }
+      { type: 'file', value: 'src/new.ts', path: 'src/new.ts' }
     ])
   })
 
@@ -79,10 +90,7 @@ describe('detectFilePathSegments', () => {
     ])
   })
 
-  it('detects files directly under explicit Windows and relative roots', () => {
-    expect(detectFilePathSegments(String.raw`C:\root.ts`)).toEqual([
-      { type: 'file', value: String.raw`C:\root.ts`, path: String.raw`C:\root.ts` }
-    ])
+  it('detects files directly under explicit relative roots', () => {
     expect(detectFilePathSegments('./root.ts')).toEqual([
       { type: 'file', value: './root.ts', path: 'root.ts' }
     ])
@@ -98,12 +106,12 @@ describe('detectFilePathSegments', () => {
       { type: 'text', value: ' here' }
     ])
     expect(
-      detectFilePathSegments('/wt/src/app.tsx:120:7 and C:\\repo\\a.ts:3').filter(
+      detectFilePathSegments('/wt/src/app.tsx:120:7 and /wt/src/b.ts:3').filter(
         (s) => s.type === 'file'
       )
     ).toEqual([
       { type: 'file', value: '/wt/src/app.tsx:120:7', path: '/wt/src/app.tsx:120:7' },
-      { type: 'file', value: 'C:\\repo\\a.ts:3', path: 'C:\\repo\\a.ts:3' }
+      { type: 'file', value: '/wt/src/b.ts:3', path: '/wt/src/b.ts:3' }
     ])
   })
 
@@ -217,10 +225,15 @@ describe('isFilePathCodeSpan', () => {
     expect(isFilePathCodeSpan('src/app/Main.tsx')).toBe(true)
   })
 
-  it('accepts Windows paths in code spans', () => {
-    expect(isFilePathCodeSpan(String.raw`src\app\Main.tsx`)).toBe(true)
-    expect(isFilePathCodeSpan(String.raw`C:\repo\Main.tsx`)).toBe(true)
-    expect(isFilePathCodeSpan(String.raw`\\server\share\Main.tsx`)).toBe(true)
+  it('rejects Windows drive, UNC, and backslash paths in code spans', () => {
+    expect(isFilePathCodeSpan(String.raw`src\app\Main.tsx`)).toBe(false)
+    expect(isFilePathCodeSpan(String.raw`C:\repo\Main.tsx`)).toBe(false)
+    expect(isFilePathCodeSpan(String.raw`C:\repo\Main.tsx:12`)).toBe(false)
+    expect(isFilePathCodeSpan('C:/repo/Main.tsx')).toBe(false)
+    expect(isFilePathCodeSpan('C:/repo/Main.tsx:12')).toBe(false)
+    expect(isFilePathCodeSpan(String.raw`\\server\share\Main.tsx`)).toBe(false)
+    expect(isFilePathCodeSpan('//server/share/Main.tsx')).toBe(false)
+    expect(isFilePathCodeSpan(String.raw`/Users/me/a\b.ts`)).toBe(false)
   })
 
   it('accepts a bare filename code span', () => {
@@ -249,7 +262,6 @@ describe('isFilePathCodeSpan', () => {
     expect(isFilePathCodeSpan('src/foo.ts:42')).toBe(true)
     expect(isFilePathCodeSpan('src/foo.ts:42:7')).toBe(true)
     expect(isFilePathCodeSpan('MobileNativeChatComposer.tsx:23')).toBe(true)
-    expect(isFilePathCodeSpan(String.raw`C:\repo\Main.tsx:12`)).toBe(true)
   })
 
   it('rejects emails and git URLs with a mid-token @', () => {
@@ -272,17 +284,17 @@ describe('splitFilePathLineSuffix', () => {
     })
   })
 
-  it('keeps Windows drive colons intact', () => {
-    expect(splitFilePathLineSuffix(String.raw`C:\repo\a.ts`)).toEqual({
-      path: String.raw`C:\repo\a.ts`,
-      line: null,
-      column: null
-    })
-    expect(splitFilePathLineSuffix(String.raw`C:\repo\a.ts:12`)).toEqual({
-      path: String.raw`C:\repo\a.ts`,
-      line: 12,
-      column: null
-    })
+  it('leaves non-POSIX paths untouched instead of splitting a line suffix', () => {
+    for (const path of [
+      String.raw`C:\repo\a.ts`,
+      String.raw`C:\repo\a.ts:12`,
+      'C:/repo/a.ts:12',
+      String.raw`\\server\share\a.ts:12`,
+      '//server/share/a.ts:12',
+      String.raw`src\app\a.ts:12`
+    ]) {
+      expect(splitFilePathLineSuffix(path)).toEqual({ path, line: null, column: null })
+    }
   })
 
   it('ignores non-numeric and zero suffixes', () => {
@@ -300,13 +312,44 @@ describe('splitFilePathLineSuffix', () => {
 })
 
 describe('normalizeFilePath', () => {
-  it('strips a leading ./', () => {
+  it('strips a leading ./ only', () => {
     expect(normalizeFilePath('./a/b.ts')).toBe('a/b.ts')
-    expect(normalizeFilePath(String.raw`.\a\b.ts`)).toBe(String.raw`a\b.ts`)
+    expect(normalizeFilePath(String.raw`.\a\b.ts`)).toBe(String.raw`.\a\b.ts`)
   })
 
   it('leaves other paths unchanged', () => {
     expect(normalizeFilePath('../a/b.ts')).toBe('../a/b.ts')
     expect(normalizeFilePath('a/b.ts')).toBe('a/b.ts')
+  })
+})
+
+describe('detectChatFilePathSegments', () => {
+  it('links the paths the shared scanner finds, keeping line suffixes and the prose around them', () => {
+    expect(detectChatFilePathSegments('see ./src/a.ts:12 and docs/QRK-38/b.md.')).toEqual([
+      { type: 'text', value: 'see ' },
+      { type: 'file', value: './src/a.ts:12', path: 'src/a.ts:12' },
+      { type: 'text', value: ' and ' },
+      { type: 'file', value: 'docs/QRK-38/b.md', path: 'docs/QRK-38/b.md' },
+      { type: 'text', value: '.' }
+    ])
+  })
+
+  it('links rooted files and scoped package paths', () => {
+    expect(
+      detectChatFilePathSegments('/root.ts ./a.md ~/b.json @types/react/index.d.ts').filter(
+        (segment) => segment.type === 'file'
+      )
+    ).toEqual([
+      { type: 'file', value: '/root.ts', path: '/root.ts' },
+      { type: 'file', value: './a.md', path: 'a.md' },
+      { type: 'file', value: '~/b.json', path: '~/b.json' },
+      { type: 'file', value: '@types/react/index.d.ts', path: '@types/react/index.d.ts' }
+    ])
+  })
+
+  it('still applies the openable-extension rules and skips URLs', () => {
+    expect(
+      detectChatFilePathSegments('example.com/a.xyz https://x.io/src/a.ts version/1.2')
+    ).toEqual([{ type: 'text', value: 'example.com/a.xyz https://x.io/src/a.ts version/1.2' }])
   })
 })

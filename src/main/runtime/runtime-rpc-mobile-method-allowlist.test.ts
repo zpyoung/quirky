@@ -813,4 +813,176 @@ describe('QuirkyRuntimeRpcServer', () => {
     expect(mocks.linearAddIssueComment).toHaveBeenCalledWith('issue-1', 'done', 'workspace-1')
     expect(mocks.removeClaudeAccount).not.toHaveBeenCalled()
   })
+
+  it('lets a phone read one issue or its summary only through a workspace target on the owning host', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-runtime-rpc-issues-'))
+    const { runtime, mocks } = createMobileRpcSurfaceRuntime()
+    const server = new QuirkyRuntimeRpcServer({ runtime, userDataPath, enableWebSocket: false })
+    server['deviceRegistry'] = new DeviceRegistry(userDataPath)
+    const mobile = server['deviceRegistry']!.addDevice('phone', 'mobile')
+    const desktop = server['deviceRegistry']!.addDevice('desktop', 'runtime')
+    const replies: Record<string, unknown>[] = []
+    const dispatch = async function (request: Record<string, unknown>) {
+      await server['handleWebSocketMessage'](
+        JSON.stringify(request),
+        function (response: string) {
+          replies.push(JSON.parse(response) as Record<string, unknown>)
+        },
+        function () {}
+      )
+    }
+    const issuesService = mocks.requireIssuesService()
+
+    await dispatch({
+      id: 'req_issues_get_worktree',
+      method: 'issues.get',
+      deviceToken: mobile.token,
+      params: { id: 'QRK-695', target: { workspace: 'wt-1' } }
+    })
+    await dispatch({
+      id: 'req_issues_get_folder_owner',
+      method: 'issues.get',
+      deviceToken: mobile.token,
+      executionHost: 'local',
+      params: { id: 'QRK-695', target: { workspace: 'folder:folder-1' } }
+    })
+    await dispatch({
+      id: 'req_issues_summary_folder',
+      method: 'issues.summary',
+      deviceToken: mobile.token,
+      params: { target: { workspace: 'folder:folder-1' } }
+    })
+    expect(replies).toContainEqual(
+      expect.objectContaining({ id: 'req_issues_get_worktree', ok: true })
+    )
+    expect(replies).toContainEqual(
+      expect.objectContaining({ id: 'req_issues_get_folder_owner', ok: true })
+    )
+    expect(replies).toContainEqual(
+      expect.objectContaining({ id: 'req_issues_summary_folder', ok: true })
+    )
+    expect(issuesService.get).toHaveBeenCalledTimes(2)
+    expect(issuesService.get).toHaveBeenCalledWith({
+      id: 'QRK-695',
+      target: { workspace: 'wt-1' }
+    })
+    expect(issuesService.get).toHaveBeenCalledWith({
+      id: 'QRK-695',
+      target: { workspace: 'folder:folder-1' }
+    })
+    expect(issuesService.summary).toHaveBeenCalledTimes(1)
+    expect(issuesService.summary).toHaveBeenCalledWith({ target: { workspace: 'folder:folder-1' } })
+
+    await dispatch({
+      id: 'req_issues_get_wrong_host',
+      method: 'issues.get',
+      deviceToken: mobile.token,
+      executionHost: 'runtime:elsewhere',
+      params: { id: 'QRK-695', target: { workspace: 'wt-1' } }
+    })
+    await dispatch({
+      id: 'req_issues_get_no_target',
+      method: 'issues.get',
+      deviceToken: mobile.token,
+      params: { id: 'QRK-695' }
+    })
+    await dispatch({
+      id: 'req_issues_get_project',
+      method: 'issues.get',
+      deviceToken: mobile.token,
+      params: { id: 'QRK-695', target: { project: 'project:quirky' } }
+    })
+    await dispatch({
+      id: 'req_issues_get_group',
+      method: 'issues.get',
+      deviceToken: mobile.token,
+      params: { id: 'QRK-695', target: { group: 'group-1' } }
+    })
+    await dispatch({
+      id: 'req_issues_summary_empty',
+      method: 'issues.summary',
+      deviceToken: mobile.token,
+      params: { target: {} }
+    })
+    await dispatch({
+      id: 'req_issues_summary_project',
+      method: 'issues.summary',
+      deviceToken: mobile.token,
+      params: { target: { project: 'project:quirky' } }
+    })
+    await dispatch({
+      id: 'req_issues_summary_group',
+      method: 'issues.summary',
+      deviceToken: mobile.token,
+      params: { target: { group: 'group-1' } }
+    })
+    await dispatch({
+      id: 'req_issues_list_phone',
+      method: 'issues.list',
+      deviceToken: mobile.token,
+      params: { target: { workspace: 'wt-1' } }
+    })
+    for (const id of [
+      'req_issues_get_no_target',
+      'req_issues_get_project',
+      'req_issues_get_group',
+      'req_issues_summary_empty',
+      'req_issues_summary_project',
+      'req_issues_summary_group'
+    ]) {
+      expect(replies).toContainEqual(
+        expect.objectContaining({
+          id,
+          ok: false,
+          error: expect.objectContaining({ code: 'invalid_argument' })
+        })
+      )
+    }
+    expect(replies).toContainEqual(
+      expect.objectContaining({
+        id: 'req_issues_get_wrong_host',
+        ok: false,
+        error: expect.objectContaining({ code: 'remote_runtime_unavailable' })
+      })
+    )
+    expect(replies).toContainEqual(
+      expect.objectContaining({
+        id: 'req_issues_list_phone',
+        ok: false,
+        error: expect.objectContaining({ code: 'forbidden' })
+      })
+    )
+    expect(issuesService.get).toHaveBeenCalledTimes(2)
+    expect(issuesService.summary).toHaveBeenCalledTimes(1)
+
+    await dispatch({
+      id: 'req_issues_get_desktop_project',
+      method: 'issues.get',
+      deviceToken: desktop.token,
+      params: { id: 'QRK-695', target: { project: 'project:quirky' } }
+    })
+    await dispatch({
+      id: 'req_issues_get_desktop_no_target',
+      method: 'issues.get',
+      deviceToken: desktop.token,
+      params: { id: 'QRK-695' }
+    })
+    await dispatch({
+      id: 'req_issues_summary_desktop_group',
+      method: 'issues.summary',
+      deviceToken: desktop.token,
+      params: { target: { group: 'group-1' } }
+    })
+    expect(replies).toContainEqual(
+      expect.objectContaining({ id: 'req_issues_get_desktop_project', ok: true })
+    )
+    expect(replies).toContainEqual(
+      expect.objectContaining({ id: 'req_issues_get_desktop_no_target', ok: true })
+    )
+    expect(replies).toContainEqual(
+      expect.objectContaining({ id: 'req_issues_summary_desktop_group', ok: true })
+    )
+    expect(issuesService.get).toHaveBeenCalledTimes(4)
+    expect(issuesService.summary).toHaveBeenCalledTimes(2)
+  })
 })

@@ -1,4 +1,4 @@
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import {
   DecisionCreateInputSchema,
   DecisionGetInputSchema,
@@ -17,6 +17,7 @@ import {
   IssueSettingsInputSchema,
   IssueStartWorkInputSchema,
   IssueSummaryQuerySchema,
+  type IssueTarget,
   IssueTriageQuerySchema,
   IssueTriageSeenInputSchema,
   IssueUndoInputSchema,
@@ -26,6 +27,19 @@ import {
   IssueViewSaveInputSchema,
   ISSUES_RPC_METHOD
 } from '../../../../shared/rpc-contract/issues-params'
+
+// Why: phone issue reads must name the owning workspace so the relay reaches its host; desktop keeps project/group targets.
+function assertMobileIssueReadWorkspaceTarget(
+  context: RpcContext,
+  target: IssueTarget | undefined
+): void {
+  if (context.clientKind !== 'mobile') {
+    return
+  }
+  if (!target?.workspace || target.project !== undefined || target.group !== undefined) {
+    throw new InvalidArgumentError('Phone issue reads need a workspace target.')
+  }
+}
 
 /** Agents get full rights, so these methods carry no attestation; the actor is recorded instead. */
 export const ISSUES_METHODS = [
@@ -39,7 +53,10 @@ export const ISSUES_METHODS = [
     name: ISSUES_RPC_METHOD.get,
     permission: 'workspace',
     params: IssueRefSchema,
-    handler: (params, { runtime }) => runtime.requireIssuesService().get(params)
+    handler: (params, ctx) => {
+      assertMobileIssueReadWorkspaceTarget(ctx, params.target)
+      return ctx.runtime.requireIssuesService().get(params)
+    }
   }),
   defineMethod({
     name: ISSUES_RPC_METHOD.create,
@@ -140,7 +157,10 @@ export const ISSUES_METHODS = [
     name: ISSUES_RPC_METHOD.summary,
     permission: 'workspace',
     params: IssueSummaryQuerySchema,
-    handler: (params, { runtime }) => runtime.requireIssuesService().summary(params)
+    handler: (params, ctx) => {
+      assertMobileIssueReadWorkspaceTarget(ctx, params.target)
+      return ctx.runtime.requireIssuesService().summary(params)
+    }
   }),
   defineMethod({
     name: ISSUES_RPC_METHOD.settingsGet,

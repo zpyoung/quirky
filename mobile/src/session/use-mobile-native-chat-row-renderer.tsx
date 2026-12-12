@@ -14,6 +14,9 @@ import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { mobileNativeChatRowId } from './MobileNativeChatScrollHold'
 import { mobileNativeChatUnsentNotices } from './mobile-native-chat-unsent-notices'
 import type { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
+import type { MobileNativeChatRunAsideRows } from './mobile-native-chat-tool-run-props'
+
+const NO_SKILL_USES: ReadonlyMap<string, AgentJournalSkillUseItem> = new Map()
 
 /** Desktop parity: `NativeChatTranscriptRow`'s context. */
 export function useMobileNativeChatRowRenderer({
@@ -31,7 +34,8 @@ export function useMobileNativeChatRowRenderer({
   brainstorm,
   skillUses,
   mentions,
-  consultRows
+  consultRows,
+  unreadItemId = null
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -54,10 +58,16 @@ export function useMobileNativeChatRowRenderer({
   mentions?: ReadonlyMap<string, AgentJournalMentionItem>
   /** The consult rows, by row id; each draws as its peer card, round marker or Open marker. */
   consultRows?: ReadonlyMap<string, MobileConsultRow>
+  /** The reply the unread line sits above for this visit. */
+  unreadItemId?: string | null
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const unsentNotices = useMemo(
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
     [turnJournal, agent]
+  )
+  const runAsideRows = useMemo<MobileNativeChatRunAsideRows>(
+    () => ({ skillUses: skillUses ?? NO_SKILL_USES, receipts: receipts ?? null }),
+    [receipts, skillUses]
   )
   return useCallback(
     ({ item, index }) => {
@@ -73,6 +83,7 @@ export function useMobileNativeChatRowRenderer({
           </View>
         )
       }
+      const turnRow = turns.resolveRow(index, item)
       return (
         <MobileNativeChatMessage
           message={item}
@@ -83,15 +94,16 @@ export function useMobileNativeChatRowRenderer({
           fontScale={fontScale}
           onOpenFile={onOpenFile}
           structuredActivityUi={structuredActivityUi}
-          onToggleTurn={turns.onToggleTurn}
           unsentNotice={item.unsent ? unsentNotices.get(item.id) : undefined}
           receipt={receipts?.get(item.id)}
           awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}
           skillUse={skillUses?.get(item.id)}
           mention={mentions?.get(item.id)}
           consultRow={consultRows?.get(item.id)}
-          {...turns.resolveRow(index, item)}
+          {...turnRow}
           runOwner={runOwners.get(item.id)}
+          runAsideRows={turnRow.workRun ? runAsideRows : undefined}
+          unreadAbove={item.id === unreadItemId}
         />
       )
     },
@@ -109,7 +121,9 @@ export function useMobileNativeChatRowRenderer({
       brainstorm,
       skillUses,
       mentions,
-      consultRows
+      consultRows,
+      runAsideRows,
+      unreadItemId
     ]
   )
 }

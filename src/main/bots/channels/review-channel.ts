@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { prKeyFromUrl } from '../../../shared/bots/bot-pr-events'
 import {
   botReviewSnapshotSchema,
   isSameBotReviewIdentity,
@@ -18,6 +19,11 @@ import {
   type AuthoredReviewPage
 } from '../../source-control/authored-review-observation'
 import type { BotRuntime } from '../bot-runtime'
+import {
+  claimedPRWakeTransition,
+  recordPRWakeClaim,
+  reviewWakeTransitionFromSnapshot
+} from '../pr/bot-pr-channel'
 import {
   currentBotReviewRepository,
   identifyBotReviewSource,
@@ -282,6 +288,11 @@ export class BotReviewChannel {
     ) {
       return
     }
+    const prKey =
+      page.provider === 'github'
+        ? prKeyFromUrl(`https://${page.host}/${page.project}/pull/${review.number}`)
+        : null
+    const transition = prKey === null ? null : reviewWakeTransitionFromSnapshot(snapshot)
     const recorded = store.recordReviewObservation({
       key,
       snapshot,
@@ -299,7 +310,14 @@ export class BotReviewChannel {
       const recent = (wakeTimes.safeParse(store.getSetting(wakeKey)).data ?? []).filter(
         (ts) => ts > at - HOUR_MS
       )
-      if (recorded.cappedAt === null && recent.length < WAKES_PER_HOUR) {
+      const alreadyWoken =
+        prKey !== null &&
+        transition !== null &&
+        claimedPRWakeTransition(store, botId, prKey, 'review') === transition
+      if (!alreadyWoken && recorded.cappedAt === null && recent.length < WAKES_PER_HOUR) {
+        if (prKey !== null && transition !== null) {
+          recordPRWakeClaim(store, botId, prKey, 'review', transition)
+        }
         store.setSetting(wakeKey, [...recent, at])
         await runtime.deliver({
           botId,

@@ -25,7 +25,7 @@ type PromptResponses = ReturnType<typeof useMobileStructuredPromptResponses>
 let currentHook: PromptResponses | null = null
 let renderer: ReactTestRenderer | null = null
 
-function groupedPrompt(itemId: string, revision: number): AgentJournalRenderItem {
+function groupedPrompt(itemId: string, revision: number): StructuredQuestionItem {
   return {
     itemId,
     revision,
@@ -64,7 +64,7 @@ function sessionState(prompt: AgentJournalRenderItem): StructuredAgentSessionSta
   return { ...EMPTY_STRUCTURED_AGENT_SESSION, status: 'ready', items: [prompt] }
 }
 
-function projectedResponse(prompt: AgentJournalRenderItem, draft: PromptResponses['groupedDraft']) {
+function projectedResponse(prompt: StructuredQuestionItem, draft: PromptResponses['groupedDraft']) {
   const projected = projectStructuredQuestion(prompt, draft)
   const response = projected?.optionTokens[0]
   if (!response) {
@@ -79,6 +79,7 @@ function Probe(props: {
   mutate: StructuredAgentSessionMutate
   questionAnswersSupported?: boolean | null
   onSendError?: (message: string) => void
+  focusedPromptId?: string | null
 }) {
   const stateRef = useRef(props.state)
   stateRef.current = props.state
@@ -87,7 +88,8 @@ function Probe(props: {
     sessionKey: props.sessionKey,
     mutate: props.mutate,
     questionAnswersSupported: props.questionAnswersSupported ?? null,
-    onSendError: props.onSendError ?? vi.fn()
+    onSendError: props.onSendError ?? vi.fn(),
+    focusedPromptId: props.focusedPromptId ?? null
   })
   return null
 }
@@ -367,7 +369,7 @@ describe('useMobileStructuredPromptResponses', () => {
         throw new Error('expected a grouped question')
       }
       const [first, second] = base.body.questions
-      const prompt: AgentJournalRenderItem = {
+      const prompt: StructuredQuestionItem = {
         ...base,
         body: { ...base.body, questions: [first!, { ...second!, freeTextQuestionId: 'q2' }] }
       }
@@ -406,7 +408,7 @@ describe('useMobileStructuredPromptResponses', () => {
         throw new Error('expected a grouped question')
       }
       const [first, second] = base.body.questions
-      const prompt: AgentJournalRenderItem = {
+      const prompt: StructuredQuestionItem = {
         ...base,
         body: { ...base.body, questions: [{ ...first!, freeTextQuestionId: 'q1' }, second!] }
       }
@@ -472,6 +474,55 @@ describe('useMobileStructuredPromptResponses', () => {
         expectedRevision: 3,
         answers: [{ questionId: 'q1', optionIds: ['yes'] }]
       })
+    })
+  })
+
+  describe('a prompt the person chose from the task strip', () => {
+    function approval(itemId: string): AgentJournalRenderItem {
+      return {
+        itemId,
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'approval',
+          title: 'Run a command',
+          detail: null,
+          options: [{ id: 'allow', label: 'Allow' }],
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
+        }
+      }
+    }
+
+    it('answers that approval, not the first one waiting', async () => {
+      const sent: Record<string, unknown>[] = []
+      const mutate: StructuredAgentSessionMutate = async (_method, _fingerprint, fields) => {
+        sent.push(fields)
+        return { status: 'rejected' }
+      }
+      act(() => {
+        renderer = create(
+          createElement(Probe, {
+            sessionKey: 'session-a',
+            state: {
+              ...EMPTY_STRUCTURED_AGENT_SESSION,
+              status: 'ready',
+              items: [approval('task-1-ask'), approval('task-3-ask')]
+            },
+            mutate,
+            focusedPromptId: 'task-3-ask'
+          })
+        )
+      })
+      await act(async () => {
+        await hook().respondPermission('Allow')
+      })
+      expect(sent).toEqual([{ itemId: 'task-3-ask', expectedRevision: 1, optionId: 'allow' }])
     })
   })
 })

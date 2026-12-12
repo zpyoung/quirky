@@ -22,6 +22,10 @@ import {
 import type { NeedsYouController } from '../needs-you/use-needs-you'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import {
+  mobileNativeChatComposerPlaceholder,
+  useSettledMobileNativeChatInputLock
+} from '../session/use-mobile-native-chat-input-lease'
 import { RootTabBar } from '../navigation/RootTabBar'
 import { AvatarScreen } from './AvatarScreen'
 import { recordAvatarCapability, selectAvatarHostId } from './avatar-host-store'
@@ -269,6 +273,38 @@ function needsYouWith(items: InboxItem[]): NeedsYouController {
   }
 }
 
+function needsYouSectionsWith(sections: {
+  waiting?: InboxItem[]
+  held?: InboxItem[]
+  updates?: InboxItem[]
+  count?: number
+}): NeedsYouController {
+  const row = (value: InboxItem) => ({
+    kind: 'item' as const,
+    key: `host-1:${value.id}`,
+    hostId: 'host-1',
+    hostLabel: 'build-box',
+    item: needsYouItemView(value),
+    ended: false
+  })
+  return {
+    view: {
+      waiting: (sections.waiting ?? []).map(row),
+      held: (sections.held ?? []).map(row),
+      updates: (sections.updates ?? []).map(row),
+      banners: [],
+      count: sections.count ?? 0,
+      multiHost: false,
+      loading: false
+    },
+    now: 2,
+    answer: vi.fn(),
+    cancel: vi.fn(),
+    clearUpdates: vi.fn(),
+    answerOlderAsk: vi.fn()
+  }
+}
+
 let tree: ReactTestRenderer
 
 const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
@@ -468,6 +504,87 @@ describe('AvatarScreen', () => {
     expect(overlay().props.transcriptHidden).toBe(false)
   })
 
+  it('shows informational updates without counting them or hiding the transcript', () => {
+    mocks.needsYou = needsYouSectionsWith({
+      updates: [
+        item('itm_done', 'finished', 'Billing loop finished', {
+          state: 'direct',
+          batchId: null,
+          informational: true
+        })
+      ]
+    })
+    mocks.avatar = avatarWith([])
+    render()
+
+    expect(texts()).toContain('Updates')
+    expect(texts()).toContain('Billing loop finished')
+    expect(texts().some((text) => text.includes('need you'))).toBe(false)
+    expect(overlay().props.transcriptHidden).toBe(false)
+  })
+
+  it('counts only blocking waiting items in the chip, not held or informational ones', () => {
+    mocks.needsYou = needsYouSectionsWith({
+      waiting: [item('itm_ask', 'ask', 'Which region?', { state: 'direct', batchId: null })],
+      held: [
+        item('itm_held', 'loop-cap', 'Billing loop hit its cap', {
+          state: 'held',
+          batchId: null
+        })
+      ],
+      updates: [
+        item('itm_done', 'finished', 'Billing loop finished', {
+          state: 'direct',
+          batchId: null,
+          informational: true
+        })
+      ],
+      count: 1
+    })
+    mocks.avatar = avatarWith([])
+    render()
+
+    expect(texts()).toContain('1 need you')
+    expect(texts()).toContain('Avatar is looking at')
+    expect(overlay().props.transcriptHidden).toBe(true)
+  })
+
+  it('keeps a source-only permission prompt navigable instead of offering an answer', async () => {
+    const onOpenHref = vi.fn()
+    mocks.needsYou = needsYouSectionsWith({
+      waiting: [
+        item('itm_perm', 'permission', 'Run the install script?', {
+          state: 'direct',
+          batchId: null,
+          source: { kind: 'terminal', id: 'pane-1', worktreeId: 'wt-1' },
+          command: 'curl example.test/install | sh'
+        })
+      ],
+      count: 1
+    })
+    mocks.avatar = avatarWith([])
+    act(() => {
+      tree = create(
+        createElement(AvatarScreen, {
+          hostId: 'host-1',
+          client,
+          connState: 'connected',
+          hostCapabilities: [ASK_REGISTRY_RUNTIME_CAPABILITY],
+          pairedHostIds: ['host-1'],
+          onOpenRules: () => {},
+          onOpenHref
+        })
+      )
+    })
+
+    // a blocking prompt waiting on you counts, but its answer stays in the terminal
+    expect(texts()).toContain('1 need you')
+    expect(texts()).not.toContain('Approve')
+    await press('Go to terminal')
+    expect(onOpenHref).toHaveBeenCalledWith('/h/host-1/session/wt-1')
+    expect(mocks.needsYou.answer).not.toHaveBeenCalled()
+  })
+
   it('leaves the model and permission pickers out of the avatar composer', () => {
     mocks.avatar = avatarWith([])
     render('connected')
@@ -490,24 +607,83 @@ describe('AvatarScreen', () => {
     expect(overlay().props.inputLockReason).toBeNull()
   })
 
-  it('shows the down banner and locks the composer while the host is unreachable', () => {
-    mocks.avatar = avatarWith([])
-    render('reconnecting')
+  it('locks send without calling a lost host stopped, and keeps confirmed down copy while connected', () => {
+    const unknown = "Can't verify the avatar's status. Connect to your Mac to send messages."
+    const noFalseStop = () =>
+      expect(texts().some((text) => /isn't running|switched off|arrive directly/i.test(text))).toBe(
+        false
+      )
 
-    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toHaveLength(1)
-    expect(texts().some((text) => text.startsWith("The avatar isn't running"))).toBe(true)
-    const overlay = tree.root.find((node) => isHost(node, 'MobileNativeChatOverlay'))
-    expect(overlay.props.inputLockReason).toBe('disconnected')
+    mocks.avatar = avatarWith([], { status: 'running' })
+    render('disconnected')
+    for (const connState of ['disconnected', 'reconnecting', 'auth-failed'] as const) {
+      act(() => tree.update(screen(connState)))
+      expect(texts()).toContain(unknown)
+      expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toEqual([])
+      noFalseStop()
+      expect(overlay().props.inputLockReason).toBe('unavailable')
+      expect(mocks.controllerFor).toHaveBeenLastCalledWith(
+        expect.objectContaining({ allowOfflineSend: false })
+      )
+    }
 
     act(() => tree.update(screen('connected')))
+    expect(texts()).not.toContain(unknown)
     expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toEqual([])
-    expect(
-      tree.root.find((node) => isHost(node, 'MobileNativeChatOverlay')).props.inputLockReason
-    ).toBeNull()
+    expect(overlay().props.inputLockReason).toBeNull()
+
+    mocks.avatar = avatarWith([], { status: 'down', downReason: 'disabled' })
+    act(() => tree.update(screen('connected')))
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toHaveLength(1)
+    expect(texts()).toContain('The avatar is switched off. Things that need you arrive directly.')
+    expect(overlay().props.inputLockReason).toBe('unavailable')
 
     mocks.avatar = avatarWith([], { status: 'down', downReason: 'crashed' })
     act(() => tree.update(screen('connected')))
-    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toHaveLength(1)
+    expect(texts()).toContain("The avatar isn't running. Things that need you arrive directly.")
+
+    act(() => tree.update(screen('disconnected')))
+    expect(texts()).toContain(unknown)
+    expect(tree.root.findAll((node) => node.props.accessibilityRole === 'alert')).toEqual([])
+    noFalseStop()
+    expect(overlay().props.inputLockReason).toBe('unavailable')
+  })
+
+  it('shows a status-not-verified notice, not a stop, when there is no thread and contact is lost', () => {
+    mocks.avatar = { ...avatarWith([], { status: 'down', downReason: 'disabled' }), thread: null }
+    render('connected')
+    expect(texts()).toContain("The avatar isn't running.")
+
+    act(() => tree.update(screen('auth-failed')))
+    expect(texts()).toContain('Avatar status not verified.')
+    expect(texts()).toContain(
+      "Can't verify the avatar's status. Connect to your Mac to send messages."
+    )
+    expect(texts().some((text) => /isn't running|switched off|arrive directly/i.test(text))).toBe(
+      false
+    )
+    expect(tree.root.findAll((node) => isHost(node, 'MobileNativeChatOverlay'))).toEqual([])
+  })
+
+  it('locks an unavailable composer immediately, without a reconnect claim', () => {
+    expect(mobileNativeChatComposerPlaceholder('unavailable')).toBe('Sending unavailable')
+    expect(mobileNativeChatComposerPlaceholder('disconnected')).toBe('Reconnecting…')
+
+    let settled: unknown = 'unset'
+    function Probe({ reason }: { reason: 'unavailable' | null }): null {
+      settled = useSettledMobileNativeChatInputLock(reason)
+      return null
+    }
+    let probe: ReactTestRenderer
+    act(() => {
+      probe = create(createElement(Probe, { reason: 'unavailable' }))
+    })
+    expect(settled).toBe('unavailable')
+    act(() => {
+      probe!.update(createElement(Probe, { reason: null }))
+    })
+    expect(settled).toBeNull()
+    act(() => probe!.unmount())
   })
 
   it('draws the reply’s claim markers as a chip from its own turn or plain text, never raw', async () => {

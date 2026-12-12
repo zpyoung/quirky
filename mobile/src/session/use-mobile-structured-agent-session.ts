@@ -17,6 +17,7 @@ import {
 } from '../../../src/shared/structured-agent-session-live-turn'
 import { selectStructuredAgentTurnActivity } from '../../../src/shared/native-chat-turn-activity'
 import {
+  actionableTaskPrompts,
   actionableStructuredApproval,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
@@ -97,6 +98,13 @@ export function useMobileStructuredAgentSession(
     },
     [messageScope]
   )
+  // The prompt the person chose from the task strip, in this chat; any other prompt is answered first-come.
+  const [focus, setFocus] = useState<{ sessionKey: string; promptId: string } | null>(null)
+  const focusedPromptId = focus?.sessionKey === sessionKey ? focus.promptId : null
+  const focusPrompt = useCallback(
+    (promptId: string) => setFocus({ sessionKey, promptId }),
+    [sessionKey]
+  )
   const commandPendingRef = useRef(false)
   // Against a host that predates the quiet repeated Stop, a Stop of a turn still being stopped joins it.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
@@ -157,7 +165,8 @@ export function useMobileStructuredAgentSession(
       ? { needsYou: { client, sessionId, epoch: state.epoch } }
       : {}),
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
-    onSendError
+    onSendError,
+    focusedPromptId
   })
 
   // What the transcript reads, as desktop does: the journal since the latest /clear, plus the one
@@ -336,8 +345,15 @@ export function useMobileStructuredAgentSession(
   // The host's answer where it gives one: a prompt an agent that ended raised takes no answer.
   const [approvalPrompt, questionPrompt] = useMemo(() => {
     const prompts = { items, currentRequests, actionablePromptIds }
-    return [actionableStructuredApproval(prompts), actionableStructuredQuestion(prompts)] as const
-  }, [items, currentRequests, actionablePromptIds])
+    return [
+      actionableStructuredApproval(prompts, focusedPromptId),
+      actionableStructuredQuestion(prompts, focusedPromptId)
+    ] as const
+  }, [items, currentRequests, actionablePromptIds, focusedPromptId])
+  const taskPrompts = useMemo(
+    () => actionableTaskPrompts(items, actionablePromptIds),
+    [items, actionablePromptIds]
+  )
   const usageLimitContinuation = useMobileUsageLimitContinuation({
     client,
     sessionId,
@@ -442,12 +458,19 @@ export function useMobileStructuredAgentSession(
     const epoch = state.epoch
     return hostSupport?.rewindUndo && visualSource && epoch ? { ...visualSource, epoch } : undefined
   }, [hostSupport?.rewindUndo, state.epoch, visualSource])
+  const readPositionSource = useMemo(() => {
+    const epoch = state.epoch
+    return hostSupport?.readPosition && visualSource && epoch
+      ? { ...visualSource, epoch }
+      : undefined
+  }, [hostSupport?.readPosition, state.epoch, visualSource])
 
   return {
     ...options,
     consultActions,
     visualSource,
     ...(rewindUndoSource ? { rewindUndoSource } : {}),
+    ...(readPositionSource ? { readPositionSource } : {}),
     ...(rewind.action ? { rewind: rewind.action } : {}),
     ...(interruptedContinue ? { interruptedContinue } : {}),
     switchHarness,
@@ -484,6 +507,8 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? pendingStructuredPromptIdentity(stateRef.current)),
     receipts: structuredQuestionTranscript(transcriptItems).receipts,
     actionablePromptIds: state.actionablePromptIds,
+    taskPrompts,
+    focusPrompt,
     permission: projectStructuredPermission(approvalPrompt),
     question: projectStructuredQuestion(questionPrompt, groupedDraft),
     respondPermission,

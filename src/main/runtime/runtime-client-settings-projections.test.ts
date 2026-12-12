@@ -39,3 +39,38 @@ describe('RuntimeClientSettingsController native chat share switches', () => {
     )
   })
 })
+
+describe('RuntimeClientSettingsController Work detail', () => {
+  function controllerFor(settings: Partial<GlobalSettings>) {
+    const state = { ...createGlobalSettingsFixture({ workspaceDir: '/w' }), ...settings }
+    const updateSettings = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getSettings and updateSettings are reachable from get() and update().
+    const controller = new RuntimeClientSettingsController({
+      getSettings: () => state,
+      updateSettings
+    } as never)
+    return { controller, updateSettings }
+  }
+
+  it('always projects a value, so clients can tell this host stores it', () => {
+    expect(controllerFor({}).controller.get().nativeChatWorkDetail).toBe('compact')
+    expect(
+      controllerFor({ nativeChatAppearance: { workDetail: 'detailed' } }).controller.get()
+        .nativeChatWorkDetail
+    ).toBe('detailed')
+  })
+
+  it('merges only Work detail into the stored chat appearance', async () => {
+    const { controller, updateSettings } = controllerFor({
+      nativeChatAppearance: { fontSize: 16, width: 'wide' }
+    })
+    await controller.update({ nativeChatWorkDetail: 'detailed' })
+    const [written] = updateSettings.mock.calls[0] ?? []
+    expect(written).toEqual(
+      expect.objectContaining({
+        nativeChatAppearance: { fontSize: 16, width: 'wide', workDetail: 'detailed' }
+      })
+    )
+    expect(written).not.toHaveProperty('nativeChatWorkDetail')
+  })
+})

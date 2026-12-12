@@ -36,6 +36,7 @@ function harness(runs: AutomationRun[]) {
   const dead = new Set<string>()
   // Runs in a workspace made for them; their sleep succeeds unless it declines.
   const ownWorkspace = new Set<string>()
+  const liveWork = new Set<string>()
   const sleepDeclines = new Set<string>()
   const sleepAttempts: string[] = []
   const slept: string[] = []
@@ -51,6 +52,7 @@ function harness(runs: AutomationRun[]) {
     runTerminalAlive: (run) => !dead.has(run.id) && !closed.includes(run.terminalPaneKey ?? ''),
     runPaneKept: (run) => keptPane.has(run.id),
     shellAloneAtPrompt: async (run) => idleShell.has(run.id),
+    runHasLiveBackgroundWork: (run) => liveWork.has(run.id),
     closeRunTerminal: async (run) => {
       closed.push(run.terminalPaneKey ?? '')
       return true
@@ -82,6 +84,7 @@ function harness(runs: AutomationRun[]) {
     idleShell,
     dead,
     ownWorkspace,
+    liveWork,
     sleepDeclines,
     sleepAttempts,
     slept,
@@ -434,5 +437,25 @@ describe('headless run terminal retention', () => {
     h.sleepDeclines.delete('r0')
     await h.retention.sweep()
     expect(h.slept).toEqual(['r0'])
+  })
+
+  it('does not sleep or close a run whose agent still has live background work', async () => {
+    const runs = [makeRun('watched', 0), makeRun('plain', 1)]
+    const h = harness(runs)
+    h.ownWorkspace.add('watched')
+    h.liveWork.add('watched')
+    h.liveWork.add('plain')
+
+    await expect(h.retention.drain()).resolves.toBe(0)
+    expect(h.slept).toEqual([])
+    expect(h.sleepAttempts).toEqual([])
+    expect(h.closed).toEqual([])
+    expect(h.forgotten).toEqual([])
+
+    // Once the watchers finish, ordinary retention resumes on the next sweep.
+    h.liveWork.clear()
+    await expect(h.retention.drain()).resolves.toBe(2)
+    expect(h.slept).toEqual(['watched'])
+    expect(h.closed).toEqual(['tab-plain:1'])
   })
 })

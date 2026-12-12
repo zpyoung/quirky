@@ -114,6 +114,17 @@ export type AgentJournalMessageState = (typeof AGENT_JOURNAL_MESSAGE_STATES)[num
 
 export type AgentJournalSkillRef = { name: string; path: string }
 
+export type AvatarHostBriefing = 'startup' | 'refresh'
+
+export function readAvatarHostBriefing(
+  message: AgentJournalMessageItem
+): AvatarHostBriefing | undefined {
+  const briefing = message.avatarHostBriefing
+  return message.role === 'user' && (briefing === 'startup' || briefing === 'refresh')
+    ? briefing
+    : undefined
+}
+
 export type AgentJournalMessageItem = {
   kind: 'message'
   role: NativeChatRole
@@ -130,6 +141,8 @@ export type AgentJournalMessageItem = {
   /** Present on a message another agent sent through Quirky; absent, the person's. Host-written,
    *  outside every fingerprint, never sent to the provider. */
   from?: AgentMessageSource
+  /** Avatar's provider input, written only by the host and not owner speech. */
+  avatarHostBriefing?: AvatarHostBriefing
   /** Written on reasoning rows. ABSENT MEANS UNKNOWN — an older host, or a row from before the
    *  field — and never reads as live. The row's `observedAt` is when it started. */
   state?: AgentJournalMessageState

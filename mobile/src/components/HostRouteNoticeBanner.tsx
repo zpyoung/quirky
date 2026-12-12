@@ -5,17 +5,7 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /**
- * One dismissible line above the list, in two tones.
- *
- * `notice` is the default and stays monochrome: the host is healthy and the user's target simply
- * went away. `failure` is for an action that did not happen, which the list has to say without
- * taking the screen: color is for state, so it is one red rule and nothing else.
- *
- * Both are inserted into a screen that is already on screen, so a reader who has moved past the top
- * of the list never arrives at one. The tone decides how loudly it is carried to them: a refusal
- * interrupts, and a bounced route waits its turn, because interrupting for the second would train
- * people to ignore the first. `alert` only for the refusal, and no role for the other — React
- * Native has no `status` role, so the polite region is the whole of that answer.
+ * A dismissible notice above the list. Warnings mark uncertainty; only failures interrupt a reader.
  */
 export function HostRouteNoticeBanner({
   message,
@@ -24,14 +14,14 @@ export function HostRouteNoticeBanner({
   action
 }: {
   message: string
-  tone?: 'notice' | 'failure'
+  tone?: 'notice' | 'warning' | 'failure'
   onDismiss?: () => void
   action?: { label: string; onPress: () => void }
 }) {
   useMobileColorScheme()
   return (
     <View
-      style={[styles.banner, tone === 'failure' && styles.failure]}
+      style={[styles.banner, tone !== 'notice' && styles[tone]]}
       accessibilityRole={tone === 'failure' ? 'alert' : undefined}
       accessibilityLiveRegion={tone === 'failure' ? 'assertive' : 'polite'}
     >
@@ -67,6 +57,7 @@ const styles = themedStyleSheet(() => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
+  warning: { borderBottomColor: colors.statusAmber },
   failure: { borderBottomColor: colors.statusRed },
   text: { flex: 1, color: colors.textSecondary, fontSize: 13 },
   actionText: { color: colors.accent, fontWeight: '600' },

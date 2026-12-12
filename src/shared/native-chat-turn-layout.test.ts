@@ -3,17 +3,15 @@ import type { AgentTurnOutcome } from './agent-turn-outcome'
 import {
   describeNativeChatTurnFooter,
   formatNativeChatTurnClock,
-  nativeChatTurnFolded,
   nativeChatTurnLayout,
   nativeChatTurnLifecycle,
-  nativeChatTurnStubLabel,
   type NativeChatTurnEnding,
   type NativeChatTurnLifecycle,
   type NativeChatTurnPlace,
   type NativeChatTurnRowKind
 } from './native-chat-turn-layout'
 
-type Row = { kind: NativeChatTurnRowKind; durationMs?: number }
+type Row = { kind: NativeChatTurnRowKind }
 
 function layoutOf(kinds: readonly NativeChatTurnRowKind[], lifecycle: NativeChatTurnLifecycle) {
   return nativeChatTurnLayout({ rows: kinds.map((kind) => ({ kind })), lifecycle })
@@ -101,125 +99,108 @@ describe('nativeChatTurnLayout places', () => {
   })
 })
 
-describe('nativeChatTurnLayout ending and foldable', () => {
+describe('nativeChatTurnLayout ending', () => {
   const cases: {
     name: string
     kinds: NativeChatTurnRowKind[]
     lifecycle: NativeChatTurnLifecycle
     ending: NativeChatTurnEnding
-    foldable: boolean
   }[] = [
     {
-      name: 'completed with a trailing answer folds its work',
+      name: 'completed with a trailing answer ends on it',
       kinds: ['prose', 'work', 'prose'],
       lifecycle: 'completed',
-      ending: 'answer',
-      foldable: true
+      ending: 'answer'
     },
     {
-      name: 'completed with an answer and no rail is not foldable',
+      name: 'completed with an answer and no rail ends on it',
       kinds: ['prose'],
       lifecycle: 'completed',
-      ending: 'answer',
-      foldable: false
+      ending: 'answer'
     },
     {
-      name: 'completed with a card before the answer and no rail is not foldable',
+      name: 'completed with a card before the answer ends on the answer',
       kinds: ['card', 'prose'],
       lifecycle: 'completed',
-      ending: 'answer',
-      foldable: false
+      ending: 'answer'
     },
     {
-      name: 'completed with work only has no reply and does not fold',
+      name: 'completed with work only has no reply',
       kinds: ['reasoning', 'work'],
       lifecycle: 'completed',
-      ending: 'no-reply',
-      foldable: false
+      ending: 'no-reply'
     },
     {
       name: 'completed with interim prose only has no reply',
       kinds: ['prose', 'work'],
       lifecycle: 'completed',
-      ending: 'no-reply',
-      foldable: false
+      ending: 'no-reply'
     },
     {
       name: 'completed with only a card has no reply',
       kinds: ['card'],
       lifecycle: 'completed',
-      ending: 'no-reply',
-      foldable: false
+      ending: 'no-reply'
     },
     {
       name: 'an empty completed turn has no reply',
       kinds: [],
       lifecycle: 'completed',
-      ending: 'no-reply',
-      foldable: false
+      ending: 'no-reply'
     },
     {
       name: 'running with work is running',
       kinds: ['work', 'prose'],
       lifecycle: 'running',
-      ending: 'running',
-      foldable: false
+      ending: 'running'
     },
     {
       name: 'running with a pending ask is waiting',
       kinds: ['work', 'pending-ask'],
       lifecycle: 'running',
-      ending: 'waiting',
-      foldable: false
+      ending: 'waiting'
     },
     {
       name: 'a pending ask anywhere in a running turn is waiting',
       kinds: ['pending-ask', 'work'],
       lifecycle: 'running',
-      ending: 'waiting',
-      foldable: false
+      ending: 'waiting'
     },
     {
       name: 'an empty running turn is running',
       kinds: [],
       lifecycle: 'running',
-      ending: 'running',
-      foldable: false
+      ending: 'running'
     },
     {
-      name: 'stopped never folds, answer or not',
+      name: 'stopped stays stopped, answer or not',
       kinds: ['work', 'prose'],
       lifecycle: 'stopped',
-      ending: 'stopped',
-      foldable: false
+      ending: 'stopped'
     },
     {
-      name: 'failed never folds',
+      name: 'failed stays failed',
       kinds: ['work', 'prose'],
       lifecycle: 'failed',
-      ending: 'failed',
-      foldable: false
+      ending: 'failed'
     },
     {
-      name: 'interrupted never folds',
+      name: 'interrupted stays interrupted',
       kinds: ['work', 'prose'],
       lifecycle: 'interrupted',
-      ending: 'interrupted',
-      foldable: false
+      ending: 'interrupted'
     },
     {
       name: 'a pending ask in a completed turn does not make it wait',
       kinds: ['work', 'pending-ask', 'prose'],
       lifecycle: 'completed',
-      ending: 'answer',
-      foldable: true
+      ending: 'answer'
     }
   ]
 
-  it.each(cases)('$name', ({ kinds, lifecycle, ending, foldable }) => {
+  it.each(cases)('$name', ({ kinds, lifecycle, ending }) => {
     const layout = layoutOf(kinds, lifecycle)
     expect(layout.ending).toBe(ending)
-    expect(layout.foldable).toBe(foldable)
   })
 
   it('is deterministic for equal input', () => {
@@ -227,128 +208,6 @@ describe('nativeChatTurnLayout ending and foldable', () => {
     expect(nativeChatTurnLayout({ rows, lifecycle: 'completed' })).toEqual(
       nativeChatTurnLayout({ rows, lifecycle: 'completed' })
     )
-  })
-})
-
-describe('nativeChatTurnLayout stub counts', () => {
-  const cases: { name: string; rows: Row[]; stub: ReturnType<typeof layoutOf>['stub'] }[] = [
-    {
-      name: 'counts rail prose, summed reasoning time and work rows',
-      rows: [
-        { kind: 'prose' },
-        { kind: 'reasoning', durationMs: 3000 },
-        { kind: 'work' },
-        { kind: 'prose' },
-        { kind: 'reasoning', durationMs: 5000 },
-        { kind: 'work' },
-        { kind: 'work' },
-        { kind: 'prose' }
-      ],
-      stub: { notes: 2, reasoningMs: 8000, toolRuns: 3 }
-    },
-    {
-      name: 'does not count answer prose as a note',
-      rows: [{ kind: 'work' }, { kind: 'prose' }, { kind: 'prose' }],
-      stub: { notes: 0, reasoningMs: 0, toolRuns: 1 }
-    },
-    {
-      name: 'ignores reasoning rows without a duration',
-      rows: [{ kind: 'reasoning' }, { kind: 'reasoning', durationMs: 2000 }],
-      stub: { notes: 0, reasoningMs: 2000, toolRuns: 0 }
-    },
-    {
-      name: 'does not count cards',
-      rows: [{ kind: 'card' }, { kind: 'pending-ask' }],
-      stub: { notes: 0, reasoningMs: 0, toolRuns: 0 }
-    },
-    {
-      name: 'is all zero for an empty turn',
-      rows: [],
-      stub: { notes: 0, reasoningMs: 0, toolRuns: 0 }
-    }
-  ]
-
-  it.each(cases)('$name', ({ rows, stub }) => {
-    expect(nativeChatTurnLayout({ rows, lifecycle: 'completed' }).stub).toEqual(stub)
-  })
-})
-
-describe('nativeChatTurnFolded', () => {
-  const foldable = layoutOf(['prose', 'work', 'prose'], 'completed')
-  const notFoldable = layoutOf(['reasoning', 'work'], 'completed')
-
-  const cases = [
-    {
-      name: 'folds an older foldable turn',
-      layout: foldable,
-      isLatest: false,
-      expanded: false,
-      folded: true
-    },
-    {
-      name: 'never folds the latest turn',
-      layout: foldable,
-      isLatest: true,
-      expanded: false,
-      folded: false
-    },
-    {
-      name: 'stays open once expanded',
-      layout: foldable,
-      isLatest: false,
-      expanded: true,
-      folded: false
-    },
-    {
-      name: 'never folds a turn with no answer',
-      layout: notFoldable,
-      isLatest: false,
-      expanded: false,
-      folded: false
-    }
-  ]
-
-  it.each(cases)('$name', ({ layout, isLatest, expanded, folded }) => {
-    expect(nativeChatTurnFolded({ layout, isLatest, expanded })).toBe(folded)
-  })
-})
-
-describe('nativeChatTurnStubLabel', () => {
-  const cases = [
-    {
-      name: 'joins every part in notes, thought, tool runs order',
-      stub: { notes: 3, reasoningMs: 8000, toolRuns: 3 },
-      label: '3 notes · thought 8s · 3 tool runs'
-    },
-    {
-      name: 'uses singular forms',
-      stub: { notes: 1, reasoningMs: 0, toolRuns: 1 },
-      label: '1 note · 1 tool run'
-    },
-    {
-      name: 'omits zero parts',
-      stub: { notes: 0, reasoningMs: 0, toolRuns: 2 },
-      label: '2 tool runs'
-    },
-    {
-      name: 'shows thought alone',
-      stub: { notes: 0, reasoningMs: 65_000, toolRuns: 0 },
-      label: 'thought 1m 05s'
-    },
-    {
-      name: 'rounds a sub-second thought up to one second rather than printing zero',
-      stub: { notes: 0, reasoningMs: 300, toolRuns: 1 },
-      label: 'thought 1s · 1 tool run'
-    },
-    {
-      name: 'is empty when nothing counts',
-      stub: { notes: 0, reasoningMs: 0, toolRuns: 0 },
-      label: ''
-    }
-  ]
-
-  it.each(cases)('$name', ({ stub, label }) => {
-    expect(nativeChatTurnStubLabel(stub)).toBe(label)
   })
 })
 

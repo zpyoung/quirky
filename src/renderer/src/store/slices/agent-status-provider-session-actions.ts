@@ -84,6 +84,22 @@ export function createAgentStatusProviderSessionActions(
           const existingRecordMatchesProviderSession =
             existingRecord?.agent === agent &&
             agentProviderSessionsEqual(agent, existingRecord.providerSession, providerSession)
+          // Why: a nested same-agent CLI inherits the pane env and reports its own session while
+          // the parent is live; absent a fresh launch token it must not replace the parent's.
+          const registryLaunchToken = registryEntry?.identity.launchToken
+          const freshLaunch =
+            metadata?.launchToken !== undefined &&
+            registryLaunchToken !== undefined &&
+            metadata.launchToken !== registryLaunchToken
+          if (
+            !freshLaunch &&
+            existingStatus?.agentType === agent &&
+            existingStatus.state !== 'done' &&
+            existingStatus.providerSession &&
+            !agentProviderSessionsEqual(agent, existingStatus.providerSession, providerSession)
+          ) {
+            return s
+          }
           // Why: provider-session heartbeats can arrive after the turn is complete; preserve the
           // completed checkpoint so a late heartbeat cannot make it eligible for ghost resume.
           const preservesCompletedRecoveryRecord =

@@ -95,13 +95,15 @@ export function readAgentSessionHistory(
   {
     snapshot = journal.snapshot(),
     scope = 'every-agent',
-    reader = CLIENT_HISTORY_READER
+    reader = CLIENT_HISTORY_READER,
+    reviewCards
   }: {
     /** Reduced state to read against. A synchronous multi-page catch-up passes one
      *  snapshot for the whole run so each page costs its own rows, not the timeline. */
     snapshot?: AgentJournalSnapshot
     scope?: AgentSessionHistoryScope
     reader?: HistoryReader
+    reviewCards?: { hasMergedProducer(sessionId: string, producerId: string): boolean }
   } = {}
 ): AgentSessionHistoryResult {
   const limit = resolveHistoryLimit(request.limit)
@@ -140,7 +142,7 @@ export function readAgentSessionHistory(
       nextCursor: items[0]
         ? { epoch: snapshot.cursor.epoch, sequence: items[0].sequence }
         : undefined,
-      subagentRoster: offPageSubagentRoster(scoped, items)
+      subagentRoster: offPageSubagentRoster(scoped, items, reviewCards, request.sessionId)
     })
   }
 }
@@ -167,15 +169,19 @@ export function createAgentSessionCatchUpReader(
 export function readAgentSessionHydrationPage(
   journal: AgentSessionJournal,
   fence?: number,
-  reader: HistoryReader = CLIENT_HISTORY_READER
+  reader: HistoryReader = CLIENT_HISTORY_READER,
+  reviewCards?: { hasMergedProducer(sessionId: string, producerId: string): boolean },
+  sessionId?: string
 ): AgentSessionHistoryPage {
-  return buildHydrationPage(journal.snapshot(), fence, reader)
+  return buildHydrationPage(journal.snapshot(), fence, reader, reviewCards, sessionId)
 }
 
 function buildHydrationPage(
   snapshot: AgentJournalSnapshot,
   fence: number | undefined,
-  reader: HistoryReader
+  reader: HistoryReader,
+  reviewCards?: { hasMergedProducer(sessionId: string, producerId: string): boolean },
+  sessionId?: string
 ): AgentSessionHistoryPage {
   const items = conversationWindow(snapshot.items, AGENT_SESSION_HISTORY_MAX_LIMIT)
   const bounded = boundHistoryItemsByBytes(
@@ -196,7 +202,7 @@ function buildHydrationPage(
       ? { epoch: snapshot.cursor.epoch, sequence: bounded.items[0].sequence }
       : undefined,
     fence,
-    subagentRoster: offPageSubagentRoster(snapshot.items, bounded.items)
+    subagentRoster: offPageSubagentRoster(snapshot.items, bounded.items, reviewCards, sessionId)
   })
 }
 

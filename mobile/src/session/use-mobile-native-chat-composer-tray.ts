@@ -9,7 +9,9 @@ import {
   type MobileNativeChatQueuedMessagesProps
 } from './MobileNativeChatQueuedMessages'
 import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
+import type { NativeChatTaskStrip } from '../../../src/shared/native-chat-task-roster'
 import { useMobileNativeChatQueuedEditFocus } from './use-mobile-native-chat-queued-edit-focus'
+import type { MobileNativeChatTaskReveal } from './mobile-native-chat-task-select'
 
 export type MobileNativeChatComposerTray = {
   content?: ReactNode
@@ -26,7 +28,10 @@ export const NO_COMPOSER_TRAY: MobileNativeChatComposerTray = {}
 
 export function useMobileNativeChatComposerTray({
   queued,
-  backgroundTasks
+  backgroundTasks,
+  taskStrip,
+  onOpenPrompt,
+  revealedTask = null
 }: {
   queued: MobileNativeChatQueuedMessagesProps & {
     /** One card list per conversation: a pending action in one never disables another's. */
@@ -34,6 +39,12 @@ export function useMobileNativeChatComposerTray({
   }
   /** Null off the structured lane, which publishes no child work. */
   backgroundTasks: MobileStructuredBackgroundTasks | null
+  /** The chat's task roster across turns, which the strip counts; absent, its host tasks decide. */
+  taskStrip?: NativeChatTaskStrip | null
+  /** Shows the open prompt above the composer when a task waiting on it is selected. */
+  onOpenPrompt?: ((promptId: string) => void) | undefined
+  /** The running task selected on its card, whose row the strip opens to. */
+  revealedTask?: MobileNativeChatTaskReveal | null
 }): MobileNativeChatComposerTray {
   const { composerInputRef, editQueuedMessage } = useMobileNativeChatQueuedEditFocus(queued.onEdit)
   const {
@@ -60,7 +71,10 @@ export function useMobileNativeChatComposerTray({
             // and goes.
             createElement(MobileNativeChatBackgroundTasks, {
               key: `${backgroundTasks.sessionKey}:background-tasks`,
-              tasks: backgroundTasks
+              tasks: backgroundTasks,
+              ...(taskStrip === undefined ? {} : { roster: taskStrip }),
+              ...(onOpenPrompt ? { onOpenPrompt } : {}),
+              revealed: revealedTask
             })
           : null,
         createElement(MobileNativeChatQueuedMessages, {
@@ -82,6 +96,9 @@ export function useMobileNativeChatComposerTray({
     }),
     [
       backgroundTasks,
+      taskStrip,
+      onOpenPrompt,
+      revealedTask,
       cards,
       composerInputRef,
       editQueuedMessage,

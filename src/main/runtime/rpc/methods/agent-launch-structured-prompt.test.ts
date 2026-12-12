@@ -64,6 +64,33 @@ describe('committing a launch prompt', () => {
     )
   })
 
+  it('sends the Avatar startup briefing without claiming it is a person’s prompt', async function () {
+    const text = 'Standing instructions:\nFixture input'
+    const send = vi.fn(async function (_caller, params) {
+      return {
+        ok: true as const,
+        value: { clientMessageId: params.envelope.clientOperationId, submission: {} }
+      }
+    })
+    await expect(
+      commitStructuredAgentSessionLaunchPrompt({
+        host: hostWith(send),
+        caller: CALLER,
+        sessionId: 'sess-1',
+        fence: 4,
+        text,
+        clientMessageId: 'startup-operation',
+        avatarHostBriefing: 'startup'
+      })
+    ).resolves.toBe('startup-operation')
+    const [, params] = send.mock.calls[0]
+    expect(params.body).toEqual({
+      ...structuredAgentSessionSendBody(text, []),
+      avatarHostBriefing: 'startup'
+    })
+    expect(params).not.toHaveProperty('personsMessage')
+  })
+
   it('claims nothing when the send is refused', async () => {
     const send = vi.fn(async () => ({
       ok: false as const,

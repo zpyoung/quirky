@@ -375,7 +375,9 @@ export function GitHistoryPanel({
           })}
           {result?.hasMore && onLoadMore && state.status !== 'error' && (
             <Button type="button" variant="ghost" size="xs" disabled={loading} onClick={onLoadMore}>
-              {loading ? 'Loading more commits…' : 'Load more commits'}
+              {loading
+                ? translate('sourceControl.gitHistory.loadingMoreCommits', 'Loading more commits…')
+                : translate('sourceControl.gitHistory.loadMoreCommits', 'Load more commits')}
             </Button>
           )}
         </div>

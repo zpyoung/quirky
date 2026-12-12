@@ -76,6 +76,11 @@ function boundedDiffPatch(path: string, oldText: string, newText: string): strin
 
 type ToolSnapshot = { body: AgentJournalToolCallItem; turn?: string }
 
+/** Two threads may reuse a call id; every store keys on the producing thread beside it. */
+function toolKey(thread: string | undefined, toolCallId: string): string {
+  return JSON.stringify([thread ?? '', toolCallId])
+}
+
 /** Holds the snapshots that fill ACP's partial tool updates, settled ones evicted first. Its bound
  *  is the assembler's open budget, which counts each running tool at no fewer bytes, so a running
  *  tool is evicted only after the assembler refused one past that budget, which ends the session.
@@ -108,14 +113,17 @@ export class AcpToolTimeline {
     return this.whole.retainedBytes
   }
 
+  /** `at` is the host's receipt clock; it times only calls seen running on this host. */
   translate(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    at?: number
   ): ProviderTimelineEvent[] {
     const update = dialect.normalizeToolUpdate?.(raw) ?? raw
-    const previous = this.tools.get(update.toolCallId)
-    const held = this.whole.get(update.toolCallId)
+    const key = toolKey(join.thread, update.toolCallId)
+    const previous = this.tools.get(key)
+    const held = this.whole.get(key)
     const input = update.rawInput === undefined ? held?.input : update.rawInput
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
@@ -133,7 +141,7 @@ export class AcpToolTimeline {
         throw new Error('ACP tool stream capacity exceeded')
       }
       if (
-        !this.whole.set(update.toolCallId, {
+        !this.whole.set(key, {
           input,
           output,
           inputBytes:
@@ -149,7 +157,7 @@ export class AcpToolTimeline {
         throw new Error('ACP tool snapshot could not be retained')
       }
     } else {
-      this.whole.delete(update.toolCallId)
+      this.whole.delete(key)
     }
     const body: AgentJournalToolCallItem = {
       kind: 'tool-call',
@@ -171,6 +179,7 @@ export class AcpToolTimeline {
             : input,
       state,
       ...(exitCode === undefined ? {} : { exitCode }),
+      ...observedToolTiming(state, previous?.body, at),
       ...(output === undefined
         ? previous?.body.output
           ? { output: previous.body.output }
@@ -182,9 +191,9 @@ export class AcpToolTimeline {
                 : journalToolPayload(output, state === 'running')
           })
     }
-    const turn = join.turn ?? this.turn(update.toolCallId)
-    this.turns.delete(update.toolCallId)
-    this.remember(update.toolCallId, { body, ...(turn === undefined ? {} : { turn }) })
+    const turn = join.turn ?? this.turnForKey(key)
+    this.turns.delete(key)
+    this.remember(key, { body, ...(turn === undefined ? {} : { turn }) })
     const events: ProviderTimelineEvent[] = [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
@@ -219,8 +228,31 @@ export class AcpToolTimeline {
     return events
   }
 
-  turn(toolCallId: string): string | undefined {
-    return this.tools.get(toolCallId)?.turn ?? this.turns.get(toolCallId)
+  turn(toolCallId: string, thread?: string): string | undefined {
+    if (thread !== undefined) {
+      return this.turnForKey(toolKey(thread, toolCallId))
+    }
+    // An unscoped caller cannot tell same-id threads apart: answer only when every holder
+    // agrees, never borrow another thread's turn.
+    const candidates = new Set<string>()
+    for (const [key, snapshot] of this.tools) {
+      if (JSON.parse(key)[1] === toolCallId) {
+        const held = snapshot.turn ?? this.turns.get(key)
+        if (held !== undefined) {
+          candidates.add(held)
+        }
+      }
+    }
+    for (const [key, held] of this.turns.entries()) {
+      if (JSON.parse(key)[1] === toolCallId) {
+        candidates.add(held)
+      }
+    }
+    return candidates.size === 1 ? [...candidates][0] : undefined
+  }
+
+  private turnForKey(key: string): string | undefined {
+    return this.tools.get(key)?.turn ?? this.turns.get(key)
   }
 
   end(turn: string): void {
@@ -290,4 +322,22 @@ export class AcpToolTimeline {
     this.tools.set(key, snapshot)
     this.bytes = bytes
   }
+}
+
+function observedToolTiming(
+  state: AgentJournalToolCallItem['state'],
+  previous: AgentJournalToolCallItem | undefined,
+  at: number | undefined
+): Pick<AgentJournalToolCallItem, 'timing'> {
+  const startedAt = previous?.timing?.startedAt
+  if (state === 'running') {
+    const timing = previous?.timing ?? (at === undefined ? undefined : { startedAt: at })
+    return timing ? { timing } : {}
+  }
+  if (previous?.state !== 'running') {
+    return previous?.timing ? { timing: previous.timing } : {}
+  }
+  return startedAt === undefined || at === undefined
+    ? {}
+    : { timing: { startedAt, completedAt: Math.max(at, startedAt) } }
 }

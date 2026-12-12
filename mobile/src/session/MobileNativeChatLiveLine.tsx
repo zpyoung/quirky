@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-chat-reasoning-row'
 import { formatNativeChatActiveTurnLabel } from '../../../src/shared/native-chat-turn-status'
+import { nativeChatThoughtTail } from '../../../src/shared/native-chat-work-run-steps'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { colors, spacing, typography } from '../theme/mobile-theme'
@@ -15,8 +16,9 @@ import type { MobileNativeChatLiveLine as LiveLine } from './use-mobile-native-c
 /** The live turn's tail line: a spinner beside "Stopping…" once the person's Stop is ending the
  *  turn, else what the provider says it is doing, else "Thinking", else "Working…". The clock
  *  stays in the turn bar. While the agent's open reasoning
- *  block has text it is also that block's disclosure, and the block's row draws nothing.
- *  Desktop parity: `NativeChatTurnActivityLine`. */
+ *  block has text it is also that block's disclosure, and the block's row draws nothing; folded,
+ *  the block's last two lines show faint under it as they stream.
+ *  Desktop parity: `NativeChatTurnActivityLine` and the streaming `ReasoningRow`. */
 export function MobileNativeChatLiveLine({
   line,
   onToggleReasoning,
@@ -31,6 +33,7 @@ export function MobileNativeChatLiveLine({
   useMobileColorScheme()
   const { reasoning, reasoningExpanded } = line
   const open = reasoning !== null && reasoningExpanded
+  const tail = reasoning && !open ? nativeChatThoughtTail(reasoning.markdown) : ''
   const label = formatNativeChatActiveTurnLabel(line)
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
@@ -64,6 +67,12 @@ export function MobileNativeChatLiveLine({
           </View>
         ) : null}
       </Pressable>
+      {tail !== '' ? (
+        // outside the live region: streamed text would otherwise be announced token by token
+        <Text style={styles.tail} numberOfLines={2} ellipsizeMode="head">
+          {tail}
+        </Text>
+      ) : null}
       {reasoning && open ? (
         <View style={styles.body}>
           <MobileNativeChatReasoningBody
@@ -102,6 +111,14 @@ const styles = themedStyleSheet(() => ({
     color: colors.textMuted,
     fontSize: typography.bodySize,
     flexShrink: 1
+  },
+  // Under the label's column, as desktop's faint italic tail.
+  tail: {
+    color: colors.textMuted,
+    fontSize: typography.bodySize,
+    fontStyle: 'italic',
+    paddingLeft: spacing.lg + 15 + spacing.sm,
+    paddingRight: spacing.lg
   },
   caretOpen: {
     transform: [{ rotate: '90deg' }]

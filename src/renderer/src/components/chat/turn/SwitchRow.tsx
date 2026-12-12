@@ -10,7 +10,8 @@ import { modeLabel } from './ModeMarkerRow'
 
 type SentHandoff = Extract<AgentJournalSwitchItem['handoff'], { state: 'sent' }>
 
-const ROW_CLASS = 'flex items-start gap-2 text-xs text-chat-foreground-faint'
+const ROW_CLASS =
+  'flex items-start justify-center gap-2 text-center text-xs text-chat-foreground-faint'
 
 function tokenWords(tokens: number): string {
   if (tokens < 1000) {
@@ -223,9 +224,9 @@ export function SwitchRow({
     <div className="flex flex-col gap-1" data-chat-row="switch">
       {body.handoff.state === 'sent' ? (
         <Collapsible open={expanded} onOpenChange={setExpanded}>
-          <CollapsibleTrigger className="group flex w-full items-start gap-2 rounded-md text-left text-xs text-chat-foreground-faint hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+          <CollapsibleTrigger className="group flex w-full items-start justify-center gap-2 rounded-md text-center text-xs text-chat-foreground-faint hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
             <ArrowRightLeft className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{summary}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{summary}</span>
             <ChevronRight
               className="mt-0.5 size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
               aria-hidden="true"
@@ -246,7 +247,7 @@ export function SwitchRow({
           <span className="min-w-0 [overflow-wrap:anywhere]">{summary}</span>
         </div>
       )}
-      {note ? <p className="pl-5.5 text-xs text-chat-foreground-faint">{note}</p> : null}
+      {note ? <p className="text-center text-xs text-chat-foreground-faint">{note}</p> : null}
     </div>
   )
 }

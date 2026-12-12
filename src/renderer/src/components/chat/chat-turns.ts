@@ -4,96 +4,34 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../../../shared/agent-session-journal-types'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
+import {
+  agentJournalItemSubagentId,
+  isRootAgentJournalItem
+} from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
+import { chatTurnEnd } from './chat-turn-end'
 import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
 import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
-import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
+import { claimBackgroundTaskTwins } from '../../../../shared/native-chat-background-task-row'
+import { nativeChatTaskSightings } from '../../../../shared/native-chat-task-roster'
+import {
+  agentJournalCallTurns,
+  nativeChatTaskSpawnCallKeys,
+  nativeChatToolCallKey
+} from '../../../../shared/native-chat-tool-call-revisions'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
-import type { AvatarChatBlock } from '../avatar/blocks/avatar-chat-block'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
 import { OwnerConsultTurns } from './owner-consult-turns'
-
-export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
-  body: Extract<AgentJournalItemBody, { kind: K }>
-}
-
-export type ChatTurnEnd = {
-  state: 'done' | 'stopped' | 'failed' | 'interrupted'
-  durationMs?: number
-}
-
-export type ChatBlock =
-  | { type: 'prose'; itemId: string; text: string; streaming: boolean }
-  | { type: 'reasoning'; itemId: string; text: string; streaming: boolean; durationMs?: number }
-  | { type: 'activity'; calls: RenderItemOf<'tool-call'>[] }
-  | { type: 'file-change'; item: RenderItemOf<'diff'> }
-  | { type: 'test-result'; item: RenderItemOf<'test-result'> }
-  | { type: 'ask'; item: RenderItemOf<'approval'> | RenderItemOf<'question'> }
-  | { type: 'changes'; item: RenderItemOf<'turn-changes'> }
-  | { type: 'plan'; item: RenderItemOf<'plan'> }
-  | { type: 'visual'; item: RenderItemOf<'visual'> }
-  | { type: 'brainstorm-step'; item: RenderItemOf<'brainstorm-step'> }
-  | { type: 'agents'; agentIds: string[] }
-  | { type: 'mode'; item: RenderItemOf<'mode'> }
-  | { type: 'fork'; item: RenderItemOf<'fork'> }
-  | { type: 'switch'; item: RenderItemOf<'switch'> }
-  | { type: 'skill-use'; item: RenderItemOf<'skill-use'> }
-  | { type: 'mention'; item: RenderItemOf<'mention'> }
-  | {
-      type: 'peer-card'
-      item: RenderItemOf<'peer-card'>
-      /** The last card of an owner's consult that a failed peer paused before its lead turn. */
-      continueToLead: boolean
-    }
-  | {
-      type: 'debate-round'
-      item: RenderItemOf<'debate-round'>
-      /** The debate's newest round, the one its controls act on. */
-      latest: boolean
-    }
-  | { type: 'open-point'; item: RenderItemOf<'open-point'> }
-  | { type: 'status'; item: RenderItemOf<'status'> | RenderItemOf<'message'> }
-  | { type: 'error'; item: RenderItemOf<'status'> }
-  | { type: 'workstream-activity'; entry: ActivityEntry }
-  | { type: 'workstream-decision-batch'; workstreamId: string; batchId: string }
-  | { type: 'workstream-settled-for-you'; workstreamId: string; decisionId: string }
-  | AvatarChatBlock
-
-/** What the avatar's log holds between the previous turn and the first turn of a new local day. */
-export type AvatarDayRecap = {
-  /** Start of the window the counts cover, or null when it reaches back to the first entry. */
-  since: number | null
-  actions: number
-  passed: number
-  settled: number
-  refused: number
-  youActed: number
-}
-
-export type ChatTurn = {
-  key: string
-  at: number
-  /** When the turn began: the record's start, else the send, else its first row. */
-  startedAt: number
-  user: AgentJournalRenderItem | null
-  blocks: ChatBlock[]
-  end: ChatTurnEnd | null
-  /** The harness that made this turn. */
-  agent: string
-  /** A later switch moved the chat off the harness that made this turn. */
-  beforeSwitch: boolean
-  /** The chat has changed harness at least once, so each turn says which one made it. */
-  switched: boolean
-  /** How many turns follow this one; what a rewind to it would remove. */
-  laterTurns: number
-  /** The host's record says the turn is still running, which `end: null` alone cannot tell from
-   *  a turn with no record. */
-  recordRunning: boolean
-  /** The host's turn id from the turn's record, or null when the turn has no record. */
-  turnId: string | null
-}
+import type { ChatBlock, ChatTurn, RenderItemOf } from './chat-turn-types'
+import { foldMarkers, withoutPromptedAskCalls } from './chat-turn-activity'
+export type {
+  AvatarDayRecap,
+  ChatBlock,
+  ChatTurn,
+  ChatTurnEnd,
+  RenderItemOf
+} from './chat-turn-types'
+export { chatCallStepItemId, foldMarkers } from './chat-turn-activity'
 
 function isKind<K extends AgentJournalItemBody['kind']>(
   item: AgentJournalRenderItem,
@@ -129,35 +67,37 @@ const noCounter = (): number => 0
 const versionOf = (item: AgentJournalRenderItem): number =>
   item.body.kind === 'plan' || item.body.kind === 'visual' ? item.body.version : 0
 
-function endOf(record: AgentJournalTurnLifecycle): ChatTurnEnd | null {
-  if (record.state === 'running') {
-    return null
-  }
-  const verdict = agentTurnVerdict({ state: record.state, outcome: record.outcome ?? null })
-  const start = record.startedAt ?? record.requestedAt
-  const durationMs =
-    record.durationMs ??
-    (record.completedAt !== undefined && start !== undefined
-      ? Math.max(0, record.completedAt - start)
-      : undefined)
-  const state: ChatTurnEnd['state'] =
-    verdict === 'interruption' || verdict === 'unconfirmed'
-      ? 'interrupted'
-      : verdict === 'failure'
-        ? 'failed'
-        : verdict === 'cancellation' || verdict === 'superseded'
-          ? 'stopped'
-          : 'done'
-  return { state, ...(durationMs === undefined ? {} : { durationMs }) }
-}
-
 function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
-  const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [] }
+  const block: Extract<ChatBlock, { type: 'agents' }> = { type: 'agents', agentIds: [], tasks: [] }
   draft.turn.blocks.push(block)
   return block
 }
 
-function planApprovalIds(items: readonly AgentJournalRenderItem[]): Set<string> {
+/** The calls a task's row names as the one that started it, as call keys; the task card stands for
+ *  each, so its activity never draws it as well. */
+function taskSpawnCallKeys(
+  items: readonly AgentJournalRenderItem[],
+  callTurns: ReadonlyMap<string, string>
+): Set<string> {
+  const keys = new Set<string>()
+  for (const item of items) {
+    if (item.body.kind !== 'message') {
+      continue
+    }
+    const turn = callTurns.get(item.itemId) ?? ''
+    for (const key of nativeChatTaskSpawnCallKeys(
+      item.body.blocks,
+      agentJournalItemSubagentId(item),
+      turn
+    )) {
+      keys.add(key)
+    }
+  }
+  return keys
+}
+
+/** Approvals a plan item answers beside its plan, which the plan panel owns. */
+export function planApprovalIds(items: readonly AgentJournalRenderItem[]): Set<string> {
   const ids = new Set<string>()
   for (const item of items) {
     if (item.body.kind === 'plan' && item.body.approvalItemId !== undefined) {
@@ -172,14 +112,24 @@ function textOf(blocks: readonly NativeChatBlock[]): string {
   return blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n')
 }
 
+/** A reply's text blocks that hold words, each with its place among the item's text blocks, so a
+ *  block keeps its ordinal as later blocks arrive. */
+function proseParts(blocks: readonly NativeChatBlock[]): { part: number; text: string }[] {
+  return blocks
+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    .flatMap((text, part) => (text.trim() === '' ? [] : [{ part, text }]))
+}
+
 /**
  * The journal as turns. A user message opens a turn, and rows before the first one go in a turn
  * with no user. Everything else lands in the open turn in journal order, with one block per
- * identity: tool calls by `callId`, test results by `callId`, plans by version, visuals by view,
+ * identity: tool calls and test results by producer, turn and `callId` (`nativeChatToolCallKey`),
+ * plans by version, visuals by view,
  * brainstorm steps by step, pings by direction and ping id, and changes by turn, each holding its
  * newest revision where it first appeared. Rows a subagent
- * produced stay out except the roster blocks that name subagents, which gather into one
- * `agents` block per turn; background tasks have their own panel.
+ * produced stay out except the roster blocks that name subagents. Those and background task rows
+ * gather into one `agents` block in the turn that first names each task, which later reports of
+ * the task join without moving it; the call that started a background task draws only there.
  *
  * Each turn also names the harness that made it: the one a switch row before it entered, and before
  * any switch the one the first switch left, which is `sessionAgent` when the chat never switched.
@@ -190,6 +140,9 @@ export function projectChatTurns(
 ): ChatTurn[] {
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
+  const callTurns = agentJournalCallTurns(items)
+  const spawnCalls = taskSpawnCallKeys(items, callTurns)
+  const taskCards = new Map<string, Extract<ChatBlock, { type: 'agents' }>>()
   const draftByUserItem = new Map<string, Draft>()
   const turnRecords: {
     itemId: string
@@ -199,7 +152,11 @@ export function projectChatTurns(
   const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
   const calls = new Map<
     string,
-    { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
+    {
+      item: RenderItemOf<'tool-call'>
+      firstItemId: string
+      block: Extract<ChatBlock, { type: 'activity' }>
+    }
   >()
   const identities = new Map<
     string,
@@ -304,20 +261,29 @@ export function projectChatTurns(
       const singleSubagent = subagentItemBlock(item.body)
       let hasGroup = false
       for (const block of item.body.blocks) {
+        hasGroup ||= block.type === 'subagent-group' && block.agents.length > 0
         if (block.type === 'subagent' || block.type === 'subagent-group') {
-          hasGroup ||= block.type === 'subagent-group' && block.agents.length > 0
-          draft.agents ??= pushAgents(draft)
           for (const entry of namedSubagents(block)) {
-            if (!draft.agents.agentIds.includes(entry.id)) {
+            if (!taskCards.has(entry.id)) {
+              draft.agents ??= pushAgents(draft)
               draft.agents.agentIds.push(entry.id)
             }
           }
+        }
+        for (const sighting of nativeChatTaskSightings([block], draft.turn.key)) {
+          const card = taskCards.get(sighting.id) ?? (draft.agents ??= pushAgents(draft))
+          taskCards.set(sighting.id, card)
+          card.tasks.push(sighting)
         }
       }
       if (!root) {
         continue
       }
-      const sourceBlocks = item.body.blocks
+      const { twinTextIndexes } = claimBackgroundTaskTwins(item.body.blocks)
+      const sourceBlocks =
+        twinTextIndexes.size === 0
+          ? item.body.blocks
+          : item.body.blocks.filter((_, index) => !twinTextIndexes.has(index))
       const blocks = singleSubagent
         ? sourceBlocks.filter((block) => {
             if (block.type !== 'text') {
@@ -334,10 +300,20 @@ export function projectChatTurns(
           ? withoutSubagentGroupTwins(sourceBlocks)
           : sourceBlocks
       if (item.body.role === 'assistant') {
-        const text = textOf(blocks)
         const streaming = item.body.state === 'running'
-        if (text.trim() !== '' || streaming) {
-          draft.turn.blocks.push({ type: 'prose', itemId: item.itemId, text, streaming })
+        const parts = proseParts(blocks)
+        if (parts.length === 0 && streaming) {
+          parts.push({ part: 0, text: '' })
+        }
+        for (const [index, { part, text }] of parts.entries()) {
+          draft.turn.blocks.push({
+            type: 'prose',
+            itemId: item.itemId,
+            part,
+            text,
+            streaming: streaming && index === parts.length - 1,
+            observedAt: item.observedAt
+          })
         }
       } else if (item.body.role === 'reasoning') {
         const text = textOf(blocks)
@@ -349,15 +325,16 @@ export function projectChatTurns(
             itemId: item.itemId,
             text,
             streaming,
+            observedAt: item.observedAt,
             ...(completedAt === undefined
               ? {}
-              : { durationMs: Math.max(0, completedAt - item.observedAt) })
+              : { durationMs: Math.max(0, completedAt - item.observedAt), completedAt })
           })
         }
       } else if (item.body.role === 'system' && textOf(blocks).trim() !== '') {
         draft.turn.blocks.push({
           type: 'status',
-          item: blocks === sourceBlocks ? item : { ...item, body: { ...item.body, blocks } }
+          item: blocks === item.body.blocks ? item : { ...item, body: { ...item.body, blocks } }
         })
       }
       continue
@@ -383,12 +360,27 @@ export function projectChatTurns(
     }
 
     if (isKind(item, 'tool-call')) {
-      const key = item.body.callId
+      const { callId } = item.body
+      const key =
+        callId === undefined
+          ? undefined
+          : nativeChatToolCallKey(
+              agentJournalItemSubagentId(item),
+              callTurns.get(item.itemId) ?? '',
+              callId
+            )
+      if (key !== undefined && spawnCalls.has(key)) {
+        continue
+      }
       const held = key === undefined ? undefined : calls.get(key)
       if (held) {
         if (supersedes(item, held.item, noCounter)) {
-          held.list[held.list.indexOf(held.item)] = item
+          const { block } = held
+          block.calls[block.calls.indexOf(held.item)] = item
           held.item = item
+          if (item.itemId !== held.firstItemId) {
+            ;(block.firstItemIds ??= new Map()).set(item.itemId, held.firstItemId)
+          }
         }
         continue
       }
@@ -401,12 +393,16 @@ export function projectChatTurns(
       }
       block.calls.push(item)
       if (key !== undefined) {
-        calls.set(key, { item, list: block.calls })
+        calls.set(key, { item, firstItemId: item.itemId, block })
       }
     } else if (isKind(item, 'diff')) {
       current(item).turn.blocks.push({ type: 'file-change', item })
     } else if (isKind(item, 'test-result')) {
-      const identity = `test:${item.body.callId}`
+      const identity = `test:${nativeChatToolCallKey(
+        agentJournalItemSubagentId(item),
+        callTurns.get(item.itemId) ?? '',
+        item.body.callId
+      )}`
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'test-result' as const, item }
         current(item).turn.blocks.push(block)
@@ -506,7 +502,7 @@ export function projectChatTurns(
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
       draftByTurnItem.set(itemId, draft)
-      draft.turn.end = endOf(record)
+      draft.turn.end = chatTurnEnd(record)
       draft.turn.recordRunning = record.state === 'running'
       draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
@@ -519,7 +515,7 @@ export function projectChatTurns(
   }
   return drafts.map(({ turn, switchesBefore }, index) => ({
     ...turn,
-    blocks: foldMarkers(turn.blocks),
+    blocks: foldMarkers(withoutPromptedAskCalls(turn.blocks)),
     beforeSwitch: switchesBefore < switchCount,
     switched: switchCount > 0,
     laterTurns: drafts.length - 1 - index
@@ -534,18 +530,4 @@ function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | u
     }
   }
   return undefined
-}
-
-/** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */
-export function foldMarkers(blocks: ChatBlock[]): ChatBlock[] {
-  const folded: ChatBlock[] = []
-  for (const block of blocks) {
-    const last = folded.at(-1)
-    if (block.type === 'activity' && last?.type === 'activity') {
-      folded[folded.length - 1] = { type: 'activity', calls: [...last.calls, ...block.calls] }
-    } else {
-      folded.push(block)
-    }
-  }
-  return folded
 }

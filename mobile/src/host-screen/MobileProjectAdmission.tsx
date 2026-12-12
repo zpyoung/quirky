@@ -8,6 +8,7 @@ import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc-client'
 import {
@@ -382,7 +383,7 @@ const styles = themedStyleSheet(() => ({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     color: colors.textPrimary,
-    fontSize: typography.bodySize
+    fontSize: TEXT_INPUT_FONT_SIZE
   },
   directoryList: { backgroundColor: colors.bgPanel, borderRadius: radii.card, padding: spacing.sm },
   folderRow: {

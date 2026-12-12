@@ -66,14 +66,30 @@ export function CommentReactions({
     if (focusTriggerAfterChange) {
       addReactionButtonRef.current?.focus()
     }
+    let changed = false
     try {
-      const changed = await onReactionChange(content, reacted)
+      changed = await onReactionChange(content, reacted)
       if (changed && closePicker) {
         setOpen(false)
       }
     } finally {
       mutationPendingRef.current = false
       setPendingContent(null)
+      // Why: a failed removal rolls the reaction button back and can drop trigger focus to the body; restore it unless the user focused something else meanwhile.
+      if (focusTriggerAfterChange && !changed) {
+        requestAnimationFrame(() => {
+          const trigger = addReactionButtonRef.current
+          const activeElement = trigger?.ownerDocument.activeElement
+          if (
+            trigger &&
+            (activeElement === null ||
+              activeElement === trigger.ownerDocument.body ||
+              activeElement === trigger)
+          ) {
+            trigger.focus()
+          }
+        })
+      }
     }
   }
 

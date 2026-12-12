@@ -113,6 +113,38 @@ export function findActiveOneOff(
 
 const DRAFT_PR_URL = /\((https?:\/\/[^)\s]+)\)/
 
+export type DraftPrHandoff = { stageId: string; prUrl: string | null }
+
+/**
+ * The draft PR a finished pipeline leaves ownerless, or null when the run may end. Only a passed
+ * final `draft-pr-open` stage counts: a draft runs no CI until marked ready, so pending, red and
+ * unknown checks are all simply unrun here, and only an explicit stop may then end the run.
+ */
+export function draftPrHandoffOf(workstream: Workstream): DraftPrHandoff | null {
+  if (!workstream.oneOff || workstream.archivedAt !== null) {
+    return null
+  }
+  const run = workstream.pipelineRun
+  const stage = run?.definition.stages.at(-1)
+  if (!run || !stage || stage.gate.kind !== 'evidence' || stage.gate.check !== 'draft-pr-open') {
+    return null
+  }
+  const state = run.stages[stage.id]
+  if (!state || state.status !== 'passed') {
+    return null
+  }
+  let prUrl: string | null = null
+  let passed = false
+  for (const result of state.gateResults) {
+    if (result.status !== 'passed') {
+      continue
+    }
+    passed = true
+    prUrl = DRAFT_PR_URL.exec(result.summary)?.[1] ?? prUrl
+  }
+  return passed ? { stageId: stage.id, prUrl } : null
+}
+
 /** The draft PR URL the run's draft-pr gate recorded, or null when no such gate passed. */
 function draftPrUrlOf(run: PipelineRun | undefined): string | null {
   let url: string | null = null
@@ -208,11 +240,23 @@ export async function createOneOffRun(
   let launchFailure: string | null = null
   await book.serialize(id, async () => {
     const current = book.require(id)
-    // an immediately completed pipeline queues its archive ahead of this launch
-    if (current.archivedAt !== null || current.pipelineRun?.status === 'completed') {
+    const handoff = current.pipelineRun?.status === 'completed' ? draftPrHandoffOf(current) : null
+    // an immediately completed pipeline queues its archive ahead of this launch, unless it ended
+    // on a draft PR: that run is retained, so its orchestrator must still start and own the PR
+    if (current.archivedAt !== null || (current.pipelineRun?.status === 'completed' && !handoff)) {
       return
     }
-    await deps.launchOrchestrator(id, 'fresh', brief.trim())
+    const launchBrief = [
+      brief.trim(),
+      ...(handoff
+        ? [
+            `The pipeline already finished on a draft PR (${handoff.prUrl ?? 'its pull request'}), still a draft with no checks run on it. You keep owning it: watch its checks until they are green or red is reported back, marking it ready only if the user's setting allows it and never merging it. This run stays open until the checks are settled or the user stops it.`
+          ]
+        : [])
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    await deps.launchOrchestrator(id, 'fresh', launchBrief)
     const launched = book.require(id)
     if (launched.orchestrator.state === 'stopped') {
       launchFailure = launched.activity.at(-1)?.summary ?? 'The orchestrator did not start.'

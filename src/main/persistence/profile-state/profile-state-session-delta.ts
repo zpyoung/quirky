@@ -23,7 +23,13 @@ const MINIMUM_DELTA_CANDIDATE_LENGTH = 1_024
 function isSessionDomain(
   domain: unknown
 ): domain is 'workspaceSession' | 'workspaceSessionsByHostId' {
-  return domain === 'workspaceSession' || domain === 'workspaceSessionsByHostId'
+  switch (domain) {
+    case 'workspaceSession':
+    case 'workspaceSessionsByHostId':
+      return true
+    default:
+      return false
+  }
 }
 
 export function prepareProfileStateSessionDelta(

@@ -163,7 +163,14 @@ export function GitHubMarkdownComposer({
           }
         })
         .catch((error: unknown) => {
-          toast.error(error instanceof Error ? error.message : 'Could not attach image.')
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : translate(
+                  'auto.components.github.GitHubMarkdownComposer.imageAttachFailed',
+                  'Could not attach image.'
+                )
+          )
         })
         .finally(() => {
           draftImagePendingRef.current = false

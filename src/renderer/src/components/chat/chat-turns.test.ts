@@ -3,44 +3,31 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
-import { chatBlockRowKind } from './chat-block-row-kind'
 import { projectChatTurns } from './chat-turns'
 
-let sequence = 0
+import { row, user, reply, options, resetSequence } from './chat-turns.test-fixture'
 
-function row(
-  itemId: string,
-  body: AgentJournalItemBody,
-  extra: Partial<AgentJournalRenderItem> = {}
-): AgentJournalRenderItem {
-  sequence += 1
-  return { itemId, revision: 1, body, sequence, observedAt: 1000 + sequence, ...extra }
-}
-
-const user = (itemId: string, text = 'fix the date parser') =>
-  row(itemId, { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] })
-
-const reply = (itemId: string, text: string, state?: 'running' | 'completed') =>
-  row(itemId, {
-    kind: 'message',
-    role: 'assistant',
-    blocks: [{ type: 'text', text }],
-    ...(state ? { state } : {})
-  })
+const callBody = (
+  callId: string,
+  state: 'running' | 'completed' | 'failed',
+  name = 'Read'
+): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name,
+  input: { file_path: '/a.ts' },
+  callId,
+  state
+})
 
 const call = (
   itemId: string,
   callId: string,
   state: 'running' | 'completed' | 'failed',
   name = 'Read'
-) => row(itemId, { kind: 'tool-call', name, input: { file_path: '/a.ts' }, callId, state })
-
-const options = { sessionAgent: 'claude' }
+) => row(itemId, callBody(callId, state, name))
 
 describe('projectChatTurns', () => {
-  beforeEach(() => {
-    sequence = 0
-  })
+  beforeEach(resetSequence)
 
   it('keeps a late CI result in the turn that pushed the commit', () => {
     const review = row(
@@ -125,6 +112,100 @@ describe('projectChatTurns', () => {
     expect(block.calls[0]?.itemId).toBe('c1-done')
   })
 
+  it('keeps a failed call in its turn when a later turn reuses its call id', () => {
+    const inTurn = (turnItemId: string) => ({
+      turnScope: { kind: 'turn' as const, turnItemId }
+    })
+    const testResult = (itemId: string, state: 'passed' | 'failed', turnItemId: string) =>
+      row(
+        itemId,
+        {
+          kind: 'test-result',
+          callId: 'call_0',
+          command: 'pnpm test',
+          state,
+          passed: state === 'passed' ? 3 : 2,
+          failed: state === 'passed' ? 0 : 1
+        },
+        inTurn(turnItemId)
+      )
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        row('c1', callBody('call_0', 'running'), inTurn('turn-1')),
+        row('c1-done', callBody('call_0', 'failed'), inTurn('turn-1')),
+        testResult('t1', 'failed', 'turn-1'),
+        user('u2'),
+        row('c2', callBody('call_0', 'completed'), inTurn('turn-2')),
+        testResult('t2', 'passed', 'turn-2')
+      ],
+      options
+    )
+    const callsOf = (index: number) =>
+      turns[index]?.blocks.flatMap((block) =>
+        block.type === 'activity'
+          ? block.calls.map((item) => [item.itemId, item.body.state])
+          : block.type === 'test-result'
+            ? [[block.item.itemId, block.item.body.state]]
+            : []
+      )
+    expect(callsOf(0)).toEqual([
+      ['c1-done', 'failed'],
+      ['t1', 'failed']
+    ])
+    expect(callsOf(1)).toEqual([
+      ['c2', 'completed'],
+      ['t2', 'passed']
+    ])
+  })
+
+  it('reads a turn from the user message before it when the host states none', () => {
+    const turns = projectChatTurns(
+      [user('u1'), call('c1', 'call_0', 'failed'), user('u2'), call('c2', 'call_0', 'completed')],
+      options
+    )
+    expect(
+      turns.map((turn) =>
+        turn.blocks.flatMap((block) =>
+          block.type === 'activity' ? block.calls.map((item) => item.itemId) : []
+        )
+      )
+    ).toEqual([['c1'], ['c2']])
+  })
+
+  it('hides a spawn call only in the turn whose task row names it', () => {
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        call('c1', 'call_0', 'completed', 'Agent'),
+        row('s1', {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [
+            {
+              type: 'subagent',
+              id: 'T1',
+              label: 'T1',
+              state: 'working',
+              groupId: 'g1',
+              run: 'call_0'
+            }
+          ]
+        }),
+        user('u2'),
+        call('c2', 'call_0', 'completed', 'Read')
+      ],
+      options
+    )
+    expect(
+      turns.map((turn) =>
+        turn.blocks.flatMap((block) =>
+          block.type === 'activity' ? block.calls.map((item) => item.itemId) : []
+        )
+      )
+    ).toEqual([[], ['c2']])
+  })
+
   it('hides a plan approval a plan item names and keeps other asks', () => {
     const approval = (itemId: string) =>
       row(itemId, {
@@ -171,7 +252,7 @@ describe('projectChatTurns', () => {
       })
     ]
     const [turn] = projectChatTurns(items, options)
-    expect(turn?.end).toEqual({ state: 'interrupted', durationMs: 3000 })
+    expect(turn?.end).toEqual({ state: 'interrupted', durationMs: 3000, completedAt: 4000 })
   })
 
   it('maps failures and stops to their own end states and leaves a running turn open', () => {
@@ -238,9 +319,55 @@ describe('projectChatTurns', () => {
           itemId: 'r1',
           text: 'Checking the timer',
           streaming: false,
-          durationMs: 8000
+          durationMs: 8000,
+          observedAt: 5000,
+          completedAt: 13_000
         },
-        { type: 'prose', itemId: 'a1', text: 'Done.', streaming: false }
+        {
+          type: 'prose',
+          itemId: 'a1',
+          part: 0,
+          text: 'Done.',
+          streaming: false,
+          observedAt: expect.any(Number)
+        }
+      ])
+    })
+
+    it('draws each text block of a reply as its own bubble, streaming only the last', () => {
+      const [turn] = projectChatTurns(
+        [
+          user('u1'),
+          row('a1', {
+            kind: 'message',
+            role: 'assistant',
+            state: 'running',
+            blocks: [
+              { type: 'text', text: 'Reading the parser.' },
+              { type: 'text', text: '  ' },
+              { type: 'text', text: 'The bug is in the offset.' }
+            ]
+          })
+        ],
+        options
+      )
+      expect(turn?.blocks).toEqual([
+        {
+          type: 'prose',
+          itemId: 'a1',
+          part: 0,
+          text: 'Reading the parser.',
+          streaming: false,
+          observedAt: expect.any(Number)
+        },
+        {
+          type: 'prose',
+          itemId: 'a1',
+          part: 2,
+          text: 'The bug is in the offset.',
+          streaming: true,
+          observedAt: expect.any(Number)
+        }
       ])
     })
 
@@ -255,8 +382,20 @@ describe('projectChatTurns', () => {
         options
       )
       expect(turn?.blocks).toEqual([
-        { type: 'reasoning', itemId: 'r2', text: '', streaming: true },
-        { type: 'reasoning', itemId: 'r3', text: 'Comparing runners', streaming: true }
+        {
+          type: 'reasoning',
+          itemId: 'r2',
+          text: '',
+          streaming: true,
+          observedAt: expect.any(Number)
+        },
+        {
+          type: 'reasoning',
+          itemId: 'r3',
+          text: 'Comparing runners',
+          streaming: true,
+          observedAt: expect.any(Number)
+        }
       ])
     })
 
@@ -344,7 +483,7 @@ describe('projectChatTurns', () => {
     ).toBe('Second')
   })
 
-  it('draws one agents block per turn and leaves background tasks out', () => {
+  it('gathers the subagents and background tasks a turn started into one card', () => {
     const spawn = (itemId: string, id: string) =>
       row(itemId, {
         kind: 'message',
@@ -356,22 +495,128 @@ describe('projectChatTurns', () => {
       })
     const task = row('bg', {
       kind: 'message',
-      role: 'assistant',
+      role: 'system',
       blocks: [
+        { type: 'text', text: 'Started background command "sleep"' },
         {
           type: 'background-task',
           taskId: 't1',
           kind: 'command',
           label: 'sleep',
-          state: 'working'
+          state: 'working',
+          parentToolUseId: 'call-sleep'
         }
       ]
     })
     const [turn] = projectChatTurns(
-      [user('u1'), spawn('s1', 'agent-a'), task, spawn('s2', 'agent-b')],
+      [
+        user('u1'),
+        spawn('s1', 'agent-a'),
+        call('c1', 'call-sleep', 'completed', 'Bash'),
+        task,
+        spawn('s2', 'agent-b')
+      ],
       options
     )
-    expect(turn?.blocks).toEqual([{ type: 'agents', agentIds: ['agent-a', 'agent-b'] }])
+    expect(turn?.blocks).toHaveLength(1)
+    const [card] = turn?.blocks ?? []
+    expect(card?.type === 'agents' && card.agentIds).toEqual(['agent-a', 'agent-b'])
+    expect(card?.type === 'agents' && card.tasks.map((task) => [task.id, task.kind])).toEqual([
+      ['agent-a', 'agent'],
+      ['t1', 'task'],
+      ['agent-b', 'agent']
+    ])
+  })
+
+  it("draws a subagent's spawn call only as its card row, joined by the run its row names", () => {
+    const spawn = (itemId: string, id: string, run: string) =>
+      row(itemId, {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'subagent', id, label: id, state: 'working', groupId: 'g1', run }]
+      })
+    const [turn] = projectChatTurns(
+      [
+        user('u1'),
+        call('c1', 'toolu_t1', 'completed', 'Agent'),
+        spawn('s1', 'T1', 'toolu_t1'),
+        call('c2', 'toolu_t2', 'completed', 'Agent'),
+        spawn('s2', 'T2', 'toolu_t2'),
+        call('c3', 'toolu_read', 'completed', 'Read')
+      ],
+      options
+    )
+    expect(turn?.blocks.map((block) => block.type)).toEqual(['agents', 'activity'])
+    const activity = turn?.blocks[1]
+    expect(
+      activity?.type === 'activity' &&
+        activity.calls.map((item) => item.body.kind === 'tool-call' && item.body.callId)
+    ).toEqual(['toolu_read'])
+  })
+
+  it('keeps a task on the card where it started when a later turn reports it again', () => {
+    const report = (itemId: string, state: 'working' | 'completed') =>
+      row(itemId, {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'subagent', id: 'T1', label: 'contracts', state, groupId: 'g1' }]
+      })
+    const turns = projectChatTurns(
+      [user('u1'), report('s1', 'working'), user('u2'), report('s2', 'completed')],
+      options
+    )
+    expect(turns.map((turn) => turn.blocks.map((block) => block.type))).toEqual([['agents'], []])
+    const [card] = turns[0]?.blocks ?? []
+    expect(card?.type === 'agents' && card.tasks.map((task) => task.state)).toEqual([
+      'working',
+      'done'
+    ])
+  })
+
+  it('draws an asked question once, as its receipt, never also as its AskUserQuestion call', () => {
+    const ask = (itemId: string, callId: string) =>
+      row(itemId, {
+        kind: 'tool-call',
+        name: 'AskUserQuestion',
+        input: {
+          questions: [
+            {
+              question: 'Tea or coffee?',
+              header: 'Drink',
+              multiSelect: false,
+              options: [{ label: 'Tea' }, { label: 'Coffee' }]
+            }
+          ]
+        },
+        callId,
+        state: 'completed'
+      })
+    const asked = row('q1', {
+      kind: 'question',
+      question: 'Tea or coffee?',
+      options: [
+        { id: 'tea', label: 'Tea' },
+        { id: 'coffee', label: 'Coffee' }
+      ],
+      resolution: { state: 'resolved', selectedOptionId: 'coffee', resolvedBy: null, resolvedAt: 9 }
+    })
+    const [turn] = projectChatTurns(
+      [
+        user('u1'),
+        call('c1', 'read-1', 'completed'),
+        ask('c2', 'ask-1'),
+        asked,
+        ask('c3', 'ask-2')
+      ],
+      options
+    )
+    expect(
+      turn?.blocks.map((block) =>
+        block.type === 'activity'
+          ? `activity:${block.calls.map((one) => one.itemId).join(',')}`
+          : block.type
+      )
+    ).toEqual(['activity:c1', 'ask', 'activity:c3'])
   })
 
   it('ignores rows a subagent produced apart from the roster', () => {
@@ -423,9 +668,7 @@ describe('projectChatTurns', () => {
 })
 
 describe('projectChatTurns across a harness switch', () => {
-  beforeEach(() => {
-    sequence = 0
-  })
+  beforeEach(resetSequence)
 
   const switched = (
     itemId: string,
@@ -563,9 +806,7 @@ function patch() {
 }
 
 describe('projectChatTurns with skill uses', () => {
-  beforeEach(() => {
-    sequence = 0
-  })
+  beforeEach(resetSequence)
 
   const skillUse = (itemId: string, origin: 'picked' | 'agent') =>
     row(itemId, {
@@ -597,9 +838,7 @@ describe('projectChatTurns with skill uses', () => {
 })
 
 describe('projectChatTurns with pings', () => {
-  beforeEach(() => {
-    sequence = 0
-  })
+  beforeEach(resetSequence)
 
   const peer = { handle: 'neon', sessionId: 's2', terminalHandle: null, agent: 'codex', name: null }
   const mention = (
@@ -670,228 +909,5 @@ describe('projectChatTurns with pings', () => {
 
     expect(turns).toHaveLength(1)
     expect(turns[0]?.user?.itemId).toBe('p1')
-  })
-})
-
-describe('projectChatTurns with consults', () => {
-  beforeEach(() => {
-    sequence = 0
-  })
-
-  const peer = {
-    name: 'fable',
-    agent: 'claude',
-    model: 'claude-fable-5-2',
-    effort: 'high',
-    color: 'peer-3',
-    harnessVersion: '3.1.0'
-  } as const
-
-  const card = (
-    itemId: string,
-    fields: {
-      consultId?: string
-      state: 'running' | 'replied' | 'failed' | 'incomplete'
-      askedBy?: 'lead' | 'owner'
-      reply?: string | null
-      name?: string
-      finishedAt?: number | null
-    },
-    extra: Partial<AgentJournalRenderItem> = {}
-  ) =>
-    row(
-      itemId,
-      {
-        kind: 'peer-card',
-        consultId: fields.consultId ?? 'c-1',
-        peerSessionId: `peer-${fields.name ?? 'fable'}`,
-        peer: { ...peer, name: fields.name ?? 'fable' },
-        askedBy: fields.askedBy ?? 'lead',
-        brief: 'Is the flag safe?',
-        debate: null,
-        state: fields.state,
-        activity: null,
-        reply: fields.reply ?? null,
-        failure:
-          fields.state === 'failed'
-            ? { reason: 'crashed', detail: 'exit 1', resetsAt: null }
-            : null,
-        usage: null,
-        modelChangedFrom: null,
-        startedAt: 1,
-        finishedAt: fields.finishedAt ?? null
-      },
-      extra
-    )
-
-  const round = (itemId: string, roundNumber: number, state: 'running' | 'finished') =>
-    row(itemId, {
-      kind: 'debate-round',
-      debateId: 'd-1',
-      peerName: 'neon',
-      topic: 'per-worktree cache?',
-      round: roundNumber,
-      rounds: 3,
-      state,
-      summaryItemId: null,
-      decision: { state: 'available', decisionId: null, reason: null }
-    })
-
-  const openPoint = (state: 'open' | 'dismissed', extra: Partial<AgentJournalRenderItem> = {}) =>
-    row(
-      'op-1',
-      {
-        kind: 'open-point',
-        openPointId: 'op-1',
-        peerName: 'neon',
-        text: 'the renew holds the lock throughout',
-        source: 'lead',
-        sourceItemId: null,
-        state,
-        resolvedAt: null,
-        deliveredToLead: false
-      },
-      extra
-    )
-
-  it('revises a peer card in place where it first appeared', () => {
-    const items = [
-      user('u1'),
-      card('pc-1', { state: 'running' }),
-      reply('a1', 'Waiting on fable.'),
-      card('pc-1', { state: 'replied', reply: 'Not safe.' }, { revision: 2 })
-    ]
-    const [turn] = projectChatTurns(items, options)
-    expect(turn?.blocks.map((block) => block.type)).toEqual(['peer-card', 'prose'])
-    const block = turn?.blocks[0]
-    expect(block?.type === 'peer-card' && block.item.body.state).toBe('replied')
-  })
-
-  it('stacks a fan-out’s cards in finish order, running ones after in start order', () => {
-    const items = [
-      user('u1', '@@sol @@neon @@fable @@ash compare'),
-      card('pc-sol', { state: 'running', name: 'sol' }),
-      card('pc-neon', { state: 'running', name: 'neon' }),
-      reply('a1', 'Waiting on four peers.'),
-      card('pc-fable', { state: 'running', name: 'fable' }),
-      card('pc-ash', { state: 'running', name: 'ash' }),
-      card('pc-fable', { state: 'replied', name: 'fable', finishedAt: 50 }, { revision: 2 }),
-      card('pc-sol', { state: 'failed', name: 'sol', finishedAt: 70 }, { revision: 2 }),
-      card('pc-other', { consultId: 'c-2', state: 'replied', name: 'neon', finishedAt: 10 })
-    ]
-    const [turn] = projectChatTurns(items, options)
-    expect(
-      turn?.blocks.map((block) => (block.type === 'peer-card' ? block.item.itemId : block.type))
-    ).toEqual(['pc-fable', 'pc-sol', 'prose', 'pc-neon', 'pc-ash', 'pc-other'])
-  })
-
-  it('offers Continue to lead on the card that finished last, wherever its peer started', () => {
-    const items = [
-      user('u1', '@@neon @@fable is this safe?'),
-      card('pc-1', { askedBy: 'owner', state: 'failed', name: 'neon', finishedAt: 90 }),
-      card('pc-2', { askedBy: 'owner', state: 'replied', reply: 'Safe.', finishedAt: 40 })
-    ]
-    const turn = projectChatTurns(items, options).at(-1)
-    expect(
-      turn?.blocks.map((block) =>
-        block.type === 'peer-card' ? [block.item.itemId, block.continueToLead] : null
-      )
-    ).toEqual([
-      ['pc-2', false],
-      ['pc-1', true]
-    ])
-  })
-
-  it('offers Continue to lead only on the last card of an owner consult a failed peer paused', () => {
-    const items = [
-      user('u1', '@@neon @@fable is this safe?'),
-      card('pc-1', { askedBy: 'owner', state: 'replied', reply: 'Safe.', name: 'neon' }),
-      card('pc-2', { askedBy: 'owner', state: 'failed' })
-    ]
-    const turn = projectChatTurns(items, options).at(-1)
-    expect(
-      turn?.blocks.map((block) => (block.type === 'peer-card' ? block.continueToLead : null))
-    ).toEqual([false, true])
-  })
-
-  it('stops offering Continue to lead once the lead takes its turn, or while a peer still runs', () => {
-    const resumed = projectChatTurns(
-      [
-        user('u1'),
-        card('pc-1', { askedBy: 'owner', state: 'failed' }),
-        row('turn-2', { kind: 'turn', turnId: 'turn-2', state: 'running' })
-      ],
-      options
-    )
-    const running = projectChatTurns(
-      [
-        user('u1'),
-        card('pc-1', { askedBy: 'owner', state: 'failed' }),
-        card('pc-2', { askedBy: 'owner', state: 'running', name: 'neon' })
-      ],
-      options
-    )
-    for (const turn of [resumed.at(-1), running.at(-1)]) {
-      expect(turn?.blocks.some((block) => block.type === 'peer-card' && block.continueToLead)).toBe(
-        false
-      )
-    }
-  })
-
-  it('opens a turn at an owner’s @@ cards that their late-journaled words then join', () => {
-    const items = [
-      user('u1'),
-      reply('a1', 'Plan ready.'),
-      card('pc-1', { askedBy: 'owner', state: 'running', name: 'neon' }),
-      card('pc-2', { askedBy: 'owner', state: 'running' }),
-      card('pc-1', { askedBy: 'owner', state: 'replied', name: 'neon' }, { revision: 2 }),
-      card('pc-2', { askedBy: 'owner', state: 'replied' }, { revision: 2 }),
-      user('u2', 'Is the flag safe?'),
-      reply('a2', 'Both agree.')
-    ]
-    const turns = projectChatTurns(items, options)
-    expect(turns.map((turn) => turn.user?.itemId ?? null)).toEqual(['u1', 'u2'])
-    expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['prose'])
-    expect(turns[1]?.blocks.map((block) => block.type)).toEqual(['peer-card', 'peer-card', 'prose'])
-  })
-
-  it('leaves an owner’s message that does not match the waiting cards in a turn of its own', () => {
-    const items = [
-      card('pc-1', { askedBy: 'owner', state: 'running' }),
-      user('u2', 'something else'),
-      reply('a2', 'Sure.')
-    ]
-    const turns = projectChatTurns(items, options)
-    expect(turns.map((turn) => turn.user?.itemId ?? null)).toEqual([null, 'u2'])
-    expect(turns[1]?.blocks.map((block) => block.type)).toEqual(['prose'])
-  })
-
-  it('never offers Continue to lead on a consult the lead started', () => {
-    const [turn] = projectChatTurns([user('u1'), card('pc-1', { state: 'failed' })], options)
-    const block = turn?.blocks[0]
-    expect(block?.type === 'peer-card' && block.continueToLead).toBe(false)
-  })
-
-  it('puts a debate’s controls on its newest round only', () => {
-    const items = [
-      user('u1'),
-      round('r-1', 1, 'running'),
-      reply('a1', 'Round one.'),
-      round('r-2', 2, 'running')
-    ]
-    const [turn] = projectChatTurns(items, options)
-    expect(
-      turn?.blocks.flatMap((block) => (block.type === 'debate-round' ? [block.latest] : []))
-    ).toEqual([false, true])
-  })
-
-  it('lays an open Open marker out as waiting on the owner, and a resolved one as a card', () => {
-    const [open] = projectChatTurns([user('u1'), openPoint('open')], options)
-    const [dismissed] = projectChatTurns(
-      [user('u1'), openPoint('open'), openPoint('dismissed', { revision: 2 })],
-      options
-    )
-    expect(open?.blocks.map(chatBlockRowKind)).toEqual([{ kind: 'pending-ask' }])
-    expect(dismissed?.blocks.map(chatBlockRowKind)).toEqual([{ kind: 'card' }])
   })
 })

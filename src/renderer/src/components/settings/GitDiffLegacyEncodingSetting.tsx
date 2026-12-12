@@ -56,9 +56,12 @@ export function GitDiffLegacyEncodingSetting({
       : host.settings.state
   const options: readonly { value: GitDiffLegacyEncoding; label: string }[] = [
     { value: 'off', label: translate('sourceControl.diff.legacyEncoding.off', 'Off') },
-    { value: 'gbk', label: 'GBK' },
-    { value: 'big5', label: 'Big5' },
-    { value: 'shift_jis', label: 'Shift JIS' }
+    { value: 'gbk', label: translate('sourceControl.diff.legacyEncoding.gbk', 'GBK') },
+    { value: 'big5', label: translate('sourceControl.diff.legacyEncoding.big5', 'Big5') },
+    {
+      value: 'shift_jis',
+      label: translate('sourceControl.diff.legacyEncoding.shiftJis', 'Shift JIS')
+    }
   ]
   return (
     <SearchableSetting {...entry}>

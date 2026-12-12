@@ -9,6 +9,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/structured-agent-session-owner'
 import { useAppStore } from '@/store'
+import { countNeedsYou, needsYouItemView } from '../../../../shared/needs-you/needs-you-types'
 import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
 import type { AvatarThreadResult } from '../../../../shared/rpc-contract/avatar-params'
 import { avatarPaneState } from './avatar-pane-state'
@@ -130,6 +131,9 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
   const botDrafts = useBotsStore((state) => state.list?.drafts)
   const configuredEngine = useAppStore((s) => s.settings?.avatar?.engine.agent ?? null)
   const paneState = avatarPaneState({ state, configuredEngine, log })
+  // Shared Needs-you counting from the items themselves: blocking items with you count,
+  // held and informational updates never do, whatever count the host reported.
+  const needsYou = countNeedsYou((state?.items ?? []).map(needsYouItemView))
   const ruleCount = avatarActiveRuleCount(rules)
   const header = <AvatarPaneHeader session={state?.session ?? null} ruleCount={ruleCount} />
   const live = paneState !== 'down' && thread !== null
@@ -150,7 +154,7 @@ export default function AvatarPane({ sidebarOpen }: { sidebarOpen: boolean }): R
           engine={state?.session.engine ?? null}
           sidebarOpen={sidebarOpen}
           header={header}
-          needsYou={state?.needsYou ?? 0}
+          needsYou={needsYou}
           feed={feed}
         />
       ) : (

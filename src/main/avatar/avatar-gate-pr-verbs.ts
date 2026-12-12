@@ -80,9 +80,9 @@ function minutesAgo(now: number, at: number | null): string {
 }
 
 /**
- * A bot's message to a PR's owning session. Checks run in order: outsider, owner, your typing,
- * the per-session rate, then the send. A held message is not a floor ask and adds nothing to your
- * inbox; the bot learns it was held and the item records it.
+ * A bot's message to a PR's owning session. Checks run in order: outsider, the PR's scoped rules,
+ * owner, your typing, the per-session rate, then the send. A held message is not a floor ask and
+ * adds nothing to your inbox; the bot learns it was held and the item records it.
  */
 export async function invokeSessionMessage(
   svc: AvatarGateServices,
@@ -97,13 +97,8 @@ export async function invokeSessionMessage(
   const prs = requirePRs(svc, frame, bots)
   const args = BOT_VERB_ARGS.bot_session_message.parse(parseLocalInHostArgs(svc, frame, rawArgs))
   const item = requireItem(svc, frame, prs, role, args.itemId)
-  svc.applyActionRules(frame, {
-    workstreamId: null,
-    repoId: null,
-    projectId: null,
-    botId: role.botId
-  })
   const pr = await requirePR(svc, frame, prs, args.pr)
+  svc.applyActionRules(frame, await prRuleContext(svc, frame, pr, role.botId))
   const owner = await prs.owner(pr)
   if (owner === null || !owner.live || owner.target === null) {
     throw svc.refuse(frame, 'avatar_state_changed', 'This PR has no owning session to message.')
@@ -173,7 +168,7 @@ export async function invokeSessionMessage(
 }
 
 /** The rule context of the PR's worktree, or of its repo when it has none, plus the bot. */
-async function mergeRuleContext(
+async function prRuleContext(
   svc: AvatarGateServices,
   frame: CallFrame,
   pr: ResolvedBotPR,
@@ -242,7 +237,7 @@ export async function invokePRMerge(
       throw svc.refuse(frame, 'avatar_verb_refused', 'A bot merges only PRs your owner authored.')
     }
   }
-  const context = await mergeRuleContext(svc, frame, pr, role.botId)
+  const context = await prRuleContext(svc, frame, pr, role.botId)
   svc.applyActionRules(frame, context)
   const ruleId = mergeRuleId(svc, frame, context)
   const input = {
@@ -265,7 +260,7 @@ export async function invokePRMerge(
     const held = pin
     try {
       const probe: CallFrame = { ...frame, dryRun: true }
-      const after = await mergeRuleContext(svc, probe, pr, role.botId)
+      const after = await prRuleContext(svc, probe, pr, role.botId)
       svc.applyActionRules(probe, after)
       mergeRuleId(svc, probe, after)
       if (

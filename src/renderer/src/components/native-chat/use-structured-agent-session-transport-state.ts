@@ -16,6 +16,9 @@ const NO_JOURNAL_ITEMS: StructuredAgentSessionState['items'] = []
 const NO_SUBMISSIONS: StructuredAgentSessionState['submissions'] = []
 const NO_SUBAGENT_ROSTER: StructuredAgentSubagentRoster = new Map()
 
+/** Coarser than one frame's delivery latency, finer than any clock a row shows. */
+const HOST_CLOCK_OFFSET_GRAIN_MS = 1_000
+
 /** The host's prompts still waiting on the person and its working answer; empty from an older
  *  host, whose readers derive both from the rows. */
 export type StructuredAgentSessionHostWork = {
@@ -71,6 +74,13 @@ export function useStructuredAgentSessionTransportState(
       structuredSessionForegroundCommands(roster, { items: journalItems, latestTurn })
     )
   }, [enabled, journalItems, latestTurn, state.backgroundTasks, turnId])
+  // Client clock minus host clock, rounded like mobile's background tasks so one frame's
+  // delivery jitter never rebuilds the rows; absent until a host sample arrives.
+  const hostClock = enabled ? state.hostClock : undefined
+  const hostClockOffsetMs = hostClock
+    ? Math.round((hostClock.receivedAt - hostClock.hostNow) / HOST_CLOCK_OFFSET_GRAIN_MS) *
+      HOST_CLOCK_OFFSET_GRAIN_MS
+    : undefined
   const hostWork = useMemo<StructuredAgentSessionHostWork>(
     () => ({
       ...(actionablePromptIds ? { actionablePromptIds } : {}),
@@ -91,6 +101,7 @@ export function useStructuredAgentSessionTransportState(
     isWorking,
     turnActivity,
     turnTiming,
+    hostClockOffsetMs,
     // null = no drafts or no claim; the projection treats both as an empty list.
     queuedMessages: (enabled ? state.queuedMessages : null) ?? null,
     queuePause: (enabled ? state.queuePause : null) ?? null,

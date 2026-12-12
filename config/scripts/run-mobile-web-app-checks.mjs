@@ -9,13 +9,19 @@ import { PAGE_ROUTE_MODULES } from './mobile-web-app-page-route-modules.mjs'
 import { spawnProcess } from '@quirky/process-host'
 
 const require = createRequire(import.meta.url)
+const mobileWebVitestArgs = ['run', '--config', 'config/vitest.config.ts']
 const mobileWebCheckArgs = [
-  'run',
-  '--config',
-  'config/vitest.config.ts',
+  ...mobileWebVitestArgs,
   'config/scripts/mobile-web-app-',
   'config/scripts/build-mobile-web-app-bundle.test.mjs'
 ]
+
+// The one case a manual branch dispatch may run on its own. Keyed by the short name the
+// workflow offers; anything else is rejected before a process is spawned, so an unchecked
+// name can never reach Vitest (or a shell) as a test filter.
+export const MOBILE_WEB_RENDER_DISPATCH_CASES = new Map([
+  ['render', 'config/scripts/mobile-web-app-render.test.mjs']
+])
 
 export async function prepareRouteSnapshot(file, collect = mobileWebAppModuleClosure) {
   rmSync(file, { force: true })
@@ -51,14 +57,15 @@ export async function withRouteSnapshot(run, collect = mobileWebAppModuleClosure
   }
 }
 
-function runTests(file) {
+/** @returns {Promise<void>} */
+function runTests(file, testArgs = mobileWebCheckArgs, extraArgs = process.argv.slice(2)) {
   return new Promise((resolve, reject) => {
     const child = spawnProcess({
       program: process.execPath,
       args: [
         join(dirname(require.resolve('vitest/package.json')), 'vitest.mjs'),
-        ...mobileWebCheckArgs,
-        ...process.argv.slice(2)
+        ...testArgs,
+        ...extraArgs
       ],
       env: {
         ...process.env,
@@ -84,6 +91,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       throw new Error('Expected --prepare-route-snapshot FILE')
     }
     await prepareRouteSnapshot(process.argv[3])
+  } else if (process.argv[2] === '--dispatch-case') {
+    if (process.argv.length !== 4) {
+      throw new Error('Expected --dispatch-case CASE')
+    }
+    // The allowlist value, not the typed name, is the only thing that reaches Vitest.
+    const caseFile = MOBILE_WEB_RENDER_DISPATCH_CASES.get(process.argv[3])
+    if (!caseFile) {
+      throw new Error(`Unknown mobile web render dispatch case: ${process.argv[3]}`)
+    }
+    const runCase = (file) => runTests(file, [...mobileWebVitestArgs, caseFile], [])
+    const preparedSnapshot = process.env.QUIRKY_MOBILE_WEB_PREPARED_ROUTE_SNAPSHOT
+    await (preparedSnapshot
+      ? withPreparedRouteSnapshot(preparedSnapshot, runCase)
+      : withRouteSnapshot(runCase))
   } else if (process.env.QUIRKY_MOBILE_WEB_PREPARED_ROUTE_SNAPSHOT) {
     await withPreparedRouteSnapshot(process.env.QUIRKY_MOBILE_WEB_PREPARED_ROUTE_SNAPSHOT, runTests)
   } else {

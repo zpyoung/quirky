@@ -91,6 +91,7 @@
         },
         "openOnHost": "Ouvrir sur {{host}}",
         "pairedHost": "hôte associé",
+        "refreshBriefing": "Briefing d’actualisation par Quirky",
         "refreshed": "Avatar actualisé · {{time}}",
         "rule": {
           "enforced": "Appliquée par Quirky",
@@ -115,7 +116,8 @@
           "reopened": "Rouvert",
           "title": "Réglé pour vous",
           "underRule": "selon « {{rule}} »"
-        }
+        },
+        "startupBriefing": "Briefing de démarrage par Quirky"
       },
       "composer": {
         "disabled": "L’avatar n’est pas en marche",

@@ -25,6 +25,9 @@ export type ChatTurnEnv = {
   cancelAsk: (item: StructuredPromptItem) => void
   /** Stops the running turn; absent where the chat cannot stop it, which hides the footer's Stop. */
   stopTurn?: () => void
+  /** Client clock minus host clock, once a host sample arrived; absent omits a remote live
+   *  run's elapsed time rather than mixing clocks. Local chats read their own clock. */
+  hostClockOffsetMs?: number
   markdown: { assets: ChatMarkdownAssets | undefined; onOpenLink: (href: string) => void }
   onOpenPlan: ((version: number) => void) | undefined
   onOpenVisual: ((viewId: string) => void) | undefined

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AvatarGateError } from './avatar-gate'
+import type { GateBotPort } from './avatar-gate-bots'
 import {
   BILLING_WORKTREE,
   FOLDER_WORKTREE,
@@ -466,6 +467,215 @@ describe('AvatarGate checks', () => {
       .prepare('SELECT id FROM avatar_checks')
       .all()
     expect(checkIds).toHaveLength(1)
+  })
+})
+
+describe('AvatarGate needsYou.list', () => {
+  it('lists this host open items in every open state, informational included, with a check', async () => {
+    const harness = createGateHarness(userTurn('what is waiting on me?', { turnId: 'turn-list' }))
+    const held = harness.stores.inbox.save(
+      inboxItem({
+        kind: 'ask',
+        holdKey: 'ask:local:ask_1',
+        state: 'held',
+        source: { kind: 'ask', id: 'ask_1', worktreeId: BILLING_WORKTREE },
+        origin: {
+          projectLabel: 'billing-api',
+          workspaceLabel: 'billing main',
+          workspaceKind: 'git',
+          worktreeId: BILLING_WORKTREE,
+          paneKey: null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: 'Claude'
+        }
+      })
+    )
+    const update = harness.stores.inbox.save(
+      inboxItem({
+        kind: 'ci-failing',
+        holdKey: 'ci:billing:1',
+        state: 'direct',
+        informational: true,
+        source: { kind: 'pull-request', id: 'pr-1', worktreeId: BILLING_WORKTREE }
+      })
+    )
+    const decision = harness.stores.inbox.save(
+      inboxItem({
+        kind: 'workstream-decision',
+        holdKey: 'decision:ws-1:d-1',
+        state: 'delivered-direct',
+        source: { kind: 'workstream-decision', id: 'd-1', workstreamId: 'ws-1' }
+      })
+    )
+    harness.stores.inbox.save(
+      inboxItem({
+        kind: 'finished',
+        holdKey: 'finished:1',
+        state: 'settled',
+        informational: true
+      })
+    )
+    harness.stores.inbox.save(
+      inboxItem({ kind: 'ask', holdKey: 'ask:local:ask_2', state: 'resolved' })
+    )
+    harness.stores.inbox.save(
+      inboxItem({ kind: 'ask', holdKey: 'ask:remote:ask_9', state: 'held', hostId: REMOTE_HOST })
+    )
+
+    const { result, checkId } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'needsYou.list',
+      args: {}
+    })
+
+    expect(checkId).toMatch(/^chk_/)
+    expect(harness.rpc.calls).toEqual([])
+    expect(result).toMatchObject({
+      items: [
+        {
+          id: held.id,
+          kind: 'ask',
+          hostId: AVATAR_LOCAL_HOST_ID,
+          state: 'held',
+          informational: false,
+          workspace: {
+            worktreeId: BILLING_WORKTREE,
+            workstreamId: null,
+            label: 'billing main',
+            kind: 'git'
+          },
+          source: { kind: 'ask', id: 'ask_1', worktreeId: BILLING_WORKTREE }
+        },
+        {
+          id: update.id,
+          kind: 'ci-failing',
+          hostId: AVATAR_LOCAL_HOST_ID,
+          state: 'direct',
+          informational: true,
+          workspace: { worktreeId: BILLING_WORKTREE, label: null, kind: null },
+          source: { kind: 'pull-request', id: 'pr-1', worktreeId: BILLING_WORKTREE }
+        },
+        {
+          id: decision.id,
+          kind: 'workstream-decision',
+          hostId: AVATAR_LOCAL_HOST_ID,
+          state: 'delivered-direct',
+          informational: false,
+          workspace: { worktreeId: null, workstreamId: 'ws-1', label: null, kind: null },
+          source: { kind: 'workstream-decision', id: 'd-1', workstreamId: 'ws-1' }
+        }
+      ]
+    })
+    expect(harness.stores.checks.get(checkId ?? '')).toMatchObject({
+      sessionId: SESSION_ID,
+      turnId: 'turn-list',
+      verb: 'needsYou.list',
+      target: null,
+      facts: {
+        label: 'Needs you',
+        state: '3 open',
+        detail: '1 held, 1 direct, 1 delivered-direct'
+      }
+    })
+  })
+
+  it('records a check for an empty list, so a claim of nothing open carries provenance', async () => {
+    const harness = createGateHarness(userTurn('anything waiting?', { turnId: 'turn-empty' }))
+    const { result, checkId } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'needsYou.list',
+      args: {}
+    })
+    expect(result).toEqual({ items: [] })
+    expect(checkId).toMatch(/^chk_/)
+    expect(harness.stores.checks.get(checkId ?? '')).toMatchObject({
+      turnId: 'turn-empty',
+      verb: 'needsYou.list',
+      facts: { label: 'Needs you', state: '0 open' }
+    })
+  })
+
+  it('refuses a paired host rather than answering from this host inbox', async () => {
+    const harness = createGateHarness()
+    harness.stores.inbox.save(inboxItem({ kind: 'ask', holdKey: 'ask:local:ask_1' }))
+    const error = await gateError(
+      harness.gate.invoke(SESSION_ID, { verb: 'needsYou.list', args: {}, host: 'env-remote' })
+    )
+    expect(error.code).toBe('avatar_verb_refused')
+    expect(error.message).toContain("runs only on the avatar's host")
+    expect(harness.rpc.calls).toEqual([])
+    expect(
+      harness.stores.database.connection().prepare('SELECT id FROM avatar_checks').all()
+    ).toHaveLength(0)
+  })
+
+  it('refuses malformed args and a caller that is not the current avatar session', async () => {
+    const harness = createGateHarness()
+    const badArgs = await gateError(
+      harness.gate.invoke(SESSION_ID, { verb: 'needsYou.list', args: { unexpected: true } })
+    )
+    expect(badArgs.code).toBe('invalid_args')
+
+    const wrongCaller = await gateError(
+      harness.gate.invoke('someone-else', { verb: 'needsYou.list', args: {} })
+    )
+    expect(wrongCaller.code).toBe('caller_not_allowed')
+    expect(harness.rpc.calls).toEqual([])
+  })
+
+  it('refuses a bot session: needsYou.list is avatar-only', async () => {
+    const ran: string[] = []
+    const bots: GateBotPort = {
+      roleOf: (sessionId) =>
+        sessionId === 'bot-session'
+          ? { botId: 'bot_shepherd', chatId: 'bchat_1', origin: 'owner' }
+          : null,
+      isRunnable: () => true,
+      botName: () => 'Shepherd',
+      ownsTarget: () => false,
+      touchTarget: () => undefined,
+      run: async (verb) => {
+        ran.push(verb)
+        return { ok: true }
+      }
+    }
+    const harness = createGateHarness(userTurn(''), { bots })
+    harness.stores.inbox.save(inboxItem({ kind: 'ask', holdKey: 'ask:local:ask_1' }))
+    const error = await gateError(
+      harness.gate.invoke('bot-session', { verb: 'needsYou.list', args: {} })
+    )
+    expect(error.code).toBe('avatar_verb_refused')
+    expect(ran).toEqual([])
+    expect(harness.rpc.calls).toEqual([])
+  })
+
+  it('dry-runs as would-run locally and would-refuse on a paired host, storing no check', async () => {
+    const harness = createGateHarness(userTurn('what waits on me?'))
+    harness.stores.inbox.save(inboxItem({ kind: 'ask', holdKey: 'ask:local:ask_1' }))
+
+    const local = await harness.gate.invoke(SESSION_ID, {
+      verb: 'avatar.check',
+      args: { verb: 'needsYou.list', args: {} }
+    })
+    expect(local.result).toMatchObject({ outcome: 'would-run' })
+    expect(local.checkId).toBeUndefined()
+
+    const remote = await harness.gate.invoke(SESSION_ID, {
+      verb: 'avatar.check',
+      args: { verb: 'needsYou.list', args: {}, host: 'env-remote' }
+    })
+    expect(remote.result).toMatchObject({ outcome: 'would-refuse', code: 'avatar_verb_refused' })
+
+    const invalid = await harness.gate.invoke(SESSION_ID, {
+      verb: 'avatar.check',
+      args: { verb: 'needsYou.list', args: { unexpected: true } }
+    })
+    expect(invalid.result).toMatchObject({ outcome: 'would-refuse', code: 'invalid_args' })
+
+    expect(harness.rpc.calls).toEqual([])
+    expect(
+      harness.stores.database.connection().prepare('SELECT id FROM avatar_checks').all()
+    ).toHaveLength(0)
   })
 })
 

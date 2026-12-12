@@ -134,6 +134,8 @@
     "actionBusy": "Operation in progress…",
     "actionFailed": "Git action failed",
     "actions": "Paused operation actions",
+    "autostashRestoredConflicts": "The rebase ended, but restoring the autostash created conflicts.",
+    "autostashRestoredConflictsDescription": "Review the unmerged files before starting another Git operation. Git kept the stash.",
     "bisectHint": "Run git bisect reset in the terminal to end the bisect.",
     "bisectInProgress": "Bisect in progress",
     "bisectName": "Bisect",
@@ -165,6 +167,8 @@
     "sequencerHint": "Run git status in the terminal for the continue or abort command.",
     "sequencerInProgress": "Git sequence in progress",
     "sequencerName": "Git sequence",
+    "skipEmptyRebaseDescription": "Git found no changes to replay from {{replayOid}}. Skip this commit and continue the rebase, or cancel to leave it paused.",
+    "skipEmptyRebaseTitle": "Skip empty rebase step?",
     "submodule": "Resolve submodule conflicts directly in Git.",
     "unresolved": "Resolve and stage the remaining conflicts before continuing.",
     "unresolvedCount": "{{total}} unresolved",
@@ -861,6 +865,13 @@
         "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
         "width": "Width",
         "widthDescription": "How wide messages and the message box can grow in a wide pane.",
+        "workDetail": "Work detail",
+        "workDetailDescription": "How finished work starts. Compact folds successful steps; Detailed lists every step. Failed steps always show.",
+        "workDetailCompact": "Compact",
+        "workDetailDetailed": "Detailed",
+        "workDetailHostSaveFailed": "Could not update Work detail on {{host}}.",
+        "workDetailUpdateHost": "Update Quirky on {{host}} to change this setting there.",
+        "workDetailHostReadFailed": "Could not load Work detail on {{host}}.",
         "resetAppearance": "Reset chat appearance",
         "resetDescription": "Restore the defaults above.",
         "comfortable": "Comfortable",
@@ -3910,7 +3921,8 @@
           "8f1c2d4e6a": "Nothing to preview",
           "c91f0a2b14": "Write",
           "d82b1e3f05": "Preview",
-          "imageUrlTooLarge": "Image URL is too large."
+          "imageUrlTooLarge": "Image URL is too large.",
+          "imageAttachFailed": "Could not attach image."
         },
         "IssueSourceSelector": {
           "d6aeb2012b": "Showing issues from",
@@ -11270,7 +11282,11 @@
             "jira": "jira",
             "issueKey": "issue key",
             "uppercase": "uppercase",
-            "lowercase": "lowercase"
+            "lowercase": "lowercase",
+            "pullRequestRefreshCadenceDescription": "Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.",
+            "pullRequestRefreshCadenceTitle": "Pull request refresh cadence",
+            "pullRequestRefreshInterval": "refresh interval",
+            "pullRequestRefreshPoll": "poll"
           }
         },
         "input": {
@@ -20091,11 +20107,6 @@
         "footerStopped": "Stopped after {{value0}}",
         "footerFailed": "Failed after {{value0}}",
         "footerInterrupted": "Interrupted after {{value0}}",
-        "stubNotes": "{{count}} notes",
-        "stubNote": "1 note",
-        "stubThought": "thought {{value0}}",
-        "stubToolRuns": "{{count}} tool runs",
-        "stubToolRun": "1 tool run",
         "copyAnswer": "Copy",
         "copiedAnswer": "Copied",
         "stop": "Stop"
@@ -21740,7 +21751,17 @@
         "toAuthor": "Replying to {{author}}",
         "toSelf": "Replying to your message",
         "dismiss": "Remove reply quote",
-        "sentQuote": "Replied to: {{quote}}"
+        "sentQuote": "Replied to: {{quote}}",
+        "quotedLabel": "Replied to:"
+      },
+      "unread": {
+        "label": "New"
+      },
+      "fullSize": {
+        "open": "Open full size",
+        "description": "Shown at full size",
+        "tableTitle": "Table",
+        "visualTitle": "Visual"
       },
       "view": {
         "loadingOlderMessages": "Loading older messages",
@@ -21796,7 +21817,24 @@
         "testsFailed": "{{count}} failed",
         "testsSkipped": "{{count}} skipped",
         "testsTotal": "{{count}} total",
-        "testsRunning": "Running tests"
+        "testsRunning": "Running tests",
+        "tasksTitle": "Tasks",
+        "tasksMerged": "{{finished}} of {{total}} merged",
+        "tasksFinished": "{{finished}} of {{total}} done",
+        "tasksFailed": "{{count}} failed",
+        "taskState": {
+          "working": "working",
+          "needs-you": "needs you",
+          "idle": "idle",
+          "done": "done",
+          "merged": "merged",
+          "failed": "failed",
+          "stopped": "stopped",
+          "unverifiable": "lost contact"
+        },
+        "tasksNeedYou": "{{count}} needs you",
+        "tasksNeedYou_one": "1 needs you",
+        "tasksNeedYou_other": "{{count}} need you"
       },
       "composer": {
         "suggestionsFiles": "Files",
@@ -22134,7 +22172,6 @@
         "yourMessage": "Your message",
         "attachedImages": "Attached images",
         "turnAria": "Turn {{number}}",
-        "turnHeading": "Turn {{number}} · {{time}}",
         "stoppedAfter": "Stopped after {{duration}}",
         "stopped": "Stopped",
         "failedAfter": "Turn failed after {{duration}}",
@@ -22192,7 +22229,16 @@
         "pingFrom": "Ping from @@{{handle}}",
         "replyFrom": "Reply from @@{{handle}}",
         "peerWaiting": "{{agent}} is waiting for 1 peer",
-        "peersWaiting": "{{agent}} is waiting for {{n}} peers"
+        "peersWaiting": "{{agent}} is waiting for {{n}} peers",
+        "askAllowed": "Allowed",
+        "askDenied": "Denied",
+        "askCancelled": "Cancelled",
+        "askPicked": "Picked",
+        "askSendFailed": "Couldn't send. Try again.",
+        "askCancelledOn": "Cancelled on {{device}}",
+        "askAnsweredOn": "Answered on {{device}}",
+        "askEmptyAnswer": "Empty answer",
+        "askUnavailable": "Selected answer unavailable"
       },
       "session": {
         "switchBackgroundSubagent": "Subagent",
@@ -22445,6 +22491,65 @@
         "refusedConflict": "That changed in the meantime. Try again.",
         "refusedUnavailable": "Couldn't reach consults on this host.",
         "notStarted": "This chat is still starting. Try again once it has opened."
+      },
+      "run": {
+        "thought": "thought",
+        "thoughtTimes": "thought {{count}} times",
+        "exitCode": "exit {{code}}",
+        "callUnverifiable": "Unverifiable",
+        "failedCount": "{{count}} failed",
+        "loadFullOutput": "Load full output",
+        "working": "Working",
+        "workedFor": "Worked for {{duration}}",
+        "ranCommands": "ran {{count}} commands",
+        "ranCommands_one": "ran 1 command",
+        "ranCommands_other": "ran {{count}} commands",
+        "readFiles": "read {{count}} files",
+        "readFiles_one": "read 1 file",
+        "readFiles_other": "read {{count}} files",
+        "editedFiles": "edited {{count}} files",
+        "editedFiles_one": "edited 1 file",
+        "editedFiles_other": "edited {{count}} files",
+        "madeEdits": "made {{count}} edits",
+        "madeEdits_one": "made 1 edit",
+        "madeEdits_other": "made {{count}} edits",
+        "searched": "searched {{count}} patterns",
+        "searched_one": "searched 1 pattern",
+        "searched_other": "searched {{count}} patterns",
+        "fetched": "fetched {{count}} pages",
+        "fetched_one": "fetched 1 page",
+        "fetched_other": "fetched {{count}} pages",
+        "usedTools": "used {{count}} other tools",
+        "usedTools_one": "used 1 other tool",
+        "usedTools_other": "used {{count}} other tools",
+        "usedSkills": "used {{count}} skills",
+        "usedSkills_one": "used 1 skill",
+        "usedSkills_other": "used {{count}} skills",
+        "allowed": "allowed {{count}} requests",
+        "allowed_one": "allowed 1 request",
+        "allowed_other": "allowed {{count}} requests",
+        "denied": "denied {{count}} requests",
+        "denied_one": "denied 1 request",
+        "denied_other": "denied {{count}} requests",
+        "decided": "answered {{count}} requests",
+        "decided_one": "answered 1 request",
+        "decided_other": "answered {{count}} requests",
+        "cancelled": "cancelled {{count}} requests",
+        "cancelled_one": "cancelled 1 request",
+        "cancelled_other": "cancelled {{count}} requests",
+        "showMoreSteps": "Show {{count}} more steps",
+        "showMoreSteps_one": "Show 1 more step",
+        "showMoreSteps_other": "Show {{count}} more steps"
+      },
+      "stamp": {
+        "dateTime": "{{date}} · {{time}}"
+      },
+      "tasks": {
+        "running": "{{count}} tasks running",
+        "runningOne": "1 task running",
+        "needsYou": "{{count}} needs you",
+        "needsYou_one": "1 needs you",
+        "needsYou_other": "{{count}} need you"
       }
     },
     "tab-bar": {
@@ -22905,7 +23010,12 @@
       "legacyEncoding": {
         "off": "Off",
         "title": "Git diff fallback encoding",
-        "description": "Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only."
+        "description": "Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only.",
+        "big5": "Big5",
+        "gbk": "GBK",
+        "legacyEncodingKeyword": "legacy encoding",
+        "nonUtf8Keyword": "non UTF-8",
+        "shiftJis": "Shift JIS"
       }
     },
     "discard": {
@@ -22915,6 +23025,11 @@
       "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone.",
       "unstagedSelectionIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files in this selection. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
+    },
+    "gitHistory": {
+      "chooseComparisonBase": "Choose a comparison base to list branch commits.",
+      "loadMoreCommits": "Load more commits",
+      "loadingMoreCommits": "Loading more commits…"
     },
     "unlinkedPr": {
       "status": "PR #{{number}} unlinked"
@@ -24184,7 +24299,8 @@
       "menu": "Host plugin: {{name}}",
       "loading": "Loading the host’s plugin panel…",
       "update": "Update Quirky on this host to see its plugin panels.",
-      "unavailable": "This host’s plugin panel is unavailable."
+      "unavailable": "This host’s plugin panel is unavailable.",
+      "panelHostChanged": "The panel host changed."
     }
   },
   "appRail": {

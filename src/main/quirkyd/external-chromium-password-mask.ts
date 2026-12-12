@@ -58,14 +58,19 @@ export type ExternalChromiumSnapshotPayload =
 type SnapshotMaskOptions = {
   expectedTab?: AgentBrowserTab
   unifiedDiff?: boolean
-  failClosedAll?: boolean
 }
 
-function readAttrValue(result: unknown): string {
+function readAttrValue(result: unknown): string | null {
   if (typeof result === 'string') {
-    return result
+    return result.toLowerCase()
   }
-  return isRecord(result) && typeof result.value === 'string' ? result.value : ''
+  if (!isRecord(result)) {
+    return null
+  }
+  if (result.value === null) {
+    return ''
+  }
+  return typeof result.value === 'string' ? result.value.toLowerCase() : null
 }
 
 function tabStillMatches(
@@ -78,7 +83,10 @@ function tabStillMatches(
   try {
     const after = parseAgentBrowserTabs(step.result).find((t) => t.tabId === expectedTab.tabId)
     return Boolean(
-      after && after.targetId === expectedTab.targetId && after.url === expectedTab.url
+      after &&
+      after.active === expectedTab.active &&
+      after.targetId === expectedTab.targetId &&
+      after.url === expectedTab.url
     )
   } catch {
     return false
@@ -130,9 +138,10 @@ async function resolvePasswordMaskTargets(
   }
   for (let i = 0; i < batchRefs.length; i += 1) {
     const step = steps[i]
-    if (!step?.success) {
+    const attr = step?.success ? readAttrValue(step.result) : null
+    if (attr === null) {
       unverifiedRefs.add(batchRefs[i])
-    } else if (readAttrValue(step.result).toLowerCase() === 'password') {
+    } else if (attr === 'password') {
       passwordRefs.add(batchRefs[i])
     }
   }
@@ -146,22 +155,22 @@ async function resolvePasswordMaskTargets(
 }
 
 async function maskSnapshotLines(
-  session: SnapshotMaskSession,
+  session: SnapshotMaskSession | null,
   lines: readonly string[],
-  options: SnapshotMaskOptions = {}
+  options: SnapshotMaskOptions
 ): Promise<string[] | null> {
+  if (!session) {
+    return applySnapshotPasswordMaskToLines(lines, EMPTY_REFS, EMPTY_REFS, true, {
+      unifiedDiff: options.unifiedDiff,
+      failClosedAll: true
+    })
+  }
   const { hasAnyCandidate, hasReflessNonInput, refsToCheck } = collectSnapshotPasswordCandidates(
     lines,
     { unifiedDiff: options.unifiedDiff }
   )
   if (!hasAnyCandidate) {
     return null
-  }
-  if (options.failClosedAll) {
-    return applySnapshotPasswordMaskToLines(lines, EMPTY_REFS, EMPTY_REFS, true, {
-      unifiedDiff: options.unifiedDiff,
-      failClosedAll: true
-    })
   }
   const { passwordRefs, unverifiedRefs, maskReflessNonInput } = await resolvePasswordMaskTargets(
     session,
@@ -180,18 +189,12 @@ async function maskSnapshotLines(
   )
 }
 
-/** Masks filled password lengths in external-Chromium snapshots without altering normal textboxes. */
+/** Without a verification session, masks ambiguous bullet-only values conservatively. */
 export async function maskExternalChromiumSnapshotPasswords(
-  session: SnapshotMaskSession,
+  session: SnapshotMaskSession | null,
   snapshot: ExternalChromiumSnapshotPayload,
-  expectedTab?: AgentBrowserTab,
-  options?: { unifiedDiff?: boolean; failClosedAll?: boolean }
+  maskOpts: SnapshotMaskOptions = {}
 ): Promise<ExternalChromiumSnapshotPayload> {
-  const maskOpts: SnapshotMaskOptions = {
-    expectedTab,
-    unifiedDiff: options?.unifiedDiff,
-    failClosedAll: options?.failClosedAll
-  }
   if (typeof snapshot === 'string') {
     if (!ANY_BULLET.test(snapshot)) {
       return snapshot
@@ -228,9 +231,7 @@ export async function maskExternalChromiumSnapshotPasswords(
 }
 
 async function maskExecPayloadRecord(
-  session: SnapshotMaskSession,
-  record: Record<string, unknown>,
-  failClosedAll: boolean
+  record: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   let next = record
   if (
@@ -241,20 +242,15 @@ async function maskExecPayloadRecord(
       typeof record.snapshot === 'string'
         ? record.snapshot
         : { ...record.snapshot, kind: String(record.snapshot.kind) }
-    const masked = await maskExternalChromiumSnapshotPasswords(session, payload, undefined, {
-      failClosedAll
-    })
+    const masked = await maskExternalChromiumSnapshotPasswords(null, payload)
     if (masked !== payload) {
       next = { ...next, snapshot: masked }
     }
   }
   if (typeof record.diff === 'string' && ANY_BULLET.test(record.diff)) {
-    const maskedDiff = await maskExternalChromiumSnapshotPasswords(
-      session,
-      record.diff,
-      undefined,
-      { unifiedDiff: true, failClosedAll }
-    )
+    const maskedDiff = await maskExternalChromiumSnapshotPasswords(null, record.diff, {
+      unifiedDiff: true
+    })
     if (typeof maskedDiff === 'string' && maskedDiff !== record.diff) {
       next = { ...next, diff: maskedDiff }
     }
@@ -263,22 +259,16 @@ async function maskExecPayloadRecord(
 }
 
 /** Masks password lengths in `browserExec` snapshot, diff-snapshot, and batch replies. */
-export async function maskExternalChromiumExecSnapshotResult(
-  session: SnapshotMaskSession,
-  result: unknown
-): Promise<unknown> {
+export async function maskExternalChromiumExecSnapshotResult(result: unknown): Promise<unknown> {
   if (Array.isArray(result)) {
     let changed = false
-    const lastIndex = result.length - 1
     const nextSteps: unknown[] = []
-    for (let i = 0; i < result.length; i += 1) {
-      const step = result[i]
+    for (const step of result) {
       if (!isRecord(step) || !isRecord(step.result)) {
         nextSteps.push(step)
         continue
       }
-      // Only the final batch step still owns live refs; earlier snapshots fail closed with zero probes.
-      const maskedResult = await maskExecPayloadRecord(session, step.result, i < lastIndex)
+      const maskedResult = await maskExecPayloadRecord(step.result)
       if (maskedResult !== step.result) {
         changed = true
         nextSteps.push({ ...step, result: maskedResult })
@@ -289,7 +279,7 @@ export async function maskExternalChromiumExecSnapshotResult(
     return changed ? nextSteps : result
   }
   if (isRecord(result)) {
-    return maskExecPayloadRecord(session, result, false)
+    return maskExecPayloadRecord(result)
   }
   return result
 }

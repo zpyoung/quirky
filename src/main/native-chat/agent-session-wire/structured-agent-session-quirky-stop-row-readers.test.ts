@@ -6,7 +6,6 @@ import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-
 import type { AgentJournalRenderItem } from '../../../shared/agent-session-journal-types'
 import { withNativeChatCutTurnNotices } from '../../../shared/native-chat-cut-turn-notice'
 import { latestNativeChatQuirkyStopCut } from '../../../shared/native-chat-quirky-stop-cut'
-import { nativeChatTurnFold } from '../../../shared/native-chat-turn-fold'
 import { quirkyStopRowBody } from './structured-agent-session-quirky-stop-row'
 
 const LEGACY_TEXT =
@@ -66,29 +65,13 @@ describe('the row a host writes for a cut it knows the cause of', () => {
     })
   })
 
-  it('reads, on a client that predates the cause, as the one row it prints today, on screen', () => {
+  it('reads, on a client that predates the cause, as the one row it prints today', () => {
     const items = cutChat(row)
     const read = withNativeChatCutTurnNotices(items, { agentName: 'Codex' })
     expect(read).toBe(items)
     expect(read.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))).toEqual([
       LEGACY_TEXT
     ])
-    // That client's fold reads only the stored tone: a red row is the turn's end, never folded.
-    const rows = read.map((item) => ({
-      turnKey: item.itemId === read[0]!.itemId ? undefined : TURN,
-      role: item.body.kind === 'message' ? item.body.role : ('system' as const),
-      rendersProse: item.body.kind !== 'turn',
-      draws: true,
-      outlivesTurn: false,
-      reportsFailure: item.body.kind === 'status' && item.body.tone === 'error',
-      explainsTurn: false
-    }))
-    const { foldedRows } = nativeChatTurnFold({
-      rows,
-      settledTurnKeys: new Set([TURN]),
-      expandedTurnKeys: new Set()
-    })
-    expect(foldedRows.has(3)).toBe(false)
   })
 
   it('offers Continue on this build', () => {

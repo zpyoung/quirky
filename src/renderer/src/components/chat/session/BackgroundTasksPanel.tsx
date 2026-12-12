@@ -7,6 +7,8 @@ import {
   type StructuredSessionBackgroundTasksView
 } from '../../../../../shared/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from '@/components/native-chat/use-structured-session-child-row-context'
+import { nativeChatTaskStrip } from '../../../../../shared/native-chat-task-roster'
+import { useChatTaskRosterEnv } from '../chat-task-roster'
 
 type StoppingBackgroundTasks = {
   sessionId: string
@@ -48,6 +50,20 @@ export function BackgroundTasksPanel(props: {
     ? new Set([...(activeStopping?.taskIds ?? NO_STOPPING_TASKS), ...confirmedListed.keys()])
     : (activeStopping?.taskIds ?? NO_STOPPING_TASKS)
   const childRowContext = useStructuredSessionChildRowContext(props.paneKey)
+  const tasks = useChatTaskRosterEnv()
+  const strip = tasks ? nativeChatTaskStrip(tasks.roster) : null
+  const revealed = tasks?.revealed ?? null
+  const [openedFor, setOpenedFor] = useState(revealed)
+  if (revealed !== openedFor) {
+    setOpenedFor(revealed)
+    if (revealed) {
+      setExpanded({ sessionId: props.sessionId, expanded: true })
+    }
+  }
+  // inside a chat the roster decides: the strip goes once nothing runs, unless unlisted work does
+  const show = tasks
+    ? strip !== null || props.backgroundTasks.incomplete
+    : props.backgroundTasks.show
 
   const onStop = (taskId?: string) => {
     const sessionId = props.sessionId
@@ -96,8 +112,10 @@ export function BackgroundTasksPanel(props: {
 
   return (
     <>
-      {props.backgroundTasks.show ? (
+      {show ? (
         <BackgroundTasksStrip
+          {...(tasks && strip ? { roster: { strip, onSelect: tasks.select } } : {})}
+          revealed={revealed}
           isVisible={props.isVisible}
           tasks={props.backgroundTasks.tasks}
           settledTasks={props.backgroundTasks.settledTasks}

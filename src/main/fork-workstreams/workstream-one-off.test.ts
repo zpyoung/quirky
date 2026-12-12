@@ -4,6 +4,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
+import type {
+  MemberGateCheckResult,
+  PipelineRun,
+  PipelineStage,
+  StageRunState
+} from '../../shared/fork-workstreams/workstream-pipeline-types'
+import { makeStage } from './pipeline-test-fixtures'
+import { createEmptyStageState } from './pipeline-stage-helpers'
 import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
 import type { OneOffCreateInput } from './workstream-one-off-create'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
@@ -74,6 +82,75 @@ function openDecision(): Decision {
     createdAt: at,
     updatedAt: at
   }
+}
+
+const PR_URL = 'https://github.com/example/repo/pull/948'
+
+function gateResult(
+  status: MemberGateCheckResult['status'],
+  summary: string
+): MemberGateCheckResult {
+  return { memberKey: WEB, hostId: 'local', status, summary, outputTail: null }
+}
+
+function stageState(
+  stageId: string,
+  status: StageRunState['status'],
+  gateResults: MemberGateCheckResult[] = []
+): StageRunState {
+  const state = createEmptyStageState(stageId)
+  state.status = status
+  state.gateResults = gateResults
+  if (status === 'passed') {
+    state.passedBy = 'gate'
+  }
+  return state
+}
+
+function completedRun(stages: PipelineStage[], states: Record<string, StageRunState>): PipelineRun {
+  return {
+    id: 'run_p1',
+    pipelineId: 'bug',
+    definition: { id: 'bug', name: 'Bug', description: '', defaultFor: [], stages },
+    status: 'completed',
+    currentStageId: null,
+    stages: states,
+    orchestratorUnresponsiveSince: null,
+    rewakeSentAt: null,
+    appliedAt: '2026-12-10T00:00:00.000Z',
+    updatedAt: '2026-12-10T00:00:00.000Z'
+  }
+}
+
+function fixStage(): PipelineStage {
+  return makeStage({
+    id: 'fix',
+    name: 'Fix',
+    gate: { kind: 'evidence', check: 'tests-pass', timeoutSeconds: 60, attempts: 1 }
+  })
+}
+
+function draftPrStage(): PipelineStage {
+  return makeStage({
+    id: 'draft-pr',
+    name: 'Draft PR',
+    gate: { kind: 'evidence', check: 'draft-pr-open', timeoutSeconds: 120, attempts: 3 }
+  })
+}
+
+function prGateResult(): MemberGateCheckResult {
+  return gateResult('passed', `Draft review #948 is open (${PR_URL}).`)
+}
+
+/** A completed run that ended on its final Draft PR stage, in the shape the given gate left it. */
+function draftPrCompletedRun(
+  status: StageRunState['status'],
+  gateResults: MemberGateCheckResult[]
+): PipelineRun {
+  return completedRun([fixStage(), draftPrStage()], {
+    fix: stageState('fix', 'passed', [gateResult('passed', 'Tests passed.')]),
+    'draft-pr': stageState('draft-pr', status, gateResults)
+  })
 }
 
 describe('one-off runs on the workstream service', () => {
@@ -201,6 +278,59 @@ describe('one-off runs on the workstream service', () => {
     expect(completing.get(run.id).workstream.oneOff?.outcome).toBe('finished')
   })
 
+  it('launches the retained orchestrator when the pipeline ends on a draft PR during create', async () => {
+    const prompts: string[] = []
+    const retainedPorts = testPorts(root, {
+      launchOrchestrator: (args) => {
+        launches += 1
+        prompts.push(args.prompt)
+        return Promise.resolve()
+      }
+    })
+    const retained = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'retained-profile', 'workstreams')),
+      ports: retainedPorts
+    })
+    registerWorkstreamLifecyclePipelineHooks(retainedPorts, {
+      onPipelineApplyOnCreate: async (workstreamId) => {
+        await retained.mutate(workstreamId, (draft) => {
+          draft.pipelineRun = draftPrCompletedRun('passed', [prGateResult()])
+        })
+        retained.oneOff.archiveWhenFinished(workstreamId)
+      }
+    })
+    launches = 0
+
+    const run = await retained.oneOff.create(oneOffInput())
+
+    expect(launches).toBe(1)
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain(PR_URL)
+    expect(prompts[0]).toContain('watch its checks')
+    expect(prompts[0]).toContain('never merging it')
+    await vi.waitFor(() =>
+      expect(
+        retained.get(run.id).workstream.activity.some((entry) => entry.kind === 'pr-opened')
+      ).toBe(true)
+    )
+    const kept = retained.get(run.id).workstream
+    expect(kept.archivedAt).toBeNull()
+    expect(kept.oneOff?.outcome).toBeNull()
+    expect(kept.oneOff?.prUrl).toBe(PR_URL)
+    expect(kept.orchestrator.state).toBe('running')
+    expect(retained.oneOff.draftPrHandoff(run.id)).toEqual({
+      stageId: 'draft-pr',
+      prUrl: PR_URL
+    })
+
+    const stopped = await retained.oneOff.archive(run.id, 'stopped')
+
+    expect(stopped.archivedAt).not.toBeNull()
+    expect(stopped.oneOff?.outcome).toBe('stopped')
+    expect(stopped.oneOff?.prUrl).toBe(PR_URL)
+    expect(retained.oneOff.draftPrHandoff(run.id)).toBeNull()
+  })
+
   it('refuses a second run on a worktree that already has an active one', async () => {
     const first = await service.oneOff.create(oneOffInput())
 
@@ -254,6 +384,144 @@ describe('one-off runs on the workstream service', () => {
     await Promise.resolve()
 
     expect(service.get(ordinary.id).workstream.archivedAt).toBeNull()
+  })
+
+  it('retains the run when the pipeline ends on a draft PR whose checks have not run', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = draftPrCompletedRun('passed', [prGateResult()])
+    })
+
+    service.oneOff.archiveWhenFinished(run.id)
+
+    await vi.waitFor(() =>
+      expect(
+        service.get(run.id).workstream.activity.some((entry) => entry.kind === 'pr-opened')
+      ).toBe(true)
+    )
+    const retained = service.get(run.id).workstream
+    expect(retained.archivedAt).toBeNull()
+    expect(retained.oneOff?.outcome).toBeNull()
+    expect(retained.oneOff?.prUrl).toBe(PR_URL)
+    expect(retained.pipelineRun?.status).toBe('completed')
+    expect(retained.orchestrator.state).not.toBe('stopped')
+    expect(retained.activity.find((entry) => entry.kind === 'pr-opened')?.summary).toContain(
+      'does not mark it ready or merge it'
+    )
+  })
+
+  it('retains a draft-PR run across a restart without recording the handoff twice', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = draftPrCompletedRun('passed', [prGateResult()])
+    })
+    service.oneOff.archiveWhenFinished(run.id)
+    await vi.waitFor(() =>
+      expect(
+        service.get(run.id).workstream.activity.some((entry) => entry.kind === 'pr-opened')
+      ).toBe(true)
+    )
+    const handedOffAt = service.get(run.id).workstream.updatedAt
+
+    const restarted = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: testPorts(root)
+    })
+    restarted.oneOff.archiveWhenFinished(run.id)
+    await vi.waitFor(() => expect(restarted.get(run.id).workstream.updatedAt).not.toBe(handedOffAt))
+
+    const after = restarted.get(run.id).workstream
+    expect(after.archivedAt).toBeNull()
+    expect(after.oneOff?.outcome).toBeNull()
+    expect(after.activity.filter((entry) => entry.kind === 'pr-opened')).toHaveLength(1)
+  })
+
+  it('archives a retained draft-PR run on an explicit stop, keeping its PR url', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = draftPrCompletedRun('passed', [prGateResult()])
+    })
+    service.oneOff.archiveWhenFinished(run.id)
+    await vi.waitFor(() =>
+      expect(
+        service.get(run.id).workstream.activity.some((entry) => entry.kind === 'pr-opened')
+      ).toBe(true)
+    )
+
+    const stopped = await service.oneOff.archive(run.id, 'stopped')
+
+    expect(stopped.archivedAt).not.toBeNull()
+    expect(stopped.oneOff?.outcome).toBe('stopped')
+    expect(stopped.oneOff?.prUrl).toBe(PR_URL)
+  })
+
+  it('archives a completed run whose final stage is not a Draft PR', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = completedRun([fixStage()], {
+        fix: stageState('fix', 'passed', [gateResult('passed', 'Tests passed.')])
+      })
+    })
+
+    service.oneOff.archiveWhenFinished(run.id)
+
+    await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
+    expect(service.get(run.id).workstream.oneOff?.outcome).toBe('finished')
+  })
+
+  it('archives a run whose final Draft PR stage was skipped', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = draftPrCompletedRun('skipped', [])
+    })
+
+    service.oneOff.archiveWhenFinished(run.id)
+
+    await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
+    const archived = service.get(run.id).workstream
+    expect(archived.oneOff?.outcome).toBe('finished')
+    expect(archived.oneOff?.prUrl).toBeNull()
+  })
+
+  it('archives a run whose Draft PR check was not applicable, as on a folder workspace', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = draftPrCompletedRun('passed', [
+        gateResult('not-applicable', 'Draft PR check is not applicable to folder workspaces.')
+      ])
+    })
+
+    service.oneOff.archiveWhenFinished(run.id)
+
+    await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
+    expect(service.get(run.id).workstream.oneOff?.outcome).toBe('finished')
+  })
+
+  it('archives when a later stage already ran after the Draft PR opened', async () => {
+    const run = await service.oneOff.create(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.pipelineRun = completedRun(
+        [
+          draftPrStage(),
+          makeStage({
+            id: 'ci',
+            name: 'CI',
+            gate: { kind: 'evidence', check: 'tests-pass', timeoutSeconds: 60, attempts: 1 }
+          })
+        ],
+        {
+          'draft-pr': stageState('draft-pr', 'passed', [prGateResult()]),
+          ci: stageState('ci', 'passed', [gateResult('passed', 'Checks passed.')])
+        }
+      )
+    })
+
+    service.oneOff.archiveWhenFinished(run.id)
+
+    await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
+    const archived = service.get(run.id).workstream
+    expect(archived.oneOff?.outcome).toBe('finished')
+    expect(archived.oneOff?.prUrl).toBe(PR_URL)
   })
 
   it('archives with outcome stopped, and archiving again changes nothing', async () => {

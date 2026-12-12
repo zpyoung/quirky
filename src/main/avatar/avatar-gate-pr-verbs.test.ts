@@ -181,6 +181,18 @@ function message(harness: GateHarness, text = 'PR #812 has 2 failing checks. Ple
   })
 }
 
+function refuseMessage(harness: GateHarness, scope: RuleScope): void {
+  harness.stores.rules.add(
+    {
+      text: 'never nudge this owner',
+      kind: 'action',
+      action: { verb: 'bot_session_message', effect: 'refuse' },
+      scope
+    },
+    'user'
+  )
+}
+
 function allowMerge(harness: GateHarness, scope: RuleScope): void {
   harness.stores.rules.add(
     {
@@ -352,6 +364,88 @@ describe('a bot messaging the owning session', () => {
     expect(byId.code).toBe('invalid_args')
     expect((await gateError(message(harness))).code).toBe('avatar_state_changed')
     expect(harness.agent.sent).toEqual([])
+  })
+
+  it('refuses a repo-scoped rule before any message, held activity or rate row', async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    harness.agent.presence = { lastPersonInputAt: harness.agent.now - 2 * 60_000, focused: false }
+    refuseMessage(harness, { kind: 'repo', id: 'repo-billing' })
+    expect((await gateError(message(harness))).code).toBe('avatar_rule_refused')
+    expect(harness.agent.sent).toEqual([])
+    expect(world.rates.size).toBe(0)
+    expect(world.activity).toEqual([])
+  })
+
+  it('keeps a bot-scoped rule refusing the message', async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    refuseMessage(harness, { kind: 'bot', id: 'bot_shepherd' })
+    expect((await gateError(message(harness))).code).toBe('avatar_rule_refused')
+    expect(harness.agent.sent).toEqual([])
+    expect(world.rates.size).toBe(0)
+    expect(world.activity).toEqual([])
+  })
+
+  it("refuses a workstream-scoped rule in the PR worktree's context", async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.list', () => ({
+      workstreams: [{ id: 'ws-billing' }]
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', () => ({
+      workstream: { id: 'ws-billing', members: [{ workspaceKey: `worktree:${BILLING_WORKTREE}` }] }
+    }))
+    refuseMessage(harness, { kind: 'workstream', id: 'ws-billing' })
+    expect((await gateError(message(harness))).code).toBe('avatar_rule_refused')
+    expect(harness.agent.sent).toEqual([])
+    expect(world.rates.size).toBe(0)
+    expect(world.activity).toEqual([])
+  })
+
+  it("refuses a project-scoped rule in the PR worktree's context", async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'worktree.show', () => ({
+      worktree: { id: BILLING_WORKTREE, repoId: 'repo-billing', projectId: 'proj-payments' }
+    }))
+    refuseMessage(harness, { kind: 'project', id: 'proj-payments' })
+    expect((await gateError(message(harness))).code).toBe('avatar_rule_refused')
+    expect(harness.agent.sent).toEqual([])
+    expect(world.rates.size).toBe(0)
+    expect(world.activity).toEqual([])
+  })
+
+  it('applies a project-scoped rule to a PR with no worktree, via its repo', async () => {
+    const world = newWorld({ worktrees: [] })
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'project.list', () => ({
+      projects: [{ id: 'proj-payments', sourceRepoIds: ['repo-billing'] }]
+    }))
+    refuseMessage(harness, { kind: 'project', id: 'proj-payments' })
+    expect((await gateError(message(harness))).code).toBe('avatar_rule_refused')
+    expect(harness.agent.sent).toEqual([])
+    expect(world.rates.size).toBe(0)
+    expect(world.activity).toEqual([])
+  })
+
+  it('keeps a global-scoped rule refusing the message', async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    refuseMessage(harness, { kind: 'global', id: null })
+    expect((await gateError(message(harness))).code).toBe('avatar_rule_refused')
+    expect(harness.agent.sent).toEqual([])
+    expect(world.rates.size).toBe(0)
+    expect(world.activity).toEqual([])
+  })
+
+  it('sends when the refuse rules name another repo or another bot', async () => {
+    const world = newWorld()
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    refuseMessage(harness, { kind: 'repo', id: 'repo-web' })
+    refuseMessage(harness, { kind: 'bot', id: 'bot_other' })
+    expect(await message(harness)).toMatchObject({ result: { status: 'sent' } })
+    expect(harness.agent.sent).toHaveLength(1)
   })
 
   it('refuses every PR read and message from an outsider chat before any read (SC-13)', async () => {

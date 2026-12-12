@@ -68,7 +68,9 @@ on:
 jobs:
   build:
     name: build e2e app
-    if: inputs.test_files == '' || github.event_name != 'pull_request' || inputs.needs_build
+    if: >-
+      inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
+      (inputs.test_files == '' || github.event_name != 'pull_request' || inputs.needs_build)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -322,10 +324,27 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # Only the inert PNG proof folders, so a passing shard keeps its captures
+      # without uploading traces or any other test-results contents.
+      - name: Upload changed-state screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: changed-state-screenshots-${{ matrix.shard_name }}${{ inputs.artifact_suffix }}-attempt-${{ github.run_attempt }}
+          path: |
+            test-results/**/native-chat-screenshots/*.png
+            test-results/**/browser-suggestion-screenshots/*.png
+            test-results/**/automation-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
   changed-e2e:
     name: changed e2e specs
     needs: [build]
-    if: inputs.test_files != '' && (github.event_name != 'pull_request' || inputs.run_changed_e2e)
+    if: >-
+      inputs.test_files != '' &&
+      inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
+      (github.event_name != 'pull_request' || inputs.run_changed_e2e)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -440,6 +459,75 @@ jobs:
             test-results/**/floating-workspace-screenshots/*.png
           retention-days: 14
           if-no-files-found: ignore
+
+      # Only the inert PNG proof folders, so a passing run keeps its captures
+      # without uploading traces or any other test-results contents.
+      - name: Upload changed-state screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: changed-state-screenshots${{ inputs.artifact_suffix }}
+          path: |
+            test-results/**/native-chat-screenshots/*.png
+            test-results/**/browser-suggestion-screenshots/*.png
+            test-results/**/automation-screenshots/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+  chromium-snapshot-diff:
+    name: external Chromium snapshot diff (offline fixture)
+    if: inputs.test_files == '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Require the pinned source
+        env:
+          EXPECTED_SOURCE: ${{ inputs.ref || github.sha }}
+        run: |
+          [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: none
+
+      - name: Check external Chromium redaction
+        run: |
+          pnpm run build:packages
+          files=(
+            src/main/quirkyd/external-chromium-browser-process.ts
+            src/main/quirkyd/external-chromium-password-mask.ts
+            src/main/quirkyd/external-chromium-password-mask.test.ts
+            src/main/quirkyd/external-chromium-snapshot-fallback.ts
+            src/main/quirkyd/external-chromium-snapshot-line-mask.ts
+            tests/e2e/external-chromium-snapshot-diff.spec.ts
+            tests/playwright.chromium-snapshot-diff.config.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/quirkyd/external-chromium-password-mask.test.ts \
+            src/main/quirkyd/external-chromium-browser-process.test.ts
+
+      - name: Compare only the synthetic Chromium document
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable)"
+          # Keep loopback for the managed helper's CDP connection, with no renderer egress.
+          sudo unshare --net -- bash -eu -c '
+            ip link set lo up
+            exec runuser -u "$SUDO_USER" -- env "PATH=$1" "QUIRKY_BROWSER_EXECUTABLE=$2" \
+              QUIRKY_BACKGROUND_LAUNCH=1 node_modules/.bin/playwright test \
+              --config tests/playwright.chromium-snapshot-diff.config.ts
+          ' bash "$PATH" "$chrome"
 
   ssh-browser-network-route:
     name: ssh browser network route

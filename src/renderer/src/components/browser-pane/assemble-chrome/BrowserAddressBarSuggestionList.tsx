@@ -10,6 +10,7 @@ import { isRemovableHistoryRow } from '../history/browser-history-row-removal'
 const NO_SELECTED_ROW = 'quirky:no-selected-row'
 
 type BrowserAddressBarSuggestionListProps = {
+  listboxId: string
   suggestions: BrowserAddressBarSuggestion[]
   selectedValue: string
   onSelectedValueChange: (value: string) => void
@@ -22,6 +23,7 @@ type BrowserAddressBarSuggestionListProps = {
 }
 
 export default function BrowserAddressBarSuggestionList({
+  listboxId,
   suggestions,
   selectedValue,
   onSelectedValueChange,
@@ -39,7 +41,7 @@ export default function BrowserAddressBarSuggestionList({
       value={selectedValue || NO_SELECTED_ROW}
       onValueChange={onSelectedValueChange}
     >
-      <CommandList id="browser-history-listbox" role="listbox">
+      <CommandList id={listboxId} role="listbox">
         <CommandGroup>
           {suggestions.map((entry) => (
             <CommandItem

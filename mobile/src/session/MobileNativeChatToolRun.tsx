@@ -8,6 +8,7 @@ import {
   useState
 } from 'react'
 import {
+  ActivityIndicator,
   Animated,
   Pressable,
   Platform,
@@ -20,29 +21,41 @@ import {
 } from 'react-native'
 import { Check } from 'lucide-react-native'
 import {
-  describeLatestToolCall,
   NATIVE_CHAT_TOOL_ACTIVITY_COPY,
   selectActiveToolCall
 } from '../../../src/shared/native-chat-tool-activity'
-import { nativeChatToolRunIconName } from '../../../src/shared/native-chat-tool-icon'
 import { nativeChatToolLineIdentity } from '../../../src/shared/native-chat-tool-line-identity'
 import { pairNativeChatToolResults } from '../../../src/shared/native-chat-tool-pairing'
 import { nativeChatToolRunOutcome } from '../../../src/shared/native-chat-tool-run-outcome'
+import { nativeChatWorkRunBlockSteps } from '../../../src/shared/native-chat-work-run-block-steps'
+import { nativeChatWorkRunDisclosure } from '../../../src/shared/native-chat-work-run-disclosure'
 import {
-  NATIVE_CHAT_TOOL_RUN_SENTENCE_ENGLISH,
-  nativeChatToolRunSentence
-} from '../../../src/shared/native-chat-tool-run-sentence'
+  formatNativeChatStepDuration,
+  nativeChatWorkRunDurationMs,
+  nativeChatWorkRunStartedAt
+} from '../../../src/shared/native-chat-work-run-duration'
+import {
+  nativeChatWorkRunStepFailed,
+  nativeChatWorkRunToolOutcome,
+  type NativeChatWorkRunStep
+} from '../../../src/shared/native-chat-work-run-steps'
+import {
+  nativeChatWorkRunPhraseEnglish,
+  nativeChatWorkRunPhrases,
+  summarizeNativeChatWorkRun,
+  type NativeChatWorkRunPhrase
+} from '../../../src/shared/native-chat-work-run-summary'
 import { countToolCalls } from '../../../src/shared/native-chat-tool-summary'
 import { buildEditCards } from '../../../src/shared/native-chat-edit-cards'
-import {
-  isToolCallBlock,
-  type NativeChatBlock,
-  type NativeChatToolCallBlock
+import type {
+  NativeChatBlock,
+  NativeChatToolCallBlock
 } from '../../../src/shared/native-chat-types'
 import { buildNativeChatTaskListRows } from '../../../src/shared/native-chat-task-list-history'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
+import { mobileNativeChatToolCategoryColor } from './mobile-native-chat-tool-category-colors'
+import { useMobileNativeChatRunEnv } from './mobile-native-chat-run-env'
 import { MobileNativeChatToolLine } from './MobileNativeChatToolLine'
 import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
 import { MobileNativeChatTaskList } from './MobileNativeChatTaskList'
@@ -50,7 +63,7 @@ import { MobileNativeChatOpenedDetailContext } from './mobile-native-chat-opened
 import {
   MAX_DISCLOSURES,
   MobileNativeChatDisclosureContext,
-  useMobileNativeChatDisclosure
+  useMobileNativeChatRunOverride
 } from './mobile-native-chat-disclosure-store'
 import { toolStyles as styles, toolType } from './mobile-native-chat-tool-styles'
 import { mobileNativeChatMemberId } from './MobileNativeChatScrollHold'
@@ -204,10 +217,31 @@ function ToolRunMembers({
   )
 }
 
-/** Desktop parity: `NativeChatToolRun`. A run of tool calls under one sentence that
- *  opens to the individual tool lines. */
+function phrase(name: NativeChatWorkRunPhrase, count: number): string {
+  return nativeChatWorkRunPhraseEnglish(name, count)
+}
+
+/** Ticks once a second while `active`; a recycled row unmounts and stops its clock. */
+function useTickingNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [active])
+  return now
+}
+
+/** Desktop parity: `WorkRun`. One line that sums up a run's steps and discloses them: Worked for,
+ *  the counts and a dot per tool kind, or Working with its clock while live. Failures always
+ *  show, however the run is folded. */
 export function ToolRun({
   blocks,
+  plan,
+  producer,
   disclosureId,
   asides,
   activeTurnIsWorking,
@@ -218,9 +252,9 @@ export function ToolRun({
   fontScale = 1,
   onOpenFile
 }: MobileNativeChatToolRunProps): React.JSX.Element {
-  useMobileColorScheme()
+  const scheme = useMobileColorScheme()
+  const { workDetail, hostClockOffsetMs } = useMobileNativeChatRunEnv()
   const runKey = disclosureId === undefined ? undefined : `run:${disclosureId}`
-  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, false)
   // Rows drawn among the calls count as work too: a reader at the end follows them arriving.
   const asideCount = asides
     ? asides.after.length +
@@ -232,32 +266,86 @@ export function ToolRun({
     activeTurnIsWorking === true && !awaitingAnswer
       ? trailing !== false
       : selectActiveToolCall(blocks, { activeTurnIsWorking }) !== null
+  const own = useMemo(() => {
+    if (plan) {
+      return null
+    }
+    const seen = new Map<string, number>()
+    return nativeChatWorkRunBlockSteps(blocks, {
+      turnEnded: activeTurnIsWorking === false,
+      observedAt: null,
+      keyOf: (block) => `${runKey ?? 'run'}:${nativeChatToolLineIdentity(block, seen, true)}`
+    })
+  }, [activeTurnIsWorking, blocks, plan, runKey])
+  const steps = plan?.steps ?? own?.steps ?? NO_STEPS
+  const blockSteps = plan?.blockSteps ?? own?.blockSteps
+  const stepKeys = useMemo(() => plan?.stepKeys ?? steps.map((step) => step.key), [plan, steps])
+  const [override, setOverride] = useMobileNativeChatRunOverride(stepKeys)
+  const disclosure = nativeChatWorkRunDisclosure({
+    steps,
+    live: activeTurnIsWorking === true,
+    workDetail,
+    override
+  })
+  const open = disclosure.expanded
+  const summary = summarizeNativeChatWorkRun(steps)
+  const phrases = nativeChatWorkRunPhrases(summary)
+    .map(({ phrase: name, count }) => phrase(name, count))
+    .join(', ')
+  const startedAt = hostClockOffsetMs === undefined ? undefined : nativeChatWorkRunStartedAt(steps)
+  const now = useTickingNow(live && startedAt !== undefined)
+  const elapsed =
+    live && startedAt !== undefined && hostClockOffsetMs !== undefined
+      ? formatNativeChatStepDuration(Math.max(0, now - hostClockOffsetMs - startedAt))
+      : null
+  const duration = live
+    ? null
+    : formatNativeChatStepDuration(nativeChatWorkRunDurationMs(steps, plan?.boundaryAt))
+  const title = live ? 'Working' : duration ? `Worked for ${duration}` : null
+  const parts = [
+    ...(producer ? [producer] : []),
+    ...(title ? [title] : []),
+    ...(elapsed ? [elapsed] : []),
+    ...(phrases ? [title ? phrases : `${phrases.charAt(0).toUpperCase()}${phrases.slice(1)}`] : [])
+  ]
   const callCount = countToolCalls(blocks)
-  const sentence = nativeChatToolRunSentence(
-    blocks,
-    { live },
-    NATIVE_CHAT_TOOL_RUN_SENTENCE_ENGLISH
-  )
-  const latestCall = live ? blocks.findLast(isToolCallBlock) : undefined
-  const latestCallLabel = latestCall ? describeLatestToolCall(latestCall) : null
-  const outcome = nativeChatToolRunOutcome(blocks, { activeTurnIsWorking })
-  const headerIcon = nativeChatToolRunIconName(blocks.filter(isToolCallBlock))
   const fallbackLabel =
     callCount === 0
       ? 'Result'
       : callCount === 1
         ? NATIVE_CHAT_TOOL_ACTIVITY_COPY.countOne
         : fill(NATIVE_CHAT_TOOL_ACTIVITY_COPY.countN, callCount)
-  const marks = [
-    outcome.failedCallCount > 0
-      ? fill(NATIVE_CHAT_TOOL_ACTIVITY_COPY.failedCount, outcome.failedCallCount)
-      : null,
-    outcome.interruptedCallCount > 0
-      ? fill(NATIVE_CHAT_TOOL_ACTIVITY_COPY.interruptedCount, outcome.interruptedCallCount)
-      : null
-  ].filter((mark) => mark !== null)
+  const outcome = nativeChatToolRunOutcome(blocks, { activeTurnIsWorking })
+  const shown = useMemo(() => new Set(disclosure.visible), [disclosure.visible])
+  // A folded run draws only the steps it shows: its failures and the step in progress.
+  const foldedBlocks = useMemo(
+    () =>
+      open || !blockSteps
+        ? blocks
+        : blocks.filter((block) => {
+            const key = blockSteps.get(block)
+            return key !== undefined && shown.has(key)
+          }),
+    [blockSteps, blocks, open, shown]
+  )
+  const foldedAsides = useMemo(() => {
+    if (open || !asides) {
+      return asides
+    }
+    const keep = (rows: readonly React.JSX.Element[]) =>
+      rows.filter((row) => row.key !== null && shown.has(String(row.key)))
+    return {
+      before: new Map(
+        [...asides.before].map(([block, rows]): [NativeChatBlock, React.JSX.Element[]] => [
+          block,
+          keep(rows)
+        ])
+      ),
+      after: keep(asides.after)
+    }
+  }, [asides, open, shown])
   const type = toolType(fontScale)
-  const iconSize = 15 * fontScale
+  const label = parts.length > 0 ? parts.join(' · ') : fallbackLabel
 
   return (
     <View style={styles.run} testID={mobileNativeChatMemberId('run')}>
@@ -265,34 +353,37 @@ export function ToolRun({
           button, not two buttons. */}
       <Pressable
         style={styles.header}
-        onPress={() => setOpen(!open)}
+        onPress={() => setOverride(!open)}
         accessibilityRole="button"
+        accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
       >
-        {headerIcon ? (
-          <MobileNativeChatToolGlyph name={headerIcon} size={iconSize} color={colors.textMuted} />
-        ) : null}
+        {live ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
         <PulsingText
-          pulsing={live}
+          pulsing={false}
           style={[styles.headerSentence, type.row, live && styles.headerSentenceLive]}
         >
-          {sentence ?? fallbackLabel}
+          {label}
         </PulsingText>
-        {marks.length > 0 ? (
+        {summary.failed > 0 ? (
           // Never shrinks: it is the one thing the reader cannot afford to miss.
-          <Text style={[styles.lineMeta, styles.headerMarks, type.meta]} numberOfLines={1}>
-            {` · ${marks.join(', ')}`}
+          <Text style={[styles.lineMeta, styles.headerMarks, styles.headerFailed, type.meta]}>
+            {` · ${fill(NATIVE_CHAT_TOOL_ACTIVITY_COPY.failedCount, summary.failed)}`}
           </Text>
         ) : null}
+        {summary.categories.map((category) => (
+          <View
+            key={category}
+            style={[
+              styles.headerDot,
+              { backgroundColor: mobileNativeChatToolCategoryColor(category, scheme) }
+            ]}
+          />
+        ))}
         {/* Only a stated success is marked done, and never while live. */}
         {!live && outcome.succeeded ? (
           <Check size={12 * fontScale} color={colors.textMuted} strokeWidth={2} />
-        ) : null}
-        {latestCallLabel ? (
-          <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
-            {latestCallLabel}
-          </Text>
         ) : null}
       </Pressable>
       {open ? (
@@ -312,13 +403,37 @@ export function ToolRun({
             onOpenFile={onOpenFile}
           />
         </ToolRunMembers>
+      ) : disclosure.visible.length > 0 ? (
+        <View style={styles.members}>
+          <ToolRunMemberList
+            blocks={foldedBlocks}
+            previousTodoWrite={previousTodoWrite}
+            previousUpdatePlan={previousUpdatePlan}
+            disclosureId={disclosureId}
+            asides={foldedAsides}
+            fontScale={fontScale}
+            onOpenFile={onOpenFile}
+          />
+          {disclosure.omitted > 0 ? (
+            <Pressable
+              onPress={() => setOverride(true)}
+              accessibilityRole="button"
+              style={styles.showMore}
+            >
+              <Text style={[styles.headerLatest, type.meta]}>
+                {`Show ${disclosure.omitted} more ${disclosure.omitted === 1 ? 'step' : 'steps'}`}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   )
 }
 
-/** Desktop parity: `NativeChatToolRunMemberList`. Mounted only while the run is open,
- *  so a collapsed run pays for none of the pairing. */
+const NO_STEPS: readonly NativeChatWorkRunStep[] = []
+
+/** Desktop parity: `NativeChatToolRunMemberList`. */
 function ToolRunMemberList({
   blocks,
   disclosureId,
@@ -397,12 +512,26 @@ function ToolRunMemberList({
       return null
     }
     const lineIdentity = nativeChatToolLineIdentity(block, seen, true)
+    const result = block.type === 'tool-call' ? resultByCall.get(block) : undefined
+    // folded or open, a failed call opens on its output: the step the reader must see
+    const failed =
+      block.type === 'tool-call' &&
+      nativeChatWorkRunStepFailed({
+        key: lineIdentity,
+        kind: 'tool',
+        name: block.name,
+        input: block.input,
+        outcome: nativeChatWorkRunToolOutcome(block, false),
+        ...(block.exitCode === undefined ? {} : { exitCode: block.exitCode }),
+        ...(result?.isError ? { resultError: true } : {})
+      })
     return (
       <MobileNativeChatToolLine
         key={lineIdentity}
         memberId={mobileNativeChatMemberId(memberIdentity(block))}
         block={block}
-        result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
+        result={result}
+        initialOpen={failed}
         disclosureKey={
           disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
         }

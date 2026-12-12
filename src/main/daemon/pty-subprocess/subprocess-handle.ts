@@ -132,13 +132,14 @@ export function createDaemonPtySubprocessHandle(args: {
     confirmShellForeground: foreground.confirmShellForeground,
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
-        return
+        return undefined
       }
       try {
         proc.write(data)
       } catch {
         failIo('write')
       }
+      return undefined
     },
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {

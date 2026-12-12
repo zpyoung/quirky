@@ -105,7 +105,12 @@ export function ChangeScopeMenu({
                   onLoadMore()
                 }}
               >
-                {history.status === 'refreshing' ? 'Loading more commits…' : 'Load more commits'}
+                {history.status === 'refreshing'
+                  ? translate(
+                      'sourceControl.gitHistory.loadingMoreCommits',
+                      'Loading more commits…'
+                    )
+                  : translate('sourceControl.gitHistory.loadMoreCommits', 'Load more commits')}
               </DropdownMenuItem>
             )}
             {history.status === 'error' ? (

@@ -15,6 +15,7 @@ import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-s
 import type { AgentJournalBrainstormStateItem } from '../../../../../shared/agent-session-brainstorm/brainstorm-journal-items'
 import { useRequiredBrainstormEnv } from './brainstorm-env'
 import { brainstormStageLabel } from './brainstorm-stage-labels'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 function pausedReason(
   paused: NonNullable<AgentJournalBrainstormStateItem['paused']>,
@@ -58,6 +59,7 @@ export function BrainstormPausedBanner({
 }): React.JSX.Element {
   const { actions, agent, agentLabel, state, target } = useRequiredBrainstormEnv()
   const [busy, setBusy] = useState(false)
+  const scope = useChatAppearanceScopeProps()
   useHostStructuredAgentsVersion()
   const statuses = useAppStore((store) => store.runtimeStatusByEnvironmentId)
   const others = chatProviderAgents(executionHostIdForStructuredTarget(target), statuses).filter(
@@ -95,7 +97,7 @@ export function BrainstormPausedBanner({
                 <ChevronDown aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent align="start" {...scope}>
               {others.map((each) => (
                 <DropdownMenuItem key={each} onSelect={() => resume(each)}>
                   <span className="flex flex-col">

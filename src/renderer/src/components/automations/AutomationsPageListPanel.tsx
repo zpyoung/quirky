@@ -70,9 +70,23 @@ export function AutomationsPageListPanel({
       (entry) => entry.catalogState !== 'removed' && entry.authorityHealth === 'loading'
     )
   const railBusy = isLoading || catalogLoading || list.scopedExternal.loading
+  const loadError =
+    railPage && hostCatalog.resolution.effective.kind === 'all'
+      ? (automationHostLoadSummaryMessage(failedHostCount, totalHostCount) ??
+        list.externalManagersUncheckedNotice ??
+        (!hasListItems && !railBusy && local.failedAuthorityKeys.size > 0
+          ? translate(
+              'auto.components.automations.AutomationsPage.loadFailed',
+              'Could not load automations.'
+            )
+          : null))
+      : null
+  // Scoped rows stay authoritative after a legacy unscoped failure; unanswered fallback rows do not.
   const catalogComplete =
     railPage &&
     !railBusy &&
+    !loadError &&
+    (hostCatalog.rows.answered || local.failedAuthorityKeys.size === 0) &&
     hostCatalog.resolution.effective.kind === 'all' &&
     !listFilter.hostStableKeys?.length &&
     failedHostCount === 0 &&
@@ -98,17 +112,6 @@ export function AutomationsPageListPanel({
     }
     return projects.size
   }, [catalogComplete, list.externalAutomationEntries.length, list.visibleRows, repoForRow])
-  const loadError =
-    railPage && hostCatalog.resolution.effective.kind === 'all'
-      ? (automationHostLoadSummaryMessage(failedHostCount, totalHostCount) ??
-        list.externalManagersUncheckedNotice ??
-        (!hasListItems && !railBusy && local.failedAuthorityKeys.size > 0
-          ? translate(
-              'auto.components.automations.AutomationsPage.loadFailed',
-              'Could not load automations.'
-            )
-          : null))
-      : null
   return (
     <AutomationsListPanel
       rail={

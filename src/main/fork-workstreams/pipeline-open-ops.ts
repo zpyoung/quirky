@@ -10,6 +10,7 @@ import {
   resolveStageInputsContext
 } from './pipeline-stage-helpers'
 import { workstreamError } from './workstream-escalation-port'
+import { draftPrHandoffOf } from './workstream-one-off-runs'
 
 export async function openStage(
   ctx: PipelineRuntimeContext,
@@ -324,12 +325,15 @@ export async function advanceAfterStage(
     })
   })
 
+  const handoff = draftPrHandoffOf(workstream)
   emitSignal(
     ctx,
     workstreamId,
     'pipeline-complete',
     run.id,
-    `Pipeline "${run.definition.name}" completed after ${run.definition.stages[index]!.name}`,
+    handoff
+      ? `Pipeline "${run.definition.name}" completed after ${run.definition.stages[index]!.name} with ${handoff.prUrl ?? 'a draft PR'} still an unready draft: no checks have run on it. This run stays open and you keep owning that PR until its checks are green or the run is stopped. Marking it ready is only yours to do when the user's setting allows it; never merge it.`
+      : `Pipeline "${run.definition.name}" completed after ${run.definition.stages[index]!.name}`,
     true
   )
   ctx.deps.onPipelineCompleted?.(workstreamId)

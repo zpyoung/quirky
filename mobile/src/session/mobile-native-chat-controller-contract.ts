@@ -1,3 +1,5 @@
+import type { NativeChatWorkDetail } from '../../../src/shared/native-chat-appearance-settings'
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
@@ -31,6 +33,31 @@ import type { useMobileNativeChatSession } from './use-mobile-native-chat-sessio
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
 import type { MobileChatOutboxControls } from './use-mobile-chat-outbox'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
+import type { GitHubWorkItemDetails } from '../../../src/shared/github/work-item-types'
+import type { MobileMarkdownChipAssets } from '../components/mobile-markdown-chip-targets'
+
+/** A verified issue mention, by the id the host answered with. */
+export type MobileNativeChatIssueChipDestination = { kind: 'issue'; id: string }
+/** A verified explicit pull request mention, with the details the host answered with. */
+export type MobileNativeChatPrChipDestination = {
+  kind: 'pr'
+  number: number
+  item: GitHubWorkItemDetails
+}
+/** A verified unique commit mention: as written, and the full oid it resolved to. */
+export type MobileNativeChatCommitChipDestination = { kind: 'commit'; rev: string; oid: string }
+export type MobileNativeChatChipDestination =
+  | MobileNativeChatIssueChipDestination
+  | MobileNativeChatPrChipDestination
+  | MobileNativeChatCommitChipDestination
+
+/** Where each verified chip kind opens. A kind with no opener never resolves, so its
+ *  mentions stay plain text instead of drawing a chip that leads nowhere. */
+export type MobileNativeChatChipOpeners = {
+  issue?: (destination: MobileNativeChatIssueChipDestination) => void
+  pr?: (destination: MobileNativeChatPrChipDestination) => void
+  commit?: (destination: MobileNativeChatCommitChipDestination) => void
+}
 
 export type MobileNativeChatController = {
   /** Whether a tab's effective view is chat (per-tab override, else the default). */
@@ -57,6 +84,9 @@ export type MobileNativeChatController = {
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+  /** Structured lane on a host that keeps the owner's last seen reply: where it is read and
+   *  written, in the chat's live epoch. Absent on an older host, which draws no unread line. */
+  nativeChatReadPositionSource?: MobileNativeChatVisualSource & { epoch: string }
   nativeChatRewind?: MobileChatRewind
   nativeChatInterruptedContinue?: MobileInterruptedContinue
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
@@ -75,6 +105,8 @@ export type MobileNativeChatController = {
   /** Structured lane: the journal that places each transcript row in its turn. */
   nativeChatTurnJournal: NativeChatTurnJournal | null
   nativeChatReceipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  /** Structured lane: open prompts a subagent asked, by that subagent, in queue order. */
+  nativeChatTaskPrompts: readonly NativeChatTaskPrompt[]
   nativeChatActionablePromptIds: readonly string[] | undefined
   /** What a refused command's line stands on. */
   nativeChatCommandRefusalCauses: MobileNativeChatCommandRefusalCauses
@@ -107,6 +139,9 @@ export type MobileNativeChatController = {
   collapseNativeChatPrompt?: () => void
   /** The collapsed terminal occurrence, shown as a strip above the composer. */
   nativeChatCollapsedPrompt: { title: string; expand: () => void } | null
+  /** Brings the open prompt with this id above the composer, for a task waiting on it. Absent
+   *  where the lane holds no such prompts. */
+  openNativeChatPrompt?: (promptId: string) => void
   handleNativeChatCancelPrompt?: (prompt?: {
     itemId: string
     expectedRevision: number
@@ -121,7 +156,13 @@ export type MobileNativeChatController = {
   nativeChatOutbox?: MobileChatOutboxControls
   /** Running child work shown in a strip above the composer; null off the structured lane. */
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null
+  /** How settled work runs open, from the serving host; null until it answers or when it
+   *  predates the setting. */
+  nativeChatWorkDetail?: NativeChatWorkDetail | null
   nativeChatFilePaths: string[]
+  /** Verified prose chips for this chat's workspace, resolved and opened on the serving host;
+   *  absent until a client is connected and the route supplied an opener for some kind. */
+  nativeChatChipAssets?: MobileMarkdownChipAssets
   loadNativeChatFiles: (query: string) => void
   handleNativeChatQuestionAnswer: (text: string) => Promise<boolean>
   handleNativeChatSend: (text: string, images?: string[]) => Promise<boolean>

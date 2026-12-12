@@ -168,8 +168,7 @@ describe('mobile transcript roster row', () => {
   it('stays visible once its turn settles, outside the tool-run collapse', () => {
     const tree = render(roster(FINISHED, null), {
       structuredActivityUi: true,
-      activeTurnIsWorking: false,
-      turnExpanded: false
+      activeTurnIsWorking: false
     })
     expect(group(tree)).toHaveLength(1)
   })

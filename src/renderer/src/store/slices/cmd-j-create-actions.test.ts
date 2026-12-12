@@ -331,4 +331,43 @@ describe('Cmd+J lifted creation actions', () => {
     expect(createWebRuntimeSessionTerminalMock).not.toHaveBeenCalled()
     expect(store.getState().tabsByWorktree['wt-1'] ?? []).toHaveLength(1)
   })
+
+  it('forwards a startup cwd to a paired runtime terminal', async () => {
+    createWebRuntimeSessionTerminalMock.mockResolvedValue(false)
+    const store = createTestStore()
+    seedActiveWorkspace(store)
+
+    await store.getState().openNewTerminalTabInActiveWorkspace('group-1', undefined, {
+      startupCwd: '/repo/packages/app'
+    })
+
+    expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
+      worktreeId: 'wt-1',
+      environmentId: 'runtime-1',
+      targetGroupId: 'group-1',
+      cwd: '/repo/packages/app',
+      activate: true
+    })
+  })
+
+  it('stores a startup cwd on a local terminal tab', async () => {
+    delete pairedWebFlag.__QUIRKY_WEB_CLIENT__
+    createWebRuntimeSessionTerminalMock.mockResolvedValue(false)
+    const store = createTestStore()
+    seedActiveWorkspace(store)
+    store.setState({
+      repos: [{ ...TEST_REPO, executionHostId: 'runtime:owner-runtime' }],
+      worktreesByRepo: {
+        [TEST_REPO.id]: [makeWorktree({ id: 'wt-1', repoId: TEST_REPO.id, hostId: 'local' })]
+      },
+      settings: { activeRuntimeEnvironmentId: null } as AppState['settings']
+    })
+
+    await store.getState().openNewTerminalTabInActiveWorkspace('group-1', undefined, {
+      startupCwd: '/repo/packages/app'
+    })
+
+    expect(createWebRuntimeSessionTerminalMock).not.toHaveBeenCalled()
+    expect(store.getState().tabsByWorktree['wt-1']?.[0]?.startupCwd).toBe('/repo/packages/app')
+  })
 })

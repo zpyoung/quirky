@@ -74,12 +74,33 @@ export function foldStructuredAgentSubagentRoster(
     const order = held
       ? compareAgentJournalPositions(candidate.rosterPosition, held.rosterPosition)
       : -1
+    // A host-confirmed merge on this agent latches onto its later ordinary
+    // revisions; a working revision of the same roster row after a finished
+    // one is a new run and drops it. Checked true only, by this agent's id.
+    const finishedHeld =
+      held !== undefined &&
+      (held.entry.state === 'completed' ||
+        held.entry.state === 'failed' ||
+        held.entry.state === 'stopped' ||
+        held.entry.state === 'unverifiable')
+    const restarted =
+      held?.rosterItemId === candidate.rosterItemId &&
+      candidate.entry.state === 'working' &&
+      finishedHeld
+    const entry =
+      held?.entry.merged === true &&
+      candidate.entry.merged !== true &&
+      candidate.entry.merged !== false &&
+      !restarted
+        ? { ...candidate.entry, merged: true }
+        : candidate.entry
+    const next = entry === candidate.entry ? candidate : { ...candidate, entry }
     if (
       order < 0 ||
       (held?.rosterItemId === candidate.rosterItemId &&
         candidate.rosterRevision > held.rosterRevision)
     ) {
-      writable().set(candidate.entry.id, candidate)
+      writable().set(candidate.entry.id, next)
     }
   }
   for (const named of pageEntries) {

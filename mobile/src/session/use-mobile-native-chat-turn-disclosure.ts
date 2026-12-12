@@ -14,14 +14,25 @@ import {
 import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../src/shared/native-chat-messages-waiting-behind-live-turn'
 import { NATIVE_CHAT_STREAMING_ID } from '../../../src/shared/native-chat-streaming'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
-import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
+import {
+  useMobileNativeChatTranscriptRows,
+  type MobileNativeChatRunPlan
+} from './use-mobile-native-chat-transcript-rows'
 import { openMarkerRowIds } from './mobile-native-chat-consult-items'
+import type {
+  NativeChatTaskCard,
+  NativeChatTaskPrompt,
+  NativeChatTaskReport,
+  NativeChatTaskRoster
+} from '../../../src/shared/native-chat-task-roster'
+import {
+  mobileNativeChatRunProducerLabel,
+  mobileNativeChatTaskPlacement,
+  NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT
+} from './mobile-native-chat-task-roster'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
 import { nativeChatRowsInDrawOrder } from '../../../src/shared/native-chat-turn-grouping'
-import type {
-  NativeChatTurnEnding,
-  NativeChatTurnPlace
-} from '../../../src/shared/native-chat-turn-layout'
+import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import {
   useMobileNativeChatTurnStatus,
   type NativeChatTurnStatus
@@ -29,7 +40,7 @@ import {
 
 const EMPTY_TURN_IDS: ReadonlySet<string> = new Set()
 const NO_TURN_KEYS: readonly undefined[] = []
-const MAX_EXPANDED_TURNS = 128
+const MAX_OPEN_KEYS = 128
 
 export type MobileNativeChatTurnRow = {
   /** The turn's recorded timing, on the row its footer draws under. */
@@ -38,24 +49,22 @@ export type MobileNativeChatTurnRow = {
   turnEnding?: NativeChatTurnEnding
   /** The answer a footer's Copy puts on the clipboard, when the ending offers one. */
   turnCopyText?: string
-  /** Whether the reader has opened the turn's folded rail. */
-  turnExpanded: boolean
-  /** Set only on the row that draws the turn's stub, which toggles the rail. */
-  turnKey?: string
-  /** The stub's summary of what the rail holds, on the same row as `turnKey`. */
-  turnStubLabel?: string
-  /** Where the row sits in its turn; absent outside a turn. */
-  place?: NativeChatTurnPlace
+  /** Set on the row a time stamp draws above: when its turn started. */
+  stampAt?: number
+  /** Whether that stamp names the day as well as the time. */
+  stampShowsDate?: boolean
   activeTurnIsWorking: boolean
   /** The live frontier: the last row where the agent spoke or acted. Only its run is live. */
   trailingRun: boolean
   /** Desktop parity: an unbroken stretch of tool rows and finished thoughts draws as one run,
    *  at its first row. Set on that row: every member, in order. */
   workRun?: readonly NativeChatMessage[]
+  /** Set beside `workRun`: the run's steps, which its summary and disclosure read. */
+  workRunPlan?: MobileNativeChatRunPlan
+  /** Set beside `workRun` when a subagent did the run's work: the name its head leads with. */
+  workRunProducer?: string
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
-  /** Rail row of an earlier turn folded behind its stub. */
-  foldedAway?: boolean
   /** The reasoning disclosures the reader opened, for the thoughts drawn inside a work run. */
   openReasoning?: ReadonlySet<string>
   /** The newest assistant row of a live turn with no prompt open: its last text may still grow. */
@@ -69,9 +78,16 @@ export type MobileNativeChatTurnRow = {
    *  toggle re-renders roster rows alone. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup: (groupId: string) => void
+  /** Set only on a row that names a task: the chat's task roster, whose card draws its tasks. */
+  taskRoster?: NativeChatTaskRoster
+  /** Set on the row a turn's task card draws on. */
+  taskCard?: NativeChatTaskCard
   /** A long message of yours the reader opened; held here so scrolling it away keeps it open. */
   userMessageOpen: boolean
   onToggleUserMessage: (messageId: string) => void
+  /** The unread line draws above this row. The view sets it, so a row's cached height counts
+   *  the line. */
+  unreadAbove?: boolean
 }
 
 /** The live activity line, when it draws, and whether the reader opened the block it discloses. */
@@ -88,7 +104,7 @@ function useScopedOpenKeys(scopeKey: string): [ReadonlySet<string>, (key: string
       setState((current) => {
         const next = new Set(current.scopeKey === scopeKey ? current.keys : [])
         if (!next.delete(key)) {
-          if (next.size >= MAX_EXPANDED_TURNS) {
+          if (next.size >= MAX_OPEN_KEYS) {
             const oldest = next.values().next().value
             if (oldest) {
               next.delete(oldest)
@@ -120,6 +136,10 @@ export function useMobileNativeChatTurnDisclosure({
   lineYields = false,
   promptPending = false,
   receipts,
+  skillUseIds,
+  foldedTestResults,
+  taskLive,
+  taskPrompts,
   scopeKey
 }: {
   messages: readonly NativeChatMessage[]
@@ -142,6 +162,14 @@ export function useMobileNativeChatTurnDisclosure({
   promptPending?: boolean
   /** Resolved prompts by row; an approval's receipt does not move the agent past its run. */
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  /** Rows that record a skill running, by row id: steps of the run around them. */
+  skillUseIds?: ReadonlySet<string>
+  /** Test results whose call's step shows the same output, by row id: they draw nothing. */
+  foldedTestResults?: ReadonlySet<string>
+  /** The background tasks the host holds now, for the task cards. */
+  taskLive?: readonly NativeChatTaskReport[]
+  /** Open prompts by the task that asked, in queue order. */
+  taskPrompts?: readonly NativeChatTaskPrompt[]
   /** Host/worktree/tab identity for timing and disclosure isolation. */
   scopeKey: string
 }): {
@@ -149,7 +177,6 @@ export function useMobileNativeChatTurnDisclosure({
   presentation: MobileNativeChatRunPresentation
   /** The live turn's provider activity copy, for the footer row. */
   activeActivityText: string | null
-  onToggleTurn: (turnKey: string) => void
   resolveRow: (index: number, message: NativeChatMessage) => MobileNativeChatTurnRow
   /** The list's rows, in the order they draw, less those waiting behind the live turn. */
   listMessages: readonly NativeChatMessage[]
@@ -209,7 +236,6 @@ export function useMobileNativeChatTurnDisclosure({
     thinking,
     scopeKey
   })
-  const [expandedTurnIds, toggleExpandedTurn] = useScopedOpenKeys(scopeKey)
   const [expandedReasoning, toggleReasoning] = useScopedOpenKeys(scopeKey)
   const [openSubagentGroups, toggleSubagentGroup] = useScopedOpenKeys(scopeKey)
   const [openUserMessages, toggleUserMessage] = useScopedOpenKeys(scopeKey)
@@ -246,7 +272,14 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const runningTurnKey = enabled && active?.workedSeconds === null ? activeTurnKey : undefined
   const openMarkers = useMemo(() => openMarkerRowIds(turnJournal?.items), [turnJournal?.items])
-  const { turnPlans, trailingRunIndex, workRuns } = useMobileNativeChatTranscriptRows({
+  const tasks = useMemo(
+    () =>
+      enabled
+        ? mobileNativeChatTaskPlacement({ rows, turnKeys, live: taskLive, prompts: taskPrompts })
+        : NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT,
+    [enabled, rows, turnKeys, taskLive, taskPrompts]
+  )
+  const { turnPlans, trailingRunIndex, workRuns, stamps } = useMobileNativeChatTranscriptRows({
     enabled,
     rows,
     turnKeys,
@@ -255,9 +288,13 @@ export function useMobileNativeChatTurnDisclosure({
     runningTurnKey,
     isWorking,
     promptPending,
-    expandedTurnKeys: expandedTurnIds,
     liveReasoningId,
-    openMarkers
+    openMarkers,
+    turnJournal,
+    scopeKey,
+    hiddenTaskRows: tasks.hidden,
+    ...(skillUseIds ? { skillUseIds } : {}),
+    ...(foldedTestResults ? { foldedTestResults } : {})
   })
   const liveFooter = useMemo(
     () =>
@@ -282,22 +319,16 @@ export function useMobileNativeChatTurnDisclosure({
     (listIndex: number, message: NativeChatMessage): MobileNativeChatTurnRow => {
       const index = waiting.indexById?.get(message.id) ?? listIndex
       const turnKey = turnKeys[index]
+      const producer = mobileNativeChatRunProducerLabel(tasks.roster, workRuns.heads.get(index))
       const footer = enabled ? turnPlans.footers.get(index) : undefined
-      const stub = enabled ? turnPlans.stubs.get(index) : undefined
-      const place = enabled && turnKey !== undefined ? turnPlans.places.get(index) : undefined
+      const stamp = enabled ? stamps.get(index) : undefined
       return {
         // The footer's timing rides the turn's last drawn row, which settles in place.
         turnStatus: footer && turnKey !== undefined ? (completedByTurn[turnKey] ?? null) : null,
         ...(footer ? { turnEnding: footer.ending } : {}),
         ...(footer?.copyText ? { turnCopyText: footer.copyText } : {}),
-        turnExpanded: turnKey ? expandedTurnIds.has(turnKey) : false,
-        // Why: the key travels and the row calls one stable handler with it. A
-        // closure per row would be a new identity every render of a streaming
-        // transcript, defeating the row's memo; caching one per turn would mean
-        // writing a ref during render, which react-freeze can discard.
-        ...(stub ? { turnKey: stub.turnKey, turnStubLabel: stub.label } : {}),
-        ...(place ? { place } : {}),
-        ...(turnPlans.foldedRows.has(index) ? { foldedAway: true } : {}),
+        // primitives, so the page's measured heights compare row states by value
+        ...(stamp ? { stampAt: stamp.at, stampShowsDate: stamp.showDate } : {}),
         // With no user boundary at all, the session's working state stays authoritative. The bridge
         // lane has no turns: only its synthetic streaming row is known to be in the live one.
         activeTurnIsWorking: enabled
@@ -307,7 +338,12 @@ export function useMobileNativeChatTurnDisclosure({
           index === trailingRunIndex ||
           (workRuns.heads.get(index)?.includes(rows[trailingRunIndex]!) ?? false),
         ...(workRuns.heads.has(index)
-          ? { workRun: workRuns.heads.get(index), openReasoning: expandedReasoning }
+          ? {
+              workRun: workRuns.heads.get(index),
+              ...(producer === undefined ? {} : { workRunProducer: producer }),
+              workRunPlan: workRuns.plans.get(index),
+              openReasoning: expandedReasoning
+            }
           : {}),
         ...(workRuns.joined.has(index) ? { joinsWorkRun: true } : {}),
         mayStillGrow: !lineYields && message.id === latestAssistantId,
@@ -320,6 +356,13 @@ export function useMobileNativeChatTurnDisclosure({
           ? { subagentGroupsOpen: openSubagentGroups }
           : {}),
         onToggleSubagentGroup: toggleSubagentGroup,
+        ...(tasks.taskRows.has(message.id)
+          ? {
+              taskRoster: tasks.roster,
+              subagentGroupsOpen: openSubagentGroups,
+              ...(tasks.cards.has(message.id) ? { taskCard: tasks.cards.get(message.id) } : {})
+            }
+          : {}),
         userMessageOpen: message.role === 'user' && openUserMessages.has(message.id),
         onToggleUserMessage: toggleUserMessage
       }
@@ -329,7 +372,7 @@ export function useMobileNativeChatTurnDisclosure({
       waiting,
       enabled,
       completedByTurn,
-      expandedTurnIds,
+      stamps,
       inLiveWorkingTurn,
       trailingRunIndex,
       workRuns,
@@ -342,6 +385,7 @@ export function useMobileNativeChatTurnDisclosure({
       toggleReasoning,
       openSubagentGroups,
       toggleSubagentGroup,
+      tasks,
       isWorking,
       openUserMessages,
       toggleUserMessage
@@ -352,8 +396,6 @@ export function useMobileNativeChatTurnDisclosure({
     active,
     presentation,
     activeActivityText,
-    /** Stable for a given chat scope, so it never disturbs a row's memo. */
-    onToggleTurn: toggleExpandedTurn,
     resolveRow,
     listMessages: waiting.listMessages,
     waitingRows: waiting.waitingRows,

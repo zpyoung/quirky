@@ -408,8 +408,21 @@ export function buildStageDecisionQuestion(args: {
       return `${stage.name} hit ${state.consecutiveCheckErrors} check errors in a row: retry, skip, or stop?`
     case 'relaunches-exhausted':
       return `${stage.name} used all ${args.effectiveRelaunchesCount ?? state.relaunches} relaunches: allow more, skip, or stop?`
-    case 'stage-skip':
-      return `Skip ${stage.name}? Reason: ${args.reason ?? 'requested by orchestrator'}`
+    case 'stage-skip': {
+      const base = `Skip ${stage.name}? Reason: ${args.reason ?? 'requested by orchestrator'}`
+      const liveSessionIds = [
+        ...new Set(
+          (state.sessions ?? [])
+            .filter((session) => session.endedAt === null)
+            .map((session) => session.sessionId)
+        )
+      ]
+      if (liveSessionIds.length === 0) {
+        return base
+      }
+      const noun = liveSessionIds.length === 1 ? 'worker' : 'workers'
+      return `${base}. Warning: skipping will stop ${liveSessionIds.length} live ${noun} (${liveSessionIds.join(', ')}).`
+    }
     case 'cast-fallback':
       return `No agent fits ${stage.name} (${args.role ?? 'work'}). Choose an allowed agent, relax the rule, or stop.`
     case 'missing-skill':

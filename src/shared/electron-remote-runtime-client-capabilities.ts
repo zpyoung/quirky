@@ -1,4 +1,7 @@
-import { AVATAR_VERIFIED_HOLD_CAPABILITY } from './avatar/avatar-capability'
+import {
+  AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY,
+  AVATAR_VERIFIED_HOLD_CAPABILITY
+} from './avatar/avatar-capability'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
 import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from './terminal-image-viewer-capability'
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from './browser-client-host-request-protocol'
@@ -70,5 +73,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   // The renderer shows a restored, unconfirmed agent row as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   // The renderer shows a verified avatar hold's own lines before you approve it.
-  AVATAR_VERIFIED_HOLD_CAPABILITY
+  AVATAR_VERIFIED_HOLD_CAPABILITY,
+  // Main mirrors paired hosts' holds; it may receive their direct Needs-you items.
+  AVATAR_INBOX_DIRECT_ITEMS_CAPABILITY
 ] as const

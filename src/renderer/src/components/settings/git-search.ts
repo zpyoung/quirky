@@ -10,7 +10,22 @@ export function gitDiffLegacyEncodingSearchEntry() {
       'sourceControl.diff.legacyEncoding.description',
       'Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only.'
     ),
-    keywords: ['legacy encoding', 'GBK', 'Big5', 'Shift JIS', 'non UTF-8']
+    keywords: [
+      ...translateSearchKeyword(
+        'sourceControl.diff.legacyEncoding.legacyEncodingKeyword',
+        'legacy encoding'
+      ),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.gbk', 'GBK', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.big5', 'Big5', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.shiftJis', 'Shift JIS', {
+        englishOnly: true
+      }),
+      ...translateSearchKeyword('sourceControl.diff.legacyEncoding.nonUtf8Keyword', 'non UTF-8')
+    ]
   }
 }
 
@@ -151,10 +166,24 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
   },
   gitDiffLegacyEncodingSearchEntry(),
   {
-    title: 'Pull request refresh cadence',
-    description:
-      'Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.',
-    keywords: ['poll', 'refresh interval']
+    title: translate(
+      'auto.components.settings.git.search.pullRequestRefreshCadenceTitle',
+      'Pull request refresh cadence'
+    ),
+    description: translate(
+      'auto.components.settings.git.search.pullRequestRefreshCadenceDescription',
+      'Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.pullRequestRefreshPoll',
+        'poll'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.git.search.pullRequestRefreshInterval',
+        'refresh interval'
+      )
+    ]
   },
   ...getAutoRenameBranchSearchEntries()
 ])

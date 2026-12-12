@@ -1,5 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Activity, Bot, ChevronDown, CircleHelp, SquareTerminal, Workflow } from 'lucide-react'
+import {
+  Activity,
+  Bot,
+  ChevronDown,
+  CircleAlert,
+  CircleHelp,
+  Loader2,
+  SquareTerminal,
+  Workflow
+} from 'lucide-react'
 import type { AgentSessionBackgroundTask } from '../../../../../shared/agent-session-wire'
 import type {
   AgentChildRowContext,
@@ -10,6 +19,12 @@ import { AgentChildRowContent } from '@/components/AgentChildRowContent'
 import { agentChildRowName } from '@/components/agent-child-row-text'
 import { Button } from '@/components/ui/button'
 import { useNow } from '@/hooks/use-now'
+import { translate } from '@/i18n/i18n'
+import {
+  NATIVE_CHAT_TASK_COPY,
+  type NativeChatTaskRow,
+  type NativeChatTaskStrip
+} from '../../../../../shared/native-chat-task-roster'
 import {
   backgroundTasksHeaderText,
   NARROW_BACKGROUND_TASKS_STRIP_REM
@@ -27,6 +42,7 @@ import {
   buildBackgroundTaskGroups
 } from '@/components/native-chat/background-task-roster'
 import { sayBackgroundTaskTranslated as say } from '@/components/native-chat/background-task-words-text'
+import type { ChatTaskReveal } from '../chat-task-roster'
 
 /** Border-box width at the live root font size; no viewport media query, so a
  *  narrow split pane on a wide monitor behaves like a narrow window. */
@@ -75,6 +91,20 @@ function kindIconTone(kind: AgentSessionBackgroundTask['kind'], dimmed: boolean)
   return dimmed ? 'text-muted-foreground/40' : 'text-muted-foreground'
 }
 
+/** Scrolls the open list to a background task's row, by the provider id the task roster names it
+ *  by, and focuses it. False when the list does not hold it. */
+function focusBackgroundTaskRow(list: HTMLElement, taskId: string): boolean {
+  const row = [...list.querySelectorAll<HTMLElement>('[data-background-task-id]')].find(
+    (element) => element.dataset.backgroundTaskId === taskId
+  )
+  if (!row) {
+    return false
+  }
+  row.scrollIntoView({ block: 'nearest' })
+  row.focus({ preventScroll: true })
+  return true
+}
+
 function BackgroundTaskRow(props: {
   row: AgentChildRowModel
   now: number
@@ -88,7 +118,11 @@ function BackgroundTaskRow(props: {
   const stopId = backgroundTaskRowStopId(row, props.supportsTaskStop)
   return (
     <>
-      <li className="flex h-6 min-w-0 items-center gap-2 text-foreground">
+      <li
+        data-background-task-id={row.providerId ?? row.id}
+        tabIndex={-1}
+        className="flex h-6 min-w-0 items-center gap-2 rounded-md text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${kindIconTone(row.kind, false)}`} />
         {/* Every attention state states its reason on the row; `unverifiable` is never dropped. */}
         <AgentChildRowContent
@@ -138,7 +172,85 @@ function BackgroundTaskRow(props: {
   )
 }
 
+/** The roster's running count and the subset waiting on the owner, which a waiting task joins
+ *  once each. */
+function RosterHeader({ strip }: { strip: NativeChatTaskStrip }): React.JSX.Element {
+  const names = strip.runningTasks.map((task) => task.label).filter(Boolean)
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <Loader2
+        aria-hidden="true"
+        className="size-3 shrink-0 animate-spin text-agent-working motion-reduce:animate-none"
+      />
+      <span className="min-w-0 flex-1 truncate">
+        <span className="font-medium text-foreground">{rosterRunningWords(strip)}</span>
+        {names.length > 0 ? <span>{` · ${names.join(', ')}`}</span> : null}
+      </span>
+      {strip.needsYou > 0 ? (
+        <span className="flex shrink-0 items-center gap-1 text-agent-question-text">
+          <CircleAlert aria-hidden="true" className="size-3 text-agent-question" />
+          {rosterNeedsYouWords(strip)}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function rosterRunningWords(strip: NativeChatTaskStrip): string {
+  return strip.running === 1
+    ? translate('components.chat.tasks.runningOne', NATIVE_CHAT_TASK_COPY.stripRunningOne)
+    : translate('components.chat.tasks.running', NATIVE_CHAT_TASK_COPY.stripRunning, {
+        count: strip.running
+      })
+}
+
+function rosterNeedsYouWords(strip: NativeChatTaskStrip): string {
+  return translate('components.chat.tasks.needsYou', NATIVE_CHAT_TASK_COPY.needsYou, {
+    count: strip.needsYou
+  })
+}
+
+/** A running subagent in the open strip; selecting it opens its pending prompt or its detail. */
+function RosterAgentRow({
+  task,
+  onSelect
+}: {
+  task: NativeChatTaskRow
+  onSelect: (task: NativeChatTaskRow, opener: HTMLElement) => void
+}): React.JSX.Element {
+  const needsYou = task.state === 'needs-you'
+  return (
+    <li>
+      <button
+        type="button"
+        data-task-state={task.state}
+        className="flex h-6 w-full min-w-0 items-center gap-2 rounded-md text-left text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={(event) => onSelect(task, event.currentTarget)}
+      >
+        {needsYou ? (
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-agent-question" />
+        ) : (
+          <Bot aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+        )}
+        <span className="min-w-0 flex-1 truncate font-medium">{task.label}</span>
+        <span className={needsYou ? 'shrink-0 text-agent-question-text' : 'shrink-0'}>
+          {translate(
+            `components.chat.cards.taskState.${task.state}`,
+            NATIVE_CHAT_TASK_COPY.state[task.state]
+          )}
+        </span>
+      </button>
+    </li>
+  )
+}
+
 export function BackgroundTasksStrip(props: {
+  /** The chat's task roster across turns: the header counts its running tasks and those waiting
+   *  on the owner, and the open strip lists its running subagents. */
+  roster?: {
+    strip: NativeChatTaskStrip
+    onSelect: (task: NativeChatTaskRow, opener: HTMLElement) => void
+  }
   tasks: readonly AgentSessionBackgroundTask[]
   settledTasks: readonly AgentSessionBackgroundTask[]
   /** The host's child views, when it publishes them; rows then read these instead of the tasks. */
@@ -166,10 +278,22 @@ export function BackgroundTasksStrip(props: {
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
   onStop: (taskId?: string) => void
+  /** The background task the reader selected on its card: the open list focuses its row once. */
+  revealed?: ChatTaskReveal | null
 }): React.JSX.Element {
   const expanded = props.expanded
   const taskListId = useId()
   const stripRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const focusedReveal = useRef<ChatTaskReveal | null>(null)
+  const revealed = props.revealed ?? null
+  useEffect(() => {
+    const list = listRef.current
+    if (revealed && revealed !== focusedReveal.current && expanded && list) {
+      focusedReveal.current = revealed
+      focusBackgroundTaskRow(list, revealed.taskId)
+    }
+  }, [revealed, expanded])
   const narrow = useNarrowStrip(stripRef)
   // The 1 Hz elapsed tick must not re-group, re-sort and re-translate the whole roster.
   const groups: BackgroundTaskGroup[] = useMemo(
@@ -181,7 +305,16 @@ export function BackgroundTasksStrip(props: {
   )
   const now = useNow(1_000, props.isVisible && backgroundTasksStripTicks(groups, expanded))
   const header = backgroundTasksHeaderContent(groups, { narrow, now })
-  const headerText = backgroundTasksHeaderText(header)
+  const roster = props.roster
+  const headerText = roster
+    ? [
+        rosterRunningWords(roster.strip),
+        ...(roster.strip.needsYou > 0 ? [rosterNeedsYouWords(roster.strip)] : [])
+      ].join(', ')
+    : backgroundTasksHeaderText(header)
+  const rosterAgents = roster
+    ? roster.strip.runningTasks.filter((task) => task.kind === 'agent')
+    : []
   return (
     <div
       data-native-chat-background-tasks="true"
@@ -201,37 +334,41 @@ export function BackgroundTasksStrip(props: {
               aria-label={headerText}
               onClick={() => props.onExpandedChange(!expanded)}
             >
-              <span className="min-w-0 truncate">
-                {header.segments.map((segment, index) => {
-                  // A collapsed total spans kinds, so no single icon can stand for it.
-                  const kind = segment.kind
-                  const Icon = kind ? KIND_ICONS[kind] : null
-                  return (
-                    <span key={segment.kind ?? 'total'}>
-                      {/* A text token, not `--border`: that one is a divider line
+              {roster ? (
+                <RosterHeader strip={roster.strip} />
+              ) : (
+                <span className="min-w-0 truncate">
+                  {header.segments.map((segment, index) => {
+                    // A collapsed total spans kinds, so no single icon can stand for it.
+                    const kind = segment.kind
+                    const Icon = kind ? KIND_ICONS[kind] : null
+                    return (
+                      <span key={segment.kind ?? 'total'}>
+                        {/* A text token, not `--border`: that one is a divider line
                         (7% white in dark) and reads as invisible at this size. */}
-                      {index > 0 ? <span className="text-muted-foreground"> · </span> : null}
-                      {Icon && kind ? (
-                        <Icon
-                          aria-hidden="true"
-                          // The turn owns the voice: same icons, dimmed until it ends.
-                          className={`mr-1 inline size-3 align-[-0.125em] ${kindIconTone(
-                            kind,
-                            !props.indicatorActive
-                          )}`}
-                        />
-                      ) : null}
-                      <span className="font-medium text-foreground">{segment.text}</span>
+                        {index > 0 ? <span className="text-muted-foreground"> · </span> : null}
+                        {Icon && kind ? (
+                          <Icon
+                            aria-hidden="true"
+                            // The turn owns the voice: same icons, dimmed until it ends.
+                            className={`mr-1 inline size-3 align-[-0.125em] ${kindIconTone(
+                              kind,
+                              !props.indicatorActive
+                            )}`}
+                          />
+                        ) : null}
+                        <span className="font-medium text-foreground">{segment.text}</span>
+                      </span>
+                    )
+                  })}
+                  {header.detail ? (
+                    <span>
+                      {header.segments.length > 0 ? ' — ' : null}
+                      {header.detail}
                     </span>
-                  )
-                })}
-                {header.detail ? (
-                  <span>
-                    {header.segments.length > 0 ? ' — ' : null}
-                    {header.detail}
-                  </span>
-                ) : null}
-              </span>
+                  ) : null}
+                </span>
+              )}
               <ChevronDown
                 aria-hidden="true"
                 className={`size-3 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
@@ -240,9 +377,26 @@ export function BackgroundTasksStrip(props: {
           </div>
           {expanded ? (
             <div
+              ref={listRef}
               id={taskListId}
               className="scrollbar-sleek max-h-40 overflow-y-auto border-t border-border px-3 py-2"
             >
+              {roster && rosterAgents.length > 0 ? (
+                <div className={groups.length > 0 ? 'mb-1.5 border-b border-border/60 pb-1.5' : ''}>
+                  <p className="px-0.5 pb-1 font-mono text-3xs uppercase tracking-wider text-muted-foreground">
+                    {backgroundTaskGroupLabel('agent')}
+                  </p>
+                  <ul
+                    role="list"
+                    aria-label={backgroundTaskGroupLabel('agent')}
+                    className="space-y-0.5"
+                  >
+                    {rosterAgents.map((task) => (
+                      <RosterAgentRow key={task.id} task={task} onSelect={roster.onSelect} />
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               {groups.length > 0 ? (
                 groups.map((group, index) => (
                   <div
@@ -270,7 +424,7 @@ export function BackgroundTasksStrip(props: {
                     </ul>
                   </div>
                 ))
-              ) : (
+              ) : rosterAgents.length > 0 ? null : (
                 <p>{say('detailsUnavailable')}</p>
               )}
               {props.incomplete && groups.length > 0 ? (

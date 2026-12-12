@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
-import { nativeChatTurnFold } from '../../shared/native-chat-turn-fold'
 import { nativeChatTurnMembership } from '../../shared/native-chat-turn-membership'
 import type { NativeChatMessage } from '../../shared/native-chat-types'
 import { projectStructuredItemToNativeChat } from '../../shared/structured-agent-session-projection'
@@ -66,49 +65,26 @@ describe('grouping a Codex thread restored from full history', () => {
   it.each([
     ['states each row’s turn', true],
     ['states no scope', false]
-  ])(
-    'keeps each turn with its own rows and folds each to its own answer on a host that %s',
-    (_host, statesScope) => {
-      const items = restoredJournal(3, statesScope)
-      const bars = selectStructuredAgentTurnBars(items, [], null)
-      const messages = items
-        .map(projectStructuredItemToNativeChat)
-        .filter((message): message is NativeChatMessage => message !== null)
-      const { turnKeys } = nativeChatTurnMembership(messages, { items, submissions: [] })
-      const opener = (index: number): string => `codex:${THREAD_ID}:turn-${index}:0`
+  ])('keeps each turn with its own rows on a host that %s', (_host, statesScope) => {
+    const items = restoredJournal(3, statesScope)
+    const bars = selectStructuredAgentTurnBars(items, [], null)
+    const messages = items
+      .map(projectStructuredItemToNativeChat)
+      .filter((message): message is NativeChatMessage => message !== null)
+    const { turnKeys } = nativeChatTurnMembership(messages, { items, submissions: [] })
+    const opener = (index: number): string => `codex:${THREAD_ID}:turn-${index}:0`
 
-      expect(messages.map((message, index) => [message.role, turnKeys[index]])).toEqual([
-        ['user', opener(1)],
-        ['assistant', opener(1)],
-        ['assistant', opener(1)],
-        ['user', opener(2)],
-        ['assistant', opener(2)],
-        ['assistant', opener(2)],
-        ['user', opener(3)],
-        ['assistant', opener(3)],
-        ['assistant', opener(3)]
-      ])
-      expect([...bars.settledTurns.keys()]).toEqual([opener(1), opener(2), opener(3)])
-
-      const { foldedRows } = nativeChatTurnFold({
-        rows: messages.map((message, index) => ({
-          turnKey: turnKeys[index],
-          role: message.role,
-          rendersProse: true,
-          draws: true,
-          outlivesTurn: false,
-          reportsFailure: false,
-          explainsTurn: false
-        })),
-        settledTurnKeys: new Set(bars.settledTurns.keys()),
-        expandedTurnKeys: new Set()
-      })
-      const visible = messages.filter((_, index) => !foldedRows.has(index))
-      expect(visible.map((message) => message.blocks)).toEqual(
-        ['ask 1', 'answer 1', 'ask 2', 'answer 2', 'ask 3', 'answer 3'].map((text) => [
-          { type: 'text', text }
-        ])
-      )
-    }
-  )
+    expect(messages.map((message, index) => [message.role, turnKeys[index]])).toEqual([
+      ['user', opener(1)],
+      ['assistant', opener(1)],
+      ['assistant', opener(1)],
+      ['user', opener(2)],
+      ['assistant', opener(2)],
+      ['assistant', opener(2)],
+      ['user', opener(3)],
+      ['assistant', opener(3)],
+      ['assistant', opener(3)]
+    ])
+    expect([...bars.settledTurns.keys()]).toEqual([opener(1), opener(2), opener(3)])
+  })
 })

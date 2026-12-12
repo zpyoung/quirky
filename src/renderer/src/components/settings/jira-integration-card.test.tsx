@@ -41,7 +41,7 @@ vi.mock('@/store', () => ({
 
 vi.mock('@/runtime/runtime-jira-client', () => ({
   jiraStatusForTarget: mocks.status,
-  jiraTestConnection: mocks.testConnection,
+  jiraTestConnectionForTarget: mocks.testConnection,
   jiraDisconnect: vi.fn()
 }))
 

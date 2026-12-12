@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import {
   BOT_PR_SNAPSHOT_RETENTION_MS,
@@ -11,6 +12,7 @@ import {
   snapshotFromPR,
   type BotPRSnapshot
 } from '../../../shared/bots/bot-pr-events'
+import type { BotReviewSnapshot } from '../../../shared/bots/bot-review'
 import type { BotDefinition, BotItem } from '../../../shared/bots/bot-types'
 import type {
   GitHubPRRefreshCandidate,
@@ -38,6 +40,86 @@ const snapshotSchema: z.ZodType<BotPRSnapshot, unknown> = z.looseObject({
   resolvedChecks: z.string().nullable().optional()
 })
 
+export type BotPRWakeChannel = 'pull-requests' | 'review'
+
+type PRWakeClaimStore = {
+  getSetting(key: string): unknown
+  setSetting(key: string, value: unknown): void
+}
+
+const prWakeClaimSchema = z.object({
+  pullRequests: z.string().nullable(),
+  review: z.string().nullable()
+})
+
+function prWakeClaimKey(botId: string, prKey: string): string {
+  const digest = createHash('sha256').update(prKey).digest('hex')
+  return `pr-wake-claim:${botId}:${digest}`
+}
+
+function prResolvedChecksAtHead(snapshot: BotPRSnapshot): string {
+  const resolved = snapshot.resolvedChecks ?? null
+  if (resolved !== null) {
+    const at = resolved.lastIndexOf(':')
+    if (at !== -1 && resolved.slice(0, at) === (snapshot.headSha ?? '')) {
+      return resolved.slice(at + 1) === 'failure' ? 'red' : 'green'
+    }
+    return ''
+  }
+  return snapshot.checks === 'failure' ? 'red' : snapshot.checks === 'success' ? 'green' : ''
+}
+
+/** The resulting PR state, described the same way by both wake channels so one transition wakes a bot once. */
+export function prWakeTransitionFromSnapshot(snapshot: BotPRSnapshot): string {
+  return JSON.stringify([
+    snapshot.state,
+    snapshot.headSha?.toLowerCase() ?? '',
+    prResolvedChecksAtHead(snapshot),
+    snapshot.conflict === null ? '' : String(snapshot.conflict),
+    snapshot.changesRequested ? '1' : '0'
+  ])
+}
+
+export function reviewWakeTransitionFromSnapshot(snapshot: BotReviewSnapshot): string {
+  return JSON.stringify([
+    snapshot.state,
+    snapshot.head?.toLowerCase() ?? '',
+    snapshot.checksSeen.at(-1) ?? '',
+    snapshot.conflict === null ? '' : String(snapshot.conflict),
+    snapshot.changesRequested === true ? '1' : '0'
+  ])
+}
+
+/** The last transition the other wake channel delivered to this bot for this PR, or null. */
+export function claimedPRWakeTransition(
+  store: PRWakeClaimStore,
+  botId: string,
+  prKey: string,
+  channel: BotPRWakeChannel
+): string | null {
+  const claim = prWakeClaimSchema.safeParse(store.getSetting(prWakeClaimKey(botId, prKey))).data
+  return claim?.[channel === 'pull-requests' ? 'review' : 'pullRequests'] ?? null
+}
+
+/** Records that this channel woke the bot for this transition; call only when committing to wake. */
+export function recordPRWakeClaim(
+  store: PRWakeClaimStore,
+  botId: string,
+  prKey: string,
+  channel: BotPRWakeChannel,
+  transition: string
+): void {
+  const key = prWakeClaimKey(botId, prKey)
+  const claim = prWakeClaimSchema.safeParse(store.getSetting(key)).data ?? {
+    pullRequests: null,
+    review: null
+  }
+  store.setSetting(key, {
+    ...claim,
+    [channel === 'pull-requests' ? 'pullRequests' : 'review']: transition
+  })
+}
+
 export type BotPRChannelDeps = {
   runtime: Pick<BotRuntime, 'store' | 'deliver' | 'resetItemCounts'>
   viewerLogin(): Promise<string | null>
@@ -53,6 +135,7 @@ export type BotPRChannelDeps = {
  * The Pull requests channel. Every PR refresh outcome is compared with the last state Quirky saw
  * of that PR; a change becomes one PR event, and each bot with the channel wakes once on its item
  * for that PR. Only PRs you authored count, and the same state at the same head never wakes twice.
+ * A transition the hosted-review channel already woke this bot for is recorded only, never woken again.
  */
 export class BotPRChannel {
   private stop: (() => void) | null = null
@@ -117,6 +200,7 @@ export class BotPRChannel {
     const prev = stored.success ? stored.data : null
     const kinds = classifyPRChange(prev, snapshot)
     const settled = settledSnapshot(prev, snapshot)
+    const transition = prWakeTransitionFromSnapshot(settled)
     // saved before fan-out: a crash costs a missed wake, which the hourly run catches, never a double one
     store.savePRSnapshot(snapshot.prKey, settled)
     const headMoved =
@@ -147,6 +231,9 @@ export class BotPRChannel {
       }
       const header = prEventHeader(settled, kinds, item.id)
       store.addActivity(item.id, 'pr-event', header.split('\n')[0])
+      if (claimedPRWakeTransition(store, bot.id, snapshot.prKey, 'pull-requests') === transition) {
+        continue
+      }
       if (!this.takeWake(bot.id)) {
         this.deps.warn?.('a bot is over its PR wake budget; the event is recorded only', {
           botId: bot.id,
@@ -154,6 +241,7 @@ export class BotPRChannel {
         })
         continue
       }
+      recordPRWakeClaim(store, bot.id, snapshot.prKey, 'pull-requests', transition)
       await this.wake(bot, item, header)
     }
   }

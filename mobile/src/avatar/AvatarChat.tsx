@@ -118,6 +118,7 @@ export function AvatarChat({
     nativeChatInputLeaseReady: false,
     connState,
     agentSessionHostSupport,
+    allowOfflineSend: false,
     onSendError: sendError.show,
     onSendResolved: sendError.clear
   })
@@ -210,7 +211,7 @@ export function AvatarChat({
           dictationMode={undefined}
           onMicPressIn={ignoreBlur}
           onMicPressOut={ignoreBlur}
-          inputLockReason={locked || !connected ? 'disconnected' : null}
+          inputLockReason={locked || !connected ? 'unavailable' : null}
           sendErrorMessage={sendError.message}
           onClearSendError={sendError.clear}
           sendSurfaceId={scopeKey ?? ''}

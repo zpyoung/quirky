@@ -70,6 +70,10 @@ const REVIEW_FAILURES = z.looseObject({
   jobs: z.array(z.looseObject({ name: z.string() }))
 })
 
+const NEEDS_YOU_LIST = z.looseObject({
+  items: z.array(z.looseObject({ state: z.string() }))
+})
+
 function present(value: unknown): boolean {
   return value !== undefined && value !== null && value !== false && value !== ''
 }
@@ -235,6 +239,29 @@ function rulesFacts(result: unknown): AvatarCheckFacts | null {
   }
 }
 
+function needsYouFacts(result: unknown): AvatarCheckFacts | null {
+  const parsed = NEEDS_YOU_LIST.safeParse(result)
+  if (!parsed.success) {
+    return null
+  }
+  const counts: { state: string; count: number }[] = []
+  for (const item of parsed.data.items) {
+    const part = counts.find((candidate) => candidate.state === item.state)
+    if (part === undefined) {
+      counts.push({ state: item.state, count: 1 })
+    } else {
+      part.count += 1
+    }
+  }
+  return {
+    label: 'Needs you',
+    state: `${parsed.data.items.length} open`,
+    ...(counts.length === 0
+      ? {}
+      : { detail: counts.map((part) => `${part.count} ${part.state}`).join(', ') })
+  }
+}
+
 const FACTS_BY_VERB: Record<string, (result: unknown) => AvatarCheckFacts | null> = {
   'worktree.show': worktreeFacts,
   'workstream.get': workstreamFacts,
@@ -244,7 +271,8 @@ const FACTS_BY_VERB: Record<string, (result: unknown) => AvatarCheckFacts | null
   'hostedReview.show': reviewShowFacts,
   'hostedReview.checks': reviewChecksFacts,
   'hostedReview.failures': reviewFailuresFacts,
-  'avatar.rules': rulesFacts
+  'avatar.rules': rulesFacts,
+  'needsYou.list': needsYouFacts
 }
 
 /**

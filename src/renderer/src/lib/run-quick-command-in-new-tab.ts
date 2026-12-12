@@ -130,7 +130,7 @@ export function runQuickCommandInNewTab({
     pendingStartup: { command: flattenTerminalQuickCommand(command).command }
   })
 
-  // Why: match `+` button's createNewTerminalTab — without this, a worktree
+  // Why: match `+` button's openNewTerminalTabInActiveWorkspace — without this, a worktree
   // currently showing an editor file keeps rendering the editor and the new
   // terminal tab stays invisible.
   store.setActiveTabType('terminal', worktreeId)

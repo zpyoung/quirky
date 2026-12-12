@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { requireGitOwnerTarget } from '../../worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import { translate } from '@/i18n/i18n'
 import { getConnectionId } from '@/lib/connection-context'
 import { getRuntimeGitHistory } from '@/runtime/runtime-git-status-client'
 import type { GitHistoryPanelState } from './git-history-panel'
@@ -99,7 +100,10 @@ export function useSourceControlGitHistory({
           ...current,
           [activeWorktreeId]: {
             status: 'error',
-            error: 'Choose a comparison base to list branch commits.'
+            error: translate(
+              'sourceControl.gitHistory.chooseComparisonBase',
+              'Choose a comparison base to list branch commits.'
+            )
           }
         }))
         delete gitHistoryRequestByWorktreeRef.current[activeWorktreeId]

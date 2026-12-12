@@ -13,22 +13,12 @@ import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn
 
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
 
-/** A row the agent worked in, which a settled turn folds away. */
+/** A row the agent worked in with no reply of its own. */
 function workRow(id: string): NativeChatMessage {
   return {
     id,
     role: 'assistant',
     blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'ls' }, state: 'completed' }],
-    timestamp: null,
-    source: 'transcript'
-  }
-}
-
-function answerRow(id: string): NativeChatMessage {
-  return {
-    id,
-    role: 'assistant',
-    blocks: [{ type: 'text', text: id }],
     timestamp: null,
     source: 'transcript'
   }
@@ -67,52 +57,6 @@ describe('useMobileNativeChatTurnDisclosure', () => {
     expect(map).not.toHaveBeenCalled()
   })
 
-  it('keeps a settled turn handler stable for NUL-delimited scope keys', () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(1_000)
-      // A turn offers its stub only when it folds something away, as on desktop.
-      const messages: NativeChatMessage[] = [
-        userMessage('u1'),
-        workRow('a1'),
-        answerRow('a2'),
-        userMessage('u2'),
-        answerRow('a3')
-      ]
-      act(() => {
-        renderer = create(createElement(Harness, { messages, enabled: true }))
-      })
-      vi.setSystemTime(6_000)
-      act(() => {
-        renderer?.update(createElement(Harness, { messages, enabled: true, isWorking: false }))
-      })
-      const first = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, messages[1])
-
-      const refreshed = [...messages]
-      act(() => {
-        renderer?.update(
-          createElement(Harness, { messages: refreshed, enabled: true, isWorking: false })
-        )
-      })
-      const second = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, refreshed[1])
-
-      // The stub row carries the key; the handler itself lives on the hook and stays
-      // stable for the scope, so a re-render never disturbs a row's memo.
-      expect(first.turnKey).toBe('u1')
-      expect(second.turnKey).toBe('u1')
-      const firstHandler = renderer!.root.findByType(Result).props.disclosure.onToggleTurn
-      expect(firstHandler).toBeTypeOf('function')
-      act(() => {
-        renderer?.update(
-          createElement(Harness, { messages: [...refreshed], enabled: true, isWorking: false })
-        )
-      })
-      expect(renderer!.root.findByType(Result).props.disclosure.onToggleTurn).toBe(firstHandler)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('shows the host-recorded duration over the locally observed one', () => {
     vi.useFakeTimers()
     try {
@@ -129,13 +73,95 @@ describe('useMobileNativeChatTurnDisclosure', () => {
           createElement(Harness, { messages, enabled: true, isWorking: false, settledTurns })
         )
       })
-      // The footer closes the turn, and a turn with no reply never offers a stub.
+      // The footer closes the turn.
       const row = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, messages[1])
       expect(row.turnStatus).toEqual({ startedAt: 500, thinking: false, workedSeconds: 197 })
       expect(row.turnEnding).toBe('no-reply')
-      expect(row.turnKey).toBeUndefined()
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('bounds the last run by the journal completion, and invents none without one', () => {
+    const messages: NativeChatMessage[] = [
+      userMessage('u1'),
+      { ...workRow('a1'), timestamp: 10_000 }
+    ]
+    const items = (completedAt?: number): AgentJournalRenderItem[] => [
+      {
+        itemId: 'u1',
+        revision: 0,
+        sequence: 1,
+        observedAt: 1_000,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'u1' }] },
+        turnScope: { kind: 'thread' }
+      },
+      {
+        itemId: 't1',
+        revision: 0,
+        sequence: 2,
+        observedAt: completedAt ?? 10_000,
+        body: {
+          kind: 'turn',
+          turnId: 't1',
+          state: 'completed',
+          userItemId: 'u1',
+          startedAt: 1_000,
+          ...(completedAt === undefined ? {} : { completedAt })
+        },
+        turnScope: { kind: 'thread' }
+      },
+      {
+        itemId: 'a1',
+        revision: 0,
+        sequence: 3,
+        observedAt: 10_000,
+        body: {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'ls' },
+          state: 'completed'
+        },
+        turnScope: { kind: 'turn', turnItemId: 't1' }
+      }
+    ]
+    const settledTurns = new Map([['u1', { startedAt: 1_000, workedSeconds: 9 }]])
+    const runWith = (turnJournal: NativeChatTurnJournal | undefined) => {
+      act(() => {
+        renderer = create(
+          createElement(Harness, {
+            messages,
+            enabled: true,
+            isWorking: false,
+            settledTurns,
+            ...(turnJournal ? { turnJournal } : {})
+          })
+        )
+      })
+      const row = renderer!.root.findByType(Result).props.disclosure.resolveRow(1, messages[1])
+      const result = {
+        boundaryAt: row.workRunPlan?.boundaryAt,
+        members: row.workRun?.map((member: NativeChatMessage) => member.id),
+        turnStatus: row.turnStatus
+      }
+      act(() => renderer?.unmount())
+      renderer = null
+      return result
+    }
+
+    // The whole-seconds count would end this run at 10_000; the host recorded 10_500.
+    expect(runWith({ items: items(10_500), submissions: [] })).toEqual({
+      boundaryAt: 10_500,
+      members: ['a1'],
+      turnStatus: { startedAt: 1_000, thinking: false, workedSeconds: 9 }
+    })
+    // Legacy journals state no completion: the footer keeps the host duration,
+    // but no boundary is invented from it.
+    for (const turnJournal of [{ items: items(), submissions: [] }, undefined] as const) {
+      const run = runWith(turnJournal)
+      expect(run.boundaryAt).toBeUndefined()
+      expect(run.members).toEqual(['a1'])
+      expect(run.turnStatus).toEqual({ startedAt: 1_000, thinking: false, workedSeconds: 9 })
     }
   })
 
@@ -432,40 +458,6 @@ describe('useMobileNativeChatTurnDisclosure', () => {
     const after = renderer!.root.findByType(Result).props.disclosure
     expect(after.resolveRow(0, messages[0]).userMessageOpen).toBe(true)
     expect(after.resolveRow(1, messages[1]).userMessageOpen).toBe(false)
-  })
-
-  it('keeps at most the latest 128 turns expanded', () => {
-    vi.useFakeTimers()
-    try {
-      let messages: NativeChatMessage[] = []
-      for (let index = 0; index < 129; index++) {
-        messages = messages.concat(userMessage(`u${index}`))
-        vi.setSystemTime(index * 2_000)
-        act(() => {
-          if (renderer) {
-            renderer.update(createElement(Harness, { messages, enabled: true }))
-          } else {
-            renderer = create(createElement(Harness, { messages, enabled: true }))
-          }
-        })
-        vi.setSystemTime(index * 2_000 + 1_000)
-        act(() => {
-          renderer?.update(createElement(Harness, { messages, enabled: true, isWorking: false }))
-        })
-        const disclosureNow = renderer!.root.findByType(Result).props.disclosure
-        act(() => disclosureNow.onToggleTurn(`u${index}`))
-      }
-
-      const disclosure = renderer!.root.findByType(Result).props.disclosure
-      const expanded = messages.filter(
-        (message, index) => disclosure.resolveRow(index, message).turnExpanded
-      )
-      expect(expanded).toHaveLength(128)
-      expect(disclosure.resolveRow(0, messages[0]).turnExpanded).toBe(false)
-      expect(disclosure.resolveRow(128, messages[128]).turnExpanded).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('keeps a turn the provider opened live while it runs, and the turn before it settled', () => {

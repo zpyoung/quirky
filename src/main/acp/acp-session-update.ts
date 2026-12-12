@@ -57,7 +57,7 @@ export function acpSessionUpdate(
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context
-      const events = tools.translate(update, dialect, join.join)
+      const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const subagentUpdates = body ? (dialect.toolSubagents?.(update, body) ?? []) : []

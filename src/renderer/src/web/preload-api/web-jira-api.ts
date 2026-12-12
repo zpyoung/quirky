@@ -2,7 +2,7 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { readRuntimeJiraPayload } from '../../runtime/runtime-jira-payload-stream'
 import { RuntimeRpcCallError } from '../../runtime/runtime-rpc-result'
-import { jiraCreateIssue } from '../../runtime/runtime-jira-user-fields-client'
+import { jiraCreateIssueForTarget } from '../../runtime/runtime-jira-user-fields-client'
 import { callRuntimeResult } from './web-runtime-calls'
 import { requireActiveEnvironment } from './web-runtime-session'
 
@@ -51,7 +51,7 @@ export function createWebJiraApi(): PreloadApi['jira'] {
     cancelIssueSummary: () => Promise.resolve(),
     createIssue: (args) =>
       args.textareaFieldKeys?.length
-        ? jiraCreateIssue(
+        ? jiraCreateIssueForTarget(
             { kind: 'environment', environmentId: requireActiveEnvironment().id },
             args
           )

@@ -26,7 +26,7 @@ import { canLaunchAgentInNewTab } from '@/lib/launch-agent-in-new-tab-check'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
 import { resolveDefaultAgentForNewTab } from '@/lib/agent-tab-shortcuts'
-import { createNewTerminalTab } from '../components/terminal/terminal-tab-create'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import { captureAgentTabLaunchContext } from '../components/agent-tab-launch-context'
 import { useAppStore } from '../store'
 import { ALL_TUI_AGENTS } from '../../../shared/tui-agent-display-names'
@@ -120,12 +120,16 @@ function activeGroupIdFor(store: AppStoreState, worktreeId: string): string | un
 
 function openNewTerminalTab(worktreeId: string): AppCommandTabResult | undefined {
   const store = useAppStore.getState()
-  const targetGroupId = activeGroupIdFor(store, worktreeId)
-  // the store action resolves the target from the active workspace, so only the active one may use it
-  if (targetGroupId && store.activeWorktreeId === worktreeId) {
-    return store.openNewTerminalTabInActiveWorkspace(targetGroupId)
+  // A twin no host is named for has no authority to create on either copy.
+  if (
+    runtimeEnvironmentIdForWorkspaceOwner(store, { workspaceId: worktreeId }).kind === 'ambiguous'
+  ) {
+    return undefined
   }
-  return createNewTerminalTab(worktreeId)
+  return store.openNewTerminalTabInActiveWorkspace({
+    worktreeId,
+    groupId: activeGroupIdFor(store, worktreeId)
+  })
 }
 
 function reportCreatedTab(context: TabCommandContext, tab: AppCommandTabResult | undefined): void {

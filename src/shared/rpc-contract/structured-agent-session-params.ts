@@ -9,6 +9,7 @@ export {
   MAX_OPTION_LABEL,
   MAX_PROMPT_BYTES
 } from './structured-agent-session-message-params'
+import { AgentSessionReadPositionSchema } from '../agent-session-read-position'
 import {
   Identifier,
   JournalCursor,
@@ -401,6 +402,11 @@ export const SleepWorkspaceParams = z
   .object({ workspaceId: z.string().min(1), markAsleep: z.literal(true).optional() })
   .strict()
 export const AcknowledgeAttentionParams = OptionsParams.extend({ observedCursor: JournalCursor })
+
+export const ReadPositionParams = OptionsParams
+export const MarkReadParams = OptionsParams.extend({
+  position: AgentSessionReadPositionSchema
+}).strict()
 
 /** `agentSession.agents` takes nothing: the list is the host's, whichever client asks. */
 export const AgentsParams = z.object({}).strict()

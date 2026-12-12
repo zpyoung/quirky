@@ -104,7 +104,7 @@ A bot's own hourly schedule runs alongside the channel as a backstop that catche
    - **Walkthrough:**
      1. Shepherd asks for the owner of **PR #812***
      2. Quirky ranks the two agent sessions by last activity
-   - **Data after:** owner = ✓ **Chat "Fix login redirect loop"***, waiting since 14:02*
+   - **Data after:** owner = ✓ **Chat "Fix login redirect loop"**_, waiting since 14:02_
 
 8. **SC-8**
    - **Given** a bot and a PR's owning session
@@ -189,6 +189,8 @@ A bot's own hourly schedule runs alongside the channel as a backstop that catche
 ### Shepherd
 
 These scenarios are what the updated `pr-shepherd` template instructs. They hold for a bot created from it.
+
+**Verification status for SC-20 to SC-35.** These scenarios are template policy, not code paths: no production code counts nudges, parses READY or NOT READY, or runs the 30-minute timer, and no automated test verifies them. `bot-templates.test.ts` pins the template text (including the fixed READY question from SC-29), and the floor tests (`avatar-gate-pr-verbs.test.ts`, `bot-pr-merge.test.ts`, `bot-pr-channel.test.ts`, `bot-session-access.test.ts`, and the verb-path floors in `bot-pr-shepherd-scenarios.test.ts`) pin the code rails the template runs on: channel wakes, owning-session scope, the typing hold and message rate, and merge pinning under allow rules. Whether a real Shepherd follows the template end to end — draft restraint, the idle-10-minutes and blocked-owner choices, the 3-nudge and 3-NOT-READY caps, interpreting READY, NOT READY and silence, resetting counts on a new commit, and launching fix agents — can only be checked by the isolated-profile dogfood with a real model and account (QRK-657), recording pass or fail per scenario. An inert or scripted provider cannot stand in for that pass: it would be playing the bot under test, not exercising it.
 
 20. **SC-20**
     - **Given** a watched PR that is a draft

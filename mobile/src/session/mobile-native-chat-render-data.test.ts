@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalToolCallState
+} from '../../../src/shared/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
+import { nativeChatBlockSource } from '../../../src/shared/native-chat-work-run-sources'
+import { projectStructuredItemsToNativeChat } from '../../../src/shared/structured-agent-session-projection'
+import { agentJournalStatedTurns } from '../../../src/shared/native-chat-tool-call-revisions'
 import {
   buildMobileNativeChatTransientData,
   foldMobileNativeChatMessages,
@@ -386,6 +393,106 @@ describe('foldMobileNativeChatMessages', () => {
   })
 })
 
+describe('a tool call revised by a later journal item', () => {
+  function callItem(
+    itemId: string,
+    sequence: number,
+    state: AgentJournalToolCallState,
+    output?: string
+  ): AgentJournalRenderItem {
+    return {
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt: sequence,
+      body: {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'pnpm build' },
+        callId: 'call-1',
+        state,
+        ...(output === undefined
+          ? {}
+          : { output: { head: output, byteLength: output.length, digest: 'd', truncated: false } })
+      }
+    }
+  }
+
+  function messageItem(itemId: string, sequence: number, text: string): AgentJournalRenderItem {
+    return {
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt: sequence,
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+    }
+  }
+
+  // Desktop merges a call's items by callId; without the merge the phone drew and counted two steps.
+  it('draws one step with the newest state, keyed by the first item, in the first item’s place', () => {
+    const folded = fold(
+      projectStructuredItemsToNativeChat([
+        messageItem('say', 1, 'Building.'),
+        callItem('call-first', 2, 'running'),
+        messageItem('between', 3, 'Still building.'),
+        callItem('call-revised', 4, 'completed', 'built')
+      ])
+    )
+
+    const calls = folded.flatMap((message) =>
+      message.blocks.filter((block) => block.type === 'tool-call')
+    )
+    const [call] = calls
+    expect(calls).toHaveLength(1)
+    expect(call).toMatchObject({ state: 'completed', callId: 'call-1' })
+    expect(call && nativeChatBlockSource(call)?.itemId).toBe('call-first')
+    expect(folded.map((message) => message.id)).toEqual(['say', 'between'])
+    expect(folded[0]?.blocks.at(-1)).toMatchObject({ type: 'tool-result', output: 'built' })
+  })
+
+  it('keeps a failed call in its turn when a later turn reuses its call id', () => {
+    const userItem = (itemId: string, sequence: number): AgentJournalRenderItem => ({
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt: sequence,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'run it' }] }
+    })
+    const inTurn = (item: AgentJournalRenderItem, turnItemId: string): AgentJournalRenderItem => ({
+      ...item,
+      turnScope: { kind: 'turn', turnItemId }
+    })
+    const stated = [
+      userItem('u1', 1),
+      inTurn(callItem('call-a', 2, 'running'), 'turn-1'),
+      inTurn(callItem('call-a-done', 3, 'failed', 'boom'), 'turn-1'),
+      userItem('u2', 4),
+      inTurn(callItem('call-b', 5, 'completed', 'built'), 'turn-2')
+    ]
+    const positional = stated.map(({ turnScope: _turnScope, ...item }) => item)
+    for (const items of [stated, positional]) {
+      const folded = foldMobileNativeChatMessages(
+        projectStructuredItemsToNativeChat(items),
+        'claude',
+        null,
+        agentJournalStatedTurns(items)
+      )
+      const calls = folded.flatMap((message) =>
+        message.blocks.filter((block) => block.type === 'tool-call')
+      )
+      expect(
+        calls.map((call) => [
+          call.type === 'tool-call' && call.state,
+          nativeChatBlockSource(call)?.itemId
+        ])
+      ).toEqual([
+        ['failed', 'call-a'],
+        ['completed', 'call-b']
+      ])
+    }
+  })
+})
+
 // Claude consumes a mid-turn send through a `queued_command` attachment and writes
 // no `type:"user"` record for it, so that echo has no row to match - ever. What
 // made the conversation read as scrambled was not the unmatched echo itself but
@@ -570,5 +677,29 @@ describe("mobile shows the conversation, never a subagent's rows", () => {
 
     expect(folded.map((message) => message.id)).toEqual(['ask', 'spawn', 'answer'])
     expect(folded[2]?.blocks).toEqual([{ type: 'text', text: 'Delegated; nothing to fix.' }])
+  })
+
+  it("keeps a prompt a subagent raised, so its receipt draws in that subagent's scope", () => {
+    const child = { agentId: 'task-3', producerKind: 'agent' as const }
+    const messages: NativeChatMessage[] = [
+      user('ask', 'review the PR'),
+      { ...assistant('child-said', 'Running the tests.'), ...child },
+      {
+        id: 'child-approval',
+        role: 'system',
+        blocks: [{ type: 'text', text: 'Run a command\npnpm vitest run\nresolved' }],
+        timestamp: 0,
+        source: 'transcript',
+        ...child
+      },
+      assistant('answer', 'Delegated.')
+    ]
+
+    expect(
+      foldMobileNativeChatMessages(messages, 'claude', new Set(['child-approval'])).map(
+        (message) => message.id
+      )
+    ).toEqual(['ask', 'child-approval', 'answer'])
+    expect(fold(messages).map((message) => message.id)).toEqual(['ask', 'answer'])
   })
 })

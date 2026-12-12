@@ -2,6 +2,7 @@ import type { AgentSessionCurrentRequestsRead } from '../../../shared/agent-sess
 import { readCurrentRequestsPiece } from './agent-session-current-requests'
 import type {
   AgentSessionBackgroundTaskState,
+  AgentSessionBackgroundTask,
   AgentSessionHistoryRequest,
   AgentSessionHistoryResult
 } from '../../../shared/agent-session-wire'
@@ -36,7 +37,12 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       sessionId: string
     ) => Promise<StructuredAgentSessionHostSession>,
     private readonly readChildWork: (sessionId: string) => AgentChildWorkView[] | undefined,
-    private readonly childWorkIncomplete: (sessionId: string) => boolean = () => false
+    private readonly childWorkIncomplete: (sessionId: string) => boolean = () => false,
+    /** The host's confirmed-merge watch set: a producer child's verified review merged
+     *  stamps only that child's row in this session, scoped by session + producer id. */
+    private readonly reviewCards:
+      | { hasMergedProducer(sessionId: string, producerId: string): boolean }
+      | undefined = undefined
   ) {}
 
   /** `scope` is for in-process readers; a wire request reads every agent's rows. */
@@ -54,6 +60,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       record: this.deps.store.getRecord(request.sessionId),
       request,
       scope,
+      ...(this.reviewCards ? { reviewCards: this.reviewCards } : {}),
       ...(work ? { work } : {})
     })
     const backgroundTasks = this.read(request.sessionId)
@@ -121,7 +128,32 @@ export class StructuredAgentSessionBackgroundTaskChannel {
       return null
     }
     const stops = this.deps.adapter.backgroundTaskStops?.(sessionId)
-    const { tasks, settledTasks } = structuredChildWorkLegacyTasks(views, session.params.provider)
+    const legacy = structuredChildWorkLegacyTasks(views, session.params.provider)
+    const reviewCards = this.reviewCards
+    const provider = session.params.provider
+    function stampMerged(task: AgentSessionBackgroundTask): AgentSessionBackgroundTask {
+      if (task.kind !== 'agent' || reviewCards === undefined) {
+        return task
+      }
+      const producerId =
+        provider === 'codex' && task.id.startsWith('codex-agent:')
+          ? task.id.slice('codex-agent:'.length)
+          : task.id
+      const matches = views.filter((view) => view.providerId === producerId)
+      const proven =
+        matches.length > 0 &&
+        matches.every((view) => view.kind === 'agent') &&
+        matches.every(
+          (view) =>
+            view.invocation.invocationId === matches[0]?.invocation.invocationId &&
+            view.invocation.generation === matches[0]?.invocation.generation
+        )
+      return proven && reviewCards.hasMergedProducer(sessionId, producerId)
+        ? { ...task, merged: true }
+        : task
+    }
+    const tasks = legacy.tasks?.map(stampMerged)
+    const settledTasks = legacy.settledTasks?.map(stampMerged)
     return {
       state: 'monitoring',
       ...(tasks ? { tasks } : {}),

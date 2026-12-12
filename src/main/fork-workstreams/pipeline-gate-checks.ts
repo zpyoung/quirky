@@ -443,17 +443,18 @@ export async function runCheckStep(args: {
   tempWorktreePath: string | null
   persistOverlay: (overlay: { memberKey: string; path: string }) => Promise<void>
 }): Promise<MemberGateCheckResult> {
-  switch (args.params.check) {
+  const params = args.params
+  switch (params.check) {
     case 'draft-pr-open':
-      return runDraftPrOpenCheck(args.deps, args.params)
+      return runDraftPrOpenCheck(args.deps, params)
     case 'tests-pass':
     case 'shell':
-      return runShellOrTestsPassCheck(args.params)
+      return runShellOrTestsPassCheck(params)
     case 'test-fails-now':
-      return runTestFailsNowCheck(args.params)
+      return runTestFailsNowCheck(params)
     case 'fails-at-base-passes-now':
       return runFailsAtBasePassesNowCheck({
-        params: args.params,
+        params,
         tempWorktreePath: args.tempWorktreePath,
         persistOverlay: args.persistOverlay
       })

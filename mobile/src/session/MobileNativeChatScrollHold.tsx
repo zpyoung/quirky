@@ -93,8 +93,8 @@ function unitsOf(row: Tagged, view: Box, self: Unit): Unit[] {
   return lines.length > 0 ? lines : [shown[0] ?? self]
 }
 
-/** What the reader is reading, in page order. */
-function placeOnScreen(scroller: Scroller, { placement }: Props['rowKeys']): Unit[] {
+/** The message rows on screen, `low` to `end`, among every tagged row in page order. */
+function rowsOnScreen(scroller: Tagged) {
   const view = scroller.getBoundingClientRect()
   const rows = tagged(scroller, ROW)
   // Rows in normal flow have ordered bottoms, so the first one on screen is found without
@@ -113,6 +113,27 @@ function placeOnScreen(scroller: Scroller, { placement }: Props['rowKeys']): Uni
   while (end < rows.length && rows[end]!.node.getBoundingClientRect().top < view.bottom) {
     end += 1
   }
+  return { view, rows, low, end }
+}
+
+/** Where each message row on screen ends, by row key, and the list's own box: what the read
+ *  tracker needs to tell which replies the reader has seen to their end. */
+export function mobileNativeChatRowEndsOnScreen(scroller: Tagged): {
+  view: Box
+  ends: { key: string; bottom: number }[]
+} {
+  const { view, rows, low, end } = rowsOnScreen(scroller)
+  return {
+    view: { top: view.top, bottom: view.bottom },
+    ends: rows
+      .slice(low, end)
+      .map(({ id, node }) => ({ key: id, bottom: node.getBoundingClientRect().bottom }))
+  }
+}
+
+/** What the reader is reading, in page order. */
+function placeOnScreen(scroller: Scroller, { placement }: Props['rowKeys']): Unit[] {
+  const { view, rows, low, end } = rowsOnScreen(scroller)
   const self = ({ id, node }: { id: string; node: Tagged }): Unit => {
     return { key: id, top: node.getBoundingClientRect().top, placed: placement(id) }
   }

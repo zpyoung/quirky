@@ -19,7 +19,6 @@ import {
   type AvatarToolCall,
   type AvatarTurnContext
 } from './avatar-gate-contract'
-import { avatarCheckFacts } from './avatar-check-facts'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import {
   parseLocalInHostArgs,
@@ -36,6 +35,7 @@ import {
   invokeSessionMessage
 } from './avatar-gate-pr-verbs'
 import { checkCall } from './avatar-gate-check'
+import { recordGateCheck, runNeedsYouList } from './avatar-gate-reads'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { OPEN_ITEM_STATES, planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import {
@@ -244,6 +244,9 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.name === 'avatar.check') {
       return { result: await checkCall(this, frame, args) }
     }
+    if (verb.name === 'needsYou.list') {
+      return runNeedsYouList(this.deps, frame)
+    }
     const plan = await planInHostVerb(this, frame, args)
     await this.floor(frame, plan.reasons, plan.card)
     const result = await this.deps.inHost.run(verb.name, args, {
@@ -321,18 +324,8 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.checkable !== true) {
       return { result }
     }
-    const facts = avatarCheckFacts(verb.name, result)
-    if (facts === null) {
-      return { result }
-    }
-    const check = this.deps.stores.checks.record({
-      sessionId: frame.sessionId,
-      turnId: frame.turn?.turnId ?? '',
-      verb: verb.name,
-      target: call.target,
-      facts
-    })
-    return { result, checkId: check.id }
+    const checkId = recordGateCheck(this.deps, frame, verb.name, call.target, result)
+    return checkId === undefined ? { result } : { result, checkId }
   }
 
   async resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget> {

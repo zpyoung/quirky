@@ -50,7 +50,7 @@ vi.mock('@/store', () => ({
 vi.mock('@/runtime/runtime-linear-client', () => ({
   linearStatusForTarget: mocks.status,
   linearDisconnectWorkspace: mocks.disconnect,
-  linearTestConnection: vi.fn()
+  linearTestConnectionForTarget: vi.fn()
 }))
 
 vi.mock('@/components/linear-api-key-dialog', () => ({

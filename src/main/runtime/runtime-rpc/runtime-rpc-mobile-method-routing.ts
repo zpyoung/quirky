@@ -177,6 +177,9 @@ export const EXECUTION_HOST_METHODS = [
   'hostedReview.createStacked',
   'hostedReview.forBranch',
   'hostedReview.getCreationEligibility',
+  // Quirky issues live on the owning execution host; the phone reads one issue or its summary there.
+  'issues.get',
+  'issues.summary',
   'linear.resolveCurrentIssue',
   'markdown.readTab',
   'markdown.saveTab',

@@ -15,6 +15,8 @@ export const CONVERSATION_OUTLINE_METHOD = 'agentSession.conversationOutline'
 export const ITEM_DETAIL_METHOD = 'agentSession.item'
 export const STATUS_FEED_METHOD = 'agentSession.subscribeStatus'
 export const TURN_COMPLETION_FEED_METHOD = 'agentSession.subscribeTurnCompletions'
+export const READ_POSITION_METHOD = 'agentSession.readPosition'
+export const MARK_READ_METHOD = 'agentSession.markRead'
 
 /** Every method the structured surface publishes: the host method it must reach,
  *  and the result it must hand back. A gate that hides one method and leaks
@@ -374,5 +376,9 @@ export const STRUCTURED_CALLS: {
     method: 'agentSession.turnDiff',
     hostMethod: 'readItemBody',
     result: { ok: false, reason: 'gone' }
-  }
+  },
+  // The owner's last seen reply. Clients call these only on a host advertising
+  // `agent-session.read-position.v1`; an older host answers `method_not_found`.
+  { method: READ_POSITION_METHOD, hostMethod: 'readPosition', result: { position: null } },
+  { method: MARK_READ_METHOD, hostMethod: 'markRead', result: { position: null } }
 ]

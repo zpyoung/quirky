@@ -91,6 +91,7 @@
         },
         "openOnHost": "在 {{host}} 上打开",
         "pairedHost": "已配对主机",
+        "refreshBriefing": "来自 Quirky 的刷新简报",
         "refreshed": "化身已刷新 · {{time}}",
         "rule": {
           "enforced": "由 Quirky 强制执行",
@@ -115,7 +116,8 @@
           "reopened": "已重新打开",
           "title": "已替你处理",
           "underRule": "依据“{{rule}}”"
-        }
+        },
+        "startupBriefing": "来自 Quirky 的启动简报"
       },
       "composer": {
         "disabled": "化身未在运行",

@@ -206,6 +206,7 @@ export type RuntimeStore = {
     nativeChatUnsharedSkills?: GlobalSettings['nativeChatUnsharedSkills']
     agentNativeChatPermissionModes?: GlobalSettings['agentNativeChatPermissionModes']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
+    nativeChatAppearance?: GlobalSettings['nativeChatAppearance']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']

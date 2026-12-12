@@ -25,6 +25,7 @@ const HEADER = [
 // Only tests/ rows: errors in imported mobile/ sources depend on whether
 // those workspaces are installed, which differs between CI jobs.
 const TEST_ERROR_ROW = /^(tests\/[^(\s]+)\(\d+,\d+\): error TS\d+:/
+const CONFIG_ERROR_ROW = /^(?:.+\.json\(\d+,\d+\): )?error TS\d+:/m
 
 export function countTestTypeErrors(compilerOutput) {
   const counts = new Map()
@@ -37,12 +38,26 @@ export function countTestTypeErrors(compilerOutput) {
   return counts
 }
 
+/**
+ * @param {string} [root]
+ * @param {string} [arg]
+ * @param {string} [compilerOutput]
+ * @param {Set} [changedTests]
+ * @returns {number}
+ */
 export function main(
   root = process.cwd(),
   arg = undefined,
   compilerOutput = runE2eTypecheck({ root }).output,
   changedTests
 ) {
+  // Supplied output bypasses the collector's run checks; refuse config/compiler failures here too.
+  if (CONFIG_ERROR_ROW.test(compilerOutput)) {
+    console.error(
+      'e2e-typecheck output contains a compiler or config error; refusing to ratchet it.'
+    )
+    return 1
+  }
   const current = countTestTypeErrors(compilerOutput)
   if (arg === '--prune') {
     const total = pruneCountBaseline(root, BASELINE_PATH, HEADER, current)
@@ -54,9 +69,9 @@ export function main(
     fs.existsSync(baselineFile) ? fs.readFileSync(baselineFile, 'utf8') : ''
   )
   const { grown, shrunk } = diffCounts(current, baseline)
-  const inScope = ({ file }) => changedTests.has(file)
-  const growth = changedTests ? grown.filter(inScope) : grown
-  const shrinkage = changedTests ? shrunk.filter(inScope) : shrunk
+  const scoped = changedTests
+  const growth = scoped ? grown.filter(({ file }) => scoped.has(file)) : grown
+  const shrinkage = scoped ? shrunk.filter(({ file }) => scoped.has(file)) : shrunk
   for (const { file, now, allowed } of growth) {
     console.error(`${file}: ${now} type error(s), baseline allows ${allowed}.`)
   }
@@ -119,7 +134,7 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
       { entrypoint: true }
     )
   } catch (error) {
-    console.error(error.message)
+    console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
   }
 }

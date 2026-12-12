@@ -27,6 +27,7 @@ import {
   PickerCaption,
   PickerOptionRow
 } from './ModelChip'
+import { useChatAppearanceScopeProps } from '../chat-appearance-style'
 
 const MODE_ICONS = new Map<string, LucideIcon>([
   ['Hand', Hand],
@@ -104,6 +105,7 @@ export function ModeChip({
   )
   const snapshot = useSyncExternalStore(subscribe, () => surface.getSnapshot())
   const content = useRef<HTMLDivElement>(null)
+  const scope = useChatAppearanceScopeProps('w-52')
 
   const chip = modeChipLabel(snapshot)
   const rows = pickerModeRows(snapshot, planModeAvailable)
@@ -154,7 +156,7 @@ export function ModeChip({
               event.preventDefault()
             }
           }}
-          className="w-52"
+          {...scope}
           aria-label={translate('components.chat.composer.modePopover', 'Permission mode')}
         >
           <div data-option="mode" className="p-1.5">

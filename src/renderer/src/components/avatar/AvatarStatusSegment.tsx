@@ -2,6 +2,7 @@ import { Bot } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import { countNeedsYou, needsYouItemView } from '../../../../shared/needs-you/needs-you-types'
 import type { AvatarStateResult } from '../../../../shared/rpc-contract/avatar-params'
 import { avatarDirectItems } from './avatar-pane-state'
 import { openAvatarTab } from './open-avatar-tab'
@@ -42,17 +43,20 @@ export function avatarIndicator(state: AvatarStateResult): AvatarIndicator {
       )
     }
   }
-  if (state.needsYou > 0) {
+  // Shared count from the items: blocking items with you count (even source-only ones you
+  // answer elsewhere), held and informational updates never do, whatever the host reported.
+  const needsYou = countNeedsYou(state.items.map(needsYouItemView))
+  if (needsYou > 0) {
     return {
       tone: 'needs-you',
-      count: state.needsYou,
+      count: needsYou,
       label: translate('components.avatar.status.needsYou', '{{count}} need you', {
-        count: state.needsYou
+        count: needsYou
       }),
       ariaLabel: translate(
         'components.avatar.status.needsYouAria',
         '{{count}} need you. Click to open the avatar.',
-        { count: state.needsYou }
+        { count: needsYou }
       )
     }
   }

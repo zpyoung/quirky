@@ -4,7 +4,6 @@ import { nativeChatTurnMembership } from '../../../../shared/native-chat-turn-me
 import { selectNativeChatTurnStatuses } from '../../../../shared/native-chat-turn-status'
 import { selectStructuredAgentSettledTurns } from '../../../../shared/structured-agent-session-turn-timing'
 import { projectStructuredAgentSessionMessages } from './structured-agent-session-message-projection'
-import { buildNativeChatTranscriptSlots } from './native-chat-transcript-slots'
 import { z } from 'zod'
 import type {
   AgentJournalRenderItem,
@@ -43,21 +42,13 @@ async function capturedCompaction(
   return { messages, membership, turnStatuses }
 }
 
-function slotsFor({
-  messages,
-  membership,
-  turnStatuses
-}: Awaited<ReturnType<typeof capturedCompaction>>) {
-  return buildNativeChatTranscriptSlots({
-    messages,
-    ...membership,
-    receipts: new Map(),
-    turnStatuses,
-    turnDiffs: new Map(),
-    expandedTurnKeys: new Set(),
-    isWorking: false,
-    lifecycleWorking: false
-  })
+/** The saved skip warning, as the transcript's rows carry it. */
+function skipWarning({ messages }: Awaited<ReturnType<typeof capturedCompaction>>) {
+  return messages.find((message) =>
+    message.blocks.some(
+      (block) => block.type === 'text' && block.text === 'Nothing to compact (session too small)'
+    )
+  )
 }
 
 describe('captured OMP compaction visibility', () => {
@@ -79,10 +70,6 @@ describe('captured OMP compaction visibility', () => {
       workedSeconds: 0,
       verdict: 'success'
     })
-    const slots = slotsFor({ messages, membership, turnStatuses })
-    expect(
-      slots.find((slot) => slot.kind === 'message' && slot.message.id === warning?.id)
-    ).toMatchObject({ drawsMessage: true, folded: false, turnFolds: false })
   })
 
   it('keeps the saved warning visible when paging omits its command opener and submission', async () => {
@@ -92,12 +79,7 @@ describe('captured OMP compaction visibility', () => {
     }))
     expect(captured.messages.some((message) => message.command)).toBe(false)
     expect(captured.membership.turnKeys).toEqual(['quirky:command-turn%3Acompact-1'])
-    expect(slotsFor(captured)[0]).toMatchObject({
-      drawsMessage: true,
-      folded: false,
-      statusAbove: true,
-      turnFolds: false
-    })
+    expect(skipWarning(captured)?.role).toBe('system')
   })
 
   it('keeps a newly marked outcome visible without an opener or a legacy identity', async () => {
@@ -115,20 +97,7 @@ describe('captured OMP compaction visibility', () => {
         ),
       submissions: []
     }))
-    expect(slotsFor(captured)[0]).toMatchObject({ drawsMessage: true, folded: false })
-  })
-
-  it.each([
-    'quirky:ordinary-warning',
-    'legacy:grok:runtime-session-1:item%3Ap%3Asession-1%3Acompaction%253Acompact%253Acompact-1'
-  ])('continues folding an ordinary warning beside a compact command: %s', async (itemId) => {
-    const captured = await capturedCompaction((journal) => ({
-      ...journal,
-      items: journal.items.map((item) => (item.body.kind === 'status' ? { ...item, itemId } : item))
-    }))
-    const slots = slotsFor(captured)
-    expect(slots.map((slot) => slot.kind === 'message' && slot.message.role)).toEqual(['user'])
-    expect(slots[0]).toMatchObject({ turnFolds: true })
+    expect(skipWarning(captured)?.blocks[0]).toMatchObject({ presentation: 'compaction-skipped' })
   })
 
   it('preserves an unknown presentation instead of reclassifying its warning', async () => {
@@ -141,6 +110,6 @@ describe('captured OMP compaction visibility', () => {
       )
     }))
     expect(captured.messages[1]?.blocks[0]).toMatchObject({ presentation: 'future-presentation' })
-    expect(slotsFor(captured)).toHaveLength(1)
+    expect(captured.messages).toHaveLength(2)
   })
 })

@@ -10,6 +10,7 @@ import type { StructuredAgentSessionHostSupport } from './mobile-structured-agen
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
+import type { NativeChatTaskPrompt } from '../../../src/shared/native-chat-task-roster'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
 import type { MobileNativeChatSession } from './use-mobile-native-chat-session'
 import type { NativeChatLiveTurnIndicator } from '../../../src/shared/native-chat-turn-status'
@@ -48,6 +49,10 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     promptSuggestion?: AgentSessionPromptSuggestion
     /** Undefined from a host too old to say. */
     actionablePromptIds: readonly string[] | undefined
+    /** Open prompts a subagent asked, by that subagent, in queue order. */
+    taskPrompts: readonly NativeChatTaskPrompt[]
+    /** Shows this open prompt above the composer, and answers it, ahead of any other waiting. */
+    focusPrompt: (promptId: string) => void
     permission: MobileChatPermission | null
     question: MobileChatQuestion | null
     respondPermission: (optionId: string) => Promise<boolean>
@@ -61,6 +66,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     /** Where this chat's `::quirky-visual` lines read their HTML from; null without a client. */
     visualSource: MobileNativeChatVisualSource | null
     rewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+    /** Where the owner's last seen reply is read and written; absent on an older host. */
+    readPositionSource?: MobileNativeChatVisualSource & { epoch: string }
     rewind?: MobileChatRewind
     interruptedContinue?: MobileInterruptedContinue
     /** This phone's photos, by the row id their send is drawn under. */

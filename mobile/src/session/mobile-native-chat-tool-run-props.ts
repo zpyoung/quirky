@@ -2,6 +2,15 @@ import type {
   NativeChatBlock,
   NativeChatToolCallBlock
 } from '../../../src/shared/native-chat-types'
+import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
+import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import type { MobileNativeChatRunPlan } from './use-mobile-native-chat-transcript-rows'
+
+/** What a run's skill and receipt members record, by row id, so they draw as its steps. */
+export type MobileNativeChatRunAsideRows = {
+  skillUses: ReadonlyMap<string, AgentJournalSkillUseItem>
+  receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+}
 
 /** Desktop parity: `NativeChatToolRunAsides`. Rows drawn among an open run's lines, each keyed:
  *  before the block they are keyed by, or after the last. */
@@ -12,6 +21,10 @@ export type MobileNativeChatToolRunAsides = {
 
 export type MobileNativeChatToolRunProps = {
   blocks: NativeChatBlock[]
+  /** The planned run's steps; absent, the run reads its steps from `blocks` alone. */
+  plan?: MobileNativeChatRunPlan
+  /** The subagent whose work the run is, by name; absent for the session's own agent. */
+  producer?: string
   /** The last plan each task-list tool wrote before this run, so an update reads as its changes. */
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock

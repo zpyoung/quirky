@@ -13,7 +13,11 @@ import {
   useMobileNativeChatRowKeys,
   type MobileNativeChatRowKeys
 } from './mobile-native-chat-row-keys'
-import { MobileNativeChatScrollHold, mobileNativeChatRowId } from './MobileNativeChatScrollHold'
+import {
+  MobileNativeChatScrollHold,
+  mobileNativeChatRowEndsOnScreen,
+  mobileNativeChatRowId
+} from './MobileNativeChatScrollHold'
 import { ToolRun } from './MobileNativeChatToolRun'
 
 const platform = vi.hoisted(() => ({ OS: 'web' }))
@@ -391,4 +395,31 @@ it('a roster keeps its key when the fold moves it, and the rows the reader saw a
   expect(chat0.show(all.slice(13))).toBeLessThanOrEqual(1)
   expect(tops(['mid0', 'mid5'])).toEqual(after)
   expect(chat0.drawn(mobileNativeChatRowId('s2'))).toBe(1)
+})
+
+it('tells the read tracker where each row on screen ends, so a tall reply counts only at its end', () => {
+  type Fake = {
+    getBoundingClientRect: () => { top: number; bottom: number }
+    getAttribute: (name: string) => string | null
+    querySelectorAll: () => Fake[]
+  }
+  const row = (key: string, top: number, bottom: number): Fake => ({
+    getBoundingClientRect: () => ({ top, bottom }),
+    getAttribute: () => mobileNativeChatRowId(key),
+    querySelectorAll: () => []
+  })
+  // above the screen, ending on it, and running past its foot
+  const rows = [row('read', -400, -100), row('short', -100, 300), row('tall', 300, 1200)]
+  const scroller: Fake = {
+    getBoundingClientRect: () => ({ top: 0, bottom: 800 }),
+    getAttribute: () => null,
+    querySelectorAll: () => rows
+  }
+  expect(mobileNativeChatRowEndsOnScreen(scroller)).toEqual({
+    view: { top: 0, bottom: 800 },
+    ends: [
+      { key: 'short', bottom: 300 },
+      { key: 'tall', bottom: 1200 }
+    ]
+  })
 })

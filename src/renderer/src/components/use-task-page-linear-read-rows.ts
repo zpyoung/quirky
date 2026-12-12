@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import type { LinearIssue } from '../../../shared/linear/issue-types'
 import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
 import { linearCollectionCacheKey } from '@/store/slices/linear/linear-cache'
-import { getLinearReadScope, scopedLinearCacheKey } from '@/store/slices/linear/linear-slice-scope'
+import { getTaskSourceCacheScope } from '../../../shared/task-source-context'
 import { buildTaskPageLinearReadArgs } from './task-page-linear-issue-request'
 import { projectTaskPageLinearReadRows } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from './task-page-source-context'
@@ -28,7 +28,7 @@ type TaskPageLinearRead = Pick<
 
 type TaskPageLinearReadCache = Pick<
   AppState,
-  'settings' | 'getCachedLinearIssues' | 'linearProjectIssueCache' | 'linearCustomViewIssueCache'
+  'getCachedLinearIssues' | 'linearProjectIssueCache' | 'linearCustomViewIssueCache'
 >
 
 export function selectTaskPageLinearCachedRows(
@@ -39,10 +39,13 @@ export function selectTaskPageLinearCachedRows(
     return undefined
   }
   const { selectedLinearProject: project, selectedLinearCustomView: view } = read
+  // No source row: default-scope reads keep the unscoped cache key their writers use.
+  const cachePrefix = read.linearTaskSourceContext
+    ? getTaskSourceCacheScope(read.linearTaskSourceContext)
+    : null
+  const scopedKey = (key: string): string => (cachePrefix ? `${cachePrefix}::${key}` : key)
   if (project?.workspaceId && read.linearProjectTab === 'issues') {
-    const scope = getLinearReadScope(store.settings, read.linearTaskSourceContext)
-    const key = scopedLinearCacheKey(
-      scope,
+    const key = scopedKey(
       linearCollectionCacheKey(
         project.workspaceId,
         'project-issues',
@@ -53,9 +56,7 @@ export function selectTaskPageLinearCachedRows(
     return store.linearProjectIssueCache[key]?.data?.items
   }
   if (view?.model === 'issue' && view.workspaceId) {
-    const scope = getLinearReadScope(store.settings, read.linearTaskSourceContext)
-    const key = scopedLinearCacheKey(
-      scope,
+    const key = scopedKey(
       linearCollectionCacheKey(
         view.workspaceId,
         'custom-view-issues',

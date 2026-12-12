@@ -43,6 +43,7 @@ import {
   type JournalReasoningLifecycle
 } from '../native-chat/agent-session-journal/journal-reasoning-row'
 import type { CodexRowAttribution } from './codex-subagent-linkage'
+import type { NativeChatToolTiming } from '../../shared/native-chat-tool-identity'
 
 export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
@@ -120,13 +121,22 @@ export class CodexJournalItems {
           ? // A completion with no start on record claims no span it never saw.
             endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
           : { state: 'running' }
-    const translated = withItemLifecycle(
-      codexCompletedItem(
-        codexJournalItem(item, this.helperName, active?.item),
-        active,
-        this.streams
+    const translated = withToolTiming(
+      withItemLifecycle(
+        codexCompletedItem(
+          codexJournalItem(item, this.helperName, active?.item),
+          active,
+          this.streams
+        ),
+        lifecycle
       ),
-      lifecycle
+      source === 'history'
+        ? undefined
+        : event.method === 'item/completed'
+          ? active?.startedAt === undefined
+            ? undefined
+            : { startedAt: active.startedAt, completedAt: Math.max(receivedAt, active.startedAt) }
+          : { startedAt: receivedAt }
     )
     const command = readCodexJournalString(item, 'command')
     if (command) {
@@ -332,6 +342,16 @@ export class CodexJournalItems {
     }
     return CODEX_JOURNAL_ADMITTED
   }
+}
+
+/** History replays and completions with no start on record carry no interval. */
+function withToolTiming(
+  translated: ReturnType<typeof codexJournalItem>,
+  timing: NativeChatToolTiming | undefined
+): ReturnType<typeof codexJournalItem> {
+  return timing && translated.body?.kind === 'tool-call'
+    ? { ...translated, body: { ...translated.body, timing } }
+    : translated
 }
 
 function withItemLifecycle(

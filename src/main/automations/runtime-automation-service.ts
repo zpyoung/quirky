@@ -134,6 +134,25 @@ function bindHeadlessRunTerminalRetention(
       run.terminalPtyId
         ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
         : Promise.resolve(false),
+    // Why: a held-open row (settled lead, live child work, or a pending wake-up) means sleeping
+    // or closing would kill background watchers the run left running.
+    runHasLiveBackgroundWork: (run) =>
+      run.terminalPaneKey
+        ? runtime
+            .getAgentStatusRowsForPane(run.terminalPaneKey)
+            .some(
+              (row) =>
+                row.workingMode === 'monitoring' ||
+                (row.mainAgent?.state === 'done' && row.state !== 'done') ||
+                row.claudeTaskWakeupPending !== undefined ||
+                row.subagents?.some(
+                  (subagent) =>
+                    subagent.state === 'working' ||
+                    subagent.state === 'waiting' ||
+                    subagent.state === 'blocked'
+                ) === true
+            )
+        : false,
     closeRunTerminal: async (run) => {
       // Only the run's own process: a restarted pane holds a new PTY a user may be working in.
       const handle = runOwnHandle(runtime, run)

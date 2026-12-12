@@ -121,6 +121,11 @@ export function createMobileRpcSurfaceRuntime() {
   const linearAddIssueComment: MobileRpcMock = vi
     .fn()
     .mockResolvedValue({ ok: true, id: 'comment-1' })
+  const issuesGet: MobileRpcMock = vi
+    .fn()
+    .mockResolvedValue({ issue: { id: 'QRK-695' }, activity: [] })
+  const issuesSummary: MobileRpcMock = vi.fn().mockResolvedValue({ openCount: 1 })
+  const issuesService = { get: issuesGet, summary: issuesSummary }
   const runtime = {
     activityTrail: new ActivityTrailStore({ bus: new PublicEventBus(), getWindow: () => null }),
     configureNotificationDismissalStore: () => {},
@@ -181,6 +186,7 @@ export function createMobileRpcSurfaceRuntime() {
     linearTeamLabels,
     linearTeamMembers,
     linearAddIssueComment,
+    requireIssuesService: () => issuesService,
     getClientSettings: vi.fn(() => ({ defaultTuiAgent: 'codex', agentCmdOverrides: {} })),
     updateClientSettings: vi.fn(() => ({ defaultTaskSource: 'linear' }))
   }

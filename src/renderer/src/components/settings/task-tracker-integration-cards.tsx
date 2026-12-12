@@ -19,7 +19,7 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import {
   linearDisconnectWorkspace,
   linearStatusForTarget,
-  linearTestConnection
+  linearTestConnectionForTarget
 } from '@/runtime/runtime-linear-client'
 import { toast } from 'sonner'
 import {
@@ -56,10 +56,8 @@ export function LinearIntegrationCard({
   const unavailable = Boolean(target && scoped.failed)
   const connected = linearStatus?.connected === true
   const workspaces = linearStatus?.workspaces ?? []
-  const accountScope = useProviderAccountScope(
-    target ?? defaultScopeHost(settings),
-    Boolean(target)
-  )
+  const defaultTarget = defaultScopeHost(settings)
+  const accountScope = useProviderAccountScope(target ?? defaultTarget, Boolean(target))
 
   const recheck = () => (target ? scoped.refresh() : void checkLinearConnection(true))
   const refreshAfterMutation = (): void => {
@@ -67,7 +65,7 @@ export function LinearIntegrationCard({
       if (mountedRef.current) {
         scoped.refresh()
       }
-      if (isDefaultIntegrationHost(target)) {
+      if (isDefaultIntegrationHost(target, defaultTarget)) {
         void checkLinearConnection(true)
       }
     }
@@ -109,7 +107,7 @@ export function LinearIntegrationCard({
     let result: { ok: boolean; error?: string }
     try {
       result = await (target
-        ? linearTestConnection(target, workspaceId)
+        ? linearTestConnectionForTarget(target, workspaceId)
         : testLinearConnection(workspaceId))
     } catch {
       result = { ok: false }

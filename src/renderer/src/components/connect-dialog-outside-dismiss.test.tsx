@@ -27,8 +27,8 @@ vi.mock('@/store', () => ({
   }
 }))
 
-vi.mock('@/runtime/runtime-jira-client', () => ({ jiraConnect: mocks.jiraConnect }))
-vi.mock('@/runtime/runtime-linear-client', () => ({ linearConnect: mocks.linearConnect }))
+vi.mock('@/runtime/runtime-jira-client', () => ({ jiraConnectForTarget: mocks.jiraConnect }))
+vi.mock('@/runtime/runtime-linear-client', () => ({ linearConnectForTarget: mocks.linearConnect }))
 
 let root: Root | null = null
 

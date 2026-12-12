@@ -69,8 +69,14 @@ export async function jiraStatus(settings: RuntimeJiraSettings): Promise<JiraCon
 export async function jiraConnect(
   settings: RuntimeJiraSettings,
   args: { siteUrl: string; email: string; apiToken: string; authType?: JiraAuthType }
+) {
+  return jiraConnectForTarget(getJiraRuntimeTarget(settings), args)
+}
+
+export async function jiraConnectForTarget(
+  target: RuntimeClientTarget,
+  args: { siteUrl: string; email: string; apiToken: string; authType?: JiraAuthType }
 ): Promise<JiraConnectResult> {
-  const target = getJiraRuntimeTarget(settings)
   return target.kind === 'environment'
     ? callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', args, { timeoutMs: 30_000 })
     : window.api.jira.connect(args)
@@ -103,11 +109,14 @@ export async function jiraSelectSite(
   )
 }
 
-export async function jiraTestConnection(
-  settings: RuntimeJiraSettings,
+export async function jiraTestConnection(settings: RuntimeJiraSettings, siteId?: string | null) {
+  return jiraTestConnectionForTarget(getJiraRuntimeTarget(settings), siteId)
+}
+
+export async function jiraTestConnectionForTarget(
+  target: RuntimeClientTarget,
   siteId?: string | null
 ): Promise<JiraConnectResult> {
-  const target = getJiraRuntimeTarget(settings)
   return target.kind === 'environment'
     ? callRuntimeRpc<JiraConnectResult>(
         target,

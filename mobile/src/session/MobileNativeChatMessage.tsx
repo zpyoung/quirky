@@ -29,11 +29,11 @@ import { mobileNativeChatRowId } from './MobileNativeChatScrollHold'
 import { nativeChatWorkRunEntries } from '../../../src/shared/native-chat-work-run'
 import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-chat-reasoning-row'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
-import { MobileNativeChatTurnStub } from './MobileNativeChatTurnStub'
-import type {
-  NativeChatTurnEnding,
-  NativeChatTurnPlace
-} from '../../../src/shared/native-chat-turn-layout'
+import { MobileChatTimeStamp } from './MobileChatTimeStamp'
+import { MobileChatUnreadDivider } from './MobileChatUnreadDivider'
+import { MobileChatReplyQuote } from './MobileChatReplyQuote'
+import { splitMobileNativeChatReplyQuote } from './mobile-native-chat-reply-quote'
+import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import { MobileNativeChatNoticeRow } from './MobileNativeChatNoticeRow'
 import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
@@ -49,8 +49,18 @@ import {
   nativeChatAskRunSubject
 } from '../../../src/shared/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
-import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
+import {
+  MobileNativeChatSubagentGroup,
+  MobileNativeChatTaskCard
+} from './MobileNativeChatSubagentGroup'
+import type {
+  NativeChatTaskCard,
+  NativeChatTaskRoster
+} from '../../../src/shared/native-chat-task-roster'
+import { mobileNativeChatBlocksBesideTasks } from './mobile-native-chat-task-roster'
 import { ToolRun } from './MobileNativeChatToolRun'
+import type { MobileNativeChatRunPlan } from './use-mobile-native-chat-transcript-rows'
+import type { MobileNativeChatRunAsideRows } from './mobile-native-chat-tool-run-props'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { styles } from './mobile-native-chat-message-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -83,16 +93,15 @@ function MobileNativeChatMessageImpl({
   turnStatus,
   turnEnding,
   turnCopyText,
-  turnExpanded,
-  turnKey,
-  turnStubLabel,
-  place,
-  onToggleTurn,
+  stampAt,
+  stampShowsDate = false,
   activeTurnIsWorking,
   trailingRun,
   workRun,
+  workRunPlan,
+  workRunProducer,
+  runAsideRows,
   joinsWorkRun = false,
-  foldedAway = false,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -106,8 +115,11 @@ function MobileNativeChatMessageImpl({
   consultRow,
   subagentGroupsOpen,
   onToggleSubagentGroup,
+  taskRoster,
+  taskCard,
   userMessageOpen,
-  onToggleUserMessage
+  onToggleUserMessage,
+  unreadAbove = false
 }: {
   message: NativeChatMessage
   /** The row's place on the page, kept while older messages join it; tags the row. */
@@ -127,25 +139,24 @@ function MobileNativeChatMessageImpl({
   turnEnding?: NativeChatTurnEnding
   /** The answer the footer's Copy writes. */
   turnCopyText?: string
-  /** Whether the reader has opened the turn's folded rail. */
-  turnExpanded?: boolean
-  /** Set only on the row that draws the turn's stub. */
-  turnKey?: string
-  turnStubLabel?: string
-  /** Where the row sits in its turn: rail rows draw as interim work. */
-  place?: NativeChatTurnPlace
-  /** Stable across renders; the row supplies its own key when tapped. */
-  onToggleTurn?: (turnKey: string) => void
+  /** Set on the row a time stamp draws above: when its turn started. */
+  stampAt?: number
+  /** Whether that stamp names the day as well as the time. */
+  stampShowsDate?: boolean
   /** Session-level working state for this message's turn; gates the live tool row. */
   activeTurnIsWorking?: boolean
   /** Whether this row is the live turn's frontier, the last where the agent spoke or acted. */
   trailingRun?: boolean
   /** Set on the first row of a work run: every member, which this row draws as one run. */
   workRun?: readonly NativeChatMessage[]
+  /** Set beside `workRun`: the run's steps, which its summary and disclosure read. */
+  workRunPlan?: MobileNativeChatRunPlan
+  /** Set beside `workRun` when a subagent did the run's work: the name its head leads with. */
+  workRunProducer?: string
+  /** What a work run's skill and receipt members record, by row id, so they draw as steps. */
+  runAsideRows?: MobileNativeChatRunAsideRows
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
-  /** Rail row folded behind its turn's stub. */
-  foldedAway?: boolean
   /** The reasoning disclosures the reader opened, for thoughts drawn inside the work run. */
   openReasoning?: ReadonlySet<string>
   /** Structured lane only: live tool progress plus the turn-status disclosure. */
@@ -168,17 +179,26 @@ function MobileNativeChatMessageImpl({
   /** The roster groups the reader opened, held by the transcript; only a roster row gets it. */
   subagentGroupsOpen?: ReadonlySet<string>
   onToggleSubagentGroup?: (groupId: string) => void
+  /** Set on a row that names a task: its roster blocks and task sentences draw only through the
+   *  turn's card, which `taskCard` puts on this row. */
+  taskRoster?: NativeChatTaskRoster
+  taskCard?: NativeChatTaskCard
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
+  /** The first reply the owner has not seen: the unread line draws above it, after any stamp. */
+  unreadAbove?: boolean
 }): React.JSX.Element {
   useMobileColorScheme()
   // Your message to the avatar carries what you were looking at; it draws as a line, never as JSON.
   const screenContextSplit = useMemo(() => splitUserScreenContext(rowMessage), [rowMessage])
   const {
-    shown: message,
+    shown: fullMessage,
     showFull,
     recovery
   } = useMobileNativeChatFullMessage(screenContextSplit.message)
+  // A reply's quote draws above the bubble; the bubble, its copy and its fold read the owner's words.
+  const replySplit = useMemo(() => splitMobileNativeChatReplyQuote(fullMessage), [fullMessage])
+  const message = replySplit.message
   // Another agent's message is set apart from the person's bubble, left-aligned and named.
   const attribution = agentMessageAttribution(agentMessageLead(message.from), message.from)
   const isUser = message.role === 'user' && attribution === null
@@ -196,34 +216,76 @@ function MobileNativeChatMessageImpl({
     if (!run) {
       return undefined
     }
-    const thought = (thoughtMessage: NativeChatMessage): React.JSX.Element => (
-      // Keyed by the thought, so it stays mounted as calls arrive after it.
-      <MobileNativeChatGroupedThought
-        key={`thought:${thoughtMessage.id}`}
-        message={thoughtMessage}
-        fontScale={fontScale}
-        live={activeTurnIsWorking === true}
-        expanded={openReasoning?.has(nativeChatReasoningDisclosureKey(thoughtMessage.id)) === true}
-        onToggle={onToggleReasoning}
-        onOpenFile={onOpenFile}
-        // Its own actions, as a standalone thought's: the run's row is another message.
-        onLongPress={INLINE_TEXT_SELECTION ? undefined : () => openSheet(thoughtMessage)}
-      />
-    )
+    // Keyed by the member's step, so it stays mounted as calls arrive and the run can draw only
+    // the steps it shows.
+    const thought = (thoughtMessage: NativeChatMessage): React.JSX.Element => {
+      const key = workRunPlan?.rowSteps.get(thoughtMessage.id) ?? `thought:${thoughtMessage.id}`
+      const skill = runAsideRows?.skillUses.get(thoughtMessage.id)
+      if (skill) {
+        return <MobileNativeChatSkillUseRow key={key} use={skill} fontScale={fontScale} />
+      }
+      const memberReceipt = runAsideRows?.receipts?.get(thoughtMessage.id)
+      if (memberReceipt) {
+        return (
+          <MobileNativeChatResolutionReceipt
+            key={key}
+            body={memberReceipt}
+            awaiting={false}
+            fontScale={fontScale}
+          />
+        )
+      }
+      return (
+        <MobileNativeChatGroupedThought
+          key={key}
+          message={thoughtMessage}
+          fontScale={fontScale}
+          live={activeTurnIsWorking === true}
+          expanded={
+            openReasoning?.has(nativeChatReasoningDisclosureKey(thoughtMessage.id)) === true
+          }
+          onToggle={onToggleReasoning}
+          onOpenFile={onOpenFile}
+          // Its own actions, as a standalone thought's: the run's row is another message.
+          onLongPress={INLINE_TEXT_SELECTION ? undefined : () => openSheet(thoughtMessage)}
+        />
+      )
+    }
     const before = new Map<NativeChatBlock, React.JSX.Element[]>()
     for (const [block, thoughts] of run.thoughtsBefore) {
       before.set(block, thoughts.map(thought))
     }
     return { before, after: run.thoughtsAfter.map(thought) }
-  }, [run, fontScale, activeTurnIsWorking, openReasoning, onToggleReasoning, onOpenFile, openSheet])
+  }, [
+    run,
+    fontScale,
+    activeTurnIsWorking,
+    openReasoning,
+    onToggleReasoning,
+    onOpenFile,
+    openSheet,
+    workRunPlan,
+    runAsideRows
+  ])
   // A roster draws as its group row, which replaces its frozen sentence. A thought heading a
   // run draws inside the run, so its words are not this row's prose.
-  const drawnProse = isReasoning
+  const ownProse = isReasoning
     ? []
     : withoutSubagentGroupTwins(agentMessageProse(prose, message.from))
+  const drawnProse = taskRoster ? mobileNativeChatBlocksBesideTasks(ownProse) : ownProse
+  const card =
+    taskRoster && taskCard ? (
+      <MobileNativeChatTaskCard
+        card={taskCard}
+        roster={taskRoster}
+        folded={subagentGroupsOpen?.has(taskCard.key) === true}
+        onToggle={onToggleSubagentGroup}
+      />
+    ) : null
   // The agent did not write a system row: its words draw as a notice or a faint aside.
   const isSystem = message.role === 'system'
-  const showToolRun = tools.length > 0
+  // A call-less run (thoughts, a skill, an answered approval) draws as a run too.
+  const showToolRun = tools.length > 0 || workRun !== undefined
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -252,14 +314,9 @@ function MobileNativeChatMessageImpl({
       ? message.blocks.at(-1)
       : undefined
 
-  const onRail = place === 'rail'
-  const stubRow =
-    turnStubLabel !== undefined && turnKey && onToggleTurn ? (
-      <MobileNativeChatTurnStub
-        label={turnStubLabel}
-        expanded={turnExpanded ?? false}
-        onToggle={() => onToggleTurn(turnKey)}
-      />
+  const stampRow =
+    stampAt !== undefined ? (
+      <MobileChatTimeStamp at={stampAt} showDate={stampShowsDate} fontScale={fontScale} />
     ) : null
   const footerRow =
     turnEnding !== undefined ? (
@@ -274,18 +331,24 @@ function MobileNativeChatMessageImpl({
         }
       />
     ) : null
-  // A receipt outlives the fold, as on desktop: it is the record of what the reader answered.
-  if (joinsWorkRun || (foldedAway && !receipt)) {
+  // an open prompt waits above the composer, and a task another row's card lists draws there
+  if (
+    joinsWorkRun ||
+    receipt?.resolution.state === 'pending' ||
+    (taskRoster && !taskCard && drawnProse.length === 0 && tools.length === 0 && asks.length === 0)
+  ) {
     return (
       <>
-        {stubRow}
+        {stampRow}
         {footerRow}
       </>
     )
   }
-  if (receipt) {
+  // Heading a run, the receipt draws inside it as a step, not on its own row.
+  if (receipt && !workRun) {
     return (
       <>
+        {stampRow}
         <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
           <MobileNativeChatResolutionReceipt
             body={receipt}
@@ -304,6 +367,7 @@ function MobileNativeChatMessageImpl({
   if (brainstormEvent) {
     return (
       <>
+        {stampRow}
         <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
           <MobileBrainstormEventRow label={mobileBrainstormEventLabel(brainstormEvent)} />
         </View>
@@ -334,13 +398,10 @@ function MobileNativeChatMessageImpl({
     )
     return (
       <>
-        {stubRow}
+        {draws ? stampRow : null}
         {draws ? (
-          <View
-            style={onRail ? styles.railRow : styles.row}
-            testID={mobileNativeChatRowId(rowKey ?? message.id)}
-          >
-            {onRail ? <View style={styles.rail}>{thought}</View> : thought}
+          <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
+            {thought}
           </View>
         ) : null}
         {footerRow}
@@ -358,20 +419,20 @@ function MobileNativeChatMessageImpl({
         onToggle={onToggleSubagentGroup}
       />
     ) : isSystem ? null : (
-      <Prose
-        key={index}
-        block={block}
-        userMessage={isUser}
-        tone={onRail ? 'rail' : undefined}
-        fontScale={fontScale}
-        onOpenFile={onOpenFile}
-        onLongPress={onLongPress}
-        renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-        renderClaim={renderClaim}
-        text={text}
-        growing={block === growingBlock}
-        revealing={revealing}
-      />
+      <View key={index} style={isUser ? undefined : styles.agentBubble}>
+        <Prose
+          block={block}
+          userMessage={isUser}
+          fontScale={fontScale}
+          onOpenFile={onOpenFile}
+          onLongPress={onLongPress}
+          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+          renderClaim={renderClaim}
+          text={text}
+          growing={block === growingBlock}
+          revealing={revealing}
+        />
+      </View>
     )
   const proseRows = (blocks: NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, isTextBlock(block) ? block.text : ''))
@@ -387,12 +448,16 @@ function MobileNativeChatMessageImpl({
   )
   const rowBody = (
     <>
+      {replySplit.quote ? (
+        <MobileChatReplyQuote excerpt={replySplit.quote.excerpt} fontScale={fontScale} />
+      ) : null}
       <Content
         onLongPress={onLongPress}
         style={[
           styles.content,
           isUser && styles.userBubble,
-          attribution !== null && styles.agentMessage
+          attribution !== null && styles.agentMessage,
+          isSystem && !consultRow && !skillUse && !mention && !card && !workRun && styles.notice
         ]}
       >
         {attribution !== null ? (
@@ -408,7 +473,7 @@ function MobileNativeChatMessageImpl({
             fontScale={fontScale}
             onOpenFile={onOpenFile}
           />
-        ) : isSystem && skillUse ? (
+        ) : isSystem && skillUse && !workRun ? (
           <MobileNativeChatSkillUseRow use={skillUse} fontScale={fontScale} />
         ) : isSystem && mention ? (
           <MobileNativeChatMentionRow
@@ -418,12 +483,17 @@ function MobileNativeChatMessageImpl({
             onLongPress={onLongPress}
           />
         ) : isSystem ? (
-          <MobileNativeChatNoticeRow
-            blocks={drawnProse}
-            fontScale={fontScale}
-            onOpenFile={onOpenFile}
-            onLongPress={onLongPress}
-          />
+          <>
+            {!workRun && (drawnProse.length > 0 || !card) ? (
+              <MobileNativeChatNoticeRow
+                blocks={drawnProse}
+                fontScale={fontScale}
+                onOpenFile={onOpenFile}
+                onLongPress={onLongPress}
+              />
+            ) : null}
+            {card}
+          </>
         ) : null}
         {isUser ? (
           // As desktop: the pictures, then the words, folded by desktop's rule on the same text.
@@ -452,6 +522,7 @@ function MobileNativeChatMessageImpl({
               : {})}
           >
             {pacedProse}
+            {card}
           </View>
         )}
         {isUser ? null : showFull}
@@ -459,6 +530,8 @@ function MobileNativeChatMessageImpl({
         {showToolRun ? (
           <ToolRun
             blocks={tools}
+            {...(workRunPlan ? { plan: workRunPlan } : {})}
+            {...(workRunProducer ? { producer: workRunProducer } : {})}
             disclosureId={runOwner ?? rowKey ?? message.id}
             asides={asides}
             activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
@@ -489,12 +562,13 @@ function MobileNativeChatMessageImpl({
   )
   return (
     <>
-      {stubRow}
+      {stampRow}
+      {unreadAbove ? <MobileChatUnreadDivider fontScale={fontScale} /> : null}
       <View
-        style={[onRail ? styles.railRow : styles.row, isUser && styles.rowUser]}
+        style={[styles.row, isUser && styles.rowUser]}
         testID={mobileNativeChatRowId(rowKey ?? message.id)}
       >
-        {onRail ? <View style={styles.rail}>{rowBody}</View> : rowBody}
+        {rowBody}
       </View>
       {footerRow}
     </>

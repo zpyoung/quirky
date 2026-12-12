@@ -28,6 +28,7 @@ import {
   resolveGitHubAttachmentImageSource,
   type GitHubAttachmentImageUrls
 } from '../../../src/shared/github/attachment-images'
+import { MobileMarkdownFullSize } from './MobileMarkdownFullSize'
 
 /** Prose base size — passed to MermaidDiagram fallback mono text. */
 const MERMAID_BASE = 13
@@ -46,6 +47,8 @@ export type MarkdownBlockContext = MarkdownInlineContext & {
   attachmentImageUrls?: GitHubAttachmentImageUrls
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
   mermaidOccurrences: Map<string, number>
+  /** Chat prose: code, tables and diagrams offer a full-size view. */
+  expandable?: boolean
 }
 
 /** How a paragraph draws in the container holding it. */
@@ -55,23 +58,51 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
   // Mermaid fences render as diagrams (WebView), not as raw code — same as PR sidebar.
   // Growing or unclosed fences are still streaming: mounting the WebView per tick would
   // reload its document up to 20x/sec, so they stay raw code until done.
+  let diagram: ReactNode = null
   if (isMobileMermaidLanguage(node.lang ?? undefined) && !ctx.growing && codeFenceClosed(node)) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
-    return (
-      <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
+    diagram = (
+      // In chat the wrapper below owns the one expand action; the diagram's own viewer
+      // would be a second expand API over the same diagram.
+      <MermaidDiagram
+        key={`${node.value}:${occurrence}`}
+        source={node.value}
+        base={MERMAID_BASE}
+        expandable={!ctx.expandable}
+      />
     )
+    if (!ctx.expandable) {
+      return diagram
+    }
   }
-  return (
+  const codeText = [styles.codeText, scaledMarkdownText(styles.codeText, ctx.textScale)]
+  const block = diagram ?? (
     <View key={key} style={styles.codeBlock}>
       {node.lang ? <NativeText style={styles.codeLanguage}>{node.lang}</NativeText> : null}
-      <MarkdownText
-        selectable
-        style={[styles.codeText, scaledMarkdownText(styles.codeText, ctx.textScale)]}
-      >
+      <MarkdownText selectable style={codeText}>
         {node.value}
       </MarkdownText>
     </View>
+  )
+  if (!ctx.expandable || ctx.growing || !codeFenceClosed(node)) {
+    return block
+  }
+  return (
+    <MobileMarkdownFullSize
+      key={key}
+      title={diagram ? 'Mermaid diagram' : node.lang || 'Code'}
+      copyText={node.value}
+      expandLabel={diagram ? 'Open mermaid diagram full size' : undefined}
+      keepMounted={diagram !== null}
+      renderFull={() => (
+        <MarkdownText selectable style={codeText}>
+          {node.value}
+        </MarkdownText>
+      )}
+    >
+      {block}
+    </MobileMarkdownFullSize>
   )
 }
 
@@ -122,29 +153,39 @@ function renderTable(node: Table, key: number, ctx: MarkdownBlockContext): React
   )
   // A table keeps its own dark surface, so its spans keep the default palette.
   const cellCtx = { ...ctx, tone: MARKDOWN_TONES.default }
-  return (
+  const table = (
+    <View style={styles.table}>
+      {rows.map((cells, rowIndex) => (
+        <View key={rowIndex} style={styles.tableRow}>
+          {columnWidths.map((width, cellIndex) => (
+            <MarkdownText
+              key={cellIndex}
+              selectable
+              style={[
+                styles.tableCell,
+                rowIndex === 0 ? styles.tableHeader : null,
+                scaledMarkdownText(styles.tableCell, ctx.textScale),
+                { width: width * ctx.textScale, textAlign: node.align?.[cellIndex] ?? 'left' }
+              ]}
+            >
+              {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
+            </MarkdownText>
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+  const scroller = (
     <ScrollView key={key} horizontal showsHorizontalScrollIndicator={false}>
-      <View style={styles.table}>
-        {rows.map((cells, rowIndex) => (
-          <View key={rowIndex} style={styles.tableRow}>
-            {columnWidths.map((width, cellIndex) => (
-              <MarkdownText
-                key={cellIndex}
-                selectable
-                style={[
-                  styles.tableCell,
-                  rowIndex === 0 ? styles.tableHeader : null,
-                  scaledMarkdownText(styles.tableCell, ctx.textScale),
-                  { width: width * ctx.textScale, textAlign: node.align?.[cellIndex] ?? 'left' }
-                ]}
-              >
-                {renderInline(cells[cellIndex]?.children ?? [], cellCtx)}
-              </MarkdownText>
-            ))}
-          </View>
-        ))}
-      </View>
+      {table}
     </ScrollView>
+  )
+  return ctx.expandable && !ctx.growing ? (
+    <MobileMarkdownFullSize key={key} title="Table" renderFull={() => table}>
+      {scroller}
+    </MobileMarkdownFullSize>
+  ) : (
+    scroller
   )
 }
 

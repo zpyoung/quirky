@@ -1,8 +1,29 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { MemberGateCheckResult } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { HostedReviewInfo } from '../../shared/hosted-review'
+import { runCheckStep } from './pipeline-gate-checks'
+import {
+  authorizeRepoGateOverride,
+  resolveEffectiveGate,
+  verifyRepoGateOverride
+} from './pipeline-gate-repo-overrides'
+import {
+  PipelineStore,
+  pipelineGateOverridesPathForWorkspaceDir,
+  withRepoGateOverrides
+} from './pipeline-store'
+import type {
+  MemberGateCheckResult,
+  PipelineGateOverridesByStage,
+  PipelineGateRepoOverride
+} from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member } from '../../shared/fork-workstreams/workstream-types'
 import {
+  bugFixDefinition,
   createHarness,
+  makeStage,
   MEMBER_API,
   MEMBER_FOLDER,
   MEMBER_WEB,
@@ -485,5 +506,305 @@ describe('WorkstreamPipelines gates, changed members, folder, and remote', () =>
     )
     await hUnreadable.pipelines.requestAdvance('ws_1', {}, ORCH_CALLER)
     expect(unreadableChecked).toEqual([[MEMBER_WEB]])
+  })
+})
+describe('per-repo pipeline gate overrides (QRK-718)', () => {
+  const draftReview: HostedReviewInfo = {
+    provider: 'github',
+    number: 7,
+    title: 'Draft',
+    state: 'draft',
+    url: 'https://example.invalid/pr/7',
+    status: 'success',
+    updatedAt: '2026-12-07T09:50:00.000Z',
+    mergeable: 'MERGEABLE'
+  }
+  function makeTempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'gate-overrides-'))
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+    return dir
+  }
+  function runGateStep(args: {
+    workspace:
+      | { kind: 'git'; path: string; repoId: string; branch: string | null }
+      | { kind: 'folder'; path: string }
+    check: 'tests-pass' | 'shell' | 'draft-pr-open' | 'test-fails-now'
+    command?: string
+    repoGateOverrides?: PipelineGateRepoOverride[]
+    review?: HostedReviewInfo | null
+  }) {
+    const repoId = args.workspace.kind === 'git' ? args.workspace.repoId : null
+    const override =
+      repoId === null
+        ? undefined
+        : args.repoGateOverrides?.find((candidate) => candidate.repoId === repoId)
+    const effective = resolveEffectiveGate({
+      check: args.check,
+      command: args.command,
+      timeoutSeconds: 10,
+      repoId,
+      override
+    })
+    if ('error' in effective) {
+      return Promise.resolve({
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        status: 'check-error',
+        summary: effective.error,
+        outputTail: null
+      })
+    }
+    return runCheckStep({
+      deps: { getHostedReviewForBranch: async () => args.review ?? null },
+      params: {
+        workstreamId: 'ws_1',
+        memberKey: MEMBER_API,
+        hostId: 'local',
+        workspace: args.workspace,
+        check: effective.gate.check,
+        ...(effective.gate.command !== undefined ? { command: effective.gate.command } : {}),
+        timeoutSeconds: effective.gate.timeoutSeconds,
+        checkWrittenPaths: []
+      },
+      tempWorktreePath: null,
+      persistOverlay: async () => undefined
+    })
+  }
+  it('runs the authorized override command for the matching repo and keeps the default without one', async () => {
+    const dir = makeTempDir()
+    const workspace = { kind: 'git', path: dir, repoId: 'repo-api', branch: 'feat/x' } as const
+    const withOverride = await runGateStep({
+      workspace,
+      check: 'tests-pass',
+      command: 'exit 3',
+      repoGateOverrides: [authorizeRepoGateOverride({ repoId: 'repo-api', command: 'exit 0' })]
+    })
+    expect(withOverride.status).toBe('passed')
+    const withoutOverride = await runGateStep({
+      workspace,
+      check: 'tests-pass',
+      command: 'exit 3'
+    })
+    expect(withoutOverride.status).toBe('failed')
+  })
+  it('ignores an override keyed to a different repo', async () => {
+    const dir = makeTempDir()
+    const result = await runGateStep({
+      workspace: { kind: 'git', path: dir, repoId: 'repo-api', branch: 'feat/x' },
+      check: 'tests-pass',
+      command: 'exit 3',
+      repoGateOverrides: [authorizeRepoGateOverride({ repoId: 'repo-other', command: 'exit 0' })]
+    })
+    expect(result.status).toBe('failed')
+  })
+  it('refuses a tampered override command without running it', async () => {
+    const dir = makeTempDir()
+    const authorized = authorizeRepoGateOverride({ repoId: 'repo-api', command: 'exit 0' })
+    const result = await runGateStep({
+      workspace: { kind: 'git', path: dir, repoId: 'repo-api', branch: 'feat/x' },
+      check: 'tests-pass',
+      command: 'exit 3',
+      repoGateOverrides: [{ ...authorized, command: 'touch PWNED; exit 0' }]
+    })
+    expect(result.status).toBe('check-error')
+    expect(existsSync(join(dir, 'PWNED'))).toBe(false)
+  })
+  it('does not apply repo overrides to folder workspaces', async () => {
+    const dir = makeTempDir()
+    const result = await runGateStep({
+      workspace: { kind: 'folder', path: dir },
+      check: 'shell',
+      command: 'exit 3',
+      repoGateOverrides: [authorizeRepoGateOverride({ repoId: 'repo-api', command: 'exit 0' })]
+    })
+    expect(result.status).toBe('failed')
+  })
+  it('switches to the draft PR check instead of running shell when the override requires CI', async () => {
+    const dir = makeTempDir()
+    const result = await runGateStep({
+      workspace: { kind: 'git', path: dir, repoId: 'repo-api', branch: 'feat/x' },
+      check: 'tests-pass',
+      command: 'touch PWNED; exit 3',
+      repoGateOverrides: [
+        authorizeRepoGateOverride({ repoId: 'repo-api', check: 'draft-pr-open' })
+      ],
+      review: draftReview
+    })
+    expect(result.status).toBe('passed')
+    expect(existsSync(join(dir, 'PWNED'))).toBe(false)
+  })
+  it('never downgrades a draft PR gate to a repo shell command', async () => {
+    const dir = makeTempDir()
+    const result = await runGateStep({
+      workspace: { kind: 'git', path: dir, repoId: 'repo-api', branch: 'feat/x' },
+      check: 'draft-pr-open',
+      repoGateOverrides: [
+        authorizeRepoGateOverride({ repoId: 'repo-api', command: 'touch PWNED; exit 0' })
+      ],
+      review: null
+    })
+    expect(result.status).toBe('failed')
+    expect(existsSync(join(dir, 'PWNED'))).toBe(false)
+  })
+  it('leaves locked-test stages on their handoff-owned path', async () => {
+    const dir = makeTempDir()
+    const result = await runGateStep({
+      workspace: { kind: 'git', path: dir, repoId: 'repo-api', branch: 'feat/x' },
+      check: 'test-fails-now',
+      command: 'exit 0',
+      repoGateOverrides: [authorizeRepoGateOverride({ repoId: 'repo-api', command: 'exit 0' })]
+    })
+    expect(result.status).toBe('failed')
+    expect(result.summary).toContain('must be declared')
+  })
+  it('loads per-repo overrides from the owner-managed file without cross-repo leakage', async () => {
+    const root = makeTempDir()
+    const workspaceDir = join(root, 'home', 'workspace')
+    mkdirSync(workspaceDir, { recursive: true })
+    writeFileSync(
+      pipelineGateOverridesPathForWorkspaceDir(workspaceDir),
+      [
+        'version: 1',
+        'repos:',
+        '  repo-api:',
+        '    stages:',
+        '      implement:',
+        '        command: pnpm --filter api test',
+        '      review:',
+        '        check: draft-pr-open',
+        '      broken:',
+        '        check: test-fails-now',
+        '        command: exit 0',
+        '  repo-web:',
+        '    stages:',
+        '      implement:',
+        '        command: pnpm --filter web test',
+        ''
+      ].join('\n'),
+      'utf8'
+    )
+    const store = new PipelineStore(workspaceDir)
+    const apiOverrides = await store.gateOverridesForRepo('repo-api')
+    expect(Object.keys(apiOverrides).sort()).toEqual(['implement', 'review'])
+    expect(apiOverrides.implement?.command).toBe('pnpm --filter api test')
+    expect(apiOverrides.implement?.authorization.source).toBe('owner-local-config')
+    expect(apiOverrides.implement ? verifyRepoGateOverride(apiOverrides.implement) : false).toBe(
+      true
+    )
+    expect(apiOverrides.review?.check).toBe('draft-pr-open')
+    const webOverrides = await store.gateOverridesForRepo('repo-web')
+    expect(Object.keys(webOverrides)).toEqual(['implement'])
+    expect(webOverrides.implement?.command).toBe('pnpm --filter web test')
+    expect(await store.gateOverridesForRepo('repo-unknown')).toEqual({})
+  })
+  it('returns no overrides when the owner file is missing', async () => {
+    const root = makeTempDir()
+    const store = new PipelineStore(join(root, 'workspace'))
+    expect(await store.gateOverridesForRepo('repo-api')).toEqual({})
+  })
+  it('stamps authorized overrides onto matching evidence stages only', () => {
+    const definition = bugFixDefinition({
+      stages: [
+        makeStage({
+          id: 'implement',
+          name: 'Implement',
+          gate: {
+            kind: 'evidence',
+            check: 'tests-pass',
+            command: 'pnpm test',
+            timeoutSeconds: 600,
+            attempts: 3
+          }
+        }),
+        makeStage({
+          id: 'reproduce',
+          name: 'Reproduce',
+          gate: { kind: 'evidence', check: 'test-fails-now', timeoutSeconds: 600, attempts: 3 }
+        })
+      ]
+    })
+    const overrides: PipelineGateOverridesByStage = {
+      implement: authorizeRepoGateOverride({
+        repoId: 'repo-api',
+        command: 'pnpm --filter api test'
+      }),
+      reproduce: authorizeRepoGateOverride({ repoId: 'repo-api', command: 'exit 0' })
+    }
+    const enriched = withRepoGateOverrides(definition, 'repo-api', overrides)
+    const implementGate = enriched.stages.find((stage) => stage.id === 'implement')?.gate
+    if (!implementGate || implementGate.kind !== 'evidence') {
+      throw new Error('expected evidence gate')
+    }
+    expect(implementGate.repoGateOverrides?.[0]?.command).toBe('pnpm --filter api test')
+    const reproduceGate = enriched.stages.find((stage) => stage.id === 'reproduce')?.gate
+    if (!reproduceGate || reproduceGate.kind !== 'evidence') {
+      throw new Error('expected evidence gate')
+    }
+    expect(reproduceGate.repoGateOverrides).toBeUndefined()
+    const originalGate = definition.stages.find((stage) => stage.id === 'implement')?.gate
+    if (!originalGate || originalGate.kind !== 'evidence') {
+      throw new Error('expected evidence gate')
+    }
+    expect(originalGate.repoGateOverrides).toBeUndefined()
+    const otherRepo = withRepoGateOverrides(definition, 'repo-web', overrides)
+    const otherGate = otherRepo.stages.find((stage) => stage.id === 'implement')?.gate
+    if (!otherGate || otherGate.kind !== 'evidence') {
+      throw new Error('expected evidence gate')
+    }
+    expect(otherGate.repoGateOverrides).toBeUndefined()
+  })
+  it('stamps store-resolved overrides onto the applied run definition for local git members only', async () => {
+    const definition = bugFixDefinition({
+      stages: [
+        makeStage({
+          id: 'implement',
+          name: 'Implement',
+          gate: {
+            kind: 'evidence',
+            check: 'tests-pass',
+            command: 'pnpm test',
+            timeoutSeconds: 600,
+            attempts: 3
+          }
+        })
+      ]
+    })
+    const h = createHarness({
+      pipelines: {
+        'bug-fix': {
+          id: 'bug-fix',
+          filePath: join(makeTempDir(), 'bug-fix.yaml'),
+          rawYaml: '',
+          valid: true,
+          definition,
+          issues: [],
+          updatedAt: '2026-12-07T09:50:00.000Z'
+        }
+      },
+      gateOverridesForRepo: async (repoId): Promise<PipelineGateOverridesByStage> =>
+        repoId === 'repo-api'
+          ? {
+              implement: authorizeRepoGateOverride({
+                repoId,
+                command: 'pnpm --filter api test'
+              })
+            }
+          : {}
+    })
+    cleanups.push(h.cleanup)
+    await h.pipelines.apply(
+      'ws_1',
+      { pipelineId: 'bug-fix', startStageId: 'implement' },
+      USER_CALLER
+    )
+    const applied = h.getWorkstream().pipelineRun
+    const implementGate = applied?.definition.stages.find((stage) => stage.id === 'implement')?.gate
+    if (!implementGate || implementGate.kind !== 'evidence') {
+      throw new Error('expected evidence gate on applied run')
+    }
+    expect(implementGate.repoGateOverrides?.map((override) => override.command)).toEqual([
+      'pnpm --filter api test'
+    ])
+    expect(implementGate.repoGateOverrides?.[0]?.repoId).toBe('repo-api')
   })
 })

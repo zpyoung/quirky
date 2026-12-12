@@ -18,11 +18,14 @@ import {
 import { isRuntimeProviderSearchQueryWithinLimit } from './runtime-provider-search-bounds'
 import { getJiraRuntimeTarget, type RuntimeJiraSettings } from './runtime-jira-target'
 
-export async function jiraCreateIssue(
-  settings: RuntimeJiraSettings,
+export async function jiraCreateIssue(settings: RuntimeJiraSettings, args: JiraCreateIssueArgs) {
+  return jiraCreateIssueForTarget(getJiraRuntimeTarget(settings), args)
+}
+
+export async function jiraCreateIssueForTarget(
+  target: RuntimeClientTarget,
   args: JiraCreateIssueArgs
 ): Promise<JiraCreateIssueResult> {
-  const target = getJiraRuntimeTarget(settings)
   if (target.kind === 'environment' && (args.userFieldKeys?.length ?? 0) > 0) {
     await assertRuntimeEnvironmentCapability(
       target.environmentId,

@@ -38,10 +38,18 @@ function notifyUpdateListeners(): void {
 
 function notifyAutostashConflict(outcome: GitPausedOperationOutcome | void): void {
   if (outcome?.kind === 'autostash-conflict') {
-    toast.warning('The rebase ended, but restoring the autostash created conflicts.', {
-      description:
-        'Review the unmerged files before starting another Git operation. Git kept the stash.'
-    })
+    toast.warning(
+      translate(
+        'scmPaused.autostashRestoredConflicts',
+        'The rebase ended, but restoring the autostash created conflicts.'
+      ),
+      {
+        description: translate(
+          'scmPaused.autostashRestoredConflictsDescription',
+          'Review the unmerged files before starting another Git operation. Git kept the stash.'
+        )
+      }
+    )
   }
 }
 
@@ -126,8 +134,12 @@ export function usePausedOperation({
           if (
             outcome?.kind === 'empty-replay' &&
             (await confirm({
-              title: 'Skip empty rebase step?',
-              description: `Git found no changes to replay from ${outcome.replayOid.slice(0, 12)}. Skip this commit and continue the rebase, or cancel to leave it paused.`,
+              title: translate('scmPaused.skipEmptyRebaseTitle', 'Skip empty rebase step?'),
+              description: translate(
+                'scmPaused.skipEmptyRebaseDescription',
+                'Git found no changes to replay from {{replayOid}}. Skip this commit and continue the rebase, or cancel to leave it paused.',
+                { replayOid: outcome.replayOid.slice(0, 12) }
+              ),
               confirmLabel: 'Skip step',
               confirmVariant: 'destructive'
             }))

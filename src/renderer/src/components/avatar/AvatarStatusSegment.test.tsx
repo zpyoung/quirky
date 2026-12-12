@@ -97,6 +97,47 @@ describe('AvatarStatusSegment', () => {
     expect(segment()?.querySelector('svg')?.getAttribute('class')).toContain('text-agent-failed')
   })
 
+  it('does not count informational direct updates as reaching you directly while down', () => {
+    mocks.data = {
+      ...mocks.data,
+      state: avatarState({
+        session: { status: 'down', downReason: 'crashed' },
+        items: [
+          inboxItem({ id: 'a', kind: 'ask', state: 'direct' }),
+          inboxItem({ id: 'b', kind: 'workstream-decision', state: 'delivered-direct' }),
+          // source-only blocking item: counted here, answered at its source, not in the avatar
+          inboxItem({ id: 'c', kind: 'permission', state: 'direct' }),
+          inboxItem({ id: 'd', kind: 'finished', state: 'direct', informational: true }),
+          inboxItem({ id: 'e', kind: 'pr-ready', state: 'direct', informational: true }),
+          inboxItem({ id: 'f', kind: 'loop-cap', state: 'held' })
+        ]
+      })
+    }
+    render(<AvatarStatusSegment iconOnly={false} />)
+
+    expect(segment()?.dataset.avatarTone).toBe('down')
+    expect(segment()?.textContent).toBe('Avatar stopped3')
+    expect(segment()?.getAttribute('aria-label')).toContain('3 reaching you directly')
+  })
+
+  it('counts blocking waiting items from the shared items, not a stale host count', () => {
+    const items = [
+      inboxItem({ id: 'a', kind: 'permission', state: 'direct' }),
+      inboxItem({ id: 'b', kind: 'heimdall-approval', state: 'batched', batchId: 'b1' }),
+      inboxItem({ id: 'c', kind: 'loop-cap', state: 'held' }),
+      inboxItem({ id: 'd', kind: 'finished', state: 'direct', informational: true })
+    ]
+    mocks.data = {
+      ...mocks.data,
+      state: { ...avatarState({ items }), needsYou: 99 }
+    }
+    render(<AvatarStatusSegment iconOnly={false} />)
+
+    expect(segment()?.dataset.avatarTone).toBe('needs-you')
+    expect(segment()?.textContent).toBe('2 need you')
+    expect(segment()?.getAttribute('aria-label')).toContain('2 need you')
+  })
+
   it('opens the avatar tab on click', () => {
     render(<AvatarStatusSegment iconOnly={false} />)
 

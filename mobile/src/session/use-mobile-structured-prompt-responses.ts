@@ -40,12 +40,15 @@ export function useMobileStructuredPromptResponses(args: {
   /** Host takes structured `answers`; otherwise the answer is packed into `optionId`. */
   questionAnswersSupported: boolean | null
   onSendError: (message: string) => void
+  /** The prompt the person chose to answer, which the session shows; null answers the first. */
+  focusedPromptId?: string | null
 }): {
   groupedDraft: GroupedQuestionDraft | null
   respondPermission: (optionId: string) => Promise<boolean>
   respondQuestion: (answer: string) => Promise<boolean>
 } {
   const { needsYou, mutate, onSendError, questionAnswersSupported, sessionKey, stateRef } = args
+  const focusedPromptId = args.focusedPromptId ?? null
   const { client, sessionId, epoch } = needsYou ?? {}
   const answerInNeedsYou = useCallback(
     async (target: { itemId: string; expectedRevision: number }, answer: NeedsYouAnswer) => {
@@ -85,7 +88,7 @@ export function useMobileStructuredPromptResponses(args: {
     async (optionId: string): Promise<boolean> => {
       const target = structuredApprovalResponseTarget(
         optionId,
-        actionableStructuredApproval(stateRef.current)
+        actionableStructuredApproval(stateRef.current, focusedPromptId)
       )
       if (!target) {
         return false
@@ -104,7 +107,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return result.status === 'accepted'
     },
-    [answerInNeedsYou, client, mutate, onSendError, stateRef]
+    [answerInNeedsYou, client, focusedPromptId, mutate, onSendError, stateRef]
   )
 
   const sendAnswers = useCallback(
@@ -147,7 +150,7 @@ export function useMobileStructuredPromptResponses(args: {
 
   const respondQuestion = useCallback(
     async (answer: string): Promise<boolean> => {
-      const prompt = actionableStructuredQuestion(stateRef.current)
+      const prompt = actionableStructuredQuestion(stateRef.current, focusedPromptId)
       if (prompt?.body.questions) {
         const promptKey = groupedQuestionPromptKey(prompt.itemId, prompt.revision)
         const grouped = advanceGroupedQuestion({
@@ -204,7 +207,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return result.status === 'accepted'
     },
-    [groupedDraft, onSendError, sendAnswers, sessionKey, stateRef]
+    [focusedPromptId, groupedDraft, onSendError, sendAnswers, sessionKey, stateRef]
   )
 
   return { groupedDraft, respondPermission, respondQuestion }

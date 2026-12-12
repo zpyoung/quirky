@@ -212,6 +212,9 @@ export function MermaidFence({ code, isIncomplete, language, meta }: FenceProps)
           <CopyButton code={code} />
         </>
       }
+      expand={() => (
+        <MermaidFence code={code} isIncomplete={false} language={language} meta={meta} />
+      )}
       state={{ 'data-qmd-data': 'mermaid' }}
     >
       {showSource ? (
