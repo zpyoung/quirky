@@ -427,6 +427,7 @@ export async function prepareObjectiveDispatchWorkspace(args: {
     displayNameKind: 'user',
     runHooks: false,
     setupDecision: 'run',
+    unattendedWorkerSetup: true,
     awaitTerminalProvisioning: true,
     observeSetupCompletion: true,
     activate: false,
