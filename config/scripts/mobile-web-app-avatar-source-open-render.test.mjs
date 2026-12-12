@@ -216,10 +216,37 @@ async function openPage() {
 }
 
 async function publishLedger(page) {
-  await page.waitForFunction(
-    (method) => globalThis.__quirkyRenderCheckSubscribes.some((entry) => entry.method === method),
-    LEDGER
+  await page.waitForFunction(() =>
+    globalThis.__quirkyRenderCheckRequests.some(({ method }) => method === 'avatar.state')
   )
+  await page.evaluate((frameVersion) => {
+    globalThis.quirkyBridge.onmessage({
+      data: JSON.stringify({
+        v: frameVersion,
+        type: 'state',
+        connection: {
+          state: 'connected',
+          reconnectAttempt: 0,
+          lastConnectedAt: 1,
+          lastInboundAt: 1,
+          generation: 0
+        }
+      })
+    })
+  }, version)
+  try {
+    await page.waitForFunction(
+      (method) => globalThis.__quirkyRenderCheckSubscribes.some((entry) => entry.method === method),
+      LEDGER,
+      { timeout: 15_000 }
+    )
+  } catch (error) {
+    const seen = await page.evaluate(() => ({
+      requests: globalThis.__quirkyRenderCheckRequests.map(({ method }) => method),
+      subscribes: globalThis.__quirkyRenderCheckSubscribes.map(({ method }) => method)
+    }))
+    throw new Error(`${LEDGER} never opened: ${JSON.stringify(seen)}`, { cause: error })
+  }
   const posted = await page.evaluate(
     ({ method, items }) => {
       const stream = globalThis.__quirkyRenderCheckSubscribes.find(
