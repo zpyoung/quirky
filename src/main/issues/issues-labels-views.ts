@@ -56,6 +56,7 @@ export function replaceIssueLabels(
   issueUid: string,
   labelKeys: string[]
 ): void {
+  scope.noteIssue(issueUid)
   scope.db.prepare('DELETE FROM issue_labels WHERE issue_uid = ?').run(issueUid)
   const insert = scope.db.prepare('INSERT INTO issue_labels (issue_uid, name_lower) VALUES (?, ?)')
   for (const key of labelKeys) {

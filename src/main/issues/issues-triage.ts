@@ -162,10 +162,27 @@ export function buildSummary(
       projectKey: project.projectKey,
       prefix: project.prefix,
       triageCount: count ? readNumberOrZero(count, 'triage') + readNumberOrZero(count, 'stale') : 0,
-      openCount: count ? readNumberOrZero(count, 'open') : 0
+      openCount: count ? readNumberOrZero(count, 'open') : 0,
+      workflowPendingCount: workflowPendingCount(db, project.projectKey)
     }
   })
   return { revision, perProject, lastConversion }
+}
+
+/** Open workflow approvals plus revisions waiting for review. */
+function workflowPendingCount(db: Database.Database, projectKey: string): number {
+  const row = db
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM workflow_offers o
+            JOIN workflow_runs r ON r.id = o.run_id
+            WHERE o.status = 'open' AND r.project_key = ?) +
+         (SELECT COUNT(*) FROM workflow_revisions v
+            JOIN workflows w ON w.uid = v.workflow_uid
+            WHERE v.status = 'proposed' AND w.project_key = ?) AS pending`
+    )
+    .get(projectKey, projectKey)
+  return row ? readNumberOrZero(row, 'pending') : 0
 }
 
 function readNumberOrZero(row: SqliteRow, column: string): number {
