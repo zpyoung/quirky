@@ -11,6 +11,7 @@ import {
   type PtySessionListScope
 } from '../../../../shared/pty-listed-session'
 import { ptyOwnership } from '../provider/ownership-state'
+import { listProcessesWithAmbiguousOwners } from './session-listing-ambiguous-owners'
 import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
 import {
   getConnectionExecutionHostId,
@@ -51,6 +52,7 @@ export function installPtySessionListingIpcHandler(deps: {
       const deduped = new Map<string, PtyListedSession>()
       const admission = new PtyProcessListAdmission()
       const diagnostic = scope?.includeUnrouted === true
+      const ambiguousLocalIds = new Set<string>()
       await visitPtyProcessListingsInBatches(
         scope === undefined
           ? registeredPtyProviders()
@@ -65,7 +67,13 @@ export function installPtySessionListingIpcHandler(deps: {
           if (diagnostic && hostId === LOCAL_EXECUTION_HOST_ID) {
             return provider.listProcesses({ includeUnrouted: true })
           }
-          return hostId === LOCAL_EXECUTION_HOST_ID || scope !== undefined
+          if (hostId === LOCAL_EXECUTION_HOST_ID) {
+            return listProcessesWithAmbiguousOwners(provider).then((listing) => {
+              listing.ambiguousIds.forEach((id) => ambiguousLocalIds.add(id))
+              return listing.processes
+            })
+          }
+          return scope !== undefined
             ? provider.listProcesses()
             : provider.listProcesses().catch(() => [])
         },
@@ -80,6 +88,8 @@ export function installPtySessionListingIpcHandler(deps: {
           }
           for (const rawSession of sessions) {
             const session = admission.admit(rawSession)
+            const ownerAmbiguous =
+              hostId === LOCAL_EXECUTION_HOST_ID && ambiguousLocalIds.has(session.id)
             // Why: kill actions only send back the PTY id, so rebuild ownership while listing to keep reconnect-discovered remote sessions routed to their provider.
             ptyOwnership.set(session.id, hostId)
             deduped.set(diagnostic ? ptySessionIdentity(session) : session.id, {
@@ -97,7 +107,9 @@ export function installPtySessionListingIpcHandler(deps: {
                 ? { rootProcessId: session.rootProcessId }
                 : {}),
               ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
+              ...(ownerAmbiguous ? { ownerAmbiguous: true as const } : {}),
               fencedTermination:
+                !ownerAmbiguous &&
                 !duplicated.has(session.id) &&
                 hostId === LOCAL_EXECUTION_HOST_ID &&
                 provider.supportsFencedTermination?.(session.id) === true,
@@ -110,7 +122,8 @@ export function installPtySessionListingIpcHandler(deps: {
               agentOwnership:
                 (session.agentSessionOwners?.length ?? 0) > 0
                   ? 'present'
-                  : !duplicated.has(session.id) &&
+                  : !ownerAmbiguous &&
+                      !duplicated.has(session.id) &&
                       provider.providesAgentSessionOwnerListings?.(session.id) === true
                     ? 'absent'
                     : 'unknown'

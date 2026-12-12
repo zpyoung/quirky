@@ -30,6 +30,7 @@ on:
             terminal-clipboard-per-gesture,
             terminal-daemon-exit-record,
             terminal-daemon-resolver-socket-close,
+            terminal-inventory-ambiguous-owner,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
             terminal-link-rules,
@@ -308,6 +309,51 @@ jobs:
           bun --bun node_modules/vitest/vitest.mjs run --config config/vitest.config.ts --project bun --reporter=verbose \
             src/main/daemon/daemon-health.test.ts
           echo "::endgroup::"
+
+  terminal-inventory-ambiguous-owner:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-inventory-ambiguous-owner'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the ambiguous-owner listing files
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            src/main/ipc/pty/ipc/session-listing.ts
+            src/main/ipc/pty/ipc/session-listing-ambiguous-owners.ts
+            src/main/ipc/pty-activation-inventory-scope.test.ts
+            src/shared/pty-listed-session.ts
+            src/renderer/src/components/status-bar/resource-pty-view-model.ts
+            src/renderer/src/components/status-bar/resource-pty-view-model.test.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+      - name: Run inert inventory, routing and teardown refusal fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/inventory-ambiguous-owner.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/ipc/pty-activation-inventory-scope.test.ts \
+            src/main/ipc/pty-session-liveness-and-ownership.test.ts \
+            src/main/daemon/daemon-pty-router-inventory.test.ts \
+            src/main/daemon/daemon-pty-router-legacy-owner.test.ts \
+            src/main/daemon/daemon-session-owner-resolution.test.ts \
+            src/main/runtime/worktree-teardown.test.ts \
+            src/renderer/src/components/status-bar/resource-pty-view-model.test.ts
 
   terminal-quick-command-policy:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-quick-command-policy'

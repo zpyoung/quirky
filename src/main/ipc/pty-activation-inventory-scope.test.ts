@@ -3,6 +3,7 @@ import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { installPtyInspectIpcHandlers } from './pty/ipc/inspect'
 import { setRuntimeDesktopSurface } from '../runtime/runtime-desktop-surface'
 import type { PtyProcessInfo } from '../providers/pty-provider-contract'
+import { TerminalSessionOwnerUnverifiedError } from '../daemon/daemon-errors'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -242,5 +243,97 @@ describe('scoped activation PTY inventory', () => {
     } finally {
       setRuntimeDesktopSurface(null)
     }
+  })
+
+  describe('a session id reported by two daemons without owner proof', () => {
+    const exactOwner: PtyProcessInfo = {
+      id: 'exact',
+      incarnationId: 'A',
+      cwd: '/exact',
+      title: 'exact',
+      inventorySourceId: 'current-daemon',
+      routed: true
+    }
+    const rejectedCandidate: PtyProcessInfo = {
+      id: 'exact',
+      incarnationId: 'B',
+      cwd: '/other-workspace',
+      title: 'other',
+      inventorySourceId: 'legacy-daemon',
+      routed: false
+    }
+    const ambiguousCandidates: PtyProcessInfo[] = [
+      { id: 'ambiguous', cwd: '/first-workspace', title: 'first', inventorySourceId: 'first' },
+      { id: 'ambiguous', cwd: '/second-workspace', title: 'second', inventorySourceId: 'second' }
+    ]
+
+    function installRouterLikeProvider(
+      raw: PtyProcessInfo[],
+      extra: { supportsFencedTermination?: () => boolean } = {}
+    ) {
+      const shutdown = vi.fn(async () => {})
+      const listProcesses = vi.fn(async (opts?: { includeUnrouted?: boolean }) => {
+        if (!opts?.includeUnrouted) {
+          throw new TerminalSessionOwnerUnverifiedError('ambiguous')
+        }
+        return raw
+      })
+      installDaemonTestProvider({ listProcesses, shutdown, ...extra })
+      installPtyInspectIpcHandlers({ getLocalPtyProviderStartupPromise: () => undefined })
+      return { listProcesses, shutdown }
+    }
+
+    it('lists exact owner rows and an id-only row without borrowing a candidate or stop authority', async () => {
+      const { listProcesses, shutdown } = installRouterLikeProvider(
+        [exactOwner, rejectedCandidate, ...ambiguousCandidates],
+        { supportsFencedTermination: () => true }
+      )
+
+      const sessions = await handlers.get('pty:listSessions')!(null, undefined)
+
+      expect(sessions).toEqual([
+        expect.objectContaining({
+          id: 'exact',
+          incarnationId: 'A',
+          cwd: '/exact',
+          fencedTermination: true
+        }),
+        expect.objectContaining({
+          id: 'ambiguous',
+          cwd: '',
+          title: '',
+          ownerAmbiguous: true,
+          fencedTermination: false,
+          agentOwnership: 'unknown'
+        })
+      ])
+      expect(JSON.stringify(sessions)).not.toMatch(
+        /workspace|legacy-daemon|current-daemon|first|second/
+      )
+      expect(listProcesses.mock.calls.map(([opts]) => opts)).toEqual([
+        undefined,
+        { includeUnrouted: true }
+      ])
+      expect(shutdown).not.toHaveBeenCalled()
+    })
+
+    it('still rejects when the inventory itself is unverified', async () => {
+      const { listProcesses } = installRouterLikeProvider([])
+      listProcesses.mockRejectedValue(
+        new TerminalSessionOwnerUnverifiedError('incomplete inventory')
+      )
+
+      await expect(handlers.get('pty:listSessions')!(null, undefined)).rejects.toBeInstanceOf(
+        TerminalSessionOwnerUnverifiedError
+      )
+    })
+
+    it('rethrows when the provider cannot attribute its candidate rows', async () => {
+      installRouterLikeProvider([{ id: 'ambiguous', cwd: '/', title: 'unattributed' }])
+
+      await expect(handlers.get('pty:listSessions')!(null, undefined)).rejects.toBeInstanceOf(
+        TerminalSessionOwnerUnverifiedError
+      )
+    })
   })
 })

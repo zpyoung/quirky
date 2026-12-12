@@ -112,6 +112,27 @@ describe('local PTY view model', () => {
     expect(rows.every((row) => row.binding === 'pending' && row.tabId === null)).toBe(true)
   })
 
+  it('never binds an id-only row whose owner two daemons left unproven', () => {
+    const rows = buildResourcePtyRows({
+      ...base(),
+      sessions: [
+        session('pty-tab', {
+          incarnationId: undefined,
+          cwd: '',
+          title: '',
+          ownerAmbiguous: true,
+          fencedTermination: false
+        })
+      ]
+    })
+    expect(rows[0]).toMatchObject({
+      binding: 'pending',
+      tabId: null,
+      paneKey: null,
+      workspace: null
+    })
+  })
+
   it('keeps legacy processes from distinct daemons as separate rows without incarnation metadata', () => {
     const rows = buildResourcePtyRows({
       ...base(),

@@ -132,7 +132,9 @@ export function buildResourcePtyRows(args: {
     countsById.set(session.id, (countsById.get(session.id) ?? 0) + 1)
   }
   return [...sessions.values()].map((session): ResourcePtyRow => {
-    const routeUnknown = session.routed === undefined && (countsById.get(session.id) ?? 0) > 1
+    const routeUnknown =
+      session.ownerAmbiguous === true ||
+      (session.routed === undefined && (countsById.get(session.id) ?? 0) > 1)
     const tabId =
       session.routed === false || routeUnknown
         ? null

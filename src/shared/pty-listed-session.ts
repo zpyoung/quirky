@@ -34,6 +34,8 @@ export type PtyListedSession = {
   inventorySourceId?: string
   /** Whether this candidate is the established route for its id; absent on older publishers. */
   routed?: boolean
+  /** Several daemons report this id without owner proof; the row carries no workspace, route or stop authority. */
+  ownerAmbiguous?: true
   fencedTermination?: boolean
   rootProcessId?: number
   /** Recently observed process name; inventory reads never initiate process inspection. */
