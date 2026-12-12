@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Loader2, Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -18,6 +18,7 @@ import type {
   PipelineStage,
   PipelineValidationIssue
 } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
+import { FlowProblemsBanner } from '../../flow-canvas/FlowProblemsBanner'
 import { NewPipelineDialog } from './NewPipelineDialog'
 import {
   createEmptyStage,
@@ -415,14 +416,10 @@ export function PipelinesSettingsSection(): React.JSX.Element {
       {activeEntry ? (
         <>
           {liveIssues.length > 0 ? (
-            <div
-              role="alert"
-              data-slot="pipeline-validation-banner"
-              className="flex items-start gap-2.5 rounded-lg border border-destructive/50 bg-destructive/10 px-3.5 py-2.5 text-xs text-foreground"
-            >
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <div className="space-y-1">
-                <p className="font-medium">
+            <FlowProblemsBanner
+              slot="pipeline-validation-banner"
+              summary={
+                <>
                   <span className="font-semibold text-destructive">
                     {fileNameForEntry(activeEntry)}
                     {translate(
@@ -444,15 +441,13 @@ export function PipelinesSettingsSection(): React.JSX.Element {
                   {liveIssues
                     .map((issue) => formatIssueLine(issue, draftDef?.stages ?? []))
                     .join(' ')}
-                </p>
-                <p className="text-muted-foreground">
-                  {translate(
-                    'settings.pipelines.invalidNote',
-                    "This pipeline can't be picked for new workstreams until it's fixed. Running workstreams keep their own copy and aren't affected."
-                  )}
-                </p>
-              </div>
-            </div>
+                </>
+              }
+              note={translate(
+                'settings.pipelines.invalidNote',
+                "This pipeline can't be picked for new workstreams until it's fixed. Running workstreams keep their own copy and aren't affected."
+              )}
+            />
           ) : null}
           {saveError ? (
             <div
