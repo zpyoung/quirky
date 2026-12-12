@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            mobile-prompt-cache-countdown,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -619,57 +618,6 @@ jobs:
           name: mobile-system-default-usage
           path: ${{ runner.temp }}/mobile-system-default-usage/
           if-no-files-found: error
-
-  mobile-prompt-cache-countdown:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'mobile-prompt-cache-countdown'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-      - uses: ./.github/actions/build-mobile-web-bundle
-      - run: pnpm exec playwright-core install chromium --only-shell
-      - name: Check host cache deadline and the tabs that carry it
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/shared/claude-prompt-cache-deadline.test.ts
-          src/main/runtime/runtime-mobile-session-cache-deadline-projection.test.ts
-          src/main/runtime/runtime-mobile-structured-tab-status.test.ts
-          src/main/runtime/runtime-mobile-session-incarnation-projection.test.ts
-          src/main/runtime/runtime-worktree-agent-rows-structured.test.ts
-          src/main/runtime/runtime-worktree-agent-rows-verdict.test.ts
-      - name: Check phone countdown, active-tab gating and worktree rows
-        if: ${{ !cancelled() }}
-        working-directory: mobile
-        run: >-
-          pnpm exec vitest run
-          src/components/PromptCacheCountdown.test.tsx
-          src/components/WorktreeAgentRow.chat-identity.test.tsx
-          src/session/mobile-session-cache-deadline.test.ts
-      - name: Render the countdown on the verified mobile page
-        if: ${{ !cancelled() }}
-        env:
-          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          config/scripts/mobile-web-app-prompt-cache-countdown-render.test.mjs
-      - name: Lint and typecheck changed source
-        if: ${{ !cancelled() }}
-        run: |
-          files=(
-            src/shared/claude-prompt-cache-deadline.ts
-            src/shared/runtime-mobile-session-tab-contracts.ts
-            src/main/runtime/runtime-mobile-structured-tab-status.ts
-            src/main/runtime/runtime-mobile-session-projection.ts
-            src/main/runtime/runtime-mobile-session-projection-contract.ts
-            src/main/runtime/runtime-worktree-agent-rows.ts
-            src/main/runtime/session-lifecycle/projection/prune-mobile-session-tab-group-layout.ts
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
 
   default-agent:
     if: inputs.diagnostics == 'default-agent'
