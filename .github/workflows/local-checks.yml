@@ -63,6 +63,7 @@ on:
             avatar-unchanged-poll-stability,
             avatar-pane-polish,
             avatar-phone-status,
+            avatar-source-open,
             avatar-briefing-locales
           ]
         default: contracts
@@ -508,6 +509,54 @@ jobs:
           mobile/src/session/MobileNativeChatView.tsx
           mobile/src/session/use-mobile-native-chat-controller.ts
           mobile/src/session/use-mobile-native-chat-input-lease.ts
+
+  avatar-source-open:
+    if: inputs.diagnostics == 'avatar-source-open' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm run build:packages
+      - name: Check mounted phone Avatar source routes
+        env:
+          QUIRKY_AVATAR_SOURCE_SCREENSHOTS: ${{ runner.temp }}/avatar-source-open
+        run: |
+          export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome)"
+          test -x "$QUIRKY_MOBILE_WEB_RENDER_BROWSER"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            config/scripts/mobile-web-app-avatar-source-open-render.test.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: avatar-source-open-screenshots
+          path: ${{ runner.temp }}/avatar-source-open/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Verify the shipped mobile web bundle and original byte cap
+        if: '!cancelled()'
+        run: pnpm run build:mobile-web
+      - name: Check source target rules
+        if: '!cancelled()'
+        run: >-
+          pnpm --dir mobile exec vitest run
+          src/needs-you/needs-you-source-target.test.ts
+      - name: Typecheck phone source routing
+        if: '!cancelled()'
+        run: >-
+          pnpm typecheck:files --
+          mobile/src/needs-you/needs-you-source-target.ts
+          mobile/src/needs-you/NeedsYouRow.tsx
+          mobile/src/needs-you/NeedsYouFloorDetail.tsx
 
   avatar-briefing-locales:
     if: inputs.diagnostics == 'avatar-briefing-locales' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')

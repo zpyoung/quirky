@@ -9,7 +9,12 @@ import { NeedsYouButton } from './NeedsYouButton'
 import { describeOutcome } from './NeedsYouRow'
 import { itemTitle, originParts } from './needs-you-item-text'
 import type { NeedsYouActionOutcome, NeedsYouAnswer } from './needs-you-operations'
-import { needsYouSourceTarget, type NeedsYouSourceTarget } from './needs-you-source-target'
+import {
+  needsYouSourceTarget,
+  needsYouSourceUnavailable,
+  SOURCE_UNAVAILABLE_HINT,
+  type NeedsYouSourceTarget
+} from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
 import type { NeedsYouItemRow } from './needs-you-view'
 
@@ -106,6 +111,10 @@ export function NeedsYouFloorDetail({
             onPress={() => onOpenSource(target)}
           />
         </View>
+      ) : needsYouSourceUnavailable(row, allowItemFallback) ? (
+        <Text testID="needs-you-source-unavailable" style={styles.message}>
+          {SOURCE_UNAVAILABLE_HINT}
+        </Text>
       ) : null}
     </View>
   )

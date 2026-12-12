@@ -6,7 +6,12 @@ import { NeedsYouAnswerControls } from './NeedsYouAnswerControls'
 import { NeedsYouButton } from './NeedsYouButton'
 import { itemTitle, originParts, resolutionSummary, waitLabel } from './needs-you-item-text'
 import type { NeedsYouActionOutcome, NeedsYouAnswer } from './needs-you-operations'
-import { needsYouSourceTarget, type NeedsYouSourceTarget } from './needs-you-source-target'
+import {
+  needsYouSourceTarget,
+  needsYouSourceUnavailable,
+  SOURCE_UNAVAILABLE_HINT,
+  type NeedsYouSourceTarget
+} from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
 import type { NeedsYouItemRow } from './needs-you-view'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -186,6 +191,11 @@ export function NeedsYouRow({
             {outcome !== null ? (
               <Text style={outcome.tone === 'error' ? styles.error : styles.message}>
                 {outcome.text}
+              </Text>
+            ) : null}
+            {needsYouSourceUnavailable(row, allowItemFallback) ? (
+              <Text testID="needs-you-source-unavailable" style={styles.message}>
+                {SOURCE_UNAVAILABLE_HINT}
               </Text>
             ) : null}
             {cancelLabel !== undefined || (target !== null && item.answerShape !== 'none') ? (
