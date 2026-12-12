@@ -9,6 +9,7 @@ import {
   type NativeChatWorkDetail
 } from '../../../../shared/native-chat-appearance-settings'
 import { useAppStore } from '../../store'
+import { publishChatWorkDetail } from '../chat/use-chat-work-detail'
 import { Button } from '../ui/button'
 import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
 import { getChatWorkDetailOptions } from './chat-appearance-search'
@@ -143,8 +144,12 @@ function RemoteChatWorkDetailSetting({
         { nativeChatWorkDetail: value },
         { timeoutMs: SETTINGS_TIMEOUT_MS, expectedEnvironmentPairingRevision: pairingRevision }
       )
+      const saved = readRemoteWorkDetail(result)
+      if (saved.kind === 'ready') {
+        publishChatWorkDetail(environmentId, pairingRevision, saved.value)
+      }
       if (!signal.aborted) {
-        setRemote(readRemoteWorkDetail(result))
+        setRemote(saved)
       }
     } catch (error) {
       if (!signal.aborted) {

@@ -21,7 +21,7 @@ vi.mock('@/runtime/runtime-host-contact-regained', () => ({
   }
 }))
 
-import { useChatWorkDetail } from './use-chat-work-detail'
+import { publishChatWorkDetail, useChatWorkDetail } from './use-chat-work-detail'
 
 const SERVER = { kind: 'environment', environmentId: 'server-1' } as const
 
@@ -56,6 +56,36 @@ describe("a server chat's Work detail", () => {
     regainContact()
     await waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(2))
     await act(async () => {})
+    expect(result.current).toBe('detailed')
+  })
+
+  it('takes a Work detail saved on its host at once, without a remount or a second read', async () => {
+    mocks.callRuntimeRpc.mockResolvedValueOnce(hostSays('compact'))
+    const { result } = renderHook(() => useChatWorkDetail(SERVER))
+    await waitFor(() => expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(result.current).toBe('compact')
+
+    act(() => publishChatWorkDetail('server-2', undefined, 'detailed'))
+    // a save made under another pairing of this host is not this chat's host
+    act(() => publishChatWorkDetail('server-1', 7, 'detailed'))
+    expect(result.current).toBe('compact')
+
+    act(() => publishChatWorkDetail('server-1', undefined, 'detailed'))
+    expect(result.current).toBe('detailed')
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a saved Work detail over a read sent before the save', async () => {
+    let answer: (reply: unknown) => void = () => undefined
+    mocks.callRuntimeRpc.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    const { result } = renderHook(() => useChatWorkDetail(SERVER))
+    act(() => publishChatWorkDetail('server-1', undefined, 'detailed'))
+    await act(async () => answer(hostSays('compact')))
     expect(result.current).toBe('detailed')
   })
 })
