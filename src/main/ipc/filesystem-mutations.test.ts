@@ -1,5 +1,7 @@
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
+import { TRUSTED_RENDERER_ID, trustedRendererEvent } from './trusted-renderer-event.test-fixture'
 
 const handlers = new Map<string, (_event: unknown, args: unknown) => Promise<unknown>>()
 const { handleMock, copyFileMock, lstatMock, mkdirMock, renameMock, writeFileMock, realpathMock } =
@@ -87,8 +89,11 @@ describe('registerFilesystemMutationHandlers', () => {
     renameMock.mockResolvedValue(undefined)
     copyFileMock.mockResolvedValue(undefined)
 
+    setTrustedBrowserRendererWebContentsId(TRUSTED_RENDERER_ID)
     registerFilesystemMutationHandlers(store as never)
   })
+
+  afterEach(() => setTrustedBrowserRendererWebContentsId(null))
 
   // ── fs:createFile ──────────────────────────────────────────────
 
@@ -420,7 +425,10 @@ describe('registerFilesystemMutationHandlers', () => {
     'rejects %s before local fallback when the expected execution host is SSH',
     async (channel, args) => {
       await expect(
-        handlers.get(channel)!(null, { ...args, expectedExecutionHostId: 'ssh:ssh-1' })
+        handlers.get(channel)!(trustedRendererEvent(), {
+          ...args,
+          expectedExecutionHostId: 'ssh:ssh-1'
+        })
       ).rejects.toThrow('Workspace host changed; refresh and try again')
 
       expect(writeFileMock).not.toHaveBeenCalled()

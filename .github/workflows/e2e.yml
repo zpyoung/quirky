@@ -717,6 +717,8 @@ jobs:
             src/main/ipc/external-file-transfer-authority.test.ts
             src/main/ipc/filesystem-mutations-runtime-upload.test.ts
             src/main/ipc/filesystem-import.test.ts
+            src/main/ipc/filesystem-mutations.test.ts
+            src/main/ipc/filesystem-document-folder-writes.test.ts
           )
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
           RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \

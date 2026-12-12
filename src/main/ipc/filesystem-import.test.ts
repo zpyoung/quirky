@@ -195,7 +195,7 @@ describe('fs:importExternalPaths', () => {
     const sourcePath = '/tmp/dropped/logo.png'
     mockSourceFile(sourcePath)
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: unknown[] }
@@ -235,7 +235,7 @@ describe('fs:importExternalPaths', () => {
       }
     })
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; reason?: string }[] }
@@ -266,7 +266,7 @@ describe('fs:importExternalPaths', () => {
       ])
       .mockResolvedValue([])
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; kind?: string }[] }
@@ -293,7 +293,7 @@ describe('fs:importExternalPaths', () => {
       throw enoent()
     })
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; destPath?: string; renamed?: boolean }[] }
@@ -319,7 +319,7 @@ describe('fs:importExternalPaths', () => {
     })
     readdirMock.mockResolvedValue([])
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; destPath?: string; renamed?: boolean }[] }
@@ -335,7 +335,7 @@ describe('fs:importExternalPaths', () => {
     const sourcePath = '/tmp/dropped/link.txt'
     mockSymlinkSource(sourcePath)
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; reason?: string }[] }
@@ -367,7 +367,7 @@ describe('fs:importExternalPaths', () => {
       }
     ])
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; reason?: string }[] }
@@ -398,7 +398,7 @@ describe('fs:importExternalPaths', () => {
       }
     ])
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: [sourcePath],
       destDir
     })) as { results: { status: string; reason?: string }[] }
@@ -426,7 +426,7 @@ describe('fs:importExternalPaths', () => {
     })
 
     await expect(
-      handlers.get('fs:importExternalPaths')!(null, {
+      handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
         sourcePaths: [sourcePath],
         destDir: '/outside/evil'
       })
@@ -442,7 +442,7 @@ describe('fs:importExternalPaths', () => {
       throw enoent()
     })
 
-    const result = (await handlers.get('fs:importExternalPaths')!(null, {
+    const result = (await handlers.get('fs:importExternalPaths')!(trustedRendererEvent(), {
       sourcePaths: sources,
       destDir
     })) as {

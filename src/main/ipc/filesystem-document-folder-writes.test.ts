@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence'
 import type * as RepoWorktrees from '../repo-worktrees'
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
+import { TRUSTED_RENDERER_ID, trustedRendererEvent } from './trusted-renderer-event.test-fixture'
 
 type Handler = (event: unknown, args: unknown) => Promise<unknown>
 
@@ -56,7 +58,7 @@ function call(channel: string, args: unknown): Promise<unknown> {
   if (!handler) {
     throw new Error(`no handler for ${channel}`)
   }
-  return handler(null, args)
+  return handler(trustedRendererEvent(), args)
 }
 
 let base: string
@@ -75,10 +77,12 @@ beforeEach(async () => {
   await writeFile(note, '# note\n')
   await writeFile(join(base, 'shot.png'), 'png')
   projectPaths = []
+  setTrustedBrowserRendererWebContentsId(TRUSTED_RENDERER_ID)
   registerFilesystemMutationHandlers(STORE)
 })
 
 afterEach(async () => {
+  setTrustedBrowserRendererWebContentsId(null)
   await rm(base, { recursive: true, force: true })
 })
 

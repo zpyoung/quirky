@@ -157,7 +157,7 @@ export function registerFilesystemMutationHandlers(
   ipcMain.handle(
     'fs:importExternalPaths',
     async (
-      _event,
+      event,
       args: {
         sourcePaths: string[]
         destDir: string
@@ -166,6 +166,7 @@ export function registerFilesystemMutationHandlers(
         access?: LocalFileAccess
       } & SshMutationExpectation
     ): Promise<{ results: ImportItemResult[] }> => {
+      assertTrustedExternalFileTransfer(event)
       assertSshMutationExpectation(
         args.connectionId,
         args.expectedSshTargetId,
@@ -267,13 +268,14 @@ export function registerFilesystemMutationHandlers(
   ipcMain.handle(
     'fs:resolveDroppedPathsForAgent',
     async (
-      _event,
+      event,
       args: {
         paths: string[]
         worktreePath: string
         connectionId?: string
       } & SshMutationExpectation
     ): Promise<ResolveDroppedPathsResult> => {
+      assertTrustedExternalFileTransfer(event)
       assertSshMutationExpectation(
         args.connectionId,
         args.expectedSshTargetId,

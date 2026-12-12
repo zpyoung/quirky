@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   stage: vi.fn(),
   stream: vi.fn(),
   attachmentUpload: vi.fn(),
-  resolveEnvironment: vi.fn()
+  resolveEnvironment: vi.fn(),
+  importOne: vi.fn(),
+  resolveDestination: vi.fn(),
+  resolveDropped: vi.fn()
 }))
 
 vi.mock('electron', () => ({
@@ -30,6 +33,15 @@ vi.mock('./agent-session-attachment-upload', () => ({
 }))
 vi.mock('../../shared/runtime-environment-store', () => ({
   resolveEnvironment: mocks.resolveEnvironment
+}))
+vi.mock('./filesystem-import-local', () => ({ importOneSource: mocks.importOne }))
+vi.mock('./dropped-path-resolution', () => ({
+  resolveLocalDroppedPathsForAgent: mocks.resolveDropped
+}))
+vi.mock('./local-file-access-resolution', () => ({
+  resolveLocalRequestPath: mocks.resolveDestination,
+  resolveLocalRenamePaths: vi.fn(),
+  resolveDesktopAuthorizedPath: vi.fn()
 }))
 
 import { registerAgentSessionAttachmentUploadHandlers } from './agent-session-attachment-upload-ipc'
@@ -52,7 +64,9 @@ const ARGS: Record<string, unknown> = {
   'fs:uploadPathsToAgentSessionAttachments': {
     environmentId: 'env-1',
     paths: ['/dummy/chosen.txt']
-  }
+  },
+  'fs:importExternalPaths': { sourcePaths: ['/dummy/chosen.txt'], destDir: '/dummy/destination' },
+  'fs:resolveDroppedPathsForAgent': { paths: ['/dummy/chosen.txt'], worktreePath: '/dummy/wt' }
 }
 const CHANNELS = Object.keys(ARGS)
 
@@ -75,6 +89,9 @@ function expectNoFileTouchingWork(): void {
   expect(mocks.stream).not.toHaveBeenCalled()
   expect(mocks.attachmentUpload).not.toHaveBeenCalled()
   expect(mocks.resolveEnvironment).not.toHaveBeenCalled()
+  expect(mocks.importOne).not.toHaveBeenCalled()
+  expect(mocks.resolveDestination).not.toHaveBeenCalled()
+  expect(mocks.resolveDropped).not.toHaveBeenCalled()
 }
 
 beforeEach(() => {
@@ -89,6 +106,9 @@ beforeEach(() => {
   mocks.stage.mockResolvedValue({ status: 'skipped' })
   mocks.stream.mockResolvedValue({ byteLength: 1 })
   mocks.attachmentUpload.mockResolvedValue({ uploaded: [] })
+  mocks.resolveDestination.mockResolvedValue('/dummy/destination')
+  mocks.importOne.mockResolvedValue({ status: 'imported', destPath: '/dummy/destination/a.txt' })
+  mocks.resolveDropped.mockReturnValue([])
   setTrustedBrowserRendererWebContentsId(TRUSTED_RENDERER_ID)
   registerFilesystemMutationHandlers(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only needs a Store-shaped value; the handlers under test never read it.
@@ -131,7 +151,9 @@ describe('shared external-path upload channels', () => {
   it.each([
     ['fs:stageExternalPathsForRuntimeUpload', () => mocks.stage],
     ['fs:uploadExternalFileToRuntime', () => mocks.stream],
-    ['fs:uploadPathsToAgentSessionAttachments', () => mocks.attachmentUpload]
+    ['fs:uploadPathsToAgentSessionAttachments', () => mocks.attachmentUpload],
+    ['fs:importExternalPaths', () => mocks.importOne],
+    ['fs:resolveDroppedPathsForAgent', () => mocks.resolveDropped]
   ])('%s still serves the registered app window’s main frame', async (channel, worker) => {
     await handlers.get(channel)!(trustedRendererEvent(), ARGS[channel])
     expect(worker()).toHaveBeenCalledTimes(1)
