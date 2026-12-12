@@ -1,5 +1,7 @@
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { GateRecord } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type { Member } from '../../shared/fork-workstreams/workstream-types'
@@ -25,9 +27,21 @@ import {
 
 const MEMBER_KEY = 'worktree:repo::/peer/api'
 const FOLDER_KEY = 'folder:notes'
-const MEMBER_PATH = '/peer/api'
-const USER_DATA = '/peer-data'
-const TASK_WORKTREE = join(USER_DATA, 'workstream-pipelines', 'ws_1', 'tasks', 'T1-a1')
+let root = ''
+let memberPath = ''
+let userData = ''
+let taskWorktree = ''
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'scoped-worker-peer-')))
+  memberPath = join(root, 'api')
+  userData = join(root, 'data')
+  taskWorktree = join(userData, 'workstream-pipelines', 'ws_1', 'tasks', 'T1-a1')
+})
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true })
+})
 
 const GATE_RECORD: GateRecord = {
   id: 'gate_1',
@@ -64,7 +78,7 @@ function setup(workspace: ResolvedLocalWorkspace | null = gitWorkspace()) {
     runGateCommands: vi.fn(async () => ({ record: GATE_RECORD, cacheUpdates: {} }))
   }
   const deps: ScopedWorkerPeerDeps = {
-    userDataDir: USER_DATA,
+    userDataDir: userData,
     resolveLocalWorkspace: vi.fn(() => workspace),
     newId: () => 'scratch',
     functions
@@ -74,8 +88,18 @@ function setup(workspace: ResolvedLocalWorkspace | null = gitWorkspace()) {
   return { functions, deps, run }
 }
 
+/** Forks T1-a1 through the peer so it owns the worktree the following ops name. */
+async function forkTask(run: ReturnType<typeof setup>['run']) {
+  await run('fork', {
+    workstreamId: 'ws_1',
+    name: 'T1-a1',
+    branch: 'quirky/ws_1/T1-a1',
+    base: 'green'
+  })
+}
+
 function gitWorkspace(): ResolvedLocalWorkspace {
-  return { kind: 'git', path: MEMBER_PATH, repoId: 'repo', branch: 'you/api' }
+  return { kind: 'git', path: memberPath, repoId: 'repo', branch: 'you/api' }
 }
 
 describe('executeScopedWorkerOp', () => {
@@ -89,10 +113,10 @@ describe('executeScopedWorkerOp', () => {
       base: 'green'
     })
 
-    expect(result).toEqual({ worktreePath: TASK_WORKTREE })
+    expect(result).toEqual({ worktreePath: taskWorktree })
     expect(functions.addTaskWorktree).toHaveBeenCalledWith(
-      MEMBER_PATH,
-      TASK_WORKTREE,
+      memberPath,
+      taskWorktree,
       'quirky/ws_1/T1-a1',
       'green'
     )
@@ -100,57 +124,61 @@ describe('executeScopedWorkerOp', () => {
 
   it('reads the changes in a worktree, or between two commits of the member', async () => {
     const { functions, run } = setup()
+    await forkTask(run)
 
-    expect(await run('changed-paths', { worktreePath: TASK_WORKTREE, base: 'green' })).toEqual([
+    expect(await run('changed-paths', { worktreePath: taskWorktree, base: 'green' })).toEqual([
       'src/b.ts'
     ])
-    expect(functions.changedPaths).toHaveBeenCalledWith(TASK_WORKTREE, 'green')
+    expect(functions.changedPaths).toHaveBeenCalledWith(taskWorktree, 'green')
 
     expect(await run('changed-paths', { base: 'green', to: 'head', paths: ['src'] })).toEqual([
       'src/a.ts'
     ])
-    expect(functions.changedBetween).toHaveBeenCalledWith(MEMBER_PATH, 'green', 'head', ['src'])
+    expect(functions.changedBetween).toHaveBeenCalledWith(memberPath, 'green', 'head', ['src'])
   })
 
   it('hashes the audited tree through a scratch index beside the worktree', async () => {
     const { functions, run } = setup()
+    await forkTask(run)
 
-    expect(await run('audited-tree', { worktreePath: TASK_WORKTREE })).toEqual({
+    expect(await run('audited-tree', { worktreePath: taskWorktree })).toEqual({
       treeHash: 'tree_1'
     })
     expect(functions.auditedTreeHash).toHaveBeenCalledWith(
-      TASK_WORKTREE,
-      join(USER_DATA, 'workstream-pipelines', 'ws_1', 'tasks', 'T1-a1.scratch.index')
+      taskWorktree,
+      join(userData, 'workstream-pipelines', 'ws_1', 'tasks', 'T1-a1.scratch.index')
     )
   })
 
   it('runs an acceptance command in the worktree', async () => {
     const { functions, run } = setup()
+    await forkTask(run)
 
     const outcome = await run('run-acceptance', {
-      worktreePath: TASK_WORKTREE,
+      worktreePath: taskWorktree,
       command: 'pnpm test',
       timeoutSeconds: 60
     })
 
     expect(outcome).toMatchObject({ exitCode: 0, output: 'ok' })
-    expect(functions.runShellCommand).toHaveBeenCalledWith('pnpm test', TASK_WORKTREE, 60)
+    expect(functions.runShellCommand).toHaveBeenCalledWith('pnpm test', taskWorktree, 60)
   })
 
   it('commits the audited tree and merges a branch onto the member', async () => {
     const { functions, run } = setup()
+    await forkTask(run)
 
     expect(
       await run('commit', {
-        worktreePath: TASK_WORKTREE,
+        worktreePath: taskWorktree,
         message: 'Task T1',
         expectedTree: 'tree_1'
       })
     ).toEqual({ commit: 'commit_1' })
-    expect(functions.commitAudited).toHaveBeenCalledWith(TASK_WORKTREE, 'Task T1', 'tree_1')
+    expect(functions.commitAudited).toHaveBeenCalledWith(taskWorktree, 'Task T1', 'tree_1')
 
     expect(await run('merge', { branch: 'quirky/ws_1/T1-a1' })).toEqual({ mergeCommit: 'merge_1' })
-    expect(functions.mergeNoFf).toHaveBeenCalledWith(MEMBER_PATH, 'quirky/ws_1/T1-a1')
+    expect(functions.mergeNoFf).toHaveBeenCalledWith(memberPath, 'quirky/ws_1/T1-a1')
   })
 
   it('runs a gate against the peer own member path, not one the caller names', async () => {
@@ -169,47 +197,49 @@ describe('executeScopedWorkerOp', () => {
 
     expect(result).toMatchObject({ record: { id: 'gate_1' } })
     expect(functions.runGateCommands).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: MEMBER_PATH, commands: ['pnpm build'], head: 'head' })
+      expect.objectContaining({ repoPath: memberPath, commands: ['pnpm build'], head: 'head' })
     )
   })
 
   it('removes a task worktree with its branch', async () => {
     const { functions, run } = setup()
+    await forkTask(run)
 
-    await run('cleanup', { worktreePath: TASK_WORKTREE, branch: 'quirky/ws_1/T1-a1' })
+    await run('cleanup', { worktreePath: taskWorktree, branch: 'quirky/ws_1/T1-a1' })
 
     expect(functions.removeTaskWorktree).toHaveBeenCalledWith(
-      MEMBER_PATH,
-      TASK_WORKTREE,
+      memberPath,
+      taskWorktree,
       'quirky/ws_1/T1-a1'
     )
   })
 
   it('reads the head of the member or a worktree, and whether it is clean on request', async () => {
     const { functions, run } = setup()
+    await forkTask(run)
 
     expect(await run('head', {})).toEqual({ head: 'head_1' })
-    expect(functions.headOf).toHaveBeenLastCalledWith(MEMBER_PATH)
+    expect(functions.headOf).toHaveBeenLastCalledWith(memberPath)
 
-    expect(await run('head', { worktreePath: TASK_WORKTREE, includeClean: true })).toEqual({
+    expect(await run('head', { worktreePath: taskWorktree, includeClean: true })).toEqual({
       head: 'head_1',
       clean: true
     })
-    expect(functions.headOf).toHaveBeenLastCalledWith(TASK_WORKTREE)
-    expect(functions.isClean).toHaveBeenCalledWith(TASK_WORKTREE)
+    expect(functions.headOf).toHaveBeenLastCalledWith(taskWorktree)
+    expect(functions.isClean).toHaveBeenCalledWith(taskWorktree)
   })
 
   it('refuses a worktree path outside the member repo and the peer task directory', async () => {
     const { functions, run } = setup()
 
-    for (const worktreePath of ['/etc', '/peer/other', '../escape', join(USER_DATA, 'other')]) {
+    for (const worktreePath of ['/etc', '/peer/other', '../escape', join(userData, 'other')]) {
       await expect(run('head', { worktreePath })).rejects.toMatchObject({
         code: 'invalid_argument',
         reason: 'path_outside_member'
       })
     }
     await expect(
-      run('cleanup', { worktreePath: join(USER_DATA, 'workstream-pipelines'), branch: null })
+      run('cleanup', { worktreePath: join(userData, 'workstream-pipelines'), branch: null })
     ).rejects.toMatchObject({ reason: 'path_outside_member' })
     expect(functions.headOf).not.toHaveBeenCalled()
     expect(functions.removeTaskWorktree).not.toHaveBeenCalled()
@@ -330,10 +360,10 @@ describe('peer paths', () => {
       throw new Error('expected a peer path')
     }
 
-    const worktree = peerWorktreePath(parsed, TASK_WORKTREE)
+    const worktree = peerWorktreePath(parsed, taskWorktree)
 
-    expect(parsePeerPath(worktree)).toEqual({ ...parsed, worktreePath: TASK_WORKTREE })
-    expect(launchPathOf(worktree)).toBe(TASK_WORKTREE)
+    expect(parsePeerPath(worktree)).toEqual({ ...parsed, worktreePath: taskWorktree })
+    expect(launchPathOf(worktree)).toBe(taskWorktree)
     expect(launchPathOf('/local/path')).toBe('/local/path')
     expect(parsePeerPath('/local/path')).toBeNull()
   })

@@ -1,4 +1,5 @@
-import { rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { gateCacheEntrySchema } from '../../shared/fork-workstreams/pipeline-stage-kinds-schema'
@@ -58,8 +59,12 @@ export type ScopedWorkerPeerDeps = {
 }
 
 type OpContext = {
+  workspaceKey: string
   memberPath: string
+  realMemberPath: string
   taskRoot: string
+  realTaskRoot: string
+  manifestPath: string
   fns: ScopedWorkerPeerFunctions
   newId: () => string
 }
@@ -154,20 +159,108 @@ function isInside(root: string, path: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
 }
 
-/** A caller-named path must lie in the member's own repo or the peer's task-worktree directory. */
-function guardedPath(ctx: OpContext, raw: string): string {
-  const abs = resolve(ctx.memberPath, raw)
-  const taskParts = relative(ctx.taskRoot, abs).split(sep)
-  const inTaskRoot =
-    isInside(ctx.taskRoot, abs) && taskParts.length >= 3 && taskParts[1] === 'tasks'
-  if (!isInside(ctx.memberPath, abs) && !inTaskRoot) {
-    throw invalidArgument('path_outside_member', `Path ${raw} is outside this member's worktrees.`)
-  }
-  return abs
+const ownedWorktreeSchema = z.object({
+  workspaceKey: z.string(),
+  branch: z.string(),
+  createdAt: z.string()
+})
+const manifestSchema = z.record(z.string(), ownedWorktreeSchema)
+type OwnedWorktree = z.infer<typeof ownedWorktreeSchema>
+
+/**
+ * Resolves symlinks on the longest existing prefix and re-appends the not-yet-created tail, so a
+ * fork target is judged by where it will really land. Null when a link on the way dangles.
+ */
+function realResolve(path: string): Promise<string | null> {
+  return resolveExistingPrefix(resolve(path), [])
 }
 
-function targetPath(ctx: OpContext, raw: string | undefined): string {
-  return raw === undefined ? ctx.memberPath : guardedPath(ctx, raw)
+async function resolveExistingPrefix(current: string, tail: string[]): Promise<string | null> {
+  try {
+    return join(await realpath(current), ...tail.toReversed())
+  } catch {
+    const parent = dirname(current)
+    if (
+      await lstat(current).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return null
+    }
+    return parent === current ? null : resolveExistingPrefix(parent, [...tail, basename(current)])
+  }
+}
+
+async function readManifest(manifestPath: string): Promise<Record<string, OwnedWorktree>> {
+  try {
+    const parsed = manifestSchema.safeParse(JSON.parse(await readFile(manifestPath, 'utf8')))
+    return parsed.success ? parsed.data : {}
+  } catch {
+    return {}
+  }
+}
+
+let manifestQueue: Promise<unknown> = Promise.resolve()
+
+// read-modify-write cycles must not interleave or one op's entry is lost
+function withManifestLock<T>(task: () => Promise<T>): Promise<T> {
+  const run = manifestQueue.then(task, task)
+  manifestQueue = run.catch(() => undefined)
+  return run
+}
+
+function updateManifest(
+  ctx: OpContext,
+  change: (manifest: Record<string, OwnedWorktree>) => Record<string, OwnedWorktree>
+): Promise<void> {
+  return withManifestLock(async () => {
+    const next = change(await readManifest(ctx.manifestPath))
+    await mkdir(dirname(ctx.manifestPath), { recursive: true })
+    const tmpPath = `${ctx.manifestPath}.${randomUUID()}.tmp`
+    await writeFile(tmpPath, JSON.stringify(next), 'utf8')
+    await rename(tmpPath, ctx.manifestPath)
+  })
+}
+
+async function ownedEntry(ctx: OpContext, real: string): Promise<OwnedWorktree | null> {
+  const entry = (await readManifest(ctx.manifestPath))[real]
+  return entry?.workspaceKey === ctx.workspaceKey ? entry : null
+}
+
+/** A caller-named path, symlinks resolved, must lie in the member's own repo or the peer's task-worktree directory. */
+async function guardedPath(ctx: OpContext, raw: string): Promise<string> {
+  const real = await realResolve(resolve(ctx.memberPath, raw))
+  if (real !== null) {
+    const taskParts = relative(ctx.realTaskRoot, real).split(sep)
+    const inTaskRoot =
+      isInside(ctx.realTaskRoot, real) && taskParts.length >= 3 && taskParts[1] === 'tasks'
+    if (isInside(ctx.realMemberPath, real) || inTaskRoot) {
+      return real
+    }
+  }
+  throw invalidArgument('path_outside_member', `Path ${raw} is outside this member's worktrees.`)
+}
+
+/** The path of a worktree this peer forked for this workspace; the host cannot name anyone else's. */
+async function ownedWorktree(ctx: OpContext, raw: string): Promise<string> {
+  const real = await guardedPath(ctx, raw)
+  if ((await ownedEntry(ctx, real)) === null) {
+    throw invalidArgument(
+      'worktree_not_owned',
+      `Path ${raw} is not a worktree forked for this member.`
+    )
+  }
+  return real
+}
+
+/** The member itself or one of its forked worktrees; no path means the member. */
+async function targetPath(ctx: OpContext, raw: string | undefined): Promise<string> {
+  if (raw === undefined) {
+    return ctx.memberPath
+  }
+  const real = await guardedPath(ctx, raw)
+  return isInside(ctx.realMemberPath, real) ? real : ownedWorktree(ctx, raw)
 }
 
 type Handler = (ctx: OpContext, args: Record<string, unknown>) => Promise<unknown>
@@ -176,7 +269,18 @@ const HANDLERS: Record<ScopedWorkerOp, Handler> = {
   fork: async (ctx, raw) => {
     const args = parseArgs(forkArgs, raw)
     const worktreePath = join(ctx.taskRoot, args.workstreamId, 'tasks', args.name)
+    const landing = await realResolve(worktreePath)
+    if (landing === null || !isInside(ctx.realTaskRoot, landing)) {
+      throw invalidArgument('path_outside_member', 'The task worktree would land outside the peer.')
+    }
     await ctx.fns.addTaskWorktree(ctx.memberPath, worktreePath, args.branch, args.base)
+    const real = (await realResolve(worktreePath)) ?? landing
+    const entry = {
+      workspaceKey: ctx.workspaceKey,
+      branch: args.branch,
+      createdAt: new Date().toISOString()
+    }
+    await updateManifest(ctx, (manifest) => ({ ...manifest, [real]: entry }))
     return { worktreePath }
   },
   'changed-paths': async (ctx, raw) => {
@@ -187,10 +291,10 @@ const HANDLERS: Record<ScopedWorkerOp, Handler> = {
     if (args.worktreePath === undefined) {
       throw invalidArgument('invalid_scoped_worker_args', 'changed-paths needs a worktreePath.')
     }
-    return ctx.fns.changedPaths(guardedPath(ctx, args.worktreePath), args.base)
+    return ctx.fns.changedPaths(await targetPath(ctx, args.worktreePath), args.base)
   },
   'audited-tree': async (ctx, raw) => {
-    const worktree = guardedPath(ctx, parseArgs(worktreeArgs, raw).worktreePath)
+    const worktree = await ownedWorktree(ctx, parseArgs(worktreeArgs, raw).worktreePath)
     const scratchIndex = join(dirname(worktree), `${basename(worktree)}.${ctx.newId()}.index`)
     try {
       return { treeHash: await ctx.fns.auditedTreeHash(worktree, scratchIndex) }
@@ -202,14 +306,14 @@ const HANDLERS: Record<ScopedWorkerOp, Handler> = {
     const args = parseArgs(acceptanceArgs, raw)
     return ctx.fns.runShellCommand(
       args.command,
-      targetPath(ctx, args.worktreePath),
+      await targetPath(ctx, args.worktreePath),
       args.timeoutSeconds
     )
   },
   commit: async (ctx, raw) => {
     const args = parseArgs(commitArgs, raw)
     return ctx.fns.commitAudited(
-      guardedPath(ctx, args.worktreePath),
+      await ownedWorktree(ctx, args.worktreePath),
       args.message,
       args.expectedTree
     )
@@ -227,16 +331,23 @@ const HANDLERS: Record<ScopedWorkerOp, Handler> = {
   },
   cleanup: async (ctx, raw) => {
     const args = parseArgs(cleanupArgs, raw)
-    await ctx.fns.removeTaskWorktree(
-      ctx.memberPath,
-      guardedPath(ctx, args.worktreePath),
-      args.branch
+    const real = await guardedPath(ctx, args.worktreePath)
+    const entry = await ownedEntry(ctx, real)
+    if (entry === null || (args.branch !== null && args.branch !== entry.branch)) {
+      throw invalidArgument(
+        'worktree_not_owned',
+        `Path ${args.worktreePath} is not a worktree forked for this member and branch.`
+      )
+    }
+    await ctx.fns.removeTaskWorktree(ctx.memberPath, real, args.branch)
+    await updateManifest(ctx, (manifest) =>
+      Object.fromEntries(Object.entries(manifest).filter(([key]) => key !== real))
     )
     return { removed: true }
   },
   head: async (ctx, raw) => {
     const args = parseArgs(headArgs, raw)
-    const target = targetPath(ctx, args.worktreePath)
+    const target = await targetPath(ctx, args.worktreePath)
     return {
       head: await ctx.fns.headOf(target),
       ...(args.includeClean ? { clean: await ctx.fns.isClean(target) } : {})
@@ -263,9 +374,15 @@ export async function executeScopedWorkerOp(
         : `${params.workspaceKey} is not a workspace on this host.`
     )
   }
+  const memberPath = resolve(workspace.path)
+  const taskRoot = join(deps.userDataDir, 'workstream-pipelines')
   const ctx: OpContext = {
-    memberPath: resolve(workspace.path),
-    taskRoot: join(deps.userDataDir, 'workstream-pipelines'),
+    workspaceKey: params.workspaceKey,
+    memberPath,
+    realMemberPath: (await realResolve(memberPath)) ?? memberPath,
+    taskRoot,
+    realTaskRoot: (await realResolve(taskRoot)) ?? taskRoot,
+    manifestPath: join(taskRoot, 'peer-worktrees.json'),
     fns: { ...DEFAULT_FUNCTIONS, ...deps.functions },
     newId: deps.newId ?? (() => createUlid())
   }
