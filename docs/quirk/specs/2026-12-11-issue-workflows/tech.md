@@ -221,7 +221,7 @@ type WorkflowProblemCode =
 ```
 
 - Preconditions: none. `parseWorkflowYaml` never throws.
-- Postconditions: `definition` is non-null exactly when no problem has a code in the first row (the structural ones). `line` and `column` are set from the YAML node range whenever the problem maps to a node.
+- Postconditions: `definition` is non-null exactly when no problem has a code in the first row (the structural ones) or `unknown_action`, which has no step shape to carry. `line` and `column` are set from the YAML node range whenever the problem maps to a node.
 - `validateWorkflow(definition, context)` in `workflow-validation.ts` adds the graph and reference problems. `context` is `{ isFolderProject, pipelines: PipelineLibraryEntry[], repoIds, workstreams, bots, botsAvailable }`, so the function stays pure and the renderer can run it live with what it already holds.
   - `cycle`: any step reachable from itself.
   - `no_path_to_end`: any output that cannot reach `end`. A missing `failed` or `not_met` output is not a problem; it ends the run ([SC-31](./logic.md#while-a-run-is-in-progress)).
