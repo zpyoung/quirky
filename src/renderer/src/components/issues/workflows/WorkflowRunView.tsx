@@ -10,6 +10,7 @@ import {
   WORKFLOW_IN_FLIGHT_RUN_STATES,
   type WorkflowRunDetail
 } from '../../../../../shared/issues/workflows/workflow-run-types'
+import { workflowSelectedStepId, workflowSelectionKeyOfStep } from './workflow-canvas-layout'
 import { WorkflowWarningNotice } from './workflow-editor-notice'
 import { useWorkflowEditorTarget } from './workflow-editor-target'
 import { useWorkflowRunActions, workflowActionErrorText } from './workflow-run-actions'
@@ -189,10 +190,11 @@ export function WorkflowRunView({
           readOnly
           claimsIssue={run.definition.claimsIssue}
           nodeStatus={nodeStatus}
-          selectedNodeId={selectedId}
-          onSelectNode={(nodeId) =>
-            setSelectedStepId(run.steps.some((step) => step.stepId === nodeId) ? nodeId : null)
-          }
+          selectedNodeId={selectedId === null ? null : workflowSelectionKeyOfStep(selectedId)}
+          onSelectNode={(nodeId) => {
+            const stepId = workflowSelectedStepId(nodeId)
+            setSelectedStepId(run.steps.some((step) => step.stepId === stepId) ? stepId : null)
+          }}
           dock={
             selectedStep ? (
               <WorkflowRunStepInspector

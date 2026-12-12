@@ -21490,6 +21490,17 @@
         "loading": "Cargando la propuesta…",
         "nothing": "No hay nada pendiente de revisión."
       },
+      "archivedView": {
+        "back": "Volver a los flujos de trabajo",
+        "readOnly": "Archivado, solo lectura",
+        "sections": "Secciones archivadas",
+        "tabRuns": "Ejecuciones",
+        "tabRevisions": "Revisiones",
+        "revisions": "Revisiones",
+        "rev": "Rev. {{rev}}",
+        "loading": "Cargando el flujo de trabajo…",
+        "noRevisions": "Este flujo de trabajo no tiene revisiones guardadas."
+      },
       "criteria": {
         "kind": "Tipo",
         "priority": "Prioridad",

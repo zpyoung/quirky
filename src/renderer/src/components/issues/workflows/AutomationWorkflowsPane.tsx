@@ -39,6 +39,7 @@ type AutomationWorkflowsPaneProps = {
   workflows: readonly WorkflowSummary[]
   archived: readonly WorkflowSummary[]
   onOpenEditor: (workflow: string | null, initialYaml?: string) => void
+  onOpenArchived: (workflow: string) => void
   onOpenReview: (workflow: string) => void
 }
 
@@ -113,6 +114,7 @@ export function AutomationWorkflowsPane({
   workflows,
   archived,
   onOpenEditor,
+  onOpenArchived,
   onOpenReview
 }: AutomationWorkflowsPaneProps): React.JSX.Element {
   const host = useWorkflowEditorTarget(targetKey)
@@ -235,7 +237,7 @@ export function AutomationWorkflowsPane({
       <ArchivedWorkflows
         archived={archived}
         disabled={busy}
-        onOpen={(slug) => onOpenEditor(slug)}
+        onOpen={onOpenArchived}
         onRestore={(slug) =>
           host
             ? void run(() =>

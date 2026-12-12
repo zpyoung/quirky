@@ -21502,6 +21502,17 @@
         "loading": "제안 로드 중…",
         "nothing": "검토 대기 중인 항목이 없습니다."
       },
+      "archivedView": {
+        "back": "워크플로로 돌아가기",
+        "readOnly": "보관됨, 읽기 전용",
+        "sections": "보관된 항목 섹션",
+        "tabRuns": "실행",
+        "tabRevisions": "리비전",
+        "revisions": "리비전",
+        "rev": "리비전 {{rev}}",
+        "loading": "워크플로를 불러오는 중…",
+        "noRevisions": "이 워크플로에는 저장된 리비전이 없습니다."
+      },
       "criteria": {
         "kind": "종류",
         "priority": "우선순위",

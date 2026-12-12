@@ -21,6 +21,7 @@ export type IssueWorkflowsRoute =
   | { kind: 'editor'; workflow: string | null; initialYaml?: string }
   | { kind: 'run'; runId: string }
   | { kind: 'review'; workflow: string }
+  | { kind: 'archived'; workflow: string }
 
 export type IssueWorkflowsTargetState = {
   key: string

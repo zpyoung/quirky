@@ -21502,6 +21502,17 @@
         "loading": "Chargement de la proposition…",
         "nothing": "Rien n'attend d'être examiné."
       },
+      "archivedView": {
+        "back": "Retour aux workflows",
+        "readOnly": "Archivé, lecture seule",
+        "sections": "Sections archivées",
+        "tabRuns": "Exécutions",
+        "tabRevisions": "Révisions",
+        "revisions": "Révisions",
+        "rev": "Rév. {{rev}}",
+        "loading": "Chargement du workflow…",
+        "noRevisions": "Ce workflow n'a aucune révision enregistrée."
+      },
       "criteria": {
         "kind": "Type",
         "priority": "Priorité",

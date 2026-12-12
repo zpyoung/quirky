@@ -16,6 +16,7 @@ import type {
 import type { WorkflowDefinition } from '../../../../../shared/issues/workflows/workflow-types'
 import { serializeWorkflow } from '../../../../../shared/issues/workflows/workflow-yaml'
 import { FlowYamlEditor, type FlowYamlMarker } from '../../flow-canvas/FlowYamlEditor'
+import { workflowSelectedStepId, workflowSelectionKeyOfStep } from './workflow-canvas-layout'
 import { mergeWorkflowProblems, useHostProblems, useWorkflowDraft } from './workflow-editor-draft'
 import {
   NEW_WORKFLOW_ID,
@@ -140,6 +141,7 @@ function WorkflowEditorBody({
   const canSave =
     (draft.isDirty || isNew) && problems.length === 0 && !hostCheck.checking && !saving
 
+  const selectedStepId = workflowSelectedStepId(selectedId)
   const inspectorTrigger = selectedId === WORKFLOW_TRIGGER_ID
   useEffect(() => {
     if (!slug || liveRev === null || !inspectorTrigger || testing) {
@@ -249,7 +251,7 @@ function WorkflowEditorBody({
     }
     const inserted = insertStepOnEdge(definition, edge, kind)
     draft.applyDefinitionEdit(inserted.definition)
-    setSelectedId(inserted.stepId)
+    setSelectedId(workflowSelectionKeyOfStep(inserted.stepId))
   }
 
   const handleToggleTest = (): void => {
@@ -294,15 +296,15 @@ function WorkflowEditorBody({
         />
       )
     }
-    if (selectedId && definition.steps[selectedId]) {
+    if (selectedStepId && definition.steps[selectedStepId]) {
       return (
         <WorkflowStepInspector
-          key={selectedId}
+          key={selectedStepId}
           definition={definition}
-          stepId={selectedId}
-          problems={problems.filter((problem) => problem.stepId === selectedId)}
+          stepId={selectedStepId}
+          problems={problems.filter((problem) => problem.stepId === selectedStepId)}
           onChange={draft.applyDefinitionEdit}
-          onRenamed={setSelectedId}
+          onRenamed={(renamed) => setSelectedId(workflowSelectionKeyOfStep(renamed))}
           onClose={() => setSelectedId(null)}
         />
       )
@@ -328,7 +330,7 @@ function WorkflowEditorBody({
   const toolbar = definition ? (
     <WorkflowNodePalette
       claimsIssue={definition.claimsIssue}
-      onPick={(kind) => handleInsert(primaryEdgeOf(definition, selectedId), kind)}
+      onPick={(kind) => handleInsert(primaryEdgeOf(definition, selectedStepId), kind)}
     >
       <Button type="button" variant="outline" size="xs">
         <Plus className="size-3" />

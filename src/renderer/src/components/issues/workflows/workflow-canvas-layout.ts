@@ -52,8 +52,10 @@ export type WorkflowCanvasLayout = {
 
 type RawEdge = { from: string; output: string; ref: StepRef; label: string }
 
+const STEP_NODE_PREFIX = 'step:'
+
 export function workflowStepNodeId(stepId: string): string {
-  return `step:${stepId}`
+  return `${STEP_NODE_PREFIX}${stepId}`
 }
 
 /**
@@ -65,6 +67,24 @@ export function workflowNodeSelectionKey(node: WorkflowCanvasNode): string {
     return WORKFLOW_TRIGGER_ID
   }
   return node.stepId === WORKFLOW_TRIGGER_ID ? node.id : node.stepId
+}
+
+/** The id a node id or selection key refers to in the definition: `step:<id>` decodes to `<id>`. */
+export function workflowStepIdOfNode(nodeId: string): string {
+  return nodeId.startsWith(STEP_NODE_PREFIX) ? nodeId.slice(STEP_NODE_PREFIX.length) : nodeId
+}
+
+/** The step a selection key names; the trigger and no selection name none. */
+export function workflowSelectedStepId(selected: string | null): string | null {
+  if (selected === null || selected === WORKFLOW_TRIGGER_ID) {
+    return null
+  }
+  return workflowStepIdOfNode(selected)
+}
+
+/** The selection key for a step, the inverse of `workflowSelectedStepId`. */
+export function workflowSelectionKeyOfStep(stepId: string): string {
+  return stepId === WORKFLOW_TRIGGER_ID ? workflowStepNodeId(stepId) : stepId
 }
 
 /** Whether `selected`, a node id or a selection key, names this node and no other. */

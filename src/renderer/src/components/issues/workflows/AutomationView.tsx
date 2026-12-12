@@ -46,6 +46,7 @@ type AutomationViewProps = {
   title: string
   onOpenEditor: (workflow: string | null, initialYaml?: string) => void
   onOpenRun: (runId: string) => void
+  onOpenArchived: (workflow: string) => void
   onOpenReview: (workflow: string) => void
 }
 
@@ -55,6 +56,7 @@ export function AutomationView({
   title,
   onOpenEditor,
   onOpenRun,
+  onOpenArchived,
   onOpenReview
 }: AutomationViewProps): React.JSX.Element {
   const state = useAppStore((store) => store.issueWorkflowsTargets[targetKey])
@@ -151,6 +153,7 @@ export function AutomationView({
             workflows={state.workflows}
             archived={state.archived}
             onOpenEditor={onOpenEditor}
+            onOpenArchived={onOpenArchived}
             onOpenReview={onOpenReview}
           />
         </TabsContent>
