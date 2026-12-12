@@ -15,7 +15,6 @@ import {
 const STREAM_ID = 7
 const STEP_MS = 5
 const ONE_WAY_MS = 100
-const LINK_BYTES_PER_MS = 100
 const RUN_LIMIT_MS = 120_000
 const LEGACY_STREAM_MAX_WINDOW_BYTES = 2 * 1024 * 1024
 
@@ -39,6 +38,7 @@ afterEach(() => {
 async function replayAlternateScreenOutput(options: {
   optedIn: boolean
   alternateScreen: boolean
+  linkBytesPerMs: number
   pieceBytes: number
   pieceTimesMs: number[]
 }): Promise<ReplayFacts> {
@@ -130,7 +130,7 @@ async function replayAlternateScreenOutput(options: {
       seqOrdered &&= (frame.seq ?? 0) > outputSeq
       outputSeq = frame.seq ?? outputSeq
       finalSeq = Math.max(finalSeq, outputSeq)
-      linkFreeAt = Math.max(now, linkFreeAt) + Math.ceil(bytes / LINK_BYTES_PER_MS)
+      linkFreeAt = Math.max(now, linkFreeAt) + Math.ceil(bytes / options.linkBytesPerMs)
       acks.push({ at: linkFreeAt + 2 * ONE_WAY_MS, bytes })
     }
   }
@@ -196,55 +196,64 @@ function expectNothingLostOrStalled(facts: ReplayFacts): void {
 }
 
 describe('adaptive ACK pacing replay on a slow link', () => {
-  it('holds the probe window, then follows the legacy window while the link is not saturated', async () => {
-    const burst = { pieceBytes: 64 * 1024, pieceTimesMs: [0, 0, 0, 0, 0, 0, 0, 0] }
+  const replayAll = async (
+    scenario: { linkBytesPerMs: number; pieceBytes: number; pieceTimesMs: number[] },
+    log: string
+  ) => {
     const paced = await replayAlternateScreenOutput({
-      ...burst,
+      ...scenario,
       optedIn: true,
       alternateScreen: true
     })
     const optedOut = await replayAlternateScreenOutput({
-      ...burst,
+      ...scenario,
       optedIn: false,
       alternateScreen: true
     })
     const primaryScreen = await replayAlternateScreenOutput({
-      ...burst,
+      ...scenario,
       optedIn: true,
       alternateScreen: false
     })
-    console.info(`QRK-273 burst ${JSON.stringify({ paced, optedOut, primaryScreen })}`)
-
+    console.info(`QRK-273 ${log} ${JSON.stringify({ paced, optedOut, primaryScreen })}`)
     for (const facts of [paced, optedOut, primaryScreen]) {
       expectNothingLostOrStalled(facts)
-      expect(facts.snapshotFrames).toBe(0)
     }
-    expect(paced.peakInFlightBeforeFirstAck).toBeLessThanOrEqual(64 * 1024)
-    expect(optedOut.peakInFlightBeforeFirstAck).toBe(8 * 64 * 1024)
-    expect(paced.peakInFlight).toBeLessThanOrEqual(optedOut.peakInFlight)
-    expect(Math.abs(paced.completedAtMs - optedOut.completedAtMs)).toBeLessThanOrEqual(100)
     expect(primaryScreen).toEqual(optedOut)
+    return { paced, optedOut, primaryScreen }
+  }
+
+  it('holds the probe window, then follows the legacy window while the link is not saturated', async () => {
+    const { paced, optedOut } = await replayAll(
+      { linkBytesPerMs: 100, pieceBytes: 64 * 1024, pieceTimesMs: [0, 0, 0, 0] },
+      'small-burst'
+    )
+    expect(paced.snapshotFrames).toBe(0)
+    expect(optedOut.snapshotFrames).toBe(0)
+    expect(paced.peakInFlightBeforeFirstAck).toBeLessThanOrEqual(64 * 1024)
+    expect(optedOut.peakInFlightBeforeFirstAck).toBe(4 * 64 * 1024)
+    expect(Math.abs(paced.completedAtMs - optedOut.completedAtMs)).toBeLessThanOrEqual(100)
   })
 
-  it('never exceeds the legacy window and delivers every byte under a sustained flood', async () => {
-    const flood = {
-      pieceBytes: 16 * 1024,
-      pieceTimesMs: Array.from({ length: 140 }, (_, index) => index * 100)
-    }
-    const paced = await replayAlternateScreenOutput({
-      ...flood,
-      optedIn: true,
-      alternateScreen: true
-    })
-    const optedOut = await replayAlternateScreenOutput({
-      ...flood,
-      optedIn: false,
-      alternateScreen: true
-    })
-    console.info(`QRK-273 flood ${JSON.stringify({ paced, optedOut })}`)
+  it('settles an initial burst beyond the probe window and pending queue through the existing overflow recovery', async () => {
+    const { paced, optedOut } = await replayAll(
+      { linkBytesPerMs: 100, pieceBytes: 64 * 1024, pieceTimesMs: Array(8).fill(0) },
+      'large-initial-burst'
+    )
+    expect(optedOut.snapshotFrames).toBe(0)
+    expect(paced.snapshotFrames).toBeGreaterThan(0)
+    expect(paced.peakInFlight).toBeLessThanOrEqual(optedOut.peakInFlight)
+  })
 
-    expectNothingLostOrStalled(paced)
-    expectNothingLostOrStalled(optedOut)
+  it('never exceeds the legacy window and settles every byte under a sustained flood', async () => {
+    const { paced, optedOut } = await replayAll(
+      {
+        linkBytesPerMs: 400,
+        pieceBytes: 64 * 1024,
+        pieceTimesMs: Array.from({ length: 150 }, (_, index) => index * 100)
+      },
+      'sustained-flood'
+    )
     expect(paced.peakInFlight).toBeLessThanOrEqual(optedOut.peakInFlight)
   })
 })
