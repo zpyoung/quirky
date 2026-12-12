@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            agy-pretooluse-contract,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -542,26 +541,6 @@ jobs:
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
-
-  agy-pretooluse-contract:
-    if: inputs.diagnostics == 'agy-pretooluse-contract'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-      - name: Check every PreToolUse answer path with inert hook stubs
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/antigravity/hook-service.test.ts
-          src/main/antigravity/posix-hook-invocation.test.ts
-          src/main/antigravity/windows-hook-payload-delivery.test.ts
-          src/main/agent-hooks/managed-hook-command-contract.test.ts
-          src/main/agent-hooks/installer-utils.test.ts
-          src/main/agent-hooks/managed-hook-stdin-lifecycle.test.ts
-          src/shared/agent-hook-listener-antigravity.test.ts
 
   phone-cli-updates:
     if: inputs.diagnostics == 'phone-cli-updates'
