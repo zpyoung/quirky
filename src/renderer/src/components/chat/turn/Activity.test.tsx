@@ -14,7 +14,8 @@ import {
   ChatWorkRunOverridesProvider,
   useChatWorkRunOverridesStore
 } from '../chat-work-run-overrides'
-import { ChatTaskRosterContext, chatTaskRoster } from '../chat-task-roster'
+import { chatTaskRoster } from '../chat-task-roster'
+import { StaticTaskRoster } from './static-task-roster.test-fixture'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 import { WorkRun } from './Activity'
 
@@ -148,9 +149,9 @@ describe('WorkRun', () => {
       prompts: []
     })
     render(
-      <ChatTaskRosterContext.Provider value={{ roster, select: () => {} }}>
+      <StaticTaskRoster roster={roster}>
         <Runs items={items} workDetail="compact" live={false} />
-      </ChatTaskRosterContext.Provider>
+      </StaticTaskRoster>
     )
     const runs = Array.from(document.querySelectorAll<HTMLElement>('[data-work-run]'))
     expect(runs.map((run) => run.dataset.runProducer)).toEqual(['Build T3', undefined])
