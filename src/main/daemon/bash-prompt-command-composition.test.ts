@@ -446,6 +446,8 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
 
   itWithBash('does not recurse when a user trap installs Quirky preexec', () => {
     const profile = [
+      // the trap runs the not-yet-defined hook once per startup command; a distro lookup helper (python) makes each miss slow
+      'unset -f command_not_found_handle',
       `trap 'trap '\\''__quirky_osc133_preexec'\\'' DEBUG 2>/dev/null; printf "PRIVATE_TRAP\\n"' DEBUG`,
       'PROMPT_COMMAND=\'printf "HOOK_PRIVATE\\n"\''
     ].join('\n')

@@ -665,6 +665,19 @@ jobs:
             home="$(mktemp -d)"
             time HOME="$home" bash --noprofile --norc -c 'source /etc/profile' </dev/null
           done
+      - name: Time a missing command in an interactive Bash on this runner
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          home="$(mktemp -d)"
+          : > "$home/rc"
+          HOME="$home" bash --noprofile --rcfile "$home/rc" -i -c '
+            declare -F command_not_found_handle || echo "no command_not_found_handle"
+            TIMEFORMAT="missing command lookup: %Rs real"
+            for _ in 1 2 3; do time { __quirky_osc133_preexec_probe_missing 2>/dev/null; }; done
+          ' </dev/null 2>&1 | grep -v "job control\|terminal process group" || true
+          echo "bash.bashrc handler lines:"; grep -n "command_not_found_handle" /etc/bash.bashrc || true
       - name: Run the Bash prompt composition file on an idle runner
         if: always()
         shell: bash
