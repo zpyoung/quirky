@@ -63,7 +63,7 @@ export function describeRuntime(m13, trace) {
     gaps.push('trace unavailable')
   }
   if (execEvents === 0) {
-    gaps.push('no exec or spawn events parsed, so the trace cannot show which programs ran')
+    gaps.push('no sandbox process-exec reports, so the run cannot show which programs started')
   }
   const clean = pythonTouched === 0 && pythonRan.length === 0 && denials.length === 0
   const status = m13?.status !== PASS ? st(m13) : !clean ? 'fail' : gaps.length ? 'partial' : PASS

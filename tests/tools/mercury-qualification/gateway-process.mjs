@@ -39,6 +39,7 @@ export function removeDisposableRoot(root) {
 export function writeSandboxProfile(root) {
   const profile = `(version 1)
 (allow default)
+(allow process-exec (with report))
 (deny process-exec
   (regex #"(^|/)python[0-9.]*$")
   (regex #"(^|/)python[0-9.]*-config$")

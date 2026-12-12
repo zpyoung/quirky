@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Usage: node trace-summary.mjs <fs_usage.txt> <sandbox-log.txt> <out.json>
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
-import { summarizeTrace } from './fs-usage-trace.mjs'
+import { summarizeTrace } from './runtime-trace.mjs'
 
 const [tracePath, sandboxPath, outPath] = process.argv.slice(2)
 const read = (p) => (p && existsSync(p) ? readFileSync(p, 'utf8') : '')
