@@ -99,6 +99,24 @@ describe('issue workflows slice capability gate', () => {
   })
 })
 
+describe('issue workflows slice load failures', () => {
+  it('keeps support visible and surfaces the error when a fetch rejects', async () => {
+    vi.mocked(issueWorkflowsList).mockRejectedValue(new Error('list exploded'))
+    const store = createStore()
+
+    const retained = store.getState().retainIssueWorkflowsTarget(TARGET, undefined)
+    await vi.waitFor(() =>
+      expect(store.getState().issueWorkflowsTargets[retained.key]?.loaded).toBe(true)
+    )
+
+    const state = store.getState().issueWorkflowsTargets[retained.key]
+    expect(state?.supported).toBe(true)
+    expect(state?.error).toBe('list exploded')
+    expect(state?.loading).toBe(false)
+    retained.release()
+  })
+})
+
 describe('issue workflows slice refetch on issues changes', () => {
   it('turns events that arrive during a fetch into exactly one trailing refetch', async () => {
     const firstFetch = deferred<IssueWorkflowsListResult>()

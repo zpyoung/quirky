@@ -110,6 +110,11 @@ export function AutomationView({
   return (
     <div data-slot="automation-view" className="flex min-h-0 flex-1 flex-col">
       <AutomationHeader targetKey={targetKey} title={title} settings={state.settings} />
+      {state.error ? (
+        <p role="alert" className="border-b border-border px-4 py-1.5 text-xs text-destructive">
+          {state.error}
+        </p>
+      ) : null}
       {actions.error ? (
         <p role="alert" className="border-b border-border px-4 py-1.5 text-xs text-destructive">
           {actions.error}
