@@ -1,0 +1,68 @@
+name: Overnight consult docs evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-agent-collaboration]
+    paths:
+      - .github/workflows/overnight-collaboration-consult-docs.yml
+      - docs/site/content/docs/agents/consult-and-debate.mdx
+      - docs/site/content/docs/agents/meta.json
+      - docs/site/content/docs/agents/native-chat.mdx
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: docs/site
+
+jobs:
+  consult-docs:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-agent-collaboration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/setup@v2
+        with:
+          package-json-file: docs/site/package.json
+          install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: docs/site/package.json
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Check the page's links and navigation entry
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          node --input-type=module -e '
+            import { readFileSync, existsSync } from "node:fs"
+            const root = "content/docs"
+            const slug = (heading) => heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").trim().replace(/ +/g, "-")
+            const pageFile = (url) => [`${root}/${url}.mdx`, `${root}/${url}/index.mdx`].find(existsSync)
+            const nav = JSON.parse(readFileSync(`${root}/agents/meta.json`, "utf8")).pages
+            if (!nav.includes("consult-and-debate")) throw new Error("page missing from agents nav")
+            let checked = 0
+            for (const file of ["agents/consult-and-debate.mdx", "agents/native-chat.mdx"]) {
+              const text = readFileSync(`${root}/${file}`, "utf8")
+              for (const [, url, anchor] of text.matchAll(/\]\(\/docs\/([^)#\s]+)(?:#([^)\s]+))?\)/g)) {
+                const target = pageFile(url)
+                if (!target) throw new Error(`${file}: no page for /docs/${url}`)
+                if (anchor) {
+                  const headings = [...readFileSync(target, "utf8").matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]))
+                  if (!headings.includes(anchor)) throw new Error(`${file}: no #${anchor} in ${target}`)
+                }
+                checked += 1
+                console.log(`ok ${file} -> /docs/${url}${anchor ? `#${anchor}` : ""}`)
+              }
+            }
+            console.log(`${checked} links resolved; nav lists consult-and-debate at ${nav.indexOf("consult-and-debate")}`)
+          '
+      - name: Run package tests
+        run: pnpm test
+      - name: Build site
+        run: pnpm build

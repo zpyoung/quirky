@@ -1,7 +1,7 @@
 ---
 title: Consult and debate
 description: Ask a read-only peer for a second opinion, or compare approaches over several rounds.
-lastReviewed: 2026-12-10
+lastReviewed: 2026-12-11
 ---
 
 Use a consult when you want a second opinion before your chat continues. Use a debate when you want its agent and a peer to compare approaches and leave a record of where they disagree.
@@ -14,7 +14,7 @@ Open **Settings → Peers** and save a model with a short name, such as `reviewe
 @@reviewer Does the retry loop have a clear stopping condition?
 ```
 
-You can tag more than one peer or pick a supported `harness/model` without saving it. Check the **Saved peers** section of the `@@` picker: [pinging a live chat](/docs/agents/native-chat#ping-chats-and-consult-peers) is a different action. A peer advises the current chat; it doesn't take over the job or edit the project for you.
+You can tag more than one peer or pick a supported `harness/model` without saving it. Saved peers have their own group in the `@@` picker, apart from the live chats you can [ping](/docs/agents/native-chat#ping-chats-and-consult-peers). A peer advises the current chat. It's read-only, so it can't edit the project or take over the job.
 
 The peer's answer appears in a card in the chat. The chat's main agent receives the replies and can use them in its own turn. If a peer fails, retry it or continue with the replies you already have. **Start fresh** discards that peer's prior conversation for the next request.
 
@@ -24,6 +24,6 @@ The main agent can also ask for advice from inside a native chat with `quirky co
 
 Send `/debate @@reviewer 2 Should retries stay in the caller or move into the queue?`. Leave out `2` to use your default round count from **Settings → Peers**.
 
-The chat records each round and any open points. **Wrap up** lets the current turn finish and moves to the summary and peer check. **Stop** cancels the debate without a summary. If you need another exchange, add a round.
+The chat records each round and any open points. While the debate runs, **Wrap up** lets the current turn finish and moves to the summary and peer check, **Stop** cancels it without a summary, and **+1 round** adds another exchange.
 
-When the summary is ready, review any unresolved points before saving the decision. You can take either side of an open point or dismiss it.
+When the summary is ready, settle any open points before you save the decision. Each one has a **Side with** button for either party, or you can **Dismiss** it. **Save as decision** opens a form where you can edit the title, context, decision and consequences before you save.
