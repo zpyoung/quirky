@@ -121,6 +121,18 @@ test.describe('Issue workflows: Automation view', () => {
     }
     await expect(row).toBeVisible()
 
+    const enabledSwitch = row.getByRole('switch')
+    if ((await enabledSwitch.getAttribute('aria-checked')) !== 'true') {
+      await enabledSwitch.click()
+    }
+    await expect(enabledSwitch).toBeChecked()
+
+    const pausedNotice = quirkyPage.locator('[data-slot="automation-paused-notice"]')
+    if (await pausedNotice.isVisible()) {
+      await pausedNotice.getByRole('button', { name: 'Resume and dismiss them' }).click()
+      await expect(pausedNotice).toHaveCount(0)
+    }
+
     const issueId = await quirkyPage.evaluate(async (key) => {
       const state = window.__store?.getState().issuesTargets[key]
       const reply = await window.api.runtime.call({
