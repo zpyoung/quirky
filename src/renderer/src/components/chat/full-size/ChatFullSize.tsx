@@ -39,7 +39,7 @@ export function ChatFullSizeButton({
   const inside = useInChatFullSize()
   const [open, setOpen] = useState(false)
   const scope = useChatAppearanceScopeProps(
-    'flex max-h-[calc(100vh-3rem)] w-[min(64rem,calc(100vw-3rem))] flex-col gap-3 p-4 sm:max-w-none'
+    'flex h-[calc(100vh-3rem)] w-[calc(100vw-3rem)] flex-col gap-3 p-4 sm:max-w-none'
   )
   if (inside) {
     return null

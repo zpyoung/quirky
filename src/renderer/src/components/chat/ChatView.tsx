@@ -499,7 +499,11 @@ export function ChatView({
                             ref={transcriptColumn}
                             data-native-chat-transcript-column=""
                             data-chat-media-transcript=""
-                            className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 py-4 sm:px-4"
+                            className={cn(
+                              'mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 pb-4 sm:px-4',
+                              // the find bar floats over the top of the list; keep its height clear
+                              findBar ? 'pt-12' : 'pt-4'
+                            )}
                           >
                             {controller.hasOlder && (
                               <div className="flex justify-center">

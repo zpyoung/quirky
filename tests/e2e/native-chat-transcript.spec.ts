@@ -184,6 +184,10 @@ test('opens a code reply full size and returns focus when Escape closes it', asy
     )
   )
   await expect(dialog).toHaveCSS('opacity', '1')
+  // full size means the window's room, not a modal only as tall as one line of code
+  const dialogBox = await dialog.boundingBox()
+  expect(dialogBox!.width).toBeGreaterThan(1280 * 0.9)
+  expect(dialogBox!.height).toBeGreaterThan(900 * 0.9)
   await captureChatScreenshot(page, testInfo, 'transcript-full-size-code')
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
@@ -229,6 +233,13 @@ test('desktop find counts a match only a folded step holds and opens that step',
     )
     .toEqual(['SkillFileSheet'])
   await captureChatScreenshot(page, testInfo, 'transcript-find-folded-step')
+  // The open bar leaves the first turn's stamp in view instead of covering it.
+  await chat.locator('[data-native-chat-scroll]').evaluate((element) => {
+    element.scrollTop = 0
+  })
+  const stampBox = await chat.locator('[data-chat-row="stamp"] time').first().boundingBox()
+  const barBox = await bar.boundingBox()
+  expect(stampBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height)
 
   await bar.getByRole('button', { name: 'Next match' }).click()
   await expect(bar).toContainText('2/2')
