@@ -181,7 +181,7 @@ describe('stage-kind RPC methods', () => {
       expect(result).toEqual({ workstream: WORKSTREAM })
       expect(facade[op]).toHaveBeenCalledTimes(1)
       // a rework from the orchestrator always records a supersede ruling
-      const expected = op === 'recordRework' ? { ...parsed, supersede: true } : parsed
+      const expected = op === 'recordRework' ? { ...params, supersede: true } : parsed
       expect(facade[op]).toHaveBeenCalledWith(params.id, expected, {
         agentSessionId: 'claude_orch_1',
         userTransport: false
