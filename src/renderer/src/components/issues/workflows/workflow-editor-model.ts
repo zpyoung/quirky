@@ -300,12 +300,19 @@ export function setStepOutput(
 
 export type WorkflowEdgeRef = { from: string; output: string }
 
+const TRIGGER_OUTPUT = 'start'
+
+/** A step may be named `trigger`, so only the trigger's own `start` output counts as the trigger's edge. */
+function isTriggerEdge(edge: WorkflowEdgeRef): boolean {
+  return edge.from === WORKFLOW_TRIGGER_ID && edge.output === TRIGGER_OUTPUT
+}
+
 function retargetEdge(
   definition: WorkflowDefinition,
   edge: WorkflowEdgeRef,
   target: StepRef
 ): WorkflowDefinition {
-  if (edge.from === WORKFLOW_TRIGGER_ID) {
+  if (isTriggerEdge(edge)) {
     return { ...definition, start: target }
   }
   const step = definition.steps[edge.from]
@@ -318,7 +325,7 @@ function retargetEdge(
 }
 
 function edgeTarget(definition: WorkflowDefinition, edge: WorkflowEdgeRef): StepRef {
-  if (edge.from === WORKFLOW_TRIGGER_ID) {
+  if (isTriggerEdge(edge)) {
     return definition.start
   }
   const step = definition.steps[edge.from]
@@ -352,7 +359,7 @@ export function primaryEdgeOf(
   const first = step ? workflowStepOutputs(step)[0] : undefined
   return step && first
     ? { from: selectedId ?? WORKFLOW_TRIGGER_ID, output: first.field }
-    : { from: WORKFLOW_TRIGGER_ID, output: 'start' }
+    : { from: WORKFLOW_TRIGGER_ID, output: TRIGGER_OUTPUT }
 }
 
 function retargetReferences(

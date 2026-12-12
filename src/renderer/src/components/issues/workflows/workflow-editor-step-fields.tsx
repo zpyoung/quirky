@@ -1,6 +1,17 @@
-import React from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Input } from '@/components/ui/input'
+import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
+import { getRuntimeRepoBaseRefDefault } from '@/runtime/runtime-repo-client'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { useAppStore } from '@/store'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
+import type { PipelineLibraryEntry } from '../../../../../shared/fork-workstreams/workstream-pipeline-types'
+import { getProjectIdentityKey } from '../../../../../shared/project-host-setup-projection'
+import type { Repo } from '../../../../../shared/repo-types'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../shared/tui-agent-display-names'
+import { isTuiAgentEnabled } from '../../../../../shared/tui-agent-selection'
 import {
   WORKFLOW_START_WORK_ACTIONS,
   WORKFLOW_WAIT_KINDS,
@@ -15,10 +26,12 @@ import {
   FieldRow,
   OptionSelect,
   WorkflowNumberInput,
+  withCurrentOption,
   type FieldOption
 } from './workflow-editor-fields'
 
 type ActionStep = Extract<WorkflowStep, { type: 'action' }>
+type StartInRepoStep = Extract<ActionStep, { action: 'worktree_run' | 'new_workstream' }>
 type WaitStep = Extract<WorkflowStep, { type: 'wait' }>
 
 export const UNSET = '__unset__'
@@ -110,7 +123,7 @@ function withApproval(step: ActionStep, value: Approval | typeof UNSET): ActionS
 }
 
 function withOptional<TKey extends 'pipeline' | 'repo' | 'base' | 'orchestrator'>(
-  step: Extract<ActionStep, { action: 'worktree_run' | 'new_workstream' }>,
+  step: StartInRepoStep,
   key: TKey,
   value: string | undefined
 ): ActionStep {
@@ -121,6 +134,300 @@ function withOptional<TKey extends 'pipeline' | 'repo' | 'base' | 'orchestrator'
     next[key] = value
   }
   return next
+}
+
+/** The host and project a workflow belongs to, so the start-work fields can offer what exists there. */
+export type WorkflowHostScope = { client: RuntimeClientTarget; projectKey: string | undefined }
+
+const WorkflowHostScopeContext = createContext<WorkflowHostScope | null>(null)
+export const WorkflowHostScopeProvider = WorkflowHostScopeContext.Provider
+
+function usePipelineEntries(
+  client: RuntimeClientTarget | undefined
+): PipelineLibraryEntry[] | null {
+  const [entries, setEntries] = useState<PipelineLibraryEntry[] | null>(null)
+  useEffect(() => {
+    if (!client) {
+      return undefined
+    }
+    let cancelled = false
+    callRuntimeRpc<{ pipelines: PipelineLibraryEntry[] }>(client, 'pipeline.list', {})
+      .then((result) => {
+        if (!cancelled) {
+          setEntries(result.pipelines)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEntries(null)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [client])
+  return entries
+}
+
+function useDefaultBaseRef(repo: Repo | null): string | null {
+  const [answer, setAnswer] = useState<{ repoId: string; ref: string | null } | null>(null)
+  const repoId = repo?.id
+  const hostId = repo ? getRepoExecutionHostId(repo) : undefined
+  useEffect(() => {
+    if (!repoId || !hostId) {
+      return undefined
+    }
+    let cancelled = false
+    getRuntimeRepoBaseRefDefault(hostId, repoId)
+      .then((result) => {
+        if (!cancelled) {
+          setAnswer({ repoId, ref: result.defaultBaseRef })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAnswer({ repoId, ref: null })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [repoId, hostId])
+  return answer !== null && answer.repoId === repoId ? answer.ref : null
+}
+
+function ChoiceField({
+  label,
+  value,
+  unsetLabel,
+  options,
+  includeUnset,
+  error,
+  onChange
+}: {
+  label: string
+  value: string | undefined
+  unsetLabel: string
+  options: readonly FieldOption<string>[]
+  includeUnset: boolean
+  error: string | undefined
+  onChange: (next: string | undefined) => void
+}): React.JSX.Element {
+  const unset: FieldOption<string>[] =
+    includeUnset || value === undefined ? [{ value: UNSET, label: unsetLabel }] : []
+  return (
+    <FieldRow label={label}>
+      <OptionSelect
+        value={value ?? UNSET}
+        options={[...unset, ...withCurrentOption(options, value)]}
+        ariaLabel={label}
+        onChange={(next) => onChange(next === UNSET ? undefined : next)}
+      />
+      <FieldError message={error} />
+    </FieldRow>
+  )
+}
+
+const OTHER_BRANCH = '__other_branch__'
+
+function BaseField({
+  value,
+  defaultRef,
+  error,
+  onChange
+}: {
+  value: string | undefined
+  defaultRef: string | null
+  error: string | undefined
+  onChange: (next: string | undefined) => void
+}): React.JSX.Element {
+  const [typing, setTyping] = useState(false)
+  const label = translate('issues.workflows.step.base', 'Base')
+  const unsetLabel = defaultRef
+    ? translate('issues.workflows.step.baseDefaultNamed', "The repo's default branch ({{ref}})", {
+        ref: defaultRef
+      })
+    : translate('issues.workflows.step.basePlaceholder', "The repo's default branch")
+  if (typing) {
+    return (
+      <TextField
+        label={label}
+        value={value ?? ''}
+        placeholder={unsetLabel}
+        error={error}
+        onChange={onChange}
+      />
+    )
+  }
+  const options: FieldOption<string>[] = [
+    ...withCurrentOption(defaultRef ? [{ value: defaultRef, label: defaultRef }] : [], value),
+    { value: OTHER_BRANCH, label: translate('issues.workflows.step.baseOther', 'Another branch…') }
+  ]
+  return (
+    <ChoiceField
+      label={label}
+      value={value}
+      unsetLabel={unsetLabel}
+      options={options}
+      includeUnset
+      error={error}
+      onChange={(next) => {
+        if (next === OTHER_BRANCH) {
+          setTyping(true)
+        } else {
+          onChange(next)
+        }
+      }}
+    />
+  )
+}
+
+/** Pipeline, repo, base and orchestrator of a start-work step: selects over what the host has, plain text where it can't say. */
+function StartWorkTargetFields({
+  step,
+  errors,
+  onChange
+}: {
+  step: StartInRepoStep
+  errors: FieldErrors
+  onChange: (next: ActionStep) => void
+}): React.JSX.Element {
+  const scope = useContext(WorkflowHostScopeContext)
+  const entries = usePipelineEntries(scope?.client)
+  const repos = useAppStore((state) => state.repos)
+  const settings = useAppStore((state) => state.settings)
+  const projectKey = scope?.projectKey
+  const projectRepos = useMemo(
+    () =>
+      projectKey
+        ? repos.filter(
+            (repo) =>
+              repo.kind !== 'folder' && `project:${getProjectIdentityKey(repo)}` === projectKey
+          )
+        : [],
+    [repos, projectKey]
+  )
+  const selectedRepo =
+    projectRepos.find((repo) => repo.id === step.repo) ??
+    (step.repo === undefined && projectRepos.length === 1 ? projectRepos[0] : null)
+  const defaultRef = useDefaultBaseRef(selectedRepo)
+
+  const detectionTarget: AgentDetectionTarget | undefined = !scope
+    ? undefined
+    : scope.client.kind === 'environment'
+      ? { kind: 'runtime', environmentId: scope.client.environmentId }
+      : { kind: 'local' }
+  const { detectedIds } = useDetectedAgents(detectionTarget)
+
+  const pipelineLabel = translate('issues.workflows.step.pipeline', 'Pipeline')
+  const repoLabel = translate('issues.workflows.step.repo', 'Repo')
+  const orchestratorLabel = translate('issues.workflows.step.orchestrator', 'Orchestrator')
+  const set =
+    (key: 'pipeline' | 'repo' | 'base' | 'orchestrator') =>
+    (value: string | undefined): void =>
+      onChange(withOptional(step, key, value))
+
+  return (
+    <>
+      {entries ? (
+        <ChoiceField
+          label={pipelineLabel}
+          value={step.pipeline}
+          unsetLabel={translate(
+            'issues.workflows.step.pipelinePlaceholder',
+            "Default for the issue's kind"
+          )}
+          options={entries
+            .filter((entry) => entry.valid)
+            .map((entry) => ({ value: entry.id, label: entry.definition?.name ?? entry.id }))}
+          includeUnset
+          error={errors('pipeline')}
+          onChange={set('pipeline')}
+        />
+      ) : (
+        <TextField
+          label={pipelineLabel}
+          value={step.pipeline ?? ''}
+          placeholder={translate(
+            'issues.workflows.step.pipelinePlaceholder',
+            "Default for the issue's kind"
+          )}
+          error={errors('pipeline')}
+          onChange={set('pipeline')}
+        />
+      )}
+      {projectRepos.length > 0 ? (
+        <>
+          <ChoiceField
+            label={repoLabel}
+            value={step.repo}
+            unsetLabel={
+              projectRepos.length === 1
+                ? translate('issues.workflows.step.repoPlaceholder', "The project's only repo")
+                : translate('issues.workflows.step.repoChoose', 'Choose a repo')
+            }
+            options={projectRepos.map((repo) => ({ value: repo.id, label: repo.displayName }))}
+            includeUnset={projectRepos.length === 1}
+            error={errors('repo')}
+            onChange={set('repo')}
+          />
+          <BaseField
+            value={step.base}
+            defaultRef={defaultRef}
+            error={errors('base')}
+            onChange={set('base')}
+          />
+        </>
+      ) : (
+        <>
+          <TextField
+            label={repoLabel}
+            value={step.repo ?? ''}
+            placeholder={translate(
+              'issues.workflows.step.repoPlaceholder',
+              "The project's only repo"
+            )}
+            error={errors('repo')}
+            onChange={set('repo')}
+          />
+          <TextField
+            label={translate('issues.workflows.step.base', 'Base')}
+            value={step.base ?? ''}
+            placeholder={translate(
+              'issues.workflows.step.basePlaceholder',
+              "The repo's default branch"
+            )}
+            error={errors('base')}
+            onChange={set('base')}
+          />
+        </>
+      )}
+      {detectedIds ? (
+        <ChoiceField
+          label={orchestratorLabel}
+          value={step.orchestrator}
+          unsetLabel={translate('issues.workflows.step.orchestratorPlaceholder', 'Project default')}
+          options={detectedIds
+            .filter((agent) => isTuiAgentEnabled(agent, settings?.disabledTuiAgents))
+            .map((agent) => ({ value: agent, label: TUI_AGENT_DISPLAY_NAMES[agent] }))}
+          includeUnset
+          error={errors('orchestrator')}
+          onChange={set('orchestrator')}
+        />
+      ) : (
+        <TextField
+          label={orchestratorLabel}
+          value={step.orchestrator ?? ''}
+          placeholder={translate(
+            'issues.workflows.step.orchestratorPlaceholder',
+            'Project default'
+          )}
+          error={errors('orchestrator')}
+          onChange={set('orchestrator')}
+        />
+      )}
+    </>
+  )
 }
 
 /** Fields of a start-work step: which action, and what it needs. */
@@ -148,48 +455,7 @@ export function ActionFields({
         />
       </FieldRow>
       {step.action === 'worktree_run' || step.action === 'new_workstream' ? (
-        <>
-          <TextField
-            label={translate('issues.workflows.step.pipeline', 'Pipeline')}
-            value={step.pipeline ?? ''}
-            placeholder={translate(
-              'issues.workflows.step.pipelinePlaceholder',
-              "Default for the issue's kind"
-            )}
-            error={errors('pipeline')}
-            onChange={(value) => onChange(withOptional(step, 'pipeline', value))}
-          />
-          <TextField
-            label={translate('issues.workflows.step.repo', 'Repo')}
-            value={step.repo ?? ''}
-            placeholder={translate(
-              'issues.workflows.step.repoPlaceholder',
-              "The project's only repo"
-            )}
-            error={errors('repo')}
-            onChange={(value) => onChange(withOptional(step, 'repo', value))}
-          />
-          <TextField
-            label={translate('issues.workflows.step.base', 'Base')}
-            value={step.base ?? ''}
-            placeholder={translate(
-              'issues.workflows.step.basePlaceholder',
-              "The repo's default branch"
-            )}
-            error={errors('base')}
-            onChange={(value) => onChange(withOptional(step, 'base', value))}
-          />
-          <TextField
-            label={translate('issues.workflows.step.orchestrator', 'Orchestrator')}
-            value={step.orchestrator ?? ''}
-            placeholder={translate(
-              'issues.workflows.step.orchestratorPlaceholder',
-              'Project default'
-            )}
-            error={errors('orchestrator')}
-            onChange={(value) => onChange(withOptional(step, 'orchestrator', value))}
-          />
-        </>
+        <StartWorkTargetFields step={step} errors={errors} onChange={onChange} />
       ) : null}
       {step.action === 'feed_workstream' ? (
         <TextField

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -30,6 +30,7 @@ import { WorkflowCanvas } from './WorkflowCanvas'
 import { WorkflowEditorHeader, type WorkflowEditorMode } from './WorkflowEditorHeader'
 import { WorkflowEditorNotices } from './WorkflowEditorNotices'
 import { WorkflowNodePalette } from './WorkflowNodePalette'
+import { WorkflowHostScopeProvider, type WorkflowHostScope } from './workflow-editor-step-fields'
 import { WorkflowStepInspector } from './WorkflowStepInspector'
 import { WorkflowTestPanel } from './WorkflowTestPanel'
 import { WorkflowTriggerInspector, type WorkflowMatchPreview } from './WorkflowTriggerInspector'
@@ -104,6 +105,8 @@ function WorkflowEditorBody({
   const [matches, setMatches] = useState<WorkflowMatchPreview>({ state: 'unsaved' })
 
   const { definition } = draft
+  const projectKey = target.project
+  const hostScope = useMemo<WorkflowHostScope>(() => ({ client, projectKey }), [client, projectKey])
   const yamlFileName = `${draft.id}.yaml`
   const liveRev = detail?.liveRev ?? null
   const isNew = detail === null
@@ -160,16 +163,23 @@ function WorkflowEditorBody({
     }
   }, [client, target, slug, liveRev, inspectorTrigger, testing])
 
+  const latestYaml = useRef(draft.yaml)
+  latestYaml.current = draft.yaml
+
+  /** `submitted` is the text the host saw; a draft that moved on since stays dirty against the new base. */
   const adoptDetail = useCallback(
-    (next: WorkflowDetail): void => {
+    (next: WorkflowDetail, submitted: string | null = null): void => {
       setDetail(next)
       setBaseYaml(next.yaml)
-      draft.reset(next.yaml)
+      if (submitted === null || latestYaml.current === submitted) {
+        draft.reset(next.yaml)
+      }
     },
     [draft]
   )
 
   const handleSave = async (): Promise<void> => {
+    const submitted = draft.yaml
     setSaving(true)
     setSaveError(null)
     setProposedRev(null)
@@ -177,15 +187,17 @@ function WorkflowEditorBody({
       const result = await issueWorkflowsSave(client, {
         target,
         ...(slug ? { workflow: slug } : {}),
-        yaml: draft.yaml,
+        yaml: submitted,
         ...(liveRev === null ? {} : { ifRevision: liveRev })
       })
       if (result.status === 'saved') {
-        adoptDetail(result.workflow)
+        adoptDetail(result.workflow, submitted)
       } else {
         setDetail(result.workflow)
         setProposedRev(result.proposedRev)
-        draft.reset(draft.yaml)
+        if (latestYaml.current === submitted) {
+          draft.reset(submitted)
+        }
       }
       void refreshWorkflows(targetKey)
       onSaved?.(result.workflow.slug)
@@ -326,72 +338,74 @@ function WorkflowEditorBody({
   ) : null
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-slot="workflow-editor">
-      <WorkflowEditorHeader
-        name={definition?.name ?? null}
-        claimsIssue={definition?.claimsIssue ?? null}
-        liveRev={liveRev}
-        mode={mode}
-        testing={testing}
-        isDirty={draft.isDirty}
-        canSave={canSave}
-        saving={saving}
-        canTest={draft.evaluation.definition !== null}
-        onNameChange={(name) => definition && draft.applyDefinitionEdit({ ...definition, name })}
-        onClaimsIssueChange={(claimsIssue) =>
-          definition && draft.applyDefinitionEdit({ ...definition, claimsIssue })
-        }
-        onModeChange={handleModeChange}
-        onToggleTest={handleToggleTest}
-        onDiscard={() => draft.reset(baseYaml)}
-        onSave={() => void handleSave()}
-        onCancel={onClose}
-      />
-      {notices}
-      {mode === 'yaml' && !testing ? (
-        <div className="space-y-2">
-          <FlowYamlEditor
-            value={draft.yaml}
-            ariaLabel={yamlFileName}
-            slot="workflow-yaml-editor"
-            markers={markers}
-            onChange={draft.setYaml}
-          />
-          <p className="text-xs text-muted-foreground">
-            {translate(
-              'issues.workflows.editor.yamlHint',
-              'Same file as the Visual view. Edits here or by hand in the file stay in sync.'
-            )}
-          </p>
-        </div>
-      ) : definition ? (
-        <WorkflowCanvas
-          definition={definition}
-          selectedNodeId={selectedId}
-          problemStepIds={problemStepIds}
-          path={testing ? path : null}
-          readOnly={testing}
-          showBranchGuard={!host.isFolderProject}
-          claimsIssue={definition.claimsIssue}
-          onSelectNode={testing ? undefined : setSelectedId}
-          onInsertStep={handleInsert}
-          toolbar={toolbar}
-          dock={dock}
+    <WorkflowHostScopeProvider value={hostScope}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-slot="workflow-editor">
+        <WorkflowEditorHeader
+          name={definition?.name ?? null}
+          claimsIssue={definition?.claimsIssue ?? null}
+          liveRev={liveRev}
+          mode={mode}
+          testing={testing}
+          isDirty={draft.isDirty}
+          canSave={canSave}
+          saving={saving}
+          canTest={draft.evaluation.definition !== null}
+          onNameChange={(name) => definition && draft.applyDefinitionEdit({ ...definition, name })}
+          onClaimsIssueChange={(claimsIssue) =>
+            definition && draft.applyDefinitionEdit({ ...definition, claimsIssue })
+          }
+          onModeChange={handleModeChange}
+          onToggleTest={handleToggleTest}
+          onDiscard={() => draft.reset(baseYaml)}
+          onSave={() => void handleSave()}
+          onCancel={onClose}
         />
-      ) : (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
-          <p>
-            {translate(
-              'issues.workflows.editor.unreadable',
-              'The file has problems that prevent drawing the canvas.'
-            )}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setMode('yaml')}>
-            {translate('issues.workflows.editor.editInYaml', 'Edit in YAML view')}
-          </Button>
-        </div>
-      )}
-    </div>
+        {notices}
+        {mode === 'yaml' && !testing ? (
+          <div className="space-y-2">
+            <FlowYamlEditor
+              value={draft.yaml}
+              ariaLabel={yamlFileName}
+              slot="workflow-yaml-editor"
+              markers={markers}
+              onChange={draft.setYaml}
+            />
+            <p className="text-xs text-muted-foreground">
+              {translate(
+                'issues.workflows.editor.yamlHint',
+                'Same file as the Visual view. Edits here or by hand in the file stay in sync.'
+              )}
+            </p>
+          </div>
+        ) : definition ? (
+          <WorkflowCanvas
+            definition={definition}
+            selectedNodeId={selectedId}
+            problemStepIds={problemStepIds}
+            path={testing ? path : null}
+            readOnly={testing}
+            showBranchGuard={!host.isFolderProject}
+            claimsIssue={definition.claimsIssue}
+            onSelectNode={testing ? undefined : setSelectedId}
+            onInsertStep={handleInsert}
+            toolbar={toolbar}
+            dock={dock}
+          />
+        ) : (
+          <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
+            <p>
+              {translate(
+                'issues.workflows.editor.unreadable',
+                'The file has problems that prevent drawing the canvas.'
+              )}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => setMode('yaml')}>
+              {translate('issues.workflows.editor.editInYaml', 'Edit in YAML view')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </WorkflowHostScopeProvider>
   )
 }
 
