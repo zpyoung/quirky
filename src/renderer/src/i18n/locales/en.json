@@ -24135,6 +24135,8 @@
       "copyId": "Copy Quirky session ID",
       "refreshBeforeEnd": "End is unavailable until PTYs are refreshed.",
       "endUnsupported": "End is unavailable for this terminal. Its host does not support the required safety checks. Close it from its tab or on its host.",
+      "endStale": "This terminal changed or ended since it was listed. Refresh before trying again.",
+      "endAmbiguous": "End is unavailable for this terminal. More than one terminal host reports its ID, so Quirky cannot tell which one owns it. Close it from its tab or on its host.",
       "checkingTabs": "Checking tabs…",
       "endTitle": "End {{terminal}}?",
       "endDescription": "This ends the terminal and its child processes. Unsaved work may be lost.",

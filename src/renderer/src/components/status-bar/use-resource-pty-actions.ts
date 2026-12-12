@@ -18,6 +18,16 @@ export function ptyTerminationReason(reason: string): string {
         'resourceManager.pty.attached',
         'A client is now attached to this terminal. Refresh before trying again.'
       )
+    case 'stale':
+      return translate(
+        'resourceManager.pty.endStale',
+        'This terminal changed or ended since it was listed. Refresh before trying again.'
+      )
+    case 'ambiguous':
+      return translate(
+        'resourceManager.pty.endAmbiguous',
+        'End is unavailable for this terminal. More than one terminal host reports its ID, so Quirky cannot tell which one owns it. Close it from its tab or on its host.'
+      )
     case 'unsupported':
       return translate(
         'resourceManager.pty.endUnsupported',
@@ -31,23 +41,45 @@ export function ptyTerminationReason(reason: string): string {
   }
 }
 
-export function resourcePtyTerminationRequest(
+export type ResourcePtyTerminationPlan =
+  | { request: PtyFencedTerminationRequest }
+  | { refusal: 'stale' | 'ambiguous' | 'unsupported' }
+
+/**
+ * Decides whether the exact-identity fenced stop may be asked for this session. Only a current,
+ * unambiguous, fence-capable row qualifies; every other case refuses with its own reason rather
+ * than falling back to an unchecked kill. `inventory` is the list the row was observed in.
+ */
+export function planResourcePtyTermination(
   session: DaemonSession | undefined,
-  safety: Pick<PtyFencedTerminationRequest, 'requireNoAgentOwner' | 'requireUnattached'>
-): PtyFencedTerminationRequest | null {
-  return session?.incarnationId && session.fencedTermination && !session.exiting
-    ? { id: session.id, expectedIncarnationId: session.incarnationId, ...safety }
-    : null
+  safety: Pick<PtyFencedTerminationRequest, 'requireNoAgentOwner' | 'requireUnattached'>,
+  inventory: readonly DaemonSession[] = session ? [session] : []
+): ResourcePtyTerminationPlan {
+  if (!session || session.exiting) {
+    return { refusal: 'stale' }
+  }
+  if (
+    session.ownerAmbiguous === true ||
+    session.routed === false ||
+    inventory.filter((row) => row.id === session.id).length > 1
+  ) {
+    return { refusal: 'ambiguous' }
+  }
+  if (!session.incarnationId || !session.fencedTermination) {
+    return { refusal: 'unsupported' }
+  }
+  return { request: { id: session.id, expectedIncarnationId: session.incarnationId, ...safety } }
 }
 
-export async function endResourcePty(
-  request: PtyFencedTerminationRequest | null
-): Promise<string | null> {
-  if (!request || typeof window.api.pty.killFenced !== 'function') {
+export async function endResourcePty(plan: ResourcePtyTerminationPlan): Promise<string | null> {
+  if ('refusal' in plan) {
+    return ptyTerminationReason(plan.refusal)
+  }
+  if (typeof window.api.pty.killFenced !== 'function') {
     return ptyTerminationReason('unsupported')
   }
   try {
-    const result = await window.api.pty.killFenced(request)
+    const result = await window.api.pty.killFenced(plan.request)
     return result.outcome === 'refused' && result.reason !== 'replaced'
       ? ptyTerminationReason(result.reason)
       : null
@@ -70,13 +102,14 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
   const mounted = useMountedRef()
   const { removeSession, invalidate } = inventory
   const confirm = useCallback((row: ResourcePtyRow): void => {
-    const request = resourcePtyTerminationRequest(row.session, {
+    const plan = planResourcePtyTermination(row.session, {
       requireNoAgentOwner: row.session.agentOwnership === 'absent',
       requireUnattached: row.binding === 'unbound'
     })
-    if (!request || endingRef.current.has(row.identity)) {
+    if (!('request' in plan) || endingRef.current.has(row.identity)) {
       return
     }
+    const { request } = plan
     setConfirmation({
       identity: row.identity,
       label: row.label,
@@ -98,7 +131,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
       return next
     })
     try {
-      const error = await endResourcePty(target.request)
+      const error = await endResourcePty({ request: target.request })
       if (error === null) {
         removeSession(target.request.id, target.request.expectedIncarnationId)
       } else if (mounted.current) {

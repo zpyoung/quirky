@@ -20,21 +20,34 @@ import { selectUnboundDaemonSessions } from './resource-session-bindings'
 import { navigateResourceSessionToTab } from './resource-session-navigation'
 import { requiresKillConfirmation } from './resource-session-kill-confirmation'
 import { resolveResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
-import { endResourcePty, resourcePtyTerminationRequest } from './use-resource-pty-actions'
+import {
+  endResourcePty,
+  planResourcePtyTermination,
+  ptyTerminationReason
+} from './use-resource-pty-actions'
+
+function planSessionRowTermination(
+  session: UnifiedSessionRow,
+  inventory: readonly DaemonSession[]
+) {
+  const observed = inventory.find(
+    (row) => row.id === session.sessionId && row.incarnationId === session.incarnationId
+  )
+  return planResourcePtyTermination(
+    observed,
+    {
+      requireNoAgentOwner: session.agentOwnership === 'absent',
+      requireUnattached: !session.bound
+    },
+    inventory
+  )
+}
 
 function terminateSessionRow(
   session: UnifiedSessionRow,
   inventory: readonly DaemonSession[]
 ): Promise<string | null> {
-  const observed = inventory.find(
-    (row) => row.id === session.sessionId && row.incarnationId === session.incarnationId
-  )
-  return endResourcePty(
-    resourcePtyTerminationRequest(observed, {
-      requireNoAgentOwner: session.agentOwnership === 'absent',
-      requireUnattached: !session.bound
-    })
-  )
+  return endResourcePty(planSessionRowTermination(session, inventory))
 }
 
 export function useResourceUsageActions({
@@ -182,6 +195,13 @@ export function useResourceUsageActions({
         })()
         return
       }
+      // Why before the dialog: a refused session must say so now, not after the user confirms.
+      const plan = planSessionRowTermination(session, sessions)
+      if ('refusal' in plan) {
+        setActionError(ptyTerminationReason(plan.refusal))
+        return
+      }
+      setActionError(null)
       setKillConfirm(session)
     },
     [refreshSessions, removeSession, sessions, setKillConfirm]
@@ -201,10 +221,11 @@ export function useResourceUsageActions({
     const results = await Promise.all(
       orphans.map((session) =>
         endResourcePty(
-          resourcePtyTerminationRequest(session, {
-            requireNoAgentOwner: true,
-            requireUnattached: true
-          })
+          planResourcePtyTermination(
+            session,
+            { requireNoAgentOwner: true, requireUnattached: true },
+            sessions
+          )
         )
       )
     )

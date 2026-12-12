@@ -21,8 +21,13 @@ vi.mock('../../store/selectors', () => ({ getAllWorktreesFromState: () => mocks.
 vi.mock('../sidebar/delete-worktree-flow', () => ({ runWorktreeDelete: vi.fn() }))
 
 import { useResourceUsageActions } from './use-resource-usage-actions'
+import { ptyTerminationReason } from './use-resource-pty-actions'
 
 function renderActions(overrides: Partial<Parameters<typeof useResourceUsageActions>[0]> = {}) {
+  return renderLiveActions(overrides).result.current
+}
+
+function renderLiveActions(overrides: Partial<Parameters<typeof useResourceUsageActions>[0]> = {}) {
   return renderHook(() =>
     useResourceUsageActions({
       setCollapsedRepos: vi.fn(),
@@ -51,7 +56,7 @@ function renderActions(overrides: Partial<Parameters<typeof useResourceUsageActi
       popoverBodyFocusFrameRef: { current: null },
       ...overrides
     })
-  ).result.current
+  )
 }
 
 beforeEach(() => {
@@ -206,5 +211,98 @@ describe('Resource Manager completion identity', () => {
     expect(kill).not.toHaveBeenCalled()
     expect(killFenced).not.toHaveBeenCalled()
     expect(removeSessions).toHaveBeenCalledWith([])
+  })
+
+  describe('exact-owner confirmation', () => {
+    const reviewedRow = (incarnationId?: string): UnifiedSessionRow => ({
+      sessionId: 'one',
+      incarnationId,
+      paneKey: null,
+      pid: 1,
+      label: 'one',
+      bound: true,
+      agentOwnership: 'absent',
+      tabId: null,
+      cpu: null,
+      memory: null,
+      hasLocalSamples: false
+    })
+    const idOnlyAmbiguous: DaemonSession = {
+      id: 'one',
+      cwd: '',
+      title: '',
+      ownerAmbiguous: true,
+      fencedTermination: false,
+      agentOwnership: 'unknown'
+    }
+
+    it('asks first and sends nothing until the reviewed current session is confirmed', async () => {
+      const kill = vi.fn()
+      const killFenced = vi.fn(async () => ({ outcome: 'ended' as const }))
+      vi.stubGlobal('api', { pty: { kill, killFenced } })
+      const setKillConfirm = vi.fn()
+      const row = reviewedRow('A')
+      const { result } = renderLiveActions({ sessions: [session('one', 'A')], setKillConfirm })
+
+      act(() => result.current.handleKillSession(row))
+
+      expect(setKillConfirm).toHaveBeenCalledExactlyOnceWith(row)
+      expect(killFenced).not.toHaveBeenCalled()
+      expect(kill).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a replacement now owns the id', [session('one', 'B')], 'A', 'stale'],
+      ['the session is gone', [], 'A', 'stale'],
+      ['two daemons report the id', [session('one', 'A'), session('one', 'A')], 'A', 'ambiguous'],
+      ['the id-only ambiguous row', [idOnlyAmbiguous], undefined, 'ambiguous'],
+      ['an old host cannot fence it', [session('one')], undefined, 'unsupported']
+    ] as const)(
+      'refuses with its own reason before confirming when %s',
+      (_case, sessions, incarnationId, reason) => {
+        const kill = vi.fn()
+        const killFenced = vi.fn()
+        vi.stubGlobal('api', { pty: { kill, killFenced } })
+        const setKillConfirm = vi.fn()
+        const { result } = renderLiveActions({ sessions: [...sessions], setKillConfirm })
+
+        act(() => result.current.handleKillSession(reviewedRow(incarnationId)))
+
+        expect(result.current.actionError).toBe(ptyTerminationReason(reason))
+        expect(setKillConfirm).not.toHaveBeenCalled()
+        expect(killFenced).not.toHaveBeenCalled()
+        expect(kill).not.toHaveBeenCalled()
+      }
+    )
+
+    it('refuses at confirmation when the session was replaced after review', async () => {
+      const kill = vi.fn()
+      const killFenced = vi.fn()
+      vi.stubGlobal('api', { pty: { kill, killFenced } })
+      const { result } = renderLiveActions({
+        sessions: [session('one', 'B')],
+        killConfirm: reviewedRow('A')
+      })
+
+      await act(() => result.current.runKillConfirmed())
+
+      expect(result.current.actionError).toBe(ptyTerminationReason('stale'))
+      expect(killFenced).not.toHaveBeenCalled()
+      expect(kill).not.toHaveBeenCalled()
+    })
+
+    it('never falls back to an unchecked kill when the host exposes no fenced stop', async () => {
+      const kill = vi.fn()
+      vi.stubGlobal('api', { pty: { kill } })
+      const { result } = renderLiveActions({
+        sessions: [session('one', 'A')],
+        killConfirm: reviewedRow('A')
+      })
+
+      await act(() => result.current.runKillConfirmed())
+
+      expect(result.current.actionError).toBe(ptyTerminationReason('unsupported'))
+      expect(kill).not.toHaveBeenCalled()
+    })
   })
 })

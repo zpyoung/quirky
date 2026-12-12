@@ -38,6 +38,7 @@ on:
             terminal-mobile-atlas-clear,
             terminal-partial-paste,
             terminal-quick-command-policy,
+            terminal-resource-fenced-kill,
             terminal-rpc-record,
             terminal-rpc-replay,
             terminal-scrollback-commit,
@@ -400,6 +401,49 @@ jobs:
             src/session/use-quick-commands.test.ts \
             src/session/quick-command-draft.test.ts \
             src/terminal/quick-commands.test.ts
+
+  terminal-resource-fenced-kill:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-resource-fenced-kill'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the resource kill confirmation files and English catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            src/renderer/src/components/status-bar/use-resource-pty-actions.ts
+            src/renderer/src/components/status-bar/use-resource-usage-actions.ts
+            src/renderer/src/components/status-bar/use-resource-usage-actions.test.tsx
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+          node config/scripts/verify-localization-catalogs.mjs
+      - name: Run inert fenced-kill confirmation fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/resource-fenced-kill.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/renderer/src/components/status-bar/use-resource-usage-actions.test.tsx \
+            src/renderer/src/components/status-bar/use-resource-pty-actions.test.tsx \
+            src/renderer/src/components/status-bar/resource-session-kill-confirmation.test.ts \
+            src/renderer/src/components/status-bar/resource-session-bindings.test.ts \
+            src/renderer/src/components/status-bar/resource-session-removal-render-budget.test.tsx \
+            src/renderer/src/components/status-bar/ResourceUsageStatusSegment.rows.test.tsx \
+            src/renderer/src/components/status-bar/resource-pty-view-model.test.ts
 
   terminal-hidden-restore-dedupe:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'
