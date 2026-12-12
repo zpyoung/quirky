@@ -31,6 +31,15 @@ describe('summarizeNativeChatWorkRun', () => {
     expect(summarizeNativeChatWorkRun(steps).categories).toEqual(['exec'])
   })
 
+  it('reads several thoughts as one bare verb, as the mock words them', () => {
+    const steps: NativeChatWorkRunStep[] = [
+      { key: 't1', kind: 'thought', running: false },
+      tool('1', 'Bash'),
+      { key: 't2', kind: 'thought', running: false }
+    ]
+    expect(words(steps)).toBe('thought, ran 1 command')
+  })
+
   it('counts edits by distinct path and path-less edits as operations', () => {
     const summary = summarizeNativeChatWorkRun([
       tool('1', 'Edit', { file_path: 'a.ts' }),

@@ -22029,7 +22029,6 @@
       },
       "run": {
         "thought": "thought",
-        "thoughtTimes": "thought {{count}} times",
         "exitCode": "exit {{code}}",
         "callUnverifiable": "Unverifiable",
         "failedCount": "{{count}} failed",

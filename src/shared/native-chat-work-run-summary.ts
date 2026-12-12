@@ -179,7 +179,7 @@ export function nativeChatWorkRunPhraseEnglish(
   const n = (one: string, many: string): string => `${count} ${count === 1 ? one : many}`
   switch (phrase) {
     case 'thought':
-      return count === 1 ? 'thought' : `thought ${count} times`
+      return 'thought'
     case 'ranCommands':
       return `ran ${n('command', 'commands')}`
     case 'readFiles':

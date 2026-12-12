@@ -83,9 +83,7 @@ function phraseWords(phrase: NativeChatWorkRunPhrase, count: number): string {
   const n = { count }
   switch (phrase) {
     case 'thought':
-      return count === 1
-        ? translate('components.chat.run.thought', 'thought')
-        : translate('components.chat.run.thoughtTimes', 'thought {{count}} times', n)
+      return translate('components.chat.run.thought', 'thought')
     case 'ranCommands':
       return translate('components.chat.run.ranCommands', 'ran {{count}} commands', n)
     case 'readFiles':
