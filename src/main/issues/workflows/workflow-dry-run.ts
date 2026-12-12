@@ -29,7 +29,7 @@ import {
 import { readIssueMatchFacts } from '../issue-store'
 import { readProject } from '../issues-projects'
 import { loadIssue, readNumber, readText } from '../issues-row-mapping'
-import { guardTargetFor } from './workflow-branch-guard'
+import { evaluateBranch, guardTargetFor } from './workflow-branch-guard'
 import { liveWorkflows, readWorkflow, workflowNameAt } from './workflow-definitions'
 import {
   MAX_CHAIN_DEPTH,
@@ -71,6 +71,13 @@ type Candidate = {
 }
 
 type StartWorkPlan = { step: StartWorkStep; plan: PinnedPlan | PlanFailure | null }
+
+type PathWalk = {
+  path: WorkflowDryRun['path']
+  firstWork: StartWorkPlan | null
+  approval: WorkflowDryRun['approval']
+  planFailed: boolean
+}
 
 const FOLDER_KEY_PREFIX = 'folder:'
 const BASE_PREFIX = /^refs\/(heads|remotes\/origin)\/|^origin\//
@@ -236,13 +243,9 @@ function decideWinner(
   const external = claimedByOthers(db, facts, now)
   let claimedBy: string | null = null
   matching.forEach((candidate, index) => {
-    if (
-      tested &&
-      candidate === tested &&
-      candidate.uid &&
-      hasAutomaticRun(db, candidate.uid, facts.uid)
-    ) {
-      verdict.skip = 'Skipped: a run already started on this issue'
+    if (candidate.uid && hasAutomaticRun(db, candidate.uid, facts.uid)) {
+      verdict.skip =
+        candidate === tested ? 'Skipped: a run already started on this issue' : verdict.skip
       return
     }
     if (!candidate.definition.claimsIssue) {
@@ -273,15 +276,29 @@ async function guardAndHolds(
     ? 'Not held: a folder project has no branch to wait for'
     : 'Not held: it was not filed from a branch'
   if (target) {
-    const baseRef = await ctx
-      .ports()
-      ?.planning.baseRefFor({ repoId: target.repoId, worktreeId: target.worktreeId })
-      .catch(() => null)
-    if (baseRef && target.branch === baseRef.replace(BASE_PREFIX, '')) {
-      guard = `Filed on ${target.branch}, so there is nothing to wait for`
+    const ports = ctx.ports()
+    if (!ports) {
+      guard = `Filed on branch ${target.branch}, but whether it has merged is unknown here`
     } else {
-      guard = `Filed on branch ${target.branch}`
-      holds.push(`Waiting for branch ${target.branch} to merge`)
+      const baseRef = await ports.planning
+        .baseRefFor({ repoId: target.repoId, worktreeId: target.worktreeId })
+        .catch(() => null)
+      const verdict = await evaluateBranch(ports.review, {
+        repoId: target.repoId,
+        branch: target.branch,
+        headCommit: target.headCommit,
+        baseRef: baseRef ?? null,
+        known: null
+      })
+      if (verdict.status === 'merged') {
+        guard =
+          baseRef && target.branch === baseRef.replace(BASE_PREFIX, '')
+            ? `Filed on ${target.branch}, so there is nothing to wait for`
+            : `Filed on branch ${target.branch}, which has merged, so there is nothing to wait for`
+      } else {
+        guard = `Filed on branch ${target.branch}`
+        holds.push(`Waiting for branch ${target.branch} to merge`)
+      }
     }
   }
   if (facts.automationDepth > MAX_CHAIN_DEPTH) {
@@ -296,9 +313,16 @@ async function guardAndHolds(
   return { guard, hold: holds.length > 0 ? holds.join('; ') : null }
 }
 
-function capText(db: Database.Database, input: DryRunInput, first: StartWorkPlan | null): string {
+function capText(
+  db: Database.Database,
+  input: DryRunInput,
+  first: StartWorkPlan | null,
+  planFailed: boolean
+): string {
   if (!first) {
-    return 'No work starts on this path, so it uses no slot'
+    return planFailed
+      ? "The plan can't be made, so no slot would be used"
+      : 'No work starts on this path, so it uses no slot'
   }
   const { plan } = first
   if (!plan || isPlanFailure(plan)) {
@@ -344,16 +368,13 @@ export async function dryRunWorkflow(
   const tested = candidates.find((candidate) => candidate.tested)
   const verdict = decideWinner(db, candidates, facts, ctx.now())
   const { guard, hold } = await guardAndHolds(ctx, issue, facts, tested?.pausedReason ?? null)
-  const { path, firstWork } = await walkPath(ctx, input, issue, facts)
+  const { path, firstWork, approval, planFailed } = await walkPath(ctx, input, issue, facts)
   return {
     ...verdict,
     guard,
     path,
-    approval:
-      firstWork?.plan && !isPlanFailure(firstWork.plan)
-        ? { mode: approvalMode(input.definition, firstWork.step), summary: firstWork.plan.summary }
-        : null,
-    cap: capText(db, input, firstWork),
+    approval,
+    cap: capText(db, input, firstWork, planFailed),
     hold
   }
 }
@@ -391,10 +412,13 @@ async function walkPath(
   input: DryRunInput,
   issue: IssueRecord,
   facts: IssueMatchFacts
-): Promise<{ path: WorkflowDryRun['path']; firstWork: StartWorkPlan | null }> {
+): Promise<PathWalk> {
   const { definition, assume = {} } = input
   const path: WorkflowDryRun['path'] = []
   let firstWork: StartWorkPlan | null = null
+  let approval: WorkflowDryRun['approval'] = null
+  let approvalSettled = false
+  let planFailed = false
   const seen = new Set<string>()
   let ref: StepRef | undefined = definition.start
   while (ref !== undefined && ref !== WORKFLOW_END_STEP && !seen.has(ref)) {
@@ -415,17 +439,26 @@ async function walkPath(
       }
       case 'action': {
         const plan = await planFor(ctx, step, issue)
-        firstWork ??= { step, plan }
         if (plan && isPlanFailure(plan)) {
+          planFailed = true
           output = 'failed'
           explanation = `Can't start: ${plan.reason}`
         } else {
+          firstWork ??= { step, plan }
+          if (!approvalSettled) {
+            approvalSettled = true
+            approval = plan ? { mode: approvalMode(definition, step), summary: plan.summary } : null
+          }
           output = output === 'failed' ? 'failed' : 'done'
           explanation = `${plan?.summary ?? step.action}, assumed ${output === 'failed' ? 'to fail' : 'done'}`
         }
         break
       }
       case 'wait':
+        if (step.for === 'approval' && !approvalSettled) {
+          approvalSettled = true
+          approval = { mode: 'ask', summary: `Waits for ${describeWait(step)}` }
+        }
         output = output === 'not_met' ? 'not_met' : 'met'
         explanation = `Waits for ${describeWait(step)}, assumed ${output === 'met' ? 'met' : 'not met'}`
         break
@@ -444,5 +477,5 @@ async function walkPath(
     }
     path.push({ stepId, output, explanation })
   }
-  return { path, firstWork }
+  return { path, firstWork, approval, planFailed }
 }
