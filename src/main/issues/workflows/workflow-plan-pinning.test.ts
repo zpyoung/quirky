@@ -199,4 +199,37 @@ describe('starting runs by hand', () => {
       details: { reason: 'workflow_not_runnable' }
     })
   })
+
+  it('reports a closed issue as not startable and refuses to start it', async () => {
+    const { h, uid, first, second, previews } = await twoIssues()
+    await h.service.update({ id: first.id, status: 'done' }, HUMAN)
+    await h.service.update({ id: second.id, status: 'canceled', cancelReason: 'wont_do' }, HUMAN)
+    await h.settle()
+
+    const closed = await h.engine.previewRuns({
+      workflowUid: uid,
+      issueUids: [first.uid, second.uid]
+    })
+    expect(closed).toMatchObject([
+      { startable: false, blockedBy: 'the issue is closed', plan: null },
+      { startable: false, blockedBy: 'the issue is closed', plan: null }
+    ])
+
+    await expect(
+      h.engine.startRuns(
+        {
+          workflowUid: uid,
+          workflowRev: 1,
+          items: [{ issueUid: first.uid, stepId: 'fix', planHash: previews[0].plan?.hash ?? null }]
+        },
+        HUMAN
+      )
+    ).rejects.toMatchObject({
+      details: {
+        reason: 'preview_stale',
+        items: [{ issueUid: first.uid, reason: 'the issue is closed' }]
+      }
+    })
+    expect(h.allRuns()).toEqual([])
+  })
 })

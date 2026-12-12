@@ -1,5 +1,5 @@
 import { IssuesError } from '../../../shared/issues/issues-error'
-import type { IssueActor } from '../../../shared/issues/issue-types'
+import { isIssueClosed, type IssueActor } from '../../../shared/issues/issue-types'
 import {
   WORKFLOW_IN_FLIGHT_RUN_STATES,
   type IssueMatchFacts,
@@ -70,6 +70,8 @@ export function firstStartWorkStep(
   return null
 }
 
+const CLOSED_ISSUE_BLOCKER = 'the issue is closed'
+
 function stale(items: { issueUid: string; reason: string }[]): IssuesError {
   return new IssuesError('conflict', 'This changed since you previewed it', {
     reason: 'preview_stale',
@@ -104,7 +106,12 @@ export async function startManualRuns(
   const prepared = new Map<string, PreparedPlan>()
   const mismatches: { issueUid: string; reason: string }[] = []
   for (const item of input.items) {
-    const stepId = firstStartWorkStep(definition, readIssueMatchFacts(db, item.issueUid))
+    const facts = readIssueMatchFacts(db, item.issueUid)
+    if (facts && isIssueClosed(facts.status)) {
+      mismatches.push({ issueUid: item.issueUid, reason: CLOSED_ISSUE_BLOCKER })
+      continue
+    }
+    const stepId = firstStartWorkStep(definition, facts)
     if (stepId !== item.stepId) {
       mismatches.push({ issueUid: item.issueUid, reason: 'its first step changed' })
       continue
@@ -131,7 +138,9 @@ export async function startManualRuns(
   const runIds = writeTx(ctx, SYSTEM_ORIGIN, (scope) => {
     const unavailable = input.items.filter((item) => {
       const plan = prepared.get(item.issueUid)
+      const facts = readIssueMatchFacts(scope.db, item.issueUid)
       return (
+        (facts !== null && isIssueClosed(facts.status)) ||
         (plan !== undefined && basisIsStale(scope, plan.basis)) ||
         claimedElsewhere(scope.db, item.issueUid, scope.now, definition)
       )
@@ -260,17 +269,20 @@ export async function previewManualRuns(
       continue
     }
     const stepId = firstStartWorkStep(definition, facts)
-    const prepared = stepId
-      ? await preparePlan(ctx, {
-          issueUid,
-          workflowUid: workflow.uid,
-          workflowRev: workflow.liveRev,
-          stepId,
-          runId: null
-        })
-      : null
+    const closed = isIssueClosed(facts.status)
+    const prepared =
+      stepId && !closed
+        ? await preparePlan(ctx, {
+            issueUid,
+            workflowUid: workflow.uid,
+            workflowRev: workflow.liveRev,
+            stepId,
+            runId: null
+          })
+        : null
     const failure = prepared && isPlanFailure(prepared.plan) ? prepared.plan.reason : null
     const blockedBy =
+      (closed ? CLOSED_ISSUE_BLOCKER : null) ??
       failure ??
       (claimedElsewhere(db, issueUid, ctx.now(), definition) ? 'it is already being worked' : null)
     const target = guardTargetFor(issue.filedBy, issue.projectKey)

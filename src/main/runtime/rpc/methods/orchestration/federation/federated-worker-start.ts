@@ -13,6 +13,7 @@ import {
 import { orchestrationMigrationData } from '../../../../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
+import type { OrchestrationEnvironmentCallOptions } from '../../../../orchestration/environment-transport'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from '../worker/worker-start-schema'
 import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
@@ -48,6 +49,33 @@ import {
 } from '../../../workstream-boundary-gate'
 
 const remoteWorktreeShow = z.object({ worktree: z.object({ id: z.string() }) })
+const remoteRepoShow = z.object({ repo: z.object({ id: z.string() }) })
+
+/**
+ * The server's canonical repo id for a selector (`id:`, `path:`, a name or a bare id), which is
+ * what a workstream records its approved base under. A selector the server cannot resolve is
+ * returned as given, so the server's own start refuses it.
+ */
+async function canonicalRemoteRepoId(args: {
+  runtime: QuirkyRuntimeService
+  environmentId: string
+  selector: string
+  timeoutMs: number
+  pairingFence: OrchestrationEnvironmentCallOptions
+}): Promise<string> {
+  const shown = await args.runtime
+    .callOrchestrationWorkerServer(
+      args.environmentId,
+      'repo.show',
+      { repo: args.selector },
+      args.timeoutMs,
+      undefined,
+      args.pairingFence
+    )
+    .catch(() => null)
+  const parsed = remoteRepoShow.safeParse(shown)
+  return parsed.success ? parsed.data.repo.id : args.selector
+}
 
 export async function startFederatedWorker(args: {
   params: WorkerStartInput
@@ -180,9 +208,19 @@ export async function startFederatedWorker(args: {
           repoId: params.repo
         })
       : undefined
+  const workerHooks = getWorkstreamWorkerHooks()
   const approvedBase =
-    workstream && params.repo
-      ? getWorkstreamWorkerHooks().workerBaseFor?.(workstream.workstreamId, params.repo)
+    workstream && params.repo && workerHooks.workerBaseFor
+      ? workerHooks.workerBaseFor(
+          workstream.workstreamId,
+          await canonicalRemoteRepoId({
+            runtime,
+            environmentId: server.environmentId,
+            selector: params.repo,
+            timeoutMs: budgets.preflightTimeoutMs,
+            pairingFence
+          })
+        )
       : null
   const baseBranch = approvedBase ?? params.baseBranch
   const setupDecision = createsWorktree

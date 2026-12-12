@@ -336,6 +336,22 @@ describe('start-work gates', () => {
     expect(h.detail(first.run.id).needsAttention).toBeNull()
   })
 
+  it('announces an issue change when a recovered pipeline clears Needs attention', async () => {
+    const h = workflowHarness()
+    h.saveWorkflow(auto())
+    const first = await urgentRun(h, 'First')
+    h.endWork(first.run.id, { state: 'running', attention: 'the orchestrator is unresponsive' })
+    await h.settle()
+    const changes: string[][] = []
+    h.service.onChange((change) => changes.push(change.projectKeys))
+
+    h.endWork(first.run.id, { state: 'running', attention: null })
+    await h.settle()
+
+    expect(h.detail(first.run.id).needsAttention).toBeNull()
+    expect(changes).toContainEqual([QUIRKY_KEY])
+  })
+
   it('lets a canceled run keep its slot until the work it launched ends', async () => {
     const h = workflowHarness()
     h.saveWorkflow(auto())

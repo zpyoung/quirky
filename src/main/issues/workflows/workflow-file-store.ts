@@ -1,4 +1,4 @@
-import { statSync, watch, type FSWatcher } from 'node:fs'
+import { watch, type FSWatcher } from 'node:fs'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { IssuesError } from '../../../shared/issues/issues-error'
@@ -18,10 +18,17 @@ import {
   writeTx,
   type EngineContext
 } from './workflow-engine-context'
+import {
+  directoryIdOf,
+  isMissingFile,
+  projectDirectoryName,
+  projectKeysOnDisk
+} from './workflow-project-directories'
 import type { WorkflowChange, WorkflowRevisions } from './workflow-revisions'
 
+export { projectDirectoryName }
+
 const YAML_SUFFIX = '.yaml'
-const FOLDER_NAME_SEPARATOR = /:/g
 
 type ArmedWatcher = { watcher: FSWatcher; directoryId: string }
 
@@ -29,24 +36,6 @@ type FileColumns = {
   materialized_hash?: string | null
   file_state?: 'ok' | 'invalid' | 'missing'
   file_problems_json?: string | null
-}
-
-/** The directory name a project's workflow files live under. */
-export function projectDirectoryName(projectKey: string): string {
-  return projectKey.replace(FOLDER_NAME_SEPARATOR, '-')
-}
-
-function directoryIdOf(path: string): string | null {
-  try {
-    const { dev, ino } = statSync(path)
-    return `${dev}:${ino}`
-  } catch {
-    return null
-  }
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 function problemsOf(error: unknown): string | null {
@@ -83,14 +72,32 @@ export class WorkflowFileStore {
   }
 
   /**
-   * Starts following every project directory that has workflows. Calling it again re-arms
-   * watchers that died. Resolves once the catch-up scans it queued have finished, and never
-   * rejects, so callers may ignore the promise.
+   * Starts following every project directory that has workflows or exists under the root.
+   * Calling it again re-arms dead watchers and picks up new directories. Resolves once its
+   * catch-up scans have finished, and never rejects, so callers may ignore the promise.
    */
   async watch(): Promise<void> {
     this.watching = true
-    const catchUps = this.projectKeys().map((projectKey) => this.arm(projectKey))
-    await Promise.all(catchUps)
+    const withWorkflows = new Set(this.projectKeys())
+    const projectKeys = await this.knownProjectKeys()
+    await Promise.all(
+      projectKeys.map(async (projectKey) => {
+        if (!this.watching) {
+          return
+        }
+        await this.arm(projectKey)
+        // a project with no workflows has had no catch-up, so its files are read now
+        if (!withWorkflows.has(projectKey)) {
+          await this.scan(projectKey)
+        }
+      })
+    )
+  }
+
+  /** `materialize` for every project that has workflows or a directory under the root. */
+  async materializeAll(): Promise<void> {
+    const projectKeys = await this.knownProjectKeys()
+    await Promise.all(projectKeys.map((projectKey) => this.materialize(projectKey)))
   }
 
   /** Re-arms the watchers that died or lost their directory, when the store is watching at all. */
@@ -200,6 +207,11 @@ export class WorkflowFileStore {
 
   private fileOf(projectKey: string, slug: string): string {
     return join(this.directory(projectKey), `${slug}${YAML_SUFFIX}`)
+  }
+
+  private async knownProjectKeys(): Promise<string[]> {
+    const onDisk = await projectKeysOnDisk(this.root(), (m, e) => this.ctx.log(m, e))
+    return [...new Set([...this.projectKeys(), ...onDisk])]
   }
 
   private projectKeys(): string[] {

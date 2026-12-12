@@ -62,6 +62,7 @@ function applyStatus(ctx: EngineContext, step: StepRow, status: WorkStatus): voi
       )
     } else if (attention === null && step.needsAttention === 'stuck-pipeline') {
       updateStep(scope, step, { needs_attention: null })
+      scope.touch(run.projectKey)
     }
   })
 }

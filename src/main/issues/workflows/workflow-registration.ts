@@ -219,11 +219,8 @@ export function startIssueWorkflows(
   const files = engine.createFileStore(() =>
     join(store.getProfileStorageDirectory(), WORKFLOWS_DIRECTORY)
   )
-  const projectKeys = db
-    .prepare('SELECT DISTINCT project_key FROM workflows')
-    .all()
-    .map((row) => String(row.project_key))
-  void Promise.all(projectKeys.map((key) => files.materialize(key)))
+  void files
+    .materializeAll()
     .catch((error: unknown) => warn(`could not write workflow files: ${errorText(error)}`, error))
     .finally(() => files.watch())
 

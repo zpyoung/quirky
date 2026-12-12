@@ -8,6 +8,7 @@ import { sha256 } from './workflow-engine-context'
 import { hotBugs, workflowHarness, type WorkflowHarness } from './workflow-engine-fixtures'
 import type { WorkflowFileStore } from './workflow-file-store'
 import { humanReviewerFrom } from './workflow-human-reviewer'
+import { projectKeyOfDirectory } from './workflow-project-directories'
 
 const PROJECT_DIRECTORY = 'project-p-quirky'
 
@@ -160,7 +161,7 @@ describe('workflow files', () => {
 
   it('follows a project directory that was deleted and recreated', async () => {
     await savedAndWritten({ enable: false })
-    files.watch()
+    await files.watch()
     const directory = join(root, PROJECT_DIRECTORY)
     // the old directory outlives mkdir so the new one cannot reuse its inode
     await rename(directory, `${directory}-replaced`)
@@ -312,5 +313,47 @@ describe('workflow files', () => {
 
     expect(await readFile(fileFor('hot-bugs', 'project-p-renamed'), 'utf8')).toBe('kept: true\n')
     expect(await readFile(fileFor('extra', 'project-p-renamed'), 'utf8')).toBe('id: extra\n')
+  })
+
+  describe('a project directory with no workflows yet', () => {
+    async function writeFirstFile(): Promise<void> {
+      await mkdir(join(root, PROJECT_DIRECTORY))
+      await writeFile(fileFor('hot-bugs'), serializeWorkflow(hotBugs()))
+    }
+
+    const workflowRow = () =>
+      h.store.connection().prepare('SELECT uid FROM workflows WHERE slug = ?').get('hot-bugs')
+
+    it('is picked up when the store starts watching', async () => {
+      await writeFirstFile()
+
+      await files.watch()
+
+      expect(workflowRow()).toBeDefined()
+    })
+
+    it('is picked up by materializeAll', async () => {
+      await writeFirstFile()
+
+      await files.materializeAll()
+
+      expect(workflowRow()).toBeDefined()
+    })
+
+    it('is picked up when it appears after the store started watching', async () => {
+      await files.watch()
+      await writeFirstFile()
+
+      await files.rearm()
+
+      expect(workflowRow()).toBeDefined()
+    })
+
+    it('maps a directory name back to the key that produced it', () => {
+      expect(projectKeyOfDirectory('project-p-quirky')).toBe('project:p-quirky')
+      expect(projectKeyOfDirectory('folder-f-notes')).toBe('folder:f-notes')
+      expect(projectKeyOfDirectory('project-')).toBeNull()
+      expect(projectKeyOfDirectory('scratch-notes')).toBeNull()
+    })
   })
 })
