@@ -233,7 +233,7 @@ Persistence keeps to existing patterns:
 
 - `src/renderer/src/components/sidebar/StatusIndicator.tsx:35-130`: give every `WorktreeStatus` (`src/renderer/src/lib/worktree-status.ts:15-24`) its own shape and an `aria-label` from `STATUS_LABELS`.
   - working: the existing spinner
-  - monitoring: the existing icon with a pulse
+  - monitoring: a small solid ring in the working color with a pulse that stops under reduced motion
   - permission: a filled dot in the agent-question color
   - failed: a broken ring
   - interrupted: a ring with a gap

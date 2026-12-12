@@ -101,17 +101,17 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
    - **Then** ✓ each state has a distinct shape and an aria-label naming it; ✓ the spinner and pulse stop under reduced motion
    - **Shapes:**
 
-     | State            | Shape             |
-     | ---------------- | ----------------- |
-     | Working          | spinning ring     |
-     | Needs permission | filled amber dot  |
-     | Failed           | broken red ring   |
-     | Interrupted      | ring with a gap   |
-     | Done             | ring with a check |
-     | Inactive         | hollow ring       |
-     | Sleeping         | dashed ring       |
-     | Monitoring       | pulsing heartbeat |
-     | Unread           | today's bell      |
+     | State            | Shape              |
+     | ---------------- | ------------------ |
+     | Working          | spinning ring      |
+     | Needs permission | filled amber dot   |
+     | Failed           | broken red ring    |
+     | Interrupted      | ring with a gap    |
+     | Done             | ring with a check  |
+     | Inactive         | hollow ring        |
+     | Sleeping         | dashed ring        |
+     | Monitoring       | small pulsing ring |
+     | Unread           | today's bell       |
 
 9. **SC-9: Needs you view**
    - **Given** master is asking permission, retry-queue is waiting on you, docs-refresh is unread, and fix-e2e-tests-2 has failing checks and a failed agent
@@ -156,7 +156,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
     To see project groups in the list, choose Display › Group by › Project. To organize the list into status sections such as In review, choose Display › Group by › Status. Filter has no Groups or Status option. Use Display › Show › Projects to narrow the list by project when there is more than one project.
 
 14. **SC-14: Tag chips fold before the name is cut off**
-    - **Given** retry-queue has urgent, release-2.4, flaky-ci and needs-design, in a compact card about 260px wide
+    - **Given** retry-queue has urgent, release-2.4, flaky-ci and needs-design, in a compact card about 260px wide. Each host stores a worktree's tags alphabetically, so assignment order is not kept and the card shows flaky-ci first.
     - **When** the card renders
     - **Then** ✓ the name shows in full; ✓ chips fill the rest of the title line in alphabetical order and the rest fold into +N before one would wrap or push the name to an ellipsis; ✓ hovering +N lists the folded tags; ✓ the Tags card property hides all chips
     - **Data before:** **retry-queue**: tags urgent, release-2.4, flaky-ci, needs-design; card width 260px*

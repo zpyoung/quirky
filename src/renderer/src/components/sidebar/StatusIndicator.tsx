@@ -1,5 +1,4 @@
 import React from 'react'
-import { Activity } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AgentStateDot } from '@/components/AgentStateDot'
 import { AgentWorkingSpinner } from '@/components/AgentWorkingSpinner'
@@ -66,11 +65,11 @@ function renderStatusGlyph(glyph: StatusGlyphKind): React.JSX.Element {
   switch (glyph) {
     case 'spinning-ring':
       return <AgentWorkingSpinner className="size-2" />
-    case 'pulsing-activity':
+    case 'pulsing-ring':
       return (
-        <Activity
-          className="size-3 text-agent-working animate-pulse motion-reduce:animate-none"
-          aria-hidden="true"
+        <StatusRingGlyph
+          pattern="solid"
+          className="size-2.5 text-agent-working animate-pulse motion-reduce:animate-none"
         />
       )
     case 'filled-dot':

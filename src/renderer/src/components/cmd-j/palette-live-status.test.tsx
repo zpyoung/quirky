@@ -253,7 +253,7 @@ describe('palette live status', () => {
     await render()
 
     expect(testContainer.querySelector('[data-spinner]')).toBeNull()
-    expect(testContainer.querySelector('.lucide-activity')?.classList).toContain(
+    expect(testContainer.querySelector('svg.animate-pulse')?.classList).toContain(
       'text-agent-working'
     )
     expect(dotLabels()).toEqual(['Monitoring background tasks'])
@@ -394,7 +394,7 @@ describe('palette live status', () => {
     })
 
     expect(testContainer.querySelector('[data-spinner]')).toBeNull()
-    expect(testContainer.querySelector('.lucide-activity')?.classList).toContain(
+    expect(testContainer.querySelector('svg.animate-pulse')?.classList).toContain(
       'text-agent-working'
     )
     expect(dotLabels()).toEqual(['Monitoring background tasks'])

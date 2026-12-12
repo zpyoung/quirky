@@ -2,7 +2,7 @@ import type { WorktreeStatus } from '@/lib/worktree-status'
 
 export type StatusGlyphKind =
   | 'spinning-ring'
-  | 'pulsing-activity'
+  | 'pulsing-ring'
   | 'filled-dot'
   | 'broken-ring'
   | 'gapped-ring'
@@ -13,7 +13,7 @@ export type StatusGlyphKind =
 
 export const STATUS_GLYPHS: Record<WorktreeStatus, StatusGlyphKind> = {
   working: 'spinning-ring',
-  monitoring: 'pulsing-activity',
+  monitoring: 'pulsing-ring',
   permission: 'filled-dot',
   failed: 'broken-ring',
   interrupted: 'gapped-ring',

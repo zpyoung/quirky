@@ -41,12 +41,14 @@ describe('StatusIndicator', () => {
     expect(markup).toContain('data-agent-spinner')
   })
 
-  it('renders monitoring as the heartbeat glyph', () => {
+  it('renders monitoring as a small pulsing ring', () => {
     const markup = renderMarkup('monitoring')
 
     expect(markup).toContain('data-state-indicator-tooltip="Monitoring background tasks"')
     expect(markup).not.toContain(' title=')
-    expect(markup).toContain('lucide-activity')
+    expect(markup).toContain('<circle')
+    expect(markup).not.toContain('stroke-dasharray')
+    expect(markup).toContain('animate-pulse')
     expect(markup).toContain('text-agent-working')
     expect(markup).not.toContain('data-agent-spinner')
   })
