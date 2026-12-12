@@ -125,7 +125,7 @@ describe('runtime create setup for a hook the new branch added', () => {
     }
     loadHooks.mockReturnValue({
       scripts: { setup: setupCommand },
-      defaultTabs: [{ title: 'Docs', command: 'echo docs' }]
+      defaultTabs: [{ title: 'Docs', command: 'echo docs' }, { title: 'Shell' }]
     })
 
     const result = await prepare(
@@ -135,7 +135,7 @@ describe('runtime create setup for a hook the new branch added', () => {
     )
 
     expect(result).toMatchObject({ effectiveDecision: 'run', shouldRunSetup: true })
-    expect(result.defaultTabs?.runCommands).toBe(false)
+    expect(result.defaultTabs).toEqual({ tabs: [{ title: 'Shell' }], runCommands: false })
     expect(runResolvedHook).toHaveBeenCalledExactlyOnceWith(
       'setup',
       '/worktrees/app',
