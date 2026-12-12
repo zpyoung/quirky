@@ -9,6 +9,7 @@
   "binary": "hermes-gateway",
   "identifier": "com.zpyoung.quirky.mercury-gateway",
   "teamId": "89BDXMGPG6",
+  "entitlements": [],
   "requiredFiles": [
     "LICENSE",
     "LICENSE-HERMES-AGENT",

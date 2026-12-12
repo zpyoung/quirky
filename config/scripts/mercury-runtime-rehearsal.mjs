@@ -24,7 +24,12 @@ import {
   readPin,
   validateUnsigned
 } from './mercury-runtime-artifact.mjs'
-import { assertNotarized, verifySignature, verifySigned } from './mercury-runtime-signature.mjs'
+import {
+  assertNotarized,
+  entitlementKeys,
+  verifySignature,
+  verifySigned
+} from './mercury-runtime-signature.mjs'
 import { FIXTURE_PROVENANCE, writeUnsignedFixture } from './mercury-runtime-fixture.mjs'
 
 function option(name) {
@@ -40,7 +45,13 @@ const fixtureBinary = option('--fixture')
 const selfSigned = option('--self-signed')
 const summary = process.argv.includes('--summary') ? option('--summary') : null
 const pin = readPin()
-const fixturePin = { ...pin, identifier: 'quirkyd', fork: { ...pin.fork, sha: 'f'.repeat(40) } }
+// quirkyd carries its own entitlements; the control pins them so only the signature is under test.
+const fixturePin = {
+  ...pin,
+  identifier: 'quirkyd',
+  entitlements: entitlementKeys(fixtureBinary),
+  fork: { ...pin.fork, sha: 'f'.repeat(40) }
+}
 const scratch = mkdtempSync(join(tmpdir(), 'mercury-rehearsal-'))
 const results = []
 
@@ -114,6 +125,9 @@ try {
   )
   expect('another team is refused', ['team-mismatch'], () =>
     verifySignature(fixtureBinary, { ...fixturePin, teamId: 'ABCDE12345' })
+  )
+  expect('entitlements the pin does not allow are refused', ['entitlements-present'], () =>
+    verifySignature(fixtureBinary, { ...fixturePin, entitlements: [] })
   )
   expect('another identifier is refused', ['identifier-mismatch'], () =>
     verifySignature(fixtureBinary, { ...fixturePin, identifier: 'com.example.other' })

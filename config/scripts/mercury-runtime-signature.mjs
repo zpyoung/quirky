@@ -1,6 +1,6 @@
 /**
  * macOS signature checks for the Mercury runtime gate: a valid, hardened, notarized Developer ID
- * Application signature from the pinned team and identifier, with no entitlements.
+ * Application signature from the pinned team and identifier, carrying only the pinned entitlements.
  */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,6 +24,14 @@ function detailsOf(path) {
     teamId: field('TeamIdentifier'),
     flags: output.match(/flags=0x[0-9a-f]+\(([^)]*)\)/)?.[1] ?? ''
   }
+}
+
+/** Returns the entitlement keys embedded in a signature. */
+export function entitlementKeys(path) {
+  const { stdout } = spawnSync('/usr/bin/codesign', ['-d', '--entitlements', '-', '--xml', path], {
+    encoding: 'utf8'
+  })
+  return [...(stdout ?? '').matchAll(/<key>([^<]*)<\/key>/g)].map((match) => match[1])
 }
 
 /** Throws not-notarized unless Apple's notarization service has a ticket for this binary. */
@@ -62,15 +70,11 @@ export function verifySignature(path, pin) {
     'hardened-runtime-missing',
     'signature lacks the hardened runtime'
   )
-  const entitlements = spawnSync(
-    '/usr/bin/codesign',
-    ['-d', '--entitlements', '-', '--xml', path],
-    { encoding: 'utf8' }
-  )
+  const extra = entitlementKeys(path).filter((key) => !pin.entitlements.includes(key))
   check(
-    !/<key>/.test(entitlements.stdout ?? ''),
+    extra.length === 0,
     'entitlements-present',
-    'signature carries entitlements the pin does not allow'
+    `signature carries entitlements the pin does not allow: ${extra.join(', ')}`
   )
   assertNotarized(path)
 }

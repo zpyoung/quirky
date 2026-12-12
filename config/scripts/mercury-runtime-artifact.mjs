@@ -103,6 +103,12 @@ export function parsePin(text) {
   check(/^[A-Za-z0-9.-]+$/.test(pin.identifier ?? ''), 'pin-invalid', 'pin.identifier is invalid')
   check(TEAM.test(pin.teamId ?? ''), 'pin-invalid', 'pin.teamId must be a 10-character team ID')
   check(
+    Array.isArray(pin.entitlements) &&
+      pin.entitlements.every((key) => /^[A-Za-z0-9.-]+$/.test(key)),
+    'pin-invalid',
+    'pin.entitlements must list the entitlement keys the signature may carry'
+  )
+  check(
     Array.isArray(pin.requiredFiles) &&
       pin.requiredFiles.length > 0 &&
       pin.requiredFiles.every((name) => FILE_NAME.test(name) && name !== pin.binary),
@@ -214,7 +220,23 @@ export function validateBuildRecord(build, pin) {
     'build-record-invalid',
     'build.rust.rustc is required'
   )
-  for (const key of ['features', 'nativeLibraries', 'unsupportedCapabilities']) {
+  const native = build.nativeLibraries
+  check(
+    isObject(native) &&
+      Array.isArray(native.dynamic) &&
+      native.dynamic.every(isNonEmptyString) &&
+      Array.isArray(native.static) &&
+      native.static.every(
+        (entry) =>
+          isObject(entry) &&
+          isNonEmptyString(entry.crate) &&
+          isNonEmptyString(entry.version) &&
+          isNonEmptyString(entry.links)
+      ),
+    'build-record-invalid',
+    'build.nativeLibraries must be {dynamic: string[], static: [{crate, version, links}]}'
+  )
+  for (const key of ['features', 'unsupportedCapabilities']) {
     check(
       Array.isArray(build[key]) && build[key].every(isNonEmptyString),
       'build-record-invalid',
@@ -271,9 +293,15 @@ export function assertEligible(build) {
 function checkFileSet(files, pin, build, digests) {
   const expected = new Set([pin.binary, BUILD_RECORD, ...build.files.map((record) => record.name)])
   check(
-    !build.files.some((record) => record.name === pin.binary || record.name === BUILD_RECORD),
+    !build.files.some((record) => record.name === BUILD_RECORD),
     'build-record-invalid',
-    'build.files must list only notice and source files'
+    'build.files must not list the build record itself'
+  )
+  const binaryRecord = build.files.find((record) => record.name === pin.binary)
+  check(
+    binaryRecord === undefined || JSON.stringify(binaryRecord) === JSON.stringify(build.binary),
+    'build-record-invalid',
+    'build.files lists the binary differently from build.binary'
   )
   for (const name of pin.requiredFiles) {
     check(
@@ -288,7 +316,8 @@ function checkFileSet(files, pin, build, digests) {
   for (const name of expected) {
     check(files.has(name), 'missing-file', `listed file ${name} is missing`)
   }
-  for (const record of build.files) {
+  // the binary's record is the unsigned digest, which the caller checks against the right bytes.
+  for (const record of build.files.filter((entry) => entry.name !== pin.binary)) {
     const data = files.get(record.name)
     check(
       data.length === record.size && digests(record.name) === record.sha256,

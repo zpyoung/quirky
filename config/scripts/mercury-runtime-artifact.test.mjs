@@ -120,6 +120,16 @@ describe('unsigned fork output', () => {
     expect(code(() => validateUnsigned(path, pin))).toBe(expected)
   })
 
+  it('refuses a binary entry in build.files that disagrees with build.binary', () => {
+    const path = dir('binary-record')
+    const build = writeUnsignedFixture(path, pin, binary)
+    const files = build.files.map((file) =>
+      file.name === pin.binary ? { ...file, sha256: '0'.repeat(64) } : file
+    )
+    writeFileSync(join(path, BUILD_RECORD), JSON.stringify({ ...build, files }))
+    expect(code(() => validateUnsigned(path, pin))).toBe('build-record-invalid')
+  })
+
   it('refuses a missing notice, an extra file, a symlink, digest drift and a non-arm64 binary', () => {
     const missing = dir('missing')
     const build = writeUnsignedFixture(missing, pin, binary)

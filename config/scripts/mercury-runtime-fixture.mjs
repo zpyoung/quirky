@@ -37,9 +37,15 @@ export function writeUnsignedFixture(dir, pin, binary, overrides = {}) {
     wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
     minimumQuirkyBuild: '2026.1212.0',
     profileSchema: { min: 1, max: 1 },
-    nativeLibraries: ['/usr/lib/libSystem.B.dylib'],
+    nativeLibraries: {
+      dynamic: ['/usr/lib/libSystem.B.dylib'],
+      static: [{ crate: 'ring', version: '0.17.14', links: 'ring_core_0_17_14_' }]
+    },
     binary: { name: pin.binary, sha256: sha256(binary), size: binary.length },
-    files: notices.map(([name, data]) => ({ name, sha256: sha256(data), size: data.length })),
+    files: [
+      { name: pin.binary, sha256: sha256(binary), size: binary.length },
+      ...notices.map(([name, data]) => ({ name, sha256: sha256(data), size: data.length }))
+    ],
     ...overrides
   }
   for (const [name, data] of notices) {
