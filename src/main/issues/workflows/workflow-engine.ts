@@ -145,8 +145,10 @@ export class IssueWorkflowEngine {
   private reresolveRequested = false
   private validationContextProvider: (projectKey: string) => WorkflowValidationContext
   private workflowFiles: WorkflowFileStore | null = null
+  private onPassed: (() => void) | undefined
 
   constructor(private readonly options: IssueWorkflowEngineOptions) {
+    this.onPassed = options.onPassed
     this.ctx = {
       store: options.store,
       service: options.service,
@@ -168,6 +170,11 @@ export class IssueWorkflowEngine {
     })
     options.store.setAfterWrite((scope, changes) => detectMatches(scope, changes, this.deps))
     options.service.onChange(() => this.pump())
+  }
+
+  /** Replaces the hook that runs after each pass, once the host that follows the engine's rows is up. */
+  setOnPassed(onPassed: (() => void) | undefined): void {
+    this.onPassed = onPassed
   }
 
   /** Replaces what validation checks names against, once the host knows its pipelines and bots. */
@@ -207,7 +214,7 @@ export class IssueWorkflowEngine {
       while (this.dirty) {
         this.dirty = false
         await this.exclusive(() => this.pass())
-        this.options.onPassed?.()
+        this.onPassed?.()
       }
     } catch (error) {
       this.ctx.log(`pass failed: ${errorText(error)}`, error)

@@ -26,6 +26,8 @@ export type WorkstreamWorkerHooks = {
     workstreamId: string,
     target: { hostId: string; worktreeId: string }
   ): boolean
+  /** The base a workflow approved for workers in this repo; null leaves a worker's own base alone. */
+  workerBaseFor?(workstreamId: string, repoId: string): string | null
   /** The user answered an approval the orchestrator stopped waiting on; a re-run now goes straight through. */
   onLateApproval?(workstreamId: string, input: { summary: string; approved: boolean }): void
   /** Whether the Run belongs to a workstream's liaison, which may never start workers. */

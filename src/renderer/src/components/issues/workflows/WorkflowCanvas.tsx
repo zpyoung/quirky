@@ -9,6 +9,8 @@ import type { WorkflowDefinition } from '../../../../../shared/issues/workflows/
 import {
   computeWorkflowCanvasLayout,
   workflowEdgePointAt,
+  workflowNodeIsSelected,
+  workflowNodeSelectionKey,
   type WorkflowCanvasEdge,
   type WorkflowCanvasNode
 } from './workflow-canvas-layout'
@@ -39,7 +41,7 @@ function accentFor(kind: string): string {
 
 export type WorkflowCanvasProps = {
   definition: WorkflowDefinition
-  /** `trigger` or a step id. */
+  /** `trigger`, a step id, or a node id; a step named `trigger` is selected by its node id. */
   selectedNodeId?: string | null
   /** Steps the editor reports problems for; outlined in the destructive color. */
   problemStepIds?: ReadonlySet<string>
@@ -220,12 +222,12 @@ export function WorkflowCanvas({
     if (!isTrigger && !step) {
       return null
     }
-    const nodeKey = isTrigger ? WORKFLOW_TRIGGER_ID : node.stepId
+    const selectionKey = workflowNodeSelectionKey(node)
     const topLabel = step ? workflowStepKindLine(step) : workflowKindLabel('trigger')
     const bottomLabel = step
       ? workflowStepSummary(step)
       : translate('issues.workflows.canvas.triggerSummary', 'Issue starts matching')
-    const isSelected = selectedNodeId === nodeKey
+    const isSelected = workflowNodeIsSelected(node, selectedNodeId)
     const hasProblem = !isTrigger && problemStepIds?.has(node.stepId) === true
     return (
       <g key={node.id}>
@@ -253,7 +255,7 @@ export function WorkflowCanvas({
           topLabel={topLabel}
           bottomLabel={bottomLabel}
           ariaLabel={`${topLabel}: ${bottomLabel}`}
-          onSelect={onSelectNode ? () => onSelectNode(nodeKey) : undefined}
+          onSelect={onSelectNode ? () => onSelectNode(selectionKey) : undefined}
           status={isTrigger ? undefined : nodeStatus?.get(node.stepId)}
           dimmed={dimmed}
         />
