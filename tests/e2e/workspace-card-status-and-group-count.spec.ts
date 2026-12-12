@@ -367,9 +367,13 @@ for (const sidebarMode of SIDEBAR_MODES) {
         )
       )
       .toEqual(TAGS_STORED_ALPHABETICALLY)
+    // A card too narrow for any chip folds them all into the +N chip, which still lists them in order.
+    await expect(row).toHaveAccessibleName(/flaky-ci.*needs-design.*release-2\.4.*urgent/)
     const chips = row.locator('[data-tag-chip-row] > [data-tag-chip]')
-    await expect.poll(() => chips.count()).toBeGreaterThan(0)
     const shown = await chips.allInnerTexts()
     expect(shown).toEqual(TAGS_STORED_ALPHABETICALLY.slice(0, shown.length))
+    await expect(row.locator('[data-tag-chip-row] > [data-tag-overflow]')).toHaveCount(
+      shown.length < TAGS_STORED_ALPHABETICALLY.length ? 1 : 0
+    )
   })
 }
