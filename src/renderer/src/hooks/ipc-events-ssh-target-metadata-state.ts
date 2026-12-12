@@ -5,10 +5,16 @@ export type SshTargetMetadataState = {
   sshTargetLabels: Map<string, string>
   sshTargetGenerations: Map<string, number>
   sshTargetsHydrated: boolean
+  removedSshTargetLabels: Map<string, string>
 }
 
 export function createSshTargetMetadataState(): SshTargetMetadataState {
-  return { sshTargetLabels: new Map(), sshTargetGenerations: new Map(), sshTargetsHydrated: false }
+  return {
+    sshTargetLabels: new Map(),
+    sshTargetGenerations: new Map(),
+    sshTargetsHydrated: false,
+    removedSshTargetLabels: new Map()
+  }
 }
 
 /**
@@ -27,4 +33,12 @@ export function applySshTargetsMetadata(
     })
   )
   state.sshTargetsHydrated = true
+}
+
+/** Mirrors the ssh slice's setRemovedSshTargetLabels: the record replaces the whole map. */
+export function applyRemovedSshTargetLabels(
+  state: SshTargetMetadataState,
+  labels: Record<string, string>
+): void {
+  state.removedSshTargetLabels = new Map(Object.entries(labels))
 }

@@ -354,7 +354,7 @@ jobs:
             src/renderer/src/hooks/useIpcEvents-browser-tab-create.test.ts \
             src/renderer/src/hooks/useIpcEvents-close-routing-browser-pages.test.ts \
             src/renderer/src/hooks/useIpcEvents-close-routing-session-tabs.test.ts 2>&1 | tee hydration.log
-          if grep -E "setSshTargetsMetadata|failed to hydrate SSH targets" hydration.log; then
+          if grep -E "\[direct-ssh\]|is not a function" hydration.log; then
             echo "::error::SSH hydration logged an error in a mocked IPC fixture"
             exit 1
           fi

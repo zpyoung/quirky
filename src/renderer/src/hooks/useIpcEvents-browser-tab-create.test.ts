@@ -2,6 +2,7 @@ import type * as ReactModule from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshTargetSummary } from '../../../shared/ssh-types'
 import {
+  applyRemovedSshTargetLabels,
   applySshTargetsMetadata,
   createSshTargetMetadataState
 } from './ipc-events-ssh-target-metadata-state'
@@ -59,6 +60,8 @@ describe('useIpcEvents browser tab create routing', () => {
       ...createSshTargetMetadataState(),
       setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
         applySshTargetsMetadata(state, targets),
+      setRemovedSshTargetLabels: (labels: Record<string, string>): void =>
+        applyRemovedSshTargetLabels(state, labels),
       setPortForwards: vi.fn(),
       clearPortForwards: vi.fn(),
       setDetectedPorts: vi.fn(),

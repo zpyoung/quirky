@@ -2,6 +2,7 @@ import type * as ReactModule from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SshTargetSummary } from '../../../shared/ssh-types'
 import {
+  applyRemovedSshTargetLabels,
   applySshTargetsMetadata,
   createSshTargetMetadataState
 } from './ipc-events-ssh-target-metadata-state'
@@ -74,6 +75,8 @@ describe('useIpcEvents browser tab close routing', () => {
           ...sshTargetMetadata,
           setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
             applySshTargetsMetadata(sshTargetMetadata, targets),
+          setRemovedSshTargetLabels: (labels: Record<string, string>): void =>
+            applyRemovedSshTargetLabels(sshTargetMetadata, labels),
           setPortForwards: vi.fn(),
           clearPortForwards: vi.fn(),
           setDetectedPorts: vi.fn(),
@@ -305,6 +308,8 @@ describe('useIpcEvents browser tab close routing', () => {
           ...sshTargetMetadata,
           setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
             applySshTargetsMetadata(sshTargetMetadata, targets),
+          setRemovedSshTargetLabels: (labels: Record<string, string>): void =>
+            applyRemovedSshTargetLabels(sshTargetMetadata, labels),
           setPortForwards: vi.fn(),
           clearPortForwards: vi.fn(),
           setDetectedPorts: vi.fn(),
@@ -535,6 +540,8 @@ describe('useIpcEvents browser tab close routing', () => {
           ...sshTargetMetadata,
           setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
             applySshTargetsMetadata(sshTargetMetadata, targets),
+          setRemovedSshTargetLabels: (labels: Record<string, string>): void =>
+            applyRemovedSshTargetLabels(sshTargetMetadata, labels),
           setPortForwards: vi.fn(),
           clearPortForwards: vi.fn(),
           setDetectedPorts: vi.fn(),

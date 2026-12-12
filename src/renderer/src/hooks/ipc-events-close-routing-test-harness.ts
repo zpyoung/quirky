@@ -6,6 +6,7 @@ import { vi } from 'vitest'
 import type { SshTargetSummary } from '../../../shared/ssh-types'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/terminal-surface-close-target'
 import {
+  applyRemovedSshTargetLabels,
   applySshTargetsMetadata,
   createSshTargetMetadataState
 } from './ipc-events-ssh-target-metadata-state'
@@ -106,6 +107,8 @@ export async function useIpcEventsForCloseRouting({
         ...sshTargetMetadata,
         setSshTargetsMetadata: (targets: SshTargetSummary[]) =>
           applySshTargetsMetadata(sshTargetMetadata, targets),
+        setRemovedSshTargetLabels: (labels: Record<string, string>): void =>
+          applyRemovedSshTargetLabels(sshTargetMetadata, labels),
         setPortForwards: vi.fn(),
         clearPortForwards: vi.fn(),
         setDetectedPorts: vi.fn(),
