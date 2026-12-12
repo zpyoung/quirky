@@ -41,7 +41,6 @@ on:
             claude-terminal-account-pin,
             held-prompt,
             startup-update-prompts,
-            main-merge-check,
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
@@ -539,59 +538,6 @@ jobs:
             src/main/runtime/workspaces/workspace-activation.ts
             src/main/runtime/workspaces/workspace-creation.ts
             src/main/automations/headless-automation-agent-launch.ts
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
-
-  main-merge-check:
-    if: inputs.diagnostics == 'main-merge-check'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/install-node-dependencies
-      - uses: ./.github/actions/build-mobile-web-bundle
-      - run: pnpm exec playwright-core install chromium --only-shell
-      - name: Verify the merged generated catalogs
-        run: |
-          pnpm run verify:rpc-params-catalog
-          pnpm run verify:localization-catalogs
-      - name: Check the RPC seams both sides touched
-        if: ${{ !cancelled() }}
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/main/runtime/rpc/public-method-coverage.test.ts
-          src/shared/host-operation-ownership.test.ts
-          src/main/runtime/rpc/avatar-input-boundary.test.ts
-          src/cli/public-cli/rpc-command.test.ts
-      - name: Check the phone Markdown with the CDATA block
-        if: ${{ !cancelled() }}
-        working-directory: mobile
-        run: pnpm exec vitest run src/components/mobile-markdown src/components/MobileMarkdown src/components/markdown-
-      - name: Check the section helper and generators
-        if: ${{ !cancelled() }}
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/shared/text-generation/markdown-prompt-section.test.ts
-          src/shared/text-generation/generated-prompt-data-separation.test.ts
-          src/shared/commit-message-prompt.test.ts
-          src/main/runtime/orchestration/preamble.test.ts
-      - name: Render generated prompts in the phone message bubble
-        if: ${{ !cancelled() }}
-        env:
-          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node
-          config/scripts/mobile-web-app-generated-prompt-render.test.mjs
-      - name: Lint and typecheck changed files
-        if: ${{ !cancelled() }}
-        run: |
-          files=(
-            src/shared/text-generation/markdown-prompt-section.ts
-            src/shared/rpc-contract/rpc-params-catalog.generated.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
