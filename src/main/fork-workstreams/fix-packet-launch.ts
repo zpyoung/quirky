@@ -233,14 +233,21 @@ async function launchRound(
   const launched: Launched[] = []
   for (const packet of pending) {
     const target = plan.dispatch.targets[packet.memberKey]
+    if (!target) {
+      // a packet whose member is gone would stay pending forever and block the round
+      launched.push({
+        packet,
+        record: stoppedPacketRecord(
+          new Error(`member ${packet.memberKey} no longer resolves to a local dispatch target`)
+        ),
+        memberPath: ''
+      })
+      continue
+    }
     if (budget.free <= 0) {
       break
     }
-    if (
-      !target ||
-      overlaps(packet.scopeFiles, budget.busyScopes) ||
-      overlaps(packet.scopeFiles, held)
-    ) {
+    if (overlaps(packet.scopeFiles, budget.busyScopes) || overlaps(packet.scopeFiles, held)) {
       continue
     }
     try {
@@ -327,7 +334,8 @@ async function recordLaunched(
 /**
  * Launches pending fix packets of a stage's lens rounds, in submission order, while fixers run
  * below the stage width. A packet that shares files with running work waits; a packet whose
- * dispatch fails is recorded stopped. Called at the end of each stage pass so a freed slot refills.
+ * dispatch fails, or whose member no longer resolves, is recorded stopped. It is the only
+ * dispatcher of checkpoint fix packets, so a packet never launches twice. Called at the end of each stage pass so a freed slot refills.
  */
 export async function launchPendingFixPackets(
   ctx: PipelineRuntimeContext,
