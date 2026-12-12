@@ -1,7 +1,7 @@
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -42,6 +42,10 @@ import {
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
 import { checkpointScopeRefPrefix } from '../checkpoints/rewind-checkpoint-budget'
+import {
+  captureIndexStoreRoot,
+  scopeDirectoryPrefix
+} from '../checkpoints/git-checkpoint-capture-index'
 import { RewindCheckpointService } from '../checkpoints/rewind-checkpoint-service'
 import { rewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storage'
 import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
@@ -417,6 +421,11 @@ describe('host rewind across harness segments', () => {
     expect(store.getRecord(sessionId)).not.toBeNull()
     expect(await refsOf(sessionId)).not.toBe('')
     expect(await rowsOf(sessionId)).not.toEqual([])
+    expect(
+      database.db
+        .prepare('SELECT 1 FROM journal_checkpoint_retirements WHERE session_id = ?')
+        .get(sessionId)
+    ).toBeUndefined()
 
     await host.purgeConversation(sessionId, async () => {})
     expect(store.getRecord(sessionId)).toBeNull()
@@ -426,58 +435,104 @@ describe('host rewind across harness segments', () => {
     expect(await rowsOf(siblingId)).not.toEqual([])
   })
 
-  it('finishes a retirement that a crash interrupted after the purge committed', async () => {
-    await openChat('codex', false)
-    const sessionId = HOST_TEST_SESSION
-    const siblingId = 'sibling-chat'
-    const cwd = join(directory, 'workspace')
-    await mkdir(cwd)
-    const git = promisify(execFile)
-    await git('git', ['init', '-b', 'main'], { cwd })
-    await git(
-      'git',
-      [
-        '-c',
-        'user.name=Test',
-        '-c',
-        'user.email=test@example.com',
-        'commit',
-        '--allow-empty',
-        '-m',
-        'initial'
-      ],
-      { cwd }
-    )
-    const database = openTestJournalHostDatabase(directory)
-    const storage = rewindCheckpointStorage(database)
-    const checkpoints = new RewindCheckpointService(storage, createStructuredAgentSessionLogger())
-    await checkpoints.captureTurnBaseline({ sessionId, itemId: codexKey('turn-1'), cwd })
-    await checkpoints.captureTurnBaseline({ sessionId: siblingId, itemId: 'sibling-turn', cwd })
-    const refsOf = async (id: string) =>
-      (await git('git', ['for-each-ref', checkpointScopeRefPrefix(id)], { cwd })).stdout
-    const statusesOf = async (id: string) =>
-      (await storage.read({ kind: 'list-session', sessionId: id })).map((row) => row.status)
+  describe('a chat whose checkpoints must be retired from a scratch repository', () => {
+    async function scratchChats() {
+      await openChat('codex', false)
+      const sessionId = HOST_TEST_SESSION
+      const siblingId = 'sibling-chat'
+      const cwd = join(directory, 'workspace')
+      await mkdir(cwd)
+      const git = promisify(execFile)
+      await git('git', ['init', '-b', 'main'], { cwd })
+      await git(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          'commit',
+          '--allow-empty',
+          '-m',
+          'initial'
+        ],
+        { cwd }
+      )
+      const database = openTestJournalHostDatabase(directory)
+      const storage = rewindCheckpointStorage(database)
+      const checkpoints = new RewindCheckpointService(storage, createStructuredAgentSessionLogger())
+      await checkpoints.captureTurnBaseline({ sessionId, itemId: codexKey('turn-1'), cwd })
+      await checkpoints.captureTurnBaseline({ sessionId: siblingId, itemId: 'sibling-turn', cwd })
+      const indexRoot = captureIndexStoreRoot(join(cwd, '.git'))
+      await mkdir(indexRoot, { recursive: true })
+      const strayRef = (id: string) => `${checkpointScopeRefPrefix(id)}stray`
+      const strayIndex = (id: string) =>
+        join(indexRoot, `${scopeDirectoryPrefix(checkpointScopeRefPrefix(id))}stray`)
+      for (const id of [sessionId, siblingId]) {
+        await git('git', ['update-ref', strayRef(id), 'HEAD'], { cwd })
+        await mkdir(strayIndex(id))
+      }
+      return {
+        sessionId,
+        siblingId,
+        storage,
+        database,
+        refsOf: async (id: string) =>
+          (await git('git', ['for-each-ref', checkpointScopeRefPrefix(id)], { cwd })).stdout,
+        indexesOf: async (id: string) =>
+          (await readdir(indexRoot)).filter((entry) =>
+            entry.startsWith(scopeDirectoryPrefix(checkpointScopeRefPrefix(id)))
+          ),
+        statusesOf: async (id: string) =>
+          (await storage.read({ kind: 'list-session', sessionId: id })).map((row) => row.status)
+      }
+    }
+    const freshCleaner = (storage: ReturnType<typeof rewindCheckpointStorage>) =>
+      new RewindCheckpointService(storage, createStructuredAgentSessionLogger())
 
-    const commitPurge = store.purgeConversation.bind(store)
-    // the process dies right after the purge commits, before any checkpoint cleanup ran
-    vi.spyOn(store, 'purgeConversation').mockImplementationOnce(async (id) => {
-      await commitPurge(id)
-      throw new Error('process died')
+    it('finishes a retirement that a crash interrupted after the purge committed', async () => {
+      const chats = await scratchChats()
+      const { sessionId, siblingId, storage, refsOf, indexesOf, statusesOf } = chats
+      const commitPurge = store.purgeConversation.bind(store)
+      // the process dies right after the purge commits, before any checkpoint cleanup ran
+      vi.spyOn(store, 'purgeConversation').mockImplementationOnce(async (id) => {
+        await commitPurge(id)
+        throw new Error('process died')
+      })
+      await expect(host.purgeConversation(sessionId, async () => {})).rejects.toThrow(
+        'process died'
+      )
+      expect(store.getRecord(sessionId)).toBeNull()
+      expect(await refsOf(sessionId)).not.toBe('')
+      expect(await indexesOf(sessionId)).not.toEqual([])
+      expect(await statusesOf(sessionId)).toEqual(['deleting'])
+      expect(await statusesOf(siblingId)).toEqual(['ready'])
+
+      await freshCleaner(storage).drainDeletingCheckpoints()
+      expect(await refsOf(sessionId)).toBe('')
+      expect(await indexesOf(sessionId)).toEqual([])
+      expect(await statusesOf(sessionId)).toEqual([])
+      expect(await refsOf(siblingId)).not.toBe('')
+      expect(await indexesOf(siblingId)).not.toEqual([])
+      expect(await statusesOf(siblingId)).toEqual(['ready'])
+      expect(
+        chats.database.db
+          .prepare('SELECT COUNT(*) AS count FROM journal_checkpoint_retirements')
+          .get()
+      ).toEqual({ count: 0 })
     })
-    await expect(host.purgeConversation(sessionId, async () => {})).rejects.toThrow('process died')
-    expect(store.getRecord(sessionId)).toBeNull()
-    expect(await refsOf(sessionId)).not.toBe('')
-    expect(await statusesOf(sessionId)).toEqual(['deleting'])
-    expect(await statusesOf(siblingId)).toEqual(['ready'])
 
-    await new RewindCheckpointService(
-      storage,
-      createStructuredAgentSessionLogger()
-    ).drainDeletingCheckpoints()
-    expect(await refsOf(sessionId)).toBe('')
-    expect(await statusesOf(sessionId)).toEqual([])
-    expect(await refsOf(siblingId)).not.toBe('')
-    expect(await statusesOf(siblingId)).toEqual(['ready'])
+    it('never sweeps a scope for rows that ordinary pruning or an older build left deleting', async () => {
+      const { sessionId, siblingId, storage, refsOf, indexesOf, statusesOf } = await scratchChats()
+      await storage.write({ kind: 'mark-deleting', sessionId, capturedAt: Date.now() })
+
+      await freshCleaner(storage).drainDeletingCheckpoints()
+      expect(await statusesOf(sessionId)).toEqual([])
+      expect(await refsOf(sessionId)).toContain('stray')
+      expect(await indexesOf(sessionId)).not.toEqual([])
+      expect(await refsOf(siblingId)).not.toBe('')
+      expect(await indexesOf(siblingId)).not.toEqual([])
+    })
   })
 
   it.each(['undo', 'expire', 'purge'] as const)('keeps checkpoints until %s', async (mode) => {

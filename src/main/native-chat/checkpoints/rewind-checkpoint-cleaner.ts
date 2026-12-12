@@ -10,9 +10,14 @@ import {
   workspaceLockKey,
   type WorkspaceLockMap
 } from './rewind-checkpoint-budget'
-import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
+import type {
+  RewindCheckpointRetirement,
+  RewindCheckpointRow,
+  RewindCheckpointStorage
+} from './rewind-checkpoint-storage'
 
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
+const EMPTY_RETIREMENTS: RewindCheckpointRetirement[] = []
 const RETRY_BACKOFF_MS = 60_000
 const MAX_RETRY_BACKOFF_ENTRIES = 1_024
 
@@ -87,28 +92,89 @@ export class RewindCheckpointCleaner {
     }
     this.drainingDeleting = true
     try {
-      const pending = await this.storage
-        .read({ kind: 'list-deleting', limit: 64 })
-        .catch(() => EMPTY_CHECKPOINT_ROWS)
-      if (pending.length === 0) {
-        return
-      }
-      const bySession = new Map<string, RewindCheckpointRow[]>()
-      for (const row of pending) {
-        const wsKey = workspaceLockKey(row.cwd)
-        if (this.isBackedOff(row.sessionId) || this.isBackedOff(wsKey)) {
-          continue
-        }
-        const list = bySession.get(row.sessionId) ?? []
-        list.push(row)
-        bySession.set(row.sessionId, list)
-      }
-      // Retry ONLY the exact pending deleting rows; never sweep the session namespace here so ready checkpoints stay intact.
-      for (const [sessionId, rows] of bySession) {
-        await this.deleteGroupedRefsAndRows(sessionId, rows, { onlyDeleting: true })
-      }
+      await this.drainDeletingRows()
+      await this.drainRetirements()
     } finally {
       this.drainingDeleting = false
+    }
+  }
+
+  private async drainDeletingRows(): Promise<void> {
+    const pending = await this.storage
+      .read({ kind: 'list-deleting', limit: 64 })
+      .catch(() => EMPTY_CHECKPOINT_ROWS)
+    if (pending.length === 0) {
+      return
+    }
+    const bySession = new Map<string, RewindCheckpointRow[]>()
+    for (const row of pending) {
+      const wsKey = workspaceLockKey(row.cwd)
+      if (this.isBackedOff(row.sessionId) || this.isBackedOff(wsKey)) {
+        continue
+      }
+      const list = bySession.get(row.sessionId) ?? []
+      list.push(row)
+      bySession.set(row.sessionId, list)
+    }
+    // Retry ONLY the exact pending deleting rows; never sweep the session namespace here so ready checkpoints stay intact.
+    for (const [sessionId, rows] of bySession) {
+      await this.deleteGroupedRefsAndRows(sessionId, rows, { onlyDeleting: true })
+    }
+  }
+
+  /**
+   * Finishes the scope cleanup an authorized permanent delete recorded: only the exact chat's ref
+   * scope and capture indexes, in the repositories it named, and only once its rows are gone.
+   */
+  private async drainRetirements(): Promise<void> {
+    const receipts = await this.storage
+      .read({ kind: 'list-retirements', limit: 64 })
+      .catch(() => EMPTY_RETIREMENTS)
+    for (const receipt of receipts) {
+      const wsKey = workspaceLockKey(receipt.cwd)
+      if (this.isBackedOff(receipt.sessionId) || this.isBackedOff(wsKey)) {
+        continue
+      }
+      const remaining = await this.storage
+        .read({ kind: 'list-session', sessionId: receipt.sessionId })
+        .catch(() => EMPTY_CHECKPOINT_ROWS)
+      if (remaining.length > 0) {
+        continue
+      }
+      const scopePrefix = checkpointScopeRefPrefix(receipt.sessionId)
+      const budget = combineCheckpointSignals(undefined, CLEANUP_TIMEOUT_MS)
+      try {
+        await this.workspaceLocks.run(
+          receipt.cwd,
+          () =>
+            deleteGitCheckpointRefs(
+              { cwd: receipt.cwd, signal: budget.signal, timeoutMs: CLEANUP_TIMEOUT_MS },
+              [],
+              {
+                removeScopeIndexes: [scopePrefix],
+                sweepScopePrefix: scopePrefix,
+                gitCommonDir: receipt.gitCommonDir
+              }
+            ),
+          budget.signal
+        )
+        await this.storage.write({
+          kind: 'delete-retirement',
+          sessionId: receipt.sessionId,
+          cwd: receipt.cwd
+        })
+      } catch (error) {
+        this.logger.warn('retiring a deleted chat checkpoint scope failed; keeping the receipt', {
+          scope: 'rewind-checkpoint-cleanup',
+          sessionId: receipt.sessionId,
+          cwd: receipt.cwd,
+          error
+        })
+        this.noteRetryBackoff(receipt.sessionId)
+        this.noteRetryBackoff(wsKey)
+      } finally {
+        budget.cleanup()
+      }
     }
   }
 
@@ -134,6 +200,13 @@ export class RewindCheckpointCleaner {
       removeScopeIndexes: [scopePrefix],
       sweepScopePrefix: scopePrefix
     })
+    // every repository swept its scope and index when no row is left to retry
+    const left = await this.storage
+      .read({ kind: 'list-session', sessionId })
+      .catch(() => EMPTY_CHECKPOINT_ROWS)
+    if (left.length === 0) {
+      await this.storage.write({ kind: 'delete-retirement', sessionId }).catch(() => {})
+    }
   }
 
   async deleteGroupedRefsAndRows(

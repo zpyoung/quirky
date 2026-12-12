@@ -4,6 +4,7 @@ import type {
   RewindCheckpointEffectValues,
   RewindCheckpointRead,
   RewindCheckpointReadValues,
+  RewindCheckpointRetirement,
   RewindCheckpointRow,
   RewindCheckpointStatus,
   RewindCheckpointStorage
@@ -19,6 +20,7 @@ export type {
   RewindCheckpointEffectValues,
   RewindCheckpointRead,
   RewindCheckpointReadValues,
+  RewindCheckpointRetirement,
   RewindCheckpointRow,
   RewindCheckpointStatus,
   RewindCheckpointStorage

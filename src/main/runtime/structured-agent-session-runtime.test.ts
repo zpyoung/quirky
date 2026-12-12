@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentSessionClaimStatus,
@@ -30,6 +32,10 @@ import { foundAgentSessionRecord } from './agent-session-record-founding'
 import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger-test-support'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
+import { checkpointScopeRefPrefix } from '../native-chat/checkpoints/rewind-checkpoint-budget'
+import { RewindCheckpointService } from '../native-chat/checkpoints/rewind-checkpoint-service'
+import { rewindCheckpointStorage } from '../native-chat/checkpoints/rewind-checkpoint-storage'
+import { purgeConversationRows } from './agent-session-conversation-purge-rows'
 import { onStructuredAgentSessionsHeldChanged } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 
 const HOST_ID = 'local'
@@ -353,6 +359,44 @@ describe('structured agent-session runtime install', () => {
 
     expect(readableAtPublication).toBe(true)
     expect(await readFile(join(current, 'chart.html'), 'utf8')).toBe('<p>chart</p>')
+  })
+
+  it('finishes the checkpoint cleanup of a chat purged before the last shutdown', async () => {
+    stateDirectory = await mkdtemp(join(tmpdir(), 'quirky-structured-runtime-retire-'))
+    const cwd = join(stateDirectory, 'workspace')
+    await mkdir(cwd)
+    const git = promisify(execFile)
+    await git('git', ['init', '-b', 'main'], { cwd })
+    await git(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=t@example.com',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'i'
+      ],
+      { cwd }
+    )
+    const database = openTestJournalHostDatabase(stateDirectory)
+    await new RewindCheckpointService(
+      rewindCheckpointStorage(database),
+      createStructuredAgentSessionLogger()
+    ).captureTurnBaseline({ sessionId: 'purged-chat', itemId: 'turn-1', cwd })
+    const refs = async () =>
+      (await git('git', ['for-each-ref', checkpointScopeRefPrefix('purged-chat')], { cwd })).stdout
+    expect(await refs()).not.toBe('')
+    database.transaction((db) => purgeConversationRows(db, 'purged-chat'))
+
+    await installOver([])
+
+    await vi.waitFor(async () => expect(await refs()).toBe(''), { timeout: 15_000 })
+    expect(
+      database.db.prepare('SELECT COUNT(*) AS count FROM journal_checkpoint_retirements').get()
+    ).toEqual({ count: 0 })
   })
 
   it('holds stop until the model catalog has written its coalesced save', async () => {

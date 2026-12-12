@@ -34,7 +34,14 @@ CREATE INDEX IF NOT EXISTS journal_rewind_checkpoints_latest_ready
   WHERE status = 'ready';
 CREATE INDEX IF NOT EXISTS journal_rewind_checkpoints_deleting
   ON journal_rewind_checkpoints(captured_at ASC)
-  WHERE status = 'deleting';`
+  WHERE status = 'deleting';
+CREATE TABLE IF NOT EXISTS journal_checkpoint_retirements (
+  session_id TEXT NOT NULL,
+  cwd TEXT NOT NULL,
+  git_common_dir TEXT,
+  retired_at INTEGER NOT NULL,
+  PRIMARY KEY(session_id, cwd)
+) WITHOUT ROWID;`
 
 /** Additive table without a user_version bump: older builds never read or write it. */
 export function ensureRewindCheckpointsTable(db: Database.Database): void {
@@ -214,6 +221,18 @@ export function readRewindCheckpointStorage(
         )
         .all(operation.limit)
         .map(decodeRow)
+    case 'list-retirements':
+      return db
+        .prepare(
+          `SELECT session_id, cwd, git_common_dir FROM journal_checkpoint_retirements
+           ORDER BY retired_at ASC LIMIT ?`
+        )
+        .all(operation.limit)
+        .map((raw) => ({
+          sessionId: String(raw.session_id),
+          cwd: String(raw.cwd),
+          gitCommonDir: typeof raw.git_common_dir === 'string' ? raw.git_common_dir : null
+        }))
     case 'filter-deleting': {
       const checkStmt = db.prepare(
         `SELECT 1 FROM journal_rewind_checkpoints WHERE session_id=? AND item_id=? AND status='deleting'`
@@ -295,6 +314,25 @@ export function applyRewindCheckpointStorage(
       }
       return undefined
     }
+    case 'record-retirement':
+      db.prepare(
+        `INSERT OR REPLACE INTO journal_checkpoint_retirements
+           (session_id, cwd, git_common_dir, retired_at)
+         SELECT session_id, cwd, MAX(git_common_dir), ?
+         FROM journal_rewind_checkpoints WHERE session_id = ? GROUP BY session_id, cwd`
+      ).run(operation.retiredAt, operation.sessionId)
+      return undefined
+    case 'delete-retirement':
+      if (operation.cwd === undefined) {
+        db.prepare('DELETE FROM journal_checkpoint_retirements WHERE session_id = ?').run(
+          operation.sessionId
+        )
+      } else {
+        db.prepare(
+          'DELETE FROM journal_checkpoint_retirements WHERE session_id = ? AND cwd = ?'
+        ).run(operation.sessionId, operation.cwd)
+      }
+      return undefined
     case 'delete-session': {
       const rows = listSessionRows(db, operation.sessionId)
       if (rows.length > 0) {

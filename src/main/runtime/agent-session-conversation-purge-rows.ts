@@ -11,11 +11,14 @@ const JOURNAL_TABLES = [
 ] as const
 
 /**
- * Deletes one chat's journal rows and turns its checkpoint rows into pending deletions in the same
- * transaction, so a crash after the purge commits still leaves the exact refs to remove.
+ * Deletes one chat's journal rows and, in the same transaction, turns its checkpoint rows into
+ * pending deletions and records which repositories its scope cleanup is owed in, so a crash after
+ * the purge commits still leaves the exact refs and scope to remove.
  */
 export function purgeConversationRows(db: Database.Database, sessionId: string): void {
-  applyRewindCheckpointStorage(db, { kind: 'mark-deleting', sessionId, capturedAt: Date.now() })
+  const now = Date.now()
+  applyRewindCheckpointStorage(db, { kind: 'record-retirement', sessionId, retiredAt: now })
+  applyRewindCheckpointStorage(db, { kind: 'mark-deleting', sessionId, capturedAt: now })
   for (const table of JOURNAL_TABLES) {
     db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId)
   }

@@ -29,6 +29,13 @@ export type RewindCheckpointRow = {
   capturedAt: number
 }
 
+/** A repository where an authorized permanent delete of this chat still owes its scope cleanup. */
+export type RewindCheckpointRetirement = {
+  sessionId: string
+  cwd: string
+  gitCommonDir: string | null
+}
+
 export type RewindCheckpointRead =
   | { kind: 'lookup'; sessionId: string; itemId: string }
   | { kind: 'latest-ready'; sessionId: string; cwd: string }
@@ -36,6 +43,7 @@ export type RewindCheckpointRead =
   | { kind: 'list-session'; sessionId: string }
   | { kind: 'count-session'; sessionId: string }
   | { kind: 'list-deleting'; limit: number }
+  | { kind: 'list-retirements'; limit: number }
   | { kind: 'filter-deleting'; sessionId: string; itemIds: readonly string[] }
   | { kind: 'select-for-prune'; sessionId: string; itemIds: readonly string[] }
   | { kind: 'list-excess'; sessionId: string; maxReady: number; maxTotal: number }
@@ -47,6 +55,7 @@ export type RewindCheckpointReadValues = {
   'list-session': RewindCheckpointRow[]
   'count-session': number
   'list-deleting': RewindCheckpointRow[]
+  'list-retirements': RewindCheckpointRetirement[]
   'filter-deleting': string[]
   'select-for-prune': RewindCheckpointRow[]
   'list-excess': RewindCheckpointRow[]
@@ -70,6 +79,9 @@ export type RewindCheckpointEffect =
     }
   | { kind: 'delete-exact'; sessionId: string; itemIds: readonly string[]; onlyDeleting?: boolean }
   | { kind: 'delete-session'; sessionId: string }
+  /** Written only inside a committed permanent delete: one entry per repository the chat's rows name. */
+  | { kind: 'record-retirement'; sessionId: string; retiredAt: number }
+  | { kind: 'delete-retirement'; sessionId: string; cwd?: string }
 
 export type RewindCheckpointEffectValues = {
   upsert: void
@@ -77,6 +89,8 @@ export type RewindCheckpointEffectValues = {
   'mark-deleting': void
   'delete-exact': void
   'delete-session': RewindCheckpointRow[]
+  'record-retirement': void
+  'delete-retirement': void
 }
 
 export type RewindCheckpointStorage = {
