@@ -18,6 +18,13 @@ export type ParsedHoldKey =
   | { kind: 'pr-ready'; repoKey: string; branch: string; prNumber: number }
   | { kind: 'pr-merged'; repoKey: string; branch: string; prNumber: number }
   | { kind: 'bot-orphan'; botId: string; targetKey: string }
+  | { kind: 'issue-workflow'; hostId: string; subject: IssueWorkflowHoldSubject }
+
+/** What an issue workflow item is about: one offer, one revision's exact text, or one step's attention flag. */
+export type IssueWorkflowHoldSubject =
+  | { type: 'offer'; offerId: string }
+  | { type: 'revision'; workflowUid: string; rev: number; contentHash: string }
+  | { type: 'attention'; runId: string; stepId: string }
 
 function splitLast(text: string): [string, string] | null {
   const at = text.lastIndexOf(':')
@@ -57,13 +64,63 @@ function pullRequestKeyOf(key: { repoKey: string; branch: string; prNumber: numb
   return `${encodeURIComponent(key.repoKey)}::${encodeURIComponent(key.branch)}:${key.prNumber}`
 }
 
+const ISSUE_WORKFLOW_OFFER = /^(.+):offer:([^:]+)$/
+const ISSUE_WORKFLOW_REVISION = /^(.+):rev:([^:]+):(\d+):([^:]+)$/
+const ISSUE_WORKFLOW_ATTENTION = /^(.+):attention:([^:]+):([^:]+)$/
+
+function parseIssueWorkflowKey(rest: string): ParsedHoldKey | null {
+  const offer = ISSUE_WORKFLOW_OFFER.exec(rest)
+  if (offer) {
+    return {
+      kind: 'issue-workflow',
+      hostId: offer[1],
+      subject: { type: 'offer', offerId: offer[2] }
+    }
+  }
+  const revision = ISSUE_WORKFLOW_REVISION.exec(rest)
+  if (revision) {
+    return {
+      kind: 'issue-workflow',
+      hostId: revision[1],
+      subject: {
+        type: 'revision',
+        workflowUid: revision[2],
+        rev: Number(revision[3]),
+        contentHash: revision[4]
+      }
+    }
+  }
+  const attention = ISSUE_WORKFLOW_ATTENTION.exec(rest)
+  return attention
+    ? {
+        kind: 'issue-workflow',
+        hostId: attention[1],
+        subject: { type: 'attention', runId: attention[2], stepId: attention[3] }
+      }
+    : null
+}
+
+function issueWorkflowKeyOf(key: Extract<ParsedHoldKey, { kind: 'issue-workflow' }>): string {
+  const { subject } = key
+  switch (subject.type) {
+    case 'offer':
+      return `iwf:${key.hostId}:offer:${subject.offerId}`
+    case 'revision':
+      return `iwf:${key.hostId}:rev:${subject.workflowUid}:${subject.rev}:${subject.contentHash}`
+    case 'attention':
+      return `iwf:${key.hostId}:attention:${subject.runId}:${subject.stepId}`
+  }
+}
+
 /**
  * Parses `ask:<hostId>:<askId>`, `wsdec:<workstreamId>:<decisionId>`, `wsesc:<askId>`,
  * `heimdall:<watcherId>:<entryId>`, `loop:<loopId>:<event>`, `session:<sessionId>:<turnId>`,
  * `automation:<runId>`, `wsmile:<workstreamId>:<at>`, `perm:<paneKey>:<startedAt>`,
  * `chat:<sessionId>:<promptId>`, `approval:<hostId>:<askId>`, `done:<workspaceKey>:<at>` and
  * `ci:`, `pr-ready:` and `pr-merged:` followed by `<repoKey>::<branch>:<prNumber>`, and
- * `bot-orphan:<botId>:<targetKey>`. Null for anything else.
+ * `bot-orphan:<botId>:<targetKey>`, and the issue workflow keys `iwf:<hostId>:offer:<offerId>`,
+ * `iwf:<hostId>:rev:<workflowUid>:<rev>:<contentHash>` and
+ * `iwf:<hostId>:attention:<runId>:<stepId>`. Null for anything else.
  */
 export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
   const head = splitFirst(holdKey)
@@ -132,6 +189,8 @@ export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
       const parts = splitFirst(rest)
       return parts && { kind: 'bot-orphan', botId: parts[0], targetKey: parts[1] }
     }
+    case 'iwf':
+      return parseIssueWorkflowKey(rest)
     default:
       return null
   }
@@ -172,6 +231,8 @@ export function holdKeyOf(key: ParsedHoldKey): string {
       return `pr-merged:${pullRequestKeyOf(key)}`
     case 'bot-orphan':
       return `bot-orphan:${key.botId}:${key.targetKey}`
+    case 'issue-workflow':
+      return issueWorkflowKeyOf(key)
   }
 }
 

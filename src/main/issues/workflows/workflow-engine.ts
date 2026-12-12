@@ -1,12 +1,15 @@
+import { IssuesError } from '../../../shared/issues/issues-error'
 import type { IssueActor } from '../../../shared/issues/issue-types'
 import type {
   ContinuingWork,
+  WorkflowDryRun,
   WorkflowHostSettings,
   WorkflowRunPreview,
   WorkflowRunDetail,
   WorkflowRunState,
   WorkflowRunSummary
 } from '../../../shared/issues/workflows/workflow-run-types'
+import type { WorkflowDefinition } from '../../../shared/issues/workflows/workflow-types'
 import type { WorkflowValidationContext } from '../../../shared/issues/workflows/workflow-validation'
 import type { IssueStore } from '../issue-store'
 import { readProject } from '../issues-projects'
@@ -15,7 +18,9 @@ import { readNumber, readText } from '../issues-row-mapping'
 import { probeGuards } from './workflow-branch-guard'
 import { pollActiveSteps, type CompletionFilter } from './workflow-completion'
 import { detectMatches, type DetectionDeps } from './workflow-detection'
-import { liveWorkflows } from './workflow-definitions'
+import { liveWorkflows, readDefinition, readWorkflowBySlug } from './workflow-definitions'
+import { dryRunWorkflow, parseDraftDefinition } from './workflow-dry-run'
+import { WorkflowFileStore } from './workflow-file-store'
 import {
   META_PAUSED,
   errorText,
@@ -36,7 +41,7 @@ import {
   setAutomationPaused,
   setHostMaxActive
 } from './workflow-run-commands'
-import { SLOT_STEP_KINDS, SLOT_STEP_STATES } from './workflow-run-rows'
+import { SLOT_STEP_KINDS, SLOT_STEP_STATES, readOffer } from './workflow-run-rows'
 import { previewManualRuns, startManualRuns, type StartRunItem } from './workflow-run-start'
 import { listRunSummaries, loadRunDetail, loadRunSummary } from './workflow-run-views'
 import { WorkflowRevisions } from './workflow-revisions'
@@ -53,6 +58,8 @@ export type IssueWorkflowEngineOptions = {
   log?: (message: string, error?: unknown) => void
   /** What validation knows about a project; the host that owns pipelines, bots and workstreams supplies it. */
   validationContext?: (projectKey: string) => WorkflowValidationContext
+  /** Called after each pass of the pump, for host state that follows the engine's rows. */
+  onPassed?: () => void
 }
 
 export type PullRequestObservation = {
@@ -84,6 +91,7 @@ export class IssueWorkflowEngine {
   private guardRequests: { repoId: string; branch: string }[] = []
   private reresolveRequested = false
   private validationContextProvider: (projectKey: string) => WorkflowValidationContext
+  private fileStore: WorkflowFileStore | null = null
 
   constructor(private readonly options: IssueWorkflowEngineOptions) {
     this.ctx = {
@@ -146,6 +154,7 @@ export class IssueWorkflowEngine {
       while (this.dirty) {
         this.dirty = false
         await this.exclusive(() => this.pass())
+        this.options.onPassed?.()
       }
     } catch (error) {
       this.ctx.log(`pass failed: ${errorText(error)}`, error)
@@ -240,6 +249,7 @@ export class IssueWorkflowEngine {
     }
     this.pump()
     await this.settle()
+    this.fileStore?.rearm()
   }
 
   /** A polled pull request is an accelerator: it makes the branch guards for that branch probe now. */
@@ -284,11 +294,22 @@ export class IssueWorkflowEngine {
     return run
   }
 
+  /** `offerId` alone names the run too, for a caller that holds only the offer it was shown. */
   async dismiss(
-    input: { runId: string; offerId?: string },
+    input: { runId?: string; offerId?: string },
     actor: IssueActor
   ): Promise<WorkflowRunDetail> {
-    const run = dismissRun(this.ctx, input, actor)
+    const runId =
+      input.runId ??
+      (input.offerId ? readOffer(this.options.store.connection(), input.offerId)?.runId : undefined)
+    if (runId === undefined) {
+      throw new IssuesError('not_found', 'Workflow offer not found')
+    }
+    const run = dismissRun(
+      this.ctx,
+      { runId, ...(input.offerId === undefined ? {} : { offerId: input.offerId }) },
+      actor
+    )
     this.pump()
     return run
   }
@@ -340,6 +361,48 @@ export class IssueWorkflowEngine {
   async setHostMax(hostMax: number): Promise<void> {
     setHostMaxActive(this.ctx, hostMax)
     this.pump()
+  }
+
+  /**
+   * Test workflow: what a run would do for one issue, with nothing started or written. `yaml`
+   * tests an unsaved draft, and `assume` maps step ids to the output each step ends with.
+   */
+  async testWorkflow(input: {
+    projectKey: string
+    slug: string
+    yaml?: string
+    issueUid: string
+    assume?: Record<string, string>
+  }): Promise<WorkflowDryRun> {
+    const db = this.options.store.connection()
+    const saved = readWorkflowBySlug(db, input.projectKey, input.slug)
+    let definition: WorkflowDefinition
+    if (input.yaml !== undefined) {
+      definition = parseDraftDefinition(
+        input.slug,
+        input.yaml,
+        this.validationContextProvider(input.projectKey)
+      )
+    } else if (saved?.liveRev) {
+      definition = readDefinition(db, saved.uid, saved.liveRev)
+    } else {
+      throw new IssuesError('not_found', 'Workflow not found')
+    }
+    return dryRunWorkflow(this.ctx, {
+      projectKey: input.projectKey,
+      slug: input.slug,
+      definition,
+      workflowUid: saved?.uid ?? null,
+      issueUid: input.issueUid,
+      ...(input.assume === undefined ? {} : { assume: input.assume })
+    })
+  }
+
+  /** The store that keeps each workflow's file in step with its live revision. `root` holds the project directories. */
+  createFileStore(root: () => string): WorkflowFileStore {
+    this.fileStore?.stop()
+    this.fileStore = new WorkflowFileStore(root, this.revisions, this.ctx)
+    return this.fileStore
   }
 
   getRun(runId: string): WorkflowRunDetail {
