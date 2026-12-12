@@ -314,7 +314,7 @@ export class IssueWorkflowEngine {
     }
     this.pump()
     await this.settle()
-    this.workflowFiles?.rearm()
+    void this.workflowFiles?.rearm()
   }
 
   /**
