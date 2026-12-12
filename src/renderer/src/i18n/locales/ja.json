@@ -20022,6 +20022,7 @@
         "failContextLimit": "コンテキストの上限に達しました。新しく始めて、まっさらなセッションにしてください。",
         "failUnavailable": "このホストでは利用できません",
         "failStopped": "停止しました",
+        "failNoReply": "返信なし",
         "peerTabLabel": "{{peer}}({{chat}} のピア)",
         "openSessionFailed": "{{peer}} のセッションを開けませんでした。",
         "debateWrappingUp": "まとめ中",

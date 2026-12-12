@@ -20156,6 +20156,7 @@
         "failContextLimit": "Limite de contexte atteinte. Repartez de zéro pour lui donner une session propre.",
         "failUnavailable": "Indisponible sur cet hôte",
         "failStopped": "Arrêté",
+        "failNoReply": "Aucune réponse",
         "peerTabLabel": "{{peer}} (pair de {{chat}})",
         "openSessionFailed": "Impossible d’ouvrir la session de {{peer}}.",
         "debateWrappingUp": "conclusion",

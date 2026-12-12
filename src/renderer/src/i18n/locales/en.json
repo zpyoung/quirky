@@ -22404,6 +22404,7 @@
         "failContextLimit": "Hit its context limit. Start fresh to give it a clean session.",
         "failUnavailable": "Not available on this host",
         "failStopped": "Stopped",
+        "failNoReply": "No reply",
         "peerTabLabel": "{{peer}} (peer of {{chat}})",
         "openSessionFailed": "Couldn't open {{peer}}'s session.",
         "debateWrappingUp": "wrapping up",

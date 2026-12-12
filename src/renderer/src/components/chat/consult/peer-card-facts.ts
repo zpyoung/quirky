@@ -46,6 +46,6 @@ export function peerFailureText(failure: NonNullable<AgentJournalPeerCardItem['f
     case 'stopped':
       return translate('components.chat.consult.failStopped', 'Stopped')
     case 'no-reply':
-      return translate('components.chat.status.footerNoReplyNoTime', 'No reply')
+      return translate('components.chat.consult.failNoReply', 'No reply')
   }
 }

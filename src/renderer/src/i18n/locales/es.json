@@ -20023,6 +20023,7 @@
         "failContextLimit": "Alcanzó su límite de contexto. Empieza de nuevo para darle una sesión limpia.",
         "failUnavailable": "No disponible en este host",
         "failStopped": "Detenido",
+        "failNoReply": "Sin respuesta",
         "peerTabLabel": "{{peer}} (par de {{chat}})",
         "openSessionFailed": "No se pudo abrir la sesión de {{peer}}.",
         "debateWrappingUp": "cerrando",

@@ -1,5 +1,6 @@
-import { fork, type ChildProcess } from 'node:child_process'
 import { Worker } from 'node:worker_threads'
+import { forkProcess } from '@quirky/process-host/fork-process'
+import type { SpawnedProcess } from '@quirky/process-host/process-spec'
 import { QUIRKYD_ORCHESTRATION_SQLITE_WORKER_ENTRY } from '../../../../../shared/quirkyd-artifacts'
 import { LazyWorkerThreadHost } from '../../../../lazy-worker-thread-host'
 import {
@@ -61,9 +62,11 @@ export async function reclaimRunDatabaseOnShutdown(
 }
 
 async function startLegacyConversion(filename: string): Promise<void> {
-  let child: ChildProcess
+  let child: SpawnedProcess
   try {
-    child = fork(sqliteWorkerEntryPath(), ['--convert-orchestration-db', filename], {
+    child = forkProcess({
+      modulePath: sqliteWorkerEntryPath(),
+      args: ['--convert-orchestration-db', filename],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' },
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       execArgv: []

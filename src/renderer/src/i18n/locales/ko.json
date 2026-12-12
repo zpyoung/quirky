@@ -20035,6 +20035,7 @@
         "failContextLimit": "컨텍스트 한도에 도달했습니다. 새로 시작하여 깨끗한 세션을 제공하세요.",
         "failUnavailable": "이 호스트에서는 사용할 수 없음",
         "failStopped": "중지됨",
+        "failNoReply": "답변 없음",
         "peerTabLabel": "{{peer}} ({{chat}}의 피어)",
         "openSessionFailed": "{{peer}}의 세션을 열 수 없습니다.",
         "debateWrappingUp": "마무리 중",
