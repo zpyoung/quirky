@@ -12,6 +12,8 @@ import { getWorkspaceStatusWarning } from '../../../../shared/workspace-status-w
 import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { createWorktreeWithStartupAgent } from '../../../agent-launch/startup-agent-worktree-create'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { PublicRpcError } from '../public-rpc-error'
+import { isAgentRpcCaller } from '../rpc-caller-identity'
 import { registerOrchestratorCreatedWorktree } from './fork-workstreams/worktree-create-workstream-membership'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from './paired-caller-host-id'
@@ -57,8 +59,19 @@ export const WORKTREE_METHODS = [
     name: 'worktree.runApprovedSetup',
     permission: 'workspace',
     params: WorktreeRunApprovedSetup,
-    handler: async (params, { runtime }) =>
-      runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash)
+    handler: async (params, { runtime, caller }) => {
+      // a hash only proves the checkout is unchanged, and an agent can hash its own branch
+      if (!caller || isAgentRpcCaller(caller)) {
+        throw new PublicRpcError(
+          'unauthorized',
+          'caller_not_allowed',
+          [],
+          undefined,
+          'Only the owner can start reviewed setup, from Quirky itself.'
+        )
+      }
+      return runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash)
+    }
   }),
   defineMethod({
     name: 'worktree.lineageList',
