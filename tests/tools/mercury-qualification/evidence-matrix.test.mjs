@@ -121,6 +121,16 @@ describe('runtime row', () => {
     expect(r.evidence).toContain("gap: the approved terminal command's /bin/bash was not reported")
   })
 
+  it('is partial when a denied Python exec cannot be attributed', () => {
+    const r = describeRuntime(m13, {
+      ...cleanTrace,
+      python_exec_denials_outside_gateway_tree: [
+        'bash(<PID>) deny(1) process-exec* /usr/bin/python3'
+      ]
+    })
+    expect(r.status).toBe('partial')
+  })
+
   it('fails when a Python program ran', () => {
     const r = describeRuntime(m13, {
       ...cleanTrace,

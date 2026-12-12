@@ -4,8 +4,9 @@
  * started anywhere in its sandboxed process tree, and sandbox denials. Every string it returns is
  * sanitized for publication.
  *
- * Programs come only from Seatbelt `process-exec` reports, attributed to the gateway's sandboxed
- * process tree; reports from other runner processes are counted but never used. fs_usage names an
+ * Programs come only from Seatbelt `process-exec` reports attributed to the gateway: from a
+ * hermes-gateway process or a pid the gateway profile reported an allowed exec for. Other reports
+ * are counted, and denied Python execs among them are kept verbatim, but never credited to it. fs_usage names an
  * exec event after the new image, so a process filter on hermes-gateway never sees its children
  * start; a `stat64` of /bin/bash in that trace is a lookup, not an exec.
  */
@@ -57,21 +58,22 @@ export function summarizeTrace(trace, sandbox) {
   const sandboxLines = sandbox.split('\n').filter((l) => l.trim())
   const reports = sandboxLines.map(parseSandboxReport).filter(Boolean)
   const isExec = (r) => r.operation.startsWith('process-exec')
-  // only the gateway profile reports allowed execs, so those pids are the gateway's sandboxed tree
+  // only the gateway profile reports allowed execs, so those pids ran under it
   const lineage = new Set(
     reports.filter((r) => r.decision === 'allow' && isExec(r)).map((r) => r.pid)
   )
-  const attributed = (r) =>
-    r.process === PROCESS ||
-    lineage.has(r.pid) ||
-    (r.decision === 'deny' && isExec(r) && PYTHON_PROGRAM.test(r.target))
+  const attributed = (r) => r.process === PROCESS || lineage.has(r.pid)
   const executed = new Map()
   const execReports = []
   const denials = []
+  const unattributedPythonDenials = []
   let unattributed = 0
   for (const r of reports) {
     if (!attributed(r)) {
       unattributed += 1
+      if (r.decision === 'deny' && isExec(r) && PYTHON_PROGRAM.test(r.target)) {
+        unattributedPythonDenials.push(r.report.replace(/\((\d+)\)/, '(<PID>)'))
+      }
       continue
     }
     if (r.decision === 'deny') {
@@ -101,6 +103,10 @@ export function summarizeTrace(trace, sandbox) {
     python_programs_executed: Object.keys(programs).filter((p) => PYTHON_PROGRAM.test(p)),
     exec_reports_sample: execReports,
     sandbox_reports_outside_gateway_tree: unattributed,
+    python_exec_denials_outside_gateway_tree: [...new Set(unattributedPythonDenials)].slice(
+      0,
+      SAMPLE
+    ),
     sandbox_lines_unparsed: sandboxLines.length - reports.length,
     exec_reporting_processes: [
       ...new Set(reports.filter((r) => attributed(r) && isExec(r)).map((r) => r.process))

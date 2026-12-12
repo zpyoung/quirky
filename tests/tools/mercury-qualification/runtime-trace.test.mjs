@@ -40,11 +40,13 @@ describe('sandbox exec reports', () => {
     expect(s.sandbox_reports_outside_gateway_tree).toBe(1)
   })
 
-  it('keeps a denied Python exec even from a child pid it has not seen', () => {
+  it('keeps a denied Python exec from an unattributed pid apart from gateway denials', () => {
     const python = `${prefix} bash(5555) deny(1) process-exec* /usr/bin/python3`
     const s = summarizeTrace('', [GATEWAY_LAUNCH, python].join('\n'))
-    expect(s.sandbox_denials).toEqual(['deny(1) process-exec* /usr/bin/python3'])
-    expect(s.python_programs_executed).toEqual([])
+    expect(s.sandbox_denials).toEqual([])
+    expect(s.python_exec_denials_outside_gateway_tree).toEqual([
+      'bash(<PID>) deny(1) process-exec* /usr/bin/python3'
+    ])
   })
 
   it('counts a child exec from a gateway pid', () => {

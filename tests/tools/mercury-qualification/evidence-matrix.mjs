@@ -60,7 +60,13 @@ export function describeRuntime(m13, trace) {
   const programs = trace?.programs_executed ?? {}
   const pythonRan = trace?.python_programs_executed ?? []
   const execEvents = trace?.exec_events ?? 0
+  const outsidePython = trace?.python_exec_denials_outside_gateway_tree ?? []
   const gaps = []
+  if (outsidePython.length) {
+    gaps.push(
+      `${outsidePython.length} denied Python exec reports came from pids not attributable to the gateway`
+    )
+  }
   if (!trace?.trace_available) {
     gaps.push('trace unavailable')
   }
