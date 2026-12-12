@@ -39,7 +39,12 @@ import type {
 } from '../../shared/issues/issue-types'
 import type Database from '../sqlite/sync-database'
 import type { LedgerCatalog } from '../ledger/ledger-owner-resolution'
-import type { IssueStore, IssueWriteOutcome, IssueWriteScope } from './issue-store'
+import type {
+  IssueStore,
+  IssueWriteOrigin,
+  IssueWriteOutcome,
+  IssueWriteScope
+} from './issue-store'
 import {
   type IssueTarget,
   projectIdentityFor,
@@ -354,6 +359,17 @@ export class IssuesService {
     })
   }
 
+  /**
+   * Runs workflow-engine work in one issue transaction with change notification. The workflow
+   * origin keeps these writes from counting as outside touches and from matching workflows.
+   */
+  writeForWorkflow<T>(
+    origin: Extract<IssueWriteOrigin, { kind: 'workflow' }>,
+    work: (scope: IssueWriteScope) => T
+  ): IssueWriteOutcome<T> {
+    return this.commit(work, origin)
+  }
+
   private now(): number {
     return this.options.now?.() ?? Date.now()
   }
@@ -373,9 +389,12 @@ export class IssuesService {
     }
   }
 
-  private commit<T>(work: (scope: IssueWriteScope) => T): IssueWriteOutcome<T> {
+  private commit<T>(
+    work: (scope: IssueWriteScope) => T,
+    origin?: IssueWriteOrigin
+  ): IssueWriteOutcome<T> {
     this.readDb()
-    const outcome = this.options.db.write(this.now(), work)
+    const outcome = this.options.db.write(this.now(), work, origin)
     if (outcome.projectKeys.length > 0) {
       const change = { projectKeys: outcome.projectKeys, revision: outcome.revision }
       for (const listener of this.listeners) {

@@ -223,7 +223,16 @@ export function refreshSourceRepoIds(
     .run(JSON.stringify(sourceRepoIds), projectKey)
 }
 
-const REKEYED_TABLES = ['issues', 'decisions', 'labels', 'saved_views', 'aliases'] as const
+const REKEYED_TABLES = [
+  'issues',
+  'decisions',
+  'labels',
+  'saved_views',
+  'aliases',
+  'workflows',
+  'workflow_runs',
+  'workflow_events'
+] as const
 
 /** Moves every row under a dead project key to its live successor and keeps the old key resolvable. */
 export function applyProjectKeyRemaps(scope: IssueWriteScope, remaps: ProjectKeyRemap[]): void {
