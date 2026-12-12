@@ -10,12 +10,17 @@ import type { MobileChatFork } from './use-mobile-chat-fork'
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+  Platform: { OS: 'ios' },
   StyleSheet: { create: (styles: unknown) => styles, absoluteFillObject: {} },
   View: 'View',
   Pressable: 'Pressable',
   Text: 'Text'
 }))
 
+vi.mock('expo-clipboard', async () => {
+  const { expoClipboardStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
+  return expoClipboardStub()
+})
 vi.mock('./MobileNativeChatView', () => ({
   MobileNativeChatView: (props: { composerTray?: { content?: ReactNode } }) =>
     createElement('ChatView', props, props.composerTray?.content)

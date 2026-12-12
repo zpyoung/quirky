@@ -13,6 +13,13 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('./pr-sidebar/MermaidDiagram', () => ({ MermaidDiagram: 'MermaidDiagram' }))
+// The full-size sheet's native deps stay out of plain-prose tests: safe-area's Flow subpath
+// fails to parse here, and clipboard/icons are only reached through its copy button.
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
+}))
+vi.mock('lucide-react-native', () => ({ Check: 'Check', Copy: 'Copy' }))
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => true) }))
 
 let renderer: ReactTestRenderer | undefined
 

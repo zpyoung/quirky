@@ -46,6 +46,10 @@ vi.mock('react-native', async () => {
     View: 'View'
   }
 })
+vi.mock('expo-clipboard', async () => {
+  const { expoClipboardStub } = await import('./MobileNativeChatView.render-stubs.test-fixture')
+  return expoClipboardStub()
+})
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => null }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })

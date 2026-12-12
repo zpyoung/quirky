@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileMarkdown } from './MobileMarkdown'
@@ -6,6 +6,7 @@ import { MobileNativeChatVisual } from '../session/MobileNativeChatVisual'
 import type { MobileNativeChatVisualSource } from '../session/mobile-native-chat-visual-read'
 
 const focus = vi.hoisted(() => vi.fn())
+const expandTriggerNodes = vi.hoisted(() => [] as unknown[])
 const backHandlers = vi.hoisted(() => new Set<() => boolean>())
 
 vi.mock('react-native', () => ({
@@ -29,7 +30,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
   View: 'View',
-  findNodeHandle: () => 7
+  findNodeHandle: (node: unknown) => (expandTriggerNodes.includes(node) ? 7 : null)
 }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
@@ -59,12 +60,36 @@ afterEach(() => {
   vi.useRealTimers()
   focus.mockClear()
   backHandlers.clear()
+  expandTriggerNodes.length = 0
 })
+
+type LabelledProps = { accessibilityLabel?: unknown }
+
+/** ReactElement props default to unknown; check the props object before reading the label from it. */
+function isLabelledProps(props: unknown): props is LabelledProps {
+  return typeof props === 'object' && props !== null && 'accessibilityLabel' in props
+}
+
+/** Host refs are null by default under this renderer; only the expand trigger needs a node findNodeHandle resolves. */
+function createNodeMock(element: ReactElement) {
+  const { props } = element
+  if (element.type !== 'Pressable' || !isLabelledProps(props)) {
+    return null
+  }
+  const label: unknown = props.accessibilityLabel
+  if (typeof label !== 'string' || !label.startsWith('Open ')) {
+    return null
+  }
+  const node = {}
+  expandTriggerNodes.push(node)
+  return node
+}
 
 function draw(expandable: boolean): ReactTestRenderer {
   act(() => {
     renderer = create(
-      createElement(MobileMarkdown, { content: `\`\`\`ts\n${CODE}\n\`\`\``, expandable })
+      createElement(MobileMarkdown, { content: `\`\`\`ts\n${CODE}\n\`\`\``, expandable }),
+      { createNodeMock }
     )
   })
   return renderer!
@@ -72,7 +97,9 @@ function draw(expandable: boolean): ReactTestRenderer {
 
 function drawContent(content: string, expandable: boolean): ReactTestRenderer {
   act(() => {
-    renderer = create(createElement(MobileMarkdown, { content, expandable }))
+    renderer = create(createElement(MobileMarkdown, { content, expandable }), {
+      createNodeMock
+    })
   })
   return renderer!
 }
@@ -237,7 +264,8 @@ it('presents an inline visual full size in a sheet instead of mounting a second 
       createElement(MobileNativeChatVisual, {
         directive: { file: 'chart.html', title: 'Chart' },
         source: visualSource
-      })
+      }),
+      { createNodeMock }
     )
   })
   const tree = renderer!

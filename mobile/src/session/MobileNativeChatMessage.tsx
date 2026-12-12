@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { Text, View } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { MobileNativeChatLongPressContent as Content } from './MobileNativeChatLongPressContent'
@@ -410,30 +410,43 @@ function MobileNativeChatMessageImpl({
   }
   const isChatTurn = message.role === 'user' || message.role === 'assistant'
   const copyText = isChatTurn ? nativeChatMessagePlainText(message) : ''
-  const proseRow = (block: NativeChatBlock, index: number, text: string, revealing = false) =>
-    isSubagentGroupBlock(block) && isRenderableSubagentGroup(block) ? (
-      <MobileNativeChatSubagentGroup
-        key={`subagent-group:${block.groupId}`}
-        block={block}
-        open={subagentGroupsOpen?.has(block.groupId) === true}
-        onToggle={onToggleSubagentGroup}
-      />
-    ) : isSystem ? null : (
-      <View key={index} style={isUser ? undefined : styles.agentBubble}>
-        <Prose
+  const proseRow = (block: NativeChatBlock, index: number, text: string, revealing = false) => {
+    if (isSubagentGroupBlock(block) && isRenderableSubagentGroup(block)) {
+      return (
+        <MobileNativeChatSubagentGroup
+          key={`subagent-group:${block.groupId}`}
           block={block}
-          userMessage={isUser}
-          fontScale={fontScale}
-          onOpenFile={onOpenFile}
-          onLongPress={onLongPress}
-          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-          renderClaim={renderClaim}
-          text={text}
-          growing={block === growingBlock}
-          revealing={revealing}
+          open={subagentGroupsOpen?.has(block.groupId) === true}
+          onToggle={onToggleSubagentGroup}
         />
+      )
+    }
+    if (isSystem) {
+      return null
+    }
+    const prose = (
+      <Prose
+        block={block}
+        userMessage={isUser}
+        fontScale={fontScale}
+        onOpenFile={onOpenFile}
+        onLongPress={onLongPress}
+        renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+        renderClaim={renderClaim}
+        text={text}
+        growing={block === growingBlock}
+        revealing={revealing}
+      />
+    )
+    // The person's bubble already lifts their words; only the agent's prose gets its own bubble.
+    return isUser ? (
+      <Fragment key={index}>{prose}</Fragment>
+    ) : (
+      <View key={index} style={styles.agentBubble}>
+        {prose}
       </View>
     )
+  }
   const proseRows = (blocks: NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, isTextBlock(block) ? block.text : ''))
   const pacedProse = (

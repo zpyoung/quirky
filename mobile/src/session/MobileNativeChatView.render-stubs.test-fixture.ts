@@ -56,6 +56,16 @@ export async function reactNativeStub() {
   }
 }
 
+export function expoClipboardStub() {
+  return {
+    setStringAsync: async () => true,
+    getStringAsync: async () => '',
+    getImageAsync: async () => null,
+    hasStringAsync: async () => false,
+    hasImageAsync: async () => false
+  }
+}
+
 export function gestureHandlerStub() {
   const chain = {
     runOnJS: () => chain,

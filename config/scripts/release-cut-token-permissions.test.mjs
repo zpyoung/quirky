@@ -10,6 +10,7 @@ const EXPECTED_MATRIX = {
   '.github/workflows/docs.yml#release_gate': { contents: 'read' },
   '.github/workflows/e2e.yml#build': { contents: 'read' },
   '.github/workflows/e2e.yml#changed-e2e': { contents: 'read' },
+  '.github/workflows/e2e.yml#chromium-snapshot-diff': { contents: 'read' },
   '.github/workflows/e2e.yml#e2e': { contents: 'read' },
   '.github/workflows/e2e.yml#quirkyd-glibc-slot': { contents: 'read' },
   '.github/workflows/e2e.yml#quirkyd-serve-mode-switch': { contents: 'read' },

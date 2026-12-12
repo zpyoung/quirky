@@ -129,11 +129,7 @@ function ambientPattern(entry, configDirectory) {
   return existsSync(directory) ? `${directory}*.d.ts` : null
 }
 
-function ambientPatterns(configFile, seen = new Set()) {
-  if (seen.has(configFile) || !existsSync(configFile)) {
-    return []
-  }
-  seen.add(configFile)
+function readTsconfig(configFile) {
   const parseErrors = []
   const parsed = parse(readFileSync(configFile, 'utf8'), parseErrors, {
     allowTrailingComma: true
@@ -148,6 +144,15 @@ function ambientPatterns(configFile, seen = new Set()) {
         .join('\n')
     )
   }
+  return parsed
+}
+
+function ambientPatterns(configFile, seen = new Set()) {
+  if (seen.has(configFile) || !existsSync(configFile)) {
+    return []
+  }
+  seen.add(configFile)
+  const parsed = readTsconfig(configFile)
   if (Array.isArray(parsed?.include)) {
     const directory = path.dirname(configFile)
     return [
@@ -176,6 +181,19 @@ function ambientPatterns(configFile, seen = new Set()) {
   return []
 }
 
+// The repo node config declares only `electron-vite/node`, replacing the toolkit node's
+// `node` types, so an isolated JS root loses the Node ambient declarations it needs.
+function nodeScriptTypes(configFile) {
+  const declared = readTsconfig(configFile)?.compilerOptions?.types
+  if (
+    declared !== undefined &&
+    (!Array.isArray(declared) || declared.some((entry) => typeof entry !== 'string'))
+  ) {
+    throw new Error(`${configFile}: compilerOptions.types must be an array of strings.`)
+  }
+  return [...new Set([...(declared ?? []), 'node'])]
+}
+
 // A config that extends the owning project, roots only the named files, and includes only
 // the .d.ts subset of that project's trees, so the compiler builds that project's program
 // from those roots instead of resolving the nearest (solution) tsconfig and building every
@@ -192,8 +210,12 @@ function scopedConfig(root, config, files) {
   // JS is a root of no owning program (no allowJs there), so the scoped config opts in for
   // its group only; with include limited to .d.ts, checkJs cannot widen to unrelated JS roots.
   const needsJs = files.some((file) => !/\.(?:[cm]?ts|tsx)$/.test(file))
+  // Node-script roots keep the node config's declared types plus `node`; the compiler
+  // resolves all other inheritance, and other programs keep their types untouched.
+  const nodeTypes =
+    needsJs && config === 'config/tsconfig.node.json' ? nodeScriptTypes(configFile) : null
   const identity = createHash('sha256')
-    .update([config, ...files, ...include, needsJs ? 'js' : 'ts'].join('\n'))
+    .update([config, ...files, ...include, needsJs ? 'js' : 'ts', ...(nodeTypes ?? [])].join('\n'))
     .digest('hex')
     .slice(0, 16)
   const file = path.join(directory, `${identity}.json`)
@@ -204,7 +226,8 @@ function scopedConfig(root, config, files) {
     // Scoped roots are not built output; composite would demand built declarations for them.
     compilerOptions: {
       composite: false,
-      ...(needsJs ? { allowJs: true, checkJs: true } : {})
+      ...(needsJs ? { allowJs: true, checkJs: true } : {}),
+      ...(nodeTypes ? { types: nodeTypes } : {})
     }
   }
   writeFileSync(file, `${JSON.stringify(scoped, null, 2)}\n`)

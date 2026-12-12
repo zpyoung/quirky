@@ -1,5 +1,5 @@
 import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
-import { useCallback, useContext, useMemo } from 'react'
+import { lazy, Suspense, useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -42,7 +42,6 @@ import {
   type MobileNativeChatPendingItem
 } from './mobile-native-chat-render-data'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
-import { MobileBrainstormHeader } from './brainstorm/MobileBrainstormHeader'
 import { withMobileBrainstormRows } from './brainstorm/mobile-brainstorm-model'
 import { useMobileBrainstorm } from './brainstorm/use-mobile-brainstorm'
 import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
@@ -86,6 +85,13 @@ import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import type { OlderPagePhase } from './use-mobile-older-page-loader'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { ClipboardReader } from '../platform/clipboard'
+
+// Lazy (SessionDockColumn's pattern): the header renders only while a brainstorm is live, and
+// a static import would pull its markdown full-size sheet and that sheet's native clipboard
+// copy button into every chat's load graph.
+const MobileBrainstormHeader = lazy(async () => ({
+  default: (await import('./brainstorm/MobileBrainstormHeader')).MobileBrainstormHeader
+}))
 
 export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting' | 'unavailable'
 
@@ -499,7 +505,9 @@ export function MobileNativeChatView({
   return (
     <View style={[styles.root, { paddingBottom: bottomPad }]}>
       {brainstorm.snapshot.state ? (
-        <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
+        <Suspense fallback={null}>
+          <MobileBrainstormHeader state={brainstorm.snapshot.state} actions={brainstorm.actions} />
+        </Suspense>
       ) : null}
       {transcriptHidden ? <View style={styles.listWrap} /> : null}
       {status === 'loading' && messages.length === 0 ? (

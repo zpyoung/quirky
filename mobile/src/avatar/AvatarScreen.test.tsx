@@ -56,6 +56,7 @@ const mocks = vi.hoisted(() => {
     refresh: vi.fn(),
     replace: vi.fn(),
     readAvatarCheck: vi.fn(),
+    clipboardWriteText: vi.fn(async () => {}),
     // the avatar's reply in the thread, in its own turn
     reply: 'PR #418 is green [[checked:chk_1]], and [[checked:chk_old]] was not.',
     session: {
@@ -123,6 +124,9 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSelection: () => {} }))
 vi.mock('../platform/keyboard-occlusion', () => ({
   useSoftKeyboard: () => ({ height: 0, visible: false })
+}))
+vi.mock('../platform/clipboard', () => ({
+  useClipboardWriter: () => ({ writeText: mocks.clipboardWriteText })
 }))
 vi.mock('../transport/host-store', () => ({ loadHostCatalog: async () => [] }))
 vi.mock('./use-avatar', () => ({ useAvatar: () => mocks.avatar }))

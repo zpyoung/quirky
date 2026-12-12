@@ -158,6 +158,8 @@ export const ROUTE_MODULE_SYNCHRONOUS_EXPORTS = ['unstable_settings', 'ErrorBoun
  * including expo-router's own build/, so a `.js` route that carries JSX is a syntax error without
  * this. The builder spreads the same table into its own loaders, which is what keeps the guard
  * reading a route exactly as the bundle does.
+ *
+ * @type {{[ext: string]: import('esbuild').Loader}}
  */
 export const ROUTE_SOURCE_LOADERS = { '.js': 'jsx' }
 

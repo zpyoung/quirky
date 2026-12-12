@@ -127,9 +127,13 @@ describe('ToolRun', () => {
         .findAll((node) => String(node.type) === 'Pressable')
         .findLast((node) => textIn(node).some((text) => text.startsWith(label)))!
     const open = (tree: ReactTestRenderer, label: string): void => {
-      act(() => {
-        pressable(tree, label).props.onPress()
-      })
+      const node = pressable(tree, label)
+      // A failed line already opens on its output; pressing it would close it.
+      if (node.props.accessibilityState?.expanded !== true) {
+        act(() => {
+          node.props.onPress()
+        })
+      }
     }
     const textNode = (tree: ReactTestRenderer, text: string): ReactTestInstance =>
       tree.root.findAll((node) => String(node.type) === 'Text' && textIn(node)[0] === text)[0]!
@@ -245,12 +249,13 @@ describe('ToolRun', () => {
     }
     const outputColor = (message: NativeChatMessage): unknown => {
       const tree = render(message)
-      act(() =>
-        tree.root
-          .findAll((node) => String(node.type) === 'Pressable')
-          .findLast((node) => textIn(node).includes('sleep 20'))!
-          .props.onPress()
-      )
+      const line = tree.root
+        .findAll((node) => String(node.type) === 'Pressable')
+        .findLast((node) => textIn(node).includes('sleep 20'))!
+      // An interrupted or failed line already opens on its output.
+      if (line.props.accessibilityState?.expanded !== true) {
+        act(() => line.props.onPress())
+      }
       const output = tree.root
         .findAll((node) => String(node.type) === 'Text')
         .find((node) => node.children.join('') === 'partial')!
@@ -392,7 +397,7 @@ describe('ToolRun', () => {
         { type: 'tool-result', output: 'Todos updated' }
       ])
       expect(textIn(tree.root)).toEqual(
-        expect.arrayContaining(['Updated the plan', 'Tasks', '1/2', 'Task 0', 'Doing task 1'])
+        expect.arrayContaining(['Used 1 other tool', 'Tasks', '1/2', 'Task 0', 'Doing task 1'])
       )
       expect(textIn(tree.root).some((text) => text.includes('todos'))).toBe(false)
       expect(textIn(tree.root)).not.toContain('Todos updated')

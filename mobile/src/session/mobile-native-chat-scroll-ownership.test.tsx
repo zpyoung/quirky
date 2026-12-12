@@ -14,6 +14,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { foldToolMessages } from '../../../src/shared/native-chat-tool-fold'
+import type {
+  NativeChatWorkRunOverride,
+  NativeChatWorkRunOverrides
+} from '../../../src/shared/native-chat-work-run-disclosure'
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatPageRows } from './mobile-native-chat-page-rows'
@@ -63,6 +67,7 @@ vi.mock('react-native', async () => {
     View,
     Text: View,
     Pressable: View,
+    ActivityIndicator: View,
     ScrollView,
     Image: View,
     Platform: { OS: 'web' },
@@ -165,6 +170,20 @@ function Shift({ value }: { value: number }): null {
   }, [value])
   return null
 }
+/** A reader's run choices already made; any other run reads open, as `open` below left them. */
+class OpenRunOverrides extends Map {
+  constructor(entries: NativeChatWorkRunOverrides) {
+    super()
+    for (const [key, value] of entries) {
+      this.set(key, value)
+    }
+  }
+
+  override get(key: string): NativeChatWorkRunOverride {
+    return super.get(key) ?? { open: true, at: 0 }
+  }
+}
+
 function Chat({
   rows,
   open = true,
@@ -192,7 +211,8 @@ function Chat({
         ? {
             ...current,
             read: (key: string) =>
-              current.read(key) ?? (/^(run|line|diff):/.test(key) ? true : undefined)
+              current.read(key) ?? (/^(line|diff):/.test(key) ? true : undefined),
+            runOverrides: new OpenRunOverrides(current.runOverrides)
           }
         : current,
     [current, open]

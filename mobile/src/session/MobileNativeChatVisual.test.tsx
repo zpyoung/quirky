@@ -1,9 +1,10 @@
-import { createElement } from 'react'
+import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MobileNativeChatVisual } from './MobileNativeChatVisual'
 
 const focus = vi.hoisted(() => vi.fn())
+const expandTriggerNodes = vi.hoisted(() => [] as unknown[])
 const backHandlers = vi.hoisted(() => new Set<() => boolean>())
 const readVisual = vi.hoisted(() =>
   vi.fn((..._args: unknown[]) =>
@@ -32,7 +33,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
   View: 'View',
-  findNodeHandle: () => 7
+  findNodeHandle: (node: unknown) => (expandTriggerNodes.includes(node) ? 7 : null)
 }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
@@ -65,7 +66,30 @@ afterEach(() => {
   renderer = null
   focus.mockClear()
   backHandlers.clear()
+  expandTriggerNodes.length = 0
 })
+
+type LabelledProps = { accessibilityLabel?: unknown }
+
+/** ReactElement props default to unknown; check the props object before reading the label from it. */
+function isLabelledProps(props: unknown): props is LabelledProps {
+  return typeof props === 'object' && props !== null && 'accessibilityLabel' in props
+}
+
+/** Host refs are null by default under this renderer; only the expand trigger needs a node findNodeHandle resolves. */
+function createNodeMock(element: ReactElement) {
+  const { props } = element
+  if (element.type !== 'Pressable' || !isLabelledProps(props)) {
+    return null
+  }
+  const label: unknown = props.accessibilityLabel
+  if (typeof label !== 'string' || !label.startsWith('Open ')) {
+    return null
+  }
+  const node = {}
+  expandTriggerNodes.push(node)
+  return node
+}
 
 async function flushReads() {
   await act(async () => {})
@@ -74,11 +98,14 @@ async function flushReads() {
 
 // Focus restoration is deferred a macrotask; let it land before asserting on it.
 async function flushTimers() {
-  const deferred = Promise.withResolvers()
-  setTimeout(() => deferred.resolve(undefined), 0)
-  await act(async () => {
-    await deferred.promise
-  })
+  // Two macrotasks: the focus timer queued at close, plus any timer it queues in turn.
+  for (const _round of [0, 1]) {
+    const deferred = Promise.withResolvers()
+    setTimeout(() => deferred.resolve(undefined), 0)
+    await act(async () => {
+      await deferred.promise
+    })
+  }
 }
 
 async function drawVisual() {
@@ -87,7 +114,8 @@ async function drawVisual() {
       createElement(MobileNativeChatVisual, {
         directive: { file: 'chart.html', title: 'Chart' },
         source: {} as never
-      })
+      }),
+      { createNodeMock }
     )
   })
   await flushReads()
@@ -199,7 +227,8 @@ it('offers no frame or full-size view while the visual is still loading', async 
       createElement(MobileNativeChatVisual, {
         directive: { file: 'chart.html', title: 'Chart' },
         source: {} as never
-      })
+      }),
+      { createNodeMock }
     )
   })
   const tree = renderer!

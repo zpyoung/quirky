@@ -314,6 +314,7 @@ export async function updateRuntimePRBotAuthorOverride(args: {
   isBot: boolean
 }): Promise<GlobalSettings> {
   const local = getStoredSettings()
+  let prBotAuthorOverrides: string[]
   if (requireActiveEnvironmentOrNull()) {
     // Why: don't report a successful mark the authoritative runtime failed to persist and will later overwrite.
     const result = await callRuntimeResult<{ settings: Partial<GlobalSettings> }>(
@@ -321,19 +322,15 @@ export async function updateRuntimePRBotAuthorOverride(args: {
       args,
       15_000
     )
-    const next = mergeSettings(local, {
-      prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
-    })
-    writeStoredSettings(next)
-    return next
-  }
-  const next = mergeSettings(local, {
-    prBotAuthorOverrides: applyPRBotAuthorOverride(
+    prBotAuthorOverrides = normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
+  } else {
+    prBotAuthorOverrides = applyPRBotAuthorOverride(
       local.prBotAuthorOverrides,
       args.author,
       args.isBot
     )
-  })
+  }
+  const next = mergeSettings(local, { prBotAuthorOverrides })
   writeStoredSettings(next)
   return next
 }

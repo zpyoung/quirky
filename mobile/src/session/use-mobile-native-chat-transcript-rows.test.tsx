@@ -788,8 +788,12 @@ describe('drawing a call-less run on its head row', () => {
         })
       )
     })
+    // Host nodes only: the View mock renders a host View carrying the same testID.
     const receipts = () =>
-      renderer!.root.findAll((node) => node.props.testID === 'native-chat-approval-receipt')
+      renderer!.root.findAll(
+        (node) =>
+          String(node.type) === 'View' && node.props.testID === 'native-chat-approval-receipt'
+      )
     expect(receipts()).toHaveLength(0)
     pressHeader()
     expect(receipts()).toHaveLength(1)
