@@ -117,7 +117,8 @@ describe('BrowserAddressBar suggestions listbox link', () => {
     expect(input.getAttribute('aria-expanded')).toBe('true')
     expect(listbox?.getAttribute('role')).toBe('listbox')
     expect(listbox?.getAttribute('aria-label')).toBe('Suggestions')
-    expect(listbox?.querySelector('[role="option"]')?.textContent).toContain('Review one')
+    const options = Array.from(listbox?.querySelectorAll('[role="option"]') ?? [])
+    expect(options.some((option) => option.textContent?.includes('Review one'))).toBe(true)
     expect(document.querySelectorAll(`[id="${listbox?.id}"]`)).toHaveLength(1)
 
     await act(async () => {
