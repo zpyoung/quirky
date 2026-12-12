@@ -6,7 +6,7 @@ import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat-
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
 import { buildNativeChatTaskRoster } from '../../../../../shared/native-chat-task-roster'
 import { AgentsCard } from '../cards/AgentsCard'
-import { ChatTaskRosterContext, type ChatTaskRosterEnv } from '../chat-task-roster'
+import { StaticTaskRoster } from './static-task-roster.test-fixture'
 import { AgentDock } from '../panels/AgentDock'
 import { useAgentsCardsOnScreen } from './use-agents-cards-on-screen'
 
@@ -148,12 +148,11 @@ describe('AgentsCard with the chat task roster', () => {
         { id: 'bg', kind: 'task', label: 'pnpm dev', state: 'failed', turnKey: 'turn-2' }
       ]
     })
-    const environment = (): ChatTaskRosterEnv => ({ roster, select: vi.fn() })
     render(
-      <ChatTaskRosterContext.Provider value={environment()}>
+      <StaticTaskRoster roster={roster}>
         <AgentsCard turnKey="turn-1" agentIds={['T1']} roster={new Map()} />
         <AgentsCard turnKey="turn-2" agentIds={[]} roster={new Map()} />
-      </ChatTaskRosterContext.Provider>
+      </StaticTaskRoster>
     )
     const header = screen.getByRole('button', { expanded: false })
     expect(header.textContent).toBe('Tasks · 1 of 2 done · 1 failed')
