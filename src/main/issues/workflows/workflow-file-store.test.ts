@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { serializeWorkflow } from '../../../shared/issues/workflows/workflow-yaml'
 import { HUMAN, QUIRKY_KEY } from '../issues-fixtures'
 import { sha256 } from './workflow-engine-context'
@@ -161,25 +161,21 @@ describe('workflow files', () => {
   it('follows a project directory that was deleted and recreated', async () => {
     await savedAndWritten({ enable: false })
     files.watch()
-    await rm(join(root, PROJECT_DIRECTORY), { recursive: true })
-    await mkdir(join(root, PROJECT_DIRECTORY))
-    await files.rearm()
-
+    const directory = join(root, PROJECT_DIRECTORY)
+    // the old directory outlives mkdir so the new one cannot reuse its inode
+    await rename(directory, `${directory}-replaced`)
+    await mkdir(directory)
+    await rm(`${directory}-replaced`, { recursive: true })
     await writeFile(
       fileFor('also-bugs'),
       serializeWorkflow(hotBugs({ id: 'also-bugs', name: 'Also bugs' }))
     )
 
-    await vi.waitFor(
-      () => {
-        const created = h.store
-          .connection()
-          .prepare('SELECT uid FROM workflows WHERE slug = ?')
-          .get('also-bugs')
-        expect(created).toBeDefined()
-      },
-      { timeout: 5000, interval: 50 }
-    )
+    await files.rearm()
+
+    expect(
+      h.store.connection().prepare('SELECT uid FROM workflows WHERE slug = ?').get('also-bugs')
+    ).toBeDefined()
   })
 
   it('creates no proposal when the live text is restored under a newer proposal', async () => {
