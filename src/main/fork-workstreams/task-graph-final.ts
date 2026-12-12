@@ -52,14 +52,26 @@ export async function finalGateStep(env: PassEnv): Promise<void> {
     const tasks = liveTasks.filter((task) => task.memberKey === memberKey)
     const owned = unique(tasks.flatMap((task) => task.scopeFiles))
     const base = state.startingCommitByMember[memberKey] ?? head
-    const selection = await selectCommands(env, target.path, {
-      build: config.gate.build,
-      targetedTest: config.gate.targetedTest,
-      testGlob: config.gate.testGlob,
-      acceptance: tasks.map((task) => task.acceptance),
-      ownedScope: owned,
-      changedPaths: await env.engine.changedBetween(target.path, base, head, owned)
-    })
+    const changedPaths = await env.engine
+      .changedBetween(target.path, base, head, owned)
+      .catch(() => null)
+    // an unreadable diff must not select as "nothing changed": run the whole configured gate
+    const selection =
+      changedPaths === null
+        ? {
+            commands: unique([
+              ...(config.gate.build ? [config.gate.build] : []),
+              ...tasks.flatMap((task) => task.acceptance)
+            ])
+          }
+        : await selectCommands(env, target.path, {
+            build: config.gate.build,
+            targetedTest: config.gate.targetedTest,
+            testGlob: config.gate.testGlob,
+            acceptance: tasks.map((task) => task.acceptance),
+            ownedScope: owned,
+            changedPaths
+          })
     const full = config.gate.fullSuite
     const commands =
       full.command && !selection.commands.includes(full.command)

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { PipelineRuntimeContext } from './pipeline-context'
 import {
@@ -8,6 +8,7 @@ import {
   ORCH_CALLER,
   USER_CALLER
 } from './pipeline-test-harness'
+import { bindPeerTaskPort } from './scoped-worker-peer-client'
 import {
   amendTaskGraph,
   applyStalledSettlement,
@@ -614,5 +615,57 @@ describe('taskAction complete', () => {
       taskAction(rig.ctx, WS_ID, { taskId: 'R1', action: 'complete', reason: 'x' }, USER_CALLER)
     ).rejects.toBeDefined()
     expect(statusOf(h, 'R1')).toBe('running')
+  })
+})
+
+describe('widening a task on a remote member', () => {
+  async function peerWidenRig(call: () => Promise<unknown>) {
+    h.cleanup()
+    h = createHarness({ members: [memberOf(MEMBER_API), memberOf(MEMBER_WEB, 'runtime:env-1')] })
+    const peerCall = vi.fn((..._args: unknown[]) => call())
+    bindPeerTaskPort({ supportsPeerTasks: async () => true, call: peerCall })
+    const rig = await createRig(h)
+    await rig.submit([task('W1', { memberKey: MEMBER_WEB })])
+    await patchGraph(h, (graph) => {
+      graph.greenByMember[MEMBER_WEB] = 'green_web'
+      graph.integrationHeadByMember[MEMBER_WEB] = 'green_web'
+      const record = graph.records['W1']
+      if (record) {
+        record.base = 'base_web'
+      }
+    })
+    const revise = () =>
+      amendTaskGraph(
+        rig.ctx,
+        undefined,
+        { revise: [{ id: 'W1', scopeFiles: ['src/W1.ts', 'src/reg.ts'] }] },
+        ORCH_CALLER
+      )
+    return { peerCall, revise }
+  }
+
+  afterEach(() => bindPeerTaskPort(null))
+
+  it('reads the changed paths from the peer', async () => {
+    const { peerCall, revise } = await peerWidenRig(async () => ['src/reg.ts'])
+
+    await expect(revise()).rejects.toMatchObject({ reason: 'widen_changed_on_green' })
+
+    expect(peerCall).toHaveBeenCalledWith(
+      'env-1',
+      MEMBER_WEB,
+      'changed-paths',
+      { base: 'base_web', to: 'green_web', paths: ['src/reg.ts'] },
+      undefined
+    )
+  })
+
+  it('refuses the widen when the peer read fails instead of reading it as unchanged', async () => {
+    const { revise } = await peerWidenRig(async () => {
+      throw new Error('peer unreachable')
+    })
+
+    await expect(revise()).rejects.toMatchObject({ reason: 'scoped_worker_unavailable' })
+    expect(graphOf(h).tasks.find((entry) => entry.id === 'W1')?.scopeFiles).toEqual(['src/W1.ts'])
   })
 })

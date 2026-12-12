@@ -13,6 +13,7 @@ import type {
   StageSessionBinding
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
+import { isTerminalHandle } from '../../shared/terminal-handle-prefix'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { emitSignal, type PipelineRuntimeContext } from './pipeline-context'
 import { runGateCommands } from './pipeline-gate-commands'
@@ -194,7 +195,8 @@ export function workerBinding(args: {
     role,
     memberKey: member.workspaceKey,
     hostId: member.hostId,
-    surface: 'chat',
+    // a scoped worker launched in its task worktree is a terminal session, not a chat
+    surface: isTerminalHandle(sessionId) ? 'terminal' : 'chat',
     agent: cast.agent,
     model: cast.model,
     family: cast.family,

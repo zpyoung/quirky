@@ -8,6 +8,7 @@ import {
 import { peerMemberStateSchema } from '../../shared/fork-workstreams/workstream-pipeline-schema'
 import type { PeerMemberState } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { PIPELINES_CHANGED_CHANNEL } from '../../shared/fork-workstreams/workstreams-bridge-contract'
+import { isTerminalHandle } from '../../shared/terminal-handle-prefix'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -36,6 +37,7 @@ import {
   workspaceKeyForSession
 } from './pipeline-registration-ports'
 import { PipelineStore } from './pipeline-store'
+import { interruptRemoteSession } from './remote-session-liveness'
 import {
   bindPeerTaskPort,
   createPeerTaskPort,
@@ -187,6 +189,13 @@ export function registerWorkstreamPipelines(args: {
   })
 
   const sessionPorts = createPipelineSessionPorts(runtime)
+  const stopTerminalTurn = async (sessionId: string): Promise<unknown> =>
+    (await interruptRemoteSession(runtime, sessionId)) ||
+    runtime.sendTerminal(
+      sessionId,
+      { text: '', enter: false, interrupt: true },
+      { inputKind: 'driving' }
+    )
   let pipelines!: WorkstreamPipelines
   let monitor!: PipelineMonitor
 
@@ -263,13 +272,12 @@ export function registerWorkstreamPipelines(args: {
     readPendingPrompt: sessionPorts.readPendingPrompt,
     resolveLocalWorkspace,
     readPeerMemberState: (hostId, workspaceKey) => readPeerMemberState(hostId, workspaceKey),
-    cancelTurn: sessionPorts.cancelStructuredTurn,
-    stopTerminalTurn: (sessionId) =>
-      runtime.sendTerminal(
-        sessionId,
-        { text: '', enter: false, interrupt: true },
-        { inputKind: 'driving' }
-      ),
+    // a terminal-hosted worker whose binding says chat has no structured turn to cancel
+    cancelTurn: (sessionId, turnId) =>
+      isTerminalHandle(sessionId)
+        ? stopTerminalTurn(sessionId)
+        : sessionPorts.cancelStructuredTurn(sessionId, turnId),
+    stopTerminalTurn,
     onScopedWorkerReturned: (workstreamId, stageId, sessionId) =>
       pipelines.onScopedWorkerReturned(workstreamId, stageId, sessionId),
     oldestUnreadSignalAt: (runId) => startedSupervision.oldestUnreadStageSignalAt(runId),
