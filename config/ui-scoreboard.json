@@ -66,6 +66,13 @@
       "runId": 48909573487,
       "specs": ["config/scripts/mobile-web-app-avatar-source-open-render.test.mjs"],
       "artifacts": ["avatar-source-open-screenshots"]
+    },
+    {
+      "id": "avatar-thread-blocks",
+      "sourceSha": "9a200447ab396d56b63a3d1bc834940cc1c4c910",
+      "runId": 48912982645,
+      "specs": ["config/scripts/mobile-web-app-avatar-thread-blocks-render.test.mjs"],
+      "artifacts": ["avatar-thread-blocks-screenshots"]
     }
   ]
 }
