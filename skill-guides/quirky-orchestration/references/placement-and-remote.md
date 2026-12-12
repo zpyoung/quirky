@@ -41,9 +41,13 @@ selector needs the full `<repo-id>::<path>` value Quirky returned, passed as
 `id:<newFullWorktreeId>`; a bare repo id is not a worktree id. `new-child` and
 `new-top-level` are worktree creation and do not apply to a folder.
 
-New worktrees use agent-first creation and run setup by default. Preserve the
-repository's startup policy: `start-immediately` can report setup as `running`,
-while `wait-for-setup` gates prompt delivery on success. Quirky lineage, Git base,
+New worktrees use agent-first creation and skip setup by default; pass
+`--setup run` to ask for it. Unattended workers never run shared setup or
+default-tab commands, so review those on the worktree's host before you run
+them. Current and existing worktrees never rerun setup, and `--setup` is
+rejected for them. When setup does run, `start-immediately` can report it as
+`running`, while `wait-for-setup` gates prompt delivery on success. Quirky
+lineage, Git base,
 filesystem isolation, coordination parentage, UI grouping, and execution host
 are separate decisions.
 
