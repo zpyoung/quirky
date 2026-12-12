@@ -1,14 +1,16 @@
+import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import {
   BOT_OPEN_ITEM_STATUSES,
-  type BotChat,
   type BotDefinition,
   type BotItem
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
-import type { WorkflowLineage } from '../../shared/issues/workflows/workflow-run-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
+import { PAUSE_ALL_KEY, errorText } from './bot-chats'
+import { retireIdleBotChat } from './bot-idle-chats'
+import { reviewItemIsEnrolled } from './bot-review-chat-admission'
 import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
+import { BotWorkflowChats } from './bot-workflow-chats'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
 export type { BotTrigger } from './bot-trigger-queue'
@@ -17,7 +19,7 @@ export type { BotTrigger } from './bot-trigger-queue'
  * Every bot on this desktop host: the chats, registry and caps of `BotChats`, plus the changes you
  * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
-export class BotRuntime extends BotChats {
+export class BotRuntime extends BotWorkflowChats {
   private readonly deleting = new Set<string>()
   private readonly closeListeners = new Set<(item: BotItem) => void>()
   private gatedBotRecords: boolean | null = null
@@ -68,6 +70,28 @@ export class BotRuntime extends BotChats {
         this.warn('could not purge channel history; it will retry', target)
       }
     }
+  }
+
+  async expireIdleChats(): Promise<void> {
+    await this.serialized(async () => {
+      const before = this.now() - BOT_CHAT_IDLE_MS
+      let retired = 0
+      for (const chat of this.store.listIdleTriggerChats(before)) {
+        try {
+          if (
+            (await retireIdleBotChat(this.deps, chat, before)).sessionId === null &&
+            ++retired >= 5
+          ) {
+            break
+          }
+        } catch (error) {
+          this.warn('could not retire an idle bot chat', {
+            chatId: chat.id,
+            error: errorText(error)
+          })
+        }
+      }
+    })
   }
 
   enqueueChannel(message: BotChannelDelivery): 'queued' | 'duplicate' | 'full' | 'deleted' {
@@ -121,6 +145,18 @@ export class BotRuntime extends BotChats {
   /** A quiet update in the avatar's log; it never wakes the avatar. */
   logUpdate(botId: string, body: Record<string, unknown>): void {
     this.deps.avatar.logUpdate(botId, body)
+  }
+
+  recordHomeInstruction(sessionId: string, text: string): void {
+    const chat = this.store.chatBySession(sessionId)
+    if (chat?.kind !== 'home' || this.roleOf(sessionId)?.origin !== 'owner' || !text.trim()) {
+      return
+    }
+    try {
+      this.logUpdate(chat.botId, { event: 'home-instruction', chatId: chat.id, text })
+    } catch (error) {
+      this.warn('could not log a bot Home instruction', { sessionId, error: errorText(error) })
+    }
   }
 
   /**
@@ -179,124 +215,6 @@ export class BotRuntime extends BotChats {
     }
   }
 
-  findItemsByExternalKey(externalKey: string): BotItem[] {
-    return this.deps.store.workflow.findByExternalKey(externalKey)
-  }
-
-  /**
-   * Hands a workflow step's work to a bot as a new item and delivers it, or returns the open item
-   * the same step key already made. The bot's pause and queue apply as to any trigger.
-   */
-  async openItemForWorkflow(input: {
-    botId: string
-    title: string
-    text: string
-    externalKey: string
-    attempt: number
-    lineage: WorkflowLineage
-  }): Promise<{ item: BotItem; delivered: boolean }> {
-    const bot = this.deps.store.getBot(input.botId)
-    if (bot === null || bot.deletedAt !== null) {
-      throw new Error('This bot is not available.')
-    }
-    const { item } = this.deps.store.workflow.open(input)
-    const outcome = await this.deliverWorkflowItem(item.id)
-    return { item: this.deps.store.getItem(item.id) ?? item, delivered: outcome === 'delivered' }
-  }
-
-  /**
-   * Delivers a workflow item's prompt in exactly one new chat. Each stage is recorded before and
-   * after its effect, so a call after a crash either proves the launch happened or knows it did
-   * not. It never sends into an existing session. Throws when it cannot tell.
-   */
-  deliverWorkflowItem(itemId: string): Promise<'delivered' | 'queued'> {
-    return this.serialized(() => this.deliverWorkflowNow(itemId))
-  }
-
-  private async deliverWorkflowNow(itemId: string): Promise<'delivered' | 'queued'> {
-    const { store } = this.deps
-    const item = store.getItem(itemId)
-    const info = store.workflow.info(itemId)
-    const bot = item === null ? null : store.getBot(item.botId)
-    if (item === null || info === null || bot === null || bot.deletedAt !== null) {
-      throw new Error('This workflow item cannot be delivered.')
-    }
-    const { delivery } = info
-    if (delivery.state === 'delivered') {
-      return 'delivered'
-    }
-    if (!BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
-      return 'queued'
-    }
-    const trigger: BotTrigger = {
-      botId: bot.id,
-      kind: 'avatar',
-      title: item.title,
-      askedBy: 'avatar',
-      itemId: item.id,
-      workflow: true,
-      text: `[Quirky: a workflow handed you item ${item.id} (#${item.number}).]\n${info.text}`
-    }
-    if (delivery.state === 'sending' && delivery.sessionId !== null && delivery.chatId !== null) {
-      const ids = { sessionId: delivery.sessionId, chatId: delivery.chatId }
-      if (await this.sessionExists(ids.sessionId)) {
-        store.workflow.setDelivery(itemId, { state: 'delivered', ...ids })
-        return 'delivered'
-      }
-      return this.launchWorkflowChat(bot, trigger, ids)
-    }
-    if (!this.isRunnable(bot.id)) {
-      if (delivery.state === 'queued') {
-        return 'queued'
-      }
-      const queued = store.workflow.atomically(() => {
-        if (!this.queue.push(trigger)) {
-          return false
-        }
-        store.workflow.setDelivery(itemId, { ...delivery, state: 'queued' })
-        return true
-      })
-      if (!queued) {
-        await this.queueOverflowed(trigger)
-      }
-      return 'queued'
-    }
-    const ids = {
-      sessionId: this.deps.launcher.mintSessionId(),
-      chatId: createTimeOrderedId('bchat_', this.now())
-    }
-    store.workflow.setDelivery(itemId, { state: 'sending', ...ids })
-    return this.launchWorkflowChat(bot, trigger, ids)
-  }
-
-  private async launchWorkflowChat(
-    bot: BotDefinition,
-    trigger: BotTrigger,
-    ids: { sessionId: string; chatId: string }
-  ): Promise<'delivered'> {
-    this.deps.store.addUsage(bot.id, { wakes: 1 })
-    await this.startChat(bot, trigger, null, ids)
-    if (trigger.itemId !== undefined) {
-      this.deps.store.workflow.setDelivery(trigger.itemId, { state: 'delivered', ...ids })
-    }
-    return 'delivered'
-  }
-
-  private async sessionExists(sessionId: string): Promise<boolean> {
-    const probe = this.deps.launcher.sessionExists
-    if (probe === undefined) {
-      throw new Error('This host cannot tell whether a bot chat was launched.')
-    }
-    return probe.call(this.deps.launcher, sessionId)
-  }
-
-  protected override deliverQueued(trigger: BotTrigger): Promise<BotChat | null> {
-    if (trigger.workflow !== true || trigger.itemId === undefined) {
-      return super.deliverQueued(trigger)
-    }
-    return this.deliverWorkflowNow(trigger.itemId).then(() => null)
-  }
-
   protected override async queueOverflowed(trigger: BotTrigger): Promise<void> {
     this.deps.avatar.logUpdate(trigger.botId, { event: 'queue-full', title: trigger.title })
     if (trigger.itemId !== undefined) {
@@ -314,6 +232,13 @@ export class BotRuntime extends BotChats {
 
   /** Clears an item's cap, withdraws its cap question and wakes the bot to carry on. */
   async resumeAndWake(itemId: string): Promise<BotItem | null> {
+    const current = this.store.getItem(itemId)
+    if (
+      current?.reviewSource !== undefined &&
+      !reviewItemIsEnrolled(this.deps, this.store.getBot(current.botId), current)
+    ) {
+      return null
+    }
     const resumed = this.resumeItem(itemId)
     if (resumed === null) {
       return null
@@ -321,7 +246,7 @@ export class BotRuntime extends BotChats {
     this.deps.avatar.cancelAsks([itemId])
     await this.deliver({
       botId: resumed.botId,
-      kind: 'home',
+      kind: resumed.reviewSource === undefined ? 'home' : 'review',
       title: resumed.title,
       askedBy: 'owner',
       itemId: resumed.id,
@@ -456,10 +381,16 @@ export class BotRuntime extends BotChats {
     return bot
   }
 
-  /** Applies a change you confirmed word for word: name, instructions, channels or model. */
+  /**
+   * Applies a change you confirmed word for word: name, instructions, channels or model. `record`
+   * adds who made it and how to the one log line, such as `{ by: 'owner' }`.
+   */
   async update(
     botId: string,
-    patch: Partial<Pick<BotDefinition, 'name' | 'instructions' | 'channels' | 'model'>>
+    patch: Partial<
+      Pick<BotDefinition, 'name' | 'instructions' | 'channels' | 'model' | 'reviewSource'>
+    >,
+    record: Record<string, unknown> = {}
   ): Promise<BotDefinition | null> {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
@@ -467,8 +398,15 @@ export class BotRuntime extends BotChats {
     }
     const next: BotDefinition = { ...bot, ...patch, updatedAt: this.now() }
     this.deps.store.saveBot(next)
-    await this.deps.launcher.ensureHome(next)
-    this.deps.avatar.logUpdate(bot.id, { event: 'updated', fields: Object.keys(patch) })
+    if (
+      patch.name !== undefined ||
+      patch.instructions !== undefined ||
+      patch.channels !== undefined ||
+      patch.model !== undefined
+    ) {
+      await this.deps.launcher.ensureHome(next)
+    }
+    this.deps.avatar.logUpdate(bot.id, { event: 'updated', fields: Object.keys(patch), ...record })
     return next
   }
 

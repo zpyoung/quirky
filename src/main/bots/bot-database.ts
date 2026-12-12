@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 4
+export const BOT_DATABASE_SCHEMA_VERSION = 8
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -138,8 +138,66 @@ CREATE TABLE bot_slack_refusals (
 CREATE INDEX bot_slack_refusals_expiry ON bot_slack_refusals (next_ms);
 `
 
-// Items a workflow hands over carry the step key, and delivery records what reached the bot.
 const BOT_SCHEMA_V4_SQL = `
+ALTER TABLE bot_retired_channel_sessions ADD COLUMN origin TEXT CHECK (origin IN ('owner', 'outsider'));
+`
+
+const BOT_SCHEMA_V5_SQL = `
+CREATE TABLE bot_workers (
+  host_id TEXT NOT NULL,
+  pane_key TEXT NOT NULL,
+  session_id TEXT NULL,
+  bot_id TEXT NOT NULL,
+  chat_id TEXT NOT NULL,
+  worker_json TEXT NOT NULL,
+  PRIMARY KEY (host_id, pane_key)
+);
+CREATE INDEX bot_workers_by_chat ON bot_workers (bot_id, chat_id);
+CREATE UNIQUE INDEX bot_workers_by_session ON bot_workers (host_id, session_id)
+  WHERE session_id IS NOT NULL;
+DELETE FROM bot_settings AS cursor
+WHERE substr(cursor.key, 1, length('slack-cursor:')) = 'slack-cursor:'
+  AND NOT EXISTS (
+    SELECT 1 FROM bot_settings AS binding
+    WHERE substr(binding.key, 1, length('slack-binding:')) = 'slack-binding:'
+      AND CASE WHEN json_valid(binding.value_json) THEN json_extract(binding.value_json, '$.id') END
+         = substr(cursor.key, length('slack-cursor:') + 1)
+  );
+`
+
+// Older readers must not resolve these tool-free sessions as ordinary owner chats.
+const BOT_SCHEMA_V6_SQL = `
+CREATE TABLE bot_review_chats (
+  id TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  session_id TEXT NULL,
+  last_ms INTEGER NOT NULL,
+  chat_json TEXT NOT NULL
+);
+CREATE INDEX bot_review_chats_bot ON bot_review_chats (bot_id, last_ms);
+CREATE UNIQUE INDEX bot_review_chats_session ON bot_review_chats (session_id) WHERE session_id IS NOT NULL;
+CREATE VIEW current_bot_chats AS
+  SELECT id, bot_id, session_id, last_ms, chat_json FROM all_bot_chats
+  UNION ALL
+  SELECT id, bot_id, session_id, last_ms, chat_json FROM bot_review_chats;
+`
+
+// one PR state per PR shared by all bots, and the last bot message per session for the rate floor
+const BOT_SCHEMA_V7_SQL = `
+CREATE TABLE IF NOT EXISTS bot_pr_snapshots (
+  pr_key TEXT PRIMARY KEY,
+  snapshot_json TEXT NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bot_session_messages (
+  target_key TEXT PRIMARY KEY,
+  bot_id TEXT NOT NULL,
+  at_ms INTEGER NOT NULL
+);
+`
+
+// Items a workflow hands over carry the step key, and delivery records what reached the bot.
+const BOT_SCHEMA_V8_SQL = `
 ALTER TABLE bot_items ADD COLUMN external_key TEXT NULL;
 ALTER TABLE bot_items ADD COLUMN workflow_attempt INTEGER NULL;
 ALTER TABLE bot_items ADD COLUMN workflow_lineage_json TEXT NULL;
@@ -167,7 +225,16 @@ export class BotDatabase {
       subdirectory: BOTS_DIRECTORY,
       filename: 'bots.db',
       schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
-      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL, BOT_SCHEMA_V3_SQL, BOT_SCHEMA_V4_SQL],
+      migrations: [
+        BOT_SCHEMA_V1_SQL,
+        BOT_SCHEMA_V2_SQL,
+        BOT_SCHEMA_V3_SQL,
+        BOT_SCHEMA_V4_SQL,
+        BOT_SCHEMA_V5_SQL,
+        BOT_SCHEMA_V6_SQL,
+        BOT_SCHEMA_V7_SQL,
+        BOT_SCHEMA_V8_SQL
+      ],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
       readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'

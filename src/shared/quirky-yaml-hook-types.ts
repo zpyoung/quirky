@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from './execution-host'
+
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
 export type SetupAgentStartupPolicy = 'start-immediately' | 'wait-for-setup'
 export type HookCommandSourcePolicy = 'shared-only' | 'local-only' | 'run-both'
@@ -71,6 +73,7 @@ export type PersistedTrustedQuirkyHookRepo = {
     approvedAt: number
   }
   setup?: PersistedTrustedQuirkyHookEntry
+  automationSetupByHost?: Partial<Record<ExecutionHostId, string[]>>
   archive?: PersistedTrustedQuirkyHookEntry
   issueCommand?: PersistedTrustedQuirkyHookEntry
   vmRecipe?: PersistedTrustedQuirkyHookEntry

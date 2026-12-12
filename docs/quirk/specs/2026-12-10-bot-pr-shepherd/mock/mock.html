@@ -1,0 +1,395 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>PR Shepherd mock v1</title>
+    <style>
+      :root {
+        --bg: var(--background, #fff);
+        --fg: var(--foreground, #1a1a1a);
+        --mut: var(--muted-foreground, #6b6b6b);
+        --bd: var(--border, #ddd);
+        --ac: var(--primary, #2f6fde);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          13px/1.45 -apple-system,
+          system-ui,
+          sans-serif;
+        color: var(--fg);
+        background: var(--bg);
+      }
+      nav {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 10px;
+        border-bottom: 1px solid var(--bd);
+      }
+      nav a {
+        padding: 4px 10px;
+        border: 1px solid var(--bd);
+        border-radius: 999px;
+        color: var(--fg);
+        text-decoration: none;
+        font-size: 12px;
+      }
+      nav a:target,
+      nav a.on {
+        background: var(--ac);
+        color: #fff;
+        border-color: var(--ac);
+      }
+      section.screen {
+        display: none;
+        padding: 14px;
+        max-width: 560px;
+      }
+      section.screen:target {
+        display: block;
+      }
+      #bot-settings {
+        display: block;
+      }
+      section.screen:target ~ #bot-settings {
+        display: none;
+      }
+      h2 {
+        font-size: 14px;
+        margin: 0 0 4px;
+      }
+      h3 {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--mut);
+        margin: 14px 0 6px;
+        text-transform: none;
+      }
+      .state {
+        border: 1px dashed var(--bd);
+        border-radius: 8px;
+        padding: 12px;
+        margin: 12px 0;
+      }
+      .state > .tag {
+        font-size: 10px;
+        color: var(--mut);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      pre {
+        white-space: pre-wrap;
+        background: rgba(127, 127, 127, 0.08);
+        border-radius: 6px;
+        padding: 8px;
+        font:
+          11px/1.4 ui-monospace,
+          Menlo,
+          monospace;
+        margin: 0;
+        max-height: 180px;
+        overflow: auto;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+      }
+      .row .grow {
+        flex: 1;
+      }
+      .sw {
+        width: 30px;
+        height: 17px;
+        border-radius: 9px;
+        background: var(--bd);
+        position: relative;
+        flex: none;
+      }
+      .sw.on {
+        background: var(--ac);
+      }
+      .sw::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: #fff;
+        transition: 0.15s;
+      }
+      .sw.on::after {
+        left: 15px;
+      }
+      .btn {
+        font: inherit;
+        font-size: 11px;
+        padding: 3px 9px;
+        border-radius: 6px;
+        border: 1px solid var(--bd);
+        background: transparent;
+        color: var(--fg);
+        cursor: pointer;
+      }
+      .btn.pri {
+        background: var(--ac);
+        border-color: var(--ac);
+        color: #fff;
+      }
+      .card {
+        border: 1px solid var(--bd);
+        border-radius: 8px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .del {
+        color: #b3261e;
+        text-decoration: line-through;
+      }
+      .add {
+        color: #1e7b34;
+      }
+      .mut {
+        color: var(--mut);
+      }
+      .small {
+        font-size: 11px;
+      }
+      .act {
+        border-left: 2px solid var(--bd);
+        padding: 2px 0 2px 10px;
+        margin: 4px 0;
+      }
+      .msg {
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin: 6px 0;
+        max-width: 92%;
+      }
+      .msg.user {
+        background: rgba(127, 127, 127, 0.1);
+        margin-left: auto;
+      }
+      .msg.bot {
+        border: 1px solid var(--ac);
+      }
+      .msg.agent {
+        background: transparent;
+        border: 1px solid var(--bd);
+      }
+      .hdr {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ac);
+      }
+      .done {
+        display: none;
+      }
+      .applied .done {
+        display: block;
+      }
+      .applied .pending {
+        display: none;
+      }
+      @media (max-width: 420px) {
+        section.screen {
+          padding: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <a href="#bot-settings">Bot settings</a>
+      <a href="#pr-item">Shepherd item for a PR</a>
+      <a href="#owner-chat">Owning session chat</a>
+    </nav>
+
+    <section class="screen" id="pr-item" data-screen="pr-item">
+      <h2>Shepherd · PR #812 "Fix login redirect loop"</h2>
+      <p class="mut small">zpyoung/quirky · branch fix/login-loop · worktree fix-login-loop</p>
+
+      <div class="state" data-state="default">
+        <div class="tag">default: ready, nudging</div>
+        <div data-pin="item-status" class="row">
+          <span class="grow"><b>Working</b> · waiting until 14:32 to check the owner again</span>
+        </div>
+        <h3>Activity</h3>
+        <div data-pin="event-header" class="act">
+          <span class="mut small">13:58</span> [Quirky: PR #812 opened as draft. Checks: pending.]
+          Watching, no action while draft.
+        </div>
+        <div class="act">
+          <span class="mut small">14:05</span> [Quirky: PR #812 left draft. Checks: 2 failing: unit
+          (macOS), e2e smoke.]
+        </div>
+        <div data-pin="owner-read" class="act">
+          <span class="mut small">14:06</span> Owner: chat "Fix login redirect loop",
+          <b>waiting</b> for 11 min. Last reply: "Pushed the redirect fix, opening the PR now."
+        </div>
+        <div data-pin="nudge-line" class="act">
+          <span class="mut small">14:06</span> Nudged the owner (1 of 3) with the 2 failing checks.
+        </div>
+        <div class="act"><span class="mut small">14:07</span> Owner is working.</div>
+      </div>
+
+      <div class="state" data-state="held-user-active">
+        <div class="tag">nudge held: you're active</div>
+        <div data-pin="hold-line" class="act">
+          <span class="mut small">14:20</span> Wanted to nudge the owner, but you typed in that chat
+          2 min ago. Trying again at 14:30.
+        </div>
+      </div>
+
+      <div class="state" data-state="needs-you">
+        <div class="tag">needs you: out of nudges</div>
+        <div data-pin="item-status" class="row">
+          <span class="grow"
+            ><b>Needs you</b> · PR #812 is stuck: 3 nudges sent, the owner stopped each time with
+            "e2e smoke" still failing.</span
+          ><button class="btn">Open owner chat</button>
+        </div>
+      </div>
+
+      <div class="state" data-state="merge-handshake">
+        <div class="tag">green: merge handshake</div>
+        <div class="act">
+          <span class="mut small">15:10</span> [Quirky: PR #812 checks green at a41c9e2.]
+        </div>
+        <div data-pin="ready-ask" class="act">
+          <span class="mut small">15:10</span> Asked the owner: ready to merge at a41c9e2?
+        </div>
+        <div data-pin="ready-reply" class="act">
+          <span class="mut small">15:12</span> Owner replied READY for a41c9e2.
+        </div>
+        <div data-pin="merge-line" class="act">
+          <span class="mut small">15:12</span> Merged at a41c9e2 (squash) under rule "merge my green
+          PRs". Done.
+        </div>
+      </div>
+
+      <div class="state" data-state="draft-watching">
+        <div class="tag">draft: quiet watching item</div>
+        <div data-pin="item-status" class="row">
+          <span class="grow"
+            ><b>Watching</b> · PR #815 is a draft. Checks: 1 failing. No action until it's ready for
+            review.</span
+          >
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="owner-chat" data-screen="owner-chat">
+      <h2>Chat · Fix login redirect loop</h2>
+      <p class="mut small">worktree fix-login-loop · Claude</p>
+      <div class="state" data-state="default">
+        <div class="tag">default: nudge, then READY handshake</div>
+        <div class="msg user">Push it and open a PR.</div>
+        <div class="msg agent">
+          Pushed the redirect fix, opening the PR now. PR #812 is up as a draft.
+        </div>
+        <div class="msg bot" data-pin="nudge-msg">
+          <div class="hdr">From your bot Shepherd:</div>
+          PR #812 is ready for review and 2 checks are failing: <b>unit (macOS)</b> (<code
+            >redirect.test.ts › keeps returnTo</code
+          >) and <b>e2e smoke</b>. Please fix them and push.
+        </div>
+        <div class="msg agent">
+          Fixed the returnTo assertion and the smoke selector. Pushed a41c9e2.
+        </div>
+        <div class="msg bot" data-pin="ready-msg">
+          <div class="hdr">From your bot Shepherd:</div>
+          PR #812 is green at a41c9e2. Is it ready to merge? Reply <b>READY</b>, or
+          <b>NOT READY</b> with a reason.
+        </div>
+        <div class="msg agent" data-pin="ready-answer">
+          READY. Docs were updated in the same commit.
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="bot-settings" data-screen="bot-settings">
+      <h2>Shepherd · Settings</h2>
+
+      <div class="state" data-state="default">
+        <div class="tag">default</div>
+        <h3>Agent and tools</h3>
+        <p class="small">
+          Claude · one tool: Quirky, with the bot role. No shell, files or web; workers do that.
+        </p>
+        <h3>Channels</h3>
+        <div data-pin="channels">
+          <div class="row"><span class="grow">Home</span><span class="sw on"></span></div>
+          <div class="row"><span class="grow">Avatar</span><span class="sw on"></span></div>
+          <div class="row"><span class="grow">Timers</span><span class="sw on"></span></div>
+          <div class="row" data-pin="pr-channel">
+            <span class="grow"
+              >Pull requests
+              <span class="mut small"
+                >· wakes on your PRs opening, leaving draft, turning red or green, conflicts and
+                requested changes</span
+              ></span
+            ><span class="sw on" onclick="this.classList.toggle('on')"></span>
+          </div>
+        </div>
+        <h3>Soul</h3>
+        <pre data-pin="soul">
+# Shepherd
+
+You keep my pull requests moving once they're ready for review.
+- Draft PRs: open a quiet watching item. Never act on a draft.
+- Ready + failing checks, conflict, or changes requested: read the owning session...</pre>
+        <p class="mut small" data-pin="soul-path">
+          Edit in <code>~/…/bots/homes/bot_7k2/SOUL.md</code>; changes wait here for you.
+        </p>
+      </div>
+
+      <div class="state" data-state="soul-pending" id="soulcard">
+        <div class="tag">SOUL.md edited on disk</div>
+        <h3>Soul</h3>
+        <div class="card" data-pin="soul-change">
+          <div class="pending">
+            <p class="small">
+              <b>SOUL.md changed on disk</b> <span class="mut">· 14:41 · not applied yet</span>
+            </p>
+            <pre><span>- Ready + failing checks: read the owning session.</span>
+<span class="del">- If it has been idle 10 minutes, nudge it (at most 3 times).</span>
+<span class="add">- If it has been idle 15 minutes, nudge it (at most 2 times).</span>
+<span>- Out of nudges: move the item to Needs you.</span></pre>
+            <div class="row">
+              <button
+                class="btn pri"
+                data-pin="apply"
+                onclick="document.getElementById('soulcard').classList.add('applied')"
+              >
+                Apply change</button
+              ><button
+                class="btn"
+                data-pin="discard"
+                onclick="
+                  document.getElementById('soulcard').classList.add('applied')
+                  document.getElementById('donemsg').textContent =
+                    'Discarded. SOUL.md was restored to the current instructions.'
+                "
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+          <p class="done small" id="donemsg">
+            Applied. Shepherd uses the new instructions from its next run.
+          </p>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

@@ -1,6 +1,7 @@
 import { BOT_SEED_JOURNAL_LINES } from '../../../../shared/bots/bot-limits'
 import { botTemplate, templateSchedule } from '../../../../shared/bots/bot-templates'
 import {
+  BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
@@ -12,6 +13,7 @@ import {
   BotsHomeChatParams,
   BotsItemParams,
   BotsItemResumeParams,
+  BotsLegacyPurgeParams,
   BotsListParams,
   BotsMemoryReviewParams,
   BotsMemoryUndoParams,
@@ -25,75 +27,28 @@ import {
   BotsUpdateParams,
   type BotSummary,
   type BotsBotResult,
+  type BotsChatsResult,
   type BotsCreateResult,
   type BotsGetResult,
   type BotsHomeChatResult,
   type BotsItemResult,
+  type BotsLegacyRecordsResult,
   type BotsListResult,
   type BotsOkResult
 } from '../../../../shared/rpc-contract/bots-params'
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
-import { getBotServices, type BotServices } from '../../../bots/bot-services'
-import { defineMethod, type RpcContext } from '../core'
+import type { BotServices } from '../../../bots/bot-services'
+import { defineMethod } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
-
-function requireBots(context: RpcContext): BotServices {
-  const bound = getBotServices(context.runtime)
-  if (bound === null) {
-    throw new PublicRpcError(
-      'unavailable',
-      'bots_unavailable',
-      [],
-      undefined,
-      'Bots run only on a desktop host.'
-    )
-  }
-  return bound
-}
-
-/** Bot state is yours to read (desktop or phone) and open to local scripts, like the avatar's. */
-function assertBotReader(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
-  if (
-    hasUserTransportProvenance(context.caller, context.clientKind) ||
-    context.caller?.kind === 'local-cli'
-  ) {
-    return
-  }
-  throw new PublicRpcError(
-    'unauthorized',
-    'caller_not_allowed',
-    [],
-    undefined,
-    'Only the user or a local script can read bots.'
-  )
-}
-
-/** Creating, changing, pausing and deleting bots is yours alone: only you instruct a bot. */
-function assertBotOwner(context: Pick<RpcContext, 'caller' | 'clientKind'>): void {
-  if (!hasUserTransportProvenance(context.caller, context.clientKind)) {
-    throw new PublicRpcError(
-      'unauthorized',
-      'caller_not_allowed',
-      [],
-      undefined,
-      'Only the user can do this.'
-    )
-  }
-}
-
-function notFound(what: string): PublicRpcError {
-  return new PublicRpcError('not_found', 'bot_not_found', [], undefined, `${what} was not found.`)
-}
-
-function requireBot(bound: BotServices, botId: string): BotDefinition {
-  const bot = bound.runtime.store.getBot(botId)
-  if (bot === null || bot.deletedAt !== null) {
-    throw notFound('That bot')
-  }
-  return bot
-}
+import {
+  assertBotOwner,
+  assertBotReader,
+  notFound,
+  requireBot,
+  requireBots
+} from './bot-rpc-access'
 
 function summarize(bound: BotServices, bot: BotDefinition): BotSummary {
   const { store } = bound.runtime
@@ -135,13 +90,17 @@ export const BOT_METHODS = [
       const bound = requireBots(context)
       const bot = requireBot(bound, params.botId)
       const { store } = bound.runtime
+      const home = store.getHomeChat(bot.id)
       const files = await bound.runtime.filesFor(bot)
       const tidy = bound.scheduler.tidyState(bot.id)
       return {
         bot,
         allPaused: bound.runtime.allPaused(),
         items: store.listItems(bot.id),
-        chats: store.listChats(bot.id, 50),
+        chats:
+          home === null
+            ? store.listChats(bot.id, 50)
+            : [home, ...store.listChats(bot.id, 49).filter(({ id }) => id !== home.id)],
         waits: store.listPendingWaits(bot.id),
         usage: store.usage(bot.id),
         memory: await files.readMemory(),
@@ -155,12 +114,50 @@ export const BOT_METHODS = [
         })),
         memoryProposals: store.listMemoryProposals(bot.id),
         ...(hasUserTransportProvenance(context.caller, context.clientKind)
-          ? { slack: bound.slack.settings(bot.id), gmail: bound.gmail.settings(bot.id) }
+          ? {
+              slack: bound.slack.settings(bot.id),
+              gmail: bound.gmail.settings(bot.id),
+              reviewRepositories: bound.reviewRepositories()
+            }
           : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
-        homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null
+        homeChatId: home?.id ?? null,
+        soulPending: await bound.soul.pending(bot),
+        soulPath: bound.soulPath(bot.id)
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.chats',
+    permission: 'workspace',
+    params: BotsChatsParams,
+    handler: (params, context): BotsChatsResult => {
+      assertBotReader(context)
+      const bound = requireBots(context)
+      const bot = requireBot(bound, params.botId)
+      return bound.runtime.store.listTriggerChatPage(bot.id, params.before)
+    }
+  }),
+  defineMethod({
+    name: 'bots.legacyRecords',
+    permission: 'workspace',
+    params: BotsListParams,
+    handler: (_params, context): Promise<BotsLegacyRecordsResult> => {
+      assertBotOwner(context)
+      return requireBots(context).legacyChannelRecords.list()
+    }
+  }),
+  defineMethod({
+    name: 'bots.legacyPurge',
+    permission: 'workspace',
+    params: BotsLegacyPurgeParams,
+    handler: async ({ kind, id }, context): Promise<BotsOkResult> => {
+      assertBotOwner(context)
+      if (!(await requireBots(context).legacyChannelRecords.purge(kind, id))) {
+        throw notFound('That legacy record')
+      }
+      return { ok: true }
     }
   }),
   defineMethod({
@@ -237,9 +234,25 @@ export const BOT_METHODS = [
     name: 'bots.update',
     permission: 'workspace',
     params: BotsUpdateParams,
-    handler: async ({ botId, ...patch }, context): Promise<BotsBotResult> => {
+    handler: async ({ botId, reviewSource, ...patch }, context): Promise<BotsBotResult> => {
       assertBotOwner(context)
-      const bot = await requireBots(context).runtime.update(botId, patch)
+      const bound = requireBots(context)
+      requireBot(bound, botId)
+      // pressing a settings control is your confirmation, so the change is recorded as yours
+      const updated =
+        reviewSource === undefined
+          ? { bot: await bound.runtime.update(botId, patch, { by: 'owner' }) }
+          : await bound.updateReviewSource(botId, reviewSource, patch)
+      if (updated === null) {
+        throw new PublicRpcError(
+          'conflict',
+          'review_repository_changed',
+          [],
+          undefined,
+          'Could not verify the review repository and signed-in account. Choose the repository again in Bot settings.'
+        )
+      }
+      const { bot } = updated
       if (bot === null) {
         throw notFound('That bot')
       }

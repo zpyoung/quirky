@@ -9,6 +9,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
 import { askHoldKey, askOfferInput } from '../avatar/avatar-offer-inputs'
 import { BOT_ASK_REQUEST_ID_PREFIX } from '../bots/bot-asks'
+import { botWorkerAsks, routeBotWorkerAsk } from '../bots/bot-worker-ask-binding'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { askEndResolution } from '../needs-you/sources/approval'
 import { isApprovalRequestId } from '../runtime/approvals/approval-gate'
@@ -35,11 +36,13 @@ export function isOfferableAskRequestId(requestId: string): boolean {
  */
 export function offerAsksToAvatar(
   registry: { onAskChanged(listener: (event: AskRegistryEvent) => void): () => void },
-  requestIdOf: (askId: string) => string | null
+  requestIdOf: (askId: string) => string | null,
+  sourceSessionIdFor?: (askId: string) => string | undefined
 ): () => void {
   return registry.onAskChanged((event) => {
     if (isTerminalAskStatus(event.status)) {
       const holdKey = askHoldKey(LOCAL_EXECUTION_HOST_ID, event.askId)
+      botWorkerAsks()?.ended(holdKey)
       const ledger = getNeedsYouLedger()
       if (ledger) {
         ledger.resolve(holdKey, { ...askEndResolution(event, 'ask'), at: Date.now() })
@@ -58,15 +61,29 @@ export function offerAsksToAvatar(
     const botItemId = requestId.startsWith(BOT_ASK_REQUEST_ID_PREFIX)
       ? requestId.slice(BOT_ASK_REQUEST_ID_PREFIX.length, requestId.lastIndexOf(':'))
       : undefined
-    offerToAvatar(
-      askOfferInput({
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        askId: event.askId,
-        spec: event.spec,
-        worktreeId: event.worktreeId ?? null,
-        paneKey: event.paneKey,
-        ...(botItemId ? { botItemId } : {})
+    const input = askOfferInput({
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      askId: event.askId,
+      spec: event.spec,
+      worktreeId: event.worktreeId ?? null,
+      paneKey: event.paneKey,
+      ...(botItemId ? { botItemId } : {})
+    })
+    if (botItemId) {
+      offerToAvatar({
+        ...input,
+        source: { ...input.source, ...botWorkerAsks()?.origin(botItemId) }
       })
-    )
+      return
+    }
+    const routed = routeBotWorkerAsk(input, {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      paneKey: event.paneKey,
+      sessionId: sourceSessionIdFor?.(event.askId),
+      canSettle: event.spec.questions.length === 1
+    })
+    if (routed !== null) {
+      offerToAvatar(routed)
+    }
   })
 }

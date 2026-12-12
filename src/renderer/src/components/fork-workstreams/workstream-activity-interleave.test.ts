@@ -107,6 +107,35 @@ describe('interleaveWorkstreamActivity', () => {
     expect(describeBlocks(result.blocks)).toEqual(['a', 'activity:mid', 'b'])
   })
 
+  it('orders workstream activity against the time of an inline bot draft', () => {
+    const turns = [
+      turn('t1', 0, [
+        prose('a'),
+        {
+          type: 'avatar-bot-draft',
+          draft: {
+            id: 'draft',
+            name: 'Watcher',
+            instructions: 'Watch tests.',
+            channels: ['home'],
+            schedule: null,
+            template: null,
+            createdAt: T0 + 20_000,
+            state: 'pending'
+          }
+        },
+        prose('b')
+      ])
+    ]
+    const [result] = interleaveWorkstreamActivity(turns, [entry(15, 'before draft')], items)
+    expect(describeBlocks(result.blocks)).toEqual([
+      'a',
+      'activity:before draft',
+      'avatar-bot-draft',
+      'b'
+    ])
+  })
+
   it('puts an entry before the first block or after the last one when it falls outside them', () => {
     const turns = [turn('t1', 0, [prose('a'), prose('b')])]
     const [result] = interleaveWorkstreamActivity(

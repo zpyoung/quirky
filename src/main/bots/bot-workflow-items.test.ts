@@ -114,6 +114,7 @@ beforeEach(async () => {
         return true
       },
       close: async () => {},
+      retireIdle: async () => {},
       lastReply: async () => null,
       sessionExists: async (sessionId) => launched.some((entry) => entry.sessionId === sessionId)
     },

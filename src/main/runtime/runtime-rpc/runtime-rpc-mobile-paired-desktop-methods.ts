@@ -134,6 +134,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'avatar.state',
   'avatar.thread',
   // Bots run on the Mac; the phone lists them, reads a bot's items and chats, and answers there.
+  'bots.create',
   'bots.get',
   'bots.homeChat',
   'bots.item',

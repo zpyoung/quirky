@@ -243,6 +243,7 @@ export function realAdapterHarness() {
       },
       send: () => Promise.resolve(true),
       close: () => Promise.resolve(),
+      retireIdle: () => Promise.resolve(),
       lastReply: () => Promise.resolve(null),
       sessionExists: (sessionId) => Promise.resolve(calls.botSessions.includes(sessionId))
     },

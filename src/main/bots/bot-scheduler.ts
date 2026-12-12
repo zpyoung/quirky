@@ -47,6 +47,8 @@ export function tidyUpOffset(botId: string): number {
 
 export type BotSchedulerDeps = {
   runtime: BotRuntime
+  /** The sweep for your worktree-less PRs, run before a Pull requests bot's schedule wake. */
+  prSweep?: { runIfDue(): Promise<unknown> }
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -104,6 +106,7 @@ export class BotScheduler {
       budget = await this.checkBack(budget)
       budget = await this.runSchedules(budget)
       await this.flushQueues(budget)
+      await this.deps.runtime.expireIdleChats()
       this.tidyUps()
       void this.deps.runtime
         .retryChannelSessionPurges()
@@ -259,6 +262,13 @@ export class BotScheduler {
       // one run however many were missed, then the next occurrence after now
       this.saveNextRun(bot.id, now)
       left -= 1
+      if (bot.channels.includes('pull-requests')) {
+        await this.deps.prSweep
+          ?.runIfDue()
+          .catch((error: unknown) =>
+            this.warn('the PR sweep failed; the schedule still runs', { error: String(error) })
+          )
+      }
       await this.wake({
         botId: bot.id,
         kind: 'timer',

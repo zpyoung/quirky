@@ -24,14 +24,20 @@ import {
 import { AVATAR_BOT_VERB_ARGS } from '../../shared/avatar/avatar-bot-verbs'
 import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
-import type { AvatarBotVerbPort, BotGmailSendPlan, GateBotPort } from '../avatar/avatar-gate-bots'
+import type { AvatarBotVerbPort, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
+import { isBotChannelVerb, runBotChannelVerb, type BotChannelVerbs } from './bot-channel-verbs'
 import type { BotRuntime } from './bot-runtime'
+import { recordBotWorkerLaunch } from './bot-worker-launch'
+import type { BotWorkerAsks } from './bot-worker-asks'
+import type { BotPRAccess } from './pr/bot-pr-access'
 
 const ASKER_BY_CHAT: Record<BotChatKind, BotAsker> = {
   home: 'owner',
   avatar: 'avatar',
   timer: 'timer',
+  review: 'review',
+  'pull-request': 'pull-request',
   slack: 'owner',
   gmail: 'owner'
 }
@@ -46,12 +52,6 @@ export type BotAskPort = {
     reason: 'cap' | 'question' | 'expired'
   }): Promise<{ askId: string }>
   openAsks(itemId: string): string[]
-}
-
-type BotChannelVerbs = {
-  slackReply(role: BotSessionRole & { sessionId: string }, text: string): Promise<void>
-  gmailDraft(role: BotSessionRole & { sessionId: string }, text: string): Promise<unknown>
-  prepareGmailSend(role: BotSessionRole & { sessionId: string }, id: string): BotGmailSendPlan
 }
 
 function refuse(message: string): AvatarGateError {
@@ -69,7 +69,9 @@ export class BotVerbRunner {
     private readonly asks: BotAskPort,
     private readonly logUpdate: (botId: string, body: Record<string, unknown>) => void,
     private readonly channels?: BotChannelVerbs,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly workerAsks?: BotWorkerAsks,
+    private readonly prs?: BotPRAccess
   ) {}
 
   /** The gate's view of bots: the registry and the runner for `bot_*` verbs. */
@@ -81,7 +83,10 @@ export class BotVerbRunner {
       botName: (botId) => store.getBot(botId)?.name ?? 'A bot',
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
+      recordWorker: (sessionId, hostId, params, result) =>
+        recordBotWorkerLaunch(this.runtime, sessionId, hostId, params, result, this.now()),
       ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
+      ...(this.prs === undefined ? {} : { prs: this.prs }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)
     }
   }
@@ -159,23 +164,11 @@ export class BotVerbRunner {
     args: unknown,
     role: BotSessionRole & { sessionId: string }
   ): Promise<unknown> {
+    if (isBotChannelVerb(verb)) {
+      return runBotChannelVerb(verb, args, role, { channels: this.channels, prs: this.prs })
+    }
     const { store } = this.runtime
     switch (verb) {
-      case 'bot_slack_reply': {
-        const { text } = BOT_VERB_ARGS.bot_slack_reply.parse(args)
-        if (this.channels === undefined) {
-          throw refuse('Slack is not available on this host.')
-        }
-        await this.channels.slackReply(role, text)
-        return { posted: true }
-      }
-      case 'bot_gmail_draft': {
-        const { text } = BOT_VERB_ARGS.bot_gmail_draft.parse(args)
-        if (this.channels === undefined) {
-          throw refuse('Gmail is not available on this host.')
-        }
-        return this.channels.gmailDraft(role, text)
-      }
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
         const chat = store.getChat(role.chatId)
@@ -207,19 +200,26 @@ export class BotVerbRunner {
           throw refuse(`Item ${itemId} waits for your owner's answer; it moves on when they reply.`)
         }
         const waiting = status === 'waiting'
+        const nextWaitingOn = waiting
+          ? (waitingOn ?? note ?? 'something to happen')
+          : status === 'watching'
+            ? (waitingOn ?? note ?? 'no action until ready for review')
+            : null
         const next = this.moveItem(
           item,
           {
             status,
             chatId: role.chatId,
-            waitingOn: waiting ? (waitingOn ?? note ?? 'something to happen') : null,
+            waitingOn: nextWaitingOn,
             ...(waiting && item.status !== 'waiting'
               ? { waitingSince: this.now(), checkedBackAt: null }
               : {}),
             ...(waiting ? {} : { waitingSince: null }),
             question: null
           },
-          waiting ? `Waiting: ${waitingOn ?? note ?? 'something to happen'}` : `Moved to ${status}`
+          nextWaitingOn === null
+            ? `Moved to ${status}`
+            : `${waiting ? 'Waiting' : 'Watching'}: ${nextWaitingOn}`
         )
         if (note !== undefined) {
           store.addActivity(item.id, 'note', note)
@@ -260,6 +260,17 @@ export class BotVerbRunner {
             ({ itemId, chatId }) => chatId === role.chatId && itemId !== null && ids.has(itemId)
           )
         }
+      }
+      case 'question.answer':
+      case 'approval.respond': {
+        if (this.workerAsks === undefined) {
+          throw refuse('Worker question routing is not available.')
+        }
+        return this.workerAsks.answer(
+          role,
+          BOT_VERB_ARGS[verb].parse(args),
+          verb === 'approval.respond'
+        )
       }
       case 'bot_ask': {
         const { itemId, question, options } = BOT_VERB_ARGS.bot_ask.parse(args)
