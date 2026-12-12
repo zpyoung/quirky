@@ -16,6 +16,7 @@ import {
   markStructuredAgentSessionRead,
   readStructuredAgentSessionReadPosition
 } from '@/runtime/structured-agent-session-client'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/runtime-host-contact-regained'
 
 /** Whether the owner can be reading this chat: the window is shown, and the list is laid out and
  *  not behind a sheet. */
@@ -48,7 +49,8 @@ function replyEnds(scroller: HTMLElement, replyIds: ReadonlySet<string>): Native
  * opens and only then starts writing; returns the reply the unread line sits above for this visit,
  * or null. Advances the host's place as the foreground reader brings each reply's end into view,
  * and sends what waits when the chat is hidden or left; drops it when the journal epoch is
- * replaced. An older host gets no line and no writes.
+ * replaced. A read that fails is asked again when contact with a server's host returns, for the same
+ * session and epoch only. An older host gets no line and no writes.
  */
 export function useChatReadPosition({
   target,
@@ -114,18 +116,43 @@ export function useChatReadPosition({
       return
     }
     let open = true
+    let reading = false
     const host = currentTarget()
-    void readStructuredAgentSessionReadPosition(host, sessionId)
-      .then((opened) => {
-        if (open) {
-          begin(opened, epoch, host)
-        }
-      })
-      .catch(() => {
-        // a host that could not be asked draws no line, and is not written to this visit
-      })
+    const read = (): void => {
+      if (reading || tracker.current) {
+        return
+      }
+      reading = true
+      void readStructuredAgentSessionReadPosition(host, sessionId)
+        .then((opened) => {
+          if (open && !tracker.current) {
+            begin(opened, epoch, host)
+          }
+        })
+        .catch(() => {
+          // no line and no writes until contact with the host returns and it can be asked again
+        })
+        .finally(() => {
+          reading = false
+        })
+    }
+    read()
+    const stopListening =
+      host.kind === 'environment'
+        ? subscribeRuntimeHostContactRegained(host.environmentId, () => {
+            if (!open) {
+              return
+            }
+            if (tracker.current) {
+              tracker.current.flush()
+            } else {
+              read()
+            }
+          })
+        : null
     return () => {
       open = false
+      stopListening?.()
       const next = currentVisit()
       // what waits belongs to the replaced epoch, which the host may no longer keep or take
       if (next.sessionId === sessionId && next.targetKey === targetKey && next.epoch !== epoch) {

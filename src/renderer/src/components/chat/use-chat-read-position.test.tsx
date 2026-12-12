@@ -11,7 +11,21 @@ const client = vi.hoisted(() => ({
 }))
 vi.mock('@/runtime/structured-agent-session-client', () => client)
 
+const contact = vi.hoisted(() => ({ listeners: new Set<() => void>() }))
+vi.mock('@/runtime/runtime-host-contact-regained', () => ({
+  subscribeRuntimeHostContactRegained: (_environmentId: string, listener: () => void) => {
+    contact.listeners.add(listener)
+    return () => contact.listeners.delete(listener)
+  }
+}))
+
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
+const SERVER: RuntimeClientTarget = { kind: 'environment', environmentId: 'server-1' }
+
+async function regainContact(): Promise<void> {
+  await act(async () => contact.listeners.forEach((listener) => listener()))
+  await act(async () => {})
+}
 
 const reply: AgentJournalRenderItem = {
   itemId: 'a1',
@@ -49,13 +63,14 @@ afterEach(() => {
   vi.restoreAllMocks()
   client.markStructuredAgentSessionRead.mockReset()
   client.readStructuredAgentSessionReadPosition.mockReset()
+  contact.listeners.clear()
 })
 
-async function openOn(epoch: string) {
+async function openOn(epoch: string, target: RuntimeClientTarget = LOCAL) {
   const view = renderHook(
     (props: { epoch: string | null }) =>
       useChatReadPosition({
-        target: LOCAL,
+        target,
         sessionId: 'session-1',
         epoch: props.epoch,
         journalItems: [reply],
@@ -95,5 +110,37 @@ describe('useChatReadPosition', () => {
     expect(wroteFor('epoch-1')).toEqual([
       [LOCAL, 'session-1', { epoch: 'epoch-1', itemId: 'a1', position: { sequence: 1, index: 0 } }]
     ])
+  })
+
+  it('asks a server again when contact returns after the opening read failed', async () => {
+    client.readStructuredAgentSessionReadPosition.mockRejectedValueOnce(new Error('timed out'))
+    const view = await openOn('epoch-1', SERVER)
+    expect(client.readStructuredAgentSessionReadPosition).toHaveBeenCalledTimes(1)
+
+    await regainContact()
+    expect(client.readStructuredAgentSessionReadPosition).toHaveBeenCalledTimes(2)
+    // the recovered visit tracks the reply it showed, so leaving sends it
+    view.unmount()
+    await act(async () => {})
+    expect(wroteFor('epoch-1')).toEqual([
+      [SERVER, 'session-1', { epoch: 'epoch-1', itemId: 'a1', position: { sequence: 1, index: 0 } }]
+    ])
+  })
+
+  it("ignores a retried read that answers after the chat's epoch changed", async () => {
+    let answerLate: (reply: { position: null }) => void = () => {}
+    client.readStructuredAgentSessionReadPosition
+      .mockRejectedValueOnce(new Error('timed out'))
+      .mockImplementationOnce(() => new Promise((resolve) => (answerLate = resolve)))
+    const view = await openOn('epoch-1', SERVER)
+    await regainContact()
+
+    view.rerender({ epoch: 'epoch-2' })
+    await act(async () => {})
+    await act(async () => answerLate({ position: null }))
+    view.unmount()
+    await act(async () => {})
+    expect(wroteFor('epoch-1')).toEqual([])
+    expect(wroteFor('epoch-2')).toHaveLength(1)
   })
 })
