@@ -42,6 +42,7 @@ on:
             terminal-resource-pty-locales,
             terminal-adaptive-ack-pacing,
             terminal-mobile-reopen-restore,
+            terminal-bash-prompt-trace,
             terminal-rpc-record,
             terminal-rpc-replay,
             terminal-scrollback-commit,
@@ -639,6 +640,63 @@ jobs:
             src/transport/rpc-client-stream-registry.test.ts \
             src/transport/rpc-client-live-recovery.test.ts \
             src/transport/rpc-client-connect-wait-replay.test.ts
+
+  terminal-bash-prompt-trace:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-bash-prompt-trace'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Time the ambient profile the daemon rcfile sources
+        shell: bash
+        run: |
+          set -uo pipefail
+          bash --version | head -1
+          echo "cpus: $(nproc)"
+          echo "profile.d: $(ls /etc/profile.d | tr '\n' ' ')"
+          TIMEFORMAT='source /etc/profile: %Rs real'
+          for i in 1 2 3 4 5; do
+            home="$(mktemp -d)"
+            time HOME="$home" bash --noprofile --norc -c 'source /etc/profile' </dev/null
+          done
+      - name: Run the Bash prompt composition file on an idle runner
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/bash-prompt.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          mkdir -p "$HOME" "$TMPDIR"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/daemon/bash-prompt-command-composition.test.ts
+      - name: Run it again under saturated CPU
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/bash-prompt-load.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          mkdir -p "$HOME" "$TMPDIR"
+          pids=()
+          for _ in $(seq 1 $(( $(nproc) * 3 ))); do
+            ( while :; do :; done ) &
+            pids+=($!)
+          done
+          status=0
+          for round in 1 2 3; do
+            echo "::group::loaded round $round"
+            pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+              src/main/daemon/bash-prompt-command-composition.test.ts || status=1
+            echo "::endgroup::"
+          done
+          kill "${pids[@]}" 2>/dev/null || true
+          exit "$status"
 
   terminal-hidden-restore-dedupe:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-hidden-restore-dedupe'
