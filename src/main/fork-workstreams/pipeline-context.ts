@@ -104,7 +104,7 @@ export type WorkstreamPipelinesDeps = {
     readOnly: boolean
     interactive: boolean
     additionalDirectories: readonly string[]
-  }) => Promise<{ sessionId: string }>
+  }) => Promise<{ sessionId: string; surface?: 'chat' | 'terminal' }>
   sendTurn: (sessionId: string, text: string) => Promise<{ ok: boolean }>
   isSessionAlive: (sessionId: string) => boolean | Promise<boolean>
   stopSession: (sessionId: string) => Promise<void>

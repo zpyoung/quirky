@@ -432,6 +432,29 @@ describe('SC-1 through a checkpoint', () => {
     expect(h.getWorkstream().pipelineRun?.status).toBe('completed')
   })
 
+  it('runs the whole configured gate when the final gate cannot read the changed paths', async () => {
+    const rig = await createRig(h, {
+      config: { checkpoints: { enabled: false, maxOpen: 2, lenses: CHECKPOINT_LENSES } }
+    })
+    rig.engine.setChanged(() => [])
+    await rig.submit([task('T1')])
+    await rig.pass()
+    rig.worker.finish('T1')
+    await rig.pass()
+    expect(statusOf(h, 'T1')).toBe('merged')
+    rig.engine.setChanged(() => {
+      throw new Error('peer unreachable')
+    })
+
+    await rig.pass()
+
+    expect(graphOf(h).gates.at(-1)).toMatchObject({
+      kind: 'final',
+      result: 'passed',
+      commands: ['test-T1', 'pnpm test']
+    })
+  })
+
   it('closes a checkpoint on its own when every lens reports nothing', async () => {
     const rig = await createRig(h)
     rig.engine.setChanged(() => [])

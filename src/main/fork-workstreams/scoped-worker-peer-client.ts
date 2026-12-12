@@ -10,6 +10,7 @@ import type { ShellCommandOutcome } from './pipeline-gate-git'
 import type { ScopedWorkerGit } from './scoped-worker'
 import type { ScopedWorkerOp } from './scoped-worker-peer'
 import type { TaskGraphEngine } from './task-graph-engine'
+import { workstreamError } from './workstream-escalation-port'
 
 const CAPABILITY_CACHE_MS = 15_000
 const OP_TIMEOUT_MS = 120_000
@@ -262,8 +263,8 @@ type RoutedEngine = Pick<
 >
 
 /**
- * Sends gate runs and diff reads for a peer member to its peer. A failed read is empty, as a local
- * git read failure is, so a flaky peer cannot throw a scheduling pass; the gate run itself reports.
+ * Sends gate runs and diff reads for a peer member to its peer. A failed diff read throws, as a
+ * local git failure does, so a guard never mistakes an unreadable diff for an empty one.
  */
 export function routeTaskGraphEngine(local: RoutedEngine): RoutedEngine {
   return {
@@ -284,7 +285,15 @@ export function routeTaskGraphEngine(local: RoutedEngine): RoutedEngine {
       if (paths.length === 0) {
         return []
       }
-      return callOp(peer, 'changed-paths', { base: from, to, paths }, stringList).catch(() => [])
+      // empty would read as "nothing changed" to the widen/rework guards, so a failed read refuses
+      return callOp(peer, 'changed-paths', { base: from, to, paths }, stringList).catch(
+        (error: unknown) => {
+          throw workstreamError(
+            'scoped_worker_unavailable',
+            `Could not read changed paths from the remote host: ${error instanceof Error ? error.message : String(error)}`
+          )
+        }
+      )
     },
     // no peer op reads these, so targeted selection falls back to the stage's configured commands
     commitsBetween: (repoPath, from, to) =>

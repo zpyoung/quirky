@@ -14,7 +14,11 @@ import type { WorkstreamAuthorship } from './workstream-authorship'
 import type * as hostReads from './workstream-host-reads'
 
 const os = vi.hoisted(() => ({ home: '' }))
-const launches = vi.hoisted(() => ({ executeAgentLaunch: vi.fn(), callPeer: vi.fn() }))
+const launches = vi.hoisted(() => ({
+  executeAgentLaunch: vi.fn(),
+  callPeer: vi.fn(),
+  agentRows: vi.fn(() => [] as { paneKey: string; phase: string }[])
+}))
 
 vi.mock('../agent-launch/agent-launch-executor', () => ({
   executeAgentLaunch: launches.executeAgentLaunch
@@ -25,6 +29,7 @@ vi.mock('../runtime/rpc/methods/agent-launch-surfaces', () => ({
 vi.mock('../runtime/rpc/methods/agent-launch-worktree-creation', () => ({
   agentLaunchWorkspaceFactory: () => ({})
 }))
+vi.mock('./workstream-agent-rows', () => ({ readAgentRows: () => launches.agentRows() }))
 vi.mock('./workstream-host-reads', async (importOriginal) => {
   const actual = await importOriginal<typeof hostReads>()
   return { ...actual, callPeer: launches.callPeer }
@@ -36,6 +41,7 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import {
+  createPipelineSessionPorts,
   createPipelineStageSkillLister,
   createSkillAvailabilityChecker,
   createStageWorkerLauncher
@@ -210,7 +216,7 @@ describe('createStageWorkerLauncher', () => {
       cwd: taskWorktree,
       target: { worktree: 'wt-1', workspacePath: root }
     })
-    expect(result).toEqual({ sessionId: 'term_1' })
+    expect(result).toEqual({ sessionId: 'term_1', surface: 'terminal' })
     expect(recordTerminalWorker).toHaveBeenCalledWith(
       expect.objectContaining({ memberKey: 'worktree:wt-1', sessionId: 'term_1' })
     )
@@ -246,5 +252,76 @@ describe('createStageWorkerLauncher', () => {
     await launcher(launchArgs({ member: remoteMember }))
 
     expect(launches.callPeer.mock.calls.at(0)?.at(3)).not.toHaveProperty('cwd')
+  })
+})
+
+describe('createPipelineSessionPorts', () => {
+  // SAFETY: the ports only read the peer-call seams; the agent rows and peer calls are mocked.
+  const runtime = {
+    resolveOrchestrationWorkerServer: (environmentId: string) => ({ environmentId })
+  } as unknown as QuirkyRuntimeService
+
+  afterEach(() => {
+    launches.agentRows.mockReset()
+    launches.callPeer.mockReset()
+  })
+
+  it('keeps a terminal-hosted worker with a chat binding alive while its terminal is', async () => {
+    launches.agentRows.mockReturnValue([{ paneKey: 'term_local1', phase: 'working' }])
+    const ports = createPipelineSessionPorts(runtime)
+
+    expect(await ports.observeSession({ surface: 'chat', sessionId: 'term_local1' })).toMatchObject(
+      { alive: true, status: 'working' }
+    )
+  })
+
+  it('reports that worker ended once its terminal is gone', async () => {
+    launches.agentRows.mockReturnValue([])
+    const ports = createPipelineSessionPorts(runtime)
+
+    expect(await ports.observeSession({ surface: 'chat', sessionId: 'term_local1' })).toMatchObject(
+      { alive: false }
+    )
+  })
+
+  it('reports a finished turn when a terminal worker goes idle after working', async () => {
+    const ports = createPipelineSessionPorts(runtime)
+    const binding = { surface: 'terminal', sessionId: 'term_local2' } as const
+    launches.agentRows.mockReturnValue([{ paneKey: 'term_local2', phase: 'working' }])
+    await ports.observeSession(binding)
+    launches.agentRows.mockReturnValue([{ paneKey: 'term_local2', phase: 'idle' }])
+
+    expect(await ports.observeSession(binding)).toMatchObject({
+      alive: true,
+      status: 'idle',
+      hasCompletedTurn: true
+    })
+  })
+
+  it('asks the peer about a remote worker and treats an unreachable peer as alive', async () => {
+    const ports = createPipelineSessionPorts(runtime)
+    launches.callPeer.mockRejectedValue(new Error('timed out'))
+
+    expect(await ports.isSessionAlive('term_remote1')).toBe(false)
+    const binding = {
+      surface: 'terminal',
+      sessionId: 'term_remote1',
+      hostId: 'runtime:env-1'
+    } as const
+    expect(await ports.observeSession(binding)).toMatchObject({ alive: true })
+    expect(await ports.isSessionAlive('term_remote1')).toBe(true)
+  })
+
+  it('reports a remote worker the peer says exited as ended', async () => {
+    const ports = createPipelineSessionPorts(runtime)
+    launches.callPeer.mockRejectedValue(new Error('terminal_exited'))
+    const binding = {
+      surface: 'terminal',
+      sessionId: 'term_remote2',
+      hostId: 'runtime:env-1'
+    } as const
+
+    expect(await ports.observeSession(binding)).toMatchObject({ alive: false })
+    expect(await ports.isSessionAlive('term_remote2')).toBe(false)
   })
 })

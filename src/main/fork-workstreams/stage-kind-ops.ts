@@ -47,7 +47,8 @@ export async function amendTaskGraphAndRun(
   params: AmendTaskGraphParams,
   caller: PipelineCaller
 ): Promise<Workstream> {
-  return passAfter(ctx, await amendTaskGraph(ctx, id, params, caller), params.stageId)
+  const updated = await amendTaskGraph(ctx, id, params, caller, stageKindSeams(ctx).taskGraphEngine)
+  return passAfter(ctx, updated, params.stageId)
 }
 
 export async function taskActionAndRun(

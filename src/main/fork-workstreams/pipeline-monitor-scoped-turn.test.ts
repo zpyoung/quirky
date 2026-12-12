@@ -195,6 +195,28 @@ describe('scoped worker turns on an interactive stage', () => {
     expect(h.returned).toEqual(['implement:sess_scoped', 'implement:sess_scoped'])
   })
 
+  it('reports a scoped worker whose agent ended exactly once', async () => {
+    const h = createHarness()
+    await h.monitor.tick()
+    h.observations.set('sess_scoped', { alive: false, status: 'idle' })
+
+    await h.advance(MONITOR_POLL_MS)
+    await h.advance(MONITOR_POLL_MS)
+
+    expect(h.returned).toEqual(['implement:sess_scoped'])
+  })
+
+  it('does not report a scoped worker that is still working', async () => {
+    const h = createHarness()
+    await h.monitor.tick()
+    h.observations.set('sess_scoped', { alive: true, status: 'working' })
+
+    await h.advance(MONITOR_POLL_MS)
+    await h.advance(MONITOR_POLL_MS)
+
+    expect(h.returned).toEqual([])
+  })
+
   it('stays silent for a non-scoped session that finished its turn', async () => {
     const h = createHarness()
     await h.monitor.tick()
