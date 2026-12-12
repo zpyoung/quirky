@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type Database from '../sqlite/sync-database'
 import { applyRewindCheckpointStorage } from '../native-chat/checkpoints/rewind-checkpoint-sqlite'
 
 const JOURNAL_TABLES = [
