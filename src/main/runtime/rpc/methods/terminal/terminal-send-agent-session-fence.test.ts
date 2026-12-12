@@ -21,7 +21,20 @@ function fixture(matches: boolean[]) {
       ) => {
         await options.beforeWrite?.('pty-1')
         write()
-        return { handle, accepted: true, bytesWritten: 5 }
+        return {
+          handle,
+          accepted: true,
+          bytesWritten: 5,
+          prompt: {
+            requestId: 'request-1',
+            stages: ['input_accepted'],
+            provider: 'codex',
+            observation: 'supported',
+            processIncarnation: 'incarnation-1',
+            generation: 1,
+            baselineWorkingSequence: 0
+          }
+        }
       }
     } as Record<string, unknown>,
     { get: (target, key: string) => target[key] ?? vi.fn() }
