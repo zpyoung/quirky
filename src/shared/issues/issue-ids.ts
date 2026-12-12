@@ -1,66 +1,55 @@
-const DEFAULT_PREFIX = 'ISS'
 const PREFIX_LENGTH = 3
 const MAX_PREFIX_LENGTH = 6
-const DISPLAY_ID_PATTERN = /^([A-Z][A-Z0-9]{1,5})-(D?)(\d+)$/
 const MAX_WORKTREE_NAME_LENGTH = 60
 const MAX_WORKTREE_NAME_WORDS = 5
 
-// legacy ledger entries were `bug-12`; they resolve only as aliases, never as display ids
-const LEGACY_LEDGER_PREFIXES: ReadonlySet<string> = new Set(['BUG'])
+const issuePattern = String.raw`([A-Za-z][A-Za-z0-9]{1,5})-(\d+)\b`
 
-const VOWELS = new Set(['A', 'E', 'I', 'O', 'U'])
-
-export const ISSUE_ID_REGEX = /\b([A-Za-z][A-Za-z0-9]{1,5})-(\d+)\b/g
-
+export const ISSUE_ID_REGEX = new RegExp(String.raw`\b${issuePattern}`, 'g')
 export const CLOSING_WORD_REGEX =
   /\b(?:fixes|fixed|fix|closes|closed|close|resolves|resolved|resolve)\b:?\s+/i
 
-const ID_SOURCE = '[A-Za-z][A-Za-z0-9]{1,5}-\\d+\\b'
-const CLOSING_LIST_REGEX = new RegExp(
-  `${CLOSING_WORD_REGEX.source}(${ID_SOURCE}(?:(?:\\s*,\\s*(?:and\\s+)?|\\s+and\\s+)${ID_SOURCE})*)`,
+const closingList = new RegExp(
+  String.raw`${CLOSING_WORD_REGEX.source}(${issuePattern}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+)${issuePattern})*)`,
   'gi'
 )
 
-/** Default project prefix: first letter plus following consonants, padded with letters, else `ISS`. */
+/** Build a prefix from the first ASCII letter after uppercasing, favoring consonants and digits. */
 export function deriveIssuePrefix(displayName: string): string {
-  const upper = displayName.toUpperCase()
-  const start = upper.search(/[A-Z]/)
-  if (start === -1) {
-    return DEFAULT_PREFIX
+  const name = displayName.toUpperCase()
+  const initial = /[A-Z]/.exec(name)
+  if (!initial) {
+    return 'ISS'
   }
-  const taken = new Set<number>([start])
-  let prefix = upper[start]
-  for (let i = start + 1; i < upper.length && prefix.length < PREFIX_LENGTH; i++) {
-    const ch = upper[i]
-    const isLetter = ch >= 'A' && ch <= 'Z'
-    const isDigit = ch >= '0' && ch <= '9'
-    if ((isLetter && !VOWELS.has(ch)) || isDigit) {
-      prefix += ch
-      taken.add(i)
+
+  let prefix = initial[0]
+  let vowels = ''
+  for (
+    let index = initial.index + 1;
+    index < name.length && prefix.length < PREFIX_LENGTH;
+    index++
+  ) {
+    const character = name[index]
+    if ('AEIOU'.includes(character)) {
+      if (vowels.length < PREFIX_LENGTH - 1) {
+        vowels += character
+      }
+    } else if (/[A-Z0-9]/.test(character)) {
+      prefix += character
     }
   }
-  for (let i = start + 1; i < upper.length && prefix.length < PREFIX_LENGTH; i++) {
-    const ch = upper[i]
-    if (!taken.has(i) && ch >= 'A' && ch <= 'Z') {
-      prefix += ch
-      taken.add(i)
-    }
-  }
-  return prefix.length < 2 ? DEFAULT_PREFIX : prefix
+  prefix = (prefix + vowels).slice(0, PREFIX_LENGTH)
+  return prefix.length > 1 ? prefix : 'ISS'
 }
 
-/** `base` if free, else base+2, base+3, ... truncated so the result stays a valid prefix. */
+/** Resolve collisions with numeric suffixes starting at 2, trimming the base to fit. */
 export function nextFreePrefix(base: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(base)) {
-    return base
+  let prefix = base
+  for (let number = 2; taken.has(prefix); number++) {
+    const suffix = String(number)
+    prefix = base.slice(0, MAX_PREFIX_LENGTH - suffix.length) + suffix
   }
-  for (let n = 2; ; n++) {
-    const suffix = String(n)
-    const candidate = base.slice(0, MAX_PREFIX_LENGTH - suffix.length) + suffix
-    if (!taken.has(candidate)) {
-      return candidate
-    }
-  }
+  return prefix
 }
 
 export function formatIssueId(prefix: string, n: number): string {
@@ -74,48 +63,47 @@ export function formatDecisionId(prefix: string, n: number): string {
 export function parseIssueDisplayId(
   id: string
 ): { prefix: string; number: number; decision: boolean } | null {
-  const match = DISPLAY_ID_PATTERN.exec(id.trim().toUpperCase())
-  if (!match || LEGACY_LEDGER_PREFIXES.has(match[1])) {
+  const match = /^([A-Z][A-Z0-9]{1,5})-(D?)(\d+)$/.exec(id.trim().toUpperCase())
+  // legacy ledger entries were `bug-12`; they resolve only as aliases, never as display ids
+  if (!match || match[1] === 'BUG') {
     return null
   }
-  const number = Number(match[3])
+  const [, prefix, marker, digits] = match
+  const number = Number(digits)
   if (!Number.isSafeInteger(number) || number < 1) {
     return null
   }
-  return { prefix: match[1], number, decision: match[2] === 'D' }
+  return { prefix, number, decision: marker === 'D' }
 }
 
-/** Unique uppercased issue ids (never decision ids) carrying `prefix`, in first-seen order. */
-export function findIssueIdsInText(text: string, prefix: string): string[] {
+function collectIssueIds(text: string, prefix: string, ids = new Set<string>()): Set<string> {
   const wanted = prefix.toUpperCase()
-  const found = new Set<string>()
-  for (const match of text.matchAll(ISSUE_ID_REGEX)) {
-    if (match[1].toUpperCase() === wanted) {
-      found.add(`${wanted}-${match[2]}`)
+  for (const [, project, digits] of text.matchAll(ISSUE_ID_REGEX)) {
+    if (project.toUpperCase() === wanted) {
+      ids.add(`${wanted}-${digits}`)
     }
   }
-  return [...found]
+  return ids
 }
 
-/** Ids named right after a closing word, including `fixes A-1, A-2 and A-3` lists. */
+/** Return uppercase issue IDs for the given prefix in first-mention order, without repeats. */
+export function findIssueIdsInText(text: string, prefix: string): string[] {
+  return [...collectIssueIds(text, prefix)]
+}
+
+/** Collect issue IDs from comma- or “and”-separated lists introduced by closing verbs. */
 export function findClosingIssueIds(text: string, prefix: string): string[] {
-  const found = new Set<string>()
-  for (const list of text.matchAll(CLOSING_LIST_REGEX)) {
-    for (const id of findIssueIdsInText(list[1], prefix)) {
-      found.add(id)
-    }
+  const ids = new Set<string>()
+  for (const [, list] of text.matchAll(closingList)) {
+    collectIssueIds(list, prefix, ids)
   }
-  return [...found]
+  return [...ids]
 }
 
-/** Worktree directory name: lowercase id plus the first few title words. */
+/** Make a lowercase directory name capped at 60 characters and five title words. */
 export function issueWorktreeName(id: string, title: string): string {
-  const words = title
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word.length > 0)
-    .slice(0, MAX_WORKTREE_NAME_WORDS)
-  return [id.toLowerCase(), ...words]
+  const words = title.toLowerCase().match(/[a-z0-9]+/g) ?? []
+  return [id.toLowerCase(), ...words.slice(0, MAX_WORKTREE_NAME_WORDS)]
     .join('-')
     .slice(0, MAX_WORKTREE_NAME_LENGTH)
     .replace(/-+$/, '')

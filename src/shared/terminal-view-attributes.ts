@@ -46,9 +46,8 @@ export type TerminalViewAttributes = {
 }
 
 // Mirror of @xterm XParseColor RGB_REX: r/g/b channels in 1-4 hex digits.
-const X_RGB_SPEC_RE =
-  /^([\da-f])\/([\da-f])\/([\da-f])$|^([\da-f]{2})\/([\da-f]{2})\/([\da-f]{2})$|^([\da-f]{3})\/([\da-f]{3})\/([\da-f]{3})$|^([\da-f]{4})\/([\da-f]{4})\/([\da-f]{4})$/
-const X_HASH_SPEC_RE = /^[\da-f]+$/
+const X_RGB_SPEC_RE = /^rgb:([\da-f]{1,4})\/([\da-f]{1,4})\/([\da-f]{1,4})$/
+const X_HASH_SPEC_RE = /^#[\da-f]{3,12}$/
 
 /** Mirror of xterm's XParseColor `parseColor` (the grammar the renderer
  *  accepts for OSC 4/10/11/12 SET payloads): `rgb:h/h/h`..`rgb:hhhh/hhhh/hhhh`
@@ -58,41 +57,37 @@ export function parseXColorSpec(spec: string): TerminalViewRgb | null {
   if (!spec) {
     return null
   }
-  let low = spec.toLowerCase()
-  if (low.startsWith('rgb:')) {
-    low = low.slice(4)
-    const m = X_RGB_SPEC_RE.exec(low)
-    if (m) {
-      const base = m[1] ? 15 : m[4] ? 255 : m[7] ? 4095 : 65535
-      return [
-        Math.round((Number.parseInt(m[1] || m[4] || m[7] || m[10], 16) / base) * 255),
-        Math.round((Number.parseInt(m[2] || m[5] || m[8] || m[11], 16) / base) * 255),
-        Math.round((Number.parseInt(m[3] || m[6] || m[9] || m[12], 16) / base) * 255)
-      ]
+  const color = spec.toLowerCase()
+  const rgb = X_RGB_SPEC_RE.exec(color)
+  if (rgb) {
+    const [, red, green, blue] = rgb
+    if (red.length !== green.length || red.length !== blue.length) {
+      return null
     }
+    const max = 16 ** red.length - 1
+    const scale = (hex: string): number => Math.round((Number.parseInt(hex, 16) / max) * 255)
+    return [scale(red), scale(green), scale(blue)]
+  }
+
+  const width = (color.length - 1) / 3
+  if (!Number.isInteger(width) || !X_HASH_SPEC_RE.test(color)) {
     return null
   }
-  if (low.startsWith('#')) {
-    low = low.slice(1)
-    if (X_HASH_SPEC_RE.exec(low) && [3, 6, 9, 12].includes(low.length)) {
-      const adv = low.length / 3
-      const result: TerminalViewRgb = [0, 0, 0]
-      for (let i = 0; i < 3; ++i) {
-        const c = Number.parseInt(low.slice(adv * i, adv * i + adv), 16)
-        result[i] = adv === 1 ? c << 4 : adv === 2 ? c : adv === 3 ? c >> 4 : c >> 8
-      }
-      return result
-    }
+  // xterm takes the high bits for hash colors instead of scaling as it does for rgb:.
+  const result: TerminalViewRgb = [0, 0, 0]
+  for (let i = 0; i < 3; i++) {
+    const start = 1 + i * width
+    const channel = Number.parseInt(color.slice(start, start + Math.min(width, 2)), 16)
+    result[i] = width === 1 ? channel << 4 : channel
   }
-  return null
+  return result
 }
 
 function padChannelTo16Bit(value: number): string {
-  const hex = value.toString(16)
-  const byte = hex.length < 2 ? `0${hex}` : hex
+  const byte = value.toString(16).padStart(2, '0')
   // Why doubled: xterm reports 16-bit channels by repeating the 8-bit byte
   // (XParseColor.toRgbString with bits=16) — pinned reply-format parity.
-  return byte + byte
+  return byte.repeat(2)
 }
 
 /** Mirror of xterm's `toRgbString(color, 16)` — the exact channel format a
