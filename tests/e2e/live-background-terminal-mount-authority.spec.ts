@@ -23,7 +23,6 @@ import type {
   RuntimeWorktreeCreateResult
 } from '../../src/shared/runtime-types'
 import { PROTOCOL_VERSION } from '../../src/main/daemon/types'
-import { hashQuirkyHookTrustContent } from '../../src/main/created-worktree-setup-trust'
 import { makePaneKey } from '../../src/shared/stable-pane-id'
 import {
   buildFakeAgentCommandOverride,
@@ -576,16 +575,26 @@ test('adopts runtime-owned agent and Setup PTYs on first mount', async ({
     )
     .toBe(true)
 
+  // The approval is the hash of exactly the setup content the host shows an owner for review.
+  const reviewed = await client.call<{
+    setupTrust?: { contentHash: string; scriptContent: string }
+  }>('repo.hooks', { repo: `id:${repoId}` })
+  const reviewedSetup = reviewed.result.setupTrust
+  if (reviewedSetup?.scriptContent !== SETUP_COMMAND) {
+    throw new Error('The host did not offer the fixture Setup command for review')
+  }
+
   const created = await client.call<RuntimeWorktreeCreateResult>('worktree.create', {
     repo: `id:${repoId}`,
     name: `live-mount-${randomUUID()}`,
     noParent: true,
     activate: false,
     setupDecision: 'run',
-    approvedSetupHash: hashQuirkyHookTrustContent(SETUP_COMMAND),
+    approvedSetupHash: reviewedSetup.contentHash,
     startupAgent: 'codex',
     startupPrompt: 'keep running'
   })
+  expect(created.result.warning ?? '').not.toContain('Setup did not run')
   const worktreeId = created.result.worktree.id
   createdWorktreePath = created.result.worktree.path
   const createdCanary = await client.call<{ terminal: RuntimeTerminalCreate }>('terminal.create', {
