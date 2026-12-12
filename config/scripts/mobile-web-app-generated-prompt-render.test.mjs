@@ -148,6 +148,17 @@ describeRender('a generated prompt in the phone message bubble', () => {
         }
       }, id)
 
+    await page
+      .waitForFunction(
+        () => document.getElementById('control')?.innerText.includes('Real heading'),
+        {
+          timeout: 30_000
+        }
+      )
+      .catch(async (cause) => {
+        const body = await page.evaluate(() => document.body.innerText)
+        throw new Error(`The probe did not draw its Markdown: ${JSON.stringify(body)}`, { cause })
+      })
     // The control proves this probe can see a heading and a link when Markdown makes them.
     expect(await facts('control')).toMatchObject({ headings: 1, links: 1 })
 
