@@ -387,7 +387,7 @@ export const PIPELINE_METHODS = [
     params: workstreamStageReworkParams,
     handler: (params, context) =>
       runStageKindOp(context, 'workstream.stageRework', params, (pipelines, caller) =>
-        pipelines.recordRework(params.id, params, caller)
+        pipelines.recordRework(params.id, { ...params, supersede: true }, caller)
       )
   }),
   defineMethod({
