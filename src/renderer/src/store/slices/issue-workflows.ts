@@ -124,6 +124,7 @@ export const createIssueWorkflowsSlice: StateCreator<
         patchTarget(key, { supported: false, loading: false, loaded: true, error: null })
         return
       }
+      patchTarget(key, { supported: true })
       const [active, archived, runs] = await Promise.all([
         issueWorkflowsList(client, { target }),
         issueWorkflowsList(client, { target, archived: true }),
@@ -141,7 +142,7 @@ export const createIssueWorkflowsSlice: StateCreator<
         error: null
       })
     } catch (error) {
-      patchTarget(key, { loading: false, error: errorMessage(error) })
+      patchTarget(key, { loading: false, loaded: true, error: errorMessage(error) })
     }
   }
 

@@ -29,12 +29,17 @@ async function openAutomation(page: Page): Promise<string> {
         .openIssuesPage({ target: { workspace: id ?? undefined }, title: 'E2E' }),
     workspace
   )
-  await page.getByRole('button', { name: /^Automation/ }).click()
+  await page
+    .locator('[data-slot="issues-views-sidebar"]')
+    .getByRole('button', { name: /^Automation(\s+\d+)?$/ })
+    .click()
   await expect(page.locator('[data-slot="automation-view"]')).toBeVisible()
-  return page.evaluate(() => {
-    const keys = Object.keys(window.__store?.getState().issuesTargets ?? {})
-    return keys[0] ?? ''
-  })
+  const key = await page.evaluate((id) => {
+    const targets = Object.values(window.__store?.getState().issueWorkflowsTargets ?? {})
+    return targets.find((entry) => entry.target.workspace === id)?.key ?? ''
+  }, workspace)
+  expect(key).not.toBe('')
+  return key
 }
 
 async function openEditorWithYaml(page: Page, targetKey: string, yaml: string): Promise<void> {
