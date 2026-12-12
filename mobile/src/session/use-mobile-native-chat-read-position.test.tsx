@@ -71,13 +71,23 @@ let renderer: ReactTestRenderer | null = null
 let hook: MobileNativeChatReadPosition | null = null
 const listRef = { current: null }
 
-function Harness({ source }: { source: MobileNativeChatReadPositionSource }): null {
+const rowKeyOf = (message: NativeChatMessage): string => message.id
+
+function Harness({
+  source,
+  drawn = rows,
+  hasMore = false
+}: {
+  source: MobileNativeChatReadPositionSource
+  drawn?: NativeChatMessage[]
+  hasMore?: boolean
+}): null {
   hook = useMobileNativeChatReadPosition({
     source,
-    messages: rows,
-    rows,
-    rowKeyOf: (message) => message.id,
-    hasMore: false,
+    messages: drawn,
+    rows: drawn,
+    rowKeyOf,
+    hasMore,
     hidden: false,
     listRef
   })
@@ -95,8 +105,8 @@ async function open(epoch: string): Promise<void> {
 }
 
 /** The list at its end with every row on screen, so both replies' ends are in view. */
-function showAll(): void {
-  const viewableItems: ViewToken[] = rows.map((item, index) => ({
+function showAll(shown: NativeChatMessage[] = rows): void {
+  const viewableItems: ViewToken[] = shown.map((item, index) => ({
     item,
     key: item.id,
     index,
@@ -198,4 +208,32 @@ it('drops the waiting write when the journal epoch is replaced', async () => {
   await wait(20_000)
 
   expect(markReads()).not.toContainEqual(expect.objectContaining({ epoch: 'e1' }))
+})
+
+// before the fix the list's old indexes were read against the new rows, so an older page's reply
+// landing at an index that was in view counted as seen before the list reported it
+it('counts a reply an older page prepends as seen only once the list reports it in view', async () => {
+  sendRequest.mockImplementation(async (method, params) =>
+    method === 'agentSession.readPosition'
+      ? ok({ position: saved('e1'), firstUnreadReplyItemId: 'x2' })
+      : ok(params)
+  )
+  const source = { client, sessionId: SESSION, epoch: 'e1' }
+  const newer = [reply('x3', 3), reply('x4', 4)]
+  act(() => {
+    renderer = create(createElement(Harness, { source, drawn: newer, hasMore: true }))
+  })
+  await settle()
+  showAll(newer)
+
+  const prepended = [reply('x2', 2), ...newer]
+  act(() => {
+    renderer?.update(createElement(Harness, { source, drawn: prepended, hasMore: true }))
+  })
+  await wait(2_000)
+  expect(markReads()).toEqual([])
+
+  showAll(prepended)
+  await wait(2_000)
+  expect(markReads()).toEqual([{ epoch: 'e1', itemId: 'x4', position: { sequence: 4, index: 0 } }])
 })

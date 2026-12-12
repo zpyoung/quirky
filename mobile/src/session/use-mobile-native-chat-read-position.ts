@@ -91,11 +91,16 @@ export function useMobileNativeChatReadPosition({
     () => ({ replies, complete: !hasMore }),
     [hasMore, replies]
   )
-  const latest = useRef({ readWindow, rows, rowKeyOf, hidden })
+  const rowIndexByKey = useMemo(
+    () => new Map(rows.map((row, index) => [rowKeyOf(row), index])),
+    [rows, rowKeyOf]
+  )
+  const latest = useRef({ readWindow, rows, rowKeyOf, rowIndexByKey, hidden })
   useLayoutEffect(() => {
-    latest.current = { readWindow, rows, rowKeyOf, hidden }
-  }, [readWindow, rows, rowKeyOf, hidden])
-  const viewable = useRef<number[]>([])
+    latest.current = { readWindow, rows, rowKeyOf, rowIndexByKey, hidden }
+  }, [readWindow, rows, rowKeyOf, rowIndexByKey, hidden])
+  // by key: a prepend shifts every index, and a row newly at an old index is not yet in view
+  const viewable = useRef<string[]>([])
   const atTail = useRef(true)
 
   const look = useCallback((): void => {
@@ -103,7 +108,13 @@ export function useMobileNativeChatReadPosition({
     if (!current) {
       return
     }
-    const { readWindow: shown, rows: drawn, rowKeyOf: keyOf, hidden: covered } = latest.current
+    const {
+      readWindow: shown,
+      rows: drawn,
+      rowKeyOf: keyOf,
+      rowIndexByKey: indexOf,
+      hidden: covered
+    } = latest.current
     const foreground = !covered && appInForeground()
     const replyIds = new Set(shown.replies.map((reply) => reply.itemId))
     if (Platform.OS === 'web') {
@@ -130,8 +141,9 @@ export function useMobileNativeChatReadPosition({
     if (!foreground) {
       return
     }
+    const inView = viewable.current.flatMap((key) => indexOf.get(key) ?? [])
     current.see(
-      mobileNativeChatRowsEndingInView(viewable.current, atTail.current).flatMap((index) => {
+      mobileNativeChatRowsEndingInView(inView, atTail.current).flatMap((index) => {
         const id = drawn[index]?.id
         return id !== undefined && replyIds.has(id) ? [id] : []
       })
@@ -232,9 +244,7 @@ export function useMobileNativeChatReadPosition({
   )
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken[] }): void => {
-      viewable.current = viewableItems.flatMap((token) =>
-        token.index === null ? [] : [token.index]
-      )
+      viewable.current = viewableItems.map((token) => token.key)
       look()
     },
     [look]
