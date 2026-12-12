@@ -39,7 +39,11 @@ async function send(f: ReturnType<typeof fixture>) {
       client: { id: 'quirky-cli', type: 'desktop' }
     },
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the send path reads only these context members.
-    { runtime: f.runtime, markMutationEffectPossible: f.markEffect } as never,
+    {
+      runtime: f.runtime,
+      markMutationEffectPossible: f.markEffect,
+      orchestrationMutation: { requestId: 'request-1' }
+    } as never,
     { id: SESSION, recordPrompt: vi.fn() }
   )
 }
