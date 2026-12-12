@@ -256,7 +256,7 @@ async function startRemoteSerial(env: PassEnv, task: TaskSpec): Promise<boolean>
   return started
 }
 
-/** Dispatches pending fix packets, then ready tasks, up to the stage width. */
+/** Dispatches ready tasks up to the stage width, leaving slots for pending fix packets. */
 export async function dispatchStep(env: PassEnv): Promise<void> {
   const view = readPassView(env)
   if (!view || view.graph.mainTreePaused || view.graph.approval === 'pending') {
@@ -274,10 +274,9 @@ export async function dispatchStep(env: PassEnv): Promise<void> {
     ).length
   const locks = lockedPaths(graph)
 
+  // pending fix packets are launched by launchPendingFixPackets after this step; they keep their slot first
   for (const item of items) {
-    const target = env.targets.get(item.memberKey)
-    const base = graph.greenByMember[item.memberKey]
-    if (item.kind !== 'fix' || item.record.status !== 'pending' || free <= 0 || !target || !base) {
+    if (item.kind !== 'fix' || item.record.status !== 'pending' || free <= 0) {
       continue
     }
     const fixLocks = lockedPaths(
@@ -285,18 +284,12 @@ export async function dispatchStep(env: PassEnv): Promise<void> {
       (other) =>
         other.record.status === 'accepted' && other.record.heldBy.includes(item.checkpointId ?? '')
     )
-    const outcome = await dispatchWork(env, item, {
-      base,
-      attempt: 1,
-      prior: null,
-      contract: item.contract,
-      locks: fixLocks
-    })
-    if (outcome === 'dispatched') {
-      free -= 1
-      for (const path of item.scopeFiles) {
-        locks.add(path)
-      }
+    if (!env.targets.has(item.memberKey) || item.scopeFiles.some((path) => fixLocks.has(path))) {
+      continue
+    }
+    free -= 1
+    for (const path of item.scopeFiles) {
+      locks.add(path)
     }
   }
 

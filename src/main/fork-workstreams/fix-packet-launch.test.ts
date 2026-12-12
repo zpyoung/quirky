@@ -23,6 +23,8 @@ import { REVIEW_STAGE_DEPS, type ReviewStageDeps } from './review-stage-ops'
 import type { ScopedWorker } from './scoped-worker'
 import { isScopedWorkerSession } from './stage-kind-sessions'
 import { settleStageKindWork } from './stage-kind-runtime'
+import { resolveEngine, resolveMemberTargets } from './task-graph-engine'
+import { dispatchStep } from './task-graph-dispatch'
 import { createFakeWorker } from './task-graph-test-fixtures'
 
 const WS = 'ws_1'
@@ -202,6 +204,52 @@ describe('launchPendingFixPackets', () => {
     expect(recordOf('p1')).toMatchObject({ status: 'stopped', stopReason: 'launcher down' })
     expect(recordOf('p2').status).toBe('running')
     expect(signalKinds(h)).toContain('stage-task-stopped')
+  })
+
+  it('stops a pending packet whose member no longer resolves, with a reason and a signal', async () => {
+    await seedReview([pending('p1'), pending('p2')])
+    h.unresolvableWorkspaces.add(MEMBER_API)
+
+    await launch()
+
+    expect(fake.dispatchedIds()).toEqual([])
+    expect(recordOf('p1')).toMatchObject({ status: 'stopped' })
+    expect(recordOf('p1').stopReason).toContain(MEMBER_API)
+    expect(recordOf('p2').status).toBe('stopped')
+    expect(signalKinds(h)).toContain('stage-task-stopped')
+  })
+
+  it('dispatches each pending checkpoint packet once when a task-graph pass and the launcher race', async () => {
+    await seedRun(h, { kind: 'task-graph' })
+    await h.mutateWorkstream((draft) => {
+      const graph = draft.pipelineRun?.stages['graph']?.taskGraph
+      const checkpoint = graph?.checkpoints.at(0)
+      if (graph && checkpoint) {
+        graph.greenByMember[MEMBER_API] = START
+        checkpoint.round = round([pending('p1'), pending('p2')])
+      }
+    })
+    const ctx = runtimeCtx(h)
+    const run = h.getWorkstream().pipelineRun
+    if (!run) {
+      throw new Error('no pipeline run')
+    }
+
+    await Promise.all([
+      dispatchStep({
+        ctx,
+        wsId: WS,
+        stageId: 'graph',
+        runId: run.id,
+        worker,
+        engine: resolveEngine(),
+        targets: await resolveMemberTargets(ctx, h.getWorkstream()),
+        returnedSessionIds: new Set()
+      }),
+      launchPendingFixPackets(ctx, WS, 'graph', worker)
+    ])
+
+    expect(fake.dispatchedIds().toSorted()).toEqual(['cp1-r1-p1#1', 'cp1-r1-p2#1'])
   })
 
   it('launches pending checkpoint packets of a task-graph stage', async () => {
