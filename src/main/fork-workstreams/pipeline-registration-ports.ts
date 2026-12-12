@@ -197,6 +197,8 @@ export function createStageWorkerLauncher(
               }
             }
           : {}),
+        // a scoped worker's task worktree is not the member workspace; only a terminal can start there
+        ...(args.memberPath ? { cwd: args.memberPath } : {}),
         surface: 'terminal'
       })
       if (!isAgentLaunchResult(raw) || raw.outcome.kind !== 'terminal') {
@@ -220,6 +222,8 @@ export function createStageWorkerLauncher(
     }
     const sessionId =
       args.surface === 'chat' ? createStructuredAgentSessionId(args.agent, randomUUID) : undefined
+    // a scoped worker's task worktree is not the member workspace; the launch downgrades to a terminal
+    const cwd = args.memberPath && args.memberPath !== scope.path ? args.memberPath : undefined
     const intent: AgentLaunchIntent = {
       agent: args.agent,
       target: {
@@ -231,6 +235,7 @@ export function createStageWorkerLauncher(
       prompt: { text: args.brief, delivery: 'submit' },
       ...(Object.keys(sessionOptions).length > 0 ? { sessionOptions } : {}),
       ...(sessionId ? { sessionId } : {}),
+      ...(cwd ? { cwd } : {}),
       surface: args.surface
     }
     const context: RpcContext = { runtime }
