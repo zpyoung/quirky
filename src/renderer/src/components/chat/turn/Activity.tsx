@@ -18,7 +18,10 @@ import {
   nativeChatWorkRunStartedAt,
   nativeChatWorkRunStepDurationMs
 } from '../../../../../shared/native-chat-work-run-duration'
-import { nativeChatWorkRunDisclosure } from '../../../../../shared/native-chat-work-run-disclosure'
+import {
+  nativeChatWorkRunDisclosure,
+  nativeChatWorkRunWorking
+} from '../../../../../shared/native-chat-work-run-disclosure'
 import {
   nativeChatWorkRunStepFailed,
   type NativeChatWorkRunStep
@@ -147,6 +150,17 @@ function stepMeta(step: Extract<NativeChatWorkRunStep, { kind: 'tool' }>): {
   if (step.exitCode !== undefined && step.exitCode !== 0) {
     return {
       text: translate('components.chat.run.exitCode', 'exit {{code}}', { code: step.exitCode }),
+      bad: true
+    }
+  }
+  if (step.testFailed === true && step.outcome === 'completed') {
+    return {
+      text:
+        step.failedTests === undefined
+          ? translate('components.chat.turn.callFailed', 'Failed')
+          : translate('components.chat.run.failedCount', '{{count}} failed', {
+              count: step.failedTests
+            }),
       bad: true
     }
   }
@@ -361,7 +375,8 @@ export function WorkRun({
   boundaryAt: number | undefined
   /** The run's turn is still working, so the run keeps its live default until it settles. */
   live: boolean
-  /** The live turn's last row: its header shows the spinner and the clock. */
+  /** The live turn's last row: its header shows the spinner and the clock, as does a run whose
+   *  step is still in progress. */
   trailing: boolean
   turnEnded: boolean
   workDetail: NativeChatWorkDetail
@@ -385,7 +400,7 @@ export function WorkRun({
   const reveal = useChatWorkRunRevealSetter()
   useChatFindRunPublisher(root, { steps: findSteps.steps, reveal })
   const disclosure = nativeChatWorkRunDisclosure({ steps, live, workDetail, override })
-  const working = live && trailing
+  const working = nativeChatWorkRunWorking({ live, trailing, disclosure })
   const summary = summarizeNativeChatWorkRun(steps)
   const phrases = nativeChatWorkRunPhrases(summary)
     .map(({ phrase, count }) => phraseWords(phrase, count))

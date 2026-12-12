@@ -1,5 +1,6 @@
 import {
   nativeChatApprovalDecision,
+  nativeChatWorkRunTestVerdict,
   nativeChatWorkRunToolOutcome,
   type NativeChatWorkRunStep
 } from '../../../../shared/native-chat-work-run-steps'
@@ -27,7 +28,8 @@ export function chatWorkRunSteps(
           outcome: nativeChatWorkRunToolOutcome(body, turnEnded),
           ...(body.timing ? { timing: body.timing } : {}),
           ...(body.durationMs === undefined ? {} : { durationMs: body.durationMs }),
-          ...(body.exitCode === undefined ? {} : { exitCode: body.exitCode })
+          ...(body.exitCode === undefined ? {} : { exitCode: body.exitCode }),
+          ...nativeChatWorkRunTestVerdict(source.test)
         }
       ]
     }

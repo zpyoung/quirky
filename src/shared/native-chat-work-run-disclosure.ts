@@ -51,6 +51,23 @@ export function nativeChatWorkRunDisclosure({
   return { expanded, visible, omitted: steps.length - visible.length, current }
 }
 
+/**
+ * Whether a run's header reads as working: its turn is live and the run is the turn's latest row,
+ * or the disclosure still shows a step in progress. Narration after a running command closes the
+ * run in the plan, but the header keeps its spinner and clock until that step settles.
+ */
+export function nativeChatWorkRunWorking({
+  live,
+  trailing,
+  disclosure
+}: {
+  live: boolean
+  trailing: boolean
+  disclosure: Pick<NativeChatWorkRunDisclosure, 'current'>
+}): boolean {
+  return live && (trailing || disclosure.current.length > 0)
+}
+
 /** A manual choice, kept per step so it follows the run's members wherever they land. */
 export type NativeChatWorkRunOverride = { open: boolean; at: number }
 

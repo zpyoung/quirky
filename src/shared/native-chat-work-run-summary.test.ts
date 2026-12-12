@@ -4,7 +4,10 @@ import {
   nativeChatWorkRunPhrases,
   summarizeNativeChatWorkRun
 } from './native-chat-work-run-summary'
-import type { NativeChatWorkRunStep } from './native-chat-work-run-steps'
+import {
+  nativeChatWorkRunTestVerdict,
+  type NativeChatWorkRunStep
+} from './native-chat-work-run-steps'
 
 const tool = (
   key: string,
@@ -19,6 +22,22 @@ const words = (steps: NativeChatWorkRunStep[]) =>
     .join(', ')
 
 describe('summarizeNativeChatWorkRun', () => {
+  it('counts a command whose tests failed as failed although it exited 0', () => {
+    const steps: NativeChatWorkRunStep[] = [
+      tool(
+        '1',
+        'Bash',
+        { command: 'pytest || true' },
+        {
+          exitCode: 0,
+          ...nativeChatWorkRunTestVerdict({ state: 'failed', failed: 1 })
+        }
+      ),
+      tool('2', 'Bash', {}, { exitCode: 0, ...nativeChatWorkRunTestVerdict({ state: 'passed' }) })
+    ]
+    expect(summarizeNativeChatWorkRun(steps).failed).toBe(1)
+  })
+
   it('reads one thought and four commands as SC-4 words them', () => {
     const steps: NativeChatWorkRunStep[] = [
       { key: 't', kind: 'thought', running: false },

@@ -50,6 +50,10 @@ export type NativeChatWorkRunStep =
       exitCode?: number
       /** The call's result says it failed. */
       resultError?: boolean
+      /** The test run the call made reported failures, whatever its exit code. */
+      testFailed?: boolean
+      /** How many tests failed, when the host counted them. */
+      failedTests?: number
     }
   | { key: string; kind: 'skill'; observedAt?: number }
   | {
@@ -74,8 +78,29 @@ export function nativeChatWorkRunToolOutcome(
   return lifecycle === 'running' && turnEnded ? 'interrupted' : lifecycle
 }
 
+/** The verdict the host derived from a test command's output, as a `test-result` row states it. */
+export type NativeChatTestVerdict = {
+  state: 'running' | 'passed' | 'failed'
+  failed?: number
+}
+
+/** A call step's fields from the test result the host derived from that call. A failed verdict
+ *  marks the step failed even when the command exited 0, as `pytest || true` does. */
+export function nativeChatWorkRunTestVerdict(verdict: NativeChatTestVerdict | undefined): {
+  testFailed?: boolean
+  failedTests?: number
+} {
+  if (verdict?.state !== 'failed') {
+    return {}
+  }
+  return {
+    testFailed: true,
+    ...(verdict.failed === undefined ? {} : { failedTests: verdict.failed })
+  }
+}
+
 /** A step the reader must always see: a failed, interrupted or unverifiable call, an explicit
- *  error result or a nonzero exit code. */
+ *  error result, a nonzero exit code or a failed test verdict. */
 export function nativeChatWorkRunStepFailed(step: NativeChatWorkRunStep): boolean {
   if (step.kind !== 'tool') {
     return false
@@ -85,6 +110,7 @@ export function nativeChatWorkRunStepFailed(step: NativeChatWorkRunStep): boolea
     step.outcome === 'interrupted' ||
     step.outcome === 'unverifiable' ||
     step.resultError === true ||
+    step.testFailed === true ||
     (step.exitCode !== undefined && step.exitCode !== 0)
   )
 }

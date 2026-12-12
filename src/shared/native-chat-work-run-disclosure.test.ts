@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   nativeChatWorkRunDisclosure,
   nativeChatWorkRunOverride,
+  nativeChatWorkRunWorking,
   withNativeChatWorkRunOverride
 } from './native-chat-work-run-disclosure'
-import type { NativeChatWorkRunStep } from './native-chat-work-run-steps'
+import {
+  nativeChatWorkRunTestVerdict,
+  type NativeChatWorkRunStep
+} from './native-chat-work-run-steps'
 
 const command = (key: string, exitCode?: number): NativeChatWorkRunStep => ({
   key,
@@ -62,7 +66,7 @@ describe('nativeChatWorkRunDisclosure', () => {
       })
     expect(live([command('1'), command('2'), thinking])).toMatchObject({
       visible: ['t'],
-      current: 't'
+      current: ['t']
     })
     expect(live([command('1'), command('2')])).toMatchObject({ visible: [], current: [] })
   })
@@ -95,6 +99,56 @@ describe('nativeChatWorkRunDisclosure', () => {
       visible: ['bash', 'grep'],
       current: ['bash', 'grep']
     })
+  })
+})
+
+describe('a failed test verdict on a command that exited 0', () => {
+  it('folds a settled Compact run to that step, as a nonzero exit would (SC-5)', () => {
+    // `pytest || true` with one failed test: the host's verdict is failed, the exit code 0
+    const pytest: NativeChatWorkRunStep = {
+      ...command('pytest', 0),
+      ...nativeChatWorkRunTestVerdict({ state: 'failed', failed: 1 })
+    }
+    expect(
+      nativeChatWorkRunDisclosure({
+        steps: [command('1'), pytest, command('2')],
+        live: false,
+        workDetail: 'compact',
+        override: undefined
+      })
+    ).toEqual({ expanded: false, visible: ['pytest'], omitted: 2, current: [] })
+  })
+})
+
+describe('nativeChatWorkRunWorking', () => {
+  // the plan closes a run at narration, so a command still running there is not the trailing row
+  it('keeps a run working while its command runs past narration, until the command settles', () => {
+    const running: NativeChatWorkRunStep = { ...command('bash'), outcome: 'running' }
+    const view = (steps: NativeChatWorkRunStep[], trailing: boolean) => {
+      const disclosure = nativeChatWorkRunDisclosure({
+        steps,
+        live: true,
+        workDetail: 'compact',
+        override: undefined
+      })
+      return {
+        visible: disclosure.visible,
+        working: nativeChatWorkRunWorking({ live: true, trailing, disclosure })
+      }
+    }
+    expect(view([command('1'), running], false)).toEqual({ visible: ['bash'], working: true })
+    expect(view([command('1'), command('bash')], false)).toEqual({ visible: [], working: false })
+    expect(view([command('1'), command('bash')], true)).toEqual({ visible: [], working: true })
+  })
+
+  it('never reads a settled turn as working', () => {
+    const disclosure = nativeChatWorkRunDisclosure({
+      steps: [{ ...command('bash'), outcome: 'running' }],
+      live: false,
+      workDetail: 'compact',
+      override: undefined
+    })
+    expect(nativeChatWorkRunWorking({ live: false, trailing: true, disclosure })).toBe(false)
   })
 })
 

@@ -303,4 +303,64 @@ describe('WorkRun', () => {
     )
     expect(screen.getByRole('button', { name: 'Show 1 more step' })).toBeInTheDocument()
   })
+
+  it('folds a Compact run to a command whose tests failed although it exited 0 (SC-5)', () => {
+    sequence = 0
+    // `pytest || true` with one failed test: the host derives a failed verdict from the counts
+    const items = [
+      row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+      command('c1'),
+      command('c2'),
+      row('t1', {
+        kind: 'test-result',
+        callId: 'c2',
+        command: 'pytest || true',
+        state: 'failed',
+        failed: 1,
+        passed: 4
+      }),
+      row('a1', { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] })
+    ]
+    render(<Runs items={items} workDetail="compact" live={false} />)
+    expect(screen.getByRole('button', { expanded: false })).toHaveTextContent('· 1 failed')
+    const [failed, ...rest] = drawnSteps()
+    expect(rest).toHaveLength(0)
+    expect(failed).toHaveAttribute('data-step-failed', 'true')
+    expect(failed).toHaveTextContent('echo c2')
+    expect(failed?.querySelector('details')).toHaveAttribute('open')
+  })
+
+  it('keeps a command running past narration live until it settles (SC-10)', () => {
+    const items = (state: 'running' | 'completed') => {
+      sequence = 0
+      return [
+        row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+        command('c1'),
+        row('c2', {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pnpm build' },
+          callId: 'c2',
+          state
+        }),
+        row('a1', {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'The build is still going.' }]
+        })
+      ]
+    }
+    // the narration closes the run in the plan, so this run is never the turn's trailing row
+    const { rerender } = render(<Runs items={items('running')} workDetail="compact" live />)
+    const run = document.querySelector('[data-work-run]')
+    expect(run).toHaveAttribute('data-run-live', 'true')
+    expect(screen.getByRole('button', { expanded: false })).toHaveTextContent(/^Working/)
+    expect(screen.getByRole('button', { expanded: false })).not.toHaveTextContent('Worked for')
+    expect(drawnSteps().map((step) => step.dataset.callState)).toEqual(['running'])
+
+    rerender(<Runs items={items('completed')} workDetail="compact" live />)
+    expect(document.querySelector('[data-work-run]')).not.toHaveAttribute('data-run-live')
+    expect(screen.getByRole('button', { expanded: false })).toHaveTextContent(/^Worked for/)
+    expect(drawnSteps()).toHaveLength(0)
+  })
 })

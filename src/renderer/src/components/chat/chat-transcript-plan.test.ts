@@ -5,6 +5,9 @@ import type {
 } from '../../../../shared/agent-session-journal-types'
 import { projectChatTurns } from './chat-turns'
 import { planChatTranscript, type ChatTranscriptPlan } from './chat-transcript-plan'
+import { chatWorkRunSteps } from './chat-work-run-steps'
+import { nativeChatWorkRunDisclosure } from '../../../../shared/native-chat-work-run-disclosure'
+import { summarizeNativeChatWorkRun } from '../../../../shared/native-chat-work-run-summary'
 
 let sequence = 0
 
@@ -243,5 +246,60 @@ describe('planChatTranscript', () => {
       'card',
       'prose:a2'
     ])
+  })
+
+  it("carries a failed test verdict into its call's step when the command exited 0 (SC-5)", () => {
+    // `pytest || true` with one failed test: the host derives a failed verdict from the counts
+    const runSteps = (verdictAgent?: string) => {
+      sequence = 0
+      const turns = projectChatTurns(
+        [
+          user('u1'),
+          call('c0'),
+          row('c1', {
+            kind: 'tool-call',
+            name: 'Bash',
+            input: { command: 'pytest || true' },
+            callId: 'toolu_1',
+            state: 'completed',
+            exitCode: 0
+          }),
+          row(
+            't1',
+            {
+              kind: 'test-result',
+              callId: 'toolu_1',
+              command: 'pytest || true',
+              state: 'failed',
+              failed: 1,
+              passed: 4
+            },
+            verdictAgent === undefined ? {} : { agentId: verdictAgent }
+          ),
+          reply('a1', 'All set.')
+        ],
+        { sessionAgent: 'claude' }
+      )
+      const plan = planChatTranscript(turns, { sessionId: 's1', epoch: 1 })
+      const run = plan.rowsByTurn.get('turn-u1')?.find((planned) => planned.kind === 'run')
+      return {
+        drawn: drawn(plan, 'turn-u1'),
+        steps: chatWorkRunSteps(run?.kind === 'run' ? run.stepKeys : [], plan.sources, true)
+      }
+    }
+    const { drawn: rows, steps } = runSteps()
+    expect(rows).toEqual(['stamp', 'user', 'run:c0,c1', 'prose:a1'])
+    expect(steps[1]).toMatchObject({ exitCode: 0, testFailed: true, failedTests: 1 })
+    expect(summarizeNativeChatWorkRun(steps).failed).toBe(1)
+    expect(
+      nativeChatWorkRunDisclosure({
+        steps,
+        live: false,
+        workDetail: 'compact',
+        override: undefined
+      }).visible
+    ).toEqual([steps[1]?.key])
+    // a subagent's result for the same call id names a call of its own, not the root's
+    expect(runSteps('T3').steps[1]).not.toHaveProperty('testFailed')
   })
 })
