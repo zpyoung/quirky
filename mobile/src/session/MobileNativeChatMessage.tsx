@@ -343,6 +343,35 @@ function MobileNativeChatMessageImpl({
       </>
     )
   }
+  const toolRun = (
+    <ToolRun
+      blocks={tools}
+      {...(workRunPlan ? { plan: workRunPlan } : {})}
+      {...(workRunProducer ? { producer: workRunProducer } : {})}
+      disclosureId={runOwner ?? rowKey ?? message.id}
+      asides={asides}
+      activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
+      trailing={trailingRun}
+      awaitingAnswer={askPending}
+      previousTodoWrite={previousTodoWrite}
+      previousUpdatePlan={previousUpdatePlan}
+      fontScale={fontScale}
+      onOpenFile={onOpenFile}
+    />
+  )
+  // A run headed by a thought, a used skill or an answered permission draws as that run, the row
+  // inside it as a step, so a subagent's lone permission still reads under its named head.
+  if (workRun && blocksOfTools.length === 0) {
+    return (
+      <>
+        {stampRow}
+        <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
+          <View style={styles.content}>{toolRun}</View>
+        </View>
+        {footerRow}
+      </>
+    )
+  }
   if (receipt) {
     return (
       <>
@@ -525,22 +554,7 @@ function MobileNativeChatMessageImpl({
         )}
         {isUser ? null : showFull}
         {askRow}
-        {showToolRun ? (
-          <ToolRun
-            blocks={tools}
-            {...(workRunPlan ? { plan: workRunPlan } : {})}
-            {...(workRunProducer ? { producer: workRunProducer } : {})}
-            disclosureId={runOwner ?? rowKey ?? message.id}
-            asides={asides}
-            activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
-            trailing={trailingRun}
-            awaitingAnswer={askPending}
-            previousTodoWrite={previousTodoWrite}
-            previousUpdatePlan={previousUpdatePlan}
-            fontScale={fontScale}
-            onOpenFile={onOpenFile}
-          />
-        ) : null}
+        {showToolRun ? toolRun : null}
       </Content>
       {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
       {/* Always shown, so the row never shifts when copy appears. */}

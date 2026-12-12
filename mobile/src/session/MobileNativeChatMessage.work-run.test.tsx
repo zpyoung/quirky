@@ -5,6 +5,7 @@ import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
+import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import type { RpcClient } from '../transport/rpc-client'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
@@ -54,6 +55,10 @@ vi.mock('lucide-react-native', () => ({
   Pencil: 'Pencil',
   Plug: 'Plug',
   Search: 'Search',
+  ShieldCheck: 'ShieldCheck',
+  ShieldOff: 'ShieldOff',
+  ShieldQuestion: 'ShieldQuestion',
+  ShieldX: 'ShieldX',
   SquareTerminal: 'SquareTerminal',
   Wrench: 'Wrench'
 }))
@@ -128,6 +133,60 @@ it('draws a run that opens on a thought as one header, the thought inside it', (
   expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(1)
   expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Read', 'a.ts', 'pnpm test']))
   expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
+})
+
+// before the fix a run headed by a permission drew the standalone receipt, losing its named head
+it("draws a subagent's lone permission as its named run, the receipt a step inside (SC-13)", () => {
+  const allowed: NativeChatResolvedPrompt = {
+    kind: 'approval',
+    title: 'Run a command',
+    detail: 'pnpm vitest run src/main/native-chat/shared-skills',
+    options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+    resolution: {
+      state: 'resolved',
+      selectedOptionId: 'allow',
+      resolvedBy: null,
+      resolvedAt: 5_000
+    }
+  }
+  const approval: NativeChatMessage = {
+    id: 'approval-1',
+    role: 'system',
+    blocks: [{ type: 'text', text: 'Run a command' }],
+    timestamp: 4_000,
+    source: 'transcript',
+    agentId: 'task-3'
+  }
+  act(() => {
+    renderer = create(
+      createElement(MobileNativeChatMessage, {
+        message: approval,
+        receipt: allowed,
+        workRun: [approval],
+        workRunProducer: 'Build T3',
+        workRunPlan: {
+          stepKeys: ['step:approval'],
+          steps: [
+            { key: 'step:approval', kind: 'approval', decision: 'allowed', resolvedAt: 5_000 }
+          ],
+          blockSteps: new Map(),
+          rowSteps: new Map([['approval-1', 'step:approval']])
+        },
+        runAsideRows: { skillUses: new Map(), receipts: new Map([['approval-1', allowed]]) },
+        structuredActivityUi: true,
+        activeTurnIsWorking: false
+      })
+    )
+  })
+  const tree = renderer!
+  const head = tree.root.find(
+    (node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion
+  )
+  expect(head.props.accessibilityLabel).toMatch(/^Build T3 · .*allowed 1 request/i)
+  act(() => head.props.onPress())
+  expect(
+    tree.root.findAll((node) => node.props.testID === 'native-chat-approval-receipt')
+  ).toHaveLength(1)
 })
 
 it('draws nothing for a row a run absorbed', () => {

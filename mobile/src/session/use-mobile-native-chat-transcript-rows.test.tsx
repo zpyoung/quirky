@@ -131,7 +131,7 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     expect(settled[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['a1'])
   })
 
-  it('heads a run with the row whose words precede its calls, and lets a lone thought stand', () => {
+  it('heads a run with the row whose words precede its calls, and runs a lone thought alone', () => {
     const lead: NativeChatMessage = {
       id: 'a1',
       role: 'assistant',
@@ -144,7 +144,8 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     }
     const messages = [userMessage('u1'), thought('r1'), lead, toolRow('a2'), answer('a3')]
     const { resolved } = rows(messages, false)
-    expect(resolved[1]?.workRun).toBeUndefined()
+    // the lead's words end the thought's run, which keeps its own head and disclosure
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['r1'])
     expect(resolved[2]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
       'a1',
       'a2'
@@ -378,17 +379,33 @@ describe('work run steps on the phone, as desktop plans them', () => {
         resolvedAt: 5_000
       }
     }
+    const roster: NativeChatMessage = {
+      id: 'roster',
+      role: 'assistant',
+      blocks: [
+        { type: 'subagent', id: 'task-3', label: 'Build T3', state: 'working', groupId: 'turn-1' }
+      ],
+      timestamp: null,
+      source: 'transcript'
+    }
     const messages = [
       userMessage('u1'),
+      roster,
       toolRow('c1'),
       { ...systemRow('approval-1'), agentId: 'task-3', producerKind: 'agent' as const },
       toolRow('c2')
     ]
     const resolved = resolve({ messages, receipts: new Map([['approval-1', allowed]]) })
+    // the permission alone between root calls is still T3's named run, not a standalone receipt
     expect(
       resolved.map((row) => row.workRun?.map((member: NativeChatMessage) => member.id) ?? null)
-    ).toEqual([null, ['c1'], null, ['c2']])
-    expect(resolved[2]?.joinsWorkRun === true).toBe(false)
+    ).toEqual([null, null, ['c1'], ['approval-1'], ['c2']])
+    expect(resolved[3]?.joinsWorkRun === true).toBe(false)
+    expect(resolved[3]?.workRunProducer).toBe('Build T3')
+    expect(resolved[3]?.workRunPlan?.steps).toEqual([
+      expect.objectContaining({ kind: 'approval', decision: 'allowed', resolvedAt: 5_000 })
+    ])
+    expect(resolved[2]?.workRunProducer).toBeUndefined()
   })
 
   it('draws a skill use and an answered approval inside the run, as steps', () => {

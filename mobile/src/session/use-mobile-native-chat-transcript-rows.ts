@@ -64,7 +64,8 @@ export type MobileNativeChatRunPlan = {
 }
 
 export type MobileNativeChatWorkRuns = {
-  /** Each run's drawing row, its first row with calls, with every member in order. */
+  /** Each run's drawing row, its first row with calls or, in a run without calls, its first
+   *  member, with every member in order. */
   heads: ReadonlyMap<number, readonly NativeChatMessage[]>
   /** The other members, which the drawing row draws, and test results their call's step shows. */
   joined: ReadonlySet<number>
@@ -237,7 +238,7 @@ function turnEndedAt(status: NativeChatTurnStatus | undefined): number | undefin
 }
 
 /** The shared plan over the phone's rows, mapped back to row indexes: a run draws at its first
- *  row with calls, and a run with no call leaves each of its rows to draw on its own. */
+ *  row with calls, and a run of thoughts, skills or answered approvals alone at its first row. */
 function mobileNativeChatTranscriptPlan({
   rows,
   turnKeys,
@@ -314,7 +315,8 @@ function mobileNativeChatTranscriptPlan({
     if (row.kind !== 'run') {
       continue
     }
-    const headKey = row.stepKeys.find((key) => kinds.get(key) === 'tool')
+    // not the run's first member: a thought before a lead row would hide the lead's words
+    const headKey = row.stepKeys.find((key) => kinds.get(key) === 'tool') ?? row.stepKeys[0]
     const head = headKey === undefined ? undefined : rowOf.get(headKey)
     if (head === undefined) {
       continue
