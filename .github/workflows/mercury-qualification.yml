@@ -1,0 +1,54 @@
+name: Mercury gateway qualification
+on:
+  push:
+    branches: ['zpyoung/mercury-995-gateway-proof']
+    paths:
+      - 'tests/tools/mercury-qualification/**'
+      - '.github/workflows/mercury-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mercury-qualification-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  MERCURY_REPOSITORY: zpyoung/mercury-hermes-rust-rewrite
+  MERCURY_PIN: cda9167e28368f1bad57dbb8a8d123897c94ff51
+  MERCURY_UPSTREAM: https://github.com/itsflownium/mercury-hermes-rust-rewrite.git
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ env.MERCURY_REPOSITORY }}
+          ref: ${{ env.MERCURY_PIN }}
+          path: .cache/mercury
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - id: cargo-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .cache/mercury/target
+          key: mercury-gateway-${{ runner.os }}-${{ runner.arch }}-${{ env.MERCURY_PIN }}
+      - name: Build and record provenance
+        env:
+          CARGO_CACHE_HIT: ${{ steps.cargo-cache.outputs.cache-hit }}
+        run: bash tests/tools/mercury-qualification/build-provenance.sh .cache/mercury .cache/mercury-build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mercury-gateway-build
+          path: .cache/mercury-build
+          retention-days: 30
