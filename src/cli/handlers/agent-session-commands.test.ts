@@ -3,9 +3,10 @@ import { normalizeCommandPositionals, parseArgs } from '../args'
 import { dispatch, type HandlerContext } from '../dispatch'
 import { RuntimeClientError } from '../runtime-client'
 import { AGENT_SESSION_COMMAND_SPECS } from '../specs/agent-sessions'
+import type * as ChatEnvelope from './chat-mutation-envelope'
 
 vi.mock('./chat-mutation-envelope', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./chat-mutation-envelope')>()),
+  ...(await importOriginal<typeof ChatEnvelope>()),
   readStatusSessions: async () => []
 }))
 

@@ -11,7 +11,7 @@ function fixture(matches: boolean[]) {
   const runtime = new Proxy(
     {
       resolveLiveLeafForHandle: () => ({ ptyId: 'pty-1' }),
-      getDriver: () => null,
+      getDriver: () => ({ kind: 'idle' }),
       matchesTerminalAgentSession,
       getTerminalAgentStatus: async () => ({ isRunningAgent: true, status: 'idle' }),
       sendTerminalAgentPrompt: async (
