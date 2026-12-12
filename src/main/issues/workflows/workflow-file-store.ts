@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from 'node:fs'
+import { statSync, watch, type FSWatcher } from 'node:fs'
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { IssuesError } from '../../../shared/issues/issues-error'
@@ -23,6 +23,8 @@ import type { WorkflowChange, WorkflowRevisions } from './workflow-revisions'
 const YAML_SUFFIX = '.yaml'
 const FOLDER_NAME_SEPARATOR = /:/g
 
+type ArmedWatcher = { watcher: FSWatcher; directoryId: string }
+
 type FileColumns = {
   materialized_hash?: string | null
   file_state?: 'ok' | 'invalid' | 'missing'
@@ -32,6 +34,15 @@ type FileColumns = {
 /** The directory name a project's workflow files live under. */
 export function projectDirectoryName(projectKey: string): string {
   return projectKey.replace(FOLDER_NAME_SEPARATOR, '-')
+}
+
+function directoryIdOf(path: string): string | null {
+  try {
+    const { dev, ino } = statSync(path)
+    return `${dev}:${ino}`
+  } catch {
+    return null
+  }
 }
 
 function isMissingFile(error: unknown): boolean {
@@ -57,7 +68,7 @@ function problemsOf(error: unknown): string | null {
  * `root` is the directory that holds the project directories.
  */
 export class WorkflowFileStore {
-  private readonly watchers = new Map<string, FSWatcher>()
+  private readonly watchers = new Map<string, ArmedWatcher>()
   private chain: Promise<void> = Promise.resolve()
   private watching = false
   private tempCounter = 0
@@ -79,7 +90,7 @@ export class WorkflowFileStore {
     }
   }
 
-  /** Re-arms the watchers that died, when the store is watching at all. */
+  /** Re-arms the watchers that died or lost their directory, when the store is watching at all. */
   rearm(): void {
     if (this.watching) {
       this.watch()
@@ -89,7 +100,7 @@ export class WorkflowFileStore {
   stop(): void {
     this.watching = false
     this.stopListening()
-    for (const watcher of this.watchers.values()) {
+    for (const { watcher } of this.watchers.values()) {
       watcher.close()
     }
     this.watchers.clear()
@@ -121,9 +132,16 @@ export class WorkflowFileStore {
     })
   }
 
-  /** Rewrites the workflow's file from its live revision and clears any file problem. */
+  /**
+   * Rewrites the workflow's file from its live revision and clears any file problem. Resolves
+   * only once the file is written; rejects when it cannot be, leaving the file problem in place.
+   */
   restore(workflowUid: string): Promise<void> {
-    return this.enqueue(() => this.writeLive(workflowUid))
+    return this.enqueueReporting(async () => {
+      if (!(await this.writeLive(workflowUid))) {
+        throw new IssuesError('not_found', 'Workflow has no live revision to restore')
+      }
+    })
   }
 
   /**
@@ -142,7 +160,7 @@ export class WorkflowFileStore {
   /** Moves a project's files after its key changed. The rows have already moved; this is best effort. */
   moveProject(fromKey: string, toKey: string): Promise<void> {
     return this.enqueue(async () => {
-      this.watchers.get(fromKey)?.close()
+      this.watchers.get(fromKey)?.watcher.close()
       this.watchers.delete(fromKey)
       const from = this.directory(fromKey)
       const to = this.directory(toKey)
@@ -156,12 +174,16 @@ export class WorkflowFileStore {
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {
+    return this.enqueueReporting(task).catch(() => undefined)
+  }
+
+  /** Queues the task like `enqueue`, but hands its failure to the caller. The queue itself keeps going. */
+  private enqueueReporting(task: () => Promise<void>): Promise<void> {
     const run = this.chain.then(task)
-    const settled = run.catch((error: unknown) => {
+    this.chain = run.catch((error: unknown) => {
       this.ctx.log(`workflow file work failed: ${errorText(error)}`, error)
     })
-    this.chain = settled
-    return settled
+    return run
   }
 
   private directory(projectKey: string): string {
@@ -204,7 +226,16 @@ export class WorkflowFileStore {
   }
 
   private arm(projectKey: string): void {
-    if (this.watchers.has(projectKey)) {
+    const directoryId = directoryIdOf(this.directory(projectKey))
+    const armed = this.watchers.get(projectKey)
+    if (armed && armed.directoryId === directoryId) {
+      return
+    }
+    if (armed) {
+      armed.watcher.close()
+      this.watchers.delete(projectKey)
+    }
+    if (directoryId === null) {
       return
     }
     try {
@@ -219,9 +250,14 @@ export class WorkflowFileStore {
       })
       watcher.on('error', () => {
         watcher.close()
-        this.watchers.delete(projectKey)
+        if (this.watchers.get(projectKey)?.watcher === watcher) {
+          this.watchers.delete(projectKey)
+        }
       })
-      this.watchers.set(projectKey, watcher)
+      this.watchers.set(projectKey, { watcher, directoryId })
+      if (armed) {
+        void this.scan(projectKey)
+      }
     } catch {
       // the directory is not there yet; the next watch() or write arms it
     }
@@ -263,23 +299,29 @@ export class WorkflowFileStore {
     })
   }
 
-  /** Records the hash first, then writes, so a crash between them leaves a file the next materialize replaces. */
-  private async writeLive(workflowUid: string): Promise<void> {
+  /**
+   * Records the hash first, then writes, so a crash between them leaves a file the next
+   * materialize replaces. The file problem is cleared only once the file holds the live text.
+   * Returns false when the workflow has no live text to write.
+   */
+  private async writeLive(workflowUid: string): Promise<boolean> {
     const workflow = readWorkflow(this.ctx.store.connection(), workflowUid)
     const text =
       workflow && workflow.archivedAt === null ? this.revisions.liveYaml(workflowUid) : null
     if (!workflow || text === null) {
-      return
+      return false
     }
-    this.setColumns(
-      workflow,
-      { materialized_hash: sha256(text), file_state: 'ok', file_problems_json: null },
-      workflow.fileState !== 'ok'
-    )
+    this.setColumns(workflow, { materialized_hash: sha256(text) }, false)
     const path = this.fileOf(workflow.projectKey, workflow.slug)
     if ((await this.readFileText(path)) !== text) {
       await this.writeAtomically(path, text)
     }
+    this.setColumns(
+      workflow,
+      { file_state: 'ok', file_problems_json: null },
+      workflow.fileState !== 'ok'
+    )
+    return true
   }
 
   private async removeFile(workflowUid: string): Promise<void> {

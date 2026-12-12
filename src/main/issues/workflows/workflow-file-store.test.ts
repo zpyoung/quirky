@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { serializeWorkflow } from '../../../shared/issues/workflows/workflow-yaml'
 import { HUMAN, QUIRKY_KEY } from '../issues-fixtures'
 import { sha256 } from './workflow-engine-context'
@@ -132,6 +132,51 @@ describe('workflow files', () => {
     expect(restored.fileState).toBe('ok')
     expect(restored.problems).toEqual([])
     expect(await readFile(fileFor('hot-bugs'), 'utf8')).toBe(live)
+  })
+
+  it('rejects Restore and keeps the file problem when the file cannot be written', async () => {
+    const uid = await savedAndWritten({ enable: true })
+    const live = h.engine.revisions.liveYaml(uid)
+    await writeFile(fileFor('hot-bugs'), 'name: [unclosed')
+    await files.scan(QUIRKY_KEY)
+    await rm(fileFor('hot-bugs'))
+    await mkdir(fileFor('hot-bugs'))
+
+    await expect(files.restore(uid)).rejects.toThrow()
+
+    const stuck = h.engine.revisions.detail(uid)
+    expect(stuck.fileState).toBe('invalid')
+    expect(stuck.problems.length).toBeGreaterThan(0)
+
+    await rm(fileFor('hot-bugs'), { recursive: true })
+    await files.restore(uid)
+    expect(h.engine.revisions.detail(uid).fileState).toBe('ok')
+    expect(await readFile(fileFor('hot-bugs'), 'utf8')).toBe(live)
+  })
+
+  it('rejects Restore for a workflow that has no live revision', async () => {
+    await expect(files.restore('no-such-workflow')).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('follows a project directory that was deleted and recreated', async () => {
+    await savedAndWritten({ enable: false })
+    files.watch()
+    await rm(join(root, PROJECT_DIRECTORY), { recursive: true })
+    await mkdir(join(root, PROJECT_DIRECTORY))
+    files.rearm()
+
+    await writeFile(
+      fileFor('also-bugs'),
+      serializeWorkflow(hotBugs({ id: 'also-bugs', name: 'Also bugs' }))
+    )
+
+    await vi.waitFor(() => {
+      const created = h.store
+        .connection()
+        .prepare('SELECT uid FROM workflows WHERE slug = ?')
+        .get('also-bugs')
+      expect(created).toBeDefined()
+    })
   })
 
   it('creates no proposal when the live text is restored under a newer proposal', async () => {
