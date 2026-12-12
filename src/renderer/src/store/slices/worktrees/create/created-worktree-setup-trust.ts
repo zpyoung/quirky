@@ -2,11 +2,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import { confirmCreatedWorktreeSetupContent } from '@/lib/ensure-hooks-confirmed'
-import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
-import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY } from '../../../../../../shared/worktree-runtime-capabilities'
 import type {
   CreateWorktreeResult,
   RunApprovedWorktreeSetupArgs,
@@ -75,6 +72,14 @@ function reviewCreatedWorktreeSetup(
           'Approved. Update Quirky on the workspace host to run setup for an existing workspace.'
         )
       )
+    } else if (outcome.status === 'host_only') {
+      toast.warning(
+        translate(
+          'worktree.setupTrust.hostOnly',
+          "Setup didn't run. Open this workspace in Quirky on its host and review the setup commands there."
+        ),
+        { duration: SETUP_SKIPPED_TOAST_MS }
+      )
     }
   })().catch((error: unknown) => {
     console.error('Failed to run the approved workspace setup:', error)
@@ -112,16 +117,8 @@ async function runApprovedWorktreeSetup(
   args: RunApprovedWorktreeSetupArgs
 ): Promise<RunApprovedWorktreeSetupResult> {
   if (target.kind === 'environment') {
-    const supported = await runtimeEnvironmentSupportsCapability(
-      target.environmentId,
-      WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY
-    ).catch(() => false)
-    return supported
-      ? callRuntimeRpc<RunApprovedWorktreeSetupResult>(target, 'worktree.runApprovedSetup', {
-          worktree: toRuntimeWorktreeSelector(args.worktreeId),
-          approvedSetupHash: args.approvedSetupHash
-        })
-      : { status: 'unsupported' }
+    // a paired connection proves a device, not that the owner is at the host
+    return { status: 'host_only' }
   }
   const run = window.api.worktrees.runApprovedSetup
   return run ? run(args) : { status: 'unsupported' }

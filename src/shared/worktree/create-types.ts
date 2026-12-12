@@ -48,8 +48,9 @@ export type SetupTrustMismatch = { contentHash: string; scriptContent: string }
 export type RunApprovedWorktreeSetupArgs = { worktreeId: string; approvedSetupHash: string }
 
 export type RunApprovedWorktreeSetupResult =
-  // `unsupported`: the client's host predates the operation.
-  | { status: 'started' | 'not_configured' | 'unsupported' }
+  // `unsupported`: the client's host predates the operation. `host_only`: only the host's own app
+  // starts reviewed setup, so a paired client or an agent is told to review it there.
+  | { status: 'started' | 'not_configured' | 'unsupported' | 'host_only' }
   // The content changed again since the prompt; nothing ran.
   | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
 

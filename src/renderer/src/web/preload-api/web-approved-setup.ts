@@ -1,21 +1,12 @@
-import { WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY } from '../../../../shared/worktree-runtime-capabilities'
 import type {
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult
 } from '../../../../shared/worktree/create-types'
-import { toRuntimeWorktreeSelector } from '../../runtime/runtime-worktree-selector'
-import { callRuntimeResult, getRemoteRuntimeStatus } from './web-runtime-calls'
 
-/** Paired web clients run approved setup on their host; older hosts lack the method. */
+/** A paired web client proves a device, not that the owner is at the host, so it never starts
+ *  reviewed setup; the host's own app does. */
 export async function runApprovedSetupOnWebHost(
-  args: RunApprovedWorktreeSetupArgs
+  _args: RunApprovedWorktreeSetupArgs
 ): Promise<RunApprovedWorktreeSetupResult> {
-  const status = await getRemoteRuntimeStatus()
-  if (!status.capabilities?.includes(WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY)) {
-    return { status: 'unsupported' }
-  }
-  return callRuntimeResult<RunApprovedWorktreeSetupResult>('worktree.runApprovedSetup', {
-    worktree: toRuntimeWorktreeSelector(args.worktreeId),
-    approvedSetupHash: args.approvedSetupHash
-  })
+  return { status: 'host_only' }
 }

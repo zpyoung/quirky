@@ -35,34 +35,37 @@ function createRuntimeDouble() {
 }
 
 describe('worktree.runApprovedSetup callers', () => {
-  it.each<[string, RpcCallerIdentity]>([
-    ['the desktop app', { kind: 'desktop' }],
-    ['a paired desktop or web client', { kind: 'paired-device', deviceId: 'paired-desktop' }]
-  ])('answers %s', async (_label, caller) => {
+  it("answers the host's own desktop app", async () => {
     const { runtime, showManagedWorktree } = createRuntimeDouble()
     const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
 
     await expect(
-      dispatcher.dispatch(request, { caller, clientKind: 'runtime' })
-    ).resolves.toMatchObject({
-      ok: true,
-      result: { status: 'not_configured' }
-    })
+      dispatcher.dispatch(request, { caller: { kind: 'desktop' } })
+    ).resolves.toMatchObject({ ok: true, result: { status: 'not_configured' } })
     expect(showManagedWorktree).toHaveBeenCalledOnce()
   })
 
-  it.each<[string, RpcCallerIdentity | undefined]>([
-    ['an agent CLI', { kind: 'local-cli' }],
-    ['an in-process agent', { kind: 'avatar', sessionId: 'avatar-session' }],
-    ['a caller with no identity', undefined]
-  ])('refuses %s before it reads or starts anything', async (_label, caller) => {
+  it.each<[string, { caller?: RpcCallerIdentity; clientKind?: 'mobile' | 'runtime' }]>([
+    [
+      'a paired desktop, web client or CLI',
+      { caller: { kind: 'paired-device', deviceId: 'paired-runtime' }, clientKind: 'runtime' }
+    ],
+    [
+      'a paired phone',
+      { caller: { kind: 'paired-device', deviceId: 'paired-phone' }, clientKind: 'mobile' }
+    ],
+    ['an agent CLI', { caller: { kind: 'local-cli' } }],
+    ['an in-process agent', { caller: { kind: 'avatar', sessionId: 'avatar-session' } }],
+    ['a caller with no identity', {}]
+  ])('sends %s to the host before it reads or starts anything', async (_label, transport) => {
     const { runtime, showManagedWorktree, provisionManagedWorktreeTerminals } =
       createRuntimeDouble()
     const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
 
-    const response = await dispatcher.dispatch(request, caller ? { caller } : {})
-
-    expect(response).toMatchObject({ ok: false })
+    await expect(dispatcher.dispatch(request, transport)).resolves.toMatchObject({
+      ok: true,
+      result: { status: 'host_only' }
+    })
     expect(showManagedWorktree).not.toHaveBeenCalled()
     expect(provisionManagedWorktreeTerminals).not.toHaveBeenCalled()
   })

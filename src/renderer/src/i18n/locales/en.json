@@ -23479,6 +23479,7 @@
       "changedAgain": "Setup didn't run: this workspace's quirky.yaml changed again since you reviewed it.",
       "reviewAction": "Review setup",
       "hostUnsupported": "Approved. Update Quirky on the workspace host to run setup for an existing workspace.",
+      "hostOnly": "Setup didn't run. Open this workspace in Quirky on its host and review the setup commands there.",
       "runFailed": "Could not start setup.",
       "branchDiffersTitle": "This workspace's branch has different setup commands",
       "branchDiffersBody": "The workspace was created, but its setup didn't run: its branch's quirky.yaml differs from what you approved. Run these for this workspace only if you trust {{repo}}.",
