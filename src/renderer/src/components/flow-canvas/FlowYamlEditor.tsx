@@ -54,6 +54,7 @@ export function FlowYamlEditor({
   const fontSize = computeEditorFontSize(settings?.terminalFontSize ?? 13, editorFontZoomLevel)
   const fontFamily = resolveEditorFontFamily(settings)
   const isDark = useDocumentDarkTheme()
+  const hasMarkers = (markers?.length ?? 0) > 0
 
   const options = useMemo<editor.IStandaloneEditorConstructionOptions>(
     () => ({
@@ -74,6 +75,7 @@ export function FlowYamlEditor({
       padding: { top: 12, bottom: 12 },
       readOnly,
       renderLineHighlight: 'line',
+      renderValidationDecorations: hasMarkers ? 'on' : 'editable',
       scrollBeyondLastLine: false,
       scrollbar: {
         horizontalScrollbarSize: 8,
@@ -83,7 +85,7 @@ export function FlowYamlEditor({
       tabSize: 2,
       wordWrap: 'off'
     }),
-    [ariaLabel, fontFamily, fontSize, readOnly]
+    [ariaLabel, fontFamily, fontSize, hasMarkers, readOnly]
   )
 
   const applyMarkers = useCallback(() => {

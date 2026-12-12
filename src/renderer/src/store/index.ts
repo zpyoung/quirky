@@ -59,6 +59,7 @@ import { createWorkspaceAttentionSlice } from './slices/workspace-attention/work
 import { createAsksSlice } from './slices/fork-ask-question-tool/asks'
 import { createNeedsYouSlice } from './slices/needs-you/needs-you-slice'
 import { createIssuesSlice } from './slices/issues'
+import { createIssueWorkflowsSlice } from './slices/issue-workflows'
 import { createLoopsSlice } from '@/fork-loops/loops-slice'
 import { createWorkstreamsSlice } from '@/fork-workstreams/workstreams-slice'
 import { createHeimdallFleetSlice } from './slices/fork-heimdall/fleet'
@@ -105,6 +106,8 @@ export const useAppStore = create<AppState>()(
         }
         // Why: the inner api is only reachable here, before create() copies subscribe onto the hook.
         installStoreListenerCensus(a[2])
+        const issuesSlice = createIssuesSlice(...a)
+        const issueWorkflowsSlice = createIssueWorkflowsSlice(...a)
         return {
           ...createRepoSlice(...a),
           ...createSparsePresetsSlice(...a),
@@ -154,12 +157,18 @@ export const useAppStore = create<AppState>()(
           ...createStructuredSessionLaunchDirectorySlice(...a),
           ...createStructuredChatSleptAtSlice(...a),
           ...createWorkspaceAttentionSlice(...a),
-          ...createIssuesSlice(...a),
+          ...issuesSlice,
+          ...issueWorkflowsSlice,
           ...createAsksSlice(...a),
           ...createNeedsYouSlice(...a),
           ...createLoopsSlice(...a),
           ...createWorkstreamsSlice(...a),
-          ...createHeimdallFleetSlice(...a)
+          ...createHeimdallFleetSlice(...a),
+          // engine writes go through the issue store, so workflow state follows every issues change
+          applyIssuesChanged: (...change: Parameters<typeof issuesSlice.applyIssuesChanged>) => {
+            issuesSlice.applyIssuesChanged(...change)
+            issueWorkflowsSlice.applyIssueWorkflowsChanged(...change)
+          }
         }
       })
     ),
