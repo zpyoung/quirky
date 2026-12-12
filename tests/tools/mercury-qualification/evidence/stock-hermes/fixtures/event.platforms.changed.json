@@ -1,0 +1,5 @@
+{
+  "event": "platforms.changed",
+  "payload": {},
+  "payload_shape": {}
+}

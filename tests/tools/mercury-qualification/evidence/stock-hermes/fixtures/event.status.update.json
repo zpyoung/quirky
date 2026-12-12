@@ -1,0 +1,11 @@
+{
+  "event": "status.update",
+  "payload": {
+    "kind": "warn",
+    "text": "⚠ Auxiliary title generation failed: Auxiliary title_generation: LLM returned invalid response (type=str): 'data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"AF\"},\"finish_reason\":null}]}\\n\\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"co'. Expected object with..."
+  },
+  "payload_shape": {
+    "kind": "string",
+    "text": "string"
+  }
+}

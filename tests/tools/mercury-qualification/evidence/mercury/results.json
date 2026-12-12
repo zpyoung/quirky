@@ -1,0 +1,460 @@
+{
+  "generated_by": "tests/tools/mercury-qualification/run-mercury.mjs",
+  "results": [
+    {
+      "id": "M01",
+      "title": "Startup on loopback port 0 with ready, describe and discover captured",
+      "source": "executed",
+      "seconds": 0.28,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "cold_start_ms": 227,
+        "health_status": 200,
+        "method_count": 177,
+        "capabilities": [
+          "session-authority-v1",
+          "rust-engine-subset-v1",
+          "event-replay-v1",
+          "session-recovery-v1"
+        ],
+        "session_create_parameters": [
+          "request_id",
+          "source",
+          "cwd",
+          "model",
+          "provider",
+          "title",
+          "cols"
+        ],
+        "limitations": [
+          "one running turn per session",
+          "event replay is bounded to the current process"
+        ]
+      }
+    },
+    {
+      "id": "M02",
+      "title": "Unsupported creation parameters and upstream methods recorded",
+      "source": "executed",
+      "seconds": 0.124,
+      "status": "pass",
+      "evidence": {
+        "outcomes": {
+          "unknown_field": {
+            "refused": false
+          },
+          "yolo": {
+            "refused": true,
+            "code": 4001,
+            "reason": "unsupported_control",
+            "message": "session.create option yolo is not supported"
+          },
+          "toolsets": {
+            "refused": true,
+            "code": 4001,
+            "reason": "unsupported_control",
+            "message": "Explicit option toolsets is not implemented by the Rust gateway"
+          },
+          "provider": {
+            "refused": true,
+            "code": 4403,
+            "reason": "permission_denied",
+            "message": "Saved providers require the private profile client"
+          },
+          "base_url": {
+            "refused": true,
+            "code": 4001,
+            "reason": "unsupported_control",
+            "message": "Explicit option base_url is not implemented by the Rust gateway"
+          },
+          "api_key": {
+            "refused": true,
+            "code": 4001,
+            "reason": "unsupported_control",
+            "message": "Explicit option api_key is not implemented by the Rust gateway"
+          },
+          "missing_cwd": {
+            "refused": true,
+            "code": -32602,
+            "reason": "invalid_params",
+            "message": "cwd cannot be opened: No such file or directory (os error 2)"
+          }
+        },
+        "silently_accepted": [],
+        "upstream_methods_not_discovered": 247
+      }
+    },
+    {
+      "id": "M03",
+      "title": "Session lifecycle: create, attach, stream, approve, deny, cancel, reconnect, retry",
+      "source": "executed",
+      "seconds": 1.045,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "event_types_hello": [
+          "message.start",
+          "session.info",
+          "message.delta",
+          "message.complete"
+        ],
+        "event_types_tool": [
+          "message.start",
+          "session.info",
+          "tool.start",
+          "approval.request",
+          "approval.settled",
+          "tool.complete",
+          "message.delta",
+          "message.complete"
+        ],
+        "submit_to_first_delta_ms": 35.4,
+        "submit_to_provider_ms": 31.4,
+        "interrupt_to_complete_ms": 3.3,
+        "outcome": {
+          "interrupt": "interrupted",
+          "denial": "denied_no_effect"
+        },
+        "interrupt_reply": {
+          "authority_epoch": 1,
+          "execution_generation": 4,
+          "execution_state": "running",
+          "instance_id": "<hex-1>",
+          "ref": {
+            "profile_id": "<DISPOSABLE_ROOT>/profiles/avatar",
+            "session_id": "session-create-<hex-6>"
+          },
+          "revision": 9
+        },
+        "stale_interrupt": "stale_generation",
+        "replayed_events": 38,
+        "snapshot_required": false,
+        "events_since_count": 39,
+        "history_count": 12,
+        "receipt_status": "terminal",
+        "missed_viewer_events": 40
+      }
+    },
+    {
+      "id": "M04",
+      "title": "Unauthorized mutations are refused without changing state",
+      "source": "executed",
+      "seconds": 0.029,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "refusals": {
+          "config.set": {
+            "code": 4403,
+            "reason": "permission_denied"
+          },
+          "skill.review.approve": {
+            "code": 4403,
+            "reason": "permission_denied"
+          },
+          "cron.manage": {
+            "code": 4403,
+            "reason": "permission_denied"
+          },
+          "bots.list": {
+            "code": 4403,
+            "reason": "permission_denied"
+          },
+          "session.delete": {
+            "code": 4403,
+            "reason": "permission_denied"
+          },
+          "messaging.profile.telegram.list": {
+            "code": 4403,
+            "reason": "permission_denied"
+          }
+        },
+        "unattached_approval": "not_attached",
+        "wrong_token_http": 401,
+        "foreign_origin_http": 403,
+        "private_client_config_get_ok": true
+      }
+    },
+    {
+      "id": "M05",
+      "title": "Persistent recall and a resumed session across an owner restart",
+      "source": "executed",
+      "seconds": 0.775,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "recall": "recalled",
+          "resumed": "history_carried"
+        },
+        "recall": "SEEN:avatar-fact",
+        "resumed_history": "HISTORY:3",
+        "restart_cold_start_ms": 103,
+        "same_port_after_restart": false
+      }
+    },
+    {
+      "id": "M06",
+      "title": "Two bots keep isolated memories inside one Avatar profile",
+      "source": "executed",
+      "seconds": 0.909,
+      "status": "partial",
+      "evidence": {
+        "failures": [],
+        "seen": {
+          "bot-a": "SEEN:bot-a-fact",
+          "bot-b": "SEEN:bot-b-fact"
+        },
+        "owner_recall": "SEEN:none",
+        "per_bot_memory_files": {
+          "bot-a": true,
+          "bot-b": true
+        },
+        "provider_requests_with_cross_bot_facts": 0,
+        "profile_layout": [
+          ".bots.lock (644)",
+          "agent-settings.json (644)",
+          "bots.json (644)",
+          "cron/",
+          "cron/.jobs.lock (600)",
+          "cron/.runner.lock (600)",
+          "cron/runs/",
+          "gateway-authority-epoch (600)",
+          "gateway-owner.lock (644)",
+          "gateway.token (600)",
+          "library.lock (644)",
+          "memories/",
+          "mercury-profile-identity.json (600)",
+          "mercury.db (600)",
+          "mercury.db-shm (600)",
+          "mercury.db-wal (600)",
+          "mercury.db.setup (644)",
+          "profiles/",
+          "profiles/bot-a/",
+          "profiles/bot-a/.hermes-bot-owner.json (644)",
+          "profiles/bot-a/SOUL.md (644)",
+          "profiles/bot-a/agent-settings.json (644)",
+          "profiles/bot-a/memories/",
+          "profiles/bot-a/memories/MEMORY.md (600)",
+          "profiles/bot-a/memories/MEMORY.md.lock (600)",
+          "profiles/bot-a/terminal-host/",
+          "profiles/bot-a/terminal-host/identity (600)",
+          "profiles/bot-b/",
+          "profiles/bot-b/.hermes-bot-owner.json (644)",
+          "profiles/bot-b/SOUL.md (644)",
+          "profiles/bot-b/agent-settings.json (644)",
+          "profiles/bot-b/memories/",
+          "profiles/bot-b/memories/MEMORY.md (600)",
+          "profiles/bot-b/memories/MEMORY.md.lock (600)",
+          "profiles/bot-b/terminal-host/",
+          "profiles/bot-b/terminal-host/identity (600)",
+          "terminal-host/",
+          "terminal-host/identity (600)"
+        ]
+      },
+      "notes": "bots were registered by seeding bots.json because the gateway exposes no bot creation RPC"
+    },
+    {
+      "id": "M07",
+      "title": "Reviewed skill revision: propose, review, approve, edit with revision fence",
+      "source": "executed",
+      "seconds": 0.165,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "staged_for_review": true,
+          "approved_applied": true,
+          "stale_refused": true
+        },
+        "create_turn": "SKILL_PROPOSED",
+        "edit_turn": "SKILL_PROPOSED",
+        "edit2_turn": "SKILL_PROPOSED",
+        "stale_approval": "stale_skill_revision",
+        "review_change_shape": {
+          "changes": [
+            {
+              "archived": "boolean",
+              "base_revision": "null",
+              "before_archived": "null",
+              "changed_files": [
+                {
+                  "after": "string",
+                  "before": "null",
+                  "path": "string"
+                }
+              ],
+              "name": "string"
+            }
+          ],
+          "id": "string",
+          "revision": "string",
+          "skills": [
+            "string"
+          ],
+          "status": "string"
+        },
+        "skill_paths": [],
+        "skill_file_present": false
+      }
+    },
+    {
+      "id": "M08",
+      "title": "Bounded delegation: children run, depth and fan-out are capped",
+      "source": "executed",
+      "seconds": 0.279,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "children": 2,
+          "depth_capped": true,
+          "fanout_capped": true
+        },
+        "two_tasks": "DELEGATION_OK",
+        "child_requests": 2,
+        "child_offered_delegate_task": false,
+        "deep": "DELEGATION_OK",
+        "grandchild_requests": 0,
+        "seven_tasks": "DELEGATION_DENIED",
+        "seven_task_children": 0
+      }
+    },
+    {
+      "id": "M09",
+      "title": "Quirky MCP pipeline proposal: approval gate, single effect, denial",
+      "source": "executed",
+      "seconds": 1.455,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "effects": 1,
+          "approval_gate": true
+        },
+        "offered_mcp_tools": [
+          "mcp__quirky_pipeline_propose"
+        ],
+        "mcp_effects": 1,
+        "mcp_rpc_sequence": [
+          "initialize",
+          "notifications/initialized",
+          "tools/list",
+          "tools/call"
+        ],
+        "retry_admission_reused": true
+      }
+    },
+    {
+      "id": "M10",
+      "title": "Tool denial by profile policy hides and refuses disabled tools",
+      "source": "executed",
+      "seconds": 0.277,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": "denied_no_effect",
+        "offered_tools": [
+          "get_current_time",
+          "delegate_task"
+        ],
+        "forced_call": "TOOL_DENIED",
+        "approvals_asked": 0
+      }
+    },
+    {
+      "id": "M11",
+      "title": "Scheduled wake fires once and manual trigger retries are idempotent",
+      "source": "executed",
+      "seconds": 101.302,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "outcome": {
+          "scheduled_runs": 1,
+          "trigger_runs": 1
+        },
+        "fired_after_s": 60,
+        "scheduled_runs": 1,
+        "trigger_runs": 1,
+        "trigger_status": "running",
+        "delivery": null,
+        "inbox_items": 0,
+        "jobs_listed": 2
+      }
+    },
+    {
+      "id": "M12",
+      "title": "Crash mid-turn: no automatic replay, unknown outcome held until resolved",
+      "source": "executed",
+      "seconds": 4.532,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "receipt_after_crash": {
+          "admission_id": "<hex-21>",
+          "authority_epoch": 1,
+          "execution_generation": 1,
+          "outcome": null,
+          "ref": {
+            "profile_id": "<DISPOSABLE_ROOT>/profiles/crash",
+            "session_id": "session-create-<hex-20>"
+          },
+          "result": null,
+          "route_generation": 1,
+          "sequence": 1,
+          "status": "unknown"
+        },
+        "submit_while_unknown": {
+          "code": 4001,
+          "data": {
+            "execution_generation": 1,
+            "reason": "session_busy",
+            "revision": 2
+          },
+          "message": "Session has pending work"
+        },
+        "resolve": {
+          "admission_id": "<hex-21>",
+          "authority_epoch": 1,
+          "execution_generation": 1,
+          "outcome": "interrupted",
+          "ref": {
+            "profile_id": "<DISPOSABLE_ROOT>/profiles/crash",
+            "session_id": "session-create-<hex-20>"
+          },
+          "result": {
+            "partial": true,
+            "status": "interrupted",
+            "text": "",
+            "unknown_execution": true
+          },
+          "route_generation": 1,
+          "sequence": 1,
+          "status": "terminal"
+        },
+        "receipt_after_resolve": "terminal"
+      }
+    },
+    {
+      "id": "M13",
+      "title": "Runtime dependencies: no Python, no personal home, loopback only",
+      "source": "executed",
+      "seconds": 0.157,
+      "status": "pass",
+      "evidence": {
+        "failures": [],
+        "sandboxed": true,
+        "sandbox_denies": [
+          "python* / pip / uv / hermes-python-host exec",
+          "/Users, /opt/homebrew, /usr/local, Python.framework, /Applications",
+          "all non-loopback network"
+        ],
+        "child_processes": 0,
+        "open_files_outside_root": [],
+        "sockets": 1
+      }
+    }
+  ]
+}

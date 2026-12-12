@@ -1,0 +1,433 @@
+{
+  "provider": "deterministic fake (zero inference latency)",
+  "idle_seconds": 30,
+  "modes": {
+    "lazy_per_profile_owners": {
+      "processes_running": 6,
+      "dormant_profiles_running": 0,
+      "all_active_ready_sequential_ms": 1069.38,
+      "cold_start_ms_median": 196.33,
+      "first_delta_ms_median": 14.3,
+      "idle": {
+        "duration_s": 30,
+        "rss_mib_max": 172.25,
+        "rss_mib_mean": 172.11,
+        "cpu_seconds": 0.45,
+        "cpu_percent_of_one_core": 1.5,
+        "process_count_max": 6
+      },
+      "rss_mib_per_process": [
+        28.63,
+        29.06,
+        28.47,
+        28.59,
+        29,
+        28.5
+      ],
+      "lazy_wake_to_first_reply_ms": 836.35,
+      "lazy_wake_first": {
+        "session_create_ms": 26.23,
+        "submit_to_provider_ms": 27.12,
+        "submit_to_first_delta_ms": 29.8,
+        "submit_to_complete_ms": 29.82,
+        "ok": true
+      },
+      "per_profile": {
+        "avatar": {
+          "cold_start_ms": 180.81,
+          "session_create_ms": 16.55,
+          "submit_to_provider_ms": 12.23,
+          "submit_to_first_delta_ms": 13.56,
+          "submit_to_complete_ms": 13.57,
+          "ok": true
+        },
+        "bot-1": {
+          "cold_start_ms": 196.33,
+          "session_create_ms": 12.87,
+          "submit_to_provider_ms": 12.61,
+          "submit_to_first_delta_ms": 14.3,
+          "submit_to_complete_ms": 14.32,
+          "ok": true
+        },
+        "bot-2": {
+          "cold_start_ms": 207.33,
+          "session_create_ms": 13.41,
+          "submit_to_provider_ms": 11.29,
+          "submit_to_first_delta_ms": 12.87,
+          "submit_to_complete_ms": 12.88,
+          "ok": true
+        },
+        "bot-3": {
+          "cold_start_ms": 203.25,
+          "session_create_ms": 16.1,
+          "submit_to_provider_ms": 12.82,
+          "submit_to_first_delta_ms": 14.64,
+          "submit_to_complete_ms": 14.69,
+          "ok": true
+        },
+        "bot-4": {
+          "cold_start_ms": 127.43,
+          "session_create_ms": 14.8,
+          "submit_to_provider_ms": 13.21,
+          "submit_to_first_delta_ms": 14.82,
+          "submit_to_complete_ms": 14.83,
+          "ok": true
+        },
+        "bot-5": {
+          "cold_start_ms": 153.46,
+          "session_create_ms": 12.5,
+          "submit_to_provider_ms": 12.05,
+          "submit_to_first_delta_ms": 14.12,
+          "submit_to_complete_ms": 14.15,
+          "ok": true
+        }
+      }
+    },
+    "shared_host_active": {
+      "profiles_mounted": 6,
+      "processes_running": 1,
+      "host_ready_ms": 297.19,
+      "startup_record_shape": {
+        "http_url": "http://127.0.0.1:<PORT>",
+        "implementation": "hermes-rust",
+        "profiles": [
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-1>",
+            "home": "<DISPOSABLE_ROOT>/profiles/avatar",
+            "instance_id": "<hex-2>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-3>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-1",
+            "instance_id": "<hex-4>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-5>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-2",
+            "instance_id": "<hex-6>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-7>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-3",
+            "instance_id": "<hex-8>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-9>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-4",
+            "instance_id": "<hex-10>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-11>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-5",
+            "instance_id": "<hex-12>",
+            "state": "ready"
+          }
+        ]
+      },
+      "first_delta_ms_median": 17.43,
+      "idle": {
+        "duration_s": 30,
+        "rss_mib_max": 76.28,
+        "rss_mib_mean": 76.25,
+        "cpu_seconds": 0.45,
+        "cpu_percent_of_one_core": 1.5,
+        "process_count_max": 1
+      },
+      "isolation": {
+        "checked": true,
+        "stored": "MEMORY_STORED",
+        "other_profile_sees_fact": false,
+        "own_profile_sees_fact": true,
+        "cross_profile_redemption": "refused: websocket error: ",
+        "provider_key_shared_by_all_profiles": true
+      },
+      "per_profile": {
+        "avatar": {
+          "session_create_ms": 31.64,
+          "submit_to_provider_ms": 14.3,
+          "submit_to_first_delta_ms": 16.01,
+          "submit_to_complete_ms": 16.03,
+          "ok": true
+        },
+        "bot-1": {
+          "session_create_ms": 14.8,
+          "submit_to_provider_ms": 14.07,
+          "submit_to_first_delta_ms": 17.02,
+          "submit_to_complete_ms": 17.08,
+          "ok": true
+        },
+        "bot-2": {
+          "session_create_ms": 21.47,
+          "submit_to_provider_ms": 11.37,
+          "submit_to_first_delta_ms": 14.38,
+          "submit_to_complete_ms": 14.43,
+          "ok": true
+        },
+        "bot-3": {
+          "session_create_ms": 23.55,
+          "submit_to_provider_ms": 14.59,
+          "submit_to_first_delta_ms": 17.43,
+          "submit_to_complete_ms": 17.49,
+          "ok": true
+        },
+        "bot-4": {
+          "session_create_ms": 21.91,
+          "submit_to_provider_ms": 15.3,
+          "submit_to_first_delta_ms": 18.48,
+          "submit_to_complete_ms": 18.5,
+          "ok": true
+        },
+        "bot-5": {
+          "session_create_ms": 21.43,
+          "submit_to_provider_ms": 18.18,
+          "submit_to_first_delta_ms": 20.61,
+          "submit_to_complete_ms": 20.63,
+          "ok": true
+        }
+      }
+    },
+    "shared_host_all": {
+      "profiles_mounted": 26,
+      "processes_running": 1,
+      "host_ready_ms": 1189.85,
+      "startup_record_shape": {
+        "http_url": "http://127.0.0.1:<PORT>",
+        "implementation": "hermes-rust",
+        "profiles": [
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-13>",
+            "home": "<DISPOSABLE_ROOT>/profiles/avatar",
+            "instance_id": "<hex-14>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-15>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-1",
+            "instance_id": "<hex-16>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-17>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-2",
+            "instance_id": "<hex-18>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-19>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-3",
+            "instance_id": "<hex-20>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-21>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-4",
+            "instance_id": "<hex-22>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-23>",
+            "home": "<DISPOSABLE_ROOT>/profiles/bot-5",
+            "instance_id": "<hex-24>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-25>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-01",
+            "instance_id": "<hex-26>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-27>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-02",
+            "instance_id": "<hex-28>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-29>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-03",
+            "instance_id": "<hex-30>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-31>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-04",
+            "instance_id": "<hex-32>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-33>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-05",
+            "instance_id": "<hex-34>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-35>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-06",
+            "instance_id": "<hex-36>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-37>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-07",
+            "instance_id": "<hex-38>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-39>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-08",
+            "instance_id": "<hex-40>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-41>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-09",
+            "instance_id": "<hex-42>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-43>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-10",
+            "instance_id": "<hex-44>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-45>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-11",
+            "instance_id": "<hex-46>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-47>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-12",
+            "instance_id": "<hex-48>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-49>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-13",
+            "instance_id": "<hex-50>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-51>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-14",
+            "instance_id": "<hex-52>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-53>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-15",
+            "instance_id": "<hex-54>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-55>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-16",
+            "instance_id": "<hex-56>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-57>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-17",
+            "instance_id": "<hex-58>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-59>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-18",
+            "instance_id": "<hex-60>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-61>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-19",
+            "instance_id": "<hex-62>",
+            "state": "ready"
+          },
+          {
+            "api_base_url": "http://127.0.0.1:<PORT>/__hermes/profile/<hex-63>",
+            "home": "<DISPOSABLE_ROOT>/profiles/dormant-20",
+            "instance_id": "<hex-64>",
+            "state": "ready"
+          }
+        ]
+      },
+      "first_delta_ms_median": 16.04,
+      "idle": {
+        "duration_s": 30,
+        "rss_mib_max": 93.88,
+        "rss_mib_mean": 93.84,
+        "cpu_seconds": 1.88,
+        "cpu_percent_of_one_core": 6.27,
+        "process_count_max": 1
+      },
+      "isolation": {
+        "checked": true,
+        "stored": "MEMORY_STORED",
+        "other_profile_sees_fact": false,
+        "own_profile_sees_fact": true,
+        "cross_profile_redemption": "refused: websocket error: ",
+        "provider_key_shared_by_all_profiles": true
+      },
+      "per_profile": {
+        "avatar": {
+          "session_create_ms": 97.56,
+          "submit_to_provider_ms": 15.94,
+          "submit_to_first_delta_ms": 17.9,
+          "submit_to_complete_ms": 17.96,
+          "ok": true
+        },
+        "bot-1": {
+          "session_create_ms": 14.23,
+          "submit_to_provider_ms": 13.6,
+          "submit_to_first_delta_ms": 16.04,
+          "submit_to_complete_ms": 16.07,
+          "ok": true
+        },
+        "bot-2": {
+          "session_create_ms": 26.54,
+          "submit_to_provider_ms": 19.36,
+          "submit_to_first_delta_ms": 21.13,
+          "submit_to_complete_ms": 21.26,
+          "ok": true
+        },
+        "bot-3": {
+          "session_create_ms": 14.03,
+          "submit_to_provider_ms": 8.3,
+          "submit_to_first_delta_ms": 9.75,
+          "submit_to_complete_ms": 9.78,
+          "ok": true
+        },
+        "bot-4": {
+          "session_create_ms": 14.93,
+          "submit_to_provider_ms": 9.1,
+          "submit_to_first_delta_ms": 10.56,
+          "submit_to_complete_ms": 10.58,
+          "ok": true
+        },
+        "bot-5": {
+          "session_create_ms": 13.71,
+          "submit_to_provider_ms": 9.36,
+          "submit_to_first_delta_ms": 10.8,
+          "submit_to_complete_ms": 10.82,
+          "ok": true
+        }
+      }
+    }
+  },
+  "disk": {
+    "binary_bytes": 84254720,
+    "active_profile_bytes_median": 3534848,
+    "dormant_profile_bytes_median": 2478080,
+    "all_profiles_bytes": 72744960
+  },
+  "dormant_seed": {
+    "cold_start_ms_median": 199.21,
+    "first_delta_ms_median": 22.85
+  }
+}

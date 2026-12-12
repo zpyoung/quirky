@@ -1,0 +1,233 @@
+name: Mercury gateway qualification
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'tests/tools/mercury-qualification/**'
+      - '!tests/tools/mercury-qualification/evidence/**'
+      - '.github/workflows/mercury-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mercury-qualification-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  MERCURY_REPOSITORY: zpyoung/mercury-hermes-rust-rewrite
+  MERCURY_PIN: cda9167e28368f1bad57dbb8a8d123897c94ff51
+  MERCURY_UPSTREAM: https://github.com/itsflownium/mercury-hermes-rust-rewrite.git
+  HERMES_REF: 56b897886c4709c56b915c6e8b3bf90654052fca
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ env.MERCURY_REPOSITORY }}
+          ref: ${{ env.MERCURY_PIN }}
+          path: .cache/mercury
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - id: cargo-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            .cache/mercury/target
+          key: mercury-gateway-${{ runner.os }}-${{ runner.arch }}-${{ env.MERCURY_PIN }}
+      - name: Build and record provenance
+        env:
+          CARGO_CACHE_HIT: ${{ steps.cargo-cache.outputs.cache-hit }}
+        run: bash tests/tools/mercury-qualification/build-provenance.sh .cache/mercury .cache/mercury-build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mercury-gateway-build
+          path: .cache/mercury-build
+          retention-days: 30
+
+  qualify:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-gateway-build
+          path: .cache/mercury-build
+      - name: Record the runner Python the sandbox must hide
+        run: |
+          mkdir -p .cache/results/runtime
+          { echo "which -a python3 python:"; which -a python3 python || true; ls -d /opt/homebrew/bin/python* /Library/Frameworks/Python.framework 2>/dev/null || true; } > .cache/results/runtime/runner-python.txt
+          cat .cache/results/runtime/runner-python.txt
+      - name: Fetch the upstream gateway contract
+        run: curl -fsSL "https://raw.githubusercontent.com/NousResearch/hermes-agent/${HERMES_REF}/apps/shared/src/gateway-contract.openrpc.json" -o .cache/openrpc.json
+      - name: Start file and exec tracing of hermes-gateway
+        run: |
+          sudo nohup fs_usage -w hermes-gateway > .cache/fs_usage.txt 2>/dev/null &
+          sleep 3
+      - name: Run qualification scenarios
+        run: node tests/tools/mercury-qualification/run-mercury.mjs --binary .cache/mercury-build/hermes-gateway --out .cache/results --openrpc .cache/openrpc.json
+      - name: Summarize runtime trace and sandbox denials
+        if: always()
+        run: |
+          sudo pkill -INT fs_usage || true
+          sleep 2
+          log show --last 90m --style syslog --predicate 'sender == "Sandbox"' 2>/dev/null | grep hermes-gateway > .cache/sandbox.txt || true
+          node tests/tools/mercury-qualification/trace-summary.mjs .cache/fs_usage.txt .cache/sandbox.txt .cache/results/runtime/trace-summary.json
+          cp .cache/mercury-build/provenance.json .cache/mercury-build/linked-libraries.txt .cache/mercury-build/binary-python-strings.txt .cache/results/runtime/ || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-qualification-results
+          path: .cache/results
+          retention-days: 90
+
+  scale:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-gateway-build
+          path: .cache/mercury-build
+      - name: Measure lazy per-profile owners and the shared host
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize > .cache/runner.txt
+          node tests/tools/mercury-qualification/run-scale.mjs --binary .cache/mercury-build/hermes-gateway --out .cache/results
+          cp .cache/runner.txt .cache/results/scale/runner.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-scale-results
+          path: .cache/results
+          retention-days: 90
+
+  upstream-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ env.MERCURY_REPOSITORY }}
+          ref: ${{ env.MERCURY_PIN }}
+          persist-credentials: false
+      - name: Install Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mercury-gateway-tests-${{ runner.os }}-${{ runner.arch }}-${{ env.MERCURY_PIN }}
+      - name: Run the pinned gateway transport, profile host and skill suites
+        run: |
+          mkdir -p results/upstream-tests
+          set +e
+          for t in websocket profile_host managed_skills; do
+            start=$(date +%s)
+            cargo test --locked -p hermes-gateway --test "$t" 2>&1 | tee "results/upstream-tests/$t.log"
+            code=${PIPESTATUS[0]}
+            summary=$(grep -E '^test result:' "results/upstream-tests/$t.log" | tail -1)
+            echo "{\"suite\":\"$t\",\"exit\":$code,\"seconds\":$(( $(date +%s) - start )),\"summary\":\"$summary\"}" >> results/upstream-tests/summary.jsonl
+          done
+          cat results/upstream-tests/summary.jsonl
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-upstream-tests
+          path: results/upstream-tests/summary.jsonl
+          retention-days: 90
+
+  stock-hermes:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ env.HERMES_REF }}
+          path: .cache/hermes-agent
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install stock Hermes into an isolated virtualenv
+        run: |
+          python3.14 -m pip install --quiet uv && python3.14 -m uv --version
+          cd .cache/hermes-agent
+          python3.14 -m uv sync --frozen --extra mcp --python "$(command -v python3.14)"
+          .venv/bin/python -VV
+      - name: Run the comparison scenarios against stock Hermes
+        run: node tests/tools/mercury-qualification/run-stock-hermes.mjs --python "$PWD/.cache/hermes-agent/.venv/bin/python" --hermes-src "$PWD/.cache/hermes-agent" --out .cache/results
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mercury-stock-hermes-results
+          path: .cache/results
+          retention-days: 90
+
+  report:
+    needs: [build, qualify, scale, upstream-tests, stock-hermes]
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mercury-*-results
+          path: .cache/artifacts
+      - uses: actions/download-artifact@v8
+        with:
+          name: mercury-upstream-tests
+          path: .cache/artifacts/upstream-tests
+        continue-on-error: true
+      - name: Build the evidence matrix
+        run: |
+          node tests/tools/mercury-qualification/report.mjs .cache/artifacts .cache/report
+          cat .cache/report/matrix.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mercury-m01-sanitized-evidence
+          path: |
+            .cache/report
+            .cache/artifacts
+          retention-days: 90

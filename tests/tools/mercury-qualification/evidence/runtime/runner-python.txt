@@ -1,0 +1,13 @@
+which -a python3 python:
+/opt/homebrew/bin/python3
+/usr/local/bin/python3
+/Library/Frameworks/Python.framework/Versions/Current/bin/python3
+/usr/bin/python3
+/Library/Frameworks/Python.framework/Versions/Current/bin/python
+/Library/Frameworks/Python.framework
+/opt/homebrew/bin/python3
+/opt/homebrew/bin/python3-config
+/opt/homebrew/bin/python3.14
+/opt/homebrew/bin/python3.14-config
+/opt/homebrew/bin/python3.15
+/opt/homebrew/bin/python3.15-config

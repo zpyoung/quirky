@@ -1,0 +1,21 @@
+{
+  "method": "cron.trigger",
+  "params": {
+    "job_id": "<hex-17>",
+    "request_id": "mq-trigger-1"
+  },
+  "result_shape": {
+    "delivery": "null",
+    "error": "null",
+    "run_id": "string",
+    "session_id": "string",
+    "status": "string"
+  },
+  "result": {
+    "delivery": null,
+    "error": null,
+    "run_id": "<hex-18>",
+    "session_id": "session-create-<hex-19>",
+    "status": "running"
+  }
+}

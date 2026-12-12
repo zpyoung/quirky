@@ -1,0 +1,13 @@
+{
+  "method": "skill.review.approve",
+  "params": {
+    "stale": true
+  },
+  "error": {
+    "code": 4001,
+    "data": {
+      "reason": "stale_skill_revision"
+    },
+    "message": "Managed skill changed; inspect the current revision before retrying"
+  }
+}

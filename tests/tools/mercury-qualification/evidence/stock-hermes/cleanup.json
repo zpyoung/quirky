@@ -1,0 +1,37 @@
+{
+  "disposable_roots_removed": [
+    {
+      "label": "h01",
+      "removed": true
+    },
+    {
+      "label": "h03",
+      "removed": true
+    },
+    {
+      "label": "h05",
+      "removed": true
+    },
+    {
+      "label": "h07",
+      "removed": true
+    },
+    {
+      "label": "h08",
+      "removed": true
+    },
+    {
+      "label": "h09",
+      "removed": true
+    },
+    {
+      "label": "h10",
+      "removed": true
+    },
+    {
+      "label": "h11",
+      "removed": true
+    }
+  ],
+  "all_removed": true
+}

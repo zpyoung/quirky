@@ -1,0 +1,703 @@
+{
+  "method": "tools.show",
+  "params": {},
+  "result_shape": {
+    "sections": [
+      {
+        "name": "string",
+        "tools": [
+          {
+            "description": "string",
+            "enabled": "boolean",
+            "name": "string",
+            "parameters": {
+              "additionalProperties": "boolean",
+              "properties": {
+                "limit": "object",
+                "path": "object"
+              },
+              "required": [
+                "array"
+              ],
+              "type": "string"
+            }
+          }
+        ]
+      }
+    ],
+    "total": "number"
+  },
+  "result": {
+    "sections": [
+      {
+        "name": "file",
+        "tools": [
+          {
+            "description": "List one workspace directory without following symbolic links.",
+            "enabled": true,
+            "name": "list_directory",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "limit": {
+                  "default": 100,
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "path": {
+                  "default": ".",
+                  "description": "Workspace directory, default '.'",
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          },
+          {
+            "description": "Read a UTF-8 text file inside the workspace with line numbers and pagination.",
+            "enabled": true,
+            "name": "read_file",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "limit": {
+                  "default": 2000,
+                  "description": "Maximum lines; next_offset continues a truncated response",
+                  "maximum": 2000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "offset": {
+                  "default": 1,
+                  "description": "First line, 1-indexed",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "path": {
+                  "description": "Workspace-relative path, or an absolute path inside the workspace",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "type": "object"
+            }
+          },
+          {
+            "description": "Search workspace UTF-8 file contents for a literal string, or find filenames using '*' and '?' wildcards.",
+            "enabled": true,
+            "name": "search_files",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "case_sensitive": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "file_glob": {
+                  "description": "Optional '*'/'?' filename filter",
+                  "type": "string"
+                },
+                "limit": {
+                  "default": 50,
+                  "maximum": 200,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "offset": {
+                  "default": 0,
+                  "maximum": 10000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "path": {
+                  "default": ".",
+                  "description": "Workspace directory or file",
+                  "type": "string"
+                },
+                "pattern": {
+                  "maxLength": 512,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "target": {
+                  "default": "content",
+                  "enum": [
+                    "content",
+                    "files"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "pattern"
+              ],
+              "type": "object"
+            }
+          },
+          {
+            "description": "After explicit approval, create or atomically replace a workspace UTF-8 file with its complete content (maximum 64 KiB).",
+            "enabled": true,
+            "name": "write_file",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "description": "Complete replacement UTF-8 text, not a patch",
+                  "maxLength": 65536,
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ],
+              "type": "object"
+            }
+          }
+        ]
+      },
+      {
+        "name": "memory",
+        "tools": [
+          {
+            "description": "Save durable facts to persistent memory that survive across sessions.",
+            "enabled": true,
+            "name": "memory",
+            "parameters": {
+              "properties": {
+                "operations": {
+                  "description": "Changes applied atomically in one call against the final char budget; a single change is a one-item list.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "add",
+                          "patch",
+                          "remove"
+                        ],
+                        "type": "string"
+                      },
+                      "content": {
+                        "description": "Required for 'add' and 'patch'. For 'add', the new entry. For 'patch', the text that replaces old_text; the rest of the entry is kept.",
+                        "type": "string"
+                      },
+                      "old_text": {
+                        "description": "REQUIRED for 'patch' and 'remove': text from one entry. 'patch' replaces exactly this span (it must occur once in the entry); 'remove' deletes the whole entry. Omit for 'add'.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "target": {
+                  "description": "Which memory store: 'memory' for personal notes, 'user' for user profile.",
+                  "enum": [
+                    "memory",
+                    "user"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "target",
+                "operations"
+              ],
+              "type": "object"
+            }
+          }
+        ]
+      },
+      {
+        "name": "skills",
+        "tools": [
+          {
+            "description": "Manage profile-owned skills.",
+            "enabled": true,
+            "name": "skill_manage",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "list",
+                    "read",
+                    "propose"
+                  ],
+                  "type": "string"
+                },
+                "file_path": {
+                  "description": "Optional supporting file path for read.",
+                  "type": "string"
+                },
+                "include_archived": {
+                  "default": true,
+                  "type": "boolean"
+                },
+                "limit": {
+                  "default": 160,
+                  "maximum": 2000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Managed skill name for read.",
+                  "type": "string"
+                },
+                "offset": {
+                  "default": 1,
+                  "maximum": 1048577,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "operations": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "const": "create"
+                          },
+                          "files": {
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "action": {
+                                      "const": "put"
+                                    },
+                                    "content": {
+                                      "type": "string"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "action",
+                                    "path",
+                                    "content"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "action": {
+                                      "const": "remove"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "action",
+                                    "path"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "action",
+                          "files"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "const": "edit"
+                          },
+                          "expected_revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "files": {
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "action": {
+                                      "const": "put"
+                                    },
+                                    "content": {
+                                      "type": "string"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "action",
+                                    "path",
+                                    "content"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "action": {
+                                      "const": "remove"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "action",
+                                    "path"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "action",
+                          "expected_revision",
+                          "files"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "const": "archive"
+                          },
+                          "expected_revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "action",
+                          "expected_revision"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "action": {
+                            "const": "restore"
+                          },
+                          "expected_revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "action",
+                          "expected_revision"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "type": "object"
+            }
+          },
+          {
+            "description": "Read a discovered skill's SKILL.md, or a text reference within that skill directory.",
+            "enabled": true,
+            "name": "skill_view",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "file_path": {
+                  "description": "Optional relative file inside the skill directory, e.g. references/api.md",
+                  "type": "string"
+                },
+                "limit": {
+                  "default": 2000,
+                  "maximum": 2000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Skill name or unique ID from skills_list",
+                  "type": "string"
+                },
+                "offset": {
+                  "default": 1,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          {
+            "description": "Discover workspace SKILL.md files and return their names, descriptions, paths and unique IDs.",
+            "enabled": true,
+            "name": "skills_list",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "category": {
+                  "description": "Optional category or directory-segment filter",
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          }
+        ]
+      },
+      {
+        "name": "terminal",
+        "tools": [
+          {
+            "description": "Manage a process created by this conversation.",
+            "enabled": true,
+            "name": "process_manage",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "list",
+                    "poll",
+                    "log",
+                    "wait",
+                    "write",
+                    "submit",
+                    "close",
+                    "kill"
+                  ]
+                },
+                "byte_offset": {
+                  "description": "Resume the selected log lines at next_byte_offset.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "data": {
+                  "type": "string"
+                },
+                "limit": {
+                  "maximum": 2000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "offset": {
+                  "type": "integer"
+                },
+                "session_id": {
+                  "type": "string"
+                },
+                "timeout": {
+                  "maximum": 3600,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "type": "object"
+            }
+          },
+          {
+            "description": "Run a local Bash command.",
+            "enabled": true,
+            "name": "terminal",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "background": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "checkpoint_paths": {
+                  "description": "With workspace checkpoints enabled, select workspace-relative UTF-8 files for a foreground command's rollback.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 32,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                "command": {
+                  "type": "string"
+                },
+                "persist_on_release": {
+                  "default": false,
+                  "description": "Keep a background job when its agent turn is abandoned; pipe jobs do not survive gateway exit.",
+                  "type": "boolean"
+                },
+                "pty": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "timeout": {
+                  "maximum": 3600,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "workdir": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "type": "object"
+            }
+          }
+        ]
+      },
+      {
+        "name": "unknown",
+        "tools": [
+          {
+            "description": "Run up to 6 independent children under the profile's delegation roles.",
+            "enabled": true,
+            "name": "delegate_task",
+            "parameters": {
+              "properties": {
+                "action": {
+                  "default": "start",
+                  "enum": [
+                    "start",
+                    "status",
+                    "cancel"
+                  ],
+                  "type": "string"
+                },
+                "background": {
+                  "description": "Return the task IDs immediately if their role allows background execution.",
+                  "type": "boolean"
+                },
+                "id": {
+                  "description": "A child task ID or a delegation ID. Omit for all statuses.",
+                  "type": "string"
+                },
+                "tasks": {
+                  "items": {
+                    "properties": {
+                      "context": {
+                        "description": "Information and constraints for this child.",
+                        "type": "string"
+                      },
+                      "goal": {
+                        "description": "The child's self-contained goal.",
+                        "type": "string"
+                      },
+                      "role": {
+                        "description": "A configured role. Omit to inherit the parent's role or use the profile default.",
+                        "type": "string"
+                      },
+                      "route": {
+                        "description": "An allowed named route. Omit to inherit the parent's route.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "goal"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 6,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          {
+            "description": "Read the system clock and return the current UTC time as an ISO 8601 timestamp.",
+            "enabled": true,
+            "name": "get_current_time",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {},
+              "required": [],
+              "type": "object"
+            }
+          },
+          {
+            "description": "Read a page of an attachment from this channel message.",
+            "enabled": true,
+            "name": "read_channel_attachment",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Attachment ID from the current message",
+                  "type": "string"
+                },
+                "limit": {
+                  "default": 4096,
+                  "maximum": 16384,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "offset": {
+                  "default": 0,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            }
+          }
+        ]
+      }
+    ],
+    "total": 13
+  }
+}

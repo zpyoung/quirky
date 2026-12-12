@@ -1,0 +1,15 @@
+{
+  "event": "message.delta",
+  "payload": {
+    "text": "Wai",
+    "turn_id": "<hex-3>",
+    "segment": 0,
+    "offset": 0
+  },
+  "payload_shape": {
+    "offset": "number",
+    "segment": "number",
+    "text": "string",
+    "turn_id": "string"
+  }
+}

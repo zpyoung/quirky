@@ -1,0 +1,993 @@
+{
+  "count": 247,
+  "probes": {
+    "0": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "1": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "2": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "3": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "4": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "5": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "6": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "7": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "8": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "9": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "10": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "11": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "12": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "13": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "14": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "15": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "16": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "17": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "18": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "19": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "20": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "21": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "22": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "23": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "24": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "25": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "26": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "27": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "28": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "29": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "30": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "31": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "32": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "33": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "34": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "35": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "36": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "37": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "38": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "39": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "40": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "41": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "42": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "43": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "44": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "45": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "46": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "47": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "48": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "49": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "50": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "51": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "52": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "53": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "54": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "55": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "56": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "57": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "58": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "billing.auto_reload": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "billing.charge": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "billing.charge_status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "billing.keep_going_on_credits": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "billing.state": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "billing.step_up": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "bot_delivery.list": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "bot_relay.deliver": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "bot_relay.outbox.drain": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "bot_relay.reply": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "bot_relay.roster.sync": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "browser.manage": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "clarify.lock": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "cli.exec": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "client.activity": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "clipboard.paste": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "command.dispatch": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "complete.slash": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connection.respond": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.accounts": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.accounts.remove": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.accounts.rename": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.catalog": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.connect": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.list": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.operation.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.operation.wake": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.policy.get": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.policy.set": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "connectors.tools": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "delegation.pause": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "delegation.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "diagnostics.share_nous": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "display.observe": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "display.switchSandboxImage": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "free_tier.claim_nudge": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.approve": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.attachment.download": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.attachment.upload": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.capabilities": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.context": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.continue": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.demote": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.disband": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.discard": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.log": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.members.update": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.peer.invite": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.peer.register": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.peer.revoke": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.promote": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.rename": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.replica_state": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.replicate": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.retry": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.send": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.state": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "groups.stop": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "handoff.fail": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "handoff.request": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "handoff.state": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "i18n.catalog": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "image.attach": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "image.attach_bytes": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "image.detach": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "image.generate": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "image.render": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "input.detect_drop": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "learning.delete": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "learning.detail": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "learning.edit": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "learning.frames": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "machine.facts": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.catalog": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.add": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.oauth.callback": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.oauth.cancel": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.oauth.poll": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.oauth.start": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.remove": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.set_api_key": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "mcp.servers.test": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "message.react": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "model.disconnect": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "model.save_key": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "onboarding.set_run": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "onboarding.skip": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "onboarding.start": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "paste.collapse": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pdf.attach": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.cancel": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.cells": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.disable": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.export": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.gallery": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.generate": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.generate.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.hatch": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.info": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.info.meta": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.remove": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.rename": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.scale": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.select": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "pet.thumb": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "plugins.catalog.lookup": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "plugins.manage": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "preview.restart": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "profiles.configure": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "profiles.get_asset": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "profiles.set_asset": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "project.facts": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.add_folder": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.archive": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.delete": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.discover_repos": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.project_sessions": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.record_repos": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.remove_folder": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.set_primary": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "projects.tree": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "prompt.background": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "prompt.btw": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "reload.env": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "request.answer": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.branch": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.branch_stored": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.branch_whole": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.control": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.control.read": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.cwd.set": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.events.stats": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.foreign.import": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.foreign.list": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.foreign.preview": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.save": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.set_hidden": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.undo": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "session.workspace.move": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_connections": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_daily": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_dislike": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_feature_use": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_friction": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_long_frames": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.desktop_onboarding": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.set": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.slash_command": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.startup_latency": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "shared_metrics.update_run": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "skills.manage": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "spawn_tree.list": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "spawn_tree.load": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "spawn_tree.save": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subagent.interrupt": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subagent.list": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subagent.roster": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subagent.steer": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subagent.tail": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subscription.change": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subscription.preview": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subscription.resume": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subscription.state": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "subscription.upgrade": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "terminal.resize": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "tools.configure": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "usage.bars": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.add": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.list": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.lock": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.preview.fill": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.remove": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.source.set": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.sources": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.unlock": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "vault.update": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "verification.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "voice.record": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "voice.toggle": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "voice.tts": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "wake.feed": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "wake.pause": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "wake.resume": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "wake.start": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "wake.status": {
+      "code": -32601,
+      "reason": "method_not_found"
+    },
+    "wake.stop": {
+      "code": -32601,
+      "reason": "method_not_found"
+    }
+  }
+}

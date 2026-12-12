@@ -1,0 +1,10 @@
+{
+  "method": "gateway.ping",
+  "params": {},
+  "result_shape": {
+    "ok": "boolean"
+  },
+  "result": {
+    "ok": true
+  }
+}

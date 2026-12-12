@@ -1,0 +1,9 @@
+{
+  "event": "message.start",
+  "payload": {
+    "turn_id": "<hex-3>"
+  },
+  "payload_shape": {
+    "turn_id": "string"
+  }
+}

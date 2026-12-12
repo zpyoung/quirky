@@ -1,0 +1,169 @@
+{
+  "event": "session.info",
+  "payload": {
+    "model": "mq-fixture",
+    "provider": "custom",
+    "reasoning_effort": "",
+    "reasoning_effort_wire": "",
+    "service_tier": "",
+    "fast": false,
+    "yolo": false,
+    "approval_mode": "manual",
+    "tools": {
+      "browser-use": [
+        "browser_exec"
+      ],
+      "clarify": [
+        "clarify"
+      ],
+      "delegation": [
+        "delegate_task"
+      ],
+      "code_execution": [
+        "execute_code"
+      ],
+      "connections": [
+        "manage_connections"
+      ],
+      "memory": [
+        "memory"
+      ],
+      "file": [
+        "patch",
+        "read_file",
+        "search_files",
+        "write_file"
+      ],
+      "skills": [
+        "skill_manage",
+        "skill_view",
+        "skills_list"
+      ],
+      "terminal": [
+        "terminal"
+      ],
+      "vision": [
+        "vision_analyze"
+      ],
+      "web": [
+        "web_extract",
+        "web_search"
+      ],
+      "other": [
+        "tool_search",
+        "tool_describe",
+        "tool_call"
+      ]
+    },
+    "skills": {},
+    "cwd": "<DISPOSABLE_ROOT>/workspace",
+    "branch": "",
+    "project": null,
+    "terminal_backend": "local",
+    "personality": "",
+    "running": true,
+    "turn_started_at": "<number>",
+    "title": "Interrupt",
+    "stored_session_id": "20261212_150955_ecca2d",
+    "desktop_contract": 8,
+    "version": "unknown",
+    "release_date": "2026.9.24",
+    "update_behind": null,
+    "update_command": "hermes update",
+    "usage": {
+      "model": "mq-fixture",
+      "input": 0,
+      "output": 0,
+      "reasoning": 0,
+      "prompt": 0,
+      "completion": 0,
+      "total": 0,
+      "calls": 0,
+      "compressions": 0,
+      "active_subagents": 0
+    },
+    "profile_name": "default",
+    "mcp_servers": [],
+    "system_prompt": ""
+  },
+  "payload_shape": {
+    "approval_mode": "string",
+    "branch": "string",
+    "cwd": "string",
+    "desktop_contract": "number",
+    "fast": "boolean",
+    "mcp_servers": [
+      "array"
+    ],
+    "model": "string",
+    "personality": "string",
+    "profile_name": "string",
+    "project": "null",
+    "provider": "string",
+    "reasoning_effort": "string",
+    "reasoning_effort_wire": "string",
+    "release_date": "string",
+    "running": "boolean",
+    "service_tier": "string",
+    "skills": {},
+    "stored_session_id": "string",
+    "system_prompt": "string",
+    "terminal_backend": "string",
+    "title": "string",
+    "tools": {
+      "browser-use": [
+        "string"
+      ],
+      "clarify": [
+        "string"
+      ],
+      "code_execution": [
+        "string"
+      ],
+      "connections": [
+        "string"
+      ],
+      "delegation": [
+        "string"
+      ],
+      "file": [
+        "string"
+      ],
+      "memory": [
+        "string"
+      ],
+      "other": [
+        "string"
+      ],
+      "skills": [
+        "string"
+      ],
+      "terminal": [
+        "string"
+      ],
+      "vision": [
+        "string"
+      ],
+      "web": [
+        "string"
+      ]
+    },
+    "turn_started_at": "number",
+    "update_behind": "null",
+    "update_command": "string",
+    "usage": {
+      "active_subagents": "number",
+      "calls": "number",
+      "completion": "number",
+      "compressions": "number",
+      "input": "number",
+      "model": "string",
+      "output": "number",
+      "prompt": "number",
+      "reasoning": "number",
+      "total": "number"
+    },
+    "version": "string",
+    "yolo": "boolean"
+  }
+}
