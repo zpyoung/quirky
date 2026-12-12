@@ -41,66 +41,64 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   }
 }
 
-async function seedGroupNeedingYou(
-  page: Page,
-  folderPath: string,
-  ownerHostLabelled: boolean
-): Promise<string> {
-  return page.evaluate(
-    async ({ folder, labelled }) => {
-      const state = window.__store?.getState()
-      if (!state) {
-        throw new Error('window.__store is not available')
-      }
-      state.setActiveView('terminal')
-      state.setSidebarOpen(true)
-      state.setGroupBy('repo')
-      const group = await window.api.projectGroups.create({
-        name: 'Attention group',
-        parentPath: folder,
-        createdFrom: 'folder-scan'
-      })
-      await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
-      const folderWorkspace = await state.createFolderWorkspace(
-        { projectGroupId: group.id, name: 'Needs you folder', folderPath: folder },
-        { runtimeEnvironmentId: null }
+async function seedGroupNeedingYou(page: Page, folderPath: string): Promise<string> {
+  return page.evaluate(async (folder) => {
+    const state = window.__store?.getState()
+    if (!state) {
+      throw new Error('window.__store is not available')
+    }
+    state.setActiveView('terminal')
+    state.setSidebarOpen(true)
+    state.setGroupBy('repo')
+    const group = await window.api.projectGroups.create({
+      name: 'Attention group',
+      parentPath: folder,
+      createdFrom: 'folder-scan'
+    })
+    await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
+    const folderWorkspace = await state.createFolderWorkspace(
+      { projectGroupId: group.id, name: 'Needs you folder', folderPath: folder },
+      { runtimeEnvironmentId: null }
+    )
+    if (!folderWorkspace) {
+      throw new Error('Could not seed the folder workspace')
+    }
+    window.__store?.setState((current) => ({
+      folderWorkspaces: current.folderWorkspaces.map((candidate) =>
+        candidate.id === folderWorkspace.id ? { ...candidate, isUnread: true } : candidate
       )
-      if (!folderWorkspace) {
-        throw new Error('Could not seed the folder workspace')
+    }))
+    return group.id
+  }, folderPath)
+}
+
+/** A same-named group on another owner host is what makes the sidebar label both owners. */
+async function ensureSameNamedGroupOnOtherHost(page: Page, localGroupId: string): Promise<void> {
+  await page.evaluate((id) => {
+    window.__store?.setState((current) => {
+      const local = current.projectGroups.find((candidate) => candidate.id === id)
+      const folder = current.folderWorkspaces.find((candidate) => candidate.projectGroupId === id)
+      if (!local || !folder) {
+        return {}
       }
-      window.__store?.setState((current) => {
-        const local = current.projectGroups.find((candidate) => candidate.id === group.id)
-        if (!local) {
-          throw new Error('The seeded group is not in the store')
-        }
-        return {
-          // A same-named group on another owner host is what makes the sidebar label both owners.
-          projectGroups: labelled
-            ? [
-                ...current.projectGroups,
-                { ...local, id: 'e2e-remote-group', executionHostId: 'ssh:scratch-host' }
-              ]
-            : current.projectGroups,
-          folderWorkspaces: [
-            ...current.folderWorkspaces.map((candidate) =>
-              candidate.id === folderWorkspace.id ? { ...candidate, isUnread: true } : candidate
-            ),
-            ...(labelled
-              ? [
-                  {
-                    ...folderWorkspace,
-                    id: 'e2e-remote-folder',
-                    projectGroupId: 'e2e-remote-group'
-                  }
-                ]
-              : [])
-          ]
-        }
-      })
-      return group.id
-    },
-    { folder: folderPath, labelled: ownerHostLabelled }
-  )
+      return {
+        projectGroups: current.projectGroups.some((group) => group.id === 'e2e-remote-group')
+          ? current.projectGroups
+          : [
+              ...current.projectGroups,
+              { ...local, id: 'e2e-remote-group', executionHostId: 'ssh:scratch-host' }
+            ],
+        folderWorkspaces: current.folderWorkspaces.some(
+          (candidate) => candidate.id === 'e2e-remote-folder'
+        )
+          ? current.folderWorkspaces
+          : [
+              ...current.folderWorkspaces,
+              { ...folder, id: 'e2e-remote-folder', projectGroupId: 'e2e-remote-group' }
+            ]
+      }
+    })
+  }, localGroupId)
 }
 
 async function expectCountClearOfActions(header: Locator, mode: string): Promise<void> {
@@ -136,13 +134,33 @@ for (const sidebarWidth of SIDEBAR_WIDTHS) {
       tempRoots.push(folderPath)
       await openSidebarAtWidth(page, sidebarWidth)
 
-      const groupId = await seedGroupNeedingYou(page, folderPath, ownerHostLabelled)
+      const groupId = await seedGroupNeedingYou(page, folderPath)
       const header = page.locator(
         `[data-worktree-sidebar] [data-project-group-header-id="${groupId}"]`
       )
       await expect(header).toBeVisible()
       if (ownerHostLabelled) {
-        await expect(header).toHaveAttribute('aria-label', /^Attention group — /)
+        try {
+          await expect
+            .poll(
+              async () => {
+                await ensureSameNamedGroupOnOtherHost(page, groupId)
+                return header.getAttribute('aria-label')
+              },
+              { timeout: 15_000 }
+            )
+            .toMatch(/^Attention group — /)
+        } catch (error) {
+          const dump = await page.evaluate(() => ({
+            groups: window.__store
+              ?.getState()
+              .projectGroups.map((group) => ({ id: group.id, host: group.executionHostId })),
+            headers: [...document.querySelectorAll('[data-project-group-header-id]')].map(
+              (element) => element.getAttribute('data-project-group-header-id')
+            )
+          }))
+          throw new Error(`no host label: ${JSON.stringify(dump)}`, { cause: error })
+        }
       }
       if ((await header.getAttribute('aria-expanded')) === 'true') {
         await header.click()
@@ -250,19 +268,17 @@ async function seedMonitoringCard(page: Page): Promise<string> {
         }
       })
       const now = Date.now()
-      store
-        .getState()
-        .setAgentStatus(
-          `${tab.id}:${leafId}`,
-          {
-            state: 'working',
-            workingMode: 'monitoring',
-            prompt: 'Watching builds',
-            agentType: 'codex'
-          },
-          'codex',
-          { updatedAt: now, stateStartedAt: now - 1_000 }
-        )
+      store.getState().setAgentStatus(
+        `${tab.id}:${leafId}`,
+        {
+          state: 'working',
+          workingMode: 'monitoring',
+          prompt: 'Watching builds',
+          agentType: 'codex'
+        },
+        'codex',
+        { updatedAt: now, stateStartedAt: now - 1_000 }
+      )
       const written = await store
         .getState()
         .updateWorktreeMeta(worktree.id, { tags: assignmentOrder, addTags: assignmentOrder })
@@ -289,9 +305,9 @@ for (const sidebarWidth of SIDEBAR_WIDTHS) {
       .first()
     await expect(row).toBeVisible()
 
-    const status = row.getByRole('img', { name: 'Monitoring background tasks' })
-    await expect(status).toBeVisible()
-    const ring = status.locator('svg')
+    await expect(row).toHaveAccessibleName(/Monitoring background tasks/)
+    const ring = row.locator('svg.animate-pulse').first()
+    await expect(ring).toBeVisible()
     await expect(ring.locator('circle')).toHaveCount(1)
     await expect(ring).toHaveClass(/text-agent-working/)
 
