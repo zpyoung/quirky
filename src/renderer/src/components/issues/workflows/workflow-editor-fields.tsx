@@ -31,6 +31,16 @@ export function FieldRow({
   )
 }
 
+/** The options plus the stored value when it is not among them, so opening a step never rewrites its file. */
+export function withCurrentOption(
+  options: readonly FieldOption<string>[],
+  current: string | undefined
+): FieldOption<string>[] {
+  return current === undefined || options.some((option) => option.value === current)
+    ? [...options]
+    : [...options, { value: current, label: current }]
+}
+
 /** Single choice from a known list. */
 export function OptionSelect<TValue extends string>({
   value,
@@ -118,13 +128,19 @@ export function CommaListInput({
   placeholder?: string
 }): React.JSX.Element {
   const [text, setText] = useState(value.join(', '))
+  const valueKey = value.join('\n')
+  const [seenKey, setSeenKey] = useState(valueKey)
+  if (seenKey !== valueKey) {
+    setSeenKey(valueKey)
+    setText(value.join(', '))
+  }
   const commit = (): void => {
     const next = text
       .split(',')
       .map((item) => item.trim())
       .filter((item) => item.length > 0)
     setText(next.join(', '))
-    if (next.join('\n') !== value.join('\n')) {
+    if (next.join('\n') !== valueKey) {
       onCommit(next)
     }
   }

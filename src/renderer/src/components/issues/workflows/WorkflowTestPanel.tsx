@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -190,9 +190,19 @@ export function WorkflowTestPanel({
     [issues]
   )
   const steps = useMemo(() => assumableSteps(definition), [definition])
+  const latestRequest = useRef(0)
+  useEffect(
+    () => () => {
+      latestRequest.current += 1
+    },
+    []
+  )
 
   const run = useCallback(
     async (nextIssue: IssueRecord, nextAssume: Record<string, string>): Promise<void> => {
+      latestRequest.current += 1
+      const request = latestRequest.current
+      const isLatest = (): boolean => latestRequest.current === request
       setRunning(true)
       setError(null)
       try {
@@ -203,9 +213,15 @@ export function WorkflowTestPanel({
           issue: nextIssue.id,
           ...(Object.keys(nextAssume).length > 0 ? { assume: nextAssume } : {})
         })
+        if (!isLatest()) {
+          return
+        }
         setResult(dryRun)
         onPath(dryRun.path)
       } catch (failure) {
+        if (!isLatest()) {
+          return
+        }
         setResult(null)
         onPath(null)
         setError(
@@ -214,7 +230,9 @@ export function WorkflowTestPanel({
             : translate('issues.workflows.test.failed', "Couldn't run the test.")
         )
       } finally {
-        setRunning(false)
+        if (isLatest()) {
+          setRunning(false)
+        }
       }
     },
     [client, target, workflow, yaml, onPath]
