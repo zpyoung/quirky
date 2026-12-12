@@ -144,6 +144,11 @@ export class WorkflowFileStore {
     })
   }
 
+  /** The text of a workflow's file as it is on disk now, or null when the file is not there. */
+  readText(projectKey: string, slug: string): Promise<string | null> {
+    return this.readFileText(this.fileOf(projectKey, slug))
+  }
+
   /**
    * Checks every file in the project as the watcher would on a change, and marks listed
    * workflows that have no file as missing. Nothing is written back to disk.

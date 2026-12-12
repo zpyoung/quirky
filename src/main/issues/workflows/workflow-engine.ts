@@ -1,3 +1,4 @@
+import type Database from '../../sqlite/sync-database'
 import { IssuesError } from '../../../shared/issues/issues-error'
 import type { IssueActor } from '../../../shared/issues/issue-types'
 import type {
@@ -143,7 +144,7 @@ export class IssueWorkflowEngine {
   private guardRequests = new Map<string, BranchRef>()
   private reresolveRequested = false
   private validationContextProvider: (projectKey: string) => WorkflowValidationContext
-  private fileStore: WorkflowFileStore | null = null
+  private workflowFiles: WorkflowFileStore | null = null
 
   constructor(private readonly options: IssueWorkflowEngineOptions) {
     this.ctx = {
@@ -306,7 +307,7 @@ export class IssueWorkflowEngine {
     }
     this.pump()
     await this.settle()
-    this.fileStore?.rearm()
+    this.workflowFiles?.rearm()
   }
 
   /**
@@ -466,9 +467,24 @@ export class IssueWorkflowEngine {
 
   /** The store that keeps each workflow's file in step with its live revision. `root` holds the project directories. */
   createFileStore(root: () => string): WorkflowFileStore {
-    this.fileStore?.stop()
-    this.fileStore = new WorkflowFileStore(root, this.revisions, this.ctx)
-    return this.fileStore
+    this.workflowFiles?.stop()
+    this.workflowFiles = new WorkflowFileStore(root, this.revisions, this.ctx)
+    return this.workflowFiles
+  }
+
+  /** The store created by `createFileStore`, or null before the host has made one. */
+  get fileStore(): WorkflowFileStore | null {
+    return this.workflowFiles
+  }
+
+  /** The issue database's read connection, for views over the engine's tables. Never write through it. */
+  readConnection(): Database.Database {
+    return this.options.store.connection()
+  }
+
+  /** The engine's clock, so callers that read its rows judge time the way the engine does. */
+  now(): number {
+    return this.ctx.now()
   }
 
   getRun(runId: string): WorkflowRunDetail {

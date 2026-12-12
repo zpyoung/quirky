@@ -10,6 +10,8 @@ import type {
   IssueListQuery,
   IssueRef,
   IssueRelateInput,
+  IssueReleaseStartInput,
+  IssueReserveStartInput,
   IssueSettingsInput,
   IssueStartWorkInput,
   IssueSummaryQuery,
@@ -51,7 +53,13 @@ import {
   resolveProjectKey,
   resolveProjectKeys
 } from './issue-project-resolution'
-import { claimNextReady, startWorkOnIssue } from './issues-claim'
+import {
+  claimNextReady,
+  releaseIssueStart,
+  reserveIssueStart,
+  startWorkOnIssue,
+  type DroppedWorkflowRun
+} from './issues-claim'
 import { createIssue } from './issues-create'
 import {
   insertDecision,
@@ -206,9 +214,41 @@ export class IssuesService {
   }
 
   async startWork(input: IssueStartWorkInput, actor: IssueActor): Promise<IssueMutationResult> {
-    return this.mutateIssue(input.id, input.target, (scope, issue) => {
-      startWorkOnIssue(scope, issue, input, actor)
+    return (await this.startWorkReporting(input, actor)).result
+  }
+
+  /** `startWork`, also reporting the workflow runs the start dropped so their approval cards can go. */
+  async startWorkReporting(
+    input: IssueStartWorkInput,
+    actor: IssueActor
+  ): Promise<{ result: IssueMutationResult; dropped: DroppedWorkflowRun[] }> {
+    const dropped: DroppedWorkflowRun[] = []
+    const result = await this.mutateIssue(input.id, input.target, (scope, issue) => {
+      dropped.push(...startWorkOnIssue(scope, issue, input, actor))
     })
+    return { result, dropped }
+  }
+
+  /**
+   * Takes the issue for a person about to launch work, so no workflow can launch it meanwhile.
+   * A workflow run that has not launched is dropped, and one that has refuses the start.
+   */
+  async reserveStart(
+    input: IssueReserveStartInput,
+    actor: IssueActor
+  ): Promise<{ reservationId: string; expiresAt: number; dropped: DroppedWorkflowRun[] }> {
+    const keys = await this.optionalKeys(input.target)
+    this.readDb()
+    return this.commit((scope) => {
+      const issue = requireIssue(scope.db, findSubjectUid(scope.db, input.id, keys, 'issue'))
+      return reserveIssueStart(scope, issue, actor)
+    }).value
+  }
+
+  /** Gives a reservation back after the launch it was taken for failed; an unknown id is ignored. */
+  async releaseStart(input: IssueReleaseStartInput): Promise<void> {
+    this.readDb()
+    this.commit((scope) => releaseIssueStart(scope, input.reservationId))
   }
 
   async claim(input: IssueClaimInput, actor: IssueActor): Promise<IssueClaimResult> {
