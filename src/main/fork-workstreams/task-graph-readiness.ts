@@ -67,6 +67,7 @@ export function isMergeable(
     const depRecord = graph.records[dep]
     return (
       depRecord?.degraded === 'folder' ||
+      depRecord?.degraded === 'remote-serial' ||
       graph.checkpoints.some(
         (checkpoint) => checkpoint.status === 'closed' && checkpoint.covers.includes(dep)
       )
