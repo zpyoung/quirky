@@ -10,7 +10,10 @@ import {
   type NativeChatWorkRunStep
 } from './native-chat-work-run-steps'
 
-const command = (key: string, exitCode?: number): NativeChatWorkRunStep => ({
+const command = (
+  key: string,
+  exitCode?: number
+): Extract<NativeChatWorkRunStep, { kind: 'tool' }> => ({
   key,
   kind: 'tool',
   name: 'Bash',
