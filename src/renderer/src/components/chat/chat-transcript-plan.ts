@@ -9,9 +9,7 @@ import {
   type NativeChatTranscriptRow
 } from '../../../../shared/native-chat-transcript-plan'
 import { agentJournalItemSubagentId } from '../../../../shared/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
-import { nativeChatToolCallKey } from '../../../../shared/native-chat-tool-call-revisions'
 import type { NativeChatTestVerdict } from '../../../../shared/native-chat-work-run-steps'
 import { chatCallStepItemId, type ChatBlock, type ChatTurn, type RenderItemOf } from './chat-turns'
 
@@ -123,27 +121,23 @@ function blockObservedAt(block: ChatBlock): number | undefined {
   }
 }
 
-/** A call as a test result names it within one turn: by producer, then the provider's call id,
- *  else the journal item's own, as the host derives it. */
-function testCallKey(item: AgentJournalRenderItem, callId: string): string {
-  return nativeChatToolCallKey(agentJournalItemSubagentId(item), '', callId)
-}
-
-/** Each call a turn draws as a step, joined to the test result the host derived from it. */
-function turnCallTests(blocks: readonly ChatBlock[]): {
+/** Each call the transcript draws as a step, joined to the test result the host derived from it,
+ *  across turns: a result written after a later message still names its own turn's call. */
+function callTests(turns: readonly ChatTurn[]): {
   callKeys: Set<string>
   tests: Map<string, NativeChatTestVerdict>
 } {
   const callKeys = new Set<string>()
   const tests = new Map<string, NativeChatTestVerdict>()
-  for (const block of blocks) {
-    if (block.type === 'activity') {
-      for (const call of block.calls) {
-        const callId = call.body.callId ?? block.firstItemIds?.get(call.itemId) ?? call.itemId
-        callKeys.add(testCallKey(call, callId))
+  for (const turn of turns) {
+    for (const block of turn.blocks) {
+      if (block.type === 'activity') {
+        for (const key of block.callKeys.values()) {
+          callKeys.add(key)
+        }
+      } else if (block.type === 'test-result') {
+        tests.set(block.callKey, block.item.body)
       }
-    } else if (block.type === 'test-result') {
-      tests.set(testCallKey(block.item, block.item.body.callId), block.item.body)
     }
   }
   return { callKeys, tests }
@@ -159,8 +153,9 @@ function blockProducer(block: ChatBlock): string {
  * The desktop's turns as the shared planner reads them: the owner's message, then every block in
  * journal order, with each call of an activity as its own step. Keys follow the session, journal
  * epoch, turn, producer and item, so a block keeps its key as revisions and older pages arrive.
- * A test result whose call the turn draws as a step draws nothing, so it neither splits that run
- * nor shows the call's failure a second time; the call's step carries its verdict instead.
+ * A test result whose call the transcript draws as a step, in any turn, draws nothing, so it
+ * neither splits a run nor shows the call's failure a second time; the call's step carries its
+ * verdict instead.
  */
 export function planChatTranscript(
   turns: readonly ChatTurn[],
@@ -168,6 +163,7 @@ export function planChatTranscript(
 ): ChatTranscriptPlan {
   const sources = new Map<string, ChatTranscriptSource>()
   const entries: NativeChatTranscriptEntry[] = []
+  const { callKeys, tests } = callTests(turns)
   for (const turn of turns) {
     const keyOf = (producerKey: string, itemId: string, part?: number): string =>
       nativeChatTranscriptKey({
@@ -189,7 +185,6 @@ export function planChatTranscript(
       entries.push({ key, turnKey: turn.key, producerKey, kind, ...extra })
     }
     const drawnKeys = new Map<string, number>()
-    const { callKeys, tests } = turnCallTests(turn.blocks)
     const lead = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
     const leading = lead === -1 ? turn.blocks : turn.blocks.slice(0, lead)
     const rest = lead === -1 ? [] : turn.blocks.slice(lead)
@@ -197,10 +192,11 @@ export function planChatTranscript(
       const producerKey = blockProducer(block)
       if (block.type === 'activity') {
         for (const call of block.calls) {
-          const callId = call.body.callId ?? block.firstItemIds?.get(call.itemId) ?? call.itemId
-          const test = tests.get(testCallKey(call, callId))
+          const stepItemId = chatCallStepItemId(block, call)
+          const callKey = block.callKeys.get(stepItemId)
+          const test = callKey === undefined ? undefined : tests.get(callKey)
           push(
-            keyOf(producerKey, chatCallStepItemId(block, call)),
+            keyOf(producerKey, stepItemId),
             'tool',
             producerKey,
             { kind: 'call', call, ...(test === undefined ? {} : { test }) },
@@ -213,10 +209,7 @@ export function planChatTranscript(
       }
       // a test result restates its own call's output, which that call's step already shows
       const kind =
-        block.type === 'test-result' &&
-        callKeys.has(testCallKey(block.item, block.item.body.callId))
-          ? 'invisible'
-          : blockKind(block)
+        block.type === 'test-result' && callKeys.has(block.callKey) ? 'invisible' : blockKind(block)
       const identity = chatBlockIdentity(block, turn.key)
       const part = block.type === 'prose' ? block.part : undefined
       const first = keyOf(producerKey, identity, part)

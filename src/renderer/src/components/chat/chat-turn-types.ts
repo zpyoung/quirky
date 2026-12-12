@@ -42,9 +42,17 @@ export type ChatBlock =
       calls: RenderItemOf<'tool-call'>[]
       /** A call revised by a later journal item: the first item's id, by the newest item's id. */
       firstItemIds?: Map<string, string>
+      /** Each call's identity across turns (`nativeChatToolCallKey`), by its step's item id
+       *  (`chatCallStepItemId`), which a test result names to fold into that call's step. */
+      callKeys: Map<string, string>
     }
   | { type: 'file-change'; item: RenderItemOf<'diff'> }
-  | { type: 'test-result'; item: RenderItemOf<'test-result'> }
+  | {
+      type: 'test-result'
+      item: RenderItemOf<'test-result'>
+      /** The call this result was derived from, as `nativeChatToolCallKey` names it across turns. */
+      callKey: string
+    }
   | { type: 'ask'; item: RenderItemOf<'approval'> | RenderItemOf<'question'> }
   | { type: 'changes'; item: RenderItemOf<'turn-changes'> }
   | { type: 'plan'; item: RenderItemOf<'plan'> }

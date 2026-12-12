@@ -302,4 +302,54 @@ describe('planChatTranscript', () => {
     // a subagent's result for the same call id names a call of its own, not the root's
     expect(runSteps('T3').steps[1]).not.toHaveProperty('testFailed')
   })
+
+  it("folds a verdict written after a later message into its own turn's step, not a reused call id's (SC-5)", () => {
+    sequence = 0
+    const inTurn = (turnItemId: string) => ({
+      turnScope: { kind: 'turn' as const, turnItemId }
+    })
+    const pytest = (itemId: string, turnItemId: string) =>
+      row(
+        itemId,
+        {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pytest || true' },
+          callId: 'toolu_1',
+          state: 'completed',
+          exitCode: 0
+        },
+        inTurn(turnItemId)
+      )
+    // the owner sends again while `pytest || true` runs; its verdict lands after that message
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        pytest('c1', 'turn-1'),
+        user('u2'),
+        row(
+          't1',
+          {
+            kind: 'test-result',
+            callId: 'toolu_1',
+            command: 'pytest || true',
+            state: 'failed',
+            failed: 1,
+            passed: 4
+          },
+          inTurn('turn-1')
+        ),
+        pytest('c2', 'turn-2')
+      ],
+      { sessionAgent: 'claude' }
+    )
+    const plan = planChatTranscript(turns, { sessionId: 's1', epoch: 1 })
+    const stepsOf = (turnKey: string) => {
+      const run = plan.rowsByTurn.get(turnKey)?.find((planned) => planned.kind === 'run')
+      return chatWorkRunSteps(run?.kind === 'run' ? run.stepKeys : [], plan.sources, true)
+    }
+    expect(stepsOf('turn-u1')[0]).toMatchObject({ exitCode: 0, testFailed: true, failedTests: 1 })
+    expect(stepsOf('turn-u2')[0]).not.toHaveProperty('testFailed')
+    expect(drawn(plan, 'turn-u2').filter((kind) => kind !== 'stamp')).toEqual(['user', 'run:c2'])
+  })
 })

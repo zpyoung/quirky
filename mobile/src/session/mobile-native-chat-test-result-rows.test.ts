@@ -60,6 +60,34 @@ describe('selectMobileFoldedTestResults', () => {
     expect([...folded.callVerdicts.keys()]).toEqual(['c1'])
   })
 
+  it("folds a result written after the owner's next message into its own turn's call (SC-5)", () => {
+    const bash = (itemId: string, turnItemId: string) =>
+      item(
+        itemId,
+        {
+          kind: 'tool-call',
+          name: 'Bash',
+          input: { command: 'pytest || true' },
+          state: 'completed',
+          exitCode: 0,
+          callId: 'toolu_1'
+        },
+        turnItemId
+      )
+    const folded = selectMobileFoldedTestResults([
+      bash('c1', 'turn-1'),
+      item('u2', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'and docs' }] }),
+      item(
+        't1',
+        { kind: 'test-result', callId: 'toolu_1', command: 'pytest', state: 'failed', failed: 1 },
+        'turn-1'
+      ),
+      bash('c2', 'turn-2')
+    ])
+    expect([...folded.rows]).toEqual(['t1'])
+    expect([...folded.callVerdicts]).toEqual([['c1', { state: 'failed', failed: 1 }]])
+  })
+
   it("carries a failed verdict to its call's item when the command exited 0 (SC-5)", () => {
     // `pytest || true` with one failed test: the host derives a failed verdict from the counts
     const pytest = (agentId?: string) => ({

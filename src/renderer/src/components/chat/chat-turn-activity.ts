@@ -68,7 +68,8 @@ export function foldMarkers(blocks: ChatBlock[]): ChatBlock[] {
       folded[folded.length - 1] = {
         type: 'activity',
         calls: [...last.calls, ...block.calls],
-        ...(firstItemIds ? { firstItemIds } : {})
+        ...(firstItemIds ? { firstItemIds } : {}),
+        callKeys: new Map([...last.callKeys, ...block.callKeys])
       }
     } else {
       folded.push(block)

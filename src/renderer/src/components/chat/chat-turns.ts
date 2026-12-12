@@ -361,14 +361,13 @@ export function projectChatTurns(
 
     if (isKind(item, 'tool-call')) {
       const { callId } = item.body
-      const key =
-        callId === undefined
-          ? undefined
-          : nativeChatToolCallKey(
-              agentJournalItemSubagentId(item),
-              callTurns.get(item.itemId) ?? '',
-              callId
-            )
+      const callKeyOf = (id: string): string =>
+        nativeChatToolCallKey(
+          agentJournalItemSubagentId(item),
+          callTurns.get(item.itemId) ?? '',
+          id
+        )
+      const key = callId === undefined ? undefined : callKeyOf(callId)
       if (key !== undefined && spawnCalls.has(key)) {
         continue
       }
@@ -387,24 +386,27 @@ export function projectChatTurns(
       const turn = current(item).turn
       const last = turn.blocks.at(-1)
       const block: Extract<ChatBlock, { type: 'activity' }> =
-        last?.type === 'activity' ? last : { type: 'activity', calls: [] }
+        last?.type === 'activity' ? last : { type: 'activity', calls: [], callKeys: new Map() }
       if (block !== last) {
         turn.blocks.push(block)
       }
       block.calls.push(item)
+      // a host derives a test result from a call without a provider id under the call's item id
+      block.callKeys.set(item.itemId, key ?? callKeyOf(item.itemId))
       if (key !== undefined) {
         calls.set(key, { item, firstItemId: item.itemId, block })
       }
     } else if (isKind(item, 'diff')) {
       current(item).turn.blocks.push({ type: 'file-change', item })
     } else if (isKind(item, 'test-result')) {
-      const identity = `test:${nativeChatToolCallKey(
+      const callKey = nativeChatToolCallKey(
         agentJournalItemSubagentId(item),
         callTurns.get(item.itemId) ?? '',
         item.body.callId
-      )}`
+      )
+      const identity = `test:${callKey}`
       if (!revise(identity, noCounter, item)) {
-        const block = { type: 'test-result' as const, item }
+        const block = { type: 'test-result' as const, item, callKey }
         current(item).turn.blocks.push(block)
         track('test-result', identity, item, block)
       }
