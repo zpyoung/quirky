@@ -410,6 +410,16 @@ jobs:
             echo "::error::SSH startup logged an unmodeled migration lifecycle error"
             exit 1
           fi
+      - name: Lint and typecheck the changed files
+        shell: bash
+        run: |
+          files=(
+            src/main/ipc/ssh/ssh-ipc-test-harness.ts
+            src/main/ipc/ssh/ssh.test.ts
+            src/main/ipc/ssh/ssh-connect-decision-cancellation.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

@@ -7,6 +7,9 @@ import type { SshConnectionManagerMock, SshPortForwardManagerMock } from './ssh-
 /** Lease slice of the app store the SSH handlers write through. */
 export type SshLeaseStoreMock = {
   getRepos: () => unknown[]
+  getSshTargets: () => unknown[]
+  getSshTarget: (targetId: string) => unknown
+  syncQuirkydMigrationScrollbackRetention: Mock
   getSshRemotePtyLeases: Mock
   markSshRemotePtyLease: Mock
   removeSshRemotePtyLeases: Mock
@@ -45,7 +48,8 @@ export function createSshIpcHarness(mocks: SshIpcMocks): SshIpcHarness {
   const handlers = new Map<string, (_event: unknown, args: unknown) => unknown>()
   const mockStore = {
     getRepos: () => [],
-    getSshTargets: () => [],
+    getSshTargets: () => mockSshStore.listTargets(),
+    getSshTarget: (targetId: string) => mockSshStore.getTarget(targetId),
     syncQuirkydMigrationScrollbackRetention: vi.fn(),
     getSshRemotePtyLeases: vi.fn().mockReturnValue([]),
     markSshRemotePtyLease: vi.fn(),

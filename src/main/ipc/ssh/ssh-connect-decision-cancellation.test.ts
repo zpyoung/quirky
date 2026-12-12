@@ -241,7 +241,10 @@ describe('a quiet retry of a bridged host move', () => {
     vi.clearAllMocks()
     mockSshStore.getTarget.mockReturnValue(target)
     // The kept session is reused, never opened by the retry.
-    mockConnectionManager.getConnection.mockReturnValue({ id: 'kept-transport' })
+    mockConnectionManager.getConnection.mockReturnValue({
+      id: 'kept-transport',
+      getConnectGeneration: () => 1
+    })
     mockConnectionManager.getState.mockReturnValue({ targetId: 'ssh-1', status: 'connected' })
     setSshHostServerStatus('ssh-1', kept)
   })

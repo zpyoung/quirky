@@ -48,6 +48,10 @@ describe('SSH IPC handlers', () => {
 
   beforeEach(harness.reset)
 
+  it('rebuilds migration scrollback retention from the journal when handlers register', () => {
+    expect(harness.mockStore.syncQuirkydMigrationScrollbackRetention).toHaveBeenCalledWith([])
+  })
+
   it('ssh:connect throws for unknown targetId', async () => {
     mockSshStore.getTarget.mockReturnValue(undefined)
 
