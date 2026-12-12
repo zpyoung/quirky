@@ -100,7 +100,9 @@ test('keeps five subagents on a card and the strip, and a subagent permission in
 
   // The answered permission becomes a step of the run that asked: T3's own, named for it, in the
   // card's turn below the card. The Agent calls draw only as the card's rows.
-  const turn = chat.locator('section[data-turn-key]', { has: card })
+  const turn = chat
+    .locator('section[data-turn-key]')
+    .filter({ has: page.locator('[data-task-card]') })
   const t3Run = turn.locator('[data-work-run][data-run-producer="Build T3"]')
   await expect(t3Run).toHaveCount(1)
   await expect(t3Run.getByRole('button', { name: /^Build T3 · / })).toBeVisible()

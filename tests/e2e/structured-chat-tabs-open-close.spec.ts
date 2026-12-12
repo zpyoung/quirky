@@ -106,9 +106,13 @@ test.describe('structured chat tabs', () => {
 
     // A chat the window opens from the New tab menu.
     await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-    const chatOption = page.getByTitle('Start a new chat', { exact: true })
+    await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+    const picker = page.locator('[data-agent-launch-picker]')
+    const chatOption = picker.getByRole('button', { name: 'Chat', exact: true })
     await expect(chatOption).toBeVisible({ timeout: 15_000 })
-    await chatOption.click({ force: true })
+    await chatOption.click()
+    await picker.getByLabel('Chat engine').getByText('Claude', { exact: true }).click()
+    await picker.getByRole('button', { name: 'Done', exact: true }).click()
     let opened: ChatTab | undefined
     await expect
       .poll(
