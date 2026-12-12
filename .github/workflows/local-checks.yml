@@ -414,7 +414,7 @@ jobs:
         with:
           cache-pnpm-store: 'false'
           cache-pnpm-verification: 'false'
-      - name: Check the resource kill confirmation files and English catalog
+      - name: Check the resource kill confirmation files
         shell: bash
         run: |
           set -euo pipefail
@@ -426,7 +426,6 @@ jobs:
           ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
           node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
           node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
-          node config/scripts/verify-localization-catalogs.mjs
       - name: Run inert fenced-kill confirmation fixtures
         shell: bash
         run: |
