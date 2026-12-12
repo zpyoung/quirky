@@ -428,6 +428,13 @@ async function installOnJournal(
       environment: envResolvers
     }))
   })
+  // finishes the cleanup of any chat whose purge committed before its checkpoint refs were deleted
+  void host.rewindCheckpoints.drainDeletingCheckpoints().catch((error: unknown) => {
+    deps.logger.warn('retiring rewind checkpoints failed', {
+      scope: 'rewind-checkpoint-cleanup',
+      error
+    })
+  })
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery

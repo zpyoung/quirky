@@ -426,6 +426,57 @@ describe('host rewind across harness segments', () => {
     expect(await rowsOf(siblingId)).not.toEqual([])
   })
 
+  it('finishes a retirement that a crash interrupted after the purge committed', async () => {
+    await openChat('codex', false)
+    const sessionId = HOST_TEST_SESSION
+    const siblingId = 'sibling-chat'
+    const cwd = join(directory, 'workspace')
+    await mkdir(cwd)
+    const git = promisify(execFile)
+    await git('git', ['init', '-b', 'main'], { cwd })
+    await git(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'initial'
+      ],
+      { cwd }
+    )
+    const database = openTestJournalHostDatabase(directory)
+    const storage = rewindCheckpointStorage(database)
+    const checkpoints = new RewindCheckpointService(storage, createStructuredAgentSessionLogger())
+    await checkpoints.captureTurnBaseline({ sessionId, itemId: codexKey('turn-1'), cwd })
+    await checkpoints.captureTurnBaseline({ sessionId: siblingId, itemId: 'sibling-turn', cwd })
+    const refsOf = async (id: string) =>
+      (await git('git', ['for-each-ref', checkpointScopeRefPrefix(id)], { cwd })).stdout
+    const statusesOf = async (id: string) =>
+      (await storage.read({ kind: 'list-session', sessionId: id })).map((row) => row.status)
+
+    vi.spyOn(RewindCheckpointService.prototype, 'deleteSessionCheckpoints').mockRejectedValueOnce(
+      new Error('process died')
+    )
+    await expect(host.purgeConversation(sessionId, async () => {})).rejects.toThrow('process died')
+    expect(store.getRecord(sessionId)).toBeNull()
+    expect(await refsOf(sessionId)).not.toBe('')
+    expect(await statusesOf(sessionId)).toEqual(['deleting'])
+    expect(await statusesOf(siblingId)).toEqual(['ready'])
+
+    await new RewindCheckpointService(
+      storage,
+      createStructuredAgentSessionLogger()
+    ).drainDeletingCheckpoints()
+    expect(await refsOf(sessionId)).toBe('')
+    expect(await statusesOf(sessionId)).toEqual([])
+    expect(await refsOf(siblingId)).not.toBe('')
+    expect(await statusesOf(siblingId)).toEqual(['ready'])
+  })
+
   it.each(['undo', 'expire', 'purge'] as const)('keeps checkpoints until %s', async (mode) => {
     await openChat('codex', false)
     const sessionId = HOST_TEST_SESSION

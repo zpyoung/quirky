@@ -771,6 +771,8 @@ jobs:
           files=(
             src/main/native-chat/agent-session-wire/structured-agent-session-conversation-lifetime.ts
             src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts
+            src/main/runtime/agent-session-record-store.ts
+            src/main/runtime/structured-agent-session-runtime.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
@@ -786,7 +788,8 @@ jobs:
             ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
             src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts \
             src/main/native-chat/agent-session-wire/structured-agent-session-close-verdict.test.ts \
-            src/main/native-chat/checkpoints/rewind-checkpoint-service.test.ts
+            src/main/native-chat/checkpoints/rewind-checkpoint-service.test.ts \
+            src/main/runtime/agent-session-record-store.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
