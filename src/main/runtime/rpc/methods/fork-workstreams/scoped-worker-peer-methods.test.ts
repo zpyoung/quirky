@@ -7,14 +7,14 @@ import { SCOPED_WORKER_PEER_METHODS, bindScopedWorkerPeer } from './scoped-worke
 
 const MEMBER: WorkspaceKey = 'worktree:repo::/peer/api'
 
-function call(name: string, params: unknown, ctx: RpcContext): Promise<unknown> {
+async function call(name: string, params: unknown, ctx: RpcContext): Promise<unknown> {
   const method = eraseRpcMethods(SCOPED_WORKER_PEER_METHODS).find(
     (candidate) => candidate.name === name
   )
   if (!method?.params) {
     throw new Error(`Method not found: ${name}`)
   }
-  return method.handler(method.params.parse(params), ctx)
+  return await method.handler(method.params.parse(params), ctx)
 }
 
 function boundRuntime() {
