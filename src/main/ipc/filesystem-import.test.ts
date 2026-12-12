@@ -1,7 +1,9 @@
 import path from 'node:path'
 import { constants } from 'node:fs'
 import { Readable, Writable } from 'node:stream'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
+import { TRUSTED_RENDERER_ID, trustedRendererEvent } from './trusted-renderer-event.test-fixture'
 
 const handlers = new Map<string, (_event: unknown, args: unknown) => Promise<unknown>>()
 const {
@@ -183,8 +185,11 @@ describe('fs:importExternalPaths', () => {
     rmMock.mockResolvedValue(undefined)
     unlinkMock.mockResolvedValue(undefined)
 
+    setTrustedBrowserRendererWebContentsId(TRUSTED_RENDERER_ID)
     registerFilesystemMutationHandlers(store as never)
   })
+
+  afterEach(() => setTrustedBrowserRendererWebContentsId(null))
 
   it('imports a single file', async () => {
     const sourcePath = '/tmp/dropped/logo.png'
@@ -493,9 +498,12 @@ describe('fs:importExternalPaths', () => {
       close: closeMock
     })
 
-    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(null, {
-      sourcePaths: [sourcePath]
-    })) as { sources: unknown[] }
+    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(
+      trustedRendererEvent(),
+      {
+        sourcePaths: [sourcePath]
+      }
+    )) as { sources: unknown[] }
 
     expect(result.sources).toEqual([
       {
@@ -586,9 +594,12 @@ describe('fs:importExternalPaths', () => {
       close: vi.fn().mockResolvedValue(undefined)
     })
 
-    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(null, {
-      sourcePaths: [sourcePath]
-    })) as { sources: unknown[] }
+    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(
+      trustedRendererEvent(),
+      {
+        sourcePaths: [sourcePath]
+      }
+    )) as { sources: unknown[] }
 
     expect(result.sources).toEqual([
       {
@@ -638,9 +649,12 @@ describe('fs:importExternalPaths', () => {
       }
     ])
 
-    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(null, {
-      sourcePaths: [sourcePath]
-    })) as { sources: { status: string; reason?: string }[] }
+    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(
+      trustedRendererEvent(),
+      {
+        sourcePaths: [sourcePath]
+      }
+    )) as { sources: { status: string; reason?: string }[] }
 
     expect(result.sources[0]).toMatchObject({ status: 'skipped', reason: 'symlink' })
     expect(readdirMock).toHaveBeenCalledOnce()
@@ -712,9 +726,12 @@ describe('fs:importExternalPaths', () => {
       throw new Error(`unexpected open: ${p}`)
     })
 
-    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(null, {
-      sourcePaths: [sourcePath]
-    })) as { sources: { status: string; reason?: string }[] }
+    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(
+      trustedRendererEvent(),
+      {
+        sourcePaths: [sourcePath]
+      }
+    )) as { sources: { status: string; reason?: string }[] }
 
     expect(result.sources[0]).toMatchObject({ status: 'failed' })
     expect(result.sources[0]?.reason).toContain('total remote import limit')
@@ -752,9 +769,12 @@ describe('fs:importExternalPaths', () => {
       close: vi.fn().mockResolvedValue(undefined)
     })
 
-    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(null, {
-      sourcePaths: [sourcePath]
-    })) as { sources: { status: string; reason?: string }[] }
+    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(
+      trustedRendererEvent(),
+      {
+        sourcePaths: [sourcePath]
+      }
+    )) as { sources: { status: string; reason?: string }[] }
 
     expect(result.sources[0]).toMatchObject({
       status: 'failed',
@@ -781,9 +801,12 @@ describe('fs:importExternalPaths', () => {
       .mockResolvedValueOnce(resolvedPath)
       .mockResolvedValueOnce(path.resolve('/private/assets'))
 
-    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(null, {
-      sourcePaths: [sourcePath]
-    })) as { sources: { status: string; reason?: string }[] }
+    const result = (await handlers.get('fs:stageExternalPathsForRuntimeUpload')!(
+      trustedRendererEvent(),
+      {
+        sourcePaths: [sourcePath]
+      }
+    )) as { sources: { status: string; reason?: string }[] }
 
     expect(result.sources[0]).toMatchObject({
       status: 'failed',

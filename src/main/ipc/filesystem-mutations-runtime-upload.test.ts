@@ -1,5 +1,10 @@
-import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
+import {
+  TRUSTED_RENDERER_ID,
+  trustedRendererEvent,
+  trustedRendererSender
+} from './trusted-renderer-event.test-fixture'
 
 const handlers = new Map<string, (event: unknown, args: unknown) => Promise<unknown>>()
 const { handleMock, streamMock, sweepMock } = vi.hoisted(() => ({
@@ -38,18 +43,19 @@ const request = {
   expectedEnvironmentRuntimeId: 'rt-1'
 }
 
-function fakeSender(): EventEmitter {
-  return new EventEmitter()
-}
+const fakeSender = trustedRendererSender
 
-function listenerCount(sender: EventEmitter): number {
+function listenerCount(sender: ReturnType<typeof trustedRendererSender>): number {
   return ['destroyed', 'render-process-gone', 'did-navigate'].reduce(
     (total, name) => total + sender.listenerCount(name),
     0
   )
 }
 
+afterEach(() => setTrustedBrowserRendererWebContentsId(null))
+
 beforeEach(() => {
+  setTrustedBrowserRendererWebContentsId(TRUSTED_RENDERER_ID)
   handlers.clear()
   handleMock.mockReset()
   streamMock.mockReset()
@@ -64,8 +70,8 @@ beforeEach(() => {
   )
 })
 
-function invoke(sender: EventEmitter): Promise<unknown> {
-  return handlers.get('fs:uploadExternalFileToRuntime')!({ sender }, request)
+function invoke(sender: ReturnType<typeof trustedRendererSender>): Promise<unknown> {
+  return handlers.get('fs:uploadExternalFileToRuntime')!(trustedRendererEvent(sender), request)
 }
 
 describe('fs:uploadExternalFileToRuntime', () => {
@@ -96,10 +102,10 @@ describe('fs:uploadExternalFileToRuntime', () => {
     )
 
     await expect(
-      handlers.get('fs:uploadExternalFileToRuntime')!(
-        { sender },
-        { ...request, environmentId: 'env-alias' }
-      )
+      handlers.get('fs:uploadExternalFileToRuntime')!(trustedRendererEvent(sender), {
+        ...request,
+        environmentId: 'env-alias'
+      })
     ).rejects.toThrow(RENDERER_GONE_MESSAGE)
 
     expect(streamMock).toHaveBeenCalledWith(expect.objectContaining({ environmentId: 'env-1' }))

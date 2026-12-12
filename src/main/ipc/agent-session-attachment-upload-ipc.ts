@@ -5,6 +5,7 @@ import type {
 } from '../../shared/agent-session-attachments'
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import { uploadExternalPathsToAgentSessionAttachments } from './agent-session-attachment-upload'
+import { assertTrustedExternalFileTransfer } from './external-file-transfer-authority'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
@@ -15,6 +16,7 @@ export function registerAgentSessionAttachmentUploadHandlers(ipcMain: IpcHandleR
       event,
       args: AgentSessionAttachmentUploadTarget & { paths: string[]; transferId?: string }
     ): Promise<AgentSessionAttachmentPathUploadResult> => {
+      assertTrustedExternalFileTransfer(event)
       const userDataPath = app.getPath('userData')
       // Why: a reload or close must stop the transfer; the server sweeps the part file it leaves.
       const lifetime = abortWhenRendererGone(event.sender)

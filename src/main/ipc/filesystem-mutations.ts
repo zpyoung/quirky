@@ -29,6 +29,7 @@ import { sweepAbandonedRuntimeUploadTempPath } from './runtime-upload-temp-sweep
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import { registerBrowserViewerFileUpload } from './browser-viewer-file-upload-ipc'
+import { assertTrustedExternalFileTransfer } from './external-file-transfer-authority'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 /**
@@ -203,9 +204,10 @@ export function registerFilesystemMutationHandlers(
   ipcMain.handle(
     'fs:stageExternalPathsForRuntimeUpload',
     async (
-      _event,
+      event,
       args: { sourcePaths: string[]; nameExtensionlessImages?: boolean; filesOnly?: boolean }
     ): Promise<{ sources: StagedExternalImportSource[] }> => {
+      assertTrustedExternalFileTransfer(event)
       const sources: StagedExternalImportSource[] = []
       // Why: one budget for the whole drop — per-source counters would let five
       // 2 GB files through a ceiling meant to cap the drop.
@@ -227,6 +229,7 @@ export function registerFilesystemMutationHandlers(
   ipcMain.handle(
     'fs:uploadExternalFileToRuntime',
     async (event, args: RuntimeUploadFileStreamRequest): Promise<{ byteLength: number }> => {
+      assertTrustedExternalFileTransfer(event)
       const userDataPath = app.getPath('userData')
       // Why: the streamer's manual-disconnect check keys on the environment id,
       // and the renderer may pass any selector the store resolves.
