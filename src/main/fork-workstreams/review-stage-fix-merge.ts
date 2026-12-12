@@ -13,7 +13,7 @@ import type { MergeResult } from './scoped-worker'
 
 export type MergeStepResult = { merged: number; halted: boolean }
 
-async function haltMainTree(env: FixEnv, reason: string): Promise<void> {
+export async function haltMainTree(env: FixEnv, reason: string): Promise<void> {
   emitSignal(
     env.ctx,
     env.wsId,

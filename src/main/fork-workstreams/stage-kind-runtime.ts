@@ -2,7 +2,7 @@ import { createUlid, emitSignal, type PipelineRuntimeContext } from './pipeline-
 import type { ReviewStageDeps } from './review-stage-ops'
 import { createScopedWorker, type ScopedWorker } from './scoped-worker'
 import type { TaskGraphEngine } from './task-graph-engine'
-import { listWorkItems, taskGraphError } from './task-graph-model'
+import { taskGraphError } from './task-graph-model'
 import { runPass } from './task-graph-scheduler'
 
 /** Test seams for the three things the stage kinds reach outside the process for. */
@@ -20,7 +20,6 @@ const PASS_RETRY_DELAY_MS = 2_000
 
 const seamsByContext = new WeakMap<PipelineRuntimeContext, StageKindSeams>()
 const workersByContext = new WeakMap<PipelineRuntimeContext, ScopedWorker>()
-const returnedByStage = new WeakMap<PipelineRuntimeContext, Map<string, Set<string>>>()
 const backgroundByContext = new WeakMap<PipelineRuntimeContext, Set<Promise<void>>>()
 
 export function installStageKindSeams(ctx: PipelineRuntimeContext, seams: StageKindSeams): void {
@@ -117,24 +116,7 @@ export async function settleStageKindWork(ctx: PipelineRuntimeContext): Promise<
   }
 }
 
-function returnedSetFor(ctx: PipelineRuntimeContext, key: string): Set<string> {
-  const byStage = returnedByStage.get(ctx) ?? new Map<string, Set<string>>()
-  returnedByStage.set(ctx, byStage)
-  const existing = byStage.get(key)
-  if (existing) {
-    return existing
-  }
-  const created = new Set<string>()
-  byStage.set(key, created)
-  return created
-}
-
-/**
- * Runs a scheduling pass for a task-graph stage. Every call for a stage shares one live set of
- * returned sessions, because a call that queues behind a running pass reuses that pass's options.
- * An id stays until a later call finds its record no longer running, so a pass that fails before
- * auditing a worker does not lose the monitor's one report of it.
- */
+/** Runs a scheduling pass for a task-graph stage; `runPass` merges the options of queued calls. */
 export async function runTaskGraphPass(
   ctx: PipelineRuntimeContext,
   wsId: string,
@@ -145,28 +127,9 @@ export async function runTaskGraphPass(
   if (run?.definition.stages.find((stage) => stage.id === stageId)?.kind !== 'task-graph') {
     return
   }
-  const graph = run.stages[stageId]?.taskGraph
-  const stillRunning = new Set(
-    graph
-      ? listWorkItems(graph).flatMap((item) =>
-          item.record.status === 'running' && item.record.sessionId !== null
-            ? [item.record.sessionId]
-            : []
-        )
-      : []
-  )
-  const returned = returnedSetFor(ctx, `${wsId}:${stageId}`)
-  for (const sessionId of returned) {
-    if (!stillRunning.has(sessionId)) {
-      returned.delete(sessionId)
-    }
-  }
-  for (const sessionId of returnedSessionIds) {
-    returned.add(sessionId)
-  }
   const engine = stageKindSeams(ctx).taskGraphEngine
   await runPass(ctx, wsId, stageId, scopedWorkerFor(ctx), {
-    returnedSessionIds: returned,
+    returnedSessionIds: new Set(returnedSessionIds),
     ...(engine ? { engine } : {})
   })
 }

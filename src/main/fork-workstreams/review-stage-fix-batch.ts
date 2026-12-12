@@ -1,4 +1,5 @@
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { launchPendingFixPackets } from './fix-packet-launch'
 import type { PipelineRuntimeContext } from './pipeline-context'
 import { REVIEW_STAGE_DEPS } from './review-stage-ops'
 import { evaluateReturned } from './review-stage-fix-evaluate'
@@ -15,13 +16,25 @@ export type ReviewFixPassOptions = {
   commitsBetween?: FixEnv['commitsBetween']
 }
 
-type PassSlot = { rerun: boolean; done: Promise<void> }
+type PassSlot = { pending: ReviewFixPassOptions | null; done: Promise<void> }
 
 const NO_PASS_OPTIONS: ReviewFixPassOptions = {}
 const NO_RETURNED_SESSIONS: ReadonlySet<string> = new Set()
 const DEAD_PACKET_STATUSES: ReadonlySet<string> = new Set(['stopped', 'superseded', 'dropped'])
-const MAX_MERGE_ROUNDS = 8
 const slotsByContext = new WeakMap<PipelineRuntimeContext, Map<string, PassSlot>>()
+
+/** Union of returned sessions; the later commit reader wins. */
+function mergePassOptions(
+  earlier: ReviewFixPassOptions,
+  later: ReviewFixPassOptions
+): ReviewFixPassOptions {
+  const returned = new Set(earlier.returnedSessionIds)
+  for (const sessionId of later.returnedSessionIds ?? []) {
+    returned.add(sessionId)
+  }
+  const commitsBetween = later.commitsBetween ?? earlier.commitsBetween
+  return { returnedSessionIds: returned, ...(commitsBetween ? { commitsBetween } : {}) }
+}
 
 async function gitCommitsBetween(repoPath: string, from: string, to: string): Promise<string[]> {
   try {
@@ -111,13 +124,11 @@ async function passOnce(
   }
   await seedMembers(env)
   await evaluateReturned(env)
-  for (let i = 0; i < MAX_MERGE_ROUNDS; i += 1) {
-    const { merged, halted } = await mergeStep(env)
+  const { halted } = await mergeStep(env)
+  if (!halted) {
     await gateStep(env)
-    if (merged === 0 || halted) {
-      break
-    }
   }
+  await launchPendingFixPackets(ctx, wsId, stageId, worker)
   evaluateWhenSettled(env)
 }
 
@@ -125,7 +136,7 @@ async function passOnce(
  * One fix-batch pass for a Review stage: audit returned fix packets, merge accepted ones onto
  * members at green, gate what merged, and wake the round evaluation once the batch is settled.
  * Passes for one stage never overlap; a call that arrives mid-pass queues exactly one more pass
- * and resolves when that pass finishes.
+ * with the options of every queued call merged, and resolves when that pass finishes.
  */
 export async function runReviewFixPass(
   ctx: PipelineRuntimeContext,
@@ -139,18 +150,20 @@ export async function runReviewFixPass(
   const key = `${wsId}:${stageId}`
   const queued = slots.get(key)
   if (queued) {
-    queued.rerun = true
+    queued.pending = queued.pending ? mergePassOptions(queued.pending, options) : options
     await queued.done
     return
   }
-  const slot: PassSlot = { rerun: false, done: Promise.resolve() }
+  const slot: PassSlot = { pending: null, done: Promise.resolve() }
   slots.set(key, slot)
   slot.done = (async () => {
     try {
-      do {
-        slot.rerun = false
-        await passOnce(ctx, wsId, stageId, worker, options)
-      } while (slot.rerun)
+      let next: ReviewFixPassOptions | null = options
+      while (next) {
+        await passOnce(ctx, wsId, stageId, worker, next)
+        next = slot.pending
+        slot.pending = null
+      }
     } finally {
       slots.delete(key)
     }

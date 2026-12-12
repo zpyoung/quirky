@@ -5,7 +5,10 @@ import type {
   Ruling,
   TaskRunRecord
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
-import type { StageRunState } from '../../shared/fork-workstreams/workstream-pipeline-types'
+import type {
+  PipelineStage,
+  StageRunState
+} from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   lensRoundError,
@@ -13,6 +16,7 @@ import {
   requireDraftRound,
   requireDraftStage,
   requireRound,
+  type RoundOwner,
   type RoundSelector
 } from './lens-round-locate'
 import {
@@ -236,6 +240,79 @@ function assertPacketsAcceptable(input: PacketAcceptanceInput): void {
   }
 }
 
+const dispatchChains = new WeakMap<PipelineRuntimeContext, Map<string, Promise<unknown>>>()
+
+/**
+ * Runs fix-packet dispatch for one stage one caller at a time, so a submission and a scheduler
+ * pass never launch the same pending packet twice.
+ */
+export async function serializeFixDispatch<T>(
+  ctx: PipelineRuntimeContext,
+  workstreamId: string,
+  stageId: string,
+  work: () => Promise<T>
+): Promise<T> {
+  const chains = dispatchChains.get(ctx) ?? new Map<string, Promise<unknown>>()
+  dispatchChains.set(ctx, chains)
+  const key = `${workstreamId}:${stageId}`
+  const run = (chains.get(key) ?? Promise.resolve()).catch(() => undefined).then(work)
+  chains.set(key, run)
+  try {
+    return await run
+  } finally {
+    if (chains.get(key) === run) {
+      chains.delete(key)
+    }
+  }
+}
+
+export type FixPacketDispatchRequest = {
+  workstream: Workstream
+  stage: PipelineStage
+  owner: Pick<RoundOwner, 'checkpointId' | 'round'>
+  packet: FixPacketSpec
+  plan: Pick<FixPacketDispatchPlan, 'cast' | 'targets' | 'heldLockPaths'>
+}
+
+/** The record a packet keeps when its dispatch failed; the reason is what the orchestrator sees. */
+export function stoppedPacketRecord(error: unknown): TaskRunRecord {
+  const reason = error instanceof Error ? error.message : 'dispatch failed'
+  return { ...pendingRecord(), status: 'stopped', stopReason: reason }
+}
+
+/** Launches one fix packet as a 'fix' scoped worker; throws when the worker cannot start. */
+export async function dispatchFixPacket(
+  worker: ScopedWorker,
+  request: FixPacketDispatchRequest
+): Promise<TaskRunRecord> {
+  const { workstream, stage, owner, packet, plan } = request
+  const target = plan.targets[packet.memberKey]
+  if (!target) {
+    throw new Error(`no dispatch target for member ${packet.memberKey}`)
+  }
+  const ledger = new Map((workstream.rulingsLedger ?? []).map((entry) => [entry.finding.id, entry]))
+  const findings = packet.findingIds.flatMap((findingId) => {
+    const entry = ledger.get(findingId)
+    return entry ? [describeFix(entry)] : []
+  })
+  return worker.dispatch({
+    workstream,
+    stage,
+    member: target.member,
+    memberPath: target.memberPath,
+    memberKind: target.memberKind,
+    taskId: `${owner.checkpointId ?? stage.id}-r${owner.round.round}-${packet.id}`,
+    kind: 'fix',
+    base: target.base,
+    scopeFiles: packet.scopeFiles,
+    contract: [packet.brief, '', 'Findings to fix:', ...findings].join('\n'),
+    acceptance: packet.acceptance,
+    cast: plan.cast,
+    attempt: 1,
+    heldLockPaths: plan.heldLockPaths ?? new Set()
+  })
+}
+
 /**
  * Checks that packets cover each accepted finding exactly once and touch disjoint files, stores
  * them, then dispatches up to `width` as 'fix' scoped workers. Packets beyond the width stay
@@ -299,62 +376,53 @@ export async function submitFixPackets(
     draft.pipelineRun!.updatedAt = at
   })
 
-  const running = located.round.fixPackets.filter(
-    (packet) => packet.record.status === 'running'
-  ).length
-  const toDispatch = packets.slice(0, Math.max(0, params.width - running))
-  const entries = new Map((stored.rulingsLedger ?? []).map((entry) => [entry.finding.id, entry]))
-  const dispatched = new Map<string, TaskRunRecord>()
-  for (const packet of toDispatch) {
-    const target = params.targets[packet.memberKey]!
-    const findings = packet.findingIds.flatMap((findingId) => {
-      const entry = entries.get(findingId)
-      return entry ? [describeFix(entry)] : []
-    })
-    try {
-      const record = await worker.dispatch({
-        workstream: stored,
-        stage,
-        member: target.member,
-        memberPath: target.memberPath,
-        memberKind: target.memberKind,
-        taskId: `${located.checkpointId ?? stage.id}-r${located.round.round}-${packet.id}`,
-        kind: 'fix',
-        base: target.base,
-        scopeFiles: packet.scopeFiles,
-        contract: [packet.brief, '', 'Findings to fix:', ...findings].join('\n'),
-        acceptance: packet.acceptance,
-        cast: params.cast,
-        attempt: 1,
-        heldLockPaths: params.heldLockPaths ?? new Set()
-      })
-      dispatched.set(packet.id, record)
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'dispatch failed'
-      dispatched.set(packet.id, { ...pendingRecord(), status: 'stopped', stopReason: reason })
-    }
-  }
-
-  try {
-    await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
-      const draftState = requireDraftStage(draft, run.id, stage.id)
-      const owner = requireDraftRound(draftState, located)
-      for (const packet of owner.round.fixPackets) {
-        const record = dispatched.get(packet.id)
-        if (record) {
-          packet.record = record
-        }
+  await serializeFixDispatch(ctx, workstreamId, stage.id, async () => {
+    const fresh = ctx.deps.workstreams.get(workstreamId).workstream
+    const round = requireDraftRound(requireDraftStage(fresh, run.id, stage.id), located).round
+    const running = round.fixPackets.filter((packet) => packet.record.status === 'running').length
+    const stillPending = new Set(
+      round.fixPackets.filter((packet) => packet.record.status === 'pending').map((p) => p.id)
+    )
+    const toDispatch = packets
+      .filter((packet) => stillPending.has(packet.id))
+      .slice(0, Math.max(0, params.width - running))
+    const dispatched = new Map<string, TaskRunRecord>()
+    for (const packet of toDispatch) {
+      try {
+        const record = await dispatchFixPacket(worker, {
+          workstream: stored,
+          stage,
+          owner: located,
+          packet,
+          plan: params
+        })
+        dispatched.set(packet.id, record)
+      } catch (error) {
+        dispatched.set(packet.id, stoppedPacketRecord(error))
       }
-    })
-  } catch (error) {
-    for (const [packetId, record] of dispatched) {
-      const memberKey = packets.find((packet) => packet.id === packetId)?.memberKey ?? ''
-      await worker
-        .discard(record, params.targets[memberKey]?.memberPath ?? '')
-        .catch(() => undefined)
     }
-    throw error
-  }
+
+    try {
+      await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
+        const draftState = requireDraftStage(draft, run.id, stage.id)
+        const owner = requireDraftRound(draftState, located)
+        for (const packet of owner.round.fixPackets) {
+          const record = dispatched.get(packet.id)
+          if (record) {
+            packet.record = record
+          }
+        }
+      })
+    } catch (error) {
+      for (const [packetId, record] of dispatched) {
+        const memberKey = packets.find((packet) => packet.id === packetId)?.memberKey ?? ''
+        await worker
+          .discard(record, params.targets[memberKey]?.memberPath ?? '')
+          .catch(() => undefined)
+      }
+      throw error
+    }
+  })
   return ctx.deps.workstreams.get(workstreamId).workstream
 }
 
