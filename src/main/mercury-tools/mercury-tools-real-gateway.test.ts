@@ -5,7 +5,7 @@
 
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
@@ -41,7 +41,7 @@ import { MercuryMcpBridge } from './mercury-mcp-bridge'
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
 import { planMercuryToolBind, type MercuryToolBindDeps } from './mercury-tool-binder'
-import { MercuryToolBindings } from './mercury-tool-bindings'
+import { MercuryToolBindings, type MercuryToolBinding } from './mercury-tool-bindings'
 import {
   mercuryToolCatalog,
   mercuryToolGrant,
@@ -78,6 +78,17 @@ type ToolStack = ReturnType<typeof toolStack>
 function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   const turns = new MercuryToolTurns()
   const bindings = new MercuryToolBindings()
+  // the last capability registered for each chat, so a case can call the bridge as that binding
+  const registered = new Map<string, { capability: string; binding: MercuryToolBinding }>()
+  const register = bindings.register.bind(bindings)
+  bindings.register = (capability, binding) => {
+    const ok = register(capability, binding)
+    if (ok) {
+      registered.set(binding.chatKey, { capability, binding })
+    }
+    return ok
+  }
+  const lastTurns = new Map<string, string>()
   const gateCalls: string[] = []
   const holds: ((outcome: AvatarFloorOutcome) => void)[] = []
   const writes: string[] = []
@@ -120,7 +131,7 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   const tools: MercuryBridgeTool[] = mercuryToolCatalog('avatar', {
     gate: {
       invoke: async (sessionId, call) => {
-        gateCalls.push(`${sessionId}:${call.verb}`)
+        gateCalls.push(`${sessionId}:${call.verb}${call.host === undefined ? '' : `@${call.host}`}`)
         return { result: { who: sessionId, verb: call.verb } }
       }
     },
@@ -162,6 +173,8 @@ function toolStack(root: string, scopes: Map<string, MercuryToolScope>) {
   return {
     turns,
     bindings,
+    registered,
+    lastTurns,
     bridge,
     tools,
     store,
@@ -195,9 +208,11 @@ async function dispatch(
   const done = stack.turns.submitting(chatKey)
   try {
     const sent = await chat.submit(text)
-    if (sent.state === 'admitted') {
-      stack.turns.admit(chatKey, sent.receipt.admissionId, origin)
+    if (sent.state !== 'admitted') {
+      return JSON.stringify({ refusedSend: sent.state })
     }
+    stack.turns.admit(chatKey, sent.receipt.admissionId, origin)
+    stack.lastTurns.set(chatKey, sent.receipt.admissionId)
   } finally {
     done()
   }
@@ -215,6 +230,44 @@ async function dispatch(
     90_000
   )
   return JSON.stringify(chat.rows().map((row) => row.body))
+}
+
+/** A plain MCP client at the bridge, sending `headers` the way the bound owner would. */
+async function rawBridge(endpointPath: string, headers: Record<string, string>) {
+  const endpoint: unknown = JSON.parse(await readFile(endpointPath, 'utf8'))
+  const url = String(Reflect.get(Object(endpoint), 'url'))
+  const token = String(Reflect.get(Object(endpoint), 'token'))
+  let session: string | null = null
+  let id = 0
+  const post = async (method: string, params: unknown, extra: Record<string, string> = {}) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...headers,
+        ...(session === null ? {} : { 'mcp-session-id': session }),
+        ...extra
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: (id += 1), method, params })
+    })
+    if (method === 'initialize') {
+      session = response.headers.get('mcp-session-id')
+    }
+    return response.headers.get('content-type') === 'application/json'
+      ? response.json()
+      : response.status
+  }
+  await post('initialize', { protocolVersion: '2025-06-18' })
+  return {
+    /** The JSON a tool call's text block carries. */
+    call: async (name: string, args: unknown, turn: Record<string, string>) => {
+      const reply: unknown = await post('tools/call', { name, arguments: args }, turn)
+      const content: unknown = Reflect.get(Object(Reflect.get(Object(reply), 'result')), 'content')
+      const text: unknown = Array.isArray(content) ? Reflect.get(Object(content[0]), 'text') : null
+      return typeof text === 'string' ? JSON.parse(text) : reply
+    }
+  }
 }
 
 /** Owners of `binary` with Quirky's tool stack; `open` attaches one chat on its own profile. */
@@ -401,6 +454,82 @@ describe.skipIf(!PAIRED || !PAIRED_SHA256 || !ON_MAC)(
       expect(rendered).toContain('origin_unconfirmed')
       expect(stack.holds).toHaveLength(holds)
       expect(stack.bot().name).not.toBe('From a script')
+    }, 240_000)
+
+    it('routes a read that names a paired host to that host, never to this one', async () => {
+      const { stack } = run.started()
+      const { chat, chatKey } = opened()
+      run.model.scriptToolCall('mcp-remote', 'mcp__quirky_read_worktree_list', {
+        args: {},
+        host: 'runtime:build-box'
+      })
+      await dispatch(stack, chatKey, chat, '[[mq:mcp-remote]] List the build box worktrees.')
+      expect(stack.gateCalls.at(-1)).toBe(`${chatKey}:worktree.list@runtime:build-box`)
+    }, 180_000)
+
+    it('refuses an ended turn and a replayed call at the bridge the owner bound', async () => {
+      const { harness, stack } = run.started()
+      const { chatKey } = opened()
+      const bound = stack.registered.get(chatKey)
+      const ended = stack.lastTurns.get(chatKey)
+      if (!bound || !ended) {
+        throw new Error('the bound chat ran no turn')
+      }
+      const profileKey = mercuryProfileKey(ref('real-tools'))
+      const bridge = await rawBridge(
+        join(
+          mercuryProfilePaths(harness.mercuryRoot, profileKey).dataDir,
+          MERCURY_MCP_ENDPOINT_FILE
+        ),
+        {
+          'mercury-session': bound.binding.mercurySessionId,
+          'mercury-policy-digest': bound.binding.policyDigest,
+          'mercury-session-capability': bound.capability
+        }
+      )
+      const turn = (turnId: string, callId = randomBytes(16).toString('hex')) => ({
+        'mercury-turn': turnId,
+        'mercury-call': callId,
+        'mercury-call-origin': 'interactive'
+      })
+      const reads = stack.gateCalls.length
+      stack.turns.end(chatKey, ended)
+      expect(await bridge.call('quirky_read_status_get', { args: {} }, turn(ended))).toMatchObject({
+        ok: false,
+        error: { code: 'no_turn' }
+      })
+      stack.turns.admit(chatKey, 'turn-replayed', { kind: 'owner' })
+      const once = turn('turn-replayed')
+      expect(await bridge.call('quirky_read_status_get', { args: {} }, once)).toMatchObject({
+        ok: true
+      })
+      expect(await bridge.call('quirky_read_status_get', { args: {} }, once)).toMatchObject({
+        ok: false,
+        error: { code: 'session_revoked' }
+      })
+      stack.turns.end(chatKey, 'turn-replayed')
+      expect(stack.gateCalls).toHaveLength(reads + 1)
+    }, 180_000)
+
+    it("serves nothing to an owner whose endpoint was revoked, so it can't read or propose", async () => {
+      const { stack } = run.started()
+      const revoked = await run.open('real-tools-revoked', 'propose')
+      stack.bridge.revoke(mercuryProfileKey(ref('real-tools-revoked')))
+      const reads = stack.gateCalls.length
+      const holds = stack.holds.length
+      const pending = stack.store.pending().length
+      run.model.scriptToolCall('mcp-revoked-read', 'mcp__quirky_read_status_get', { args: {} })
+      await dispatch(stack, revoked.chatKey, revoked.chat, '[[mq:mcp-revoked-read]] Read.')
+      run.model.scriptToolCall('mcp-revoked-propose', 'mcp__quirky_bot_update_propose', {
+        botId: 'b1',
+        baseRevision: mercuryBotRevision(stack.bot()),
+        name: 'Revoked'
+      })
+      await dispatch(stack, revoked.chatKey, revoked.chat, '[[mq:mcp-revoked-propose]] Rename.')
+      expect(stack.gateCalls).toHaveLength(reads)
+      expect(stack.holds).toHaveLength(holds)
+      expect(stack.store.pending()).toHaveLength(pending)
+      expect(stack.bot().name).not.toBe('Revoked')
     }, 240_000)
 
     it('offers a read-only chat no propose tool', async () => {

@@ -67,4 +67,10 @@ Paired clients control that desktop-hosted supervisor. They never run a Mercury 
 
 Headless hosts (`quirky serve` and quirkyd) start no Avatar or Bots and bind no Mercury profiles, so they refuse every Mercury chat before an owner starts. A host advertises `mercury-tools.v1` only when the bots runtime, the floor's holds and a gate are bound in its own process. A client treats a host without it, including any older build, as running no Mercury chat with Quirky tools.
 
-[`mercury-paired-approval.test.ts`](../../src/main/mercury-tools/mercury-paired-approval.test.ts) drives the phone's answers through the production dispatcher and the real ask registry. The paired owner cases in `mercury-tools-real-gateway.test.ts` start each turn from the phone's transport, and one from a local script, which may read but not propose.
+A read that names a paired host goes to that host: the gate sends it over the paired runtime connection, and refuses a host that isn't paired (`host_not_paired`). It never falls back to a workspace on this desktop.
+
+Three suites prove this:
+
+- [`mercury-paired-transport.test.ts`](../../src/main/mercury-tools/mercury-paired-transport.test.ts) pairs a phone and a desktop client with a real runtime server over E2EE. The phone's `agentSession.send` makes a turn that reads and proposes, and its one approval applies once across a reconnect and a resend. A paired desktop's turn, an ended turn and a revoked phone apply nothing.
+- [`mercury-paired-approval.test.ts`](../../src/main/mercury-tools/mercury-paired-approval.test.ts) answers through the production dispatcher: simultaneous answers, a restart, and every caller that may not answer.
+- The paired owner cases in `mercury-tools-real-gateway.test.ts` run against a real owner. A local script's turn may read but not propose. An ended turn and a replayed call id are refused at the bridge the owner bound, a read naming a paired host reaches the gate with that host, and an owner whose endpoint was revoked reads and proposes nothing.

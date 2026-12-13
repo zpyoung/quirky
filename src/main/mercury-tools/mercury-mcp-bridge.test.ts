@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { BotDefinition } from '../../shared/bots/bot-types'
+import { createGateHarness, REMOTE_HOST } from '../avatar/avatar-gate.test-fixture'
+import { AVATAR_LOCAL_HOST_ID } from '../avatar/avatar-rpc-port'
 import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import {
@@ -120,6 +122,7 @@ describe('MercuryMcpBridge', () => {
   let live: Map<string, MercuryLiveSession>
   let store: MercuryProposalStore
   let catalogs: Map<MercuryToolRole, MercuryBridgeTool[]>
+  let sources: Parameters<typeof mercuryToolCatalog>[1]
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'mercury-bridge-'))
@@ -141,7 +144,7 @@ describe('MercuryMcpBridge', () => {
         result: { sessionId, verb: call.verb }
       })
     }
-    const sources = { reads: [mercuryBotRead(port)], operations, proposals, gate }
+    sources = { reads: [mercuryBotRead(port)], operations, proposals, gate }
     catalogs = new Map([
       ['avatar', mercuryToolCatalog('avatar', sources)],
       ['bot', mercuryToolCatalog('bot', sources)]
@@ -378,6 +381,30 @@ describe('MercuryMcpBridge', () => {
     expect(
       await gateway.call('quirky_bot_update_propose', args, turn('avatar-chat', 'turn-yours-2'))
     ).toMatchObject({ ok: true, result: { status: 'pending' } })
+  })
+
+  it('reads a workspace on a paired host from that host through the real gate, never from this one', async () => {
+    const avatar = createGateHarness()
+    avatar.session.sessionId = 'avatar-chat'
+    catalogs.set('avatar', mercuryToolCatalog('avatar', { ...sources, gate: avatar.gate }))
+    const { gateway } = await bound('avatar', 'read')
+    const list = (turnId: string, host?: string) =>
+      gateway.call(
+        'quirky_read_worktree_list',
+        { args: {}, ...(host === undefined ? {} : { host }) },
+        turn('avatar-chat', turnId)
+      )
+
+    expect(await list('turn-remote', REMOTE_HOST)).toMatchObject({ ok: true })
+    expect(await list('turn-unpaired', 'runtime:not-paired')).toMatchObject(
+      refused('host_not_paired')
+    )
+    expect(await list('turn-local')).toMatchObject({ ok: true })
+    expect(
+      avatar.rpc.calls
+        .filter((entry) => entry.method === 'worktree.list')
+        .map((entry) => entry.hostId)
+    ).toEqual([REMOTE_HOST, AVATAR_LOCAL_HOST_ID])
   })
 
   it('narrows to what the chat may do now, and refuses ungranted tools and identity claims', async () => {

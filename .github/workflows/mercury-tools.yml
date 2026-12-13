@@ -73,6 +73,7 @@ jobs:
             src/main/mercury-tools/mercury-tools-real-gateway.test.ts \
             src/main/mercury-tools/mercury-mcp-bridge.test.ts \
             src/main/mercury-tools/mercury-paired-approval.test.ts \
+            src/main/mercury-tools/mercury-paired-transport.test.ts \
             src/main/mercury-tools/mercury-tools-capability.test.ts \
             src/main/mercury-tools/mercury-proposal-service.test.ts \
             src/main/mercury-tools/mercury-tool-catalog.test.ts

@@ -166,6 +166,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/mercury-tools/mercury-tool-catalog.test.ts',
   'src/main/mercury-tools/mercury-tools-real-gateway.test.ts',
   'src/main/mercury-tools/mercury-paired-approval.test.ts',
+  'src/main/mercury-tools/mercury-paired-transport.test.ts',
   'src/main/mercury-tools/mercury-tools-capability.test.ts',
   'src/main/codex/codex-shared-server-probe.test.ts',
   'src/main/opencode/opencode-launch-model-context-supervision.test.ts',
