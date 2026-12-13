@@ -159,6 +159,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/mercury/mercury-owner-process.test.ts',
   'src/main/mercury/mercury-owner-control.test.ts',
   'src/main/mercury/mercury-owner-real-gateway.test.ts',
+  'src/main/mercury/mercury-runtime-verification.test.ts',
   'src/main/codex/codex-shared-server-probe.test.ts',
   'src/main/opencode/opencode-launch-model-context-supervision.test.ts',
   'src/main/hermes/hermes-config-remote-adapter.test.ts',

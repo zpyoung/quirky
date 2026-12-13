@@ -15,8 +15,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   real-owner:
-    name: owner supervision on the qualified gateway
+    name: owner supervision on the ${{ matrix.generation }} gateway
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the first qualified build, kept so consumers of its pin keep a passing case; the
+          # artifact expires, so it falls back to a rebuild
+          - generation: legacy
+            pin: qualified-unsigned-gateway.json
+            source: auto
     runs-on: macos-15
     # a rebuild from source, once the fork no longer retains the artifact, takes most of this
     timeout-minutes: 90
@@ -32,10 +41,15 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PIN: ${{ matrix.pin }}
+          SOURCE: ${{ matrix.source }}
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" "$SOURCE" "$PIN"
           binary="$(cat "$RUNNER_TEMP/mercury/binary-path")"
           echo "MERCURY_REAL_GATEWAY=$binary" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mercury-evidence"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/mercury-evidence/digests.json"
       - name: Run Quirky's owner supervision against it
         env:
           MERCURY_REAL_GATEWAY_REQUIRED: '1'
@@ -52,7 +66,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mercury-real-owner-evidence
+          name: mercury-real-owner-evidence-${{ matrix.generation }}
           path: ${{ runner.temp }}/mercury-evidence
           retention-days: 90
           if-no-files-found: warn

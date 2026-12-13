@@ -12,7 +12,14 @@ The pin is a reviewed source constant, never a "latest" lookup. To turn Mercury 
 2. Set `QUALIFIED_RELEASE` to `{tag, manifest}`, where `manifest` is that detached manifest verbatim.
 3. Land it with the release's evidence. `parseMercuryQualifiedRelease` drops a malformed or incoherent constant, which leaves Mercury unavailable rather than half trusted.
 
-A release is offered only when every one of these holds on the host (`mercuryIncompatibility`): Apple silicon, Quirky at or above `minimumQuirkyBuild`, wire contract `hermes-gateway-v1`, `execution-policy-v1` required with version 1, and a profile schema range that opens Quirky's store (schema 1).
+A release is offered only when every one of these holds on the host (`mercuryIncompatibility`):
+
+- Apple silicon
+- Quirky at or above `minimumQuirkyBuild`
+- wire contract `hermes-gateway-v1`
+- `execution-policy-v1` required, with version 1
+- `unsupportedCapabilities` lists all nine refusals in `MERCURY_REFUSED_CAPABILITIES`: the seven Python and plugin-update paths, plus `reliquary_memory` and `unmetered_skill_drafting`, which call models outside a granted turn. Extra refusals are allowed, since they only narrow the build.
+- a profile schema range that opens Quirky's store (schema 1)
 
 ## What install and launch prove
 
@@ -21,7 +28,7 @@ Install downloads the archive from the fork's immutable release asset into stagi
 - the exact file set, sizes and digests the manifest lists
 - `codesign --strict` against the pinned Developer ID team and identifier, hardened runtime, no entitlements
 - the notarization ticket
-- `--build-info`, run with an empty environment, reports the policy the manifest declares
+- `--build-info`, run with an empty environment, reports the policy and exactly the refused capabilities the manifest declares
 
 A failed install keeps the previous release. Every launch rechecks the files and the local signature once per release folder per run, and again whenever the binary's inode, size or mtime changes.
 
@@ -39,6 +46,8 @@ An owner is ready only when all of these hold:
 - `runtime.describe` on the ticketed socket reports `execution-policy-v1` required
 
 Liveness alone never counts. After readiness the host key goes only to the socket pinned at launch.
+
+Readiness also records what the owner offers, as `lease.runtime` (`negotiateMercuryRuntime`). It keeps only the capabilities in `MERCURY_RUNTIME_CAPABILITIES`, and only when their `runtime.describe` member agrees. `mcp-session-binding-v1` needs `mcp_session_binding` at version 1 with its headers, and `quirky-spend-grant-v1` needs `budget` at version 1 in `off` or `hard` mode. Unknown names, and known names with a contradicting member, land in `ignored` and are never used. So an older owner just offers less, and a newer one can't get Quirky to rely on behaviour it hasn't qualified.
 
 Lifecycle bounds (defaults in [`mercury-runtime-manager.ts`](../../src/main/mercury/mercury-runtime-manager.ts)):
 
@@ -60,4 +69,20 @@ Settings shows Mercury per execution host, under the Avatar section. A host that
 
 ## Verifying changes
 
-The unit suites in `src/main/mercury/` run on every PR. Changes under `src/main/mercury/` also run [`mercury-real-owner.yml`](../../.github/workflows/mercury-real-owner.yml) on `macos-15`. That workflow fetches the qualified #996 build named in [`qualified-unsigned-gateway.json`](../../tests/tools/mercury-real-owner/qualified-unsigned-gateway.json) by run and artifact, and checks four digests (archive, detached manifest, binary and the `mercury-build.json` record the signing workflow cites) before it runs `mercury-owner-real-gateway.test.ts` against it. The suite covers readiness, a socket path past the `sun_path` limit, parent death, one owner per identity, held work, idle reclaim, crash bounds, quit drain, the policy probe and signature refusal. It also measures startup and idle resources against the M01 scale baseline, and uploads them as `mercury-real-owner-evidence`. While the fork retains that artifact the workflow downloads it. After that, it rebuilds the pinned fork commit with the fork's reproducible build and holds it to the same digests. [`mercury-real-owner-rebuild.yml`](../../.github/workflows/mercury-real-owner-rebuild.yml) proves that rebuild on PRs that change the pin or the fetch script. That build is unsigned and test-only: the manager there gets a stand-in manifest and a digest-only verifier, and the production parser refuses its manifest (`mercury-runtime-release.test.ts`).
+The unit suites in `src/main/mercury/` run on every PR. Changes under `src/main/mercury/` also run [`mercury-real-owner.yml`](../../.github/workflows/mercury-real-owner.yml) on `macos-15`, once per qualified fork build in its matrix. Each build has a pin file in [`tests/tools/mercury-real-owner/`](../../tests/tools/mercury-real-owner/) naming its fork run and artifact, four digests (archive, detached manifest, binary, and the `mercury-build.json` record the signing workflow cites) and what Quirky must conclude about it: the refusals it lacks and the capabilities readiness negotiates. [`fetch-qualified-gateway.sh`](../../tests/tools/mercury-real-owner/fetch-qualified-gateway.sh) `<out> <artifact|rebuild|auto> <pin>` fetches the build and checks all four digests, then writes `digests.json`. The workflow then runs `mercury-owner-real-gateway.test.ts` against it.
+
+The suite covers:
+
+- readiness and the negotiated capabilities
+- a socket path past the `sun_path` limit
+- parent death
+- one owner per identity
+- held work, idle reclaim and crash bounds
+- quit drain
+- the policy and refusal probe, and signature refusal
+
+It also measures startup and idle resources against the M01 scale baseline, and uploads them with the digests as `mercury-real-owner-evidence-<generation>`.
+
+[`mercury-real-owner-rebuild.yml`](../../.github/workflows/mercury-real-owner-rebuild.yml) rebuilds each pinned fork commit from source with the fork's reproducible build. It holds the result to the same digests and uploads them as `mercury-rebuild-digests-<generation>`, so a downloaded artifact and an independent rebuild can be compared byte for byte. A build that will be signed runs in `artifact` mode, which fails rather than rebuilding when the artifact is gone.
+
+`legacy` (`qualified-unsigned-gateway.json`, fork `3ad0896`) stays as a passing case for consumers of that pin. It runs in `auto` mode, which rebuilds once its artifact expires. It lacks `reliquary_memory` and `unmetered_skill_drafting`, so it could never be installed even if signed. Every pinned build is unsigned and test-only: the manager there gets a stand-in manifest and a digest-only verifier, and the production parser refuses its manifest (`mercury-runtime-release.test.ts`).

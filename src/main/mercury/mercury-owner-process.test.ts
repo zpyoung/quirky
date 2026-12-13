@@ -114,6 +114,19 @@ describe('MercuryOwnerProcess', () => {
       owners.push(owner)
       expect(owner.identity.httpUrl).toMatch(/^http:\/\/127\.0\.0\.1:[0-9]+$/)
       expect(owner.identity.authorityEpoch).toBe(1)
+      expect(owner.identity.runtime).toEqual({
+        capabilities: [
+          'session-authority-v1',
+          'execution-policy-v1',
+          'mcp-session-binding-v1',
+          'quirky-spend-grant-v1',
+          'skill-transfer-v1',
+          'memory-notes-v1'
+        ],
+        mcpSessionBinding: { version: 1, headers: ['Quirky-Session-Id'] },
+        spendBudget: { version: 1, mode: 'off' },
+        ignored: ['future-extension-v9']
+      })
       const seen = await observed()
       expect(seen.parentLifetime).toBe(true)
       expect(seen.argv).toEqual(

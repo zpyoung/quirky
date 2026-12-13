@@ -1,7 +1,8 @@
-// Quirky's owner supervision against the real #996 managed gateway. CI fetches the pinned, qualified
-// (unsigned) build with tests/tools/mercury-real-owner/fetch-qualified-gateway.sh and sets
-// MERCURY_REAL_GATEWAY; everywhere else this file skips. The unsigned build never reaches the
-// production installer: the manager here gets a test-only manifest and a digest-only verifier.
+// Quirky's owner supervision against a real managed gateway. CI fetches a pinned, qualified
+// (unsigned) build with tests/tools/mercury-real-owner/fetch-qualified-gateway.sh, names its pin in
+// MERCURY_REAL_GATEWAY_PIN and sets MERCURY_REAL_GATEWAY; everywhere else this file skips. The
+// unsigned build never reaches the production installer: the manager here gets a test-only
+// manifest and a digest-only verifier.
 
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -43,7 +44,7 @@ import {
   MercuryRuntimeUnavailableError,
   type MercuryRetirementReason
 } from './mercury-runtime-manager'
-import type { MercuryManifest } from './mercury-runtime-release'
+import { missingMercuryRefusals, type MercuryManifest } from './mercury-runtime-release'
 import {
   MercuryVerificationError,
   probeMercuryBuildInfo,
@@ -56,21 +57,33 @@ const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const LAUNCHER = fileURLToPath(
   new URL('./__fixtures__/mercury-owner-launcher.mjs', import.meta.url)
 )
+const PIN_FILE = join(
+  REPO,
+  'tests/tools/mercury-real-owner',
+  process.env.MERCURY_REAL_GATEWAY_PIN ?? 'qualified-unsigned-gateway.json'
+)
 const PIN = z
   .object({
+    generation: z.string(),
     repository: z.string(),
     forkSha: z.string(),
     archive: z.object({ name: z.string(), sha256: z.string() }),
-    binary: z.object({ name: z.string(), sha256: z.string() })
+    binary: z.object({ name: z.string(), sha256: z.string() }),
+    // what Quirky must conclude about this build: which refusals it lacks, what readiness offers
+    expect: z.object({
+      missingRefusals: z.array(z.string()),
+      runtimeCapabilities: z.array(z.string()),
+      mcpSessionBinding: z.boolean(),
+      spendBudgetMode: z.enum(['off', 'hard']).nullable()
+    })
   })
-  .parse(
-    JSON.parse(
-      readFileSync(
-        join(REPO, 'tests/tools/mercury-real-owner/qualified-unsigned-gateway.json'),
-        'utf8'
-      )
-    )
-  )
+  .parse(JSON.parse(readFileSync(PIN_FILE, 'utf8')))
+// the build record the fetch script unpacked beside the binary and held to the pin's digest
+const BUILD_RECORD = z.object({
+  version: z.string(),
+  wireContract: z.object({ name: z.string(), version: z.string() }),
+  unsupportedCapabilities: z.array(z.string())
+})
 const BASELINE = z
   .object({
     modes: z.object({
@@ -193,20 +206,29 @@ async function record(name: string, value: unknown): Promise<void> {
   }
 }
 
+async function buildRecord(): Promise<z.infer<typeof BUILD_RECORD>> {
+  return BUILD_RECORD.parse(
+    JSON.parse(await readFile(join(dirname(BINARY), 'mercury-build.json'), 'utf8'))
+  )
+}
+
 /** Stands in for the signed manifest. This build pins no release, so production never sees it. */
-function testManifest(binarySize: number): MercuryManifest {
+async function testManifest(): Promise<MercuryManifest> {
+  const record = await buildRecord()
+  const binarySize = (await stat(BINARY)).size
   return {
     schemaVersion: 1,
     kind: 'quirky-mercury-runtime',
-    version: '0.3.0',
+    version: record.version,
     target: 'aarch64-apple-darwin',
     fork: { repository: PIN.repository, sha: PIN.forkSha },
-    wireContract: { name: 'hermes-gateway-v1', version: '0.3.0' },
+    wireContract: record.wireContract,
     runtimeAuthorization: {
       contract: 'execution-policy-v1',
       required: true,
       supportedVersions: [1]
     },
+    unsupportedCapabilities: record.unsupportedCapabilities,
     minimumQuirkyBuild: '2026.1212.0',
     profileSchema: { min: 1, max: 1 },
     archive: { name: PIN.archive.name, sha256: PIN.archive.sha256, size: 1 },
@@ -222,9 +244,12 @@ function testManifest(binarySize: number): MercuryManifest {
   }
 }
 
-describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () => {
+describe.skipIf(BINARY === '')(`Mercury owner on the real ${PIN.generation} gateway`, () => {
   it("passes the installer's policy probe but not its signature check, as an unsigned build must", async () => {
-    const manifest = testManifest((await stat(BINARY)).size)
+    const manifest = await testManifest()
+    expect(missingMercuryRefusals(manifest.unsupportedCapabilities)).toEqual(
+      PIN.expect.missingRefusals
+    )
     await probeMercuryBuildInfo(BINARY, manifest, await scratch(), AbortSignal.timeout(60_000))
     const refusal = await verifyMercurySignature(
       BINARY,
@@ -245,6 +270,17 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     const { owner } = await startOwner(root)
     expect(owner.identity.profileId).toBe(join(root, 'data'))
     expect(owner.identity.websocketUrl).toMatch(/^ws:\/\/127\.0\.0\.1:[0-9]+\/api\/ws$/)
+    const { runtime } = owner.identity
+    await record('capabilities', {
+      generation: PIN.generation,
+      forkSha: PIN.forkSha,
+      refused: (await buildRecord()).unsupportedCapabilities,
+      runtime
+    })
+    expect(runtime.capabilities).toEqual(PIN.expect.runtimeCapabilities)
+    expect(runtime.ignored).toEqual([])
+    expect(runtime.mcpSessionBinding !== null).toBe(PIN.expect.mcpSessionBinding)
+    expect(runtime.spendBudget?.mode ?? null).toBe(PIN.expect.spendBudgetMode)
     const first = await owner.mintSessionTicket()
     const second = await owner.mintSessionTicket()
     expect(first.instanceId).toBe(owner.identity.instanceId)
@@ -347,15 +383,16 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
   it('keeps one lazy owner per identity, reclaims idle ones and bounds crash restarts', async () => {
     const base = await scratch()
     const mercuryRoot = join(base, 'mercury')
-    const releaseFolder = join(base, 'releases', '0.3.0')
+    const manifest = await testManifest()
+    const { version } = manifest
+    const releaseFolder = join(base, 'releases', version)
     await mkdir(releaseFolder, { recursive: true })
     await copyFile(BINARY, join(releaseFolder, PIN.binary.name))
-    const manifest = testManifest((await stat(BINARY)).size)
     const manager = new MercuryRuntimeManager({
       mercuryRoot,
       host: { platform: 'darwin', arch: 'arm64', quirkyVersion: '2026.1213.0' },
       pinnedManifest: () => manifest,
-      installedRelease: () => ({ folder: releaseFolder, version: '0.3.0', current: true }),
+      installedRelease: () => ({ folder: releaseFolder, version, current: true }),
       releaseFolder: (version) => join(base, 'releases', version),
       verifyLaunch: async (folder, pinned) => {
         const bytes = await readFile(join(folder, pinned.binary.path))
@@ -417,7 +454,7 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     const secondCrash = await crashOnce()
     expect(secondCrash).not.toBe(firstCrash)
     const avatarRoot = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(avatar)).root
-    expect((await readMercuryStoreState(avatarRoot))?.runtimeVersion).toBe('0.3.0')
+    expect((await readMercuryStoreState(avatarRoot))?.runtimeVersion).toBe(version)
     await crashOnce()
     const refused = await manager.acquire(avatar).then(
       () => 'acquired',
@@ -448,7 +485,11 @@ describe.skipIf(BINARY === '')('Mercury owner on the real managed gateway', () =
     const baselineRss = Math.max(...BASELINE.rss_mib_per_process)
     const baselineCpu = BASELINE.idle.cpu_percent_of_one_core / BASELINE.idle.process_count_max
     const result = {
-      artifact: { forkSha: PIN.forkSha, binarySha256: PIN.binary.sha256 },
+      artifact: {
+        generation: PIN.generation,
+        forkSha: PIN.forkSha,
+        binarySha256: PIN.binary.sha256
+      },
       readyMs: { cold: cold.readyMs, warm: warm.readyMs },
       idle: { seconds: idleSeconds, rssMib: after.rssMib, cpuPercentOfOneCore: idleCpuPercent },
       baseline: {
