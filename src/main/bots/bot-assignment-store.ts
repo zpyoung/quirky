@@ -139,6 +139,31 @@ function readWorker(row: unknown): BotAssignmentWorkerLink {
   }
 }
 
+/** The JSON column of a row: everything but the guarded columns the store keeps on their own. */
+function bodyOf(row: BotAssignmentRow): BotAssignmentBody {
+  return {
+    assignmentId: row.assignmentId,
+    botId: row.botId,
+    itemId: row.itemId,
+    title: row.title,
+    kind: row.kind,
+    executor: row.executor,
+    owner: row.owner,
+    workstreamId: row.workstreamId,
+    parentAssignmentId: row.parentAssignmentId,
+    rootAssignmentId: row.rootAssignmentId,
+    depth: row.depth,
+    acceptance: row.acceptance,
+    permittedActions: row.permittedActions,
+    deadlineAt: row.deadlineAt,
+    budgetRef: row.budgetRef,
+    reviewOf: row.reviewOf,
+    createdAt: row.createdAt,
+    headSha: row.headSha,
+    cancelReason: row.cancelReason
+  }
+}
+
 /**
  * The rows behind bot assignments in `bots.db`. Every method is one guarded statement or runs
  * inside the caller's write, so the service composes them into a single transaction.
@@ -238,7 +263,6 @@ export class BotAssignmentStore {
   }
 
   insert(row: BotAssignmentRow, at: number): void {
-    const { state, revision, attempt, inputHash: _inputHash, updatedAt: _updatedAt, ...body } = row
     this.database
       .connection()
       .prepare(
@@ -254,11 +278,11 @@ export class BotAssignmentStore {
         row.rootAssignmentId,
         row.depth,
         row.workstreamId,
-        state,
-        revision,
-        attempt,
+        row.state,
+        row.revision,
+        row.attempt,
         row.inputHash,
-        JSON.stringify(body),
+        JSON.stringify(bodyOf(row)),
         at,
         at
       )
@@ -270,22 +294,21 @@ export class BotAssignmentStore {
     patch: Partial<Pick<BotAssignmentRow, 'state' | 'attempt' | 'headSha' | 'cancelReason'>>,
     at: number
   ): boolean {
-    const next = { ...row, ...patch }
-    const {
-      state,
-      revision: _revision,
-      attempt,
-      inputHash: _inputHash,
-      updatedAt: _updatedAt,
-      ...body
-    } = next
+    const next: BotAssignmentRow = { ...row, ...patch }
     const changed = this.database
       .connection()
       .prepare(
         `UPDATE bot_assignments SET state = ?, attempt = ?, revision = revision + 1,
            assignment_json = ?, updated_ms = ? WHERE id = ? AND revision = ?`
       )
-      .run(state, attempt, JSON.stringify(body), at, row.assignmentId, row.revision)
+      .run(
+        next.state,
+        next.attempt,
+        JSON.stringify(bodyOf(next)),
+        at,
+        row.assignmentId,
+        row.revision
+      )
     return changed.changes === 1
   }
 
