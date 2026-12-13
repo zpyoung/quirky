@@ -103,17 +103,28 @@ export function checkoutPr6(pr6Dir: string): Pr6Checkout {
   }
 }
 
-type CheckRun = { head_sha: string; status: string; conclusion: string | null; html_url: string }
+/** A check run as the workflow's sanitized copy keeps it: no ids, and a job URL or null. */
+type CheckRun = {
+  name: string
+  status: string
+  conclusion: string | null
+  head_sha: string
+  html_url: string | null
+}
+
+function fetchedRuns(pr6Dir: string): CheckRun[] {
+  const copy: { check_runs: CheckRun[] } = JSON.parse(
+    readFileSync(path.join(pr6Dir, 'check-runs.json'), 'utf8')
+  )
+  return copy.check_runs
+}
 
 /** The verdict PR #6's own check runs give its head, worked out here apart from the Shepherd's. */
 export function expectedChecksVerdict(pr6Dir: string, headSha: string): 'pass' | 'fail' {
-  const runs: { total_count: number; check_runs: CheckRun[] } = JSON.parse(
-    readFileSync(path.join(pr6Dir, 'check-runs.json'), 'utf8')
-  )
+  const runs = fetchedRuns(pr6Dir)
   const passing = ['success', 'skipped', 'neutral']
-  return runs.total_count === runs.check_runs.length &&
-    runs.check_runs.length > 0 &&
-    runs.check_runs.every(
+  return runs.length > 0 &&
+    runs.every(
       (run) =>
         run.head_sha === headSha &&
         run.status === 'completed' &&
@@ -157,7 +168,7 @@ export function sanitizedCheckName(name: string): string {
     .slice(0, 120)
 }
 
-type PublicRun = {
+type PinnedRun = {
   id: number
   name: string
   status: string
@@ -166,35 +177,43 @@ type PublicRun = {
   html_url: string
 }
 
-function publicRuns(file: string): { total_count: number; check_runs: PublicRun[] } {
-  return JSON.parse(readFileSync(file, 'utf8'))
+/** The job id a run's URL ends in, or null when the copy kept no URL for it. */
+function jobId(run: CheckRun): string | null {
+  return /\/job\/(\d+)$/.exec(run.html_url ?? '')?.[1] ?? null
 }
 
 /**
  * The report you send the Shepherd: the public check runs the workflow fetched for PR #6's exact
- * head, validated and cut to id, status, conclusion, a sanitized name and a GitHub job URL. It
+ * head, validated and cut to job id, status, conclusion, a sanitized name and a GitHub job URL. It
  * must agree with the runs pinned in journey-pr6-check-runs.json and with the head the host read.
  */
 export function checksReport(pr6Dir: string, monitorId: string, hostHead: string): string {
-  const fetched = publicRuns(path.join(pr6Dir, 'check-runs.json'))
-  const pinned = publicRuns(PINNED_RUNS)
-  const runs = fetched.check_runs
+  const runs = fetchedRuns(pr6Dir)
+  const pinned: { check_runs: PinnedRun[] } = JSON.parse(readFileSync(PINNED_RUNS, 'utf8'))
   expect(runs.length, 'the fetched check runs are not empty').toBeGreaterThan(0)
-  expect(fetched.total_count, 'the fetched check runs are complete').toBe(runs.length)
+  expect(runs.length, 'the fetched check runs carry every pinned run').toBeGreaterThanOrEqual(
+    pinned.check_runs.length
+  )
   expect(hostHead, 'the host read PR #6’s pinned head').toBe(PR6.head)
   for (const run of runs) {
-    expect(run.head_sha, `check run ${run.id} is on the pinned head`).toBe(PR6.head)
-    expect(run.status, `check run ${run.id} completed`).toBe('completed')
-    expect(run.html_url, `check run ${run.id} links a GitHub job`).toMatch(RUN_URL)
+    const label = sanitizedCheckName(run.name)
+    expect(run.head_sha, `${label} is on the pinned head`).toBe(PR6.head)
+    expect(run.status, `${label} completed`).toBe('completed')
+    if (run.html_url !== null) {
+      expect(run.html_url, `${label} links a GitHub job`).toMatch(RUN_URL)
+    }
   }
   for (const run of pinned.check_runs) {
-    expect(
-      runs.find((entry) => entry.id === run.id),
-      `the fetched runs still carry pinned run ${run.id}`
-    ).toMatchObject({ conclusion: run.conclusion, html_url: run.html_url })
+    const fetched = runs.find(
+      (entry) => sanitizedCheckName(entry.name) === run.name && entry.conclusion === run.conclusion
+    )
+    expect(fetched, `the fetched runs still carry ${run.name}, ${run.conclusion}`).toBeTruthy()
+    if (fetched?.html_url) {
+      expect(fetched.html_url).toBe(run.html_url)
+    }
   }
   for (const job of REQUIRED_JOBS) {
-    const run = runs.find((entry) => String(entry.id) === job.id)
+    const run = runs.find((entry) => jobId(entry) === job.id)
     expect(run && sanitizedCheckName(run.name), `${job.name} is on the head`).toBe(job.name)
     expect(run?.conclusion, `${job.name} passed`).toBe('success')
   }
@@ -206,7 +225,7 @@ export function checksReport(pr6Dir: string, monitorId: string, hostHead: string
     `runs: ${runs.length}`,
     ...runs.map(
       (run) =>
-        `run: ${run.id} | ${run.status} | ${run.conclusion ?? 'none'} | ${sanitizedCheckName(run.name)} | ${run.html_url}`
+        `run: ${jobId(run) ?? 'none'} | ${run.status} | ${run.conclusion ?? 'none'} | ${sanitizedCheckName(run.name)} | ${run.html_url ?? 'none'}`
     )
   ].join('\n')
 }
@@ -478,15 +497,15 @@ function reportIn(typed: string): ChecksReport | null {
   const monitorId = field('monitor')
   const head = field('head')
   const total = Number(field('runs'))
-  const runs = [...typed.matchAll(/^run: (\d+) \| (\w+) \| (\w+) \| ([^|\n]+) \| (\S+)$/gm)].map(
-    ([, id = '', status = '', conclusion = '', name = '', url = '']) => ({
-      id,
-      status,
-      conclusion,
-      name: name.trim(),
-      url
-    })
-  )
+  const runs = [
+    ...typed.matchAll(/^run: (\d+|none) \| (\w+) \| (\w+) \| ([^|\n]+) \| (\S+)$/gm)
+  ].map(([, id = '', status = '', conclusion = '', name = '', url = '']) => ({
+    id,
+    status,
+    conclusion,
+    name: name.trim(),
+    url
+  }))
   if (monitorId === null || head === null || !Number.isInteger(total)) {
     return null
   }
@@ -509,7 +528,10 @@ function reportRefs(report: ChecksReport, head: string): { kind: string; ref: st
   const runs = report.runs.toSorted((a, b) => first(a) - first(b))
   return [
     { kind: 'url', ref: `${PR6.apiBase}/commits/${head}/check-runs` },
-    ...runs.slice(0, 19).map((run) => ({ kind: 'check', ref: run.url }))
+    ...runs
+      .filter((run) => run.url !== 'none')
+      .slice(0, 19)
+      .map((run) => ({ kind: 'check', ref: run.url }))
   ]
 }
 
