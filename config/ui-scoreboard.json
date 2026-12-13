@@ -54,12 +54,9 @@
     },
     {
       "id": "mercury-learning-settings",
-      "sourceSha": "05583c14ec5e2c6524648b31b9df37d7d37a36ef",
-      "runId": 49083641365,
-      "specs": [
-        "tests/e2e/mercury-learning-settings.spec.ts",
-        "tests/e2e/mercury-profile-settings.spec.ts"
-      ],
+      "sourceSha": "00f385dee6d6af299642d4c65aa8c676338f1fbc",
+      "runId": 49109798926,
+      "specs": ["tests/e2e/mercury-learning-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]
