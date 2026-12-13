@@ -215,7 +215,9 @@ it('builds a standalone scaffold and leaves its last complete marker intact afte
       join(ui, 'home.html'),
       '<!-- quirky:inline theme.css --><p id="out"></p><!-- quirky:inline view.ts -->'
     )
-    await writeFile(join(ui, 'theme.css'), 'body { font-size: 15px }')
+    const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'))
+    expect(lock.packages[''].name).toBe('example')
+    expect(lock.packages['node_modules/esbuild'].integrity).toMatch(/^sha512-/)
     await writeFile(
       join(ui, 'view.ts'),
       "import {invoke} from '@quirky/plugin-sdk/panel'; void invoke('hello')"
@@ -224,7 +226,8 @@ it('builds a standalone scaffold and leaves its last complete marker intact afte
     try {
       expect(release.path.startsWith(root)).toBe(false)
       const html = await readFile(join(release.path, 'home.html'), 'utf8')
-      expect(html).toContain('<style>')
+      expect(html).toContain('var(--ring)')
+      expect(html).not.toContain('@import')
       expect(html).toContain('window.quirky.commands.invoke')
       expect(html).not.toContain('quirky:inline')
     } finally {

@@ -17,7 +17,7 @@ project requires restarting the host and reviewing permissions again.
 ```sh
 quirky plugin create my-panel --publisher lab
 cd my-panel
-npm install --ignore-scripts
+npm ci --ignore-scripts
 npm test
 quirky plugin pack
 quirky plugin link .

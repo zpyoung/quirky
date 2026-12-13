@@ -24,6 +24,10 @@ export async function createPlugin(cwd: string, id: string, publisher: string) {
     recursive: true,
     filter: (path) => !path.endsWith('node_modules')
   })
+  const lockTemplate = join(root, 'sdk', 'scaffold-lock.json')
+  const lock = (await readFile(lockTemplate, 'utf8')).replaceAll('__PLUGIN_ID__', id)
+  await writeFile(join(root, 'package-lock.json'), lock)
+  await rm(lockTemplate)
   const json = (path: string, value: unknown) =>
     writeFile(join(root, path), JSON.stringify(value, null, 2))
   await json('package.json', {
@@ -35,7 +39,7 @@ export async function createPlugin(cwd: string, id: string, publisher: string) {
       dev: 'quirky plugin dev',
       test: 'node --test test.mjs'
     },
-    devDependencies: { '@quirky/plugin-sdk': 'file:./sdk', esbuild: '0.28.2' }
+    devDependencies: JSON.parse(lock).packages[''].devDependencies
   })
   await json('quirky-plugin.json', {
     manifestVersion: 1,
@@ -64,9 +68,13 @@ export default definePlugin({
 })
 `
   )
+  await writeFile(join(root, 'src', 'ui', 'theme.css'), '@import "@quirky/plugin-sdk/panel.css";\n')
   await writeFile(
     join(root, 'src', 'ui', 'home.html'),
-    `<h1 id="title">Loading…</h1>
+    `<!-- quirky:inline theme.css -->
+<main class="quirky-panel">
+  <h1 id="title" aria-live="polite">Loading…</h1>
+</main>
 <script>
 window.quirky.commands.invoke('hello').then(text => {
   document.getElementById('title').textContent = text
@@ -103,7 +111,7 @@ ${schemaTest}`
   await writeFile(join(root, '.gitignore'), 'node_modules/\n.quirky/\n')
   await writeFile(
     join(root, 'README.md'),
-    'Use Node 24. Run npm install and npm test, then quirky plugin dev. Link this project in Settings → Plugins → Development and review the folder. Run quirky plugin pack to print the release directory. Publish only its contents.\n'
+    'Use Node 24. Run npm ci --ignore-scripts and npm test, then quirky plugin dev. Link this project in Settings → Plugins → Development and review the folder. Run quirky plugin pack to print the release directory. Publish only its contents.\n'
   )
   return root
 }

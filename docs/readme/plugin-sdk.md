@@ -33,6 +33,12 @@ selected host. Only the local desktop can decide a proposal or delete project da
   [worker types](../../src/packages/plugin-sdk/worker.d.ts). A worker is trusted
   Node code. Grants control host APIs. They cannot prevent direct filesystem
   or network access by a process running as the owner.
+- `@quirky/plugin-sdk/panel.css` provides a panel container and native controls.
+  Import it with `@import "@quirky/plugin-sdk/panel.css";` in an inlined stylesheet.
+  Wrap the view in `<main class="quirky-panel">` and use ordinary buttons, labels,
+  inputs, text areas and selects. Use `role="status"` for updates. The
+  [host token list](../../src/shared/plugins/plugin-panel-shell.ts) defines the
+  available CSS variables, including `--background`, `--foreground` and `--ring`.
 - `@quirky/plugin-sdk/panel` exports `invoke(id, input)` for bundled browser code.
   Inline HTML can call `window.quirky.commands.invoke` and subscribe with
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and

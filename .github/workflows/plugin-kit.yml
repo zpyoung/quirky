@@ -55,7 +55,11 @@ jobs:
             tar -czf "$kit/$pilot.tar.gz" -C "$RUNNER_TEMP" "$pilot"
             (
               cd "$project"
-              npm install --ignore-scripts --no-audit --no-fund --install-links
+              if [ "$pilot" = hello ]; then
+                npm ci --ignore-scripts --no-audit --no-fund
+              else
+                npm install --ignore-scripts --no-audit --no-fund --install-links
+              fi
               npm test
               node "$cli" plugin pack --json > "$kit/$pilot.json"
               release=$(node -p "require('$kit/$pilot.json').path")
