@@ -45,6 +45,16 @@ function blockerText(blocker: BotAssignmentBlocker): string {
         'components.avatar.bots.assignmentWorkerDisconnected',
         'worker disconnected; retry to relaunch'
       )
+    case 'worker-unverifiable':
+      return translate(
+        'components.avatar.bots.assignmentWorkerUnverifiable',
+        'can’t confirm the worker is still running'
+      )
+    case 'worker-stop-needed':
+      return translate(
+        'components.avatar.bots.assignmentWorkerStopNeeded',
+        'Quirky couldn’t stop a worker; stop it yourself'
+      )
     case 'wake-waiting':
       return translate(
         'components.avatar.bots.assignmentWakeWaiting',

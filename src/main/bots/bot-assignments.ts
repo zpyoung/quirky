@@ -4,6 +4,7 @@ import {
   type BotAssignmentExecutor
 } from '../../shared/bots/bot-assignment-types'
 import type { BotAsker } from '../../shared/bots/bot-types'
+import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../shared/bots/bot-worker-control'
 import {
   MercuryAssignmentConflict,
   type MercuryAssignmentInput,
@@ -32,6 +33,12 @@ const RECONCILE_BATCH = 20
 /** Who is asking: you, the Avatar acting on a proposal you approved, or a bot's own session. */
 export type BotAssignmentCaller = { kind: 'owner' } | { kind: 'bot'; botId: string }
 
+/** Reads and stops a worker on the host that runs it, by the exact identity its launch returned. */
+export type BotAssignmentWorkerControl = {
+  probe(link: BotAssignmentWorkerLink): Promise<BotWorkerProbe>
+  stop(link: BotAssignmentWorkerLink): Promise<BotWorkerStopOutcome>
+}
+
 export type BotAssignmentsDeps = {
   database: BotDatabase
   bots: BotStore
@@ -39,8 +46,8 @@ export type BotAssignmentsDeps = {
   now?: () => number
   /** Closes an assignment's item with its journal line; idempotent, so a replay closes nothing. */
   closeItem?: (itemId: string, outcome: 'done' | 'canceled', note: string) => Promise<unknown>
-  /** Stops a worker an attempt or a cancellation retired; false when it could not, to try again. */
-  stopWorker?: (link: BotAssignmentWorkerLink) => Promise<boolean>
+  /** Without it every worker reads as unverifiable and nothing is stopped for you. */
+  workers?: BotAssignmentWorkerControl
   /** Asks the scheduler for a pass soon, because a wake was taken in. */
   kick?: () => void
   log?: (botId: string, body: Record<string, unknown>) => void

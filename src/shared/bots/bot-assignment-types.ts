@@ -140,6 +140,8 @@ export const BOT_ASSIGNMENT_BLOCKERS = [
   'children-open',
   'deadline-passed',
   'worker-disconnected',
+  'worker-unverifiable',
+  'worker-stop-needed',
   'wake-waiting'
 ] as const
 export type BotAssignmentBlocker = (typeof BOT_ASSIGNMENT_BLOCKERS)[number]

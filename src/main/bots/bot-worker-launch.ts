@@ -6,37 +6,45 @@ import {
 import type { BotWorker } from '../../shared/bots/bot-worker'
 import type { BotRuntime } from './bot-runtime'
 
+/** Links a launched worker to the assignment its item carries, by the identity it launched with. */
+export type BotWorkerLinks = { linkWorker(worker: BotWorker, launchHandle: string | null): void }
+
 const launchResult = z.object({
   worktreeId: z.string().min(1),
   outcome: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('structured'),
       sessionId: z.string().min(1),
+      handle: z.string().min(1).optional(),
       tabId: z.string().min(1).optional()
     }),
-    z.object({ kind: z.literal('terminal'), paneKey: z.string().min(1) })
+    z.object({
+      kind: z.literal('terminal'),
+      paneKey: z.string().min(1),
+      handle: z.string().min(1).optional()
+    })
   ])
 })
 const launchArgs = z.object({ agent: z.string().min(1) })
 
 export function recordBotWorkerLaunch(
-  runtime: Pick<BotRuntime, 'store' | 'roleOf'>,
+  runtime: Pick<BotRuntime, 'store' | 'roleOf' | 'assignments'>,
   sessionId: string,
   hostId: string,
   params: unknown,
   result: unknown,
   now: number
-): BotWorker | null {
+): void {
   const role = runtime.roleOf(sessionId)
   if (role === null) {
-    return null
+    return
   }
   const { store } = runtime
   const launch = launchResult.safeParse(result)
   const args = launchArgs.safeParse(params)
   const chat = store.getChat(role.chatId)
   if (!launch.success || !args.success || chat?.botId !== role.botId) {
-    return null
+    return
   }
   const { outcome, worktreeId } = launch.data
   const paneKey =
@@ -59,5 +67,5 @@ export function recordBotWorkerLaunch(
     createdAt: now
   }
   store.saveWorker(worker)
-  return worker
+  runtime.assignments?.linkWorker(worker, outcome.handle ?? null)
 }

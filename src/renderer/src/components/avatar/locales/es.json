@@ -415,7 +415,9 @@
         "assignmentUsage": "{{turns}} turnos, {{rewakes}} reactivaciones",
         "assignmentBudget": "presupuesto {{budget}}",
         "assignmentRetry": "Reintentar",
-        "assignmentCancel": "Cancelar"
+        "assignmentCancel": "Cancelar",
+        "assignmentWorkerUnverifiable": "no se puede confirmar que el worker siga en marcha",
+        "assignmentWorkerStopNeeded": "Quirky no pudo detener un worker; detenlo tú"
       }
     }
   }

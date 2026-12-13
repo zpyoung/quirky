@@ -75,14 +75,33 @@ const evidenceSchema = z.object({
   at: z.number()
 })
 
+export const BOT_ASSIGNMENT_WORKER_STATES = [
+  'live',
+  'disconnected',
+  'unverifiable',
+  'stopping',
+  'stopped',
+  'stop-failed'
+] as const
+
+/**
+ * A worker one attempt launched, by the exact identity its launch returned: the structured
+ * session id, or the terminal's launch handle and, once proven through it, its PTY id.
+ */
 export type BotAssignmentWorkerLink = {
   assignmentId: string
   attempt: number
   hostId: string
   paneKey: string
+  kind: 'structured' | 'terminal'
   sessionId: string | null
+  worktreeId: string
+  launchHandle: string | null
+  ptyId: string | null
   agent: string
-  state: 'live' | 'disconnected' | 'stopping' | 'stopped' | 'stop-failed'
+  /** `disconnected` proved exited; `unverifiable` couldn't be told apart from live. */
+  state: (typeof BOT_ASSIGNMENT_WORKER_STATES)[number]
+  reason: string | null
   stopAttempts: number
 }
 
@@ -118,23 +137,25 @@ function readAssignment(row: unknown): BotAssignmentRow | null {
 }
 
 function readWorker(row: unknown): BotAssignmentWorkerLink {
-  const session = field(row, 'session_id')
-  const state = field(row, 'state')
+  const text = (name: string): string | null => {
+    const value = field(row, name)
+    return typeof value === 'string' ? value : null
+  }
+  const session = text('session_id')
   return {
     assignmentId: String(field(row, 'assignment_id')),
     attempt: Number(field(row, 'attempt')),
     hostId: String(field(row, 'host_id')),
     paneKey: String(field(row, 'pane_key')),
-    sessionId: typeof session === 'string' ? session : null,
+    kind: session === null ? 'terminal' : 'structured',
+    sessionId: session,
+    worktreeId: String(field(row, 'worktree_id')),
+    launchHandle: text('launch_handle'),
+    ptyId: text('pty_id'),
     agent: String(field(row, 'agent')),
     state:
-      state === 'live' ||
-      state === 'disconnected' ||
-      state === 'stopping' ||
-      state === 'stopped' ||
-      state === 'stop-failed'
-        ? state
-        : 'stop-failed',
+      BOT_ASSIGNMENT_WORKER_STATES.find((value) => value === field(row, 'state')) ?? 'stop-failed',
+    reason: text('reason'),
     stopAttempts: Number(field(row, 'stop_attempts'))
   }
 }
@@ -410,31 +431,74 @@ export class BotAssignmentStore {
       .map(readWorker)
   }
 
-  workersIn(state: BotAssignmentWorkerLink['state'], limit: number): BotAssignmentWorkerLink[] {
-    return this.database
-      .connection()
-      .prepare('SELECT * FROM bot_assignment_workers WHERE state = ? ORDER BY updated_ms LIMIT ?')
-      .all(state, limit)
-      .map(readWorker)
-  }
-
   linkWorker(link: BotAssignmentWorkerLink, at: number): void {
     this.database
       .connection()
       .prepare(
         `INSERT OR IGNORE INTO bot_assignment_workers (assignment_id, attempt, host_id, pane_key,
-           session_id, agent, state, stop_attempts, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`
+           kind, session_id, worktree_id, launch_handle, pty_id, agent, state, reason,
+           stop_attempts, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
       )
       .run(
         link.assignmentId,
         link.attempt,
         link.hostId,
         link.paneKey,
+        link.kind,
         link.sessionId,
+        link.worktreeId,
+        link.launchHandle,
+        link.ptyId,
         link.agent,
         link.state,
+        link.reason,
         at
       )
+  }
+
+  /** Records what a probe or stop learned about one link, only while it is still in `from`. */
+  settleWorker(
+    link: BotAssignmentWorkerLink,
+    from: readonly BotAssignmentWorkerLink['state'][],
+    patch: { state: BotAssignmentWorkerLink['state']; reason?: string | null; ptyId?: string },
+    at: number
+  ): boolean {
+    return (
+      this.database
+        .connection()
+        .prepare(
+          `UPDATE bot_assignment_workers SET state = ?, reason = ?, pty_id = COALESCE(pty_id, ?),
+             updated_ms = ?
+           WHERE assignment_id = ? AND attempt = ? AND host_id = ? AND pane_key = ?
+             AND state IN (SELECT value FROM json_each(?))`
+        )
+        .run(
+          patch.state,
+          patch.reason ?? null,
+          patch.ptyId ?? null,
+          at,
+          link.assignmentId,
+          link.attempt,
+          link.hostId,
+          link.paneKey,
+          JSON.stringify(from)
+        ).changes === 1
+    )
+  }
+
+  /** Links in these states across every assignment, oldest change first. */
+  workersInStates(
+    states: readonly BotAssignmentWorkerLink['state'][],
+    limit: number
+  ): BotAssignmentWorkerLink[] {
+    return this.database
+      .connection()
+      .prepare(
+        `SELECT * FROM bot_assignment_workers WHERE state IN (SELECT value FROM json_each(?))
+         ORDER BY updated_ms LIMIT ?`
+      )
+      .all(JSON.stringify(states), limit)
+      .map(readWorker)
   }
 
   /** Moves workers of an assignment from one state to another, optionally only older attempts. */
@@ -454,9 +518,11 @@ export class BotAssignmentStore {
       .run(to, at, assignmentId, JSON.stringify(from), beforeAttempt ?? Number.MAX_SAFE_INTEGER)
   }
 
+  /** One stop attempt's outcome; a refusal stops retrying at once, a failure after `maxAttempts`. */
   settleWorkerStop(
     link: BotAssignmentWorkerLink,
-    stopped: boolean,
+    outcome: 'stopped' | 'refused' | 'failed',
+    reason: string | null,
     maxAttempts: number,
     at: number
   ): void {
@@ -464,12 +530,22 @@ export class BotAssignmentStore {
       .connection()
       .prepare(
         `UPDATE bot_assignment_workers SET
-           state = CASE WHEN ? THEN 'stopped' WHEN stop_attempts + 1 >= ? THEN 'stop-failed'
-             ELSE 'stopping' END,
-           stop_attempts = stop_attempts + 1, updated_ms = ?
-         WHERE assignment_id = ? AND host_id = ? AND pane_key = ? AND state = 'stopping'`
+           state = CASE ? WHEN 'stopped' THEN 'stopped' WHEN 'refused' THEN 'stop-failed'
+             ELSE CASE WHEN stop_attempts + 1 >= ? THEN 'stop-failed' ELSE 'stopping' END END,
+           reason = ?, stop_attempts = stop_attempts + 1, updated_ms = ?
+         WHERE assignment_id = ? AND attempt = ? AND host_id = ? AND pane_key = ?
+           AND state = 'stopping'`
       )
-      .run(stopped ? 1 : 0, maxAttempts, at, link.assignmentId, link.hostId, link.paneKey)
+      .run(
+        outcome,
+        maxAttempts,
+        reason,
+        at,
+        link.assignmentId,
+        link.attempt,
+        link.hostId,
+        link.paneKey
+      )
   }
 
   owe(wake: BotAssignmentWake, at: number): void {

@@ -56,7 +56,7 @@ export type BotAssignmentTerms = {
 const BUDGET_CAP = /^usd-micros:(\d{1,12})$/
 
 /** A spending cap in micro-dollars from a `usd-micros:<n>` reference, or null for any other ref. */
-function budgetCap(ref: string | null): number | null {
+export function budgetCap(ref: string | null): number | null {
   const match = ref === null ? null : BUDGET_CAP.exec(ref)
   return match?.[1] === undefined ? null : Number(match[1])
 }

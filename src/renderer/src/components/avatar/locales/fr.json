@@ -415,7 +415,9 @@
         "assignmentUsage": "{{turns}} tours, {{rewakes}} réveils",
         "assignmentBudget": "budget {{budget}}",
         "assignmentRetry": "Réessayer",
-        "assignmentCancel": "Annuler"
+        "assignmentCancel": "Annuler",
+        "assignmentWorkerUnverifiable": "impossible de confirmer que le worker tourne encore",
+        "assignmentWorkerStopNeeded": "Quirky n’a pas pu arrêter un worker ; arrêtez-le vous-même"
       }
     }
   }

@@ -415,7 +415,9 @@
         "assignmentUsage": "{{turns}}턴, 재깨우기 {{rewakes}}회",
         "assignmentBudget": "예산 {{budget}}",
         "assignmentRetry": "다시 시도",
-        "assignmentCancel": "취소"
+        "assignmentCancel": "취소",
+        "assignmentWorkerUnverifiable": "워커가 아직 실행 중인지 확인할 수 없습니다",
+        "assignmentWorkerStopNeeded": "Quirky가 워커를 멈추지 못했습니다. 직접 멈춰 주세요"
       }
     }
   }

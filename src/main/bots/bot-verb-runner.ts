@@ -87,19 +87,8 @@ export class BotVerbRunner {
       botName: (botId) => store.getBot(botId)?.name ?? 'A bot',
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
-      recordWorker: (sessionId, hostId, params, result) => {
-        const worker = recordBotWorkerLaunch(
-          this.runtime,
-          sessionId,
-          hostId,
-          params,
-          result,
-          this.now()
-        )
-        if (worker !== null) {
-          this.assignments?.linkWorker(worker.itemId, worker)
-        }
-      },
+      recordWorker: (sessionId, hostId, params, result) =>
+        recordBotWorkerLaunch(this.runtime, sessionId, hostId, params, result, this.now()),
       ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
       ...(this.prs === undefined ? {} : { prs: this.prs }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)

@@ -2,7 +2,8 @@ import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
 import type { BotWorker } from '../../shared/bots/bot-worker'
 import { openingWake, parentWake, subjectWake } from './bot-assignment-briefs'
 import { refuseAssignment } from './bot-assignment-rules'
-import type { BotAssignmentRow } from './bot-assignment-store'
+import type { BotWorkerProbe } from '../../shared/bots/bot-worker-control'
+import type { BotAssignmentRow, BotAssignmentWorkerLink } from './bot-assignment-store'
 import { BotAssignmentCore, type BotAssignmentCaller } from './bot-assignments'
 
 /** Stops trying to stop a worker after this many failed attempts, and says so. */
@@ -14,42 +15,147 @@ const RECONCILE_BATCH = 20
  * restart, because each is written first and carried out by later passes until it took effect.
  */
 export class BotAssignmentLifecycle extends BotAssignmentCore {
-  /** Records a worker a bot launched from an assignment's item chat against the current attempt. */
-  linkWorker(itemId: string | null, worker: BotWorker): void {
-    if (itemId === null) {
+  /**
+   * Records a worker a bot launched from an assignment's item chat against the current attempt.
+   * A worker that reports its launch after a cancellation is stopped, never adopted. A retry that
+   * reuses an older attempt's session or pane takes that worker over, so its stop is withdrawn;
+   * the attempt fence alone keeps the old attempt's results out.
+   */
+  linkWorker(worker: BotWorker, launchHandle: string | null): void {
+    if (worker.itemId === null) {
       return
     }
+    const itemId = worker.itemId
     this.rows.write(() => {
       const row = this.rows.byItem(itemId)
       if (row === null || row.executor.kind !== 'worker') {
         return
       }
-      // a worker that started after a cancellation is stopped, never adopted
+      const at = this.now()
+      for (const older of this.rows.workers(row.assignmentId)) {
+        if (
+          older.attempt < row.attempt &&
+          older.hostId === worker.hostId &&
+          older.paneKey === worker.paneKey &&
+          older.state === 'stopping'
+        ) {
+          this.rows.settleWorker(
+            older,
+            ['stopping'],
+            { state: 'stopped', reason: `taken over by attempt ${row.attempt}` },
+            at
+          )
+        }
+      }
       this.rows.linkWorker(
         {
           assignmentId: row.assignmentId,
           attempt: row.attempt,
           hostId: worker.hostId,
           paneKey: worker.paneKey,
+          kind: worker.sessionId === null ? 'terminal' : 'structured',
           sessionId: worker.sessionId,
+          worktreeId: worker.worktreeId,
+          launchHandle,
+          ptyId: null,
           agent: worker.agent,
           state: row.state === 'open' ? 'live' : 'stopping',
+          reason: row.state === 'open' ? null : 'launched after cancellation',
           stopAttempts: 0
         },
-        this.now()
+        at
       )
     })
   }
 
-  /** A worker's pane or session ended; its attempt waits for a retry instead of a guess. */
-  workerGone(hostId: string, paneKey: string): void {
-    this.rows.write(() => {
-      for (const link of this.rows.workersIn('live', 500)) {
-        if (link.hostId === hostId && link.paneKey === paneKey) {
-          this.rows.moveWorkers(link.assignmentId, ['live'], 'disconnected', this.now())
+  /** A worker's pane or session was seen to end; its attempt waits for a retry, not a guess. */
+  workerGone(hostId: string, match: { paneKey?: string; launchHandle?: string }): number {
+    return this.rows.write(() => {
+      let gone = 0
+      for (const link of this.rows.workersInStates(['live', 'unverifiable'], 500)) {
+        const same =
+          link.hostId === hostId &&
+          ((match.paneKey !== undefined && link.paneKey === match.paneKey) ||
+            (match.launchHandle !== undefined && link.launchHandle === match.launchHandle))
+        if (
+          same &&
+          this.rows.settleWorker(
+            link,
+            ['live', 'unverifiable'],
+            { state: 'disconnected', reason: 'exited' },
+            this.now()
+          )
+        ) {
+          gone += 1
         }
       }
+      return gone
     })
+  }
+
+  /**
+   * Asks each worker's host what it can prove: exited links become disconnected, ones it can't
+   * tell apart from live become unverifiable, and a terminal proven through its launch handle gets
+   * its PTY id pinned. Runs every pass, so a restart reconciles what ended while Quirky was away.
+   */
+  async probeWorkers(limit = RECONCILE_BATCH): Promise<void> {
+    for (const link of this.rows.workersInStates(['live', 'unverifiable'], limit)) {
+      const verdict = await this.probe(link)
+      this.rows.write(() => {
+        const at = this.now()
+        if (verdict.state === 'live') {
+          this.rows.settleWorker(
+            link,
+            ['live', 'unverifiable'],
+            { state: 'live', ...(verdict.ptyId === null ? {} : { ptyId: verdict.ptyId }) },
+            at
+          )
+        } else {
+          this.rows.settleWorker(
+            link,
+            ['live', 'unverifiable'],
+            {
+              state: verdict.state === 'exited' ? 'disconnected' : 'unverifiable',
+              reason: verdict.reason
+            },
+            at
+          )
+        }
+      })
+    }
+  }
+
+  private async probe(link: BotAssignmentWorkerLink): Promise<BotWorkerProbe> {
+    if (this.deps.workers === undefined) {
+      return { state: 'unverifiable', reason: 'no-worker-control' }
+    }
+    return this.deps.workers.probe(link).catch((error: unknown): BotWorkerProbe => ({
+      state: 'unverifiable',
+      reason: error instanceof Error ? error.message.slice(0, 120) : 'probe failed'
+    }))
+  }
+
+  /** Stops retired workers by exact identity; a refusal is final and left for you to act on. */
+  async stopWorkers(limit = RECONCILE_BATCH): Promise<void> {
+    for (const link of this.rows.workersInStates(['stopping'], limit)) {
+      let outcome: 'stopped' | 'refused' | 'failed' = 'failed'
+      let reason: string | null = null
+      if (this.deps.workers === undefined) {
+        outcome = 'refused'
+        reason = 'no-worker-control'
+      } else {
+        try {
+          const stopped = await this.deps.workers.stop(link)
+          outcome = stopped.state === 'refused' ? 'refused' : 'stopped'
+          reason = stopped.state === 'stopped' ? null : stopped.reason
+        } catch (error) {
+          reason = error instanceof Error ? error.message.slice(0, 120) : 'stop failed'
+        }
+      }
+      this.rows.write(() =>
+        this.rows.settleWorkerStop(link, outcome, reason, WORKER_STOP_ATTEMPTS, this.now())
+      )
+    }
   }
 
   /**
@@ -75,7 +181,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
       this.rows.supersedeResults(row.assignmentId)
       this.rows.moveWorkers(
         row.assignmentId,
-        ['live', 'disconnected'],
+        ['live', 'unverifiable'],
         'stopping',
         at,
         row.attempt + 1
@@ -125,7 +231,7 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
     const canceled: BotAssignmentRow[] = []
     for (const open of subtree) {
       if (this.rows.update(open, { state: 'canceled', cancelReason: reason }, at)) {
-        this.rows.moveWorkers(open.assignmentId, ['live', 'disconnected'], 'stopping', at)
+        this.rows.moveWorkers(open.assignmentId, ['live', 'unverifiable'], 'stopping', at)
         canceled.push(this.require(open.assignmentId))
       }
     }
@@ -190,14 +296,8 @@ export class BotAssignmentLifecycle extends BotAssignmentCore {
       }
     }
     await this.sendWakes()
-    for (const link of this.rows.workersIn('stopping', RECONCILE_BATCH)) {
-      const stopped = await (this.deps.stopWorker?.(link) ?? Promise.resolve(false)).catch(
-        () => false
-      )
-      this.rows.write(() =>
-        this.rows.settleWorkerStop(link, stopped, WORKER_STOP_ATTEMPTS, this.now())
-      )
-    }
+    await this.stopWorkers()
+    await this.probeWorkers()
     for (const row of this.rows.settledWithOpenItems(BOT_OPEN_ITEM_STATUSES)) {
       await this.deps.closeItem?.(
         row.itemId,

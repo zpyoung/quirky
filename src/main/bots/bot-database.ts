@@ -324,12 +324,19 @@ CREATE TABLE bot_assignment_workers (
   attempt INTEGER NOT NULL,
   host_id TEXT NOT NULL,
   pane_key TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('structured', 'terminal')),
   session_id TEXT NULL,
+  worktree_id TEXT NOT NULL,
+  launch_handle TEXT NULL,
+  pty_id TEXT NULL,
   agent TEXT NOT NULL,
-  state TEXT NOT NULL CHECK (state IN ('live', 'disconnected', 'stopping', 'stopped', 'stop-failed')),
+  state TEXT NOT NULL CHECK (state IN
+    ('live', 'disconnected', 'unverifiable', 'stopping', 'stopped', 'stop-failed')),
+  reason TEXT NULL,
   stop_attempts INTEGER NOT NULL DEFAULT 0,
   updated_ms INTEGER NOT NULL,
-  PRIMARY KEY (assignment_id, host_id, pane_key)
+  PRIMARY KEY (assignment_id, attempt, host_id, pane_key),
+  CHECK ((kind = 'structured') = (session_id IS NOT NULL))
 );
 CREATE INDEX bot_assignment_workers_state ON bot_assignment_workers (state);
 CREATE TABLE bot_assignment_wakes (

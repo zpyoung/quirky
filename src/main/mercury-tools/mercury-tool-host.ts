@@ -66,6 +66,29 @@ export function bindMercuryGrantContributor(contributor: MercuryToolBindDeps['ex
   extraGrants = contributor
 }
 
+type GrantContributor = NonNullable<MercuryToolBindDeps['extraGrants']>
+const contributors = new Set<GrantContributor>()
+
+/** Adds one more source of non-MCP grants beside the bound one; returns its removal. */
+export function addMercuryGrantContributor(contributor: GrantContributor): () => void {
+  contributors.add(contributor)
+  return () => contributors.delete(contributor)
+}
+
+/** Every contributor's grants for one bind, each source and name once. */
+function composedGrants(): MercuryToolBindDeps['extraGrants'] {
+  if (extraGrants === undefined && contributors.size === 0) {
+    return undefined
+  }
+  return (ref, chatKey) => {
+    const all = [extraGrants, ...contributors].flatMap((contributor) =>
+      contributor === undefined ? [] : contributor(ref, chatKey)
+    )
+    const unique = new Map(all.map((grant) => [`${grant.source}\u0000${grant.name}`, grant]))
+    return [...unique.values()]
+  }
+}
+
 /** The floor's hold, on this runtime's ask registry. */
 export function bindMercuryProposalHolds(hold: MercuryProposalHold): void {
   bindings.hold = hold
@@ -105,11 +128,16 @@ export function mercuryChatBinder(userDataPath: string): MercuryChatBinder {
         slotKey,
         writeEndpoint: (profileKey, endpoint) => writeEndpoint(userDataPath, profileKey, endpoint),
         nextRevision: () => (revision += 1),
-        ...(extraGrants === undefined ? {} : { extraGrants })
+        ...grantsOption()
       },
       input
     )
   }
+}
+
+function grantsOption(): Pick<MercuryToolBindDeps, 'extraGrants'> {
+  const composed = composedGrants()
+  return composed === undefined ? {} : { extraGrants: composed }
 }
 
 /** Stops the bridge and removes every endpoint file it wrote, so no token outlives this run. */

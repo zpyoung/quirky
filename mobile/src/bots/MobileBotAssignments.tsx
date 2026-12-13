@@ -23,6 +23,8 @@ const BLOCKER_TEXT: Readonly<Record<string, string>> = {
   'children-open': 'children still open',
   'deadline-passed': 'past its deadline',
   'worker-disconnected': 'worker disconnected; retry to relaunch',
+  'worker-unverifiable': 'can’t confirm the worker is still running',
+  'worker-stop-needed': 'Quirky couldn’t stop a worker; stop it yourself',
   'wake-waiting': 'wake waiting to be delivered'
 }
 

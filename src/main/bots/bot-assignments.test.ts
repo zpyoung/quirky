@@ -10,8 +10,9 @@ import type {
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
 import type { BotWorker } from '../../shared/bots/bot-worker'
-import { emptyMercuryPolicyGrant } from '../mercury/mercury-execution-policy'
-import { assignmentPolicyGrant, MERCURY_DELEGATION_TOOL } from './bot-assignment-grant'
+import type { BotWorkerProbe, BotWorkerStopOutcome } from '../../shared/bots/bot-worker-control'
+import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
+import { assignmentGrantContributor, MERCURY_DELEGATION_TOOL } from './bot-assignment-grant'
 import { BotAssignments } from './bot-assignment-outcomes'
 import { MercuryAssignmentConflict } from '../mercury-tools/mercury-assignment-port'
 import { BotAssignmentRefusal, childAssignmentId, knownActions } from './bot-assignment-rules'
@@ -34,7 +35,9 @@ let database: BotDatabase
 let bots: BotStore
 let deliveries: BotDeliveryStore
 let assignments: BotAssignments
-let stopAnswer: boolean
+/** The fixture host's view of each worker pane, and every stop it was asked for. */
+let panes: Map<string, BotWorkerProbe>
+let stopReply: () => BotWorkerStopOutcome
 let stopped: string[]
 let logged: Record<string, unknown>[]
 
@@ -71,9 +74,16 @@ function launch(): void {
         bots.saveItem({ ...item, status: outcome, closeNote: note, closedAt: now })
       }
     },
-    stopWorker: async (link) => {
-      stopped.push(link.paneKey)
-      return stopAnswer
+    workers: {
+      probe: async (link) => panes.get(link.paneKey) ?? { state: 'exited', reason: 'pane-gone' },
+      stop: async (link) => {
+        stopped.push(link.paneKey)
+        const reply = stopReply()
+        if (reply.state === 'stopped') {
+          panes.set(link.paneKey, { state: 'exited', reason: 'stopped' })
+        }
+        return reply
+      }
     },
     log: (_botId, body) => logged.push(body)
   })
@@ -84,7 +94,7 @@ function restart(): void {
   launch()
 }
 
-function worker(paneKey: string, sessionId: string, itemId: string): BotWorker {
+function worker(paneKey: string, sessionId: string | null, itemId: string): BotWorker {
   return {
     botId: 'lead',
     chatId: 'chat-lead',
@@ -99,6 +109,42 @@ function worker(paneKey: string, sessionId: string, itemId: string): BotWorker {
   }
 }
 
+/** A worker the lead launched from an assignment's item chat, live on the fixture host. */
+function launch(paneKey: string, sessionId: string | null, row: BotAssignmentRow): void {
+  panes.set(paneKey, { state: 'live', ptyId: sessionId === null ? `pty-${paneKey}` : null })
+  assignments.linkWorker(worker(paneKey, sessionId, row.itemId), `term_${paneKey}`)
+}
+
+/** The grants the lead's Mercury chat on `row`'s item would be bound with now. */
+function grantsFor(row: BotAssignmentRow, botId = 'lead') {
+  const sessionId = `chat-${row.assignmentId}`
+  if (bots.chatBySession(sessionId) === null) {
+    bots.saveChat({
+      id: `bchat-${row.assignmentId}`,
+      botId: row.botId,
+      kind: 'avatar',
+      title: row.title,
+      sessionId,
+      tabId: null,
+      itemId: row.itemId,
+      createdAt: now,
+      lastActiveAt: now
+    })
+  }
+  const ref: MercuryProfileRef = {
+    executionHostId: 'local',
+    quirkyProfileId: 'profile',
+    role: 'bot',
+    botId
+  }
+  return assignmentGrantContributor({
+    chatBySession: (id) => bots.chatBySession(id),
+    rows: assignments.rows,
+    lineage: (entry) => assignments.lineage(entry),
+    now: () => now
+  })(ref, sessionId)
+}
+
 function openRoot(id = 'basg_root'): BotAssignmentRow {
   assignments.open({
     assignmentId: id,
@@ -107,7 +153,7 @@ function openRoot(id = 'basg_root'): BotAssignmentRow {
     workstreamId: 'ws_triage',
     parentAssignmentId: null,
     acceptance: ['Reproduced', 'Fix independently reviewed', 'PR checks green'],
-    budgetRef: 'budget-triage'
+    budgetRef: 'usd-micros:50000000'
   })
   return assignments.require(id)
 }
@@ -184,7 +230,8 @@ async function finish(
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-bot-assignments-'))
   now = Date.parse('2026-12-12T10:00:00Z')
-  stopAnswer = true
+  panes = new Map()
+  stopReply = () => ({ state: 'stopped' })
   stopped = []
   logged = []
   launch()
@@ -206,7 +253,7 @@ describe('the bug-triage reference workflow', () => {
 
     const triage = child(lead, 'reproduce', { kind: 'triage', executor: { kind: 'native' } })
     expect(triage.permittedActions).toEqual(['read', 'research'])
-    expect(assignmentPolicyGrant(emptyMercuryPolicyGrant('bot'), triage).tools).toEqual([
+    expect(grantsFor(triage)).toEqual([
       { name: MERCURY_DELEGATION_TOOL, source: 'delegation', required: true }
     ])
     expect((await finish(triage, LEAD, 'Reproduced on main')).status).toBe('accepted')
@@ -215,8 +262,8 @@ describe('the bug-triage reference workflow', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    expect(assignmentPolicyGrant(emptyMercuryPolicyGrant('bot'), fix).tools).toEqual([])
-    assignments.linkWorker(fix.itemId, worker('pane-fix', 'session-fix', fix.itemId))
+    expect(grantsFor(fix)).toEqual([])
+    launch('pane-fix', 'session-fix', fix)
     await assignments.submitResult(LEAD, {
       assignmentId: fix.assignmentId,
       resultId: 'fix-1',
@@ -403,7 +450,7 @@ describe('refusals', () => {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    assignments.linkWorker(fix.itemId, worker('pane-fix', 'session-fix', fix.itemId))
+    launch('pane-fix', 'session-fix', fix)
     await assignments.submitResult(LEAD, {
       assignmentId: fix.assignmentId,
       resultId: 'fix-1',
@@ -417,7 +464,7 @@ describe('refusals', () => {
       reviewOf: fix.assignmentId
     })
     // the reviewer turns out to be the same session that wrote the fix
-    assignments.linkWorker(review.itemId, worker('pane-review', 'session-fix', review.itemId))
+    launch('pane-review', 'session-fix', review)
     expect(
       await refusal(() =>
         assignments.recordEvidence(LEAD, {
@@ -548,7 +595,7 @@ describe('refusals', () => {
         workstreamId: 'ws_triage',
         parentAssignmentId: null,
         acceptance: ['Reproduced', 'Fix independently reviewed', 'PR checks green'],
-        budgetRef: 'budget-triage'
+        budgetRef: 'usd-micros:50000000'
       }).itemId
     ).toBe(first.itemId)
     expect(bots.listItems('lead')).toHaveLength(items)
@@ -609,24 +656,31 @@ describe('restart, duplicates and cancellation', () => {
     expect(wakesFor('lead').filter((key) => key === 'assignment:basg_root:a1')).toHaveLength(1)
   })
 
-  it('recovers from a disconnected worker with a new attempt and refuses the old attempt’s result', async () => {
+  it('recovers from a worker that exited while Quirky was closed, with a fenced new attempt', async () => {
     const lead = openRoot()
     const fix = child(lead, 'fix', {
       kind: 'implement',
       executor: { kind: 'worker', agent: 'claude' }
     })
-    assignments.linkWorker(fix.itemId, worker('pane-1', 'session-1', fix.itemId))
-    assignments.workerGone('local', 'pane-1')
+    launch('pane-1', 'session-1', fix)
+    restart()
+    // the session ended while Quirky was away; the first pass after launch finds out
+    panes.set('pane-1', { state: 'exited', reason: 'process-exit-observed' })
+    await assignments.reconcile()
+    expect(assignments.rows.workers(fix.assignmentId)[0]).toMatchObject({
+      state: 'disconnected',
+      reason: 'process-exit-observed'
+    })
     expect(assignments.view(assignments.require(fix.assignmentId)).blockers).toContain(
       'worker-disconnected'
     )
-    restart()
     const second = await assignments.retry(OWNER, fix.assignmentId)
     expect(second.attempt).toBe(2)
     expect(wakesFor('lead')).toContain(`assignment:${fix.assignmentId}:a2`)
     await assignments.reconcile()
-    expect(stopped).toEqual(['pane-1'])
-    assignments.linkWorker(fix.itemId, worker('pane-2', 'session-2', fix.itemId))
+    // a worker proven gone is not stopped again
+    expect(stopped).toEqual([])
+    launch('pane-2', 'session-2', fix)
     expect(
       await refusal(() =>
         assignments.submitResult(LEAD, {
@@ -651,6 +705,114 @@ describe('restart, duplicates and cancellation', () => {
     ).toBe('fresh')
   })
 
+  it('keeps an unverifiable worker apart from an exited one, and pins a terminal by its PTY', async () => {
+    const lead = openRoot()
+    const gone = child(lead, 'gone', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'claude' }
+    })
+    const unsure = child(lead, 'unsure', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'codex' }
+    })
+    const terminal = child(lead, 'terminal', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'pi' }
+    })
+    launch('pane-gone', 'session-gone', gone)
+    launch('pane-unsure', 'session-unsure', unsure)
+    launch('pane-term', null, terminal)
+    panes.set('pane-gone', { state: 'exited', reason: 'session-gone' })
+    panes.set('pane-unsure', { state: 'unverifiable', reason: 'host-too-old' })
+    await assignments.reconcile()
+    const blockers = (row: BotAssignmentRow) =>
+      assignments.view(assignments.require(row.assignmentId)).blockers
+    expect(blockers(gone)).toContain('worker-disconnected')
+    expect(blockers(unsure)).toContain('worker-unverifiable')
+    expect(blockers(unsure)).not.toContain('worker-disconnected')
+    expect(assignments.rows.workers(terminal.assignmentId)[0]).toMatchObject({
+      state: 'live',
+      kind: 'terminal',
+      launchHandle: 'term_pane-term',
+      ptyId: 'pty-pane-term'
+    })
+    // a local exit event names the launch handle, never a guess at the pane
+    expect(assignments.workerGone('local', { launchHandle: 'term_pane-term' })).toBe(1)
+    expect(assignments.rows.workers(terminal.assignmentId)[0]?.state).toBe('disconnected')
+  })
+
+  it('stops only the canceled worker and leaves an unrelated sibling running', async () => {
+    const lead = openRoot()
+    const first = child(lead, 'first', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'claude' }
+    })
+    const second = child(lead, 'second', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'claude' }
+    })
+    launch('pane-first', null, first)
+    launch('pane-second', null, second)
+    await assignments.cancelAssignment(OWNER, first.assignmentId, 'Duplicate')
+    await assignments.reconcile()
+    expect(stopped).toEqual(['pane-first'])
+    expect(assignments.rows.workers(first.assignmentId)[0]?.state).toBe('stopped')
+    expect(assignments.rows.workers(second.assignmentId)[0]?.state).toBe('live')
+    expect(assignments.require(second.assignmentId).state).toBe('open')
+  })
+
+  it('refuses to stop on a host that cannot prove the worker, and leaves you a blocker', async () => {
+    const lead = openRoot()
+    const fix = child(lead, 'fix', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'claude' }
+    })
+    launch('pane-old-host', null, fix)
+    stopReply = () => ({ state: 'refused', reason: 'host-too-old' })
+    await assignments.cancelAssignment(OWNER, lead.assignmentId, 'Not a bug')
+    await assignments.reconcile()
+    await assignments.reconcile()
+    // a refusal is final: no retry loop against a host that can't prove identity
+    expect(stopped).toEqual(['pane-old-host'])
+    expect(assignments.rows.workers(fix.assignmentId)[0]).toMatchObject({
+      state: 'stop-failed',
+      reason: 'host-too-old'
+    })
+    expect(assignments.view(assignments.require(fix.assignmentId)).blockers).toEqual([
+      'worker-stop-needed'
+    ])
+  })
+
+  it('lets a retry that reuses the same session take it over, without the old attempt competing', async () => {
+    const lead = openRoot()
+    const fix = child(lead, 'fix', {
+      kind: 'implement',
+      executor: { kind: 'worker', agent: 'claude' }
+    })
+    launch('pane-shared', 'session-shared', fix)
+    await assignments.retry(OWNER, fix.assignmentId)
+    // the new attempt's launch lands in the same session before the stop pass runs
+    launch('pane-shared', 'session-shared', fix)
+    await assignments.reconcile()
+    expect(stopped).toEqual([])
+    const links = assignments.rows.workers(fix.assignmentId)
+    expect(links.map(({ attempt, state }) => [attempt, state])).toEqual([
+      [1, 'stopped'],
+      [2, 'live']
+    ])
+    expect(
+      await refusal(() =>
+        assignments.submitResult(LEAD, {
+          assignmentId: fix.assignmentId,
+          resultId: 'attempt-1',
+          attempt: 1,
+          summary: 'Stale',
+          commitSha: FIRST
+        })
+      )
+    ).toBe('stale-attempt')
+  })
+
   it('cancels a tree durably: no new children, wakes withdrawn, workers stopped even after a restart', async () => {
     const lead = openRoot()
     const fix = child(lead, 'fix', {
@@ -662,8 +824,10 @@ describe('restart, duplicates and cancellation', () => {
       executor: REVIEWER,
       reviewOf: fix.assignmentId
     })
-    assignments.linkWorker(fix.itemId, worker('pane-fix', 'session-fix', fix.itemId))
-    stopAnswer = false
+    launch('pane-fix', 'session-fix', fix)
+    stopReply = () => {
+      throw new Error('host-unreachable')
+    }
     const canceled = await assignments.cancelAssignment(OWNER, lead.assignmentId, 'Not a bug')
     expect(canceled.map(({ assignmentId }) => assignmentId).sort()).toEqual(
       [lead.assignmentId, fix.assignmentId, review.assignmentId].sort()
@@ -681,14 +845,51 @@ describe('restart, duplicates and cancellation', () => {
     await assignments.reconcile()
     expect(assignments.rows.workers(fix.assignmentId)[0]?.state).toBe('stopping')
     restart()
-    stopAnswer = true
+    stopReply = () => ({ state: 'stopped' })
     await assignments.reconcile()
     expect(stopped).toEqual(['pane-fix', 'pane-fix'])
     expect(assignments.rows.workers(fix.assignmentId)[0]?.state).toBe('stopped')
     // a worker that only reports its launch after the cancellation is stopped, not adopted
-    assignments.linkWorker(fix.itemId, worker('pane-late', 'session-late', fix.itemId))
+    launch('pane-late', 'session-late', fix)
     await assignments.reconcile()
     expect(stopped).toContain('pane-late')
+  })
+
+  it('grants native research delegation only while its whole lineage is open, funded and on time', async () => {
+    assignments.open({
+      assignmentId: 'basg_funded',
+      botId: 'lead',
+      title: 'Find related reports',
+      workstreamId: null,
+      parentAssignmentId: null,
+      acceptance: [],
+      deadlineAt: now + 60 * 60_000,
+      budgetRef: 'usd-micros:1000000'
+    })
+    const parent = assignments.require('basg_funded')
+    const research = child(parent, 'research', { kind: 'research', executor: { kind: 'native' } })
+    expect(grantsFor(research)).toHaveLength(1)
+    // another bot's chat on the same item gets nothing
+    expect(grantsFor(research, 'reviewer')).toEqual([])
+    now += 2 * 60 * 60_000
+    expect(grantsFor(research)).toEqual([])
+    now -= 2 * 60 * 60_000
+    await assignments.cancelAssignment(OWNER, parent.assignmentId, 'Enough')
+    expect(grantsFor(research)).toEqual([])
+
+    assignments.open({
+      assignmentId: 'basg_unfunded',
+      botId: 'lead',
+      title: 'No cap',
+      workstreamId: null,
+      parentAssignmentId: null,
+      acceptance: []
+    })
+    const unfunded = child(assignments.require('basg_unfunded'), 'research', {
+      kind: 'research',
+      executor: { kind: 'native' }
+    })
+    expect(grantsFor(unfunded)).toEqual([])
   })
 
   it('cancels an assignment that ran past its deadline on the next pass', async () => {

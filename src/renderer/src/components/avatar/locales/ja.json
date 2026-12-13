@@ -415,7 +415,9 @@
         "assignmentUsage": "{{turns}} ターン、{{rewakes}} 回の再起動",
         "assignmentBudget": "予算 {{budget}}",
         "assignmentRetry": "再試行",
-        "assignmentCancel": "キャンセル"
+        "assignmentCancel": "キャンセル",
+        "assignmentWorkerUnverifiable": "ワーカーが動作中か確認できません",
+        "assignmentWorkerStopNeeded": "Quirky がワーカーを停止できませんでした。手動で停止してください"
       }
     }
   }

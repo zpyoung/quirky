@@ -8,7 +8,9 @@ import type { BotAssignmentRow, BotAssignmentStore } from './bot-assignment-stor
 /** Blockers that only describe progress; none of them stops a completion. */
 const PROGRESS_ONLY: ReadonlySet<BotAssignmentBlocker> = new Set([
   'wake-waiting',
-  'worker-disconnected'
+  'worker-disconnected',
+  'worker-unverifiable',
+  'worker-stop-needed'
 ])
 
 type Judged = { pass: boolean; fail: boolean; stale: boolean }
@@ -105,8 +107,14 @@ export function assignmentBlockers(
   now: number
 ): BotAssignmentBlocker[] {
   const blockers = new Set<BotAssignmentBlocker>()
+  const workers = store.workers(row.assignmentId)
+  // a worker Quirky could not stop stays on the record until you stop it, canceled or not
+  const stopNeeded = workers.some((link) => link.state === 'stop-failed')
   if (row.state === 'canceled') {
-    return []
+    return stopNeeded ? ['worker-stop-needed'] : []
+  }
+  if (stopNeeded) {
+    blockers.add('worker-stop-needed')
   }
   const result = store.acceptedResult(row.assignmentId)
   if (row.state === 'open' && result === null) {
@@ -122,10 +130,13 @@ export function assignmentBlockers(
     blockers.add('deadline-passed')
   }
   if (row.state === 'open' && row.executor.kind === 'worker') {
-    const workers = store.workers(row.assignmentId)
-    const live = workers.some((link) => link.attempt === row.attempt && link.state === 'live')
-    if (!live && workers.some((link) => link.state !== 'live')) {
-      blockers.add('worker-disconnected')
+    const current = workers.filter((link) => link.attempt === row.attempt)
+    if (!current.some((link) => link.state === 'live')) {
+      if (current.some((link) => link.state === 'unverifiable')) {
+        blockers.add('worker-unverifiable')
+      } else if (workers.length > 0) {
+        blockers.add('worker-disconnected')
+      }
     }
   }
   if (row.state === 'open' && store.hasPendingWake(row.assignmentId)) {

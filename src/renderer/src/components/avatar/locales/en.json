@@ -458,7 +458,9 @@
         "assignmentUsage": "{{turns}} turns, {{rewakes}} rewakes",
         "assignmentBudget": "budget {{budget}}",
         "assignmentRetry": "Retry",
-        "assignmentCancel": "Cancel"
+        "assignmentCancel": "Cancel",
+        "assignmentWorkerUnverifiable": "can’t confirm the worker is still running",
+        "assignmentWorkerStopNeeded": "Quirky couldn’t stop a worker; stop it yourself"
       }
     }
   }

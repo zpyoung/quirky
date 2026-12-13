@@ -120,15 +120,13 @@ export const BOT_ASSIGNMENT_METHODS = [
       assertBotOwner(context)
       const assignments = requireAssignments(requireBots(context))
       return refusalsAsErrors(async () => {
-        if (action === 'cancel') {
-          await assignments.cancelAssignment(
-            { kind: 'owner' },
-            assignmentId,
-            reason ?? 'Canceled by you'
-          )
-        } else {
-          await assignments.retry({ kind: 'owner' }, assignmentId)
-        }
+        await (action === 'cancel'
+          ? assignments.cancelAssignment(
+              { kind: 'owner' },
+              assignmentId,
+              reason ?? 'Canceled by you'
+            )
+          : assignments.retry({ kind: 'owner' }, assignmentId))
         return { ok: true }
       })
     }
