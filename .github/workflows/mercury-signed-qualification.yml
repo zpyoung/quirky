@@ -1,61 +1,72 @@
 name: Mercury signed qualification
+run-name: Mercury signed qualification ${{ github.ref_name }} (${{ github.event_name }})
 
 # The cases only a build pinned to a signed, owner-approved Mercury release can pass: per-profile
 # spending, memory and skills on desktop and from a paired phone, and the real-owner profile suite
-# (key rotation included) on the signed gateway. Dispatched by hand for the signed preview run
-# (QRK-798); no pull request runs it. The gate refuses an unsigned checkout before anything builds,
-# and no case skips for want of a release.
+# (key rotation included) on the signed gateway. It runs on a fast-forward push to the #1035 branch
+# that changes nothing but the rollout approval, or by dispatch once this file is on the default
+# branch. No pull request runs it, and it uses no secrets. The gate parses the build's pin and
+# approval and fixes the tested commit before anything installs; nothing skips for want of either.
 on:
+  push:
+    branches: [mercury/1007-migration]
+    paths:
+      - src/main/mercury/mercury-rollout-approval.ts
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Ref to check out
-        required: true
-        type: string
-      real_owner_pin:
-        description: Pin file in tests/tools/mercury-real-owner naming the signed gateway build
-        required: true
-        type: string
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: mercury-signed-qualification-${{ inputs.ref }}
+  group: mercury-signed-qualification-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   gate:
-    name: require a signed, approved Mercury pin
+    name: require a parsed signed pin and its approval
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+      tag: ${{ steps.pin.outputs.tag }}
+      version: ${{ steps.pin.outputs.version }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - run: git log -1 --format='tested=%H'
-      - run: node config/scripts/mercury-signed-qualification-gate.mjs
-      - name: Require the real-owner pin file
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - id: pin
         env:
-          PIN: ${{ inputs.real_owner_pin }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          AFTER: ${{ github.sha }}
         run: |
-          [[ "$PIN" =~ ^[a-z0-9][a-z0-9.-]*\.json$ ]] || { echo "::error::pin must be a file name"; exit 1; }
-          test -f "tests/tools/mercury-real-owner/$PIN" || { echo "::error::no pin file $PIN"; exit 1; }
+          if [ -n "$BEFORE" ]; then
+            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.ts "$BEFORE" "$AFTER"
+          else
+            pnpm exec tsx config/scripts/mercury-signed-qualification-gate.ts
+          fi
 
   desktop:
-    name: per-profile Mercury settings on the signed build
+    name: per-profile Mercury settings on the signed build (macOS arm64)
     needs: gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    runs-on: macos-15
+    timeout-minutes: 90
     env:
+      # hidden background Electron: the app never takes focus or shows a window on the runner
       QUIRKY_BACKGROUND_LAUNCH: '1'
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
+      - name: Report tested source
+        run: git log -1 --format='tested=%H release=${{ needs.gate.outputs.tag }}'
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
@@ -68,48 +79,52 @@ jobs:
           pnpm run build:cli
           pnpm run build:web-from-renderer
       - uses: ./.github/actions/build-mobile-web-bundle
+      # each case installs the pinned release through Settings > Avatar, the app's own download
+      # and signature check, and waits for exactly that version before it chooses Mercury
       - name: Run the signed-qualification project
         run: |
-          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh env SKIP_BUILD=1 \
-            QUIRKY_E2E_FORWARD_APP_LOGS=1 pnpm exec playwright test --config tests/playwright.config.ts \
-            --project=mercury-signed-qualification --workers=1
+          env SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1 pnpm exec playwright test \
+            --config tests/playwright.config.ts --project=mercury-signed-qualification --workers=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: mercury-signed-qualification-screenshots
+          name: mercury-signed-qualification-desktop
           path: test-results/
           retention-days: 30
           if-no-files-found: warn
 
   real-owner:
-    name: isolated profiles and key rotation on the signed gateway
+    name: isolated profiles and key rotation on the signed gateway (macOS arm64)
     needs: gate
     runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           node-version: '24'
-      - name: Fetch the pinned gateway and check its digests
-        shell: bash
+      # the signed release comes only through the product installer's verification, shared with
+      # the #998 signing work; there is no artifact, rebuild or unsigned fallback here
+      - name: Install the pinned signed release
         env:
-          GH_TOKEN: ${{ github.token }}
-          PIN: ${{ inputs.real_owner_pin }}
+          PINNED_TAG: ${{ needs.gate.outputs.tag }}
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
-          echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
-          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/evidence"
-          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/evidence/digests.json"
-      - name: Run the real-owner profile suite
+          installer=config/scripts/mercury-install-signed-release.ts
+          test -f "$installer" || {
+            echo "::error::$installer, the shared signed installer, isn't on this commit yet"
+            exit 1
+          }
+          pnpm exec tsx "$installer" "$RUNNER_TEMP/mercury-signed" "$PINNED_TAG"
+          echo "MERCURY_SIGNED_RELEASE_DIR=$RUNNER_TEMP/mercury-signed" >> "$GITHUB_ENV"
+      - name: Run the real-owner profile suite on the installed release
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |
+          mkdir -p "$RUNNER_TEMP/evidence"
           pnpm exec vitest run --config config/vitest.config.ts \
             --reporter=default --reporter=json \
             --outputFile.json="$RUNNER_TEMP/evidence/results.json" \
@@ -131,3 +146,4 @@ jobs:
           name: mercury-signed-qualification-real-owner
           path: ${{ runner.temp }}/evidence
           retention-days: 90
+          if-no-files-found: warn
