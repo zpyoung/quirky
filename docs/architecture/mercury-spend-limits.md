@@ -26,6 +26,10 @@ actually guarantees.
   compaction. An owner in mode off, or without the contract, runs a turn only while the profile has
   no paid route, where no call can be billed. The pinned release doesn't meter yet, so a profile on
   it spends nothing. Settings shows which mode a profile is in.
+- **Pausing never waits on the record.** A pause marks the profile paused, ends its chats and
+  routes and stops its owner, then writes the pause to the record. When the record or any step
+  fails, the rest still run and the pause reports which step failed and whether the owner stopped.
+  Resuming writes the record first, so a record that can't be read keeps the profile paused.
 
 ## How one call is metered
 

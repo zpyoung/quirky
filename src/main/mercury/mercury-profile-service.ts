@@ -33,6 +33,7 @@ import type {
 } from './mercury-profile-registry'
 import type { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { MercuryProfileSpending, type MercuryTurnBudget } from './mercury-profile-spending'
+import { MercuryStopIncompleteError, type MercuryStopStep } from './mercury-profile-stop'
 import type { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
 import { soulHash } from '../bots/bot-home'
@@ -253,12 +254,31 @@ export class MercuryProfileService {
     return this.status(slot)
   }
 
+  /** Pausing never depends on the spending record: admission is blocked, routes and the owner end,
+   *  and only then is the record told, so a record that can't be written can't keep a profile
+   *  running. Throws `MercuryStopIncompleteError` naming each step that failed. Resuming lifts
+   *  the record's pause first, so a record that can't be read keeps the profile paused. */
   async setPaused(slot: MercuryProfileSlot, paused: boolean): Promise<MercuryProfileStatus> {
-    // the record refuses every new call at once, in every process, before the owner is stopped
-    this.spending.setPaused(slot, paused)
-    this.deps.registry.update(slot, () => ({ paused }))
-    if (paused) {
-      await this.stopOwner(slot)
+    if (!paused) {
+      this.spending.setPaused(slot, false)
+      this.deps.registry.update(slot, () => ({ paused: false }))
+      return this.status(slot)
+    }
+    const failed: { step: MercuryStopStep; error: unknown }[] = []
+    try {
+      this.deps.registry.update(slot, () => ({ paused: true }))
+    } catch (error) {
+      failed.push({ step: 'pause', error })
+    }
+    const stop = await this.stopSteps(slot)
+    failed.push(...stop.failed)
+    try {
+      this.spending.setPaused(slot, true)
+    } catch (error) {
+      failed.push({ step: 'spend-record', error })
+    }
+    if (failed.length > 0) {
+      throw new MercuryStopIncompleteError(failed, stop.ownerStopped)
     }
     return this.status(slot)
   }
@@ -467,10 +487,34 @@ export class MercuryProfileService {
 
   /** Ends the profile's chats, routes and owner; its next chat starts a fresh client and owner. */
   private async stopOwner(slot: MercuryProfileSlot): Promise<void> {
+    const { failed, ownerStopped } = await this.stopSteps(slot)
+    if (failed.length > 0) {
+      throw new MercuryStopIncompleteError(failed, ownerStopped)
+    }
+  }
+
+  /** Every step runs even when an earlier one failed, so one fault never leaves an owner serving. */
+  private async stopSteps(
+    slot: MercuryProfileSlot
+  ): Promise<{ failed: { step: MercuryStopStep; error: unknown }[]; ownerStopped: boolean }> {
     const ref = this.ref(slot)
-    await this.deps.closeSessions(ref)
-    this.deps.relay.revokeProfile(mercuryProfileKey(ref))
-    await this.deps.retireOwner(ref)
+    const failed: { step: MercuryStopStep; error: unknown }[] = []
+    await this.deps.closeSessions(ref).catch((error: unknown) => {
+      failed.push({ step: 'sessions', error })
+    })
+    try {
+      this.deps.relay.revokeProfile(mercuryProfileKey(ref))
+    } catch (error) {
+      failed.push({ step: 'routes', error })
+    }
+    const ownerStopped = await this.deps.retireOwner(ref).then(
+      () => true,
+      (error: unknown) => {
+        failed.push({ step: 'owner', error })
+        return false
+      }
+    )
+    return { failed, ownerStopped }
   }
 
   private notify(): void {
