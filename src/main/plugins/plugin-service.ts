@@ -169,6 +169,7 @@ export class PluginService {
     const approved = this.approvedPlugins()
     const events = this.generations.reconcile(approved)
     this.workflows.reconcile(approved)
+    this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {
       this.notifyChanged(true)
     }
@@ -188,7 +189,6 @@ export class PluginService {
       if (this.disposed) {
         return
       }
-      this.stopTracking = scheduleTrackedUpdates(this)
       this.stopRunEvents = subscribeToPipelineRuns(this.options, (change) =>
         this.emitEvent('pipeline.run.changed', change)
       )
