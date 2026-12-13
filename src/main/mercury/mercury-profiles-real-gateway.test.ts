@@ -62,7 +62,8 @@ const KEYS = {
   bot1: keyFor('bot1'),
   bot2: keyFor('bot2'),
   clone: keyFor('clone'),
-  spend: keyFor('spend')
+  spendRetry: keyFor('spend-retry'),
+  spendRefuse: keyFor('spend-refuse')
 }
 
 const avatar: MercuryProfileSlot = { quirkyProfileId: 'real-gateway', role: 'avatar' }
@@ -198,7 +199,8 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       ['bot-rate', '# Helper\n\nWait.\n'],
       ['bot-credit', '# Helper\n\nWait.\n'],
       ['bot-idle', '# Helper\n\nWait.\n'],
-      ['bot-spend', '# Helper\n\nWatch the spending.\n']
+      ['bot-spend-retry', '# Helper\n\nWatch the spending.\n'],
+      ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -483,41 +485,65 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       expect(upstream.forKey(idleKey)).toHaveLength(0)
     }, 180_000)
 
+    /** A bot that ran one turn you sent on the metering owner and opted in to unattended work. */
+    async function meteredBot(botId: string, apiKey: string) {
+      const slot = bot(botId)
+      await ready(slot, apiKey)
+      const { profileKey } = service.status(slot)
+      const hello = await accounted(apiKey, profileKey, () => ownerTurn(slot, 'home', 'Say hello.'))
+      expect(hello.sent.length, JSON.stringify(hello.made)).toBe(hello.made.length)
+      expect(hello.made.every((attempt) => attempt.state === 'settled')).toBe(true)
+      expect(service.spending.summary([slot]).profiles[0].mode).toBe('hard')
+      service.spending.setControls(slot, ledger.controls(profileKey).revision, { unattended: true })
+      return { slot, profileKey, hello }
+    }
+
+    /** Everything one action sent upstream on `apiKey` and reserved for the profile, nothing filtered. */
+    async function accounted<T>(apiKey: string, profileKey: string, action: () => Promise<T>) {
+      const sentBefore = upstream.forKey(apiKey).length
+      const madeBefore = attempts(profileKey).length
+      const result = await action()
+      // a call sent after the turn ended would still be counted here
+      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      return {
+        result,
+        sent: upstream.forKey(apiKey).slice(sentBefore),
+        made: attempts(profileKey).slice(madeBefore)
+      }
+    }
+
     it.runIf(METERED)(
       'metered: sends an overloaded call again as a new attempt and keeps the first one uncertain',
       async () => {
-        const slot = bot('bot-spend')
-        await ready(slot, KEYS.spend)
-        const hello = await ownerTurn(slot, 'home', 'Say hello.')
-        const { profileKey } = service.status(slot)
-        expect(service.spending.summary([slot]).profiles[0].mode).toBe('hard')
-        service.spending.setControls(slot, ledger.controls(profileKey).revision, {
-          unattended: true
-        })
+        const { slot, profileKey, hello } = await meteredBot('bot-spend-retry', KEYS.spendRetry)
         service.spending.setLimit(slot, 'day', 5_000_000, null)
         expect(service.spending.unattendedReady(slot)).toBe(true)
-        const before = attempts(profileKey).length
+        const text = `${FAKE_ANTHROPIC_FLAKY} Check the queue.`
 
-        const chat = await unattendedTurn(slot, 'queue', `${FAKE_ANTHROPIC_FLAKY} Check the queue.`)
+        const {
+          result: chat,
+          sent,
+          made
+        } = await accounted(KEYS.spendRetry, profileKey, () => unattendedTurn(slot, 'queue', text))
 
-        const made = attempts(profileKey).slice(before)
-        const sent = upstream
-          .forKey(KEYS.spend)
-          .filter((request) => request.text.includes(`${FAKE_ANTHROPIC_FLAKY} Check the queue.`))
         const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
-        expect(chat.admissions().at(-1)?.outcome, detail).toBe(hello.admissions().at(-1)?.outcome)
-        // each request upstream was reserved once, under its own attempt id
-        expect(sent.length, detail).toBe(made.length)
-        const first = made.filter((attempt) => attempt.callId === made[0]?.callId)
+        expect(chat.admissions().at(-1)?.outcome, detail).toBe(
+          hello.result.admissions().at(-1)?.outcome
+        )
+        // every request upstream is one reserved attempt: the overloaded one and its single retry
+        expect(sent.length, detail).toBe(2)
+        expect(made.length, detail).toBe(2)
+        expect(sent.every((request) => request.text.includes(text))).toBe(true)
+        expect(new Set(made.map((attempt) => attempt.callId)).size, detail).toBe(1)
         expect(
-          first.map((attempt) => attempt.state),
+          made.map((attempt) => attempt.state),
           detail
         ).toEqual(['uncertain', 'settled'])
-        expect(new Set(made.map((attempt) => attempt.attemptId)).size).toBe(made.length)
+        expect(new Set(made.map((attempt) => attempt.attemptId)).size).toBe(2)
         expect(made.some((attempt) => attempt.attemptId === attempt.callId)).toBe(false)
         const day = today(profileKey)
         expect(day.uncertainCalls).toBe(1)
-        expect(day.uncertainMicros).toBe(first[0]?.reservedMicros)
+        expect(day.uncertainMicros).toBe(made[0]?.reservedMicros)
         expect(day.projectedMicros).toBe(day.settledMicros + day.uncertainMicros)
       },
       300_000
@@ -526,30 +552,38 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
     it.runIf(METERED)(
       'metered: refuses a retry the limit has no room for before it reaches the provider',
       async () => {
-        const slot = bot('bot-spend')
-        const { profileKey } = service.status(slot)
-        const bound = attempts(profileKey).find((attempt) => attempt.state === 'uncertain')
-        expect(bound).toBeDefined()
-        // room for one more bound of this size, not two
-        const limit =
-          today(profileKey).projectedMicros + Math.floor((bound?.reservedMicros ?? 0) * 1.5)
-        service.spending.setLimit(slot, 'day', limit, 5_000_000)
-        const before = attempts(profileKey).length
+        const { slot, profileKey, hello } = await meteredBot('bot-spend-refuse', KEYS.spendRefuse)
+        const bound = hello.made[0]?.reservedMicros ?? 0
+        expect(bound).toBeGreaterThan(0)
+        // room for one more bound the size of the hello turn's, not two
+        const limit = today(profileKey).projectedMicros + Math.floor(bound * 1.5)
+        service.spending.setLimit(slot, 'day', limit, null)
+        expect(service.spending.unattendedReady(slot)).toBe(true)
+        const text = `${FAKE_ANTHROPIC_FLAKY} Check again.`
 
-        const chat = await unattendedTurn(slot, 'again', `${FAKE_ANTHROPIC_FLAKY} Check again.`)
+        const {
+          result: chat,
+          sent,
+          made
+        } = await accounted(KEYS.spendRefuse, profileKey, () => unattendedTurn(slot, 'again', text))
 
-        const made = attempts(profileKey).slice(before)
-        const sent = upstream
-          .forKey(KEYS.spend)
-          .filter((request) => request.text.includes(`${FAKE_ANTHROPIC_FLAKY} Check again.`))
-        const detail = JSON.stringify({ admission: chat.admissions().at(-1), made })
+        const detail = JSON.stringify({ admission: chat.admissions().at(-1), made, limit })
         expect(sent, detail).toHaveLength(1)
+        expect(sent[0]?.text).toContain(text)
         expect(
           made.map((attempt) => attempt.state),
           detail
         ).toEqual(['uncertain'])
         expect(chat.admissions().at(-1)?.state, detail).toBe('terminal')
-        expect(today(profileKey).projectedMicros).toBeLessThanOrEqual(limit)
+        expect(chat.admissions().at(-1)?.outcome, detail).not.toBe(
+          hello.result.admissions().at(-1)?.outcome
+        )
+        // the refused retry released nothing: the first attempt's whole bound still counts
+        const day = today(profileKey)
+        expect(day.uncertainCalls).toBe(1)
+        expect(day.uncertainMicros).toBe(made[0]?.reservedMicros)
+        expect(day.projectedMicros).toBe(day.settledMicros + day.uncertainMicros)
+        expect(day.projectedMicros).toBeLessThanOrEqual(limit)
       },
       300_000
     )

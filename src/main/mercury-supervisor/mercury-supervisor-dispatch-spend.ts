@@ -10,7 +10,8 @@ import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 
 export type MercuryDispatchSpend =
-  | { ok: true; spend: MercurySubmissionSpend }
+  /** `origin` is the mark this call took, so later stages reuse it instead of taking it again. */
+  | { ok: true; spend: MercurySubmissionSpend; origin: MercuryDispatchOrigin }
   | { ok: false; reason: string; busy: boolean }
 
 /** The actor an unattended mark names for one profile. */
@@ -77,6 +78,7 @@ export async function openMercuryDispatchSpend(
   try {
     return {
       ok: true,
+      origin,
       spend:
         origin.kind === 'owner'
           ? profiles.openOwnerTurn(slot, clientMessageId)

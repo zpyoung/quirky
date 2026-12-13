@@ -74,7 +74,11 @@ describe('openMercuryDispatchSpend', () => {
     mercuryDispatchOrigins.mark('w-3', unattended('bot:one', 'usd-micros:250000'))
     expect((await openMercuryDispatchSpend(service, BOT, 's1', 'w-1')).ok).toBe(false)
     expect((await openMercuryDispatchSpend(service, BOT, 's1', 'w-2')).ok).toBe(false)
-    expect((await openMercuryDispatchSpend(service, BOT, 's1', 'w-3')).ok).toBe(true)
+    // the opened turn hands back the mark it took, so nothing downstream takes it a second time
+    expect(await openMercuryDispatchSpend(service, BOT, 's1', 'w-3')).toMatchObject({
+      ok: true,
+      origin: unattended('bot:one', 'usd-micros:250000')
+    })
     expect(opened).toEqual(['unattended:w-3:250000'])
   })
 
