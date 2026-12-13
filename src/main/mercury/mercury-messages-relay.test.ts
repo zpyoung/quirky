@@ -277,7 +277,7 @@ describe('MercuryMessagesRelay', () => {
     const route = await relay.issue(grant('profile-a', REF_A))
     spend.openOwnerTurn('profile-a', 'turn-1')
 
-    const statuses = []
+    const statuses: number[] = []
     for (let call = 0; call < answers.length; call += 1) {
       statuses.push((await post(route.baseUrl, route.token, messages())).status)
     }
@@ -315,6 +315,10 @@ describe('MercuryMessagesRelay', () => {
     // a stream cut short reported no final usage, so its bound stays counted
     expect(spend.uncertainOutputTokens()).toBe(1024)
     expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    // a route id this relay never issued, as an owner from another launch would hold
+    const foreign = route.baseUrl.replace(/\/r\/[0-9a-f]{32}\//, `/r/${'0'.repeat(32)}/`)
+    expect((await post(foreign, route.token, messages())).status).toBe(401)
+    expect(upstream.seen).toHaveLength(1)
   })
 
   it('refuses a call for a profile that is not ready, with the reason', async () => {

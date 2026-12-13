@@ -162,12 +162,13 @@ export class MercuryMessagesRelay {
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const match = request.method === 'POST' ? ROUTE_PATH.exec(request.url ?? '') : null
     const route = match ? this.routes.get(match[1]) : undefined
-    if (!match || !route) {
+    if (!match) {
       request.resume()
       refuse(response, 404, 'not_found_error', 'Not found.')
       return
     }
-    if (!tokenMatches(request.headers['x-api-key'], route.token) || route.revoked) {
+    // a revoked route or another launch's route reads as an auth failure, so the owner fails closed
+    if (!route || route.revoked || !tokenMatches(request.headers['x-api-key'], route.token)) {
       request.resume()
       refuse(response, 401, 'authentication_error', 'This Mercury route is not authorized.')
       return

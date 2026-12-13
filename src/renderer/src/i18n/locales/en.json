@@ -22536,6 +22536,9 @@
         "subject": "the avatar",
         "engine": "Engine",
         "engineHint": "Claude is the only engine that can run the avatar."
+      },
+      "bots": {
+        "tidyMercuryBlocked": "Tidy-up waits: a Mercury bot's would be billed with no spending limit, and it never runs on Claude instead."
       }
     }
   },

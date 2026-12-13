@@ -11,7 +11,11 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function withHost(hosts: ReadonlySet<string>, hostId: string, serves: boolean): ReadonlySet<string> {
+function withHost(
+  hosts: ReadonlySet<string>,
+  hostId: string,
+  serves: boolean
+): ReadonlySet<string> {
   if (hosts.has(hostId) === serves) {
     return hosts
   }
