@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mobile-native-render-check-${{ github.event.pull_request.number || github.run_id }}
+  group: mobile-native-render-check-${{ github.event.pull_request.number || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
