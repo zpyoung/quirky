@@ -15,6 +15,10 @@ import {
   resolveMercuryControlEndpoint,
   type MercuryControlEndpoint
 } from './mercury-owner-control'
+import {
+  negotiateMercuryRuntime,
+  type MercuryRuntimeFeatures
+} from './mercury-runtime-capabilities'
 
 const READINESS_SOCKET_TIMEOUT_MS = 10_000
 const WIRE_PROTOCOL = 'hermes-gateway-v1'
@@ -43,7 +47,11 @@ export type MercuryOwnerIdentity = {
   authorityEpoch: number
   httpUrl: string
   websocketUrl: string
+  /** What this owner offers that Quirky may rely on, read from its `runtime.describe`. */
+  runtime: MercuryRuntimeFeatures
 }
+
+type ClaimedIdentity = Omit<MercuryOwnerIdentity, 'runtime'>
 
 export type MercurySessionTicket = {
   ticket: string
@@ -92,7 +100,7 @@ export async function proveReady(
       'Mercury did not identify as the owner of this profile.'
     )
   }
-  const identity: MercuryOwnerIdentity = {
+  const identity: ClaimedIdentity = {
     profileId: dataDir,
     instanceId,
     authorityEpoch,
@@ -113,8 +121,8 @@ export async function proveReady(
   if (!ticket) {
     throw new MercuryOwnerStartError('identity', 'Mercury issued no ticket for its own profile.')
   }
-  await proveEnforcedPolicy(identity, ticket.ticket)
-  return { identity, control }
+  const runtime = await proveEnforcedPolicy(identity, ticket.ticket)
+  return { identity: { ...identity, runtime }, control }
 }
 
 function readStartupRecord(child: PipedChildProcess): Promise<Record<string, unknown>> {
@@ -185,8 +193,12 @@ export function loopbackEndpoint(
   return { httpUrl: http.origin, websocketUrl: `ws://127.0.0.1:${ws.port}/api/ws` }
 }
 
-/** Redeems the ticket once and checks the owner enforces execution-policy-v1 in required mode. */
-async function proveEnforcedPolicy(identity: MercuryOwnerIdentity, ticket: string): Promise<void> {
+/** Redeems the ticket once, checks the owner enforces execution-policy-v1 in required mode and
+ *  returns what else it offers. */
+async function proveEnforcedPolicy(
+  identity: ClaimedIdentity,
+  ticket: string
+): Promise<MercuryRuntimeFeatures> {
   const socket = new WebSocket(`${identity.websocketUrl}?native_dial=1`, [
     WIRE_PROTOCOL,
     `${TICKET_PREFIX}${ticket}`
@@ -237,12 +249,12 @@ async function proveEnforcedPolicy(identity: MercuryOwnerIdentity, ticket: strin
     })
     const authorization = description.authorization
     const versions = isRecord(authorization) ? authorization.supported_versions : null
+    const runtime = negotiateMercuryRuntime(description)
     if (
       description.instance_id !== identity.instanceId ||
       description.profile_id !== identity.profileId ||
       description.authority_epoch !== identity.authorityEpoch ||
-      !Array.isArray(description.capabilities) ||
-      !description.capabilities.includes(MERCURY_EXECUTION_POLICY_CONTRACT) ||
+      !runtime.capabilities.includes(MERCURY_EXECUTION_POLICY_CONTRACT) ||
       !isRecord(authorization) ||
       authorization.contract !== MERCURY_EXECUTION_POLICY_CONTRACT ||
       authorization.required !== true ||
@@ -254,6 +266,7 @@ async function proveEnforcedPolicy(identity: MercuryOwnerIdentity, ticket: strin
         'Mercury does not enforce the required execution policy for this profile.'
       )
     }
+    return runtime
   } finally {
     socket.removeAllListeners()
     socket.on('error', () => {})
