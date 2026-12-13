@@ -300,11 +300,12 @@ describe('sharing a reviewed skill between independent owners', () => {
   })
 
   it('refuses files that do not match their digest, or that carry a credential or a grant', async () => {
-    for (const files of [
+    const unsafe: Record<string, string>[] = [
       { 'SKILL.md': `${SKILL_MD}token sk-ant-${'a'.repeat(24)}\n` },
       { 'SKILL.md': SKILL_MD.replace('---\nRun', 'allowed-tools: terminal\n---\nRun') },
       { 'SKILL.md': SKILL_MD, 'scripts/run.sh': '#!/bin/sh\necho hi\n' }
-    ]) {
+    ]
+    for (const files of unsafe) {
       owners.on(AVATAR, 'skill.export', () => exportOf(files, 2))
       await expect(skills().share(AVATAR, BOT, 'deploy', 2)).rejects.toMatchObject({
         code: 'refused'

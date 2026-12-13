@@ -45,7 +45,7 @@ function pinnedBinaryDigest(pin: unknown): string {
   return digest
 }
 
-function manifest(size: number): MercuryManifest {
+function manifest(size: number, digest: string): MercuryManifest {
   return {
     schemaVersion: 1,
     kind: 'quirky-mercury-runtime',
@@ -65,18 +65,18 @@ function manifest(size: number): MercuryManifest {
     profileSchema: { min: 1, max: 1 },
     archive: {
       name: 'mercury-gateway-quirky-managed-0.3.0.tar.gz',
-      sha256: PINNED_GATEWAY_SHA256,
+      sha256: digest,
       size
     },
     binary: {
       path: 'hermes-gateway',
-      sha256: PINNED_GATEWAY_SHA256,
+      sha256: digest,
       size,
       identifier: 'unsigned-protocol-build',
       teamId: 'UNSIGNED00',
       hardenedRuntime: true
     },
-    files: [{ path: 'hermes-gateway', sha256: PINNED_GATEWAY_SHA256, size }]
+    files: [{ path: 'hermes-gateway', sha256: digest, size }]
   }
 }
 
@@ -130,7 +130,7 @@ export async function startRealOwner(
   await mkdir(release, { recursive: true })
   await symlink(binary, join(release, 'hermes-gateway'))
   const mercuryRoot = join(root, 'mercury')
-  const pinned = manifest((await readFile(binary)).byteLength)
+  const pinned = manifest((await readFile(binary)).byteLength, expectedSha256)
   const apiKey = `mq-fixture-key-${createHash('sha256').update(root).digest('hex').slice(0, 16)}`
   const startManager = (): MercuryRuntimeManager =>
     new MercuryRuntimeManager({
