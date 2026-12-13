@@ -21,9 +21,13 @@ const UNREADABLE_STORE_ERROR = 'storage file exists but could not be read; refus
 
 export function pluginStorageRoot(
   root: string,
-  plugin?: { grantKey?: string; projectId?: string } | null
+  plugin?: { dataNamespace?: string; grantKey?: string; projectId?: string } | null
 ) {
-  const origin = plugin?.grantKey ? join(root, '.development', plugin.grantKey) : root
+  const origin = plugin?.grantKey
+    ? join(root, '.development', plugin.grantKey)
+    : plugin?.dataNamespace
+      ? join(root, '.installed', plugin.dataNamespace)
+      : root
   return plugin?.projectId
     ? join(origin, '.projects', createHash('sha256').update(plugin.projectId).digest('hex'))
     : origin

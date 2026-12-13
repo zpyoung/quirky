@@ -1,3 +1,4 @@
+import { workflowMethods } from '../../shared/plugins/plugin-workflows'
 import { z } from 'zod'
 import { commandsInvokeParams } from '../../shared/plugins/plugin-host-api'
 import { isQualifiedPluginKey, type PluginManifest } from '../../shared/plugins/plugin-manifest'
@@ -20,6 +21,10 @@ export function allowsPluginV2Call(
       invocation.success &&
       !!manifest.contributes.panelCommands?.some((c) => c.id === invocation.data.id)
     )
+  }
+  const workflow = workflowMethods.find((spec) => spec.name === method)
+  if (workflow) {
+    return manifest.requires?.[method.split('.')[0]!] === 1
   }
   switch (method) {
     case 'storage.set':

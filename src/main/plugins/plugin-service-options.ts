@@ -1,3 +1,4 @@
+import type { WorkflowPorts } from './plugin-workflows'
 import type { HistoryRun } from '../../shared/fork-workstreams/pipeline-history'
 import type { CurrentRun } from './plugin-pipeline-runs'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
@@ -6,7 +7,9 @@ import type { KeybindingOverrides } from '../../shared/keybindings'
 
 export type PluginServiceOptions = {
   userDataPath: string
+  profileDirectory?: string
   hostVersion: string
+  workflows?: WorkflowPorts
   api2?: boolean
   projectId?: string
   subscribeToRuns?: (listener: (id: string) => void) => () => void

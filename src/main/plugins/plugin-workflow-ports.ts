@@ -1,0 +1,177 @@
+import { randomUUID } from 'node:crypto'
+import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { isTuiAgent } from '../../shared/tui-agent-config'
+import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
+import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { executeAgentLaunch } from '../agent-launch/agent-launch-executor'
+import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch-surfaces'
+import { agentLaunchWorkspaceFactory } from '../runtime/rpc/methods/agent-launch-worktree-creation'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import {
+  createPipelineSessionPorts,
+  selectorFor,
+  workspaceKeyForSession
+} from '../fork-workstreams/pipeline-registration-ports'
+import type { WorkflowPorts } from './plugin-workflows'
+import { operationDigest } from './plugin-workflow-store'
+
+function records(project: string) {
+  return (getStructuredAgentSessionHost()?.deps.store.listRecords() ?? []).filter((r) => {
+    const { location } = r
+    if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+      return false
+    }
+    return location.workspaceKind === 'folder'
+      ? workspaceKeyForSession(location) === project
+      : getRepoIdFromWorktreeId(location.workspaceId) === project
+  })
+}
+function sourceFor(project: string, session: string) {
+  const record = records(project).find((r) => operationDigest([project, r.sessionId]) === session)
+  if (!record) {
+    throw new Error('scope_denied')
+  }
+  return record
+}
+function target(project: string) {
+  if (project.startsWith('folder:')) {
+    return { workspace: project }
+  }
+  const record = records(project)[0]
+  if (!record) {
+    throw new Error('scope_denied')
+  }
+  return { workspace: workspaceKeyForSession(record.location) }
+}
+
+export function pluginWorkflowPorts(runtime: QuirkyRuntimeService): WorkflowPorts {
+  const turns = createPipelineSessionPorts(runtime)
+  return {
+    completed: (project) =>
+      records(project)
+        .flatMap((r) => {
+          const completedAt = r.lease.deathEvidence?.observedAt
+          if (!completedAt) {
+            return []
+          }
+          const session = operationDigest([project, r.sessionId])
+          const eventId = operationDigest([session, completedAt])
+          return [{ session, eventId, cursor: eventId, projectId: project, completedAt }]
+        })
+        .sort((a, b) => a.completedAt - b.completedAt || a.eventId.localeCompare(b.eventId)),
+    start: async (project, source, prompt, check) => {
+      const sourceRecord = sourceFor(project, source)
+      const agent = process.env.QUIRKY_PLUGIN_REVIEW_AGENT
+      if (!isTuiAgent(agent) || !sourceRecord.lease.deathEvidence) {
+        throw new Error('scope_denied')
+      }
+      const workspace = workspaceKeyForSession(sourceRecord.location)
+      const scope = await runtime.showTerminalWorkspaceLaunchScope(selectorFor(workspace))
+      const sessionId = createStructuredAgentSessionId(agent, randomUUID)
+      const context = { runtime }
+      check()
+      const result = await executeAgentLaunch({
+        runtime,
+        intent: {
+          agent,
+          target: {
+            kind: 'existing',
+            worktree: scope.id,
+            workspacePath: scope.path,
+            connectionId: scope.connectionId
+          },
+          surface: 'chat',
+          sessionId,
+          prompt: {
+            text: `${prompt}\nSource Quirky session ${sourceRecord.sessionId}`,
+            delivery: 'submit'
+          },
+          sessionOptions: { permissionMode: 'ask' }
+        },
+        surfaces: agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
+          early: null,
+          presentation: 'background'
+        }),
+        workspaces: agentLaunchWorkspaceFactory(context, agent)
+      })
+      if (result.outcome.kind !== 'structured') {
+        throw new Error('outcome_unknown')
+      }
+      return { state: 'running', session: operationDigest([project, result.outcome.sessionId]) }
+    },
+    inspect: async (project, session) => {
+      const record = sourceFor(project, session)
+      const snapshot = await getStructuredAgentSessionHost()?.journalSnapshot(record.sessionId)
+      const turn = snapshot?.items.map((i) => readAgentJournalTurn(i.body)).findLast((t) => !!t)
+      if (!turn || turn.state === 'running') {
+        return { session, state: record.lease.deathEvidence ? 'unavailable' : 'running' }
+      }
+      if (turn.outcome !== 'success') {
+        return { session, state: 'unavailable' }
+      }
+      const last = snapshot?.items.findLast(
+        (i) => i.body.kind === 'message' && i.body.role === 'assistant'
+      )?.body
+      const summary =
+        last?.kind === 'message'
+          ? last.blocks
+              .flatMap((b) => (b.type === 'text' ? [b.text] : []))
+              .join('\n')
+              .slice(0, 8192)
+          : ''
+      return { session, state: summary ? 'completed' : 'unavailable', summary }
+    },
+    message: async (project, session, prompt, check) => {
+      const record = sourceFor(project, session)
+      if (record.provider !== process.env.QUIRKY_PLUGIN_REVIEW_AGENT) {
+        throw new Error('scope_denied')
+      }
+      check()
+      if (!(await turns.sendStructuredTurn(record.sessionId, prompt)).ok) {
+        throw new Error('outcome_unknown')
+      }
+      return { session, state: 'running' }
+    },
+    issues: async (project, limit) => {
+      const result = await runtime.requireIssuesService().list({ target: target(project), limit })
+      return result.issues.map(({ id, title }) => ({ id, title }))
+    },
+    issueTarget: async (project) => {
+      const { workspace } = target(project)
+      const { revision, projectKeys } = await runtime
+        .requireIssuesService()
+        .list({ target: { workspace }, limit: 1 })
+      if (projectKeys.length !== 1) {
+        throw new Error('scope_denied')
+      }
+      return { workspace, projectKeys, baseRevision: revision }
+    },
+    create: async (project, proposal, check) => {
+      const issueTarget = target(project)
+      check()
+      const result = await runtime
+        .requireIssuesService()
+        .create(
+          { target: issueTarget, kind: 'task', ...proposal.draft },
+          { kind: 'human' },
+          (key, revision) => {
+            check()
+            if (
+              proposal.workspace !== issueTarget.workspace ||
+              !proposal.projectKeys.includes(key) ||
+              revision !== proposal.baseRevision ||
+              proposal.expiresAt <= Date.now()
+            ) {
+              throw new Error('revision_conflict')
+            }
+          }
+        )
+      if (result.kind !== 'created') {
+        throw new Error('Review similar issues before proceeding')
+      }
+      return result.issue.id
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { PluginProposalReview } from './PluginProposalReview'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
@@ -259,6 +260,15 @@ export function PluginSettingsRow({
                 'No description provided.'
               )}
           </p>
+          {plugin.generation &&
+          plugin.capabilities.some((c) => c.kind === 'issues:propose') &&
+          (plugin.status === 'running' || plugin.status === 'idle') ? (
+            <PluginProposalReview
+              key={plugin.generation}
+              pluginKey={plugin.pluginKey}
+              generation={plugin.generation}
+            />
+          ) : null}
           {showServices ? (
             <ServiceEnvSection pluginKey={plugin.pluginKey} services={services} />
           ) : null}

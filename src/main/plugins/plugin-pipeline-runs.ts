@@ -192,3 +192,14 @@ export class PluginPipelineRuns {
     return { run, stages, cursor }
   }
 }
+
+export function bindRunHistory(options: PluginServiceOptions, projectId?: string) {
+  return {
+    resolveSession: async (runId: string, sessionId: string) =>
+      projectId ? (options.resolveSession?.(projectId, runId, sessionId) ?? null) : null,
+    pipelineRuns:
+      projectId && options.currentRuns
+        ? new PluginPipelineRuns(projectId, options.currentRuns, options.pipelineHistory)
+        : undefined
+  }
+}

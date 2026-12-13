@@ -1,3 +1,4 @@
+import { workflowMethods } from '../../shared/plugins/plugin-workflows'
 import type { PluginPipelineRuns } from './plugin-pipeline-runs'
 import {
   browserFocusTabParams,
@@ -36,6 +37,7 @@ export type PluginHostRuntimeServices = Omit<
 /** Structural service surface the facade delegates to. Desktop main binds it
  *  over runtime services; relay policy and conformance tests bind fakes. */
 export type PluginHostServices = {
+  workflow?: (method: string, input: unknown) => Promise<unknown>
   pipelineRuns?: PluginPipelineRuns
   resolveSession?: (
     runId: string,
@@ -134,6 +136,14 @@ function definePluginMethod(
 }
 
 const HANDLERS = new Map<string, BoundPluginHostMethod>([
+  ...workflowMethods.map((entry) =>
+    definePluginMethod(entry.name, async (params, { services }) => {
+      if (!services.workflow) {
+        throw new PluginHostServiceError('unavailable', 'Workflow unavailable')
+      }
+      return services.workflow(entry.name, params)
+    })
+  ),
   definePluginMethod('pipelines.runs.session', async (params, { services }) => {
     const { runId, sessionId } = runSessionParams.parse(params)
     const resolved = await services.resolveSession?.(runId, sessionId)

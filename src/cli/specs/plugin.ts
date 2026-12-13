@@ -27,6 +27,7 @@ export const PLUGIN_COMMAND_SPECS = [
   command('dev', 'Rebuild a linked plugin in the foreground', undefined, true),
   command('link', 'Register a development project for owner review', 'path'),
   command('install', 'Install a release folder or Git URL with an explicit ref', 'source'),
+  command('proposals', 'Review pending Issue drafts and operation digests', 'key'),
   command('status', 'Show the current plugin revision', 'key'),
   command('pause', 'Pin the current development build', 'key'),
   command('resume', 'Follow the latest completed development build', 'key'),

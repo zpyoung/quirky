@@ -149,9 +149,16 @@ export class IssuesService {
     return { issue, activity: readActivity(db, issue.uid, issue.id) }
   }
 
-  async create(input: IssueCreateInput, actor: IssueActor): Promise<IssueCreateResult> {
+  async create(
+    input: IssueCreateInput,
+    actor: IssueActor,
+    validate?: (projectKey: string, revision: number) => void
+  ): Promise<IssueCreateResult> {
     const { key, identity } = await this.writableProject(input.target)
-    return this.commit((scope) => createIssue(scope, key, identity, input, actor)).value
+    return this.commit((scope) => {
+      validate?.(key, this.options.db.revision())
+      return createIssue(scope, key, identity, input, actor)
+    }).value
   }
 
   async update(input: IssueUpdateInput, actor: IssueActor): Promise<IssueMutationResult> {

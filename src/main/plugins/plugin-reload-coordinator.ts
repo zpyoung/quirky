@@ -30,6 +30,7 @@ export class PluginReloadCoordinator {
     next: DiscoveredPlugin[]
     signal: AbortSignal
     workers: PluginWorkerController
+    migrate?: (plugin: ValidDiscoveredPlugin, signal: AbortSignal) => Promise<void>
     commit: () => void
     current: (key: string) => ValidDiscoveredPlugin | null
     approved: (plugin: ValidDiscoveredPlugin) => boolean
@@ -76,6 +77,22 @@ export class PluginReloadCoordinator {
         ) {
           continue
         }
+        const fallback = { min: 1, max: 1, write: 1 }
+        const from = previous.manifest.dataSchema ?? fallback
+        const to = plugin.manifest.dataSchema ?? fallback
+        if (
+          from.min > to.write ||
+          from.max < to.write ||
+          to.min > from.write ||
+          to.max < from.write
+        ) {
+          next[index] = {
+            ...previous,
+            failedRevision: plugin.revision,
+            reloadError: 'Incompatible data schema. Back up and migrate offline.'
+          }
+          continue
+        }
         if (candidates.length >= 2) {
           next[index] = {
             ...previous,
@@ -87,7 +104,17 @@ export class PluginReloadCoordinator {
         plugin.generation = randomUUID()
         try {
           const candidate = await input.workers.prepare(plugin, signal)
-          candidates.push({ candidate, plugin, previous, index })
+          try {
+            await input.migrate?.(plugin, signal)
+            candidates.push({ candidate, plugin, previous, index })
+          } catch {
+            await candidate.discard()
+            next[index] = {
+              ...previous,
+              failedRevision: plugin.revision,
+              reloadError: 'Schema change refused. Check compatibility and quota.'
+            }
+          }
         } catch {
           reject(index, previous, plugin)
         }

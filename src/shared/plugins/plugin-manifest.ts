@@ -1,3 +1,4 @@
+import { workflowKey, workflowCapabilities } from './plugin-workflows'
 import { z } from 'zod'
 import { pluginCapabilitySchema } from './plugin-capabilities'
 import {
@@ -71,7 +72,11 @@ export const PLUGIN_EVENT_NAMES = [
 ] as const
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
-export const PLUGIN_WORKER_EVENT_NAMES = [...PLUGIN_EVENT_NAMES, 'pipeline.run.changed'] as const
+export const PLUGIN_WORKER_EVENT_NAMES = [
+  ...PLUGIN_EVENT_NAMES,
+  'pipeline.run.changed',
+  'agent.session.completed'
+] as const
 export type PluginEventName = (typeof PLUGIN_WORKER_EVENT_NAMES)[number]
 
 const eventContributionSchema = z.object({
@@ -81,7 +86,12 @@ const eventContributionSchema = z.object({
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['pipelines.runs', 1],
-  ['storage', 1]
+  ['storage', 1],
+  ['records', 1],
+  ['jobs', 1],
+  ['agents', 1],
+  ['issues', 1],
+  ['plugins', 1]
 ])
 
 const pluginManifestObject = z.object({
@@ -102,11 +112,61 @@ const pluginManifestObject = z.object({
   engines: z.object({ quirky: quirkyEngineRangeSchema }),
   /** Host-API major version this plugin targets. */
   pluginApi: z.union([z.literal(1), z.literal(2)]),
+  dataSchema: z
+    .strictObject({
+      min: z.number().int().positive(),
+      max: z.number().int().positive(),
+      write: z.number().int().positive(),
+      additions: z
+        .array(
+          z.strictObject({
+            version: z.number().int().min(2),
+            collection: workflowKey,
+            field: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/),
+            value: z.union([z.boolean(), z.number(), z.string().max(1024), z.null()])
+          })
+        )
+        .max(64)
+        .optional()
+    })
+    .optional(),
   requires: z.record(z.string().min(1).max(128), z.number().int().positive()).optional(),
   /** Node entry executed inside the out-of-process plugin worker. */
   main: pluginRelativePathSchema.optional(),
   contributes: z
     .object({
+      jobs: z
+        .array(
+          z.strictObject({
+            id: workflowKey,
+            version: z.number().int().positive(),
+            command: pluginCommandIdSchema
+          })
+        )
+        .max(32)
+        .optional(),
+      exports: z
+        .array(
+          z.strictObject({
+            name: workflowKey,
+            version: z.number().int().positive(),
+            command: pluginCommandIdSchema,
+            consumers: z.array(workflowKey).min(1).max(16),
+            input: z.enum(['empty', 'id'])
+          })
+        )
+        .max(32)
+        .optional(),
+      calls: z
+        .array(
+          z.strictObject({
+            pluginKey: workflowKey,
+            name: workflowKey,
+            version: z.number().int().positive()
+          })
+        )
+        .max(32)
+        .optional(),
       panelCommands: z
         .array(
           z.strictObject({ id: pluginCommandIdSchema, access: z.enum(['read', 'preferences']) })
@@ -151,12 +211,21 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   } = manifest.contributes
   const has = (kind: string) => manifest.capabilities.some((c) => c.kind === kind)
   const reject = (message: string) => ctx.addIssue({ code: 'custom', message })
+  const { jobs, exports: exportsList, calls } = manifest.contributes
+  const scoped = manifest.capabilities.filter((c) => Object.hasOwn(workflowCapabilities, c.kind))
   if (manifest.pluginApi === 1) {
     if (
+      scoped.length ||
+      jobs ||
+      calls ||
+      exportsList ||
+      manifest.dataSchema ||
       panelCommands ||
       manifest.requires ||
       has('pipelines:read') ||
-      events.some((event) => event.on === 'pipeline.run.changed')
+      events.some(
+        (event) => event.on === 'pipeline.run.changed' || event.on === 'agent.session.completed'
+      )
     ) {
       reject('requires pluginApi 2')
     }
@@ -167,6 +236,43 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       reject(`unsupported_contract: ${name}@${major}`)
     }
   }
+  for (const cap of scoped) {
+    if (manifest.requires?.[cap.kind.split(':')[0]!] !== 1) {
+      reject(`Missing required workflow contract for ${cap.kind}`)
+    }
+  }
+  const schema = manifest.dataSchema
+  if (schema && (schema.min > schema.write || schema.max < schema.write)) {
+    reject('Invalid schema range')
+  }
+  if (
+    schema?.additions?.some((a) => a.version > schema.write) ||
+    (schema?.additions?.length && !has('records:own'))
+  ) {
+    reject('Invalid additive migration')
+  }
+  if (calls?.length && !has('plugins:call')) {
+    reject('Plugin calls require permission')
+  }
+  for (const job of jobs ?? []) {
+    if (
+      !has('jobs:own') ||
+      !commands.some((c) => c.id === job.command) ||
+      panelCommands?.some((c) => c.id === job.command) ||
+      jobs?.filter((j) => j.id === job.id).length !== 1
+    ) {
+      reject('Invalid job handler')
+    }
+  }
+  for (const item of exportsList ?? []) {
+    if (
+      !commands.some((c) => c.id === item.command) ||
+      jobs?.some((j) => j.command === item.command) ||
+      exportsList?.filter((e) => e.name === item.name).length !== 1
+    ) {
+      reject('Invalid export')
+    }
+  }
   if (has('storage') && manifest.requires?.storage !== 1) {
     reject('storage requires storage@1')
   }
@@ -175,11 +281,19 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
   }
   if (
     manifest.capabilities.some(
-      (c) => !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage'].includes(c.kind)
+      (c) =>
+        !Object.hasOwn(workflowCapabilities, c.kind) &&
+        !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage'].includes(c.kind)
     ) ||
     services?.length ||
-    events.length > 1 ||
-    events.some((event) => event.on !== 'pipeline.run.changed' || !has('pipelines:read')) ||
+    events.length > 2 ||
+    events.some(
+      (event) =>
+        !has('events:subscribe') ||
+        (event.on === 'pipeline.run.changed'
+          ? !has('pipelines:read')
+          : event.on !== 'agent.session.completed' || !has('agents:read'))
+    ) ||
     agents.length ||
     vmRecipes.length ||
     keybindings.length ||

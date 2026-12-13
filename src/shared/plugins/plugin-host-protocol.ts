@@ -15,7 +15,7 @@ import { PLUGIN_CAPABILITY_KINDS } from './plugin-capabilities'
 const preparation = z.strictObject({
   activationId: z.string().uuid(),
   readOnly: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT).optional(),
-  events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(1).default([]),
+  events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(2).default([]),
   contracts: z.record(z.string(), z.number().int().positive()),
   commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
 })
@@ -68,7 +68,7 @@ export const pluginWorkerParentMessageSchema = z.discriminatedUnion('type', [
 
 export const pluginWorkerReadySchema = z.object({
   type: z.literal('ready'),
-  events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(1).optional(),
+  events: z.array(z.enum(PLUGIN_WORKER_EVENT_NAMES)).max(2).optional(),
   activationId: z.string().uuid().optional(),
   /** Command ids the worker registered handlers for (⊆ manifest commands). */
   commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT)
@@ -86,6 +86,7 @@ export const pluginWorkerCommandResultSchema = z.object({
 
 export const pluginWorkerEventAckSchema = z.object({
   type: z.literal('eventAck'),
+  failed: z.boolean().optional(),
   eventId: z.number().int().nonnegative()
 })
 

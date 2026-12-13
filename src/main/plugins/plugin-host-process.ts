@@ -37,7 +37,11 @@ export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
-  deliverEvent(event: PluginEventName, payload: unknown): void
+  deliverEvent(
+    event: PluginEventName,
+    payload: unknown,
+    acknowledge?: (success: boolean) => void
+  ): void
   /** Milliseconds timestamp of the last completed work (for idle reap). */
   lastActivityAt(): number
   inFlightCount(): number
@@ -109,7 +113,10 @@ export async function startPluginWorker(
   pipePluginWorkerOutput(child.stderr, 'error', log)
 
   const pendingCommands = new Map<number, PendingCall>()
-  const pendingEvents = new Map<number, ReturnType<typeof setTimeout>>()
+  const pendingEvents = new Map<
+    number,
+    { timer: ReturnType<typeof setTimeout>; acknowledge?: (success: boolean) => void }
+  >()
   const exitCallbacks: ((code: number | null) => void)[] = []
   let nextCallId = 0
   let nextEventId = 0
@@ -130,8 +137,9 @@ export async function startPluginWorker(
       pendingCommands.delete(callId)
       entry.reject(new Error(reason))
     }
-    for (const timer of pendingEvents.values()) {
-      clearTimeout(timer)
+    for (const entry of pendingEvents.values()) {
+      clearTimeout(entry.timer)
+      entry.acknowledge?.(false)
     }
     pendingEvents.clear()
   }
@@ -227,9 +235,10 @@ export async function startPluginWorker(
           return
         }
         case 'eventAck': {
-          const timer = pendingEvents.get(message.eventId)
-          if (timer) {
-            clearTimeout(timer)
+          const entry = pendingEvents.get(message.eventId)
+          if (entry) {
+            clearTimeout(entry.timer)
+            entry.acknowledge?.(!message.failed)
             pendingEvents.delete(message.eventId)
           }
           lastActivityAt = Date.now()
@@ -247,10 +256,18 @@ export async function startPluginWorker(
               ![
                 'storage.get',
                 'storage.keys',
+                'records.get',
+                'records.list',
+                'issues.list',
+                'issues.proposal',
+                'agents.completed',
+                'agents.inspect',
                 'pipelines.runs.get',
                 'pipelines.runs.list'
               ].includes(message.method)) ||
-              (message.method === 'panels.publish'
+              (message.method === 'panels.publish' ||
+              (message.eventId !== undefined &&
+                ['records.get', 'records.commit', 'jobs.enqueue'].includes(message.method))
                 ? message.eventId === undefined || !pendingEvents.has(message.eventId)
                 : message.invocationId === undefined || !invocation))
           ) {
@@ -322,11 +339,13 @@ export async function startPluginWorker(
         sendToChild({ type: 'invokeCommand', callId, commandId, args })
       })
     },
-    deliverEvent(event, payload) {
+    deliverEvent(event, payload, acknowledge) {
       if (exited || disposed) {
+        acknowledge?.(false)
         return
       }
       if (pendingEvents.size >= PLUGIN_WORKER_MAX_PENDING_EVENTS) {
+        acknowledge?.(false)
         log('error', `${tag} exceeded the pending event limit`)
         child.kill('SIGKILL')
         return
@@ -335,10 +354,11 @@ export async function startPluginWorker(
       const eventId = nextEventId++
       const timer = setTimeout(() => {
         pendingEvents.delete(eventId)
+        acknowledge?.(false)
         log('error', `${tag} ${event} did not finish within ${eventTimeoutMs}ms`)
         child.kill('SIGKILL')
       }, eventTimeoutMs)
-      pendingEvents.set(eventId, timer)
+      pendingEvents.set(eventId, { timer, acknowledge })
       sendToChild({ type: 'deliverEvent', eventId, event, payload })
     },
     lastActivityAt: () => lastActivityAt,

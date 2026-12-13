@@ -112,6 +112,36 @@ export function createPluginWorkerRuntime(
         throw new Error('API 2 requires prepare(registry)')
       }
       const { commands, activationId, contracts, events } = input.prepare
+      const workflowContext = (invocationId?: number, eventId?: number) => {
+        const method =
+          (name: string) =>
+          (params: unknown = {}) =>
+            callHost(name, params, invocationId, eventId)
+        return {
+          records: {
+            get: method('records.get'),
+            list: method('records.list'),
+            commit: method('records.commit')
+          },
+          jobs: {
+            enqueue: method('jobs.enqueue'),
+            checkpoint: method('jobs.checkpoint'),
+            cancel: method('jobs.cancel')
+          },
+          agents: {
+            completed: method('agents.completed'),
+            inspect: method('agents.inspect'),
+            start: method('agents.start'),
+            message: method('agents.message')
+          },
+          issues: {
+            list: method('issues.list'),
+            proposeChange: method('issues.proposeChange'),
+            proposal: method('issues.proposal')
+          },
+          plugins: { call: method('plugins.call') }
+        }
+      }
       let registering = true
       await activate.prepare({
         on(event: PluginEventName, handler: (ctx: unknown, payload: unknown) => Promise<void>) {
@@ -127,6 +157,7 @@ export function createPluginWorkerRuntime(
             (payload, eventId) =>
               handler(
                 {
+                  ...workflowContext(undefined, eventId),
                   panels: {
                     publish: (topic: string, data: unknown) =>
                       callHost('panels.publish', { topic, data }, undefined, eventId)
@@ -149,6 +180,7 @@ export function createPluginWorkerRuntime(
             handler(
               {
                 contracts,
+                ...workflowContext(invocationId),
                 pipelines: {
                   runs: {
                     list: (params: unknown = {}) =>
@@ -255,14 +287,20 @@ export function createPluginWorkerRuntime(
           }
           case 'deliverEvent': {
             const handlers = eventHandlers.get(message.event) ?? []
+            let failed = handlers.length === 0
             for (const handler of handlers) {
               try {
                 await handler(message.payload, message.eventId)
               } catch (error) {
+                failed = true
                 send({ type: 'log', level: 'error', message: toErrorMessage(error) })
               }
             }
-            send({ type: 'eventAck', eventId: message.eventId })
+            send({
+              type: 'eventAck',
+              eventId: message.eventId,
+              ...(failed ? { failed: true } : {})
+            })
             return
           }
           case 'hostResult': {

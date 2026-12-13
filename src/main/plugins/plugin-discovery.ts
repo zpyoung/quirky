@@ -1,3 +1,4 @@
+import { authorizeSource, installedNamespace } from './plugin-source-identity'
 import { createHash } from 'node:crypto'
 import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
@@ -62,6 +63,7 @@ export type ValidDiscoveredPlugin = {
   generation?: string
   devPath?: string
   grantKey?: string
+  dataNamespace?: string
   projectId?: string
   failedRevision?: string
   reloadError?: string
@@ -286,49 +288,6 @@ type DiscoveryOptions = {
   previous?: readonly DiscoveredPlugin[]
 }
 
-function authorizeSource(
-  plugin: ValidDiscoveredPlugin,
-  origin: string,
-  options: DiscoveryOptions
-): DiscoveredPlugin {
-  if (plugin.manifest.pluginApi === 2) {
-    if (!options.api2) {
-      return {
-        pluginKey: plugin.pluginKey,
-        rootDir: plugin.rootDir,
-        isDev: plugin.isDev,
-        error: 'pluginApi 2 is disabled'
-      }
-    }
-    if (plugin.manifest.requires?.['pipelines.runs']) {
-      if (!options.projectId) {
-        return {
-          pluginKey: plugin.pluginKey,
-          rootDir: plugin.rootDir,
-          isDev: plugin.isDev,
-          error: 'unsupported_contract: pipelines.runs@1 requires a project grant'
-        }
-      }
-      plugin.projectId = options.projectId
-    }
-  }
-  if (plugin.isDev) {
-    plugin.grantKey = `dev.${developmentIdentity(origin)}`
-  }
-  plugin.consentFingerprint = fingerprintPluginConsent(
-    { ...plugin.manifest, pluginApi: 2 },
-    JSON.stringify([
-      plugin.pluginKey,
-      plugin.manifest.pluginApi,
-      origin,
-      plugin.projectId,
-      plugin.consentContentHash,
-      plugin.manifest.contributes.panelCommands
-    ])
-  )
-  return plugin
-}
-
 async function readDevelopmentPlugin(
   devPath: string,
   options: DiscoveryOptions
@@ -511,6 +470,7 @@ export async function discoverPlugins(options: DiscoveryOptions): Promise<Discov
       }
       continue
     }
+    plugin.dataNamespace = installedNamespace(provenance.source)
     discovered[index] = authorizeSource(
       plugin,
       JSON.stringify([provenance.source, plugin.contentHash]),

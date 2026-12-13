@@ -10,6 +10,7 @@ import {
   type PluginConsentRequest
 } from '../../../../shared/plugins/plugin-consent-request'
 import {
+  PluginReadExportParams,
   PluginManageParams,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
@@ -129,7 +130,36 @@ export const PLUGIN_METHODS = [
     name: 'plugins.manage',
     permission: 'host-admin',
     params: PluginManageParams,
-    handler: async (params) => managePlugin(requirePluginService(), params)
+    handler: async (params) => {
+      if (params.action === 'decide') {
+        throw new Error('Owner review required in desktop Settings')
+      }
+      return managePlugin(requirePluginService(), params)
+    }
+  }),
+  defineMethod({
+    name: 'plugins.readExport',
+    permission: 'workspace',
+    params: PluginReadExportParams,
+    handler: async (params, context) => {
+      if (context.caller?.kind !== 'avatar') {
+        throw new Error('scope_denied')
+      }
+      const service = requirePluginService()
+      await service.whenReady()
+      const project = service.options.projectId
+      if (!project) {
+        throw new Error('scope_denied')
+      }
+      return service.workflows.callExport(
+        params.pluginKey,
+        project,
+        'avatar',
+        params.name,
+        params.version,
+        params.input
+      )
+    }
   }),
   defineMethod({
     name: 'plugins.list',

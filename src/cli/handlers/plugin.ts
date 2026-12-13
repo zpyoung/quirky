@@ -67,7 +67,7 @@ function install(link: boolean): CommandHandler {
 }
 
 function change(
-  action: 'status' | 'unlink' | 'reload' | 'rollback' | 'pause' | 'resume'
+  action: 'proposals' | 'status' | 'unlink' | 'reload' | 'rollback' | 'pause' | 'resume'
 ): CommandHandler {
   return async (ctx) => {
     const pluginKey = getRequiredStringFlag(ctx.flags, 'key')
@@ -83,6 +83,15 @@ function change(
     const entry = response.result.find((plugin) => plugin.pluginKey === pluginKey)
     if (!entry) {
       throw new RuntimeClientError('not_found', `Unknown plugin ${pluginKey}`)
+    }
+    if (action === 'proposals') {
+      const result = await manage(ctx, {
+        pluginKey,
+        expectedGeneration: entry.generation ?? null,
+        action
+      })
+      console.log(JSON.stringify(result.proposals, null, ctx.json ? 0 : 2))
+      return
     }
     if (action === 'status') {
       printResult({ ...response, result: entry }, ctx.json, () =>
@@ -117,6 +126,7 @@ export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
   'plugin dev': async ({ cwd }) => watchPlugin(cwd, version()),
   'plugin install': install(false),
   'plugin link': install(true),
+  'plugin proposals': change('proposals'),
   'plugin status': change('status'),
   'plugin rollback': change('rollback'),
   'plugin unlink': change('unlink'),

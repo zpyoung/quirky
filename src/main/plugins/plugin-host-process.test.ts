@@ -85,14 +85,23 @@ describe('startPluginWorker', () => {
     child.emit('message', { type: 'ready', commands: [] })
     const handle = await pending
 
-    handle.deliverEvent('worktree.created', {
-      worktreeId: 'worktree-1',
-      path: '/repo',
-      branch: 'feature'
-    })
+    const ack = vi.fn()
+    handle.deliverEvent(
+      'worktree.created',
+      {
+        worktreeId: 'worktree-1',
+        path: '/repo',
+        branch: 'feature'
+      },
+      ack
+    )
 
     expect(handle.inFlightCount()).toBe(1)
     child.emit('message', { type: 'eventAck', eventId: 0 })
+    expect(ack).toHaveBeenCalledWith(true)
+    handle.deliverEvent('worktree.created', {}, ack)
+    child.emit('message', { type: 'eventAck', eventId: 1, failed: true })
+    expect(ack).toHaveBeenLastCalledWith(false)
     expect(handle.inFlightCount()).toBe(0)
   })
 
@@ -103,12 +112,18 @@ describe('startPluginWorker', () => {
     child.emit('message', { type: 'ready', commands: [] })
     const handle = await pending
 
-    handle.deliverEvent('worktree.created', {
-      worktreeId: 'worktree-1',
-      path: '/repo',
-      branch: 'feature'
-    })
+    const ack = vi.fn()
+    handle.deliverEvent(
+      'worktree.created',
+      {
+        worktreeId: 'worktree-1',
+        path: '/repo',
+        branch: 'feature'
+      },
+      ack
+    )
     await vi.advanceTimersByTimeAsync(25)
+    expect(ack).toHaveBeenCalledWith(false)
 
     expect(handle.inFlightCount()).toBe(0)
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
