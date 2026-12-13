@@ -8,6 +8,7 @@ import type { MercuryChatBinder } from './mercury-chat-contract'
 import { emptyMercuryPolicyGrant, type MercuryToolGrant } from './mercury-execution-policy'
 import { MercuryNativeConnection } from './mercury-native-connection'
 import { MercurySessionClient } from './mercury-session-client'
+import { MercurySessionService } from './mercury-session-service'
 import { MercurySessionStore } from './mercury-session-store'
 
 const REF = { executionHostId: 'local', quirkyProfileId: 'p1', role: 'bot', botId: 'lead' } as const
@@ -208,5 +209,70 @@ describe('taking an attached chat’s grants back', () => {
     const r = await rig()
     await r.client.revokeGrants('never-opened', 'assignment_settled')
     expect(r.fake.requests).toHaveLength(0)
+  })
+})
+
+describe('taking a whole profile’s grants back', () => {
+  it('revokes every open chat of that profile, holds their sends, and leaves other profiles bound', async () => {
+    const fake = await new FakeMercuryNativeGateway().listen()
+    const root = await mkdtemp(join(tmpdir(), 'mercury-profile-fence-'))
+    let revision = 0
+    const service = new MercurySessionService({
+      mercuryRoot: root,
+      acquire: async () => fake.lease(),
+      connect: (lease) =>
+        MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
+      binder: async () => ({
+        grant: { ...emptyMercuryPolicyGrant('bot'), revision: (revision += 1), tools: [] },
+        settle: () => {}
+      })
+    })
+    cleanups.push(async () => {
+      await service.shutdown()
+      await fake.close()
+      await rm(root, { recursive: true, force: true })
+    })
+    const lead = await service.client(REF)
+    const other = await service.client({ ...REF, botId: 'other' })
+    const first = await lead.chat('lead-1', { title: 'One', cwd: null })
+    const second = await lead.chat('lead-2', { title: 'Two', cwd: null })
+    const untouched = await other.chat('other-1', { title: 'Other', cwd: null })
+    const firstRevision = (sessionId: string | null): unknown => {
+      const policy = fake
+        .methods('session.policy.bind')
+        .find(({ params }) => params.session_id === sessionId)?.params.policy
+      return isJson(policy) ? policy.revision : null
+    }
+
+    const revoking = service.revokeProfileGrants(REF, 'learning_disabled')
+    const sent = first.submit('after the opt-out')
+    await revoking
+    await sent
+
+    const revoked = fake.methods('session.policy.revoke').map(({ params }) => params)
+    expect(revoked).toEqual(
+      expect.arrayContaining([
+        { session_id: first.sessionId, revision: firstRevision(first.sessionId) },
+        { session_id: second.sessionId, revision: firstRevision(second.sessionId) }
+      ])
+    )
+    expect(revoked).toHaveLength(2)
+    expect(revoked.some(({ session_id: id }) => id === untouched.sessionId)).toBe(false)
+    // the send waited for its chat's new binding, so it follows that chat's second bind
+    const order = fake.requests
+      .filter(({ params }) => params.session_id === first.sessionId)
+      .map(({ method }) => method)
+      .filter((method) => method.startsWith('session.policy.') || method === 'prompt.submit')
+    expect(order).toEqual([
+      'session.policy.bind',
+      'session.policy.revoke',
+      'session.policy.bind',
+      'prompt.submit'
+    ])
+    expect([first, second, untouched].map(({ status }) => status.state)).toEqual([
+      'attached',
+      'attached',
+      'attached'
+    ])
   })
 })

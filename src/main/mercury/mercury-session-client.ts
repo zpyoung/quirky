@@ -89,6 +89,25 @@ export class MercurySessionClient {
     await this.chats.get(chatKey)?.revokeGrants(reason)
   }
 
+  /**
+   * Takes every open chat's bound grants back at once and binds what their grant sources give now;
+   * one chat failing doesn't spare the others, and the call rejects once all have run.
+   */
+  async revokeAllGrants(reason: string): Promise<void> {
+    const results = await Promise.allSettled(
+      Array.from(this.chats.values(), (chat) => chat.revokeGrants(reason))
+    )
+    const failed = results.flatMap((result): unknown[] =>
+      result.status === 'rejected' ? [result.reason] : []
+    )
+    if (failed.length > 0) {
+      throw new AggregateError(
+        failed,
+        `Mercury did not confirm revoking ${failed.length} chat policies.`
+      )
+    }
+  }
+
   /** One chat's admissions as recorded, after reconciliation for a chat this client attached; it
    *  creates nothing on the owner. */
   async recordedAdmissions(chatKey: string): Promise<MercuryStoredAdmission[]> {
