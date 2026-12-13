@@ -12,6 +12,26 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1213.0] - 2026-12-13
+
+### Added
+
+- Issues now have **workflows**: per-project rules that start work when an issue starts matching.
+  A trigger picks issues by kind, priority, status, labels, who filed them, file location and time.
+  Steps can start a worktree run or a new workstream, feed a workstream, hand the issue to a bot,
+  wait for a merge, an approval or a number of days, branch on a condition, update or file issues,
+  and notify you.
+- You build a workflow on a canvas or as a YAML file under **Automation** in Issues. Three starters
+  are included: Fix a bug, Route to a workstream and Follow up after merge. You can test a workflow
+  against an issue without starting anything.
+- A workflow can ask before it starts work or start on its own, and it caps how much runs at once.
+  A new workflow leaves issues that already match alone until you choose **Run on these**, an issue
+  an agent filed from an unmerged branch waits for that branch to merge, and you can pause all issue
+  automation.
+- You can approve a waiting step from the issue, or from **Needs you** on your phone.
+- Agents can manage workflows with `quirky issue workflow`. When an agent turns one on or changes
+  one that's already on, the change waits for your review.
+
 ## [2026.1212.0] - 2026-12-12
 
 ### Added
