@@ -26,6 +26,7 @@ export const serviceContributionSchema = z.object({
     .max(256)
     .refine((value) => !value.includes('\0'), 'must not contain NUL'),
   args: z.array(z.string().max(4096)).max(64).default([]),
+  prepareSafe: z.boolean().optional(),
   port: z.union([z.number().int().min(1024).max(65535), z.literal('auto')]).optional(),
   start: z.enum(['startup', 'panelOpen']).default('startup'),
   health: z.object({ path: servicePathSchema }).optional(),

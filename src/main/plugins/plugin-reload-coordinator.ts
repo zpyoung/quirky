@@ -1,9 +1,11 @@
+import type { PluginPanelController } from './plugin-panel-controller'
 import { randomUUID } from 'node:crypto'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from './plugin-discovery'
+import type { PluginServiceController } from './plugin-service-controller'
 import type { PluginWorkerController } from './plugin-worker-controller'
 
 type Prepared = Awaited<ReturnType<PluginWorkerController['prepare']>>
@@ -30,6 +32,8 @@ export class PluginReloadCoordinator {
     next: DiscoveredPlugin[]
     signal: AbortSignal
     workers: PluginWorkerController
+    panels?: PluginPanelController
+    services?: PluginServiceController
     migrate?: (plugin: ValidDiscoveredPlugin, signal: AbortSignal) => Promise<void>
     commit: () => void
     current: (key: string) => ValidDiscoveredPlugin | null
@@ -37,7 +41,8 @@ export class PluginReloadCoordinator {
   }): Promise<boolean> {
     const { next, signal, current, approved } = input
     const candidates: {
-      candidate: Prepared
+      candidate?: Prepared
+      services?: Awaited<ReturnType<PluginServiceController['prepare']>>
       plugin: ValidDiscoveredPlugin
       previous: ValidDiscoveredPlugin
       index: number
@@ -62,7 +67,6 @@ export class PluginReloadCoordinator {
         if (
           isInvalidDiscoveredPlugin(plugin) ||
           plugin.manifest.pluginApi !== 2 ||
-          !plugin.manifest.main ||
           !approved(plugin)
         ) {
           continue
@@ -103,16 +107,30 @@ export class PluginReloadCoordinator {
         }
         plugin.generation = randomUUID()
         try {
-          const candidate = await input.workers.prepare(plugin, signal)
+          const candidate = plugin.manifest.main
+            ? await input.workers.prepare(plugin, signal)
+            : undefined
+          let services: Awaited<ReturnType<PluginServiceController['prepare']>> | undefined
           try {
+            await input.panels?.preflight(plugin, previous, signal)
             await input.migrate?.(plugin, signal)
-            candidates.push({ candidate, plugin, previous, index })
+            if (plugin.manifest.contributes.services?.length) {
+              if (!approved(plugin) || !input.services) {
+                throw new Error('stale_generation')
+              }
+              services = await input.services.prepare(
+                plugin,
+                signal,
+                () => current(previous.pluginKey) === previous && approved(previous)
+              )
+            }
+            candidates.push({ candidate, services, plugin, previous, index })
           } catch {
-            await candidate.discard()
+            await candidate?.discard()
             next[index] = {
               ...previous,
               failedRevision: plugin.revision,
-              reloadError: 'Schema change refused. Check compatibility and quota.'
+              reloadError: 'Preparation failed. Check the panel, service health, schema and quota.'
             }
           }
         } catch {
@@ -123,16 +141,25 @@ export class PluginReloadCoordinator {
         return false
       }
       this.preparing = false
-      for (const { candidate, plugin, previous, index } of candidates) {
-        if (!approved(plugin) || current(plugin.pluginKey) !== previous || !candidate.publish()) {
+      for (const { candidate, services, plugin, previous, index } of candidates) {
+        if (
+          !approved(plugin) ||
+          current(plugin.pluginKey) !== previous ||
+          (services && !services.ready()) ||
+          (candidate && !candidate.publish())
+        ) {
           reject(index, previous, plugin)
+        } else {
+          services?.publish()
         }
       }
       input.commit()
       return true
     } finally {
       this.preparing = false
-      await Promise.all(candidates.map(({ candidate }) => candidate.discard()))
+      await Promise.all(
+        candidates.flatMap(({ candidate, services }) => [candidate?.discard(), services?.discard()])
+      )
     }
   }
 }

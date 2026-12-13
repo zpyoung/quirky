@@ -87,6 +87,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['pipelines.runs', 1],
   ['storage', 1],
+  ['services', 1],
   ['records', 1],
   ['jobs', 1],
   ['agents', 1],
@@ -283,9 +284,12 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     manifest.capabilities.some(
       (c) =>
         !Object.hasOwn(workflowCapabilities, c.kind) &&
-        !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage'].includes(c.kind)
+        !['pipelines:read', 'events:subscribe', 'panel:invoke', 'storage', 'service'].includes(
+          c.kind
+        )
     ) ||
-    services?.length ||
+    (has('service') && manifest.requires?.services !== 1) ||
+    services?.some((s) => !s.port || !s.health || (s.prepareSafe && s.port !== 'auto')) ||
     events.length > 2 ||
     events.some(
       (event) =>

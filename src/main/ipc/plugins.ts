@@ -1,3 +1,4 @@
+import { checkPanelDocument } from '../plugins/plugin-panel-preflight'
 import { PluginManageParams } from '../../shared/rpc-contract/plugins-params'
 import { managePlugin } from '../plugins/plugin-management'
 import { ipcMain } from 'electron'
@@ -171,6 +172,11 @@ export function registerPluginHandlers(
       if (!ownerLease.isCurrent()) {
         pluginService.panels.revokeOwner(ownerKey)
         return null
+      }
+      if (entry) {
+        pluginService.panels.bindPreflight(ownerKey, (key, id, html, signal) =>
+          checkPanelDocument(event.sender, key, id, html, signal)
+        )
       }
       return entry
     }

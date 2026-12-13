@@ -24,11 +24,7 @@ import { PluginAuditLog } from './plugin-audit-log'
 import { allowsPluginV2Call, executePluginHostCallRequest } from './plugin-host-call-adapter'
 import { PluginContentVerifier } from './plugin-content-integrity'
 import { bindPluginHostServices, type PluginRuntimeDelegate } from './plugin-host-service-bindings'
-import {
-  PluginHostServiceError,
-  type PluginHostServices,
-  type PluginServiceFetchInit
-} from './plugin-host-method-bindings'
+import { PluginHostServiceError, type PluginHostServices } from './plugin-host-method-bindings'
 import { PluginPanelPushHub } from './plugin-panel-push-hub'
 import { PluginPanelController } from './plugin-panel-controller'
 import { PluginWorkerController } from './plugin-worker-controller'
@@ -55,8 +51,6 @@ import { PluginInstallationState } from './plugin-installation-state'
 export type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 export type { PluginLogLine } from './plugin-log-buffer'
 export type { PluginServiceOptions } from './plugin-service-options'
-
-const SERVICE_PATH_RE = /^\/(?!\/)\S*$/
 
 export class PluginService {
   readonly workflows: PluginWorkflows
@@ -105,6 +99,7 @@ export class PluginService {
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.serviceController = new PluginServiceController({
       pluginsDataDir: getPluginsDataDir(options.userDataPath),
+      profileDataDir: getPluginsDataDir(options.profileDirectory ?? options.userDataPath),
       resolveLoginShellEnv:
         options.resolveLoginShellEnv ??
         (() => resolveLoginShellEnvironment({ keepCaptured: true })),
@@ -260,6 +255,8 @@ export class PluginService {
         signal,
         next,
         workers: this.workerController,
+        services: this.serviceController,
+        panels: this.panels,
         migrate: (plugin, signal) => this.workflows.migrate(plugin, signal),
         commit,
         current: (key) => this.findValidPlugin(key),
@@ -419,7 +416,7 @@ export class PluginService {
         this.panelPush.publish({ pluginKey, kind: 'publish', topic, data }),
       openOwnPanel: (panelId) => this.openPanelInRenderer(pluginKey, panelId),
       serviceFetch: (serviceId, path, init) =>
-        this.fetchOwnService(pluginKey, serviceId, path, init)
+        this.serviceController.fetch(pluginKey, serviceId, path, init)
     }
   }
 
@@ -429,18 +426,6 @@ export class PluginService {
       throw new PluginHostServiceError('invalid_request', `unknown panel: ${panelId}`)
     }
     return this.options.openPanelInRenderer?.(pluginKey, panelId) ?? false
-  }
-
-  private fetchOwnService(
-    pluginKey: string,
-    serviceId: string,
-    path: string,
-    init: PluginServiceFetchInit | undefined
-  ) {
-    if (!SERVICE_PATH_RE.test(path)) {
-      throw new PluginHostServiceError('invalid_request', 'path must start with a single "/"')
-    }
-    return this.serviceController.fetch(pluginKey, serviceId, path, init)
   }
 
   /** Restarts one service runner immediately, keeping its backoff count. */

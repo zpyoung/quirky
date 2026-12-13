@@ -33,6 +33,7 @@ export type PluginServiceRunnerDeps = {
   readSecret: (name: string) => string | null
   /** Names of every stored secret, so wildcard patterns can match secrets absent from the shell. */
   listSecretNames?: () => string[]
+  ledgerId?: string
   ledger: PluginServicePidLedger
   /** Resolves once the startup ledger sweep has finished; no service starts before it. */
   awaitSweep: () => Promise<void>
@@ -343,7 +344,7 @@ export class PluginServiceRunner {
     if (pgid !== null && proc.supervisorPid !== undefined) {
       try {
         this.deps.ledger.add(pluginKey, {
-          serviceId: service.id,
+          serviceId: this.deps.ledgerId ?? service.id,
           supervisorPid: proc.supervisorPid,
           servicePgid: pgid,
           resolvedCommand,
@@ -440,7 +441,7 @@ export class PluginServiceRunner {
       this.lastError = `stop failed: ${error instanceof Error ? error.message : String(error)}`
       return
     }
-    this.deps.ledger.remove(this.deps.pluginKey, this.serviceId)
+    this.deps.ledger.remove(this.deps.pluginKey, this.deps.ledgerId ?? this.serviceId)
   }
 
   private async stopCurrentAttempt(): Promise<void> {

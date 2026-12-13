@@ -19,8 +19,9 @@ export function authorizeSource(
   if (plugin.manifest.pluginApi === 2) {
     const { requires, contributes } = plugin.manifest
     const scoped =
-      Object.keys(requires ?? {}).find((key) => !['commands', 'storage'].includes(key)) ??
-      (contributes.exports?.length ? 'exports' : null)
+      Object.keys(requires ?? {}).find(
+        (key) => !['commands', 'storage', 'services'].includes(key)
+      ) ?? (contributes.exports?.length ? 'exports' : null)
     if (!options.api2 || (scoped && !options.projectId)) {
       const { pluginKey, rootDir, isDev } = plugin
       const error = options.api2
@@ -43,6 +44,7 @@ export function authorizeSource(
       origin,
       plugin.projectId,
       plugin.consentContentHash,
+      plugin.manifest.contributes.services,
       plugin.manifest.contributes.jobs,
       plugin.manifest.contributes.calls,
       plugin.manifest.contributes.exports,

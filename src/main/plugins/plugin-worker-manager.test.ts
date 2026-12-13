@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import {
@@ -66,6 +67,50 @@ afterEach(() => {
 })
 
 describe('PluginWorkerManager capacity', () => {
+  it('keeps the control worker and retires every candidate over 100 swaps and 20 failures', async () => {
+    const started: TestWorker[] = []
+    const subject = manager(
+      async () => {
+        const handle = worker()
+        started.push(handle)
+        return handle
+      },
+      { maxActive: 3 }
+    )
+    const control = await subject.ensureActive(spec('control'))
+    let current: PluginWorkerSpawnSpec = spec('changing')
+    let live = await subject.ensureActive(current)
+    try {
+      for (let index = 1; index <= 120; index++) {
+        const fail = index % 6 === 0
+        const next = {
+          ...spec('changing'),
+          runtimeRevision: String(index),
+          prepare: {
+            activationId: randomUUID(),
+            events: [],
+            contracts: { commands: 1 },
+            commands: [fail ? 'missing' : 'run']
+          }
+        }
+        const candidate = await subject.prepare(next, new AbortController().signal)
+        expect(candidate.publish()).toBe(!fail)
+        await candidate.discard()
+        if (!fail) {
+          current = next
+          live = started.at(-1)!
+        }
+        expect(await subject.ensureActive(current)).toBe(live)
+        expect(await subject.ensureActive(spec('control'))).toBe(control)
+        expect(started.filter((w) => !w.dispose.mock.calls.length)).toEqual([control, live])
+      }
+      expect(started).toHaveLength(122)
+    } finally {
+      await subject.disposeAll()
+    }
+    expect(started.every((w) => w.dispose.mock.calls.length === 1)).toBe(true)
+  })
+
   it('releases generations for removed plugin keys', async () => {
     const subject = manager(vi.fn<PluginWorkerFactory>(async () => worker()))
 
