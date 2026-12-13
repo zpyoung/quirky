@@ -141,13 +141,15 @@ export class MercuryMemoryService {
     }
   }
 
-  /** Turns the owner's own note injection on or off for both of the profile's identity notes;
-   *  it applies to the profile's chats from their next turn. */
-  setRecall(ref: MercuryProfileRef, enabled: boolean): Promise<void> {
-    return this.notes(ref, async (owner) => {
+  /** Turns the owner's own note injection on or off for both of the profile's identity notes,
+   *  for the next prompt of every chat already open. */
+  async setRecall(ref: MercuryProfileRef, enabled: boolean): Promise<void> {
+    await this.notes(ref, async (owner) => {
       await owner.request('config.set', { key: 'memory_enabled', value: enabled })
       await owner.request('config.set', { key: 'user_profile_enabled', value: enabled })
     })
+    // the owner drops every binding on a config change; rebind before a prompt meets the gap
+    await this.deps.revokeGrants(ref, 'recall_changed')
   }
 
   list(ref: MercuryProfileRef, scope: MercuryNoteScopeRef): Promise<MercuryNoteScope> {

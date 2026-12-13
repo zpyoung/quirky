@@ -163,6 +163,18 @@ describe('what a profile can do with memory and skills', () => {
     ])
   })
 
+  it('rebinds open chats after recall changes, since the owner drops bindings on a config change', async () => {
+    owners.on(AVATAR, 'config.set', () => ({}))
+    await memory().setRecall(AVATAR, false)
+    expect(owners.calls.map((call) => call.params)).toEqual([
+      { key: 'memory_enabled', value: false },
+      { key: 'user_profile_enabled', value: false }
+    ])
+    expect(revoked).toEqual([
+      { profileKey: mercuryProfileKey(AVATAR), reason: 'recall_changed', tools: [] }
+    ])
+  })
+
   it('reads an owner without the contracts as unsupported, with no fallback', async () => {
     owners.capabilities = new Set()
     const status = await memory().status(AVATAR)

@@ -85,6 +85,21 @@ async function turn(chat: MercuryChat, text: string): Promise<string> {
   return JSON.stringify(chat.rows().map((row) => row.body))
 }
 
+const RECALLED_NOTES = 'The following saved profile notes'
+
+/** One `hello` turn that must reach the model as a fresh request; returns only the notes the owner
+ *  attached to it, so earlier chat history can't satisfy an assertion. */
+async function recalledOn(model: FakeMercuryModel, chat: MercuryChat, label: string) {
+  const before = model.forScenario('hello').length
+  const text = `[[mq:hello]] ${label}`
+  await turn(chat, text)
+  const sent = model.forScenario('hello').slice(before)
+  expect(sent.map((request) => request.userText.startsWith(text))).toEqual([true])
+  const own = sent[0]?.userText ?? ''
+  const at = own.indexOf(RECALLED_NOTES)
+  return at === -1 ? '' : own.slice(at)
+}
+
 function owners(env: Record<string, string> = {}) {
   const model = new FakeMercuryModel()
   let harness: RealOwnerHarness | null = null
@@ -169,60 +184,57 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
 
     await real.restart()
     const recalled = await real.chat(AVATAR, 'recall', NONE)
-    await turn(recalled, '[[mq:hello]] what is my favorite color')
-    expect(real.model.forScenario('hello').at(-1)?.userText).toContain('Favorite color is teal')
+    expect(await recalledOn(real.model, recalled, 'what is my favorite color')).toContain(
+      'Favorite color is teal'
+    )
     expect((await real.memory().list(AVATAR, { target: 'user' })).entries[0]?.origin).toBe('agent')
 
     const bot = await real.chat(BOT, 'recall', { ...NONE, noteWrites: true })
-    await turn(bot, '[[mq:hello]] what is my favorite color')
-    expect(real.model.forScenario('hello').at(-1)?.userText).not.toContain('teal')
+    expect(await recalledOn(real.model, bot, 'what is my favorite color')).not.toContain('teal')
     expect((await real.memory().list(BOT, { target: 'user' })).entries).toEqual([])
   }, 300_000)
 
   it('honours a correction, recall off and forgetting on the next prompt of an open chat', async () => {
-    const scope = { target: 'user' } as const
-    const recalled = (): string => real.model.forScenario('hello').at(-1)?.userText ?? ''
+    const scope = { target: 'memory' } as const
+    const added = await real.memory().add(AVATAR, scope, 'Deploys go out on Tuesdays')
     const chat = await real.chat(AVATAR, 'open', NONE)
-    await turn(chat, '[[mq:hello]] before')
-    expect(recalled()).toContain('teal')
-
-    const before = await real.memory().list(AVATAR, scope)
-    const note = before.entries.find((entry) => entry.text.includes('teal'))
-    expect(note).toBeDefined()
-    await expect(
-      real
+    const recalled = (label: string): Promise<string> => recalledOn(real.model, chat, label)
+    try {
+      expect(await recalled('before')).toContain('Tuesdays')
+      await expect(
+        real
+          .memory()
+          .correct(AVATAR, scope, added.entry.id, added.revision + 1, 'Deploys go out on Mondays')
+      ).rejects.toMatchObject({ code: 'stale' })
+      const corrected = await real
         .memory()
-        .correct(AVATAR, scope, note?.id ?? '', before.revision + 1, 'Favorite color is red')
-    ).rejects.toMatchObject({ code: 'stale' })
-    const corrected = await real
-      .memory()
-      .correct(AVATAR, scope, note?.id ?? '', before.revision, 'Favorite color is navy')
-    await turn(chat, '[[mq:hello]] after correcting')
-    expect(recalled()).toContain('navy')
-    expect(recalled()).not.toContain('teal')
+        .correct(AVATAR, scope, added.entry.id, added.revision, 'Deploys go out on Thursdays')
+      const afterCorrecting = await recalled('after correcting')
+      expect(afterCorrecting).toContain('Thursdays')
+      expect(afterCorrecting).not.toContain('Tuesdays')
 
-    await real.memory().setRecall(AVATAR, false)
-    await turn(chat, '[[mq:hello]] with recall off')
-    expect(recalled()).not.toContain('navy')
-    expect((await real.memory().status(AVATAR)).recall).toEqual({ memory: false, user: false })
-    await real.memory().setRecall(AVATAR, true)
-    await turn(chat, '[[mq:hello]] with recall back on')
-    expect(recalled()).toContain('navy')
+      await real.memory().setRecall(AVATAR, false)
+      expect((await real.memory().status(AVATAR)).recall).toEqual({ memory: false, user: false })
+      expect(await recalled('with recall off')).toBe('')
+      await real.memory().setRecall(AVATAR, true)
+      expect(await recalled('with recall back on')).toContain('Thursdays')
 
-    const forgotten = await real
-      .memory()
-      .forget(AVATAR, scope, corrected.entry.id, corrected.revision)
-    expect(forgotten.retained).toContain('native_profile_backups')
-    await turn(chat, '[[mq:hello]] after forgetting')
-    expect(recalled()).not.toContain('navy')
+      const forgotten = await real
+        .memory()
+        .forget(AVATAR, scope, corrected.entry.id, corrected.revision)
+      expect(forgotten.retained).toContain('native_profile_backups')
+      expect(await recalled('after forgetting')).not.toContain('Thursdays')
 
-    await real.restart()
-    const after = await real.chat(AVATAR, 'forgotten', NONE)
-    await turn(after, '[[mq:hello]] once more')
-    expect(recalled()).not.toContain('navy')
-    expect((await real.memory().list(AVATAR, scope)).entries).toEqual([])
-    const exported = await real.memory().exportNotes(AVATAR)
-    expect(exported.scopes.flatMap((entry) => entry.entries)).toEqual([])
+      await real.restart()
+      const after = await real.chat(AVATAR, 'forgotten', NONE)
+      expect(await recalledOn(real.model, after, 'once more')).not.toContain('Thursdays')
+      expect((await real.memory().list(AVATAR, scope)).entries).toEqual([])
+      const exported = await real.memory().exportNotes(AVATAR)
+      const texts = exported.scopes.flatMap((entry) => entry.entries.map((note) => note.text))
+      expect(texts.some((text) => text.includes('Deploys'))).toBe(false)
+    } finally {
+      await real.memory().setRecall(AVATAR, true)
+    }
   }, 300_000)
 
   it('takes note writes back from an open chat as you opt out, and leaves the bot its own', async () => {
@@ -233,22 +245,27 @@ describe.skipIf(!BINARY || !ON_MAC)('memory and skills on real #1004 owners', ()
       })
     const texts = async (ref: MercuryProfileRef): Promise<string[]> =>
       (await real.memory().list(ref, { target: 'user' })).entries.map((entry) => entry.text)
+    // the tools offered on each request this turn sent the model, and nothing earlier
+    const offered = async (chat: MercuryChat, scenario: string, text: string) => {
+      const before = real.model.forScenario(scenario).length
+      await turn(chat, text)
+      const sent = real.model.forScenario(scenario).slice(before)
+      expect(sent.length).toBeGreaterThan(0)
+      return sent.map((request) => request.tools)
+    }
     write('tea', 'Prefers tea')
     write('coffee', 'Prefers coffee')
     const avatar = await real.chat(AVATAR, 'opt-out', { ...NONE, noteWrites: true })
     const bot = await real.chat(BOT, 'opt-out', { ...NONE, noteWrites: true })
-    await turn(avatar, '[[mq:tea]] remember tea')
+    expect((await offered(avatar, 'tea', '[[mq:tea]] remember tea'))[0]).toContain('memory')
     expect(await texts(AVATAR)).toContain('Prefers tea')
 
     await real.memory().setOptIn(AVATAR, 'noteWrites', false)
-    await turn(avatar, '[[mq:coffee]] remember coffee')
-    expect(real.model.forScenario('coffee').at(0)?.tools).not.toContain('memory')
+    const afterOptOut = await offered(avatar, 'coffee', '[[mq:coffee]] remember coffee')
+    expect(afterOptOut.flat()).not.toContain('memory')
     expect(await texts(AVATAR)).not.toContain('Prefers coffee')
 
-    await turn(bot, '[[mq:coffee]] remember coffee')
-    expect(real.model.forScenario('coffee').at(-1)?.tools ?? []).toEqual(
-      expect.arrayContaining(['memory'])
-    )
+    expect((await offered(bot, 'coffee', '[[mq:coffee]] remember coffee'))[0]).toContain('memory')
     expect(await texts(BOT)).toContain('Prefers coffee')
   }, 300_000)
 
