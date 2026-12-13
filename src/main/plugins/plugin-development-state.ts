@@ -4,7 +4,11 @@ import { z } from 'zod'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-tab-key'
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { developmentIdentity } from './plugin-dev-build'
-import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import {
+  isInvalidDiscoveredPlugin,
+  type DiscoveredPlugin,
+  type ValidDiscoveredPlugin
+} from './plugin-discovery'
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
 const selection = z.strictObject({
@@ -20,6 +24,18 @@ type Selection = z.infer<typeof selection>
 export class PluginDevelopmentState {
   private readonly requests = new Map<string, 'pause' | 'resume' | 'rollback'>()
   constructor(private readonly profile: string) {}
+
+  markerPaths(plugins: readonly DiscoveredPlugin[]) {
+    return plugins.flatMap((plugin) =>
+      !isInvalidDiscoveredPlugin(plugin) && plugin.devPath && plugin.marker ? [plugin.devPath] : []
+    )
+  }
+
+  hasPendingBuild(plugins: readonly DiscoveredPlugin[]) {
+    return plugins.some(
+      (plugin) => !isInvalidDiscoveredPlugin(plugin) && plugin.followAfterRecovery
+    )
+  }
 
   cache(root: string) {
     return join(this.profile, 'plugin-dev', developmentIdentity(root))
@@ -62,7 +78,20 @@ export class PluginDevelopmentState {
     return request === 'pause' || saved?.paused ? saved?.active : undefined
   }
 
-  async record(plugin: ValidDiscoveredPlugin) {
+  async recordApproved(
+    plugins: readonly DiscoveredPlugin[],
+    approved: (plugin: ValidDiscoveredPlugin) => boolean
+  ) {
+    for (const plugin of plugins) {
+      if (!isInvalidDiscoveredPlugin(plugin) && approved(plugin)) {
+        await this.record(plugin).catch(() => {
+          plugin.reloadError = 'Failed to save development selection'
+        })
+      }
+    }
+  }
+
+  private async record(plugin: ValidDiscoveredPlugin) {
     const { devPath, generation, revision, pluginKey } = plugin
     if (
       !devPath ||

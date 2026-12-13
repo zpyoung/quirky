@@ -282,20 +282,22 @@ test.describe('API 2 development project', () => {
       await capturePlugin(page, 'plugin-development-consent')
       await consent.getByRole('button', { name: 'Enable plugin' }).click()
       await expect(row).toContainText('Enabled')
-      await page.evaluate(() => {
-        const store = window.__store?.getState()
-        store?.closeSettingsPage()
-        if (store && !store.rightSidebarOpen) {
-          store.toggleRightSidebar()
-        }
-      })
+      await page.evaluate(() => window.__store?.getState().closeSettingsPage())
       const invoke = () =>
         page.evaluate(
           (pluginKey) => window.api.plugins.invokeCommand({ pluginKey, commandId: 'history.list' }),
           key
         )
       await expect(invoke()).resolves.toEqual({ runs: [], cursor: null, coverage: 'current' })
-      await page.getByRole('button', { name: 'Run History', exact: true }).click()
+      await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
+      const palette = page.getByRole('dialog', { name: 'Jump to...' })
+      await palette
+        .getByPlaceholder('Search chats, terminals, worktrees, settings, and actions...')
+        .fill('Open Run History')
+      await palette
+        .getByText(/Open Run History/)
+        .first()
+        .click()
       const frame = page.frameLocator('iframe[title="Run History"]')
       await expect(frame.getByRole('status')).toContainText('No matching runs')
       await capturePlugin(page, 'plugin-history')

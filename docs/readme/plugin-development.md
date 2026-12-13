@@ -70,7 +70,7 @@ the placeholder uses the CLI's stamped version.
 ## Run History example
 
 Create a new directory outside the Quirky tree. Set `EXAMPLE` to an absolute path to
-[the example directory](../../examples/plugins/run-history), then run the following
+the directory containing [the example worker test](../../examples/plugins/run-history/test.mjs), then run the following
 commands from the new directory.
 
 ```sh
@@ -84,7 +84,7 @@ quirky plugin link .
 quirky plugin dev
 ```
 
-Approve the link and open **Run History** from the activity bar in a workspace.
+Approve the link and use the workspace jump palette (⌘J) to choose **Open Run History**.
 The panel shows the current run of each unarchived workstream owned by this host
 in the chosen project. Filters apply to loaded pages. It cannot recover switched or
 archived runs. There are no pipeline mutation commands.

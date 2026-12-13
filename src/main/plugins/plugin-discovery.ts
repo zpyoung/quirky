@@ -66,6 +66,7 @@ export type ValidDiscoveredPlugin = {
   failedRevision?: string
   reloadError?: string
   marker?: boolean
+  followAfterRecovery?: boolean
   paused?: boolean
   previousRevision?: string
   isDev: boolean
@@ -392,8 +393,14 @@ async function readDevelopmentPlugin(
       const cache =
         options.development?.cache(devPath) ??
         join(dirname(options.pluginsDir), 'plugin-dev', developmentIdentity(physical))
-      const build = pinned
-        ? { path: join(cache, pinned), hash: pinned }
+      // A marker written before a crash may describe a worker that never became ready.
+      const recover =
+        !previous && saved && !pinned && marker && marker.hash !== saved.active
+          ? saved.active
+          : undefined
+      const retained = pinned ?? recover
+      const build = retained
+        ? { path: join(cache, retained), hash: retained }
         : await snapshotPluginBuild({ root: physical, cache, marker })
       failedRevision = build.hash
       plugin = await readManifestDir(build.path, options.hostVersion, true)
@@ -411,6 +418,7 @@ async function readDevelopmentPlugin(
       plugin.contentHash = build.hash
       plugin.marker = !!marker
       plugin.paused = !!pinned
+      plugin.followAfterRecovery = !!recover
       plugin.previousRevision = saved?.active === build.hash ? saved.previous : saved?.active
     }
     plugin.devPath = devPath

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { PluginServiceOptions } from './plugin-service-options'
 import type { z } from 'zod'
 import type {
   runListParams,
@@ -45,6 +46,17 @@ function page<T>(rows: T[], limit: number, scope: unknown, cursor?: string) {
     items: rows.slice(offset, offset + limit),
     cursor: offset + limit < rows.length ? `${revision}.${offset + limit}` : null
   }
+}
+
+export function subscribeToPipelineRuns(
+  options: PluginServiceOptions,
+  publish: (change: { runId: string; revision: string }) => void
+) {
+  const { api2, projectId, currentRuns, subscribeToRuns } = options
+  if (!api2 || !projectId || !currentRuns || !subscribeToRuns) {
+    return undefined
+  }
+  return new PluginPipelineRuns(projectId, currentRuns).subscribe(subscribeToRuns, publish)
 }
 
 export class PluginPipelineRuns {

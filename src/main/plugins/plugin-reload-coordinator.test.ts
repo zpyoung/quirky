@@ -142,9 +142,25 @@ it('keeps serving the verified worker during preparation, drops superseded start
     await service.refresh()
     expect(await invoke()).toBe('C')
     expect(factory).toHaveBeenCalledTimes(6)
-    delete consents[initial.grantKey!]
-    await service.refresh()
-    await expect(invoke()).rejects.toThrow('not enabled')
+    await writeFile(
+      join(root, '.quirky', 'ready.json'),
+      JSON.stringify({ format: 1, pluginKey, hash: broken })
+    )
+    await service.dispose()
+    const restarted = new PluginService(service.options)
+    try {
+      await restarted.initialize()
+      expect(restarted.findValidPlugin(pluginKey)).toMatchObject({
+        revision,
+        failedRevision: broken
+      })
+      expect(await restarted.invokeCommand(pluginKey, 'run')).toBe('C')
+      delete consents[initial.grantKey!]
+      await restarted.refresh()
+      await expect(restarted.invokeCommand(pluginKey, 'run')).rejects.toThrow('not enabled')
+    } finally {
+      await restarted.dispose()
+    }
   } finally {
     release.resolve()
     await service.dispose()

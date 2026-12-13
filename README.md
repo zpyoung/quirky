@@ -54,6 +54,7 @@ link.
 ## Developer docs
 
 - [AGENTS.md](AGENTS.md): instructions for agents and contributors, including where tests run
+- [Developing an API 2 plugin](docs/readme/plugin-development.md)
 - [Worktree storage maintenance](docs/readme/worktree-storage-maintenance.md)
 
 ## License

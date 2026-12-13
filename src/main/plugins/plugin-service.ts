@@ -45,7 +45,7 @@ import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { assertPluginWorkerCommand } from './plugin-command-invocation'
 import { deliverPluginEvent } from './plugin-event-delivery'
-import { PluginPipelineRuns } from './plugin-pipeline-runs'
+import { subscribeToPipelineRuns, PluginPipelineRuns } from './plugin-pipeline-runs'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
 import { PluginGenerations } from './plugin-generation'
@@ -170,14 +170,18 @@ export class PluginService {
   }
 
   async initialize(): Promise<void> {
-    const { api2, projectId, currentRuns, subscribeToRuns } = this.options
-    if (api2 && projectId && currentRuns && subscribeToRuns && !this.disposed) {
-      this.stopRunEvents ??= new PluginPipelineRuns(projectId, currentRuns).subscribe(
-        subscribeToRuns,
-        (change) => this.emitEvent('pipeline.run.changed', change)
+    this.initPromise ??= this.serviceController.sweep().then(async () => {
+      if (this.disposed) {
+        return
+      }
+      this.stopRunEvents = subscribeToPipelineRuns(this.options, (change) =>
+        this.emitEvent('pipeline.run.changed', change)
       )
-    }
-    this.initPromise ??= this.serviceController.sweep().then(() => this.refresh())
+      await this.refresh()
+      if (this.development.hasPendingBuild(this.installed.discovered)) {
+        await this.refresh()
+      }
+    })
     return this.initPromise
   }
 
@@ -270,29 +274,17 @@ export class PluginService {
     if (this.disposed) {
       return
     }
-    await this.saveSelections()
+    await this.development.recordApproved(this.installed.discovered, (plugin) =>
+      this.canStartPluginWork(plugin)
+    )
     this.housekeeping.sync({
       enabled,
       devPaths,
-      markerPaths: next.flatMap((plugin) =>
-        !isInvalidDiscoveredPlugin(plugin) && plugin.devPath && plugin.marker
-          ? [plugin.devPath]
-          : []
-      ),
+      markerPaths: this.development.markerPaths(next),
       reapIdle: () => this.workerController.reapIdle(),
       refresh: () => void this.refresh()
     })
     this.notifyChanged(false)
-  }
-
-  private async saveSelections() {
-    for (const plugin of this.installed.discovered) {
-      if (!isInvalidDiscoveredPlugin(plugin) && this.canStartPluginWork(plugin)) {
-        await this.development.record(plugin).catch(() => {
-          plugin.reloadError = 'Failed to save development selection'
-        })
-      }
-    }
   }
 
   getDiscovered(): readonly DiscoveredPlugin[] {
@@ -395,13 +387,11 @@ export class PluginService {
   }
 
   private bindServices(pluginKey: string, delegate: PluginRuntimeDelegate): PluginHostServices {
+    const projectId = this.findValidPlugin(pluginKey)?.projectId
     return {
       pipelineRuns:
-        this.options.currentRuns && this.findValidPlugin(pluginKey)?.projectId
-          ? new PluginPipelineRuns(
-              this.findValidPlugin(pluginKey)!.projectId!,
-              this.options.currentRuns
-            )
+        this.options.currentRuns && projectId
+          ? new PluginPipelineRuns(projectId, this.options.currentRuns)
           : undefined,
       ...bindPluginHostServices({
         delegate,
@@ -523,7 +513,9 @@ export class PluginService {
     await this.workerController.reconcile(nextSpecs)
     await this.reconcileServices()
     this.publishRevisions()
-    await this.saveSelections()
+    await this.development.recordApproved(this.installed.discovered, (plugin) =>
+      this.canStartPluginWork(plugin)
+    )
   }
 
   private async reconcileServices(): Promise<void> {
