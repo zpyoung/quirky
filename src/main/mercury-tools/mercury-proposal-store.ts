@@ -178,12 +178,6 @@ CREATE TABLE IF NOT EXISTS proposal_plan_state (
   status TEXT NOT NULL,
   decided_ms INTEGER NULL
 );
-CREATE TABLE IF NOT EXISTS proposal_assignments (
-  assignment_id TEXT PRIMARY KEY,
-  record_json TEXT NOT NULL
-);
-CREATE TRIGGER IF NOT EXISTS proposal_assignments_immutable BEFORE UPDATE ON proposal_assignments
-  BEGIN SELECT RAISE(ABORT, 'an assignment record is written once'); END;
 `
 
 export class MercuryProposalStore {
@@ -309,7 +303,9 @@ export class MercuryProposalStore {
       )
     members.forEach((member, position) => {
       this.db
-        .prepare('INSERT INTO proposal_plan_members (proposal_id, plan_id, position) VALUES (?, ?, ?)')
+        .prepare(
+          'INSERT INTO proposal_plan_members (proposal_id, plan_id, position) VALUES (?, ?, ?)'
+        )
         .run(member.id, plan.id, position)
     })
     this.db
@@ -361,35 +357,13 @@ export class MercuryProposalStore {
   }
 
   /** Moves a plan from `from` to `to` only if it is still `from`. */
-  transitionPlan(
-    id: string,
-    from: MercuryPlanStatus,
-    to: MercuryPlanStatus,
-    at: number
-  ): boolean {
+  transitionPlan(id: string, from: MercuryPlanStatus, to: MercuryPlanStatus, at: number): boolean {
     const result = this.db
       .prepare(
         'UPDATE proposal_plan_state SET status = ?, decided_ms = ? WHERE plan_id = ? AND status = ?'
       )
       .run(to, at, id, from)
     return Number(result.changes) === 1
-  }
-
-  /** Records an assignment once; the first write wins and a repeat returns false. */
-  insertAssignment(assignmentId: string, value: Record<string, unknown>): boolean {
-    const result = this.db
-      .prepare(
-        'INSERT OR IGNORE INTO proposal_assignments (assignment_id, record_json) VALUES (?, ?)'
-      )
-      .run(assignmentId, JSON.stringify(value))
-    return Number(result.changes) === 1
-  }
-
-  assignment(assignmentId: string): Record<string, unknown> | null {
-    const row = this.db
-      .prepare('SELECT record_json FROM proposal_assignments WHERE assignment_id = ?')
-      .get(assignmentId)
-    return row === undefined ? null : record(JSON.parse(text(row.record_json)))
   }
 
   /** Every proposal still waiting for a decision, oldest first. */

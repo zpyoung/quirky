@@ -19,7 +19,9 @@ import { mercuryTextDiff } from './mercury-text-diff'
 export type MercuryAutomationPort = {
   list(): Automation[]
   /** The runtime's own create, which returns the first record for a repeated creation key. */
-  create(input: AutomationCreateFields & { creationKey: string; enabled: false }): Promise<Automation>
+  create(
+    input: AutomationCreateFields & { creationKey: string; dtstart: number; enabled: false }
+  ): Promise<Automation>
   update(id: string, updates: AutomationEditFields): Promise<Automation>
   remove(id: string): Promise<void>
 }
@@ -70,13 +72,19 @@ const createPayload = z.union([
   z.object({ delete: z.literal(true) }).strict()
 ])
 
-export function mercuryAutomationOperations(port: MercuryAutomationPort): MercuryProposalOperation[] {
+const RUN_FIELDS: ReadonlySet<string> = new Set(['nextRunAt', 'lastRunAt', 'updatedAt'])
+
+export function mercuryAutomationOperations(
+  port: MercuryAutomationPort
+): MercuryProposalOperation[] {
   return [automationCreate(port), automationUpdate(port)]
 }
 
 /** The definition's revision: a run moving its next or last time never stales a change. */
 export function mercuryAutomationRevision(automation: Automation): string {
-  const { nextRunAt: _next, lastRunAt: _last, updatedAt: _updated, ...definition } = automation
+  const definition = Object.fromEntries(
+    Object.entries(automation).filter(([key]) => !RUN_FIELDS.has(key))
+  )
   return `rev:${createHash('sha256').update(JSON.stringify(definition)).digest('hex')}`
 }
 
@@ -85,7 +93,13 @@ function automationCreate(port: MercuryAutomationPort): MercuryProposalOperation
   const plan = (payload: z.infer<typeof createPayload>, key: string): MercuryProposalPlan => {
     if ('delete' in payload) {
       const existing = byKey(key)
-      return automationPlan(key, existing === null ? 'absent' : mercuryAutomationRevision(existing), payload, existing === null ? [] : [`Delete the automation ${existing.name}.`], `delete the automation ${existing?.name ?? key}`)
+      return automationPlan(
+        key,
+        existing === null ? 'absent' : mercuryAutomationRevision(existing),
+        payload,
+        existing === null ? [] : [`Delete the automation ${existing.name}.`],
+        `delete the automation ${existing?.name ?? key}`
+      )
     }
     return automationPlan(
       key,
@@ -133,16 +147,28 @@ function automationCreate(port: MercuryAutomationPort): MercuryProposalOperation
       const existing = byKey(target.id)
       if ('delete' in change.data) {
         if (existing === null || mercuryAutomationRevision(existing) !== baseRevision) {
-          return { state: 'stale', revision: existing === null ? 'absent' : mercuryAutomationRevision(existing), freshDiff: [] }
+          return {
+            state: 'stale',
+            revision: existing === null ? 'absent' : mercuryAutomationRevision(existing),
+            freshDiff: []
+          }
         }
         await port.remove(existing.id)
         return { state: 'applied', revision: 'absent', rollback: {} }
       }
       if (existing !== null || baseRevision !== 'absent') {
-        return { state: 'stale', revision: existing === null ? 'absent' : mercuryAutomationRevision(existing), freshDiff: [] }
+        return {
+          state: 'stale',
+          revision: existing === null ? 'absent' : mercuryAutomationRevision(existing),
+          freshDiff: []
+        }
       }
       const created = await port.create({ ...change.data, enabled: false })
-      return { state: 'applied', revision: mercuryAutomationRevision(created), rollback: { delete: true } }
+      return {
+        state: 'applied',
+        revision: mercuryAutomationRevision(created),
+        rollback: { delete: true }
+      }
     },
     recover: async (target): Promise<MercuryRecovery> => {
       const existing = byKey(target.id)
@@ -150,7 +176,11 @@ function automationCreate(port: MercuryAutomationPort): MercuryProposalOperation
         ? { state: 'not_applied' }
         : {
             state: 'applied',
-            result: { state: 'applied', revision: mercuryAutomationRevision(existing), rollback: { delete: true } }
+            result: {
+              state: 'applied',
+              revision: mercuryAutomationRevision(existing),
+              rollback: { delete: true }
+            }
           }
     }
   }
@@ -172,7 +202,13 @@ function automationUpdate(port: MercuryAutomationPort): MercuryProposalOperation
       payload.prompt = changes.prompt
       diff.push('Prompt:', ...mercuryTextDiff(automation.prompt, changes.prompt))
     }
-    return automationPlan(automation.id, mercuryAutomationRevision(automation), payload, diff, `change the automation ${automation.name}`)
+    return automationPlan(
+      automation.id,
+      mercuryAutomationRevision(automation),
+      payload,
+      diff,
+      `change the automation ${automation.name}`
+    )
   }
   return {
     name: 'automation_update',
@@ -249,9 +285,7 @@ const EDIT_KEYS = ['name', 'prompt', 'rrule', 'timezone'] as const
 
 function pick(args: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    EDIT_KEYS
-      .filter((key) => args[key] !== undefined)
-      .map((key) => [key, args[key]])
+    EDIT_KEYS.filter((key) => args[key] !== undefined).map((key) => [key, args[key]])
   )
 }
 

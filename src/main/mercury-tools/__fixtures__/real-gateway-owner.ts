@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnProcess } from '@quirky/process-host'
 import type { FakeMercuryModel } from '../../mercury/__fixtures__/fake-mercury-model'
+import type { MercuryChatBinder } from '../../mercury/mercury-chat-contract'
 import { MercuryOwnerProcess } from '../../mercury/mercury-owner-process'
 import {
   mercuryProfileKey,
@@ -98,18 +99,21 @@ export type RealOwnerHarness = {
   root: string
   workspace: string
   mercuryRoot: string
-  service: MercurySessionService
+  /** A session service on these owners whose chats plan each bind with `binder`. */
+  service(binder?: MercuryChatBinder): MercurySessionService
   /** Seeds a profile that never reaches past loopback, before its owner first starts. */
   prepare(ref: MercuryProfileRef, files?: Record<string, string>): Promise<string>
   close(): Promise<void>
 }
 
+/** Starts owners of `binary`, which must have `expectedSha256`: the pinned build unless named. */
 export async function startRealOwner(
   binary: string,
-  model: FakeMercuryModel
+  model: FakeMercuryModel,
+  expectedSha256 = PINNED_GATEWAY_SHA256
 ): Promise<RealOwnerHarness> {
-  if ((await sha256(binary)) !== PINNED_GATEWAY_SHA256) {
-    throw new Error('MERCURY_REAL_GATEWAY is not the pinned qualified build')
+  if ((await sha256(binary)) !== expectedSha256) {
+    throw new Error(`${binary} is not the build this suite pins`)
   }
   // a short root keeps the owner's control socket path bindable
   const root = await mkdtemp('/private/tmp/mqt-')
@@ -149,12 +153,20 @@ export async function startRealOwner(
       }),
     drainGraceMs: 3_000
   })
-  const service = new MercurySessionService({ mercuryRoot, acquire: (ref) => manager.acquire(ref) })
+  const services: MercurySessionService[] = []
   return {
     root,
     workspace,
     mercuryRoot,
-    service,
+    service: (binder) => {
+      const service = new MercurySessionService({
+        mercuryRoot,
+        acquire: (ref) => manager.acquire(ref),
+        ...(binder ? { binder } : {})
+      })
+      services.push(service)
+      return service
+    },
     prepare: async (ref, files = {}) => {
       const paths = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref))
       await mkdir(paths.dataDir, { recursive: true, mode: 0o700 })
@@ -173,7 +185,7 @@ export async function startRealOwner(
     },
     close: async () => {
       model.releaseHung()
-      await service.shutdown()
+      await Promise.all(services.map((service) => service.shutdown()))
       await manager.shutdown()
       await rm(root, { recursive: true, force: true })
     }

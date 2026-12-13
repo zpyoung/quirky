@@ -18,12 +18,13 @@ import {
   type MercuryProposalOperation,
   type MercuryResourceRead,
   type MercuryToolCaller,
-  type MercuryToolRole
+  type MercuryToolRole,
+  type MercuryToolScope
 } from './mercury-tool-contract'
+import { mercuryPlanArgs, type MercuryPlanService } from './mercury-plan-service'
 import type { MercuryProposalService } from './mercury-proposal-service'
 
 export const MERCURY_TOOL_PREFIX = 'mcp'
-export const MERCURY_TOOL_GRANT_REVISION = 2
 const TOOL_NAME = /^[A-Za-z0-9_-]+$/
 const MAX_EXPOSED_NAME = 64
 /** Gate verbs that describe the gate itself rather than read Quirky. */
@@ -44,9 +45,12 @@ export type MercuryToolSources = {
   reads: readonly MercuryResourceRead[]
   operations: readonly MercuryProposalOperation[]
   proposals: MercuryProposalService
+  /** Plans of several related proposals under one approval; offered to the Avatar only. */
+  plans?: MercuryPlanService | null
 }
 
 const proposalIdArgs = z.object({ proposalId: z.string().min(1) }).strict()
+const planIdArgs = z.object({ planId: z.string().min(1) }).strict()
 
 /** Every tool `role` is offered, in a fixed order, so the grant's digests are stable per build. */
 export function mercuryToolCatalog(
@@ -103,17 +107,54 @@ export function mercuryToolCatalog(
       )
     )
   }
+  const plans = sources.plans
+  if (plans && role === 'avatar') {
+    tools.push(
+      {
+        name: 'quirky_plan_propose',
+        description:
+          'Propose several related changes as one plan you approve once, such as a bot, its pipeline and its schedule. Items apply in order; an item whose dependency fails is skipped, and an existing resource is kept instead of proposed again.',
+        inputSchema: jsonSchema(mercuryPlanArgs),
+        kind: 'propose',
+        run: async (caller, args) => plans.propose(caller, args)
+      },
+      {
+        name: 'quirky_plan_get',
+        description:
+          "Read one of your plans: each item's status and outcome. Retry or restore one item with quirky_proposal_retry or quirky_proposal_restore.",
+        inputSchema: jsonSchema(planIdArgs),
+        kind: 'read',
+        run: async (caller, args) => plans.get(caller, parseArgs(planIdArgs, args).planId)
+      }
+    )
+  }
   return tools.filter(exposable)
 }
 
-/** The grant that offers exactly `tools` from the profile's MCP endpoint, each pinned. */
+/** The tools a chat with `scope` is granted: none, the reads, or everything. */
+export function mercuryScopedTools(
+  tools: readonly MercuryBridgeTool[],
+  scope: MercuryToolScope
+): MercuryBridgeTool[] {
+  if (scope === 'none') {
+    return []
+  }
+  return scope === 'read' ? tools.filter((tool) => tool.kind === 'read') : [...tools]
+}
+
+/**
+ * The grant that offers exactly `tools` from the profile's MCP endpoint, each pinned. `revision`
+ * rises with every bind, so a rebind with a different scope or catalog replaces the binding
+ * instead of conflicting with it.
+ */
 export function mercuryToolGrant(
   role: MercuryToolRole,
-  tools: readonly MercuryBridgeTool[]
+  tools: readonly MercuryBridgeTool[],
+  revision: number
 ): MercuryPolicyGrant {
   return {
     policyId: `quirky-mercury-${role}`,
-    revision: MERCURY_TOOL_GRANT_REVISION,
+    revision,
     actor: 'quirky-host',
     role,
     tools: tools.map((tool) => ({

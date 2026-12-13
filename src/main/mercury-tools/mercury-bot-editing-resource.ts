@@ -14,8 +14,13 @@ import {
   type BotSchedule
 } from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import type { MercuryAssignmentPort } from './mercury-assignment-port'
-import { mercuryBotRevision, type MercuryBotPort } from './mercury-bot-resource'
+import { MercuryAssignmentConflict, type MercuryAssignmentPort } from './mercury-assignment-port'
+import {
+  MercuryBotWriteRefused,
+  mercuryBotRevision,
+  type MercuryBotGuard,
+  type MercuryBotPort
+} from './mercury-bot-resource'
 import {
   MercuryToolRefusal,
   plannedId,
@@ -38,7 +43,12 @@ export type MercuryBotEditingPort = Pick<MercuryBotPort, 'get'> & {
     channels: BotChannel[]
   }): Promise<BotDefinition>
   remove(botId: string): Promise<BotDefinition | null>
-  proposeSchedule(botId: string, schedule: ScheduleText | null): BotDefinition | null
+  /** The runtime's proposeSchedule; `guard` runs between its read and its save. */
+  proposeSchedule(
+    botId: string,
+    schedule: ScheduleText | null,
+    guard: MercuryBotGuard
+  ): BotDefinition | null
   assignments: MercuryAssignmentPort
 }
 
@@ -112,7 +122,9 @@ const assignPayload = z.union([
   z.object({ cancel: z.literal(true) }).strict()
 ])
 
-export function mercuryBotEditingOperations(port: MercuryBotEditingPort): MercuryProposalOperation[] {
+export function mercuryBotEditingOperations(
+  port: MercuryBotEditingPort
+): MercuryProposalOperation[] {
   return [botCreate(port), botSchedule(port), botAssign(port)]
 }
 
@@ -149,10 +161,16 @@ function botCreate(port: MercuryBotEditingPort): MercuryProposalOperation {
     sensitiveFields: ['model', 'reviewSource', 'template', 'schedule'],
     existing: (_caller, args) => {
       const name = String(args.name).toLowerCase()
-      const bot = port.list().find((entry) => entry.deletedAt === null && entry.name.toLowerCase() === name)
+      const bot = port
+        .list()
+        .find((entry) => entry.deletedAt === null && entry.name.toLowerCase() === name)
       return bot === undefined
         ? null
-        : { target: { kind: 'bot', id: bot.id }, revision: mercuryBotRevision(bot), record: { ...bot } }
+        : {
+            target: { kind: 'bot', id: bot.id },
+            revision: mercuryBotRevision(bot),
+            record: { ...bot }
+          }
     },
     plan: (_caller, args) =>
       plan(
@@ -164,7 +182,8 @@ function botCreate(port: MercuryBotEditingPort): MercuryProposalOperation {
         },
         null
       ),
-    replan: (_caller, target, payload) => plan(parse(createPayload, payload), live(port, target.id)),
+    replan: (_caller, target, payload) =>
+      plan(parse(createPayload, payload), live(port, target.id)),
     apply: async (actor, target, baseRevision, payload): Promise<MercuryApplyResult> => {
       const parsed = createPayload.safeParse(payload)
       if (!parsed.success || actor.role !== 'avatar') {
@@ -211,20 +230,28 @@ function botSchedule(port: MercuryBotEditingPort): MercuryProposalOperation {
     schedule: ScheduleText | null
   ) => {
     const before = bot.schedule
-    if (sameSchedule(before, schedule) && before?.confirmedAt == null) {
+    if (sameSchedule(before, schedule) && !confirmed(before)) {
       return emptyPlan('bot', botId)
     }
     const previous = before === null ? null : scheduleOnly(before)
-    return botPlan(botId, baseRevision, { schedule, previous }, `propose a schedule for ${bot.name}`, {
-      diff: [`Schedule: ${scheduleLine(before)} -> ${scheduleLine(schedule)}`],
-      permissionChanges:
-        schedule === null
-          ? []
-          : [
-              `${bot.name} would run ${schedule.summary} once you confirm it in Bot settings`,
-              ...(before?.confirmedAt != null ? ['The confirmed schedule stops until you confirm this one'] : [])
-            ]
-    })
+    return botPlan(
+      botId,
+      baseRevision,
+      { schedule, previous },
+      `propose a schedule for ${bot.name}`,
+      {
+        diff: [`Schedule: ${scheduleLine(before)} -> ${scheduleLine(schedule)}`],
+        permissionChanges:
+          schedule === null
+            ? []
+            : [
+                `${bot.name} would run ${schedule.summary} once you confirm it in Bot settings`,
+                ...(confirmed(before)
+                  ? ['The confirmed schedule stops until you confirm this one']
+                  : [])
+              ]
+      }
+    )
   }
   return {
     name: 'bot_schedule',
@@ -257,10 +284,22 @@ function botSchedule(port: MercuryBotEditingPort): MercuryProposalOperation {
       if (!parsed.success || actor.role !== 'avatar') {
         return { state: 'refused', reason: 'The proposed schedule no longer validates.' }
       }
-      if (bot === null || mercuryBotRevision(bot) !== baseRevision) {
+      if (bot === null) {
         return stale(bot, [])
       }
-      const next = port.proposeSchedule(bot.id, parsed.data.schedule)
+      let next: BotDefinition | null
+      try {
+        next = port.proposeSchedule(bot.id, parsed.data.schedule, (stored) => {
+          if (mercuryBotRevision(stored) !== baseRevision) {
+            throw new MercuryBotWriteRefused('stale', mercuryBotRevision(stored))
+          }
+        })
+      } catch (error) {
+        if (error instanceof MercuryBotWriteRefused) {
+          return { state: 'stale', revision: error.revision, freshDiff: [] }
+        }
+        throw error
+      }
       if (next === null) {
         return { state: 'refused', reason: 'That bot no longer exists.' }
       }
@@ -279,8 +318,7 @@ function botSchedule(port: MercuryBotEditingPort): MercuryProposalOperation {
       if (mercuryBotRevision(bot) === baseRevision) {
         return { state: 'not_applied' }
       }
-      const landed =
-        sameSchedule(bot.schedule, parsed.data.schedule) && bot.schedule?.confirmedAt == null
+      const landed = sameSchedule(bot.schedule, parsed.data.schedule) && !confirmed(bot.schedule)
       return landed
         ? {
             state: 'applied',
@@ -302,9 +340,13 @@ function botAssign(port: MercuryBotEditingPort): MercuryProposalOperation {
       if (record === null || record.state !== 'open') {
         return emptyPlan('assignment', assignmentId)
       }
-      return assignmentPlan(assignmentId, record.itemId, payload, `cancel the assignment ${record.title}`, [
-        `Cancel the planned item "${record.title}".`
-      ])
+      return assignmentPlan(
+        assignmentId,
+        record.itemId,
+        payload,
+        `cancel the assignment ${record.title}`,
+        [`Cancel the planned item "${record.title}".`]
+      )
     }
     return assignmentPlan(assignmentId, ABSENT, payload, `assign ${payload.title}`, [
       `Open a planned item "${payload.title}" for ${payload.botId}; nothing starts it by itself.`,
@@ -353,8 +395,15 @@ function botAssign(port: MercuryBotEditingPort): MercuryProposalOperation {
       if (baseRevision !== ABSENT || port.assignments.get(target.id) !== null) {
         return { state: 'stale', revision: `open:${target.id}`, freshDiff: [] }
       }
-      const record = port.assignments.open({ ...parsed.data, parentAssignmentId: null })
-      return { state: 'applied', revision: record.itemId, rollback: { cancel: true } }
+      try {
+        const record = port.assignments.open({ ...parsed.data, parentAssignmentId: null })
+        return { state: 'applied', revision: record.itemId, rollback: { cancel: true } }
+      } catch (error) {
+        if (error instanceof MercuryAssignmentConflict) {
+          return { state: 'refused', reason: error.message }
+        }
+        throw error
+      }
     },
     recover: async (target) => {
       const record = port.assignments.get(target.id)
@@ -402,7 +451,9 @@ function botPlan(
   baseRevision: string,
   payload: Record<string, unknown>,
   summary: string,
-  lines: Pick<MercuryProposalPlan, 'diff' | 'permissionChanges'> & { projected?: Record<string, unknown> }
+  lines: Pick<MercuryProposalPlan, 'diff' | 'permissionChanges'> & {
+    projected?: Record<string, unknown>
+  }
 ): MercuryProposalPlan {
   return {
     target: { kind: 'bot', id: botId },
@@ -461,6 +512,10 @@ function parse<T>(schema: z.ZodType<T>, payload: Record<string, unknown>): T {
   return parsed.data
 }
 
+function confirmed(schedule: BotSchedule | null): boolean {
+  return schedule !== null && schedule.confirmedAt !== null
+}
+
 function scheduleOnly(schedule: BotSchedule): ScheduleText {
   return { rrule: schedule.rrule, timezone: schedule.timezone, summary: schedule.summary }
 }
@@ -472,7 +527,9 @@ function sameSchedule(a: ScheduleText | null, b: ScheduleText | null): boolean {
 }
 
 function scheduleLine(schedule: ScheduleText | null): string {
-  return schedule === null ? '(none)' : `${schedule.summary} [${schedule.rrule}, ${schedule.timezone}]`
+  return schedule === null
+    ? '(none)'
+    : `${schedule.summary} [${schedule.rrule}, ${schedule.timezone}]`
 }
 
 function channelList(channels: readonly BotChannel[]): string {

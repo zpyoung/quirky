@@ -118,6 +118,9 @@ export type MercuryConnectionOptions = {
   openTimeoutMs?: number
 }
 
+/** The fork extension that names the session, policy, turn and call on every profile MCP request. */
+export const MERCURY_MCP_SESSION_BINDING = 'mcp-session-binding-v1'
+
 export class MercuryNativeConnection {
   private nextId = 1
   private readonly pending = new Map<number, Pending>()
@@ -125,12 +128,18 @@ export class MercuryNativeConnection {
   private readonly closeListeners = new Set<(reason: string) => void>()
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private closedReason: string | null = null
+  private bindsMcpSessions = false
 
   private constructor(
     private readonly socket: WebSocket,
     readonly owner: MercuryOwnerDescription,
     private readonly options: Required<MercuryConnectionOptions>
   ) {}
+
+  /** Whether this owner binds an authenticated MCP session to each policy, as Quirky's tools need. */
+  get supportsMcpSessionBinding(): boolean {
+    return this.bindsMcpSessions
+  }
 
   get closed(): boolean {
     return this.closedReason !== null
@@ -301,6 +310,13 @@ export class MercuryNativeConnection {
         'This Mercury owner does not enforce the required execution policy.'
       )
     }
+    const binding = described.mcp_session_binding
+    this.bindsMcpSessions =
+      capabilities.includes(MERCURY_MCP_SESSION_BINDING) &&
+      isRecord(binding) &&
+      binding.contract === MERCURY_MCP_SESSION_BINDING &&
+      Array.isArray(binding.versions) &&
+      binding.versions.includes(1)
     const discovered = await this.request('rpc.discover', {})
     const methods = Array.isArray(discovered.methods) ? discovered.methods : []
     const missingMethod = MERCURY_REQUIRED_METHODS.find((method) => !methods.includes(method))

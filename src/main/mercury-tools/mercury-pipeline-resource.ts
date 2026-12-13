@@ -34,7 +34,10 @@ import {
 import { mercuryTextDiff } from './mercury-text-diff'
 
 export type MercuryPipelinePort = {
-  store: Pick<PipelineStore, 'list' | 'snapshot' | 'archived' | 'writeAt' | 'archiveAt' | 'unarchiveAt'>
+  store: Pick<
+    PipelineStore,
+    'list' | 'snapshot' | 'archived' | 'writeAt' | 'archiveAt' | 'unarchiveAt'
+  >
   /** Every workstream's pipeline run, for the references a change shows. */
   runs(): Promise<{ workstreamId: string; run: PipelineRun }[]>
 }
@@ -153,10 +156,17 @@ export function mercuryPipelineOperations(port: MercuryPipelinePort): MercuryPro
         await port.store.snapshot(planTarget.id),
         await refreshed(port, planTarget.id, readChange(payload))
       ),
-    apply: (_actor: unknown, target: MercuryProposalTarget, base: string, payload: Record<string, unknown>) =>
-      applyChange(port, target, base, payload),
-    recover: (target: MercuryProposalTarget, base: string, payload: Record<string, unknown>) =>
-      recoverChange(port, target, base, payload)
+    apply: (
+      _actor: unknown,
+      proposalTarget: MercuryProposalTarget,
+      base: string,
+      payload: Record<string, unknown>
+    ) => applyChange(port, proposalTarget, base, payload),
+    recover: (
+      proposalTarget: MercuryProposalTarget,
+      base: string,
+      payload: Record<string, unknown>
+    ) => recoverChange(port, proposalTarget, base, payload)
   }
   return [
     {
@@ -169,7 +179,11 @@ export function mercuryPipelineOperations(port: MercuryPipelinePort): MercuryPro
         const snapshot = await port.store.snapshot(String(args.id))
         return snapshot.rawYaml === null
           ? null
-          : { target: target(snapshot.id), revision: snapshot.revision, record: { id: snapshot.id } }
+          : {
+              target: target(snapshot.id),
+              revision: snapshot.revision,
+              record: { id: snapshot.id }
+            }
       },
       plan: async (_caller, args) => {
         const id = String(args.id)
@@ -502,7 +516,8 @@ async function references(
       workstreamId,
       pipelineRunId: run.id,
       status: run.status,
-      pinned: definition !== null && sameDefinition(run.definition, definition) ? 'current' : 'older'
+      pinned:
+        definition !== null && sameDefinition(run.definition, definition) ? 'current' : 'older'
     }))
   }
 }
@@ -559,7 +574,7 @@ function rollbackOf(
   replaced: PipelineSnapshot | null
 ): Record<string, unknown> {
   const replacement =
-    replaced?.rawYaml == null
+    replaced === null || replaced.rawYaml === null
       ? null
       : { id: replaced.id, revision: replaced.revision, rawYaml: replaced.rawYaml }
   if (change.action === 'write') {

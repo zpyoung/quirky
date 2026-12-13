@@ -10,13 +10,22 @@ export type MercuryToolRole = 'avatar' | 'bot'
 /** What one chat may do through the bridge, whatever its profile's grant offers. */
 export type MercuryToolScope = 'none' | 'read' | 'propose'
 
-/** Who is calling: the profile Quirky launched and the chat whose turn Quirky dispatched. */
+/** How the owner started the calling turn, as Mercury-Call-Origin says. Only `interactive` may
+ *  propose; the others may only read. */
+export type MercuryCallOrigin = 'interactive' | 'unattended' | 'delegated'
+
+/** Who is calling: the profile Quirky launched, the chat it bound and the turn it dispatched. */
 export type MercuryToolCaller = {
   role: MercuryToolRole
   slot: MercuryProfileSlot
   profileKey: string
   /** The Quirky structured session id of the chat whose turn is running. */
   sessionId: string
+  /** The owner's session id the binding was made for. */
+  mercurySessionId: string
+  /** The admitted turn the call belongs to. */
+  turnId: string
+  origin: MercuryCallOrigin
   scope: MercuryToolScope
 }
 

@@ -5,10 +5,12 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { mercuryDigest } from '../mercury/mercury-execution-policy'
-import type { MercuryProposalHold, MercuryDecision, MercuryDecisionResult } from './mercury-proposal-service'
 import {
   parseOperationArgs,
   view,
+  type MercuryDecision,
+  type MercuryDecisionResult,
+  type MercuryProposalHold,
   type MercuryProposalService,
   type MercuryProposalView
 } from './mercury-proposal-service'
@@ -377,7 +379,10 @@ export class MercuryPlanService {
     const { proposals } = this.deps
     const controller = new AbortController()
     this.waits.set(plan.id, controller)
-    const timer = setTimeout(() => controller.abort(), Math.max(0, plan.expiresAt - proposals.now()))
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.max(0, plan.expiresAt - proposals.now())
+    )
     timer.unref?.()
     const botId = plan.actor.botId
     const changes = plan.items.filter((item) => item.proposalId !== null).length
@@ -405,7 +410,11 @@ export class MercuryPlanService {
         this.waits.delete(plan.id)
         const expired = proposals.now() >= plan.expiresAt
         const decision: MercuryDecision =
-          expired || outcome === 'timed-out' ? 'expire' : outcome === 'approved' ? 'approve' : 'reject'
+          expired || outcome === 'timed-out'
+            ? 'expire'
+            : outcome === 'approved'
+              ? 'approve'
+              : 'reject'
         await this.decide(plan.id, plan.digest, decision, 'hold')
       })
       .catch((error: unknown) => {

@@ -1,15 +1,18 @@
 // Quirky's MCP server for its Mercury owners: Streamable HTTP on loopback, one endpoint and bearer
-// token per profile, written into that profile's `mcp-endpoint.json`. Each call is bound to the
-// profile the token names and to the one chat whose Quirky-dispatched turn is running there. What
-// a call says about who it is or what it may do is never read.
+// token per profile and owner instance, written into that profile's `mcp-endpoint.json`. Every
+// request must also carry the session, policy digest and capability of a bind Quirky made
+// (mcp-session-binding-v1), and every tool call its admitted turn and a single-use call id. What a
+// call's arguments say about who it is or what it may do is never read.
 
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import type { MercuryToolBinding, MercuryToolBindings } from './mercury-tool-bindings'
 import type { MercuryBridgeTool } from './mercury-tool-catalog'
 import {
   MercuryToolRefusal,
+  type MercuryCallOrigin,
   type MercuryToolCaller,
   type MercuryToolRole,
   type MercuryToolScope
@@ -19,17 +22,19 @@ import type { MercuryToolTurns } from './mercury-tool-turns'
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_SESSIONS_PER_ENDPOINT = 64
+const CALL_ID = /^[0-9a-f]{32}$/
+const ORIGINS: readonly MercuryCallOrigin[] = ['interactive', 'unattended', 'delegated']
+const SCOPE_RANK: Record<MercuryToolScope, number> = { none: 0, read: 1, propose: 2 }
 
 export type MercuryLiveSession = { slot: MercuryProfileSlot; scope: MercuryToolScope }
 
 export type MercuryMcpBridgeDeps = {
   tools: (role: MercuryToolRole) => readonly MercuryBridgeTool[]
   turns: MercuryToolTurns
+  bindings: MercuryToolBindings
   /** The chat as its runtime sees it now: null once it is not a running Mercury chat. */
-  resolveSession: (sessionId: string) => MercuryLiveSession | null
+  resolveSession: (chatKey: string) => MercuryLiveSession | null
   slotKey: (slot: MercuryProfileSlot) => string
-  /** Chats of a profile with work the owner may still run, including turns from before a restart. */
-  busyChats?: (profileKey: string) => readonly string[]
   log?: (message: string, fields: Record<string, unknown>) => void
 }
 
@@ -37,11 +42,14 @@ type Endpoint = {
   id: string
   profileKey: string
   role: MercuryToolRole
+  ownerInstanceId: string
   token: Buffer
   sessions: Set<string>
 }
 
 type JsonRpcId = string | number
+
+type Bound = MercuryToolBinding & { state: 'provisional' | 'active'; capability: string }
 
 export type MercuryMcpEndpoint = { url: string; token: string }
 
@@ -83,13 +91,17 @@ export class MercuryMcpBridge {
     await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()))
   }
 
-  /** The endpoint one profile's owner reaches the bridge on; stable for this process's life. */
-  endpoint(profileKey: string, role: MercuryToolRole): MercuryMcpEndpoint {
+  /** The endpoint one profile's owner reaches the bridge on; a new owner instance gets a new token. */
+  endpoint(profileKey: string, role: MercuryToolRole, ownerInstanceId: string): MercuryMcpEndpoint {
     if (!this.server) {
       throw new Error('The Mercury tool bridge is not running.')
     }
     let endpoint = this.byProfile.get(profileKey)
-    if (endpoint === undefined || endpoint.role !== role) {
+    if (
+      endpoint === undefined ||
+      endpoint.role !== role ||
+      endpoint.ownerInstanceId !== ownerInstanceId
+    ) {
       if (endpoint) {
         this.endpoints.delete(endpoint.id)
       }
@@ -97,6 +109,7 @@ export class MercuryMcpBridge {
         id: randomUUID(),
         profileKey,
         role,
+        ownerInstanceId,
         token: randomBytes(32),
         sessions: new Set()
       }
@@ -109,13 +122,14 @@ export class MercuryMcpBridge {
     }
   }
 
-  /** Forgets a profile's endpoint: its token and every MCP session on it stop working. */
+  /** Forgets a profile's endpoint: its token, bindings and MCP sessions stop working. */
   revoke(profileKey: string): void {
     const endpoint = this.byProfile.get(profileKey)
     if (endpoint) {
       this.byProfile.delete(profileKey)
       this.endpoints.delete(endpoint.id)
     }
+    this.deps.bindings.revokeProfile(profileKey)
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -127,6 +141,11 @@ export class MercuryMcpBridge {
     const endpoint = id === undefined ? undefined : this.endpoints.get(id)
     if (endpoint === undefined || !authorized(request, endpoint.token)) {
       response.writeHead(401, { 'www-authenticate': 'Bearer' }).end()
+      return
+    }
+    const bound = this.bound(request, endpoint)
+    if (bound === null) {
+      response.writeHead(403).end()
       return
     }
     if (request.method === 'DELETE') {
@@ -168,7 +187,21 @@ export class MercuryMcpBridge {
       response.writeHead(202).end()
       return
     }
-    reply(response, 200, await this.dispatch(endpoint, rpcId, message.method, message.params))
+    reply(response, 200, await this.dispatch(request, endpoint, bound, rpcId, message))
+  }
+
+  /** The binding the request's three session headers name together, on this endpoint's profile. */
+  private bound(request: IncomingMessage, endpoint: Endpoint): Bound | null {
+    const capability = header(request, 'mercury-session-capability')
+    const session = header(request, 'mercury-session')
+    const digest = header(request, 'mercury-policy-digest')
+    if (capability === undefined || session === undefined || digest === undefined) {
+      return null
+    }
+    const binding = this.deps.bindings.find(capability, session, digest)
+    return binding !== null && binding.profileKey === endpoint.profileKey
+      ? { ...binding, capability }
+      : null
   }
 
   private initialize(
@@ -197,41 +230,59 @@ export class MercuryMcpBridge {
   }
 
   private async dispatch(
+    request: IncomingMessage,
     endpoint: Endpoint,
+    bound: Bound,
     rpcId: JsonRpcId,
-    method: string,
-    params: unknown
+    message: Record<string, unknown>
   ): Promise<unknown> {
-    if (method === 'ping') {
+    if (message.method === 'ping') {
       return { jsonrpc: '2.0', id: rpcId, result: {} }
     }
-    if (method === 'tools/list') {
-      const tools = this.deps.tools(endpoint.role).map((tool) => ({
+    if (message.method === 'tools/list') {
+      const tools = this.served(endpoint, bound).map((tool) => ({
         name: tool.name,
         description: tool.description,
         inputSchema: tool.inputSchema
       }))
       return { jsonrpc: '2.0', id: rpcId, result: { tools } }
     }
-    if (method !== 'tools/call') {
+    if (message.method !== 'tools/call') {
       return rpcError(rpcId, -32601, 'Method not found')
     }
+    const params = message.params
     if (!isRecord(params) || typeof params.name !== 'string') {
       return rpcError(rpcId, -32602, 'Invalid params')
     }
-    return { jsonrpc: '2.0', id: rpcId, result: await this.call(endpoint, params) }
+    return { jsonrpc: '2.0', id: rpcId, result: await this.call(request, endpoint, bound, params) }
   }
 
-  private async call(endpoint: Endpoint, params: Record<string, unknown>): Promise<unknown> {
+  /** The tools this binding was granted, as the endpoint's role catalog defines them. */
+  private served(endpoint: Endpoint, bound: Bound): readonly MercuryBridgeTool[] {
+    return this.deps.tools(endpoint.role).filter((tool) => bound.tools.has(tool.name))
+  }
+
+  private async call(
+    request: IncomingMessage,
+    endpoint: Endpoint,
+    bound: Bound,
+    params: Record<string, unknown>
+  ): Promise<unknown> {
     const name = String(params.name)
     try {
-      const tool = this.deps.tools(endpoint.role).find((entry) => entry.name === name)
+      const tool = this.served(endpoint, bound).find((entry) => entry.name === name)
       if (tool === undefined) {
-        throw new MercuryToolRefusal('unknown_tool', `${name} is not a tool for this profile.`)
+        throw new MercuryToolRefusal('unknown_tool', `${name} is not granted to this chat.`)
       }
-      const caller = this.caller(endpoint)
+      const caller = await this.caller(request, endpoint, bound)
       if (caller.scope === 'none' || (tool.kind === 'propose' && caller.scope !== 'propose')) {
         throw new MercuryToolRefusal('scope_refused', `This chat may not use ${name}.`)
+      }
+      if (tool.kind === 'propose' && caller.origin !== 'interactive') {
+        throw new MercuryToolRefusal(
+          'scope_refused',
+          'Only a turn you started may propose a change; this one runs unattended.'
+        )
       }
       const args = params.arguments === undefined ? {} : params.arguments
       return toolResult({ ok: true, result: await tool.run(caller, args) })
@@ -246,27 +297,34 @@ export class MercuryMcpBridge {
     }
   }
 
-  private caller(endpoint: Endpoint): MercuryToolCaller {
-    const turn = this.deps.turns.caller(endpoint.profileKey)
-    if (turn.state === 'none') {
-      throw new MercuryToolRefusal('no_turn', 'No chat Quirky started has a turn running here.')
+  private async caller(
+    request: IncomingMessage,
+    endpoint: Endpoint,
+    bound: Bound
+  ): Promise<MercuryToolCaller> {
+    if (bound.state !== 'active') {
+      throw new MercuryToolRefusal('session_revoked', 'This chat has no proven binding yet.')
     }
-    if (turn.state === 'many') {
+    const turnId = header(request, 'mercury-turn')
+    const callId = header(request, 'mercury-call')
+    const origin = ORIGINS.find((entry) => entry === header(request, 'mercury-call-origin'))
+    if (turnId === undefined || callId === undefined || !CALL_ID.test(callId) || !origin) {
+      throw new MercuryToolRefusal('no_turn', 'The call names no turn, call id or origin.')
+    }
+    const turns = this.deps.turns
+    if (!(await turns.admitted(bound.chatKey, turnId))) {
       throw new MercuryToolRefusal(
-        'session_ambiguous',
-        'More than one chat of this profile is running a turn, so Quirky cannot tell which called.'
+        'no_turn',
+        'That turn is not one Quirky dispatched on this chat.'
       )
     }
-    const others = (this.deps.busyChats?.(endpoint.profileKey) ?? []).filter(
-      (sessionId) => sessionId !== turn.sessionId
+    const spent = this.deps.bindings.spendCall(bound.capability, turnId, callId, (turn) =>
+      turns.isAdmitted(bound.chatKey, turn)
     )
-    if (others.length > 0) {
-      throw new MercuryToolRefusal(
-        'session_ambiguous',
-        'Another chat of this profile has work running, so Quirky cannot tell which called.'
-      )
+    if (!spent) {
+      throw new MercuryToolRefusal('session_revoked', 'That call was already made.')
     }
-    const live = this.deps.resolveSession(turn.sessionId)
+    const live = this.deps.resolveSession(bound.chatKey)
     if (live === null || this.deps.slotKey(live.slot) !== endpoint.profileKey) {
       throw new MercuryToolRefusal('session_revoked', 'This chat no longer runs on this profile.')
     }
@@ -274,8 +332,11 @@ export class MercuryMcpBridge {
       role: endpoint.role,
       slot: live.slot,
       profileKey: endpoint.profileKey,
-      sessionId: turn.sessionId,
-      scope: live.scope
+      sessionId: bound.chatKey,
+      mercurySessionId: bound.mercurySessionId,
+      turnId,
+      origin,
+      scope: SCOPE_RANK[live.scope] < SCOPE_RANK[bound.scope] ? live.scope : bound.scope
     }
   }
 }
