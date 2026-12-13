@@ -1,9 +1,10 @@
 name: Mercury profiles on a real owner
 
 # Runs isolated Avatar and Bot profiles against a real owner: the profile service, the Messages
-# relay and a loopback Anthropic stand-in. The owner is the pinned, qualified unsigned build the
-# real-owner harness fetches and checks by digest. It is a protocol test input only: no secret or
-# live provider is used, nothing is signed, and the product never installs or launches it.
+# relay and a loopback Anthropic stand-in. The owner is the combined unsigned build with all nine
+# refusals, which the real-owner harness fetches and checks by digest. It is a protocol test input
+# only: no secret or live provider is used, nothing is signed, and the product never installs or
+# launches it.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
@@ -11,6 +12,7 @@ on:
       - 'src/main/mercury/**'
       - 'src/main/mercury-supervisor/**'
       - 'src/shared/mercury-profiles.ts'
+      - 'src/shared/mercury-runtime.ts'
       - 'src/main/startup/main-process-quit.ts'
       - 'src/main/quirkyd/quirkyd-entry.ts'
       - 'tests/tools/mercury-real-owner/**'
@@ -46,15 +48,18 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PIN: combined-unsigned-gateway.json
         run: |
-          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto
+          tests/tools/mercury-real-owner/fetch-qualified-gateway.sh "$RUNNER_TEMP/mercury" auto "$PIN"
           echo "MERCURY_REAL_GATEWAY=$(cat "$RUNNER_TEMP/mercury/binary-path")" >> "$GITHUB_ENV"
+          echo "MERCURY_REAL_GATEWAY_PIN=$PIN" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mercury-profiles"
+          cp "$RUNNER_TEMP/mercury/digests.json" "$RUNNER_TEMP/mercury-profiles/digests.json"
 
       - name: Run the Mercury profile suites on Node
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |
-          mkdir -p "$RUNNER_TEMP/mercury-profiles"
           pnpm exec vitest run --config config/vitest.config.ts \
             --reporter=default --reporter=json \
             --outputFile.json="$RUNNER_TEMP/mercury-profiles/results.json" \

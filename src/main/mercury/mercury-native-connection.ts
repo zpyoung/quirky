@@ -10,6 +10,7 @@ import {
 } from '../../shared/mercury-runtime'
 import type { MercuryOwnerLease } from './mercury-owner-lease'
 import { isRecord } from './mercury-owner-control'
+import type { MercuryRuntimeFeatures } from './mercury-runtime-capabilities'
 
 const WIRE_PROTOCOL = 'hermes-gateway-v1'
 const TICKET_PREFIX = 'hermes-gateway-ticket.'
@@ -106,6 +107,8 @@ export type MercuryOwnerDescription = {
   profileId: string
   instanceId: string
   authorityEpoch: number
+  /** What the owner's readiness proof negotiated; the only capabilities Quirky relies on. */
+  runtime: MercuryRuntimeFeatures
   /** The process-level replay epoch from gateway.ready; per-session epochs are separate. */
   gatewayReplayEpoch: string | null
 }
@@ -183,6 +186,7 @@ export class MercuryNativeConnection {
       profileId: lease.profileId,
       instanceId: lease.instanceId,
       authorityEpoch: lease.authorityEpoch,
+      runtime: lease.runtime,
       gatewayReplayEpoch: typeof ready.replay_epoch === 'string' ? ready.replay_epoch : null
     }
     if (
@@ -277,7 +281,6 @@ export class MercuryNativeConnection {
   private async qualify(): Promise<void> {
     const described = await this.request('runtime.describe', {})
     const authorization = described.authorization
-    const capabilities = Array.isArray(described.capabilities) ? described.capabilities : []
     if (
       described.profile_id !== this.owner.profileId ||
       described.instance_id !== this.owner.instanceId ||
@@ -286,7 +289,7 @@ export class MercuryNativeConnection {
       throw new MercuryProtocolError('identity', 'Mercury described a different owner.')
     }
     const missingCapability = MERCURY_REQUIRED_CAPABILITIES.find(
-      (capability) => !capabilities.includes(capability)
+      (capability) => !this.owner.runtime.capabilities.includes(capability)
     )
     if (missingCapability) {
       throw new MercuryProtocolError(

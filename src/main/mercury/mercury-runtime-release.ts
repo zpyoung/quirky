@@ -6,6 +6,7 @@ import { z } from 'zod'
 import {
   MERCURY_EXECUTION_POLICY_CONTRACT,
   MERCURY_EXECUTION_POLICY_VERSION,
+  MERCURY_REFUSED_CAPABILITIES,
   type MercuryIncompatibility
 } from '../../shared/mercury-runtime'
 import type { ManagedRuntimePin } from '../node-runtime/managed-runtime-release'
@@ -42,6 +43,7 @@ export const MercuryManifestSchema = z.object({
     required: z.boolean().optional(),
     supportedVersions: z.array(z.number().int())
   }),
+  unsupportedCapabilities: z.array(z.string().min(1)),
   minimumQuirkyBuild: z.string().regex(DATE_VERSION),
   profileSchema: z
     .object({ min: z.number().int().min(1), max: z.number().int().min(1) })
@@ -100,10 +102,19 @@ export function mercuryIncompatibility(
   ) {
     return 'execution-policy'
   }
+  if (missingMercuryRefusals(manifest.unsupportedCapabilities).length > 0) {
+    return 'refused-capabilities'
+  }
   if (!profileSchemaOpens(manifest.profileSchema, QUIRKY_MERCURY_PROFILE_SCHEMA)) {
     return 'profile-schema'
   }
   return null
+}
+
+/** The capabilities Quirky needs refused that a build's `unsupportedCapabilities` leaves on.
+ *  Extra refusals only narrow the build, so they don't count against it. */
+export function missingMercuryRefusals(refused: readonly string[]): string[] {
+  return MERCURY_REFUSED_CAPABILITIES.filter((capability) => !refused.includes(capability))
 }
 
 /** Whether a release declaring `range` can open a store last written at `storeSchema`. */
