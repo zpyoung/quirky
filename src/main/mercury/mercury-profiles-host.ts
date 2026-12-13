@@ -87,7 +87,7 @@ export function installMercuryProfiles(
     spend,
     runtime: () => mercuryRuntimeAvailability(deps.installed()),
     retireOwner: (ref) => manager.retire(ref),
-    closeSessions: (ref) => getMercurySessionService(dataDirectory).close(ref, 'profile-reset'),
+    closeSessions: (ref) => getMercurySessionService(dataDirectory).close(ref, 'profile-stopped'),
     dataPaths: (ref) => mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)),
     confirmedSoul: deps.confirmedSoul,
     offerSoul: deps.offerSoul,

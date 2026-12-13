@@ -45,7 +45,7 @@ export type MercuryProfileServiceDeps = {
   runtime: () => MercuryRuntimeAvailability
   /** Stops a profile's owner; its admitted work settles there and nothing reconnects. */
   retireOwner: (ref: MercuryProfileRef) => Promise<void>
-  /** Fences a profile's session client before its store changes. */
+  /** Fences a profile's session client before its owner stops or its store changes. */
   closeSessions: (ref: MercuryProfileRef) => Promise<void>
   /** A bot's confirmed SOUL.md text, null for a bot that doesn't exist or was deleted. */
   confirmedSoul: (botId: string) => string | null
@@ -392,8 +392,10 @@ export class MercuryProfileService {
     return { model: record.model }
   }
 
+  /** Ends the profile's chats, routes and owner; its next chat starts a fresh client and owner. */
   private async stopOwner(slot: MercuryProfileSlot): Promise<void> {
     const ref = this.ref(slot)
+    await this.deps.closeSessions(ref)
     this.deps.relay.revokeProfile(mercuryProfileKey(ref))
     await this.deps.retireOwner(ref)
   }

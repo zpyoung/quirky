@@ -142,10 +142,7 @@ const MANAGED_PROFILE_SETTINGS: Readonly<Record<string, unknown>> = {
   plugin_auto_update: false,
   // a failed call must surface as that profile's provider state, never move to another provider
   fallback_providers: [],
-  delegation_fallback_providers: [],
-  // ambient commands and files stay off even before the execution policy grants nothing
-  terminal_tools: false,
-  file_tools: false
+  delegation_fallback_providers: []
 }
 
 function sameJson(a: unknown, b: unknown): boolean {

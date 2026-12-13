@@ -473,10 +473,10 @@ function SoulDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <pre className="max-h-64 overflow-auto rounded-md border border-border p-2 font-mono text-xs whitespace-pre-wrap">
+          <pre className="scrollbar-sleek max-h-64 overflow-auto rounded-md border border-border p-2 font-mono text-xs whitespace-pre-wrap">
             {review?.confirmed}
           </pre>
-          <pre className="max-h-64 overflow-auto rounded-md border border-border p-2 font-mono text-xs whitespace-pre-wrap">
+          <pre className="scrollbar-sleek max-h-64 overflow-auto rounded-md border border-border p-2 font-mono text-xs whitespace-pre-wrap">
             {review?.mercury}
           </pre>
         </div>
