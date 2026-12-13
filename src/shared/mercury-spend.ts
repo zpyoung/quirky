@@ -62,8 +62,8 @@ export type MercurySpendRefusal = (typeof MERCURY_SPEND_REFUSAL_VALUES)[number]
 export type MercurySpendMode =
   /** The owner names the admission behind every call; limits are hard and unattended work may run. */
   | 'hard'
-  /** The owner can't name its calls: only turns you send run, each still checked against limits. */
-  | 'owner-turns-only'
+  /** The owner can't name its calls, so it may not spend: the relay refuses every call it makes. */
+  | 'unmetered'
 
 export type MercurySpendPeriodTotals = {
   period: MercurySpendPeriod

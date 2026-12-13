@@ -19,10 +19,13 @@ actually guarantees.
 - **Hard limits need a metering owner.** An owner that advertises `quirky-spend-grant-v1` in hard
   mode names the admission behind every call (`__fixtures__/spend-grant-v1.json`). Quirky reads the
   mode from the runtime the owner's lease negotiated, never from the advertised name alone, and
-  refuses an owner whose budget description contradicts it. An owner in mode off, or without the
-  contract, runs only turns you send, one at a time per profile, and each call still reserves
-  against your limits. The pinned release doesn't meter yet. Settings shows which mode a profile is
-  in.
+  refuses an owner whose budget description contradicts it.
+- **Nothing billable runs without a grant.** The relay refuses every call that carries none, and a
+  turn on a profile with a paid route is refused before it is sent unless its owner meters in hard
+  mode. That holds for turns you send as much as for unattended work, retries, delegated calls and
+  compaction. An owner in mode off, or without the contract, runs a turn only while the profile has
+  no paid route, where no call can be billed. The pinned release doesn't meter yet, so a profile on
+  it spends nothing. Settings shows which mode a profile is in.
 
 ## How one call is metered
 

@@ -22536,7 +22536,7 @@
       "title": "Spending limits",
       "sharedTitle": "Limits shared by Avatar and Bots",
       "hard": "Mercury names the work behind every call, so each one is checked against these limits before it is sent.",
-      "ownerOnly": "This Mercury can’t name the work behind its calls, so only turns you send run, one at a time, each checked against these limits. Unattended work needs a newer Mercury.",
+      "unmetered": "Quirky hasn’t seen this Mercury name the work behind its calls, so none of them may spend on your key yet. A Mercury that can’t name them never runs a turn here.",
       "estimate": "Quirky’s estimate from Anthropic list prices ({{version}}). Your Anthropic bill and credit balance are separate, and Claude plan usage isn’t counted here.",
       "noLimit": "{{projected}}, no limit",
       "ofLimit": "{{projected}} of {{limit}}",

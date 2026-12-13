@@ -130,8 +130,8 @@ export function MercurySpendControls({
                   'Mercury names the work behind every call, so each one is checked against these limits before it is sent.'
                 )
               : translate(
-                  'components.mercury-spend.ownerOnly',
-                  'This Mercury can’t name the work behind its calls, so only turns you send run, one at a time, each checked against these limits. Unattended work needs a newer Mercury.'
+                  'components.mercury-spend.unmetered',
+                  'Quirky hasn’t seen this Mercury name the work behind its calls, so none of them may spend on your key yet. A Mercury that can’t name them never runs a turn here.'
                 )}
           </p>
         ) : null}

@@ -1,10 +1,8 @@
 // How one admitted turn may spend. On an owner that meters its calls the turn gets a grant minted
-// for exactly its session and submission, and nothing else spends under it. On an older owner a
-// turn you sent gets the profile's single owner-turn window instead, and only while nothing that
-// needs attribution applies to the profile.
+// for exactly its session and submission, and nothing else spends under it. An owner that doesn't
+// meter gets no grant, so it may run a turn only while it has no paid route at all.
 
 import type { MercurySpendRefusal } from '../../shared/mercury-spend'
-import type { LedgerSpendGate } from './mercury-spend-gate'
 import type { MercurySpendLedger, MercurySpendTrigger } from './mercury-spend-ledger'
 
 export type MercurySpendAuthorization = { token: string | null } | { refused: MercurySpendRefusal }
@@ -23,7 +21,6 @@ export type MercurySubmissionSpend = {
 
 export type MercurySpendTurnContext = {
   ledger: MercurySpendLedger
-  gate: LedgerSpendGate
   profileKey: string
   /** The route the profile's owner runs on now, or null before it launched. */
   launchId: () => string | null
@@ -41,7 +38,6 @@ export type MercurySpendTurnContext = {
 export function mercurySpendTurn(context: MercurySpendTurnContext): MercurySubmissionSpend {
   const { ledger, profileKey } = context
   const grants = new Map<string, { token: string; grantHash: string }>()
-  let closeWindow: (() => void) | null = null
   const authorize: MercurySubmissionSpend['authorize'] = ({ sessionId, submissionId, hard }) => {
     context.onMode(hard)
     if (hard) {
@@ -72,23 +68,14 @@ export function mercurySpendTurn(context: MercurySpendTurnContext): MercurySubmi
       grants.set(submissionId, minted)
       return { token: minted.token }
     }
-    const controls = ledger.controls(profileKey)
-    // once a profile ran metered, or relies on a cap only attribution can enforce, no older
-    // owner may run it on the profile-wide window
+    // a paid route without metering would spend unattributed, and the relay refuses its calls too;
+    // work you didn't send needs hard limits even where nothing could be billed
     if (
+      context.launchId() !== null ||
       context.trigger !== 'owner' ||
-      context.assignmentId !== null ||
-      controls.hardRequired ||
-      controls.unattended ||
-      controls.turnLimitMicros !== null
+      context.assignmentId !== null
     ) {
       return { refused: 'grant-missing' }
-    }
-    try {
-      closeWindow ??= context.gate.openOwnerTurn(profileKey, context.turnKey)
-    } catch {
-      // another turn took the window after this one was opened
-      return { refused: 'attribution-mismatch' }
     }
     return { token: null }
   }
@@ -112,8 +99,6 @@ export function mercurySpendTurn(context: MercurySpendTurnContext): MercurySubmi
       }
     },
     close: () => {
-      closeWindow?.()
-      closeWindow = null
       for (const grant of grants.values()) {
         try {
           ledger.closeGrant(grant.grantHash)

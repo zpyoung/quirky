@@ -8,7 +8,6 @@ import {
   type MercuryDispatchOrigin
 } from '../mercury/mercury-dispatch-origins'
 import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
-import { MercuryTurnBusyError } from '../mercury/mercury-spend-gate'
 import { MercurySpendLedger } from '../mercury/mercury-spend-ledger'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import { mercuryOriginProfile, openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
@@ -55,13 +54,13 @@ function processOnRecord(): void {
   })
 }
 
-function profiles(options: { busy?: boolean; unattended?: boolean } = {}) {
+function profiles(options: { refused?: boolean; unattended?: boolean } = {}) {
   const turns: string[] = []
   const service = {
     ...identity,
     openOwnerTurn: (_slot: MercuryProfileSlot, key: string) => {
-      if (options.busy) {
-        throw new MercuryTurnBusyError()
+      if (options.refused) {
+        throw new Error('Mercury is resetting this profile.')
       }
       turns.push(`owner:${key}`)
       return spend
@@ -121,7 +120,7 @@ afterEach(() => {
 describe('openMercuryDispatchSpend', () => {
   it('refuses a message nobody in Quirky marked, and a replay of one it already took', async () => {
     const { service, turns } = profiles()
-    expect(await open(service, 'msg-unknown')).toMatchObject({ ok: false, busy: false })
+    expect(await open(service, 'msg-unknown')).toMatchObject({ ok: false })
     mark('msg-1', OWNER)
     expect((await open(service, 'msg-1')).ok).toBe(true)
     expect(await open(service, 'msg-1')).toMatchObject({
@@ -154,13 +153,13 @@ describe('openMercuryDispatchSpend', () => {
     expect(turns).toEqual(['owner:handoff-1'])
   })
 
-  it('reports a busy profile and keeps the mark, so the retried send still runs', async () => {
-    mark('msg-busy', OWNER)
-    expect(await open(profiles({ busy: true }).service, 'msg-busy')).toMatchObject({
+  it('gives the mark back when the profile refuses the turn, so the retried send still runs', async () => {
+    mark('msg-refused', OWNER)
+    expect(await open(profiles({ refused: true }).service, 'msg-refused')).toEqual({
       ok: false,
-      busy: true
+      reason: 'Mercury is resetting this profile.'
     })
-    expect((await open(profiles().service, 'msg-busy')).ok).toBe(true)
+    expect((await open(profiles().service, 'msg-refused')).ok).toBe(true)
   })
 
   it('gives a mark back only for a hand-over that sent nothing', async () => {

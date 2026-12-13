@@ -74,7 +74,6 @@ async function harness(options: { root?: string; sealed?: boolean; now?: () => n
     registry,
     credentials,
     relay,
-    spend,
     ledger,
     runtime: () => (available ? { available: true } : { available: false, reason: 'not pinned' }),
     retireOwner: async (ref) => {

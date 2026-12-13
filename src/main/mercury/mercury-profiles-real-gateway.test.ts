@@ -51,7 +51,8 @@ const KEYS = {
   bot2: keyFor('bot2'),
   clone: keyFor('clone'),
   spendRetry: keyFor('spend-retry'),
-  spendRefuse: keyFor('spend-refuse')
+  spendRefuse: keyFor('spend-refuse'),
+  spendGrantless: keyFor('spend-grantless')
 }
 
 const avatar: MercuryProfileSlot = { quirkyProfileId: 'real-gateway', role: 'avatar' }
@@ -137,6 +138,8 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
     const upstream = new FakeAnthropicMessages()
     const owners: MercuryOwnerProcess[] = []
     const tokens: string[] = []
+    /** The route each profile's owner runs on now, as the relay issued it. */
+    const routes = new Map<string, MercuryProviderRoute>()
     const runtimes: MercuryRuntimeFeatures[] = []
     const diagnostics: string[] = []
     const souls = new Map([
@@ -147,7 +150,8 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       ['bot-credit', '# Helper\n\nWait.\n'],
       ['bot-idle', '# Helper\n\nWait.\n'],
       ['bot-spend-retry', '# Helper\n\nWatch the spending.\n'],
-      ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n']
+      ['bot-spend-refuse', '# Helper\n\nWatch the spending.\n'],
+      ['bot-spend-grantless', '# Helper\n\nWatch the spending.\n']
     ])
     let root = ''
     let mercuryRoot = ''
@@ -222,12 +226,12 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
           issue: async (grant) => {
             const route: MercuryProviderRoute = await relay.issue(grant)
             tokens.push(route.token)
+            routes.set(grant.profileKey, route)
             return route
           },
           revokeProfile: (profileKey) => relay.revokeProfile(profileKey),
           revokeCredential: (credentialRef) => relay.revokeCredential(credentialRef)
         },
-        spend,
         ledger,
         runtime: () => ({ available: true }),
         retireOwner: (ref) => manager.retire(ref),
@@ -264,7 +268,7 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
       return client.chat(chatKey, { title: chatKey, cwd: workspace })
     }
 
-    /** One turn you sent: its spend window is open only while it runs. */
+    /** One turn you sent: its grant is open only while it runs. */
     function ownerTurn(slot: MercuryProfileSlot, chatKey: string, text: string) {
       return runTurn(slot, chatKey, text, service.openOwnerTurn(slot, `${chatKey}:${text}`))
     }
@@ -539,6 +543,48 @@ describe.skipIf(BINARY === '' || process.platform !== 'darwin')(
         expect(day.uncertainMicros).toBe(made[0]?.reservedMicros)
         expect(day.projectedMicros).toBe(day.settledMicros + day.uncertainMicros)
         expect(day.projectedMicros).toBeLessThanOrEqual(limit)
+      },
+      300_000
+    )
+
+    it.runIf(METERED)(
+      'metered: refuses a call or a turn without a grant before anything reaches the provider',
+      async () => {
+        const { slot, profileKey } = await meteredBot('bot-spend-grantless', KEYS.spendGrantless)
+        const route = routes.get(profileKey)
+        if (!route) {
+          throw new Error('the relay issued no route for this profile')
+        }
+
+        const { result, sent, made } = await accounted(
+          KEYS.spendGrantless,
+          profileKey,
+          async () => {
+            // what an owner that ignores the spend relay would send: the route's own token, no grant
+            const direct = await fetch(route.baseUrl, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-api-key': route.token },
+              body: JSON.stringify({
+                model: 'claude-sonnet-5-5',
+                max_tokens: 64,
+                messages: [{ role: 'user', content: 'Spend without a grant.' }]
+              })
+            })
+            // a turn submitted to the metering owner with no spend of its own
+            const chat = await chatOf(slot, 'grantless')
+            const submitted = await chat.submit('Run without a grant.')
+            return { status: direct.status, refusal: await direct.json(), submitted }
+          }
+        )
+
+        expect(result.status).toBe(403)
+        expect(result.refusal).toMatchObject({ error: { quirky_spend_refusal: 'grant-missing' } })
+        expect(result.submitted).toMatchObject({
+          state: 'rejected',
+          reason: 'spend_refused:grant-missing'
+        })
+        expect(sent).toHaveLength(0)
+        expect(made).toHaveLength(0)
       },
       300_000
     )

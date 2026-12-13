@@ -10,7 +10,6 @@ import {
 import type { MercuryProfileRecord, MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import type { MercuryProfileService } from '../mercury/mercury-profile-service'
 import { mercuryProfileKey } from '../mercury/mercury-profile-store'
-import { MercuryTurnBusyError } from '../mercury/mercury-spend-gate'
 import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 
@@ -23,7 +22,7 @@ export type MercuryDispatchSpend =
       /** Gives the mark back; only for a hand-over that provably sent nothing. */
       release: () => void
     }
-  | { ok: false; reason: string; busy: boolean }
+  | { ok: false; reason: string }
 
 type OriginProfiles = Pick<MercuryProfileService, 'ref'> & {
   record(slot: MercuryProfileSlot): Pick<MercuryProfileRecord, 'storeGeneration'>
@@ -89,11 +88,7 @@ export async function openMercuryDispatchSpend(
   clientMessageId: string,
   body: MercuryMessageBody
 ): Promise<MercuryDispatchSpend> {
-  const refused = (reason: string, busy = false): MercuryDispatchSpend => ({
-    ok: false,
-    reason,
-    busy
-  })
+  const refused = (reason: string): MercuryDispatchSpend => ({ ok: false, reason })
   const text = mercuryRunText(body)
   if (text === null) {
     return refused('Mercury chats take text only.')
@@ -115,9 +110,9 @@ export async function openMercuryDispatchSpend(
   if (!claim.ok) {
     return refused(CLAIM_REFUSALS[claim.reason])
   }
-  const fail = (reason: string, busy = false): MercuryDispatchSpend => {
+  const fail = (reason: string): MercuryDispatchSpend => {
     claim.release()
-    return refused(reason, busy)
+    return refused(reason)
   }
   const { origin } = claim
   if (origin.kind === 'unattended' && origin.actor !== mercuryActorOf(slot)) {
@@ -154,9 +149,6 @@ export async function openMercuryDispatchSpend(
             })
     }
   } catch (error) {
-    return fail(
-      error instanceof Error ? error.message : String(error),
-      error instanceof MercuryTurnBusyError
-    )
+    return fail(error instanceof Error ? error.message : String(error))
   }
 }

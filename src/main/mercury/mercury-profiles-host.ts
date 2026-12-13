@@ -104,7 +104,6 @@ export function installMercuryProfiles(
     registry,
     credentials,
     relay,
-    spend,
     ledger,
     runtime: () => mercuryRuntimeAvailability(deps.installed()),
     retireOwner: (ref) => manager.retire(ref),

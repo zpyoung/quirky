@@ -44,9 +44,9 @@ test.describe('Mercury spending settings', () => {
       .getByRole('button', { name: 'Switch to Mercury' })
       .click()
 
-    // no owner has connected, so the profile can't name its calls and unattended work stays off
+    // no owner has connected, so nothing may spend on the profile's key and unattended work stays off
     const own = profile.locator('[data-testid^="mercury-spend-"]').first()
-    await expect(own.getByTestId('mercury-spend-mode')).toContainText('only turns you send run', {
+    await expect(own.getByTestId('mercury-spend-mode')).toContainText('may spend on your key yet', {
       timeout: 15_000
     })
     await expect(own.getByRole('switch', { name: 'Allow work you didn’t send' })).toBeDisabled()

@@ -33,7 +33,6 @@ import type {
 } from './mercury-profile-registry'
 import type { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { MercuryProfileSpending, type MercuryTurnBudget } from './mercury-profile-spending'
-import type { LedgerSpendGate } from './mercury-spend-gate'
 import type { MercurySpendLedger } from './mercury-spend-ledger'
 import type { MercurySubmissionSpend } from './mercury-spend-turn'
 import { soulHash } from '../bots/bot-home'
@@ -44,7 +43,6 @@ export type MercuryProfileServiceDeps = {
   registry: MercuryProfileRegistry
   credentials: MercuryProviderCredentials
   relay: Pick<MercuryMessagesRelay, 'issue' | 'revokeProfile' | 'revokeCredential'>
-  spend: LedgerSpendGate
   ledger: MercurySpendLedger
   runtime: () => MercuryRuntimeAvailability
   /** Stops a profile's owner; its admitted work settles there and nothing reconnects. */
@@ -95,7 +93,6 @@ export class MercuryProfileService {
   constructor(private readonly deps: MercuryProfileServiceDeps) {
     this.spending = new MercuryProfileSpending({
       ledger: deps.ledger,
-      gate: deps.spend,
       profileKey: (slot) => mercuryProfileKey(this.ref(slot)),
       model: (slot) => deps.registry.get(slot).model,
       launchId: (profileKey) => this.launches.get(profileKey) ?? null,
@@ -329,7 +326,6 @@ export class MercuryProfileService {
         throw new MercuryResetRefusedError(unsettled)
       }
       this.deps.relay.revokeProfile(oldKey)
-      this.deps.spend.closeProfile(oldKey)
       await this.deps.retireOwner(oldRef)
       this.deps.registry.advanceGeneration(slot, fromGeneration)
       this.deps.credentials.remove(before.credentialRef)
@@ -474,7 +470,6 @@ export class MercuryProfileService {
     const ref = this.ref(slot)
     await this.deps.closeSessions(ref)
     this.deps.relay.revokeProfile(mercuryProfileKey(ref))
-    this.deps.spend.closeProfile(mercuryProfileKey(ref))
     await this.deps.retireOwner(ref)
   }
 

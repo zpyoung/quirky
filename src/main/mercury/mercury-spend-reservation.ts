@@ -37,8 +37,7 @@ export type MercuryReservationContext = {
 export function reserveMercuryAttempt(
   sql: Database.Database,
   context: MercuryReservationContext,
-  attempt: MercuryAttempt,
-  ownerTurn: (() => boolean) | undefined
+  attempt: MercuryAttempt
 ): MercuryReservation {
   const refuse = (reason: MercurySpendRefusal): MercuryReservation => ({ ok: false, reason })
   const existing = sql
@@ -47,47 +46,43 @@ export function reserveMercuryAttempt(
   if (existing) {
     return refuse('attempt-reused')
   }
-  let grant: GrantRow | null = null
   if (attempt.grantToken === null) {
-    if (!ownerTurn?.()) {
-      return refuse('grant-missing')
-    }
-  } else {
-    grant = readGrant(sql, hashGrant(attempt.grantToken))
-    if (!grant) {
-      return refuse('grant-unknown')
-    }
-    if (grant.state !== 'open') {
-      return refuse('grant-closed')
-    }
-    if (
-      grant.profile_key !== attempt.profileKey ||
-      grant.launch_id !== attempt.launchId ||
-      grant.session_id !== attempt.sessionId ||
-      grant.model !== attempt.model ||
-      attempt.admissionId === null ||
-      (grant.admission_id !== null && grant.admission_id !== attempt.admissionId)
-    ) {
-      return refuse('attribution-mismatch')
-    }
-    if (grant.admission_id === null) {
-      sql
-        .prepare('UPDATE spend_grants SET admission_id = ? WHERE grant_hash = ?')
-        .run(attempt.admissionId, grant.grant_hash)
-    }
-    if (attempt.callKind === 'delegate') {
-      const parent = sql
-        .prepare('SELECT 1 FROM spend_attempts WHERE grant_hash = ? AND call_id = ? LIMIT 1')
-        .get(grant.grant_hash, attempt.parentCallId)
-      if (!parent) {
-        return refuse('parent-missing')
-      }
+    return refuse('grant-missing')
+  }
+  const grant = readGrant(sql, hashGrant(attempt.grantToken))
+  if (!grant) {
+    return refuse('grant-unknown')
+  }
+  if (grant.state !== 'open') {
+    return refuse('grant-closed')
+  }
+  if (
+    grant.profile_key !== attempt.profileKey ||
+    grant.launch_id !== attempt.launchId ||
+    grant.session_id !== attempt.sessionId ||
+    grant.model !== attempt.model ||
+    attempt.admissionId === null ||
+    (grant.admission_id !== null && grant.admission_id !== attempt.admissionId)
+  ) {
+    return refuse('attribution-mismatch')
+  }
+  if (grant.admission_id === null) {
+    sql
+      .prepare('UPDATE spend_grants SET admission_id = ? WHERE grant_hash = ?')
+      .run(attempt.admissionId, grant.grant_hash)
+  }
+  if (attempt.callKind === 'delegate') {
+    const parent = sql
+      .prepare('SELECT 1 FROM spend_attempts WHERE grant_hash = ? AND call_id = ? LIMIT 1')
+      .get(grant.grant_hash, attempt.parentCallId)
+    if (!parent) {
+      return refuse('parent-missing')
     }
   }
   if (context.controls(attempt.profileKey).paused) {
     return refuse('paused')
   }
-  const version = grant?.price_version ?? context.currentVersion
+  const version = grant.price_version ?? context.currentVersion
   const book = context.book(version)
   const price = book ? mercuryModelPrice(book, attempt.model) : null
   if (!book || !price) {
@@ -97,7 +92,7 @@ export function reserveMercuryAttempt(
     return refuse('bound-unavailable')
   }
   const bound = mercuryCallBoundMicros(price, attempt.shape)
-  if (grant?.trigger === 'unattended' && !context.hasEnforcedLimit(attempt.profileKey)) {
+  if (grant.trigger === 'unattended' && !context.hasEnforcedLimit(attempt.profileKey)) {
     return refuse('no-limit')
   }
   const now = context.now()
@@ -112,7 +107,7 @@ export function reserveMercuryAttempt(
       return refuse('limit-reached')
     }
   }
-  if (grant && exceedsGrantCaps(sql, grant.grant_hash, bound)) {
+  if (exceedsGrantCaps(sql, grant.grant_hash, bound)) {
     return refuse('parent-limit-reached')
   }
   sql
@@ -126,7 +121,7 @@ export function reserveMercuryAttempt(
       attempt.callId,
       attempt.callKind,
       attempt.parentCallId,
-      grant?.grant_hash ?? null,
+      grant.grant_hash,
       attempt.profileKey,
       attempt.launchId,
       context.holder,

@@ -39,7 +39,7 @@ import { supportsSupervisedProviderChildLocation } from '../provider-process/sup
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
-import { mercurySubmissionIdFor, noteMercuryTurnBusy } from './mercury-supervisor-receipts'
+import { mercurySubmissionIdFor } from './mercury-supervisor-receipts'
 import {
   MercurySessionUnboundError,
   type MercurySupervisorSession
@@ -111,7 +111,7 @@ type Live = {
   revisions: MercuryRowRevisions
   admitting: number
   stopViewing: () => void
-  /** Each admitted turn's spend window, closed when that turn ends. */
+  /** Each admitted turn's spend, closed when that turn ends. */
   windows: Map<string, () => void>
   closed: boolean
 }
@@ -253,9 +253,6 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
       input.body
     )
     if (!opened.ok) {
-      if (opened.busy) {
-        noteMercuryTurnBusy(input.clientMessageId)
-      }
       return rejected(opened.reason)
     }
     const { spend, release } = opened

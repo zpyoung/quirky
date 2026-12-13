@@ -10,7 +10,6 @@ import type {
 } from '../../shared/mercury-spend'
 import type { MercuryModel } from '../../shared/mercury-profiles'
 import type { MercuryProfileSlot } from './mercury-profile-registry'
-import type { LedgerSpendGate } from './mercury-spend-gate'
 import type {
   MercurySpendLedger,
   MercurySpendTrigger,
@@ -31,7 +30,6 @@ export type MercurySpendBlock =
 
 export type MercuryProfileSpendingDeps = {
   ledger: MercurySpendLedger
-  gate: LedgerSpendGate
   profileKey: (slot: MercuryProfileSlot) => string
   model: (slot: MercuryProfileSlot) => MercuryModel
   /** The route the profile's owner runs on now, or null before it launched. */
@@ -47,7 +45,7 @@ export class MercuryProfileSpending {
 
   /** What the profile's owner showed when it last qualified. */
   noteOwnerMode(profileKey: string, hard: boolean): void {
-    this.modes.set(profileKey, hard ? 'hard' : 'owner-turns-only')
+    this.modes.set(profileKey, hard ? 'hard' : 'unmetered')
     if (hard) {
       this.deps.ledger.markHardRequired(profileKey)
     }
@@ -146,11 +144,8 @@ export class MercuryProfileSpending {
     budget: MercuryTurnBudget | null
   ): MercurySubmissionSpend {
     const profileKey = this.deps.profileKey(slot)
-    // a second turn on a profile running on the shared window is refused now, before it is sent
-    this.deps.gate.assertTurnFree(profileKey, turnKey)
     return mercurySpendTurn({
       ledger: this.deps.ledger,
-      gate: this.deps.gate,
       profileKey,
       launchId: () => this.deps.launchId(profileKey),
       actor: slot.role === 'bot' ? `bot:${slot.botId}` : 'avatar',
@@ -170,7 +165,7 @@ export class MercuryProfileSpending {
     const controls = this.deps.ledger.controls(profileKey)
     return {
       profileKey,
-      mode: this.modes.get(profileKey) ?? (controls.hardRequired ? 'hard' : 'owner-turns-only'),
+      mode: this.modes.get(profileKey) ?? (controls.hardRequired ? 'hard' : 'unmetered'),
       controls,
       periods: this.deps.ledger.totals(profileKey),
       unattendedReady: this.unattendedReady(slot)

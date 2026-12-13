@@ -1,6 +1,7 @@
 // A loopback stand-in for Anthropic and a client for the relay's routes, shared by relay tests.
 // Nothing here reaches a real provider or holds a real key.
 
+import { randomUUID } from 'node:crypto'
 import {
   createServer,
   request,
@@ -102,6 +103,39 @@ export function grant(
   model = 'claude-sonnet-5-5'
 ): MercuryRouteGrant {
   return { profileKey, credentialRef, admit: () => ({ model }) }
+}
+
+/** One turn's grant on `route`, as a metering owner holds it: each call made with the returned
+ *  headers is a fresh attempt of a fresh call under that grant. */
+export function attributedTurn(
+  spend: { ledger: MercurySpendLedger },
+  route: { launchId: string },
+  profileKey = 'profile-a'
+): () => Record<string, string> {
+  const minted = spend.ledger.mintGrant({
+    profileKey,
+    launchId: route.launchId,
+    actor: 'avatar',
+    role: 'avatar',
+    trigger: 'owner',
+    sessionId: 'sess_01',
+    submissionId: randomUUID(),
+    assignmentId: null,
+    parentGrantHash: null,
+    capMicros: null,
+    model: 'claude-sonnet-5-5'
+  })
+  if ('refused' in minted) {
+    throw new Error(minted.refused)
+  }
+  return () => ({
+    'x-quirky-spend-grant': minted.token,
+    'x-quirky-session': 'sess_01',
+    'x-quirky-admission': 'adm_01',
+    'x-quirky-call-id': randomUUID(),
+    'x-quirky-attempt-id': randomUUID(),
+    'x-quirky-call-kind': 'turn'
+  })
 }
 
 export type Reply = { status: number; headers: IncomingMessage['headers']; body: string }

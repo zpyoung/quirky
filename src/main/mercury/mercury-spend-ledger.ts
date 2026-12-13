@@ -378,14 +378,11 @@ export class MercurySpendLedger {
     })
   }
 
-  /**
-   * Reserves one attempt's worst-case cost against every limit it falls under, or refuses it.
-   * `ownerTurn` authorizes an attempt without a grant on an owner that can't send one; it is
-   * consulted only for such an attempt and never widens what a grant allows.
-   */
-  reserve(attempt: MercuryAttempt, ownerTurn?: () => boolean): MercuryReservation {
+  /** Reserves one attempt's worst-case cost against every limit it falls under, or refuses it. An
+   *  attempt without a grant is always refused: every billable call names its admission. */
+  reserve(attempt: MercuryAttempt): MercuryReservation {
     try {
-      return this.write(() => reserveMercuryAttempt(this.sql(), this.context, attempt, ownerTurn))
+      return this.write(() => reserveMercuryAttempt(this.sql(), this.context, attempt))
     } catch {
       return { ok: false, reason: 'ledger-unavailable' }
     }
