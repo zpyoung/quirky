@@ -78,18 +78,19 @@ jobs:
           cat .cache/results/runtime/runner-python.txt
       - name: Fetch the upstream gateway contract
         run: curl -fsSL "https://raw.githubusercontent.com/NousResearch/hermes-agent/${HERMES_REF}/apps/shared/src/gateway-contract.openrpc.json" -o .cache/openrpc.json
-      - name: Start file and exec tracing of hermes-gateway
+      - name: Start file tracing of hermes-gateway
         run: |
+          date '+%Y-%m-%d %H:%M:%S' > .cache/trace-start.txt
           sudo nohup fs_usage -w hermes-gateway > .cache/fs_usage.txt 2>/dev/null &
           sleep 3
       - name: Run qualification scenarios
         run: node tests/tools/mercury-qualification/run-mercury.mjs --binary .cache/mercury-build/hermes-gateway --out .cache/results --openrpc .cache/openrpc.json
-      - name: Summarize runtime trace and sandbox denials
+      - name: Summarize runtime trace, sandbox exec reports and denials
         if: always()
         run: |
           sudo pkill -INT fs_usage || true
           sleep 2
-          log show --last 90m --style syslog --predicate 'sender == "Sandbox"' 2>/dev/null | grep hermes-gateway > .cache/sandbox.txt || true
+          log show --start "$(cat .cache/trace-start.txt)" --style syslog --predicate 'sender == "Sandbox"' 2>/dev/null | grep -E 'hermes-gateway|process-exec' > .cache/sandbox.txt || true
           node tests/tools/mercury-qualification/trace-summary.mjs .cache/fs_usage.txt .cache/sandbox.txt .cache/results/runtime/trace-summary.json
           cp .cache/mercury-build/provenance.json .cache/mercury-build/linked-libraries.txt .cache/mercury-build/binary-python-strings.txt .cache/results/runtime/ || true
       - uses: actions/upload-artifact@v7

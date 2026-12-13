@@ -5,80 +5,80 @@
     "lazy_per_profile_owners": {
       "processes_running": 6,
       "dormant_profiles_running": 0,
-      "all_active_ready_sequential_ms": 1069.38,
-      "cold_start_ms_median": 196.33,
-      "first_delta_ms_median": 14.3,
+      "all_active_ready_sequential_ms": 639.4,
+      "cold_start_ms_median": 106.53,
+      "first_delta_ms_median": 14.53,
       "idle": {
         "duration_s": 30,
-        "rss_mib_max": 172.25,
-        "rss_mib_mean": 172.11,
-        "cpu_seconds": 0.45,
-        "cpu_percent_of_one_core": 1.5,
+        "rss_mib_max": 173.69,
+        "rss_mib_mean": 173.5,
+        "cpu_seconds": 0.68,
+        "cpu_percent_of_one_core": 2.27,
         "process_count_max": 6
       },
       "rss_mib_per_process": [
-        28.63,
-        29.06,
-        28.47,
-        28.59,
-        29,
-        28.5
+        29.03,
+        28.89,
+        28.73,
+        29.23,
+        29.16,
+        28.64
       ],
-      "lazy_wake_to_first_reply_ms": 836.35,
+      "lazy_wake_to_first_reply_ms": 196.5,
       "lazy_wake_first": {
-        "session_create_ms": 26.23,
-        "submit_to_provider_ms": 27.12,
-        "submit_to_first_delta_ms": 29.8,
-        "submit_to_complete_ms": 29.82,
+        "session_create_ms": 41.3,
+        "submit_to_provider_ms": 24.55,
+        "submit_to_first_delta_ms": 28.37,
+        "submit_to_complete_ms": 28.49,
         "ok": true
       },
       "per_profile": {
         "avatar": {
-          "cold_start_ms": 180.81,
-          "session_create_ms": 16.55,
-          "submit_to_provider_ms": 12.23,
-          "submit_to_first_delta_ms": 13.56,
-          "submit_to_complete_ms": 13.57,
+          "cold_start_ms": 110.82,
+          "session_create_ms": 17.18,
+          "submit_to_provider_ms": 42.09,
+          "submit_to_first_delta_ms": 44.15,
+          "submit_to_complete_ms": 44.16,
           "ok": true
         },
         "bot-1": {
-          "cold_start_ms": 196.33,
-          "session_create_ms": 12.87,
-          "submit_to_provider_ms": 12.61,
-          "submit_to_first_delta_ms": 14.3,
-          "submit_to_complete_ms": 14.32,
+          "cold_start_ms": 111.63,
+          "session_create_ms": 14.66,
+          "submit_to_provider_ms": 12.69,
+          "submit_to_first_delta_ms": 15.23,
+          "submit_to_complete_ms": 15.24,
           "ok": true
         },
         "bot-2": {
-          "cold_start_ms": 207.33,
-          "session_create_ms": 13.41,
-          "submit_to_provider_ms": 11.29,
-          "submit_to_first_delta_ms": 12.87,
-          "submit_to_complete_ms": 12.88,
+          "cold_start_ms": 101.5,
+          "session_create_ms": 13.96,
+          "submit_to_provider_ms": 11.44,
+          "submit_to_first_delta_ms": 12.93,
+          "submit_to_complete_ms": 12.95,
           "ok": true
         },
         "bot-3": {
-          "cold_start_ms": 203.25,
-          "session_create_ms": 16.1,
-          "submit_to_provider_ms": 12.82,
-          "submit_to_first_delta_ms": 14.64,
-          "submit_to_complete_ms": 14.69,
+          "cold_start_ms": 106.53,
+          "session_create_ms": 12.84,
+          "submit_to_provider_ms": 11.95,
+          "submit_to_first_delta_ms": 13.29,
+          "submit_to_complete_ms": 13.33,
           "ok": true
         },
         "bot-4": {
-          "cold_start_ms": 127.43,
-          "session_create_ms": 14.8,
-          "submit_to_provider_ms": 13.21,
-          "submit_to_first_delta_ms": 14.82,
-          "submit_to_complete_ms": 14.83,
+          "cold_start_ms": 103.15,
+          "session_create_ms": 20.62,
+          "submit_to_provider_ms": 12.81,
+          "submit_to_first_delta_ms": 14.53,
+          "submit_to_complete_ms": 14.55,
           "ok": true
         },
         "bot-5": {
-          "cold_start_ms": 153.46,
-          "session_create_ms": 12.5,
-          "submit_to_provider_ms": 12.05,
-          "submit_to_first_delta_ms": 14.12,
-          "submit_to_complete_ms": 14.15,
+          "cold_start_ms": 105.16,
+          "session_create_ms": 14.05,
+          "submit_to_provider_ms": 12.71,
+          "submit_to_first_delta_ms": 14.32,
+          "submit_to_complete_ms": 14.34,
           "ok": true
         }
       }
@@ -86,7 +86,7 @@
     "shared_host_active": {
       "profiles_mounted": 6,
       "processes_running": 1,
-      "host_ready_ms": 297.19,
+      "host_ready_ms": 439.47,
       "startup_record_shape": {
         "http_url": "http://127.0.0.1:<PORT>",
         "implementation": "hermes-rust",
@@ -129,13 +129,13 @@
           }
         ]
       },
-      "first_delta_ms_median": 17.43,
+      "first_delta_ms_median": 19.75,
       "idle": {
         "duration_s": 30,
-        "rss_mib_max": 76.28,
-        "rss_mib_mean": 76.25,
-        "cpu_seconds": 0.45,
-        "cpu_percent_of_one_core": 1.5,
+        "rss_mib_max": 83.16,
+        "rss_mib_mean": 83.14,
+        "cpu_seconds": 0.62,
+        "cpu_percent_of_one_core": 2.07,
         "process_count_max": 1
       },
       "isolation": {
@@ -148,45 +148,45 @@
       },
       "per_profile": {
         "avatar": {
-          "session_create_ms": 31.64,
-          "submit_to_provider_ms": 14.3,
-          "submit_to_first_delta_ms": 16.01,
-          "submit_to_complete_ms": 16.03,
+          "session_create_ms": 57.6,
+          "submit_to_provider_ms": 21.96,
+          "submit_to_first_delta_ms": 25.92,
+          "submit_to_complete_ms": 25.97,
           "ok": true
         },
         "bot-1": {
-          "session_create_ms": 14.8,
-          "submit_to_provider_ms": 14.07,
-          "submit_to_first_delta_ms": 17.02,
-          "submit_to_complete_ms": 17.08,
+          "session_create_ms": 22.04,
+          "submit_to_provider_ms": 14.82,
+          "submit_to_first_delta_ms": 17.34,
+          "submit_to_complete_ms": 17.36,
           "ok": true
         },
         "bot-2": {
-          "session_create_ms": 21.47,
-          "submit_to_provider_ms": 11.37,
-          "submit_to_first_delta_ms": 14.38,
-          "submit_to_complete_ms": 14.43,
+          "session_create_ms": 25.6,
+          "submit_to_provider_ms": 16.6,
+          "submit_to_first_delta_ms": 19.75,
+          "submit_to_complete_ms": 19.77,
           "ok": true
         },
         "bot-3": {
-          "session_create_ms": 23.55,
-          "submit_to_provider_ms": 14.59,
-          "submit_to_first_delta_ms": 17.43,
-          "submit_to_complete_ms": 17.49,
+          "session_create_ms": 22.22,
+          "submit_to_provider_ms": 13.86,
+          "submit_to_first_delta_ms": 15.87,
+          "submit_to_complete_ms": 15.89,
           "ok": true
         },
         "bot-4": {
-          "session_create_ms": 21.91,
-          "submit_to_provider_ms": 15.3,
-          "submit_to_first_delta_ms": 18.48,
-          "submit_to_complete_ms": 18.5,
+          "session_create_ms": 24.29,
+          "submit_to_provider_ms": 16.52,
+          "submit_to_first_delta_ms": 19.63,
+          "submit_to_complete_ms": 19.67,
           "ok": true
         },
         "bot-5": {
-          "session_create_ms": 21.43,
-          "submit_to_provider_ms": 18.18,
-          "submit_to_first_delta_ms": 20.61,
-          "submit_to_complete_ms": 20.63,
+          "session_create_ms": 20.88,
+          "submit_to_provider_ms": 19.5,
+          "submit_to_first_delta_ms": 22.57,
+          "submit_to_complete_ms": 22.63,
           "ok": true
         }
       }
@@ -194,7 +194,7 @@
     "shared_host_all": {
       "profiles_mounted": 26,
       "processes_running": 1,
-      "host_ready_ms": 1189.85,
+      "host_ready_ms": 1372.52,
       "startup_record_shape": {
         "http_url": "http://127.0.0.1:<PORT>",
         "implementation": "hermes-rust",
@@ -357,13 +357,13 @@
           }
         ]
       },
-      "first_delta_ms_median": 16.04,
+      "first_delta_ms_median": 26.55,
       "idle": {
         "duration_s": 30,
-        "rss_mib_max": 93.88,
-        "rss_mib_mean": 93.84,
-        "cpu_seconds": 1.88,
-        "cpu_percent_of_one_core": 6.27,
+        "rss_mib_max": 92.91,
+        "rss_mib_mean": 92.87,
+        "cpu_seconds": 1.97,
+        "cpu_percent_of_one_core": 6.57,
         "process_count_max": 1
       },
       "isolation": {
@@ -376,45 +376,45 @@
       },
       "per_profile": {
         "avatar": {
-          "session_create_ms": 97.56,
-          "submit_to_provider_ms": 15.94,
-          "submit_to_first_delta_ms": 17.9,
-          "submit_to_complete_ms": 17.96,
+          "session_create_ms": 119.77,
+          "submit_to_provider_ms": 21.91,
+          "submit_to_first_delta_ms": 28.14,
+          "submit_to_complete_ms": 28.18,
           "ok": true
         },
         "bot-1": {
-          "session_create_ms": 14.23,
-          "submit_to_provider_ms": 13.6,
-          "submit_to_first_delta_ms": 16.04,
-          "submit_to_complete_ms": 16.07,
+          "session_create_ms": 28.05,
+          "submit_to_provider_ms": 15.24,
+          "submit_to_first_delta_ms": 17.3,
+          "submit_to_complete_ms": 17.33,
           "ok": true
         },
         "bot-2": {
-          "session_create_ms": 26.54,
-          "submit_to_provider_ms": 19.36,
-          "submit_to_first_delta_ms": 21.13,
-          "submit_to_complete_ms": 21.26,
+          "session_create_ms": 21.46,
+          "submit_to_provider_ms": 34.38,
+          "submit_to_first_delta_ms": 46.29,
+          "submit_to_complete_ms": 46.41,
           "ok": true
         },
         "bot-3": {
-          "session_create_ms": 14.03,
-          "submit_to_provider_ms": 8.3,
-          "submit_to_first_delta_ms": 9.75,
-          "submit_to_complete_ms": 9.78,
+          "session_create_ms": 31.38,
+          "submit_to_provider_ms": 14.65,
+          "submit_to_first_delta_ms": 17.13,
+          "submit_to_complete_ms": 17.21,
           "ok": true
         },
         "bot-4": {
-          "session_create_ms": 14.93,
-          "submit_to_provider_ms": 9.1,
-          "submit_to_first_delta_ms": 10.56,
-          "submit_to_complete_ms": 10.58,
+          "session_create_ms": 37.41,
+          "submit_to_provider_ms": 22.18,
+          "submit_to_first_delta_ms": 26.55,
+          "submit_to_complete_ms": 26.56,
           "ok": true
         },
         "bot-5": {
-          "session_create_ms": 13.71,
-          "submit_to_provider_ms": 9.36,
-          "submit_to_first_delta_ms": 10.8,
-          "submit_to_complete_ms": 10.82,
+          "session_create_ms": 15.52,
+          "submit_to_provider_ms": 9.82,
+          "submit_to_first_delta_ms": 11.37,
+          "submit_to_complete_ms": 11.39,
           "ok": true
         }
       }
@@ -424,10 +424,10 @@
     "binary_bytes": 84254720,
     "active_profile_bytes_median": 3534848,
     "dormant_profile_bytes_median": 2478080,
-    "all_profiles_bytes": 72744960
+    "all_profiles_bytes": 71852032
   },
   "dormant_seed": {
-    "cold_start_ms_median": 199.21,
-    "first_delta_ms_median": 22.85
+    "cold_start_ms_median": 179.41,
+    "first_delta_ms_median": 19.4
   }
 }

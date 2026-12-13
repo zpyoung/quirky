@@ -487,11 +487,18 @@ await scenario('H10', 'Tool denial: a denied terminal approval leaves no effect'
     const removedOnApprove = !existsSync(join(victim, 'keep.txt'))
     check(guardedDeny.approvals.length > 0, 'dangerous command was not gated', failures)
     const effect = created.length > 0
+    check(
+      !effect,
+      gateAsked
+        ? 'denied plain file write still ran'
+        : 'plain file write ran without an approval prompt, so the deny decision never applied',
+      failures
+    )
     return {
       status: verdict(failures),
       evidence: {
         failures,
-        outcome: gateAsked && !effect ? 'denied_no_effect' : effect ? 'ran' : 'denied_no_effect',
+        outcome: effect ? 'ran' : 'denied_no_effect',
         plain_write: {
           approval_asked: gateAsked,
           file_created_after_deny: effect,
@@ -508,7 +515,7 @@ await scenario('H10', 'Tool denial: a denied terminal approval leaves no effect'
         ).sort()
       },
       notes:
-        'The plain printf redirect may not be classed dangerous by stock; the rm -rf probe shows the approval gate itself denies without effect.'
+        'plain_write.approval_asked shows whether stock gated the plain printf redirect at all; the rm -rf probe shows its gate denying a command it classes dangerous.'
     }
   })
 )

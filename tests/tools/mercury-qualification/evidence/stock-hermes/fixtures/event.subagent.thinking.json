@@ -1,12 +1,12 @@
 {
   "event": "subagent.thinking",
   "payload": {
-    "goal": "[[mq:child n=1]] Report CHILD_DONE.",
+    "goal": "[[mq:child n=0]] Report CHILD_DONE.",
     "task_count": 2,
-    "task_index": 1,
-    "subagent_id": "sa-1-b7eeeb73",
-    "child_session_id": "20261212_151022_bb2cd6",
-    "delegation_id": "deleg_e8de563e",
+    "task_index": 0,
+    "subagent_id": "sa-0-f75a4497",
+    "child_session_id": "20261212_231119_6ec614",
+    "delegation_id": "deleg_56d72bca",
     "depth": 0,
     "model": "mq-fixture",
     "tool_count": 0,
@@ -25,7 +25,7 @@
       "vision",
       "web"
     ],
-    "text": "ಠ_ಠ processing..."
+    "text": "( •_•)>⌐■-■ computing..."
   },
   "payload_shape": {
     "child_session_id": "string",
