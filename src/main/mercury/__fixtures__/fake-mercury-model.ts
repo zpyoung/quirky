@@ -8,8 +8,8 @@ export type FakeModelRequest = {
   scenario: string | null
   afterTool: boolean
   toolResult: string
-  /** Every system message the owner sent, joined: where it puts recalled notes. */
-  systemText: string
+  /** The newest user message as the owner sent it, which is where it appends recalled notes. */
+  userText: string
   /** The names of the tools the owner offered on this request. */
   tools: string[]
 }
@@ -79,10 +79,7 @@ export class FakeMercuryModel {
         scenario,
         afterTool: last?.role === 'tool',
         toolResult: last?.role === 'tool' ? contentText(last.content) : '',
-        systemText: messages
-          .filter((message) => message.role === 'system')
-          .map((message) => contentText(message.content))
-          .join('\n'),
+        userText: contentText(user?.content),
         tools: readToolNames(body)
       }
       this.requests.push(entry)

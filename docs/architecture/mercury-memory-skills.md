@@ -33,7 +33,7 @@ A chat's bind gets learning tools only from [`mercury-learning-grant.ts`](../../
 
 Each is `required: false`, so an owner that withholds one still binds the chat. Nothing else adds a tool: a skill's requested access is shown and granted by nothing, and a delegated child gets at most its parent's tools. Opt-ins reach only owners that bind sessions with `mcp-session-binding-v1`; on any other owner a chat binds the empty grant, and Settings says so.
 
-Recall is the owner's own switch. Notes go into the profile's own unrestricted chats while `memory_enabled` and `user_profile_enabled` are on, and Settings shows and sets those two keys. Scheduled, channel and restricted turns never recall. A recalled note is context for the model and never changes a grant.
+Recall is the owner's own switch. Notes go into the profile's own unrestricted chats while `memory_enabled` and `user_profile_enabled` are on, and Settings shows and sets those two keys. Scheduled, channel and restricted turns never recall. The owner appends recalled notes to the user's turn as one quoted string labelled as data, so a note is context for the model and never changes a grant.
 
 Project notes reach only sessions created with their project. Quirky creates each session with the owner project for the exact folder it opened the chat in (`projects.create` is idempotent per folder), and it never sets a default project. No model input names a project.
 
