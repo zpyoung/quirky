@@ -239,16 +239,19 @@ describe('a paired phone driving a desktop-hosted Mercury supervisor', () => {
     }
   }
 
-  function pair(scope: 'mobile' | 'runtime', name: string): PairingOffer & { url: string } {
+  function pair(
+    scope: 'mobile' | 'runtime',
+    name: string
+  ): PairingOffer & { pairedDeviceId: string; url: string } {
     const offer = server.createPairingOffer({ address: '127.0.0.1', name, scope })
     if (!offer.available) {
       throw new Error('pairing unavailable')
     }
     const parsed = parsePairingCode(offer.pairingUrl)
-    if (!parsed) {
-      throw new Error('unreadable pairing code')
+    if (!parsed?.pairedDeviceId) {
+      throw new Error('pairing code names no device')
     }
-    return { ...parsed, url: offer.pairingUrl }
+    return { ...parsed, pairedDeviceId: parsed.pairedDeviceId, url: offer.pairingUrl }
   }
 
   /** Connects the phone over E2EE and declares what it renders, as the app does on connect. */
