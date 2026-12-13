@@ -463,7 +463,12 @@ export const BOT_METHODS = [
       assertBotOwner(context)
       const bound = requireBots(context)
       const bot = requireBot(bound, params.botId)
-      const chat = bound.runtime.homeChat(bot.id)
+      const current = bound.runtime.homeChat(bot.id)
+      // opening a Mercury bot with no live Home is your start of it, sent as your own turn
+      const chat =
+        current?.sessionId == null
+          ? ((await bound.runtime.startOwnerHome(bot.id)) ?? current)
+          : current
       if (chat === null || chat.sessionId === null) {
         throw new PublicRpcError(
           'unavailable',

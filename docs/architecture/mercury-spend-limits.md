@@ -68,12 +68,17 @@ and refuses any message without one. Nothing a renderer, phone or model sends ca
 - **Yours:** `agentSession.send` and Send-now mark a send as yours only when it carries your
   transport's provenance. A queued card goes out under a fresh id, so the adapter follows its
   journal link back to the id it was queued with. Marks live in memory, so a card still queued
-  across a restart is refused and you send it again.
+  across a restart is refused and you send it again. Two starts are yours too, each passed
+  down explicitly from an RPC that checked your transport. One is the avatar start that turning
+  the avatar on or switching its engine asks for. The other is opening a Mercury bot whose Home
+  has no live chat, where the Home's seed is your turn. A restart, retry or delivery that happens
+  around either of them is still Quirky's.
 - **Quirky's:** every Bot delivery (an answered ask included, since the avatar may give the
   answer under a rule), a bot's tidy-up, the avatar's wakes and a Mercury avatar's restart seed
   are unattended. They're admitted only while the profile may spend without you, and the mark
-  names its profile, so one profile's work can't open another's turn. A budget reference that
-  doesn't read as `usd-micros:<n>` refuses the send.
+  names its profile, so one profile's work can't open another's turn. An assignment wake carries
+  its assignment id and budget reference. A reference that doesn't read as `usd-micros:<n>`
+  refuses the send.
 
 Unattended work on a profile whose owner can't meter, isn't opted in or has no limit stays
 refused, as it always has.

@@ -67,8 +67,8 @@ export function botDispatchOrigin(trigger: BotTrigger): MercuryDispatchOrigin {
     kind: 'unattended',
     actor: `bot:${trigger.botId}`,
     reason: trigger.kind,
-    assignmentId: null,
-    budgetRef: null
+    assignmentId: trigger.assignment?.assignmentId ?? null,
+    budgetRef: trigger.assignment?.budgetRef ?? null
   }
 }
 
@@ -79,5 +79,24 @@ export function botTidyUpOrigin(botId: string): MercuryDispatchOrigin {
     reason: 'tidy-up',
     assignmentId: null,
     budgetRef: null
+  }
+}
+
+/** Whether you can start a bot's Home on Mercury yourself: its profile must be ready, metered or not. */
+export function mercuryOwnerHomeStartable(
+  mercury: BotMercuryPort | undefined,
+  botId: string
+): boolean {
+  return mercury?.engine(botId) === 'mercury' && mercury.blocked(botId) === null
+}
+
+/** The seed of a Home you opened; it is sent as your turn, never as Quirky's work. */
+export function ownerHomeTrigger(botId: string): BotTrigger {
+  return {
+    botId,
+    kind: 'home',
+    title: 'Home',
+    askedBy: 'owner',
+    text: '[Quirky: your owner opened your Home chat. Say in a line or two what you are working on, then end your turn.]'
   }
 }

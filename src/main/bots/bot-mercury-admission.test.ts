@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
 import {
+  botDispatchOrigin,
   mercuryAdmitsTrigger,
   mercuryBlocksToolFree,
+  mercuryOwnerHomeStartable,
   type BotMercuryPort
 } from './bot-mercury-admission'
 import type { BotTrigger } from './bot-trigger-queue'
@@ -80,5 +82,31 @@ describe('mercuryBlocksToolFree', () => {
     expect(mercuryBlocksToolFree(undefined, 'bot-1')).toBeNull()
     expect(onClaude.refused).toEqual([])
     expect(mercuryBlocksToolFree(port('mercury', null, true).mercury, 'bot-1')).toBeNull()
+  })
+})
+
+describe('who a bot delivery is from', () => {
+  it("is Quirky's work even when the owner asked, charged to the assignment it carries", () => {
+    const assignment = { assignmentId: 'asg-1', budgetRef: 'usd-micros:250000' }
+    expect(botDispatchOrigin(trigger({ askedBy: 'owner', assignment }))).toEqual({
+      kind: 'unattended',
+      actor: 'bot:bot-1',
+      reason: 'home',
+      ...assignment
+    })
+    expect(botDispatchOrigin(trigger({ kind: 'timer' }))).toMatchObject({
+      kind: 'unattended',
+      assignmentId: null,
+      budgetRef: null
+    })
+  })
+
+  it('lets you start a Home only on a ready Mercury profile', () => {
+    expect(mercuryOwnerHomeStartable(port('mercury').mercury, 'bot-1')).toBe(true)
+    expect(mercuryOwnerHomeStartable(port('mercury', 'runtime-unavailable').mercury, 'bot-1')).toBe(
+      false
+    )
+    expect(mercuryOwnerHomeStartable(port('claude').mercury, 'bot-1')).toBe(false)
+    expect(mercuryOwnerHomeStartable(undefined, 'bot-1')).toBe(false)
   })
 })

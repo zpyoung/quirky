@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BOT_DELIVERY_MAX_ATTEMPTS } from '../../shared/bots/bot-delivery-types'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import type { MercuryProfileBlock } from '../../shared/mercury-profiles'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 import { BotDatabase } from './bot-database'
 import type { BotReceiptLookup } from './bot-delivery-attempt'
 import { botDeliveryView } from './bot-delivery-rows'
@@ -45,6 +46,7 @@ class FakeHost {
   readonly launched = new Map<string, string>()
   readonly sentOps = new Set<string>()
   readonly titles: string[] = []
+  readonly origins: (MercuryDispatchOrigin | undefined)[] = []
   rejected = 0
   receiptAnswer: ((sessionId: string) => BotReceiptLookup | null) | null = null
   /** Sessions whose receipt lookup never answers, as a stuck owner's would not. */
@@ -63,7 +65,9 @@ class FakeHost {
         home: { folderWorkspaceId: string }
         sessionId: string
         title: string
+        origin?: MercuryDispatchOrigin
       }) => {
+        this.origins.push(args.origin)
         const behavior = this.behavior.get(args.home.folderWorkspaceId) ?? 'ok'
         if (behavior === 'reject') {
           this.rejected += 1
@@ -553,6 +557,27 @@ describe('Mercury admission', () => {
     }
     return port
   }
+
+  it('starts a Home you open as your turn, which unattended work cannot borrow', async () => {
+    let blocked: MercuryProfileBlock | null = 'runtime-unavailable'
+    const runtime = makeRuntime({ mercury: mercuryPort(() => blocked) })
+    addBot(botDefinition('bot-m'))
+    expect(await runtime.startOwnerHome('bot-m')).toBeNull()
+    blocked = null
+    addReminder('bot-m', 'r1', now)
+    await scheduler(runtime).tick()
+    expect(host.origins).toEqual([])
+
+    expect(await runtime.startOwnerHome('bot-m')).toMatchObject({ botId: 'bot-m', kind: 'home' })
+    // a second open finds the live Home and starts nothing
+    expect(await runtime.startOwnerHome('bot-m')).toBeNull()
+    now += 20 * TICK_MS
+    await scheduler(runtime).tick()
+    expect(runtime.deliveries.list('bot-m')).toEqual([
+      expect.objectContaining({ state: 'ready', reason: 'refused:unattended-unmetered' })
+    ])
+    expect(host.origins).toEqual([{ kind: 'owner' }])
+  })
 
   it('holds unattended work for a Mercury bot without spending attempts or wakes, and says so once', async () => {
     const runtime = makeRuntime({ mercury: mercuryPort(() => null) })

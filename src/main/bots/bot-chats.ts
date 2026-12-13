@@ -28,6 +28,8 @@ import {
   botChatAgent,
   botDispatchOrigin,
   mercuryBlocksToolFree,
+  mercuryOwnerHomeStartable,
+  ownerHomeTrigger,
   type BotMercuryPort
 } from './bot-mercury-admission'
 import {
@@ -42,6 +44,7 @@ import { prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
 import type { BotChatLauncher } from './bot-chat-launcher-port'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 
 export type { BotChatLauncher } from './bot-chat-launcher-port'
 
@@ -432,7 +435,8 @@ export class BotChats {
     trigger: BotTrigger,
     existing: BotChat | null,
     fence: ReviewWakeFence | undefined,
-    attempt: BotDeliveryAttempt | undefined
+    attempt: BotDeliveryAttempt | undefined,
+    origin: MercuryDispatchOrigin = botDispatchOrigin(trigger)
   ): Promise<BotChat | null> {
     const home = await this.deps.launcher.ensureHome(bot)
     const review = fence !== undefined
@@ -468,7 +472,7 @@ export class BotChats {
         title: `${bot.name} · ${chat.title}`,
         ...(fence ? { beforePrompt: fence.beforeRun } : {}),
         ...(seedId === null ? {} : { operationId: seedId }),
-        origin: botDispatchOrigin(trigger),
+        origin,
         agent
       })
       if (fence?.isCurrent() === false) {
@@ -573,5 +577,24 @@ export class BotChats {
   /** The bot's Home chat, where your messages count as your instructions. */
   homeChat(botId: string): BotChat | null {
     return this.store.getHomeChat(botId)
+  }
+
+  /** Your opening of a Mercury bot whose Home has no live chat: its seed is your turn. */
+  startOwnerHome(botId: string): Promise<BotChat | null> {
+    return this.serialized(botId, async () => {
+      const bot = this.deps.store.getBot(botId)
+      const home = this.homeChat(botId)
+      if (
+        bot === null ||
+        bot.deletedAt !== null ||
+        home?.sessionId != null ||
+        !this.isRunnable(botId) ||
+        !mercuryOwnerHomeStartable(this.deps.mercury, botId)
+      ) {
+        return null
+      }
+      const trigger = ownerHomeTrigger(botId)
+      return this.startChat(bot, trigger, home, undefined, undefined, { kind: 'owner' })
+    })
   }
 }
