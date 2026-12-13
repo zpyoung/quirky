@@ -7,7 +7,7 @@ import { isAllowedPluginGitUrl } from '../../shared/plugins/plugin-install-lockf
 import { readQuirkyCliVersion } from '../cli-version'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getRequiredStringFlag } from '../flags'
-import { buildPlugin, createPlugin, watchPlugin } from '../plugin-build'
+import { packPlugin, createPlugin, watchPlugin } from '../plugin-build'
 import { RuntimeClientError } from '../runtime/types'
 import { printResult } from '../format'
 
@@ -145,7 +145,7 @@ export const PLUGIN_HANDLERS: Record<string, CommandHandler> = {
     console.log(json ? JSON.stringify({ path }) : path)
   },
   'plugin pack': async ({ cwd, json }) => {
-    const result = await buildPlugin(cwd, version())
+    const result = await packPlugin(cwd, version())
     console.log(json ? JSON.stringify(result) : result.path)
   },
   'plugin dev': async ({ cwd }) => watchPlugin(cwd, version()),

@@ -186,6 +186,10 @@ export class PluginPanelController {
       }
     }
   }
+  reconcile() {
+    this.sessions.retain((binding) => this.bindingIsCurrent(binding))
+  }
+
   revokeOwner(ownerKey: string): void {
     this.checks.delete(ownerKey)
     this.sessions.revokeOwner(ownerKey)

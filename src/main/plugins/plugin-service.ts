@@ -163,6 +163,7 @@ export class PluginService {
   private publishRevisions(): void {
     const approved = this.approvedPlugins()
     const events = this.generations.reconcile(approved)
+    this.panels.reconcile()
     this.workflows.reconcile(approved)
     this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {

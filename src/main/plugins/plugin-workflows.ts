@@ -78,7 +78,13 @@ export class PluginWorkflows {
     }
     if (plugin.projectId) {
       const identity = this.identity(plugin, plugin.projectId, 'purge')
-      await this.db.call(identity, 'purge', {})
+      try {
+        await this.db.call(identity, 'purge', {})
+      } finally {
+        if (!this.active.size) {
+          this.db.close()
+        }
+      }
     }
   }
   async migrate(plugin: ValidDiscoveredPlugin, signal: AbortSignal) {
@@ -146,6 +152,9 @@ export class PluginWorkflows {
         a.identity.handlers.length ||
         a.plugin.manifest.contributes.events.some((e) => e.on === 'agent.session.completed')
     )
+    if (!this.active.size) {
+      this.db.close()
+    }
     if (!scheduled) {
       clearInterval(this.timer)
       this.timer = undefined

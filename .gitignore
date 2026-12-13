@@ -8,6 +8,8 @@ src/**/*.js
 src/**/*.d.ts
 /electron.vite.config.js
 /electron.vite.config.d.ts
+!src/packages/plugin-sdk/*.d.ts
+!src/packages/plugin-sdk/*.js
 !src/main/types/hosted-git-info.d.ts
 !src/preload/api-types.d.ts
 !src/preload/index.d.ts

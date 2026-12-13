@@ -76,6 +76,14 @@ export class PluginPanelSessions {
     )
   }
 
+  retain(current: (binding: PluginPanelSessionBinding) => boolean) {
+    for (const [token, session] of this.sessions) {
+      if (!current(session)) {
+        this.delete(token, session)
+      }
+    }
+  }
+
   revokeOwner(ownerKey: string): void {
     for (const [token, session] of this.sessions) {
       if (session.ownerKey === ownerKey) {
