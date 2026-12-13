@@ -87,6 +87,8 @@ export function relayFor(upstream: Upstream, spend = newGate()) {
     openCredential: (ref) => KEYS[ref] ?? null,
     spend,
     onProviderFault: (profileKey, fault) => faults.push({ profileKey, fault }),
+    // as the host does: a revoked route ends every grant minted for its launch
+    onRouteRevoked: (launchId) => spend.ledger.closeLaunch(launchId),
     upstream: { url: upstream.url },
     now: () => 1_000
   })

@@ -286,7 +286,11 @@ describe.skipIf(!BINARY || process.platform !== 'darwin')(
       const chat = await ownerTurn(avatar, 'avatar-home', 'Say hello.')
 
       const [request] = upstream.forKey(KEYS.avatar)
-      expect(request).toMatchObject({ model: 'claude-sonnet-5-5', stream: true })
+      // a refused call names its reason in the turn's outcome and rows, which this shows on failure
+      expect(
+        request,
+        JSON.stringify({ admission: chat.admissions().at(-1), rows: chat.rows().slice(-4) })
+      ).toMatchObject({ model: 'claude-sonnet-5-5', stream: true })
       expect(chat.admissions().at(-1)?.state).toBe('terminal')
       expect(
         chat

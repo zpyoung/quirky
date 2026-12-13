@@ -269,7 +269,7 @@ describe('MercuryProfileService reset', () => {
     const h = await harness()
     await makeReady(h, avatar)
     const ref = h.service.ref(avatar)
-    const closeOpenTurn = h.service.openOwnerTurn(avatar, 'turn-open')
+    const openTurn = h.service.openOwnerTurn(avatar, 'turn-open')
     let release!: (count: number) => void
     h.setUnsettled(() => new Promise<number>((resolve) => (release = resolve)))
 
@@ -282,7 +282,7 @@ describe('MercuryProfileService reset', () => {
     await expect(h.service.reset(avatar, 0)).rejects.toThrow(/already being reset/)
 
     // the open turn settled before the count came back, so the reset goes ahead
-    closeOpenTurn()
+    openTurn.close()
     release(0)
     await expect(resetting).resolves.toMatchObject({ storeGeneration: 1 })
     expect(h.service.readiness(avatar)).toMatchObject({
