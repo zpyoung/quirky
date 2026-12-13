@@ -58,7 +58,8 @@ jobs:
     name: packaged Quirky on the signed release, clean and upgraded (macOS arm64)
     needs: gate
     runs-on: macos-15
-    timeout-minutes: 120
+    # the connected journey alone waits up to 12 minutes for a confirmed schedule
+    timeout-minutes: 180
     env:
       # hidden background Electron: no window shows or takes focus on the runner
       QUIRKY_BACKGROUND_LAUNCH: '1'
@@ -85,6 +86,8 @@ jobs:
           QUIRKY_MAIN_KEEP_NAMES: '1'
           VITE_EXPOSE_STORE: 'true'
           QUIRKY_MERCURY_JOURNEY_PROVIDER: main
+          # lets beforePack accept that one switch's marker; it refuses for any release identity
+          QUIRKY_E2E_PACKAGE: mercury-signed-qualification
         run: |
           pnpm run build:release
           node config/scripts/pinned-node-downloads.mjs darwin-arm64
@@ -114,6 +117,40 @@ jobs:
           codesign --verify --deep --strict "$dir/Quirky.app"
           echo "upgrading from $previous"
           echo "QUIRKY_E2E_PREVIOUS_PACKAGED_EXECUTABLE=$dir/Quirky.app/Contents/MacOS/Quirky" >> "$GITHUB_ENV"
+      # read-only public evidence for the journey's Shepherd step: fork PR #6 at its exact head,
+      # stripped to names, states, conclusions and Actions URLs, plus that commit's objects. No
+      # token, nothing written upstream, nothing fetched is executed.
+      - name: Fetch fork PR 6 evidence for the journey
+        env:
+          PR6_HEAD: 1401959bc662d71c19935b879efb5516a327f434
+        run: |
+          dir="$RUNNER_TEMP/journey-pr6"
+          raw="$RUNNER_TEMP/journey-pr6-raw"
+          mkdir -p "$dir" "$raw"
+          api=https://api.github.com/repos/zpyoung/mercury-hermes-rust-rewrite
+          curl -fsSL "$api/pulls/6" -o "$raw/pull.json"
+          curl -fsSL "$api/pulls/6/files?per_page=100" -o "$raw/files.json"
+          curl -fsSL "$api/commits/$PR6_HEAD/check-runs?per_page=100" -o "$raw/check-runs.json"
+          node -e '
+            const fs = require("fs")
+            const [raw, dir, head] = process.argv.slice(1)
+            const read = (name) => JSON.parse(fs.readFileSync(`${raw}/${name}`, "utf8"))
+            const write = (name, value) => fs.writeFileSync(`${dir}/${name}`, JSON.stringify(value, null, 2))
+            const actions = (url) => (/^https:\/\/github\.com\/zpyoung\/mercury-hermes-rust-rewrite\/actions\/runs\/\d+(\/job\/\d+)?$/.test(url) ? url : null)
+            const pull = read("pull.json")
+            if (pull.head.sha !== head) throw new Error(`PR 6 head moved to ${pull.head.sha}`)
+            write("pull.json", { number: pull.number, state: pull.state, head: { sha: pull.head.sha }, base: { sha: pull.base.sha } })
+            write("files.json", read("files.json").map((file) => ({ filename: file.filename, status: file.status })))
+            const runs = read("check-runs.json").check_runs
+            if (runs.some((run) => run.head_sha !== head)) throw new Error("a check run belongs to another commit")
+            write("check-runs.json", { check_runs: runs.map((run) => ({ name: run.name, status: run.status, conclusion: run.conclusion, head_sha: run.head_sha, html_url: actions(run.html_url) })) })
+          ' "$raw" "$dir" "$PR6_HEAD"
+          rm -rf "$raw"
+          git init --bare --quiet "$dir/source.git"
+          git -C "$dir/source.git" fetch --quiet --depth=2 --no-tags \
+            https://github.com/zpyoung/mercury-hermes-rust-rewrite.git "$PR6_HEAD"
+          git -C "$dir/source.git" update-ref refs/heads/pr-6 "$PR6_HEAD"
+          echo "QUIRKY_JOURNEY_PR6_DIR=$dir" >> "$GITHUB_ENV"
       # each case installs the pinned release through Settings > Avatar, the app's own download
       # and signature check, and waits for exactly that version before it chooses Mercury
       - name: Run the signed-qualification project
