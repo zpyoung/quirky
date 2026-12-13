@@ -72,6 +72,15 @@ export class PluginWorkflows {
 
     return identity
   }
+  async purge(plugin: ValidDiscoveredPlugin) {
+    if (this.active.has(plugin.pluginKey)) {
+      throw new Error('busy')
+    }
+    if (plugin.projectId) {
+      const identity = this.identity(plugin, plugin.projectId, 'purge')
+      await this.db.call(identity, 'purge', {})
+    }
+  }
   async migrate(plugin: ValidDiscoveredPlugin, signal: AbortSignal) {
     if (!plugin.projectId || !plugin.manifest.requires?.records) {
       return

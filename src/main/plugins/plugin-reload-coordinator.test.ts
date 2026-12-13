@@ -114,6 +114,15 @@ it('keeps serving the verified worker during preparation, drops superseded start
     release.resolve()
     await Promise.all([pending, latest])
     expect(await invoke()).toBe('C')
+    const current = service.findValidPlugin(pluginKey)!
+    const activeFile = join(current.rootDir, '..', 'active.json')
+    const active = JSON.parse(await readFile(activeFile, 'utf8'))
+    expect(active).toMatchObject({
+      pluginKey,
+      active: current.revision,
+      generation: current.generation,
+      range: { min: 1, max: 1, write: 1 }
+    })
     expect(disposed.sort()).toEqual(['A', 'B'])
     await service.refresh()
     expect(factory).toHaveBeenCalledTimes(3)
@@ -144,6 +153,7 @@ it('keeps serving the verified worker during preparation, drops superseded start
     await service.refresh()
     expect(service.findValidPlugin(pluginKey)).toMatchObject({ revision, failedRevision: broken })
     expect(await invoke()).toBe('C')
+    expect(JSON.parse(await readFile(activeFile, 'utf8')).active).toBe(revision)
     await writeFile(
       join(root, '.quirky', 'ready.json'),
       JSON.stringify({ format: 1, pluginKey, hash: '../C' })

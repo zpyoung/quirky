@@ -1,3 +1,4 @@
+import type { PluginDevelopmentState } from './plugin-development-state'
 import type { PluginPanelController } from './plugin-panel-controller'
 import { randomUUID } from 'node:crypto'
 import {
@@ -32,6 +33,7 @@ export class PluginReloadCoordinator {
     next: DiscoveredPlugin[]
     signal: AbortSignal
     workers: PluginWorkerController
+    development?: PluginDevelopmentState
     panels?: PluginPanelController
     services?: PluginServiceController
     migrate?: (plugin: ValidDiscoveredPlugin, signal: AbortSignal) => Promise<void>
@@ -41,6 +43,7 @@ export class PluginReloadCoordinator {
   }): Promise<boolean> {
     const { next, signal, current, approved } = input
     const candidates: {
+      selection?: Awaited<ReturnType<PluginDevelopmentState['prepareSelection']>>
       candidate?: Prepared
       services?: Awaited<ReturnType<PluginServiceController['prepare']>>
       plugin: ValidDiscoveredPlugin
@@ -124,8 +127,10 @@ export class PluginReloadCoordinator {
                 () => current(previous.pluginKey) === previous && approved(previous)
               )
             }
-            candidates.push({ candidate, services, plugin, previous, index })
+            const selection = await input.development?.prepareSelection(plugin)
+            candidates.push({ candidate, services, plugin, previous, index, selection })
           } catch {
+            await services?.discard()
             await candidate?.discard()
             next[index] = {
               ...previous,
@@ -141,12 +146,12 @@ export class PluginReloadCoordinator {
         return false
       }
       this.preparing = false
-      for (const { candidate, services, plugin, previous, index } of candidates) {
+      for (const { selection, candidate, services, plugin, previous, index } of candidates) {
         if (
           !approved(plugin) ||
           current(plugin.pluginKey) !== previous ||
           (services && !services.ready()) ||
-          (candidate && !candidate.publish())
+          (candidate ? !candidate.publish(selection?.publish) : selection && !selection.publish())
         ) {
           reject(index, previous, plugin)
         } else {
@@ -158,7 +163,11 @@ export class PluginReloadCoordinator {
     } finally {
       this.preparing = false
       await Promise.all(
-        candidates.flatMap(({ candidate, services }) => [candidate?.discard(), services?.discard()])
+        candidates.flatMap(({ candidate, services, selection }) => [
+          candidate?.discard(),
+          services?.discard(),
+          selection?.discard()
+        ])
       )
     }
   }

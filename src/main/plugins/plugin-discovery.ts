@@ -1,3 +1,5 @@
+import { serializePluginMutation } from './plugin-mutation-queue'
+import { recoverPublication } from './plugin-publication-intent'
 import { readTracking, trackingOrigin, type TrackingRecord } from './plugin-signed-release'
 import { authorizeSource, installedNamespace } from './plugin-source-identity'
 import { createHash } from 'node:crypto'
@@ -218,12 +220,15 @@ async function readInstalledPlugin(
 ): Promise<DiscoveredPlugin> {
   let contentHash: string
   try {
-    contentHash = (await readPluginCurrentPointer(pluginDir)) ?? ''
+    contentHash = await serializePluginMutation(dirname(pluginDir), async () => {
+      await recoverPublication(pluginDir)
+      return (await readPluginCurrentPointer(pluginDir)) ?? ''
+    })
   } catch {
     return {
       pluginKey: dirName,
       rootDir: pluginDir,
-      error: 'missing current-version pointer',
+      error: 'missing current-version pointer or unverified publication',
       isDev: false
     }
   }

@@ -278,6 +278,14 @@ test.describe('API 2 development project', () => {
           key
         )
       ).rejects.toThrow()
+      await openPluginSettings(page)
+      await page.getByRole('tab', { name: /^Installed/ }).click()
+      await row.getByRole('button', { name: 'Delete plugin data' }).click()
+      const purge = page.getByRole('dialog', { name: /Delete plugin data/ })
+      await expect(purge).toContainText('demo-project')
+      await capturePlugin(page, 'plugin-data-purge')
+      await purge.getByRole('button', { name: 'Delete permanently' }).click()
+      await expect(purge).not.toBeVisible()
     } finally {
       await rm(base, { recursive: true, force: true })
     }

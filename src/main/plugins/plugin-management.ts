@@ -7,7 +7,12 @@ import type {
   PluginManageResult
 } from '../../shared/rpc-contract/plugins-params'
 import { PLUGIN_COMMIT_PATTERN } from '../../shared/plugins/plugin-install-lockfile'
-import { getUserPluginsDir, type ValidDiscoveredPlugin } from './plugin-discovery'
+import { pluginStorageRoot, pluginDataDir } from './plugin-storage-store'
+import {
+  getPluginsDataDir,
+  getUserPluginsDir,
+  type ValidDiscoveredPlugin
+} from './plugin-discovery'
 import { readPluginReady } from './plugin-dev-build'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 import { inspectPluginInstallTree } from './plugin-install-staging'
@@ -101,6 +106,32 @@ async function manage(
     return { pluginKey, generation: current?.generation ?? null, revision: current?.revision }
   }
   const current = service.findValidPlugin(pluginKey)
+  if (action === 'purge') {
+    if (
+      !current ||
+      current.manifest.pluginApi !== 2 ||
+      service.activationState(current) !== 'disabled' ||
+      request.expectedGeneration !== null ||
+      request.revision !== current.revision ||
+      request.fingerprint !== current.consentFingerprint ||
+      !request.confirm
+    ) {
+      throw new Error('stale_generation')
+    }
+    const directory = pluginStorageRoot(
+      getPluginsDataDir(options.profileDirectory ?? options.userDataPath),
+      current
+    )
+    await service.workflows.purge(current)
+    if (
+      service.activationState(current) !== 'disabled' ||
+      service.findValidPlugin(pluginKey) !== current
+    ) {
+      throw new Error('stale_generation')
+    }
+    await rm(pluginDataDir(directory, pluginKey), { force: true, recursive: true })
+    return { pluginKey, generation: null, revision: current.revision }
+  }
   if (status().generation !== request.expectedGeneration) {
     return { ...status(), conflict: true }
   }

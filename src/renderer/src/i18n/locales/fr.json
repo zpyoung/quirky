@@ -12033,6 +12033,12 @@
           "rollbackFailed": "Impossible de restaurer ce plugin. Une version immuable précédente n'est peut-être pas disponible."
         },
         "PluginWorkflows": {
+          "purge": "Supprimer les données du module",
+          "purgeBody": "Supprimer les préférences, les enregistrements, les tâches et les brouillons de ce module pour {{scope}} ? Cette action est irréversible. L’historique et les reçus qui évitent les doublons sont conservés.",
+          "purgeConfirm": "Supprimer définitivement",
+          "purged": "Données du module supprimées",
+          "purgeFailed": "Impossible de supprimer les données. Actualisez et vérifiez que le module est désactivé.",
+          "profile": "ce profil",
           "review": "Examiner les brouillons de tickets",
           "hint": "La validation crée cette tâche en votre nom. Vérifiez le projet et le texte du module.",
           "create": "Créer la tâche",

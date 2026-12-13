@@ -75,8 +75,8 @@ export class PluginWorkerController {
     const candidate = await this.manager.prepare(spec, signal)
     return {
       discard: candidate.discard,
-      publish: () => {
-        if (!candidate.publish()) {
+      publish: (select?: () => boolean) => {
+        if (!candidate.publish(select)) {
           return false
         }
         this.activationErrors.delete(plugin.pluginKey)

@@ -257,6 +257,7 @@ export class PluginService {
         workers: this.workerController,
         services: this.serviceController,
         panels: this.panels,
+        development: this.development,
         migrate: (plugin, signal) => this.workflows.migrate(plugin, signal),
         commit,
         current: (key) => this.findValidPlugin(key),
@@ -287,9 +288,7 @@ export class PluginService {
     if (this.disposed) {
       return
     }
-    await this.development.recordApproved(this.installed.discovered, (plugin) =>
-      this.canStartPluginWork(plugin)
-    )
+    await this.development.recordApproved(this.approvedPlugins())
     this.housekeeping.sync({
       enabled,
       devPaths,
@@ -506,9 +505,7 @@ export class PluginService {
     await this.workerController.reconcile(nextSpecs)
     await this.reconcileServices()
     this.publishRevisions()
-    await this.development.recordApproved(this.installed.discovered, (plugin) =>
-      this.canStartPluginWork(plugin)
-    )
+    await this.development.recordApproved(this.approvedPlugins())
   }
 
   private async reconcileServices(): Promise<void> {

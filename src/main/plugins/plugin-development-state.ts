@@ -1,3 +1,4 @@
+import { renameSync } from 'node:fs'
 import { lstat, readFile, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -17,7 +18,10 @@ const selection = z.strictObject({
   previous: hash.optional(),
   paused: z.boolean(),
   marker: z.boolean(),
-  generation: z.uuid()
+  generation: z.uuid(),
+  origin: hash.optional(),
+  projectId: z.string().optional(),
+  range: z.strictObject({ min: z.number(), max: z.number(), write: z.number() }).optional()
 })
 type Selection = z.infer<typeof selection>
 
@@ -45,10 +49,14 @@ export class PluginDevelopmentState {
     const path = join(this.cache(root), 'active.json')
     try {
       const stat = await lstat(path)
-      if (!stat.isFile() || stat.size > 2048) {
+      if (!stat.isFile() || stat.size > 4096) {
         throw new Error('Invalid development selection')
       }
-      return selection.parse(JSON.parse(await readFile(path, 'utf8')))
+      const saved = selection.parse(JSON.parse(await readFile(path, 'utf8')))
+      if (saved.origin && saved.origin !== developmentIdentity(root)) {
+        throw new Error('Mismatched development selection')
+      }
+      return saved
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return null
@@ -78,20 +86,38 @@ export class PluginDevelopmentState {
     return request === 'pause' || saved?.paused ? saved?.active : undefined
   }
 
-  async recordApproved(
-    plugins: readonly DiscoveredPlugin[],
-    approved: (plugin: ValidDiscoveredPlugin) => boolean
-  ) {
+  async recordApproved(plugins: readonly ValidDiscoveredPlugin[]) {
     for (const plugin of plugins) {
-      if (!isInvalidDiscoveredPlugin(plugin) && approved(plugin)) {
-        await this.record(plugin).catch(() => {
-          plugin.reloadError = 'Failed to save development selection'
-        })
-      }
+      await this.record(plugin).catch(() => {
+        plugin.reloadError = 'Failed to save development selection'
+      })
     }
   }
 
-  private async record(plugin: ValidDiscoveredPlugin) {
+  // Stage bytes asynchronously. The final rename runs only after the supervisor
+  // has validated its slot, in the same turn that it replaces the routes.
+  async prepareSelection(plugin: ValidDiscoveredPlugin) {
+    const state = this.selectionFor(plugin)
+    if (!state) {
+      return
+    }
+    const cache = dirname(plugin.rootDir)
+    const intent = join(cache, `.selection-${state.generation}`)
+    await writePluginFileAtomically(intent, JSON.stringify(state), { mode: 0o600 })
+    return {
+      publish: () => {
+        try {
+          renameSync(intent, join(cache, 'active.json'))
+          return true
+        } catch {
+          return false
+        }
+      },
+      discard: () => rm(intent, { force: true }).catch(() => undefined)
+    }
+  }
+
+  private selectionFor(plugin: ValidDiscoveredPlugin): Selection | undefined {
     const { devPath, generation, revision, pluginKey } = plugin
     if (
       !devPath ||
@@ -102,9 +128,11 @@ export class PluginDevelopmentState {
     ) {
       return
     }
-    const cache = dirname(plugin.rootDir)
-    const path = join(cache, 'active.json')
-    const state: Selection = {
+    const { min, max, write } = plugin.manifest.dataSchema ?? { min: 1, max: 1, write: 1 }
+    return {
+      range: { min, max, write },
+      origin: developmentIdentity(devPath),
+      projectId: plugin.projectId,
       pluginKey,
       generation,
       active: revision,
@@ -112,6 +140,16 @@ export class PluginDevelopmentState {
       paused: !!plugin.paused,
       marker: !!plugin.marker
     }
+  }
+
+  private async record(plugin: ValidDiscoveredPlugin) {
+    const state = this.selectionFor(plugin)
+    const { devPath } = plugin
+    if (!state || !devPath) {
+      return
+    }
+    const cache = dirname(plugin.rootDir)
+    const path = join(cache, 'active.json')
     await writePluginFileAtomically(path, JSON.stringify(state), { mode: 0o600 })
     this.requests.delete(devPath)
     for (const entry of await readdir(cache)) {

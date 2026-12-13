@@ -135,8 +135,11 @@ export class PluginWorkerManager {
     ) {
       return {
         discard: async () => undefined,
-        publish: () => {
+        publish: (select?: () => boolean) => {
           if (signal.aborted || this.disposed || this.workers.get(key) !== predecessor) {
+            return false
+          }
+          if (select && !select()) {
             return false
           }
           predecessor.spec = spec
@@ -175,7 +178,7 @@ export class PluginWorkerManager {
         await worker.handle.dispose().catch(() => undefined)
         worker.lease.release()
       },
-      publish: () => {
+      publish: (select?: () => boolean) => {
         if (
           published ||
           signal.aborted ||
@@ -186,6 +189,9 @@ export class PluginWorkerManager {
           expected.commands.some((id) => !worker.handle.commands.includes(id)) ||
           worker.completeStart().exited
         ) {
+          return false
+        }
+        if (select && !select()) {
           return false
         }
         published = true

@@ -1,4 +1,5 @@
 import { PluginSettingsSlots } from '../plugin-tab/PluginNativeSlots'
+import { PluginDataPurge } from './PluginDataPurge'
 import { PluginProposalReview } from './PluginProposalReview'
 import { toast } from 'sonner'
 import {
@@ -240,7 +241,7 @@ export function PluginSettingsRow({
           <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {plugin.publisher ? `${plugin.publisher} · ` : null}v{plugin.version}
           </p>
-          {plugin.isDev && plugin.revision ? (
+          {(plugin.isDev || plugin.pluginApi === 2) && plugin.revision ? (
             <p className="mt-1 text-xs text-muted-foreground">
               {translate(
                 'auto.components.settings.PluginSettingsRow.revision',
@@ -262,6 +263,9 @@ export function PluginSettingsRow({
               )}
           </p>
           <PluginSettingsSlots plugin={plugin} />
+          {plugin.pluginApi === 2 && plugin.status === 'disabled' ? (
+            <PluginDataPurge plugin={plugin} />
+          ) : null}
           {plugin.generation &&
           plugin.capabilities.some((c) => c.kind === 'issues:propose') &&
           (plugin.status === 'running' || plugin.status === 'idle') ? (
