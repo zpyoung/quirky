@@ -215,7 +215,10 @@ describe('Mercury pipeline proposals', () => {
       baseRevision: feature.revision,
       replacementId: 'delivery'
     })
-    expect(archive.display.join('\n')).toContain('+   - task')
+    expect(archive.display).toContain(
+      'Archive feature.yaml; it leaves the library and can be brought back.'
+    )
+    expect(archive.display).toContain('- defaultFor: []')
     expect(
       await h.service.decide(archive.proposalId, archive.digest, 'approve', 'desktop')
     ).toEqual({
@@ -224,6 +227,13 @@ describe('Mercury pipeline proposals', () => {
     })
     const library = await h.pipelines.list()
     expect(library.map((entry) => entry.id)).not.toContain('feature')
+    // the reviewer saw the exact line the pipeline editor's serializer wrote, in the file's own style
+    const written = library
+      .find((entry) => entry.id === 'delivery')
+      ?.rawYaml.split('\n')
+      .find((line) => line.startsWith('defaultFor:'))
+    expect(written).toBeDefined()
+    expect(archive.display).toContain(`+ ${written}`)
     expect(library.find((entry) => entry.id === 'delivery')?.definition?.defaultFor).toEqual([
       'task'
     ])
