@@ -59,7 +59,16 @@ export class AvatarRelaunch {
         sessionId,
         prompt: await this.host.seed(mode),
         model: agent === 'claude' ? this.host.deps.settings().engine.model : null,
-        agent
+        agent,
+        origin: this.host.ownerStart()
+          ? { kind: 'owner' }
+          : {
+              kind: 'unattended',
+              actor: 'avatar',
+              reason: mode,
+              assignmentId: null,
+              budgetRef: null
+            }
       })
       this.host.update({ tabId })
       // Mercury reports no init frame; its execution policy was bound before the seed ran

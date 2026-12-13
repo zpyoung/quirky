@@ -41,6 +41,7 @@ import { newBotChatSeed } from './bot-chat-seed'
 import { prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
+import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 
 export const PAUSE_ALL_KEY = 'pause-all'
 
@@ -58,6 +59,8 @@ export type BotChatLauncher = {
     agent?: BotChatAgent
     /** The host operation id a Mercury chat's first prompt goes out under. */
     operationId?: string
+    /** Who the first prompt is from; a Mercury chat refuses a prompt without one. */
+    origin?: MercuryDispatchOrigin
   }): Promise<{ tabId: string | null }>
   /** A host turn into a running or idle chat, queued behind its current turn. A retry under the
    *  same `operationId` is answered from the host's record instead of being sent again. `busy`:
@@ -66,7 +69,8 @@ export type BotChatLauncher = {
     sessionId: string,
     text: string,
     beforeRun?: () => void,
-    operationId?: string
+    operationId?: string,
+    origin?: MercuryDispatchOrigin
   ): Promise<boolean | 'busy'>
   /** What the host, and Mercury for a Mercury chat, can prove about one send; null asks about the
    *  chat's first prompt. Absent, every interrupted send is held as unknown. */
@@ -391,7 +395,8 @@ export class BotChats {
         sessionId,
         trigger.text,
         fence?.beforeRun,
-        operationId
+        operationId,
+        botDispatchOrigin(trigger)
       )
       if (fence?.isCurrent() === false) {
         return dropped('review-fence')
@@ -488,6 +493,7 @@ export class BotChats {
         title: `${bot.name} · ${chat.title}`,
         ...(fence ? { beforePrompt: fence.beforeRun } : {}),
         ...(seedId === null ? {} : { operationId: seedId }),
+        origin: botDispatchOrigin(trigger),
         agent
       })
       if (fence?.isCurrent() === false) {
@@ -580,8 +586,12 @@ export class BotChats {
    * reply read back as text. The chat closes afterwards. Resolves null on a timeout or rejection.
    */
   runToolFree(bot: BotDefinition, prompt: string, timeoutMs: number): Promise<string | null> {
-    return runBotToolFree(this.deps.launcher, this.toolFree, { bot, prompt, timeoutMs }, (error) =>
-      this.warn('a tidy-up chat could not close', { error: errorText(error) })
+    const agent = botChatAgent(this.deps.mercury, bot.id)
+    return runBotToolFree(
+      this.deps.launcher,
+      this.toolFree,
+      { bot, prompt, timeoutMs, agent },
+      (error) => this.warn('a tidy-up chat could not close', { error: errorText(error) })
     )
   }
 

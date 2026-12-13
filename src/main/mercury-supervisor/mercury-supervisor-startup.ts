@@ -12,6 +12,8 @@ import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
 import { getMercuryProfiles, installMercuryProfiles } from '../mercury/mercury-profiles-host'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { bindMercurySupervisorSessions } from './mercury-supervisor-sessions'
+import type { BotDeliveryBudget } from '../bots/bot-delivery-drain'
+import { mercuryToolFreeBotOf } from '../bots/bot-tool-free-run'
 
 export const AVATAR_MERCURY_TITLE = 'Avatar'
 
@@ -68,6 +70,14 @@ export function startMercurySupervision(
   binding.bots = bots
   bindMercurySupervisorSessions('bot', (sessionId) => {
     const chat = bots.store.chatBySession(sessionId)
+    const tidyUp = chat ? null : mercuryToolFreeBotOf(sessionId)
+    if (tidyUp !== null) {
+      const owner = bots.store.getBot(tidyUp)
+      const tidySlot = owner ? slotFor({ role: 'bot', botId: owner.id }) : null
+      return owner && tidySlot && getMercuryProfiles()?.service.engine(tidySlot) === 'mercury'
+        ? { slot: tidySlot, title: `${owner.name} · Tidy-up` }
+        : null
+    }
     const bot = chat ? bots.store.getBot(chat.botId) : null
     const slot = bot ? slotFor({ role: 'bot', botId: bot.id }) : null
     if (!chat || !bot || !slot || getMercuryProfiles()?.service.engine(slot) !== 'mercury') {
@@ -101,7 +111,34 @@ export function avatarMercuryPort(): AvatarMercuryPort {
       const current = slot()
       return current ? (getMercuryProfiles()?.service.engine(current) ?? 'claude') : 'claude'
     },
-    blocked: () => blockedReason(slot())
+    blocked: () => blockedReason(slot()),
+    unattendedReady: () => {
+      const current = slot()
+      const service = getMercuryProfiles()?.service
+      return Boolean(
+        current &&
+        service &&
+        blockedReason(current) === null &&
+        service.spending.unattendedReady(current)
+      )
+    }
+  }
+}
+
+/**
+ * The spend side of a Bot delivery: unattended Mercury work is admitted only while its profile may
+ * spend without you. Money is metered per call by the relay, so nothing is charged or held here.
+ */
+export function botMercuryDeliveryBudget(port: BotMercuryPort): BotDeliveryBudget {
+  return {
+    reserve: (row) => {
+      if (port.engine(row.botId) !== 'mercury' || port.unattendedReady?.(row.botId) === true) {
+        return { ok: true }
+      }
+      return { ok: false, reason: 'unattended-unmetered' }
+    },
+    commit: () => {},
+    release: () => {}
   }
 }
 
@@ -113,6 +150,16 @@ export function botMercuryPort(): BotMercuryPort {
       return current ? (getMercuryProfiles()?.service.engine(current) ?? 'claude') : 'claude'
     },
     blocked: (botId) => blockedReason(slot(botId)),
+    unattendedReady: (botId) => {
+      const current = slot(botId)
+      const service = getMercuryProfiles()?.service
+      return Boolean(
+        current &&
+        service &&
+        blockedReason(current) === null &&
+        service.spending.unattendedReady(current)
+      )
+    },
     refused: (botId, reason) => binding.bots?.log(botId, { event: 'mercury-refused', reason })
   }
 }

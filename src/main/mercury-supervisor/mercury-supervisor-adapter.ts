@@ -32,7 +32,6 @@ import { supportsSupervisedProviderChildLocation } from '../provider-process/sup
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
 import type { MercuryStoredAdmission } from '../mercury/mercury-session-store'
 import { mercuryAdmissionProvablyUnsent } from '../mercury/mercury-chat-submissions'
-import { MercuryTurnBusyError } from '../mercury/mercury-spend-gate'
 import { mercurySubmissionIdFor, noteMercuryTurnBusy } from './mercury-supervisor-receipts'
 import type { MercurySupervisorSession } from './mercury-supervisor-sessions'
 import {
@@ -40,7 +39,7 @@ import {
   mercuryPromptRequestKey,
   mercuryTimelineEvents
 } from './mercury-supervisor-timeline'
-import type { MercurySubmissionSpend } from '../mercury/mercury-spend-turn'
+import { openMercuryDispatchSpend } from './mercury-supervisor-dispatch-spend'
 
 const AGENT_NAME = 'Mercury'
 
@@ -194,15 +193,19 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     if (this.heldElsewhere(live, submissionId)) {
       return rejected('That message already went to another chat on this profile.')
     }
-    let spend: MercurySubmissionSpend
-    try {
-      spend = profiles.openOwnerTurn(live.slot, input.clientMessageId)
-    } catch (error) {
-      if (error instanceof MercuryTurnBusyError) {
+    const opened = await openMercuryDispatchSpend(
+      profiles,
+      live.slot,
+      input.sessionId,
+      input.clientMessageId
+    )
+    if (!opened.ok) {
+      if (opened.busy) {
         noteMercuryTurnBusy(input.clientMessageId)
       }
-      return rejected(error instanceof Error ? error.message : String(error))
+      return rejected(opened.reason)
     }
+    const { spend } = opened
     const closeWindow = (): void => spend.close()
     try {
       await input.beforeDispatch?.()

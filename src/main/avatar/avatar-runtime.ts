@@ -227,8 +227,8 @@ export class AvatarRuntime implements AvatarSessionPort {
    * only the items still held then. False when the avatar is down and nothing was queued.
    */
   wake(batch: InboxBatch): boolean {
-    // a wake is a turn nobody sent, so a Mercury avatar never takes one before spending is metered
-    if (this.current.status === 'down' || this.onMercury()) {
+    // a wake is a turn nobody sent, so a Mercury avatar takes one only within metered limits
+    if (this.current.status === 'down' || this.unmeteredMercury()) {
       return false
     }
     this.turns.rememberBatch(batch)
@@ -390,7 +390,8 @@ export class AvatarRuntime implements AvatarSessionPort {
       claudeEligible: engineEligible(settings.engine.agent),
       mercuryBlock: agent === 'claude' ? null : (this.deps.mercury?.blocked() ?? null),
       health: (id) => this.deps.launcher.sessionHealth(id),
-      ownerStart: this.ownerStart
+      ownerStart: this.ownerStart,
+      mercuryUnattended: this.mercuryUnattended()
     })
     if (plan.kind === 'keep') {
       return this.state()
@@ -426,6 +427,15 @@ export class AvatarRuntime implements AvatarSessionPort {
     return this.current.engine === MERCURY_SUPERVISOR_AGENT
   }
 
+  private mercuryUnattended(): boolean {
+    return this.deps.mercury?.unattendedReady?.() === true
+  }
+
+  /** On Mercury without the metering, opt-in and limit that let it act on its own. */
+  private unmeteredMercury(): boolean {
+    return this.onMercury() && !this.mercuryUnattended()
+  }
+
   private rememberEngineSession(engine: string, sessionId: string): void {
     this.retired.add(sessionId)
     const conversation = this.deps.launcher.providerConversationOf(sessionId)
@@ -436,8 +446,8 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   private markUp(how: string): void {
     this.update({ status: 'running', downReason: null })
-    // a Mercury avatar takes no wakes, so held items go straight to you instead of waiting on it
-    this.deps.presence?.setPresent(!this.onMercury())
+    // an unmetered Mercury avatar takes no wakes, so held items go straight to you instead
+    this.deps.presence?.setPresent(!this.unmeteredMercury())
     this.log('up', { sessionId: this.current.sessionId, how })
   }
 
@@ -523,11 +533,16 @@ export class AvatarRuntime implements AvatarSessionPort {
     if (
       sessionId !== this.current.sessionId ||
       this.current.status !== 'running' ||
-      this.onMercury()
+      this.unmeteredMercury()
     ) {
       return
     }
     const host = await this.host()
+    if (this.onMercury()) {
+      // Mercury reports no usage window or context use, and refresh is Claude's /clear
+      await this.hostTurns.flush(host, sessionId)
+      return
+    }
     const page = await readAvatarTail(host, sessionId)
     const usage = usageLimitAfter(page, this.usageSeen)
     this.usageSeen = Math.max(this.usageSeen, newestSequence(page))

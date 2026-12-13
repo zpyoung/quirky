@@ -22,6 +22,7 @@ import { ensureBotHome, type BotHome, type BotSoulMarker } from './bot-home'
 import type { BotChatLauncher } from './bot-runtime'
 import { botReceiptFromJournal } from './bot-delivery-receipts'
 import { BotTurnBusyError } from './bot-delivery-attempt'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 
@@ -67,9 +68,12 @@ export function createBotChatLauncher(
   store: Store,
   soulMarker: BotSoulMarker
 ): BotChatLauncher {
-  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId) => {
+  const send: BotChatLauncher['send'] = async (sessionId, text, beforeRun, operationId, origin) => {
     const host = await installedHost(runtime)
     const sentAs = operationId ?? mintAvatarOperationId(Date.now())
+    if (origin) {
+      mercuryDispatchOrigins.mark(sentAs, origin)
+    }
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host,
@@ -125,7 +129,7 @@ export function createBotChatLauncher(
               prompt: ''
             })
       if (agent !== 'claude' || beforePrompt) {
-        const seeded = await send(sessionId, prompt, beforePrompt, args.operationId)
+        const seeded = await send(sessionId, prompt, beforePrompt, args.operationId, args.origin)
         if (seeded === 'busy') {
           throw new BotTurnBusyError()
         }

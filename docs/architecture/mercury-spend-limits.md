@@ -23,7 +23,7 @@ actually guarantees.
 
 ## How one call is metered
 
-1. A turn you send (or, later, an unattended one) gets a grant from `MercuryProfileSpending.turn`.
+1. A turn you send, or unattended work Quirky sends, gets a grant from `MercuryProfileSpending.turn`.
    On a metering owner that's a random token minted for exactly that profile, launch, session and
    submission. Quirky keeps only its SHA-256 and sends the token in `prompt.submit` as `spend_grant`.
 2. Each HTTP attempt carries the grant, session, admission, call id, a fresh attempt id, a call kind
@@ -59,18 +59,38 @@ new calls in every process at once, before its owner is stopped. Unattended work
 a metering owner and at least one limit in force. Limits change only on the computer; the phone
 shows the estimate.
 
+## Who a message is from
+
+A Mercury chat runs a message only when Quirky's own main-process code recorded who sent it
+(`mercury-dispatch-origins.ts`). The adapter takes that mark once, by the id the host dispatches,
+and refuses any message without one. Nothing a renderer, phone or model sends can write a mark.
+
+- **Yours:** `agentSession.send` and Send-now mark a send as yours only when it carries your
+  transport's provenance. A queued card goes out under a fresh id, so the adapter follows its
+  journal link back to the id it was queued with. Marks live in memory, so a card still queued
+  across a restart is refused and you send it again.
+- **Quirky's:** every Bot delivery (an answered ask included, since the avatar may give the
+  answer under a rule), a bot's tidy-up, the avatar's wakes and a Mercury avatar's restart seed
+  are unattended. They're admitted only while the profile may spend without you, and the mark
+  names its profile, so one profile's work can't open another's turn. A budget reference that
+  doesn't read as `usd-micros:<n>` refuses the send.
+
+Unattended work on a profile whose owner can't meter, isn't opted in or has no limit stays
+refused, as it always has.
+
 ## Not wired yet
 
-- Unattended Mercury work (Bot deliveries, Avatar wakes, QRK-775) stays refused. The structured
-  dispatch input carries no origin, so the adapter can't tell a wake from your turn (QRK-778).
-  `MercuryProfileService.openUnattendedTurn` is the entry point once it can.
+- Messages the avatar sends into other chats carry no mark. A Mercury chat refuses them, because
+  nothing says which profile should pay.
 - Paid internal routes such as memory capture and embeddings stay off. They have no grant, and a
   metering owner refuses them locally.
 
 ## Verifying changes
 
 Fake-provider cases are in `mercury-spend-ledger.test.ts` (rollover, price change, two processes on
-one file, limits you reviewed, unattended without a limit), `mercury-messages-relay-spend.test.ts`
+one file, limits you reviewed, unattended without a limit, your turn beside Quirky's work),
+`mercury-supervisor-dispatch-spend.test.ts` (unmarked, replayed and misdirected messages, queued
+hand-offs), `mercury-messages-relay-spend.test.ts`
 (the race for a last allowance, a parent cap, a restart mid-stream, duplicate usage, missing usage,
 unbounded requests, credit exhaustion, no secrets kept) and `mercury-spend-gate.test.ts`. Settings
 is covered by `tests/e2e/mercury-spend-settings.spec.ts`.

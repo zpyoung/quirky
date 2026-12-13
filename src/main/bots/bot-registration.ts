@@ -44,6 +44,7 @@ import { botReviewRepository, currentBotReviewRepository } from './channels/revi
 import { bindBotWorkerAsks } from './bot-worker-ask-binding'
 import { BotWorkerAsks } from './bot-worker-asks'
 import {
+  botMercuryDeliveryBudget,
   botMercuryPort,
   startMercurySupervision
 } from '../mercury-supervisor/mercury-supervisor-startup'
@@ -172,10 +173,12 @@ export function startBots(
   let homeIds: string[] | null = null
   const vault = new BotChannelVault(botStore)
   const launcher = createBotChatLauncher(runtime, store, soulMarker)
+  const mercuryPort = botMercuryPort()
   const botRuntime: BotRuntime = new BotRuntime({
     store: botStore,
     launcher,
-    mercury: botMercuryPort(),
+    mercury: mercuryPort,
+    deliveryBudget: botMercuryDeliveryBudget(mercuryPort),
     avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
     onBotsChanged: () => {
       homeIds = null

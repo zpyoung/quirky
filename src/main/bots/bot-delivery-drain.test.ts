@@ -506,17 +506,13 @@ describe('Mercury admission', () => {
     expect(store.usage('bot-m').wakes).toBe(1)
   })
 
-  it('delivers unattended work once a test grant admits it, recording the Mercury receipt', async () => {
+  it('delivers unattended work once the profile may spend without you, recording the receipt', async () => {
+    let ready = false
     const port: BotMercuryPort = {
       engine: () => 'mercury',
       blocked: () => null,
+      unattendedReady: () => ready,
       refused: (_botId, reason) => refusals.push(reason)
-    }
-    // a deterministic stand-in for the metered admission that replaces the production refusal
-    class MeteredTestRuntime extends BotRuntime {
-      override admits() {
-        return { ok: true } as const
-      }
     }
     host.receiptAnswer = (sessionId) =>
       host.launched.has(sessionId)
@@ -536,8 +532,9 @@ describe('Mercury admission', () => {
       ok: false,
       reason: 'unattended-unmetered'
     })
+    ready = true
     const committed: string[] = []
-    const runtime = new MeteredTestRuntime({
+    const runtime = new BotRuntime({
       ...deps({ mercury: port }),
       deliveryBudget: {
         reserve: () => ({ ok: true }),

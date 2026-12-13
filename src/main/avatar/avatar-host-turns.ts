@@ -12,6 +12,7 @@ import {
   type AvatarSessionHost
 } from './avatar-runtime-ports'
 import type { AvatarJournalPage } from './avatar-turn-reading'
+import { mercuryDispatchOrigins } from '../mercury/mercury-dispatch-origins'
 
 const AVATAR_TAIL_ITEMS = 40
 
@@ -75,6 +76,14 @@ export async function sendAvatarHostTurn(
   text: string,
   operationId: string
 ): Promise<AvatarHostTurnResult> {
+  // a host turn is never yours: on Mercury it runs only as metered unattended work
+  mercuryDispatchOrigins.mark(operationId, {
+    kind: 'unattended',
+    actor: 'avatar',
+    reason: 'wake',
+    assignmentId: null,
+    budgetRef: null
+  })
   const outcome = await sendAgentTurn({
     kind: 'structured-session',
     host,

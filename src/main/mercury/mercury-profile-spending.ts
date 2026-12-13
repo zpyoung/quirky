@@ -36,6 +36,14 @@ export class MercuryProfileSpending {
 
   constructor(private readonly deps: MercuryProfileSpendingDeps) {}
 
+  /** What the profile's owner showed when it last qualified. */
+  noteOwnerMode(profileKey: string, hard: boolean): void {
+    this.modes.set(profileKey, hard ? 'hard' : 'owner-turns-only')
+    if (hard) {
+      this.deps.ledger.markHardRequired(profileKey)
+    }
+  }
+
   /** Whether work you didn't send may spend on this profile now. */
   unattendedReady(slot: MercuryProfileSlot): boolean {
     const profileKey = this.deps.profileKey(slot)
@@ -124,12 +132,7 @@ export class MercuryProfileSpending {
       assignmentId: budget?.assignmentId ?? null,
       parentGrantHash: budget?.parentGrantHash ?? null,
       capMicros: budget?.capMicros ?? null,
-      onMode: (hard) => {
-        this.modes.set(profileKey, hard ? 'hard' : 'owner-turns-only')
-        if (hard) {
-          this.deps.ledger.markHardRequired(profileKey)
-        }
-      }
+      onMode: (hard) => this.noteOwnerMode(profileKey, hard)
     })
   }
 

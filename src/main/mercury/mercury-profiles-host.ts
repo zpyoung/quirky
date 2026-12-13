@@ -19,7 +19,7 @@ import { MercuryProfileRegistry } from './mercury-profile-registry'
 import { MercuryProfileService, type MercuryProfileServiceDeps } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
 import { mercuryIncompatibility } from './mercury-runtime-release'
-import { getMercurySessionService } from './mercury-session-service'
+import { bindMercuryOwnerSpendMode, getMercurySessionService } from './mercury-session-service'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
 import { mercuryIncompatibilityText } from '../../shared/mercury-runtime'
@@ -117,6 +117,13 @@ export function installMercuryProfiles(
     conversationCount: deps.conversationCount
   })
   const bound = service
+  bindMercuryOwnerSpendMode((ref, mode) => {
+    try {
+      bound.spending.noteOwnerMode(mercuryProfileKey(ref), mode === 'hard')
+    } catch (error) {
+      console.warn("[mercury] could not record an owner's metering mode:", error)
+    }
+  })
   bindMercuryProfileHooks({
     providerRoute: (ref) => bound.providerRoute(ref),
     prepareProfile: (ref, paths) => bound.prepareProfile(ref, paths)

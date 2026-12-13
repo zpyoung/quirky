@@ -207,6 +207,49 @@ describe('MercurySpendLedger', () => {
     })
   })
 
+  it('meters your turn and Quirky’s work side by side on one profile, within the same limits', () => {
+    const ledger = ledgerAt({ now: 1_000 })
+    ledger.setLimit({ scope: 'profile', profileKey: 'profile-a' }, 'day', 3 * SONNET_BOUND, null)
+    const yours = mint(ledger, { submissionId: 'sub_owner' })
+    const automated = mint(ledger, {
+      trigger: 'unattended',
+      actor: 'bot:one',
+      role: 'bot',
+      sessionId: 'sess_02',
+      submissionId: 'sub_auto',
+      capMicros: SONNET_BOUND
+    })
+    const auto = (change: Partial<MercuryAttempt> = {}) =>
+      attempt(automated, { sessionId: 'sess_02', admissionId: 'adm_02', ...change })
+
+    const owner = ledger.reserve(attempt(yours))
+    const first = ledger.reserve(auto())
+    expect([owner.ok, first.ok]).toEqual([true, true])
+    // the automated send's own budget is spent while the profile still has room
+    expect(ledger.reserve(auto())).toEqual({ ok: false, reason: 'parent-limit-reached' })
+    // a replayed request is never charged or sent twice
+    if (first.ok) {
+      expect(ledger.reserve(auto({ attemptId: first.attemptId }))).toEqual({
+        ok: false,
+        reason: 'attempt-reused'
+      })
+      // an answer with no usage keeps its whole bound as uncertain instead of guessing
+      ledger.settle(first.attemptId, null)
+    }
+    if (owner.ok) {
+      ledger.settle(owner.attemptId, USAGE)
+    }
+    const [day] = ledger.totals('profile-a')
+    expect([day.uncertainCalls, day.uncertainMicros, day.settledMicros]).toEqual([
+      1,
+      SONNET_BOUND,
+      300
+    ])
+    // your next call takes what is left; the uncertain call still counts against the limit
+    expect(ledger.reserve(attempt(yours)).ok).toBe(true)
+    expect(ledger.reserve(attempt(yours))).toEqual({ ok: false, reason: 'limit-reached' })
+  })
+
   it('counts a departed holder’s reservations as uncertain when it leaves', () => {
     const clock = { now: 1_000 }
     const directory = mkdtempSync(join(tmpdir(), 'mercury-spend-'))
