@@ -71,6 +71,7 @@ export type PluginHostListEntry = {
   isDev: boolean
   developmentFolder?: string
   projectId?: string
+  tracking?: { url: string; branch: string; publicKey: string; paused: boolean; commit: string }
   revision?: string
   generation?: string
   previousRevision?: string

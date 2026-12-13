@@ -12757,6 +12757,7 @@
           "leaveToTerminalLabel": "Leave to terminal"
         },
         "PluginConsentDialog": {
+          "tracking": "Approval allows updates from this Git branch signed by this Ed25519 key. Verify the key with the publisher.",
           "development": "Approval allows future builds from this folder. Anyone who can write to it can change the code that runs.",
           "project": "Project {{project}}",
           "workerTrust": "Background worker — runs its own process",

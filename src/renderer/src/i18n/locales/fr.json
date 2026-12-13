@@ -11839,6 +11839,7 @@
           "leaveToTerminalLabel": "Départ au terminal"
         },
         "PluginConsentDialog": {
+          "tracking": "La validation autorise les mises à jour de cette branche Git signées avec cette clé Ed25519. Vérifiez la clé auprès de l’éditeur.",
           "development": "L’autorisation couvre les futures versions de ce dossier. Toute personne pouvant y écrire peut modifier le code exécuté.",
           "project": "Projet {{project}}",
           "workerTrust": "Worker en arrière-plan — exécute son propre processus",

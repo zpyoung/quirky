@@ -138,6 +138,7 @@ export async function installStagedPluginTree(input: {
   expectedPluginKey?: string
   expectedHash?: string
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
+  beforePublish?: () => Promise<void>
   repairCorruptedVersion?: boolean
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
@@ -245,6 +246,7 @@ export async function installStagedPluginTree(input: {
     installedAt: Date.now()
   }
   try {
+    await input.beforePublish?.()
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }

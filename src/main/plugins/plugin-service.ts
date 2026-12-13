@@ -1,3 +1,4 @@
+import { scheduleTrackedUpdates } from './plugin-management'
 import { pluginStorageRoot } from './plugin-storage-store'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import {
@@ -79,6 +80,7 @@ export class PluginService {
   private refreshChain: Promise<void> = Promise.resolve()
   private contentPacksReady = false
   private disposed = false
+  private stopTracking?: () => void
   private stopRunEvents?: () => void
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
@@ -167,6 +169,7 @@ export class PluginService {
     const approved = this.approvedPlugins()
     const events = this.generations.reconcile(approved)
     this.workflows.reconcile(approved)
+    this.stopTracking = scheduleTrackedUpdates(this, approved, this.stopTracking)
     if (!events.length) {
       this.notifyChanged(true)
     }
@@ -315,7 +318,7 @@ export class PluginService {
   activationState(plugin: ValidDiscoveredPlugin): ReturnType<typeof getPluginActivationState> {
     // The feature flag is an authority boundary, not only a discovery hint:
     // callers fail closed immediately even before async reconciliation ends.
-    if (!this.options.isPluginSystemEnabled()) {
+    if (this.disposed || !this.options.isPluginSystemEnabled()) {
       return 'disabled'
     }
     if (this.options.getDisabledPlugins().includes(plugin.pluginKey)) {
@@ -534,6 +537,7 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.stopTracking?.()
     this.workflows.close()
     this.stopRunEvents?.()
     this.stopRunEvents = undefined

@@ -45,7 +45,7 @@ export {
 
 const pluginMutationChains = new Map<string, Promise<void>>()
 
-async function serializePluginMutation<T>(
+export async function serializePluginMutation<T>(
   pluginsDir: string,
   operation: () => Promise<T>
 ): Promise<T> {

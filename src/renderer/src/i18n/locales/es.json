@@ -11718,6 +11718,7 @@
           "description": "Los enlaces de la terminal, el chat y markdown se abren en el navegador sin quitar el foco de donde hiciste clic."
         },
         "PluginConsentDialog": {
+          "tracking": "La aprobación permite actualizaciones de esta rama de Git firmadas con esta clave Ed25519. Verifica la clave con el editor.",
           "development": "La aprobación permite futuras compilaciones desde esta carpeta. Cualquier persona con acceso de escritura puede cambiar el código que se ejecuta.",
           "project": "Proyecto {{project}}",
           "workerTrust": "Proceso en segundo plano — se ejecuta en su propio proceso",
