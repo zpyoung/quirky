@@ -47,6 +47,8 @@ export type MercuryProfileServiceDeps = {
   retireOwner: (ref: MercuryProfileRef) => Promise<void>
   /** Fences a profile's session client before its owner stops or its store changes. */
   closeSessions: (ref: MercuryProfileRef) => Promise<void>
+  /** Turns on the profile's store that haven't settled; throws when the store can't be read. */
+  unsettledWork: (ref: MercuryProfileRef) => Promise<number>
   /** A bot's confirmed SOUL.md text, null for a bot that doesn't exist or was deleted. */
   confirmedSoul: (botId: string) => string | null
   /** Offers Mercury's SOUL.md as a pending edit through Bots' own review; false if one waits. */
@@ -67,7 +69,19 @@ export class MercuryProfileRefusedError extends Error {
   }
 }
 
+/** A reset that would strand work it can't account for. */
+export class MercuryResetRefusedError extends Error {
+  constructor(readonly unsettled: number | null) {
+    super(
+      unsettled === null
+        ? "Quirky couldn't read this profile's open turns, so it won't reset the store."
+        : `${unsettled} turn${unsettled === 1 ? '' : 's'} on this profile haven't settled. Resolve them in the chat, then reset.`
+    )
+  }
+}
+
 export class MercuryProfileService {
+  private readonly resetting = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private readonly slotsByKey = new Map<string, MercuryProfileSlot>()
 
@@ -94,6 +108,9 @@ export class MercuryProfileService {
       reason: Extract<MercuryProfileReadiness, { state: 'blocked' }>['reason'],
       retryAt?: number | null
     ): MercuryProfileReadiness => ({ state: 'blocked', reason, ...(retryAt ? { retryAt } : {}) })
+    if (this.resetting.has(mercuryProfileKey(this.ref(slot)))) {
+      return blocked('resetting')
+    }
     if (record.archivedAt !== null) {
       return blocked('archived')
     }
@@ -238,7 +255,12 @@ export class MercuryProfileService {
     }
   }
 
-  resetPreview(slot: MercuryProfileSlot, unsettled: number): MercuryResetPreview {
+  /** The profile's unsettled turns, or null when they can't be read; never a guessed zero. */
+  unsettled(slot: MercuryProfileSlot): Promise<number | null> {
+    return this.deps.unsettledWork(this.ref(slot)).catch(() => null)
+  }
+
+  resetPreview(slot: MercuryProfileSlot, unsettled: number | null): MercuryResetPreview {
     const { storeGeneration } = this.deps.registry.get(slot)
     return {
       profileKey: mercuryProfileKey(this.ref(slot)),
@@ -249,9 +271,11 @@ export class MercuryProfileService {
   }
 
   /**
-   * A fresh, empty store under a new generation. The old client is fenced and its owner drained
-   * first, so no admitted work moves across; the old store stays on disk, and no key, memory or
-   * grant is carried into the new one.
+   * A fresh, empty store under a new generation. New starts are fenced first, then the old client;
+   * the open turns are counted again after that, and any unsettled or unreadable one refuses the
+   * reset with nothing changed, so that work stays recoverable on the old store. Only then are the
+   * routes revoked and the owner drained. The old store stays on disk, and no key, memory or grant
+   * is carried into the new one.
    */
   async reset(slot: MercuryProfileSlot, fromGeneration: number): Promise<MercuryProfileStatus> {
     const before = this.deps.registry.get(slot)
@@ -259,13 +283,28 @@ export class MercuryProfileService {
       throw new Error('This profile was already reset; review it again before resetting.')
     }
     const oldRef = this.ref(slot)
-    await this.deps.closeSessions(oldRef)
-    this.deps.relay.revokeProfile(mercuryProfileKey(oldRef))
-    this.deps.spend.closeProfile(mercuryProfileKey(oldRef))
-    await this.deps.retireOwner(oldRef)
-    this.deps.registry.advanceGeneration(slot, fromGeneration)
-    this.deps.credentials.remove(before.credentialRef)
-    return this.status(slot)
+    const oldKey = mercuryProfileKey(oldRef)
+    if (this.resetting.has(oldKey)) {
+      throw new Error('This profile is already being reset.')
+    }
+    this.resetting.add(oldKey)
+    this.notify()
+    try {
+      await this.deps.closeSessions(oldRef)
+      const unsettled = await this.unsettled(slot)
+      if (unsettled !== 0) {
+        throw new MercuryResetRefusedError(unsettled)
+      }
+      this.deps.relay.revokeProfile(oldKey)
+      this.deps.spend.closeProfile(oldKey)
+      await this.deps.retireOwner(oldRef)
+      this.deps.registry.advanceGeneration(slot, fromGeneration)
+      this.deps.credentials.remove(before.credentialRef)
+      return this.status(slot)
+    } finally {
+      this.resetting.delete(oldKey)
+      this.notify()
+    }
   }
 
   /** The relay route for one owner launch; a stale generation or host never gets one. */
@@ -276,6 +315,9 @@ export class MercuryProfileService {
       throw new MercuryProfileRefusedError({ state: 'blocked', reason: 'profile-mismatch' })
     }
     const profileKey = mercuryProfileKey(ref)
+    if (this.resetting.has(profileKey)) {
+      throw new MercuryProfileRefusedError({ state: 'blocked', reason: 'resetting' })
+    }
     this.slotsByKey.set(profileKey, slot)
     const record = this.deps.registry.get(slot)
     const route = await this.deps.relay.issue({
@@ -383,7 +425,8 @@ export class MercuryProfileService {
       return { status: 409, message: mercuryBlockText('profile-mismatch') }
     }
     const readiness = this.readiness(slot)
-    if (readiness.state === 'blocked') {
+    // a reset fences new turns only; the open one finishes, and the reset counts it afterwards
+    if (readiness.state === 'blocked' && readiness.reason !== 'resetting') {
       return {
         status: readiness.reason === 'rate-limited' ? 429 : 403,
         message: mercuryBlockText(readiness.reason)
@@ -397,6 +440,7 @@ export class MercuryProfileService {
     const ref = this.ref(slot)
     await this.deps.closeSessions(ref)
     this.deps.relay.revokeProfile(mercuryProfileKey(ref))
+    this.deps.spend.closeProfile(mercuryProfileKey(ref))
     await this.deps.retireOwner(ref)
   }
 

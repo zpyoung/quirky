@@ -13,13 +13,8 @@ import {
   getMercuryRuntimeManager
 } from './mercury-managed-runtime'
 import { MercuryMessagesRelay } from './mercury-messages-relay'
-import {
-  mercuryProfileKey,
-  mercuryProfilePaths,
-  type MercuryProfileRef
-} from './mercury-profile-store'
-import { MercurySessionStore } from './mercury-session-store'
-import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
+import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
+import { countUnsettledAdmissions } from './mercury-session-store'
 import { MercuryProfileRegistry } from './mercury-profile-registry'
 import { MercuryProfileService, type MercuryProfileServiceDeps } from './mercury-profile-service'
 import { MercuryProviderCredentials } from './mercury-provider-credentials'
@@ -88,6 +83,8 @@ export function installMercuryProfiles(
     runtime: () => mercuryRuntimeAvailability(deps.installed()),
     retireOwner: (ref) => manager.retire(ref),
     closeSessions: (ref) => getMercurySessionService(dataDirectory).close(ref, 'profile-stopped'),
+    unsettledWork: (ref) =>
+      countUnsettledAdmissions(mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)).root),
     dataPaths: (ref) => mercuryProfilePaths(mercuryRoot, mercuryProfileKey(ref)),
     confirmedSoul: deps.confirmedSoul,
     offerSoul: deps.offerSoul,
@@ -109,20 +106,6 @@ export function getMercuryProfiles(): MercuryProfilesHost | null {
 /** `mercury-profiles.v1` on the host that runs Avatar and Bots on its own Mercury profiles. */
 export function mercuryProfilesCapabilities(): (typeof MERCURY_PROFILES_CAPABILITY)[] {
   return host ? [MERCURY_PROFILES_CAPABILITY] : []
-}
-
-/** Work a profile's store still holds unsettled, which a reset drains and never resubmits. */
-export async function mercuryUnsettledWork(ref: MercuryProfileRef): Promise<number> {
-  const root = mercuryProfilePaths(
-    join(getProfileUserDataPath(), 'mercury'),
-    mercuryProfileKey(ref)
-  ).root
-  const sessions = await new MercurySessionStore(root).sessions().catch(() => [])
-  return sessions.reduce(
-    (total, [, record]) =>
-      total + record.admissions.filter((admission) => admission.state !== 'terminal').length,
-    0
-  )
 }
 
 /** Quit: every route closes after the owners drained, so nothing is relayed past shutdown. */

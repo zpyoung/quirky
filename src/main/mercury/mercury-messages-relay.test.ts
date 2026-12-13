@@ -5,10 +5,24 @@ import {
   type Server,
   type ServerResponse
 } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MercuryProviderFault } from '../../shared/mercury-profiles'
 import { MercuryMessagesRelay, type MercuryRouteGrant } from './mercury-messages-relay'
-import { OwnerTurnSpendGate } from './mercury-spend-gate'
+import {
+  OwnerTurnSpendGate,
+  type MercuryObservedUsage,
+  type MercurySpendReservation
+} from './mercury-spend-gate'
+
+/** Counts what reaches the gate, so a call settled twice or never shows up. */
+class CountingSpendGate extends OwnerTurnSpendGate {
+  settles = 0
+
+  override settle(reservation: MercurySpendReservation, usage: MercuryObservedUsage | null): void {
+    this.settles += 1
+    super.settle(reservation, usage)
+  }
+}
 
 type Seen = { headers: IncomingMessage['headers']; body: string; closed: Promise<void> }
 
@@ -339,5 +353,100 @@ describe('MercuryMessagesRelay', () => {
       error: { type: 'permission_error', message: 'This profile is paused.' }
     })
     expect(upstream.seen).toHaveLength(0)
+  })
+
+  it('passes on a sanitized error and keeps a server error uncertain, a client error unbilled', async () => {
+    const leaked = 'sk-ant-api03-leaked-in-an-error-000000'
+    const answers: [number, unknown][] = [
+      [500, { type: 'error', error: { type: 'api_error', message: `boom ${leaked}` }, debug: 'x' }],
+      [400, { type: 'error', error: { type: 'made_up_error', message: 'bad field' }, echo: leaked }]
+    ]
+    let next = 0
+    const upstream = await fakeUpstream((_seen, response) => {
+      const [status, body] = answers[next++]
+      response.writeHead(status, { 'content-type': 'application/json', 'x-internal': leaked })
+      response.end(JSON.stringify(body))
+    })
+    const spend = new CountingSpendGate()
+    const { relay } = relayFor(upstream, spend)
+    const route = await relay.issue(grant('profile-a', REF_A))
+    spend.openOwnerTurn('profile-a', 'turn-1')
+
+    const serverError = await post(route.baseUrl, route.token, messages())
+    const clientError = await post(route.baseUrl, route.token, messages())
+
+    expect(serverError.status).toBe(500)
+    expect(JSON.parse(serverError.body)).toEqual({
+      type: 'error',
+      error: { type: 'api_error', message: 'boom [redacted]' }
+    })
+    expect(JSON.parse(clientError.body)).toEqual({
+      type: 'error',
+      error: { type: 'invalid_request_error', message: 'bad field' }
+    })
+    for (const reply of [serverError, clientError]) {
+      expect(JSON.stringify(reply.headers)).not.toContain(leaked)
+    }
+    // the 500 may follow billed work, so its bound stays; the 400 billed nothing
+    expect(spend.uncertainOutputTokens()).toBe(1024)
+    expect(spend.settles).toBe(2)
+  })
+
+  it('settles a call once when the owner hangs up mid-stream, keeping its bound uncertain', async () => {
+    const upstream = await fakeUpstream((_seen, response) => {
+      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      response.write('event: ping\ndata: {}\n\n')
+    })
+    const spend = new CountingSpendGate()
+    const { relay } = relayFor(upstream, spend)
+    const route = await relay.issue(grant('profile-a', REF_A))
+    spend.openOwnerTurn('profile-a', 'turn-1')
+
+    const hungUp = new Promise<void>((resolve) => {
+      const outgoing = request(
+        route.baseUrl,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': route.token }
+        },
+        (incoming) => {
+          incoming.once('data', () => {
+            outgoing.destroy()
+            resolve()
+          })
+        }
+      )
+      outgoing.on('error', () => {})
+      outgoing.end(JSON.stringify(messages()))
+    })
+    await hungUp
+
+    await upstream.seen[0].closed
+    await vi.waitFor(() => expect(spend.settles).toBe(1))
+    expect(spend.uncertainOutputTokens()).toBe(1024)
+  })
+
+  it('settles a call that never left as unbilled, once', async () => {
+    const spend = new CountingSpendGate()
+    const relay = new MercuryMessagesRelay({
+      openCredential: (ref) => KEYS[ref] ?? null,
+      spend,
+      onProviderFault: () => {},
+      upstream: {
+        url: new URL('http://127.0.0.1:1/v1/messages'),
+        request: () => {
+          throw new Error('the request could not be built')
+        }
+      }
+    })
+    open.push(relay)
+    const route = await relay.issue(grant('profile-a', REF_A))
+    spend.openOwnerTurn('profile-a', 'turn-1')
+
+    const reply = await post(route.baseUrl, route.token, messages())
+
+    expect(reply.status).toBe(502)
+    expect(spend.settles).toBe(1)
+    expect(spend.uncertainOutputTokens()).toBe(0)
   })
 })

@@ -40,31 +40,118 @@ export type MercurySpendGate = {
 export const MERCURY_CALLS_PER_TURN = 16
 export const MERCURY_MAX_OUTPUT_TOKENS = 32_768
 
-type OpenTurn = { profileKey: string; calls: number }
+type OpenTurn = { turnKey: string; calls: number }
+
+/** A turn was asked to open while another was open on the same profile. */
+export class MercuryTurnBusyError extends Error {
+  constructor() {
+    super('Another turn is running on this Mercury profile. Send this one once it ends.')
+  }
+}
 
 /**
  * Grants calls only while a turn you sent is open on that profile. A wake, a timer, a channel
  * message or anything else Mercury starts by itself has no open turn, so its calls are refused.
+ * A profile has at most one open turn, because a relayed call names its profile but not its turn:
+ * with one open, every call is that turn's, and a second waits instead of being guessed at.
  */
 export class OwnerTurnSpendGate implements MercurySpendGate {
   private readonly turns = new Map<string, OpenTurn>()
   private readonly live = new Map<string, number>()
   private uncertainTokens = 0
 
-  /** Opens a window for one owner-sent turn; the returned close ends it. Idempotent per key. */
+  /**
+   * Opens the profile's one window for a turn you sent; the returned close ends that turn only.
+   * Opening the same turn again returns another close for it. Throws `MercuryTurnBusyError` while
+   * a different turn is open on the profile.
+   */
   openOwnerTurn(profileKey: string, turnKey: string): () => void {
-    if (!this.turns.has(turnKey)) {
-      this.turns.set(turnKey, { profileKey, calls: 0 })
+    const open = this.turns.get(profileKey)
+    if (open && open.turnKey !== turnKey) {
+      throw new MercuryTurnBusyError()
     }
-    return () => this.turns.delete(turnKey)
+    const turn = open ?? { turnKey, calls: 0 }
+    this.turns.set(profileKey, turn)
+    return () => {
+      if (this.turns.get(profileKey) === turn) {
+        this.turns.delete(profileKey)
+      }
+    }
   }
 
   closeProfile(profileKey: string): void {
-    for (const [key, turn] of this.turns) {
-      if (turn.profileKey === profileKey) {
-        this.turns.delete(key)
+    this.turns.delete(profileKey)
+  }
+
+  reserve(request: MercurySpendRequest): MercurySpendDecision {
+    if (request.maxOutputTokens > MERCURY_MAX_OUTPUT_TOKENS) {
+      return { ok: false, reason: 'output-limit' }
+    }
+    const turn = this.turns.get(request.profileKey)
+    if (!turn) {
+      return { ok: false, reason: 'unattended-unmetered' }
+    }
+    if (turn.calls >= MERCURY_CALLS_PER_TURN) {
+      return { ok: false, reason: 'turn-call-limit' }
+    }
+    turn.calls += 1
+    const reservation = {
+      id: randomUUID(),
+      profileKey: request.profileKey,
+      turnKey: turn.turnKey
+    }
+    this.live.set(reservation.id, request.maxOutputTokens)
+    return { ok: true, reservation }
+  }
+
+  settle(reservation: MercurySpendReservation, usage: MercuryObservedUsage | null): void
+}
+
+/** Calls one turn may make, retries included; a tool-free turn needs only a few. */
+export const MERCURY_CALLS_PER_TURN = 16
+export const MERCURY_MAX_OUTPUT_TOKENS = 32_768
+
+type OpenTurn = { turnKey: string; calls: number }
+
+/** A turn was asked to open while another was open on the same profile. */
+export class MercuryTurnBusyError extends Error {
+  constructor() {
+    super('Another turn is running on this Mercury profile. Send this one once it ends.')
+  }
+}
+
+/**
+ * Grants calls only while a turn you sent is open on that profile. A wake, a timer, a channel
+ * message or anything else Mercury starts by itself has no open turn, so its calls are refused.
+ * A profile has at most one open turn, because a relayed call names its profile but not its turn:
+ * with one open, every call is that turn's, and a second waits instead of being guessed at.
+ */
+export class OwnerTurnSpendGate implements MercurySpendGate {
+  private readonly turns = new Map<string, OpenTurn>()
+  private readonly live = new Map<string, number>()
+  private uncertainTokens = 0
+
+  /**
+   * Opens the profile's one window for a turn you sent; the returned close ends that turn only.
+   * Opening the same turn again returns another close for it. Throws `MercuryTurnBusyError` while
+   * a different turn is open on the profile.
+   */
+  openOwnerTurn(profileKey: string, turnKey: string): () => void {
+    const open = this.turns.get(profileKey)
+    if (open && open.turnKey !== turnKey) {
+      throw new MercuryTurnBusyError()
+    }
+    const turn = open ?? { turnKey, calls: 0 }
+    this.turns.set(profileKey, turn)
+    return () => {
+      if (this.turns.get(profileKey) === turn) {
+        this.turns.delete(profileKey)
       }
     }
+  }
+
+  closeProfile(profileKey: string): void {
+    this.turns.delete(profileKey)
   }
 
   reserve(request: MercurySpendRequest): MercurySpendDecision {

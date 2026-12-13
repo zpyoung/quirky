@@ -417,6 +417,20 @@ function ResetDialog({
   close: () => void
   confirm: (fromGeneration: number) => void
 }): React.JSX.Element {
+  const unsettled = preview?.unsettled ?? 0
+  const blocker =
+    preview?.unsettled === null
+      ? translate(
+          'components.mercury-profile.resetUnreadable',
+          'Quirky couldn’t read this profile’s open turns, so it won’t reset the store.'
+        )
+      : unsettled > 0
+        ? translate(
+            'components.mercury-profile.resetUnsettled',
+            '{{count}} turns haven’t settled. Resolve them in the chat first; a reset never drops or resends them.',
+            { count: unsettled }
+          )
+        : null
   return (
     <Dialog open={preview !== null} onOpenChange={(open) => (open ? undefined : close())}>
       <DialogContent surface="security">
@@ -433,16 +447,23 @@ function ResetDialog({
           <DialogDescription>
             {translate(
               'components.mercury-profile.resetBody',
-              'Mercury starts again on an empty store. The current store stays on disk. Its API key, memory and tool grants aren’t carried over, and {{count}} unsettled turns are stopped first, never sent again.',
-              { count: preview?.unsettled ?? 0 }
+              'Mercury starts again on an empty store. The current store stays on disk. Its API key, memory and tool grants aren’t carried over.'
             )}
           </DialogDescription>
         </DialogHeader>
+        {blocker ? (
+          <p role="alert" className="text-sm text-destructive">
+            {blocker}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button variant="ghost" onClick={close}>
             {translate('components.mercury-profile.cancel', 'Cancel')}
           </Button>
-          <Button onClick={() => (preview ? confirm(preview.storeGeneration) : close())}>
+          <Button
+            disabled={blocker !== null}
+            onClick={() => (preview ? confirm(preview.storeGeneration) : close())}
+          >
             {translate('components.mercury-profile.resetConfirm', 'Reset store')}
           </Button>
         </DialogFooter>
