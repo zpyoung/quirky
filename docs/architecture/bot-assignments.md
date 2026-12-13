@@ -107,13 +107,20 @@ the 3-deep limit above counts only assignments Quirky keeps.
 
 The grant is taken away the moment it stops applying, not at a reconnect. Canceling an assignment
 (with everything below it), finishing it, or passing its deadline revokes the bound policy of
-every open chat on a native item in that set (`session.policy.revoke` on the live connection) and
-binds the grants as they are now, before any further send from that chat leaves; a send made
-meanwhile waits for the new binding. A bind that was planned before the revocation and lands
-after it is revoked as soon as it lands. Only the affected chats are touched. If the owner doesn't
-answer the revoke, Quirky closes that connection, which ends every binding on it, and the chat
-reads unavailable until it attaches again. A timer at the soonest open deadline runs the upkeep
-pass that cancels it, instead of waiting for the next minute's tick.
+every open chat on a native item in that set and binds the grants as they are now, before any
+further send from that chat leaves; a send made meanwhile waits for the new binding. These hold:
+
+- The revoke is `session.policy.revoke` with the chat's `session_id` and the
+  `revision` it bound. The owner checks only that revision against the binding it holds, so a late
+  revoke never takes back a newer one, and the bind that follows is strictly higher.
+- A chat's binds and revokes run in order. A bind planned before a revocation is
+  revoked as soon as it lands, before anything else on that chat runs.
+- A refused revoke means the owner holds another binding or none, and the higher bind
+  replaces it. A revoke with no answer closes that connection, which ends every binding on it, and
+  the chat reads unavailable until it attaches again.
+
+Only the affected chats are touched. A timer at the soonest open deadline runs the upkeep pass that
+cancels it, instead of waiting for the next minute's tick.
 
 Assignment wakes carry the assignment id and budget on the trigger for metered dispatch.
 

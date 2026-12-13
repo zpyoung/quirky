@@ -5,11 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { FakeMercuryNativeGateway } from './__fixtures__/fake-mercury-native-gateway'
 import { isJson } from './__fixtures__/fake-mercury-wire'
 import type { MercuryChatBinder } from './mercury-chat-contract'
-import {
-  emptyMercuryPolicyGrant,
-  mercuryDigest,
-  type MercuryToolGrant
-} from './mercury-execution-policy'
+import { emptyMercuryPolicyGrant, type MercuryToolGrant } from './mercury-execution-policy'
 import { MercuryNativeConnection } from './mercury-native-connection'
 import { MercurySessionClient } from './mercury-session-client'
 import { MercurySessionStore } from './mercury-session-store'
@@ -36,17 +32,19 @@ type Rig = {
   binds: { planned: number; held: Promise<void> | null }
 }
 
-async function rig(): Promise<Rig> {
+async function rig(options: { binder?: boolean } = {}): Promise<Rig> {
   const fake = await new FakeMercuryNativeGateway().listen()
   const root = await mkdtemp(join(tmpdir(), 'mercury-grant-fence-'))
   const grants = { tools: [DELEGATION] }
   const binds: Rig['binds'] = { planned: 0, held: null }
-  // grants are read when the bind is planned, so a held bind lands with what it read then
+  // grants are read when the bind is planned, so a held bind lands with what it read then; each
+  // plan takes the next revision, as the host's tool binder does
   const binder: MercuryChatBinder = async () => {
     const tools = [...grants.tools]
     binds.planned += 1
+    const revision = binds.planned
     await binds.held
-    return { grant: { ...emptyMercuryPolicyGrant('bot'), revision: 2, tools }, settle: () => {} }
+    return { grant: { ...emptyMercuryPolicyGrant('bot'), revision, tools }, settle: () => {} }
   }
   const client = new MercurySessionClient({
     ref: REF,
@@ -54,7 +52,7 @@ async function rig(): Promise<Rig> {
     acquire: async () => fake.lease(),
     connect: (lease) =>
       MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
-    binder
+    ...(options.binder === false ? {} : { binder })
   })
   cleanups.push(async () => {
     await client.shutdown()
@@ -94,6 +92,12 @@ function boundTools(fake: FakeMercuryNativeGateway): string[][] {
   })
 }
 
+function boundRevisions(fake: FakeMercuryNativeGateway): unknown[] {
+  return fake
+    .methods('session.policy.bind')
+    .map(({ params }) => (isJson(params.policy) ? params.policy.revision : null))
+}
+
 function policyMethods(fake: FakeMercuryNativeGateway): string[] {
   return fake.requests
     .map(({ method }) => method)
@@ -105,7 +109,6 @@ describe('taking an attached chat’s grants back', () => {
     const r = await rig()
     const chat = await r.client.chat('chat-1', { title: 'Research', cwd: null })
     expect(boundTools(r.fake)).toEqual([['delegate_task']])
-    const first = r.fake.methods('session.policy.bind')[0]?.params.policy
 
     r.grants.tools = []
     const revoking = r.client.revokeGrants('chat-1', 'assignment_settled')
@@ -119,11 +122,12 @@ describe('taking an attached chat’s grants back', () => {
       'session.policy.bind',
       'prompt.submit'
     ])
-    expect(r.fake.methods('session.policy.revoke')[0]?.params).toMatchObject({
-      policy_digest: mercuryDigest(first),
-      reason: 'assignment_settled'
-    })
+    // the owner checks only the revision, so the revoke names exactly the one bound
+    expect(r.fake.methods('session.policy.revoke').map(({ params }) => params)).toEqual([
+      { session_id: chat.sessionId, revision: 1 }
+    ])
     expect(boundTools(r.fake)).toEqual([['delegate_task'], []])
+    expect(boundRevisions(r.fake)).toEqual([1, 2])
     // the revocation this chat caused is no outage
     expect(chat.status.state).toBe('attached')
   })
@@ -146,6 +150,11 @@ describe('taking an attached chat’s grants back', () => {
       'session.policy.bind'
     ])
     expect(boundTools(r.fake)).toEqual([['delegate_task'], []])
+    expect(r.fake.methods('session.policy.revoke').map(({ params }) => params.revision)).toEqual([
+      1
+    ])
+    // the revocation that fenced the held bind runs no second cycle once its grants are bound
+    expect(boundRevisions(r.fake)).toEqual([1, 2])
     expect(r.fake.methods('prompt.submit')).toHaveLength(0)
     expect(chat.status.state).toBe('attached')
   })
@@ -159,6 +168,39 @@ describe('taking an attached chat’s grants back', () => {
     await expect(r.client.revokeGrants('chat-1', 'assignment_settled')).rejects.toThrow()
     expect(chat.status.state).not.toBe('attached')
     expect(boundTools(r.fake)).toEqual([['delegate_task']])
+  })
+
+  it('binds over a binding the owner holds at another revision instead of closing the connection', async () => {
+    const r = await rig()
+    const chat = await r.client.chat('chat-1', { title: 'Research', cwd: null })
+    const held = r.fake.onlySession().binding
+    if (held) {
+      // the owner now holds a binding this chat didn't make, so its revoke names a stale revision
+      held.revision = 9
+    }
+    r.grants.tools = []
+
+    await r.client.revokeGrants('chat-1', 'assignment_settled')
+    await chat.submit('after the cancel')
+
+    expect(policyMethods(r.fake)).toEqual([
+      'session.policy.bind',
+      'session.policy.revoke',
+      'session.policy.bind',
+      'prompt.submit'
+    ])
+    expect(boundTools(r.fake)).toEqual([['delegate_task'], []])
+    expect(chat.status.state).toBe('attached')
+  })
+
+  it('rebinds strictly higher than the revision it revoked when no binder plans the grant', async () => {
+    const r = await rig({ binder: false })
+    const chat = await r.client.chat('chat-1', { title: 'Research', cwd: null })
+
+    await r.client.revokeGrants('chat-1', 'assignment_settled')
+
+    expect(boundRevisions(r.fake)).toEqual([1, 2])
+    expect(chat.status.state).toBe('attached')
   })
 
   it('needs nothing for a chat this client never opened', async () => {

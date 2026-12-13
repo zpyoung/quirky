@@ -75,8 +75,15 @@ export class MercuryChat {
         ? { live, sessionId, policy: this.policy }
         : null
     },
-    bindNow: async (live, sessionId) =>
-      bindMercuryChatPolicy(live, this.host.grant, sessionId, await this.planBind(live, sessionId)),
+    bindNow: async (live, sessionId, floor) => {
+      const plan = await this.planBind(live, sessionId)
+      // a planned grant's revision is fixed by its registered digest and already rises per bind
+      const grant =
+        plan === null && this.host.grant.revision <= floor
+          ? { ...this.host.grant, revision: floor + 1 }
+          : this.host.grant
+      return bindMercuryChatPolicy(live, grant, sessionId, plan)
+    },
     adopt: (policy) => {
       this.policy = policy
     }
@@ -456,7 +463,8 @@ export class MercuryChat {
     const live = this.host.current()
     if (
       read.state === 'active' ||
-      this.grants.revokedHere(read.policyDigest) ||
+      // a report on a revision this chat has since replaced, such as one it revoked itself
+      (read.revision !== null && read.revision !== this.policy?.revision) ||
       !live ||
       !this.policy ||
       this.attachedOn !== live.token

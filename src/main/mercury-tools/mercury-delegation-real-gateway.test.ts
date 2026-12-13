@@ -18,8 +18,12 @@ import { BotDatabase } from '../bots/bot-database'
 import { BotDeliveryStore } from '../bots/bot-delivery-store'
 import { BotStore } from '../bots/bot-store'
 import { FakeMercuryModel } from '../mercury/__fixtures__/fake-mercury-model'
-import type { MercuryChatBinder } from '../mercury/mercury-chat-contract'
-import { emptyMercuryPolicyGrant, type MercuryToolGrant } from '../mercury/mercury-execution-policy'
+import type { MercuryChatBinder, MercuryLive } from '../mercury/mercury-chat-contract'
+import {
+  emptyMercuryPolicyGrant,
+  readMercuryPolicyReport,
+  type MercuryToolGrant
+} from '../mercury/mercury-execution-policy'
 import type { MercuryProfileRef } from '../mercury/mercury-profile-store'
 import type { MercuryChat } from '../mercury/mercury-session-chat'
 import type { MercurySessionService } from '../mercury/mercury-session-service'
@@ -73,13 +77,21 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
     now: Date.now
   })
   const bound = new Map<string, readonly MercuryToolGrant[]>()
+  const binds = new Map<string, { live: MercuryLive; sessionId: string; revision: number }[]>()
+  let nextRevision = 1
   let harness: RealOwnerHarness | null = null
 
-  // the bind the host plans for a bot chat with no MCP session: the empty grant plus contributions
+  // the bind the host plans for a bot chat with no MCP session: the empty grant plus contributions,
+  // at the next revision, as the host's tool binder gives each bind
   const binder: MercuryChatBinder = async (input) => {
     const tools = contributor(input.ref, input.chatKey)
+    const revision = (nextRevision += 1)
     bound.set(input.chatKey, tools)
-    return { grant: { ...emptyMercuryPolicyGrant('bot'), revision: 2, tools }, settle: () => {} }
+    binds.set(input.chatKey, [
+      ...(binds.get(input.chatKey) ?? []),
+      { live: input.live, sessionId: input.sessionId, revision }
+    ])
+    return { grant: { ...emptyMercuryPolicyGrant('bot'), revision, tools }, settle: () => {} }
   }
 
   function research(key: string): BotAssignmentRow {
@@ -183,6 +195,32 @@ describe.skipIf(!PINNED || !ON_MAC)('native research delegation on the pinned ow
     expect(bound.get('attached-chat')).toEqual([])
     await delegateOnce(chat, 'delegate-after-cancel')
     expect(model.forScenario('child')).toHaveLength(children)
+  }, 240_000)
+
+  it('leaves a newer binding in force when a stale revision is revoked', async () => {
+    research('stale')
+    const chat = await open('stale')
+    // still open, so this revokes the bound revision and binds the same grant strictly higher
+    await chat.revokeGrants('rebind')
+    const [older, newer] = binds.get('stale-chat') ?? []
+    if (!older || !newer) {
+      throw new Error('expected two binds of the chat')
+    }
+    expect(newer.revision).toBeGreaterThan(older.revision)
+
+    // a revoke that arrives late, naming the revision the rebind replaced
+    await newer.live.connection
+      .request('session.policy.revoke', { session_id: newer.sessionId, revision: older.revision })
+      .catch(() => null)
+
+    const report = readMercuryPolicyReport(
+      await newer.live.connection.request('session.policy.get', { session_id: newer.sessionId })
+    )
+    expect(report).toMatchObject({ state: 'active', revision: newer.revision })
+    expect(chat.status.state).toBe('attached')
+    const children = model.forScenario('child').length
+    await delegateOnce(chat, 'delegate-after-stale')
+    await until(() => model.forScenario('child').length > children, 'the delegated child', 90_000)
   }, 240_000)
 
   it('binds no delegation once the assignment is canceled, and the owner refuses a forced call', async () => {
