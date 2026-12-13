@@ -1,0 +1,35 @@
+{
+  "purpose": "CI-only test input: the combined fork build with all nine refusals. Unsigned, so the production installer refuses it; never ship or activate it.",
+  "generation": "combined",
+  "repository": "zpyoung/mercury-hermes-rust-rewrite",
+  "forkSha": "5c61908b4130405909786b1bfe79191d37ebf374",
+  "runId": 49112576235,
+  "artifact": "quirky-managed-qualified",
+  "archive": {
+    "name": "mercury-gateway-quirky-managed-0.3.0-5c61908b4130-aarch64-apple-darwin.tar.gz",
+    "sha256": "990ad556d6dd7622cff97b64474d5ec2212804f4daea0e26ab4b1de22e4ed6f3"
+  },
+  "manifestSha256": "c81315d2de851aeb59d7736f4c86dcf107e18b89a15cba1916328d32ac9c2931",
+  "buildRecordSha256": "dbe01e179086af6d0331aa2d4928157c59e284fe483aff34daef85532c3cf6bf",
+  "binary": {
+    "name": "hermes-gateway",
+    "sha256": "58b0676494c16a1e1efbf98a5c4c74e66c1c7a5a67c934b32e267cd467a1ea22"
+  },
+  "expect": {
+    "missingRefusals": [],
+    "managerLifecycle": true,
+    "runtimeCapabilities": [
+      "session-authority-v1",
+      "rust-engine-subset-v1",
+      "event-replay-v1",
+      "session-recovery-v1",
+      "execution-policy-v1",
+      "mcp-session-binding-v1",
+      "quirky-spend-grant-v1",
+      "skill-transfer-v1",
+      "memory-notes-v1"
+    ],
+    "mcpSessionBinding": true,
+    "spendBudgetMode": "off"
+  }
+}
