@@ -240,6 +240,16 @@ function reserveCall(
   return { profileKey, reservedMicros: reserved.reservedMicros }
 }
 
+/** The record on disk is replaced by bytes no Quirky can read, as a corrupt update leaves it. */
+async function breakLedger(f: Fixture): Promise<void> {
+  exitLedger(f)
+  const spend = join(f.root, 'spend')
+  await Promise.all(
+    ['spend.db-wal', 'spend.db-shm'].map((name) => rm(join(spend, name), { force: true }))
+  )
+  await writeFile(join(spend, 'spend.db'), 'not a spending record')
+}
+
 /** The process holding the record exits without settling, as a crash or quit leaves it. */
 function exitLedger(f: Fixture): void {
   f.ledger.release()
@@ -451,7 +461,7 @@ describe('Mercury migration', () => {
     })
 
     // a record nobody can read stops every move to Mercury, and moving back still works
-    exitLedger(f)
+    await breakLedger(f)
     expect(f.coordinator.status().slots.map((slot) => slot.spendBlock?.reason ?? null)).toEqual([
       'spend-record-unavailable',
       'spend-record-unavailable',
